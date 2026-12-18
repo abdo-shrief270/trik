@@ -40,7 +40,7 @@ it('lists every feature for any member, by the server defaults', function (): vo
             // selling in chat (WP23): the same
             'chat_commerce' => true,
             // the developer platform (WP24): the same
-            'developer_api' => true,
+            'developer_api' => true, 'profit' => true, 'ad_spend' => true,
             // CRM depth and supervision (WP27): on outside production by default (none in production)
             'crm' => true, 'supervision' => true]);
 });

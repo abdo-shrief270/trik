@@ -8512,6 +8512,302 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analytics/profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profit dashboard
+         * @description Real profit against revenue (#223) by day, product, campaign (attribution), courier, governorate, source or agent, from the daily rollups. A year at most. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        get: operations["analyticsProfit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/ads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Results per ad
+         * @description Which ad or post started conversations, the orders and delivered orders it brought, its spend and ROAS (#224). 92 days at most. Behind the `profit` and `ad_spend` features.
+         */
+        get: operations["analyticsAds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cost settings
+         * @description The seller's cost assumptions (#220). Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        get: operations["profitSettings"];
+        /**
+         * Change cost settings
+         * @description Changes the cost assumptions and recomputes the recent days' profit (queued). Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        put: operations["updateProfitSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/product-costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product costs
+         * @description Costs per SKU with the day each takes effect (#221), newest first. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        get: operations["listProductCosts"];
+        put?: never;
+        /**
+         * Enter a product cost
+         * @description A SKU's cost from a day on (default today). Replaces the row of the same SKU and day. Past orders keep the cost in effect on their day; the days from `effective_from` are recomputed. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        post: operations["createProductCost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/product-costs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import product costs
+         * @description A spreadsheet with SKU and cost columns, optionally the date and currency (English or Arabic headers). Valid rows are saved, the rest reported. 10 a minute. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        post: operations["importProductCosts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/product-costs/{cost}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a product cost
+         * @description Removes the row; the days from its date are recomputed. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        delete: operations["deleteProductCost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/fx-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exchange rates
+         * @description The stored rates into the workspace's currency (`meta.currency`). Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        get: operations["listFxRates"];
+        /**
+         * Store an exchange rate
+         * @description A rate from a day on (replaces the same currency and day). Ad spend and costs in that currency are converted again and the days from it recomputed. Without a USD rate, an EGP workspace's message costs use Trik's estimate and are marked `fx_rate` missing. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        put: operations["setFxRate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/fx-rates/{currency}/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an exchange rate
+         * @description Removes the rate of that currency and day. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        delete: operations["deleteFxRate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/orders/{order}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An order's true profit
+         * @description The order's profit and every part of it (#220); computed now when its day hasn't been yet. 120 a minute. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+         */
+        get: operations["orderProfit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/ad-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ad accounts
+         * @description Connected ad accounts and their sync state (#222). Tokens are never returned. Behind the `profit` and `ad_spend` features.
+         */
+        get: operations["listAdAccounts"];
+        put?: never;
+        /**
+         * Connect an ad account
+         * @description Connects (or reconnects: 200) an account with a token from the platform, encrypted at rest, and queues its first sync. Meta `act_<digits>` or digits, TikTok advertiser id, Google customer id (with or without dashes), Snapchat account uuid. 20 accounts per workspace (422 `ad-account-limit`). Lab workspaces, and installations without `PROFIT_AD_SPEND_DRIVER=live`, read deterministic fake spend. Behind the `profit` and `ad_spend` features.
+         */
+        post: operations["connectAdAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/ad-accounts/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect an ad account
+         * @description Deletes the account and its token; its imported spend stays. Behind the `profit` and `ad_spend` features.
+         */
+        delete: operations["deleteAdAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/ad-accounts/{account}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync an ad account
+         * @description Queues a sync of the last days (`PROFIT_SYNC_DAYS`, 3) or of `from`–`to` (93 days at most); those days' rows are replaced. 6 a minute. The tick syncs every account every six hours. Behind the `profit` and `ad_spend` features.
+         */
+        post: operations["syncAdAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/ad-spend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ad spend
+         * @description Daily spend per campaign, ad set and ad, newest day first. Behind the `profit` and `ad_spend` features.
+         */
+        get: operations["listAdSpend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profit/ad-spend/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import ad spend
+         * @description An export from Ads Manager, TikTok, Google Ads or Snapchat, or the seller's sheet: a day and the amount spent per row, optionally campaign, ad set and ad ids and names, impressions and clicks. The same day and ids replace earlier rows; the days are recomputed. 10 a minute. Behind the `profit` and `ad_spend` features.
+         */
+        post: operations["importAdSpend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/crm/segments": {
         parameters: {
             query?: never;
@@ -16239,6 +16535,313 @@ export interface components {
                 in_stock?: boolean;
                 stock?: number | null;
             }[];
+        };
+        /** @description The seller's cost assumptions (#220), in the workspace's currency (minor units). Null: not entered (counts as 0, the profit is estimated). */
+        ProfitSettings: {
+            /** @example EGP */
+            currency: string;
+            /**
+             * Format: int64
+             * @description The courier's charge per parcel when its own fee isn't known.
+             */
+            shipping_cost: number | null;
+            /**
+             * Format: int64
+             * @description The return leg of a refused parcel; null: the outbound amount again (both ways).
+             */
+            return_cost: number | null;
+            /** @description Cash-collection fee in basis points of the amount collected (delivered COD orders). */
+            cod_fee_bps: number | null;
+            /**
+             * Format: int64
+             * @description Fixed cash-collection fee per delivered COD order.
+             */
+            cod_fee_fixed: number | null;
+            /** @description Payment fee of prepaid orders, in basis points of the total. */
+            payment_fee_bps: number | null;
+            /** @description Share the day's WhatsApp costs out to its orders. */
+            include_message_costs: boolean;
+        };
+        ProductCost: {
+            /** Format: uuid */
+            id: string;
+            sku: string;
+            /**
+             * Format: int64
+             * @description Unit cost in the minor unit of `currency`.
+             */
+            cost: number;
+            /** @example EGP */
+            currency: string;
+            /**
+             * Format: date
+             * @description Orders placed from this day (workspace time) use this cost, until a later row.
+             */
+            effective_from: string;
+            note: string | null;
+            /** @enum {string} */
+            source: "manual" | "csv";
+            /** Format: date-time */
+            created_at: string;
+        };
+        FxRate: {
+            /** @example EGP */
+            currency: string;
+            /** Format: date */
+            effective_from: string;
+            /**
+             * @description Units of the workspace's currency for 1 unit of `currency`.
+             * @example 50.25
+             */
+            rate: string;
+            /** Format: int64 */
+            rate_micros: number;
+        };
+        CsvImportResult: {
+            rows: number;
+            saved: number;
+            rejected: number;
+            /** @description Ad spend only: the days written (their profit is recomputed). */
+            days?: string[];
+            errors: {
+                line: number;
+                column: string | null;
+                /** @enum {string} */
+                reason: "missing_columns" | "invalid_sku" | "invalid_currency" | "invalid_date" | "invalid_amount" | "invalid_platform" | "invalid_number" | "mixed_currency" | "invalid";
+            }[];
+        };
+        /** @description One order's true profit (#220): profit = revenue − product cost − shipping − return − COD fee − payment fee − message cost − ad spend. Amounts in the workspace's currency (minor units). */
+        OrderProfit: {
+            /** Format: uuid */
+            order_id: string;
+            /** Format: date */
+            day: string;
+            status: string;
+            /** @enum {string} */
+            outcome: "open" | "delivered" | "refused" | "cancelled";
+            /** @example EGP */
+            currency: string;
+            /**
+             * Format: int64
+             * @description The order's total when delivered or still open; 0 when refused or cancelled.
+             */
+            revenue: number;
+            /**
+             * Format: int64
+             * @description Items × each SKU's cost in effect on the order's day (0 when refused or cancelled).
+             */
+            product_cost: number;
+            /**
+             * Format: int64
+             * @description The courier's fee when known, otherwise the shipping cost setting (0 when cancelled).
+             */
+            shipping_cost: number;
+            /**
+             * Format: int64
+             * @description Refused only: the return leg.
+             */
+            return_cost: number;
+            /**
+             * Format: int64
+             * @description Cash-collection fee (COD, when the courier's fee isn't known).
+             */
+            cod_fee: number;
+            /**
+             * Format: int64
+             * @description Prepaid orders' payment fee.
+             */
+            payment_fee: number;
+            /**
+             * Format: int64
+             * @description The order's share of its day's WhatsApp costs.
+             */
+            message_cost: number;
+            /**
+             * Format: int64
+             * @description The order's share of ad spend: its ad's, its chat link campaign's, or the day's blended rest.
+             */
+            ad_cost: number;
+            /**
+             * Format: int64
+             * @description Revenue minus every cost.
+             */
+            profit: number;
+            /** @description Still open, or a cost is missing. */
+            estimated: boolean;
+            missing: ("product_cost" | "shipping_cost" | "cod_fee" | "payment_fee" | "fx_rate")[];
+            /** @description `ad:<id>`, `chat_link:<id>` or `campaign:<id>` (last touch), or null. */
+            attribution: string | null;
+            /** Format: date-time */
+            computed_at: string;
+        };
+        /** @description A connected ad account (#222). Its tokens are never returned. */
+        AdAccount: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            platform: "meta" | "tiktok" | "google" | "snapchat";
+            external_id: string;
+            name: string;
+            /** @example EGP */
+            currency: string;
+            /** @enum {string} */
+            status: "active" | "error";
+            has_refresh_token: boolean;
+            /** Format: date-time */
+            token_expires_at: string | null;
+            /** Format: date-time */
+            last_synced_at: string | null;
+            /** @enum {string|null} */
+            last_error: "token-invalid" | "rate-limited" | "unavailable" | "bad-response" | "not-configured" | "secret-unreadable" | null;
+            /** Format: date-time */
+            last_error_at: string | null;
+            /** Format: date-time */
+            created_at: string | null;
+        };
+        AdSpendRow: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            platform: "meta" | "tiktok" | "google" | "snapchat" | "other";
+            /** Format: date */
+            day: string;
+            campaign_id: string;
+            campaign_name: string | null;
+            adset_id: string;
+            adset_name: string | null;
+            ad_id: string;
+            ad_name: string | null;
+            /** Format: uuid */
+            account_id: string | null;
+            /** @example EGP */
+            currency: string;
+            /**
+             * Format: int64
+             * @description In the minor unit of `currency`.
+             */
+            spend: number;
+            /**
+             * Format: int64
+             * @description In the workspace's currency at the stored rate of the day; null until a rate exists.
+             */
+            spend_converted: number | null;
+            /** Format: int64 */
+            impressions: number;
+            /** Format: int64 */
+            clicks: number;
+            /** @enum {string} */
+            source: "api" | "csv";
+        };
+        ProfitNumbers: {
+            /** Format: int64 */
+            orders: number;
+            /** Format: int64 */
+            delivered: number;
+            /** Format: int64 */
+            refused: number;
+            /** Format: int64 */
+            cancelled: number;
+            /** Format: int64 */
+            open: number;
+            /** Format: int64 */
+            estimated_orders: number;
+            /** Format: int64 */
+            units: number;
+            /** Format: int64 */
+            revenue: number;
+            /** Format: int64 */
+            product_cost: number;
+            /** Format: int64 */
+            shipping_cost: number;
+            /** Format: int64 */
+            return_cost: number;
+            /** Format: int64 */
+            cod_fee: number;
+            /** Format: int64 */
+            payment_fee: number;
+            /** Format: int64 */
+            message_cost: number;
+            /** Format: int64 */
+            ad_cost: number;
+            /**
+             * Format: int64
+             * @description Spend and message costs of days without any order (on the totals and day rows; included in their profit).
+             */
+            unallocated_cost: number;
+            /** Format: int64 */
+            profit: number;
+            /** @description profit ÷ revenue; null without revenue. */
+            margin: number | null;
+        };
+        /** @description True profit (#223), read from the daily rollups. */
+        ProfitReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            timezone: string;
+            /** @enum {string} */
+            by: "day" | "product" | "campaign" | "courier" | "governorate" | "source" | "agent";
+            /** @example EGP */
+            currency: string;
+            totals: components["schemas"]["ProfitNumbers"];
+            groups: (components["schemas"]["ProfitNumbers"] & {
+                /** @description The day, SKU (`-` without one), attribution (`ad:<id>`, `chat_link:<id>`, `campaign:<id>`, `none`), courier, governorate code, source or agent id (`-` unknown). */
+                key: string;
+                /** @description The product title, or the ad's name. */
+                label: string | null;
+            })[];
+            /** Format: date-time */
+            refreshed_at: string | null;
+        };
+        AdResult: {
+            /** @description The ad or post id (Meta's referral `source_id`, or the imported ad id). */
+            ad_id: string;
+            platform: string | null;
+            /** @description `ad` or `post` (Meta's referral). */
+            source_type: string | null;
+            headline: string | null;
+            source_url: string | null;
+            ad_name: string | null;
+            campaign_id: string | null;
+            campaign_name: string | null;
+            /** @description People whose conversation it started in the period. */
+            conversations: number;
+            orders: number;
+            delivered_orders: number;
+            /**
+             * Format: int64
+             * @description Workspace currency.
+             */
+            delivered_revenue: number;
+            /**
+             * Format: int64
+             * @description Workspace currency (converted rows only).
+             */
+            spend: number;
+            /** @description False when some spend has no exchange rate yet. */
+            spend_complete: boolean;
+            /** Format: int64 */
+            impressions: number;
+            /** Format: int64 */
+            clicks: number;
+            /** @description Delivered revenue ÷ spend. */
+            roas: number | null;
+            /**
+             * Format: int64
+             * @description Spend ÷ delivered orders.
+             */
+            cost_per_delivered: number | null;
+        };
+        AdResults: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            timezone: string;
+            /** @example EGP */
+            currency: string;
+            ads: components["schemas"]["AdResult"][];
         };
         CrmCustomer: {
             /** Format: uuid */
@@ -37151,6 +37754,699 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    analyticsProfit: {
+        parameters: {
+            query?: {
+                /** @description First day (the workspace's time zone). Default: 29 days before `to`. */
+                from?: string;
+                /** @description Last day, included. Default: today. */
+                to?: string;
+                by?: "day" | "product" | "campaign" | "courier" | "governorate" | "source" | "agent";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProfitReport"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsAds: {
+        parameters: {
+            query?: {
+                /** @description First day (the workspace's time zone). Default: 29 days before `to`. */
+                from?: string;
+                /** @description Last day, included. Default: today. */
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdResults"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    profitSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProfitSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateProfitSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: int64
+                     * @description The courier's charge per parcel when its own fee isn't known.
+                     */
+                    shipping_cost?: number | null;
+                    /**
+                     * Format: int64
+                     * @description The return leg of a refused parcel; null: the outbound amount again (both ways).
+                     */
+                    return_cost?: number | null;
+                    /** @description Cash-collection fee in basis points of the amount collected (delivered COD orders). */
+                    cod_fee_bps?: number | null;
+                    /**
+                     * Format: int64
+                     * @description Fixed cash-collection fee per delivered COD order.
+                     */
+                    cod_fee_fixed?: number | null;
+                    /** @description Payment fee of prepaid orders, in basis points of the total. */
+                    payment_fee_bps?: number | null;
+                    /** @description Share the day's WhatsApp costs out to its orders. */
+                    include_message_costs?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProfitSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listProductCosts: {
+        parameters: {
+            query?: {
+                sku?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Product costs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductCost"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createProductCost: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    sku: string;
+                    /** Format: int64 */
+                    cost: number;
+                    /**
+                     * @description Default: the workspace's.
+                     * @example EGP
+                     */
+                    currency?: string;
+                    /** Format: date */
+                    effective_from?: string;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductCost"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    importProductCosts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description A CSV file (UTF-8 or UTF-16, comma, semicolon or tab), up to PROFIT_CSV_MAX_ROWS rows (20,000) and PROFIT_CSV_MAX_KB (4 MB).
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CsvImportResult"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deleteProductCost: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                cost: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listFxRates: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FxRate"][];
+                        meta: {
+                            /** @example EGP */
+                            currency: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setFxRate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example EGP */
+                    currency: string;
+                    /** Format: date */
+                    effective_from: string;
+                    /**
+                     * @description Positive, at most 6 decimals.
+                     * @example 50.25
+                     */
+                    rate: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FxRate"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteFxRate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                currency: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    orderProfit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderProfit"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listAdAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdAccount"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    connectAdAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    platform: "meta" | "tiktok" | "google" | "snapchat";
+                    external_id: string;
+                    name: string;
+                    /**
+                     * @description The account's currency (its spend is reported in it).
+                     * @example EGP
+                     */
+                    currency: string;
+                    access_token: string;
+                    refresh_token?: string | null;
+                    /** Format: date-time */
+                    token_expires_at?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Reconnected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdAccount"];
+                    };
+                };
+            };
+            /** @description Connected */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdAccount"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteAdAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    syncAdAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    from?: string;
+                    /** Format: date */
+                    to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            queued: boolean;
+                            account: components["schemas"]["AdAccount"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listAdSpend: {
+        parameters: {
+            query?: {
+                /** @description First day. */
+                from?: string;
+                /** @description Last day, included. */
+                to?: string;
+                platform?: "meta" | "tiktok" | "google" | "snapchat" | "other";
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ad spend */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdSpendRow"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    importAdSpend: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description A CSV file (UTF-8 or UTF-16, comma, semicolon or tab), up to PROFIT_CSV_MAX_ROWS rows (20,000) and PROFIT_CSV_MAX_KB (4 MB).
+                     */
+                    file: string;
+                    /**
+                     * @description When the file has no platform column.
+                     * @enum {string}
+                     */
+                    platform?: "meta" | "tiktok" | "google" | "snapchat" | "other";
+                    /**
+                     * @description When neither a column nor the spend header ("Amount spent (USD)") says. Default: the workspace's.
+                     * @example EGP
+                     */
+                    currency?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CsvImportResult"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     listSegments: {

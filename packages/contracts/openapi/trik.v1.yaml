@@ -67,6 +67,8 @@ tags:
   description: 'CRM depth (WP27, feature flag `crm`): dynamic segments (#75, #124) used as campaign and automation audiences, the sales pipeline with lost reasons (#270, #271), tasks and follow-ups (#272), and duplicate customers with merge and undo (#273, #236).'
 - name: Supervision
   description: 'Team supervision (WP27, feature flag `supervision`): the live view, take-over, reassign and coaching notes (#277), quality scorecards (#278), targets and commission (#279), and agent activity from the app heartbeat only (#280).'
+- name: Profit
+  description: 'True profit and ad spend (WP25: #220–#224): product costs, exchange rates, cost settings, ad accounts and spend imports, each order''s profit.'
 paths:
   /auth/register:
     post:
@@ -25483,6 +25485,880 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /analytics/profit:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsProfit
+      summary: Profit dashboard
+      x-permission: profit.finance.read
+      description: Real profit against revenue (#223) by day, product, campaign (attribution), courier, governorate, source or agent, from the daily rollups. A year at most. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 'First day (the workspace''s time zone). Default: 29 days before `to`.'
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      - in: query
+        name: by
+        schema:
+          type: string
+          enum:
+          - day
+          - product
+          - campaign
+          - courier
+          - governorate
+          - source
+          - agent
+          default: day
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfitReport'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/ads:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsAds
+      summary: Results per ad
+      x-permission: profit.finance.read
+      description: Which ad or post started conversations, the orders and delivered orders it brought, its spend and ROAS (#224). 92 days at most. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 'First day (the workspace''s time zone). Default: 29 days before `to`.'
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdResults'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/settings:
+    get:
+      tags:
+      - Profit
+      operationId: profitSettings
+      summary: Cost settings
+      x-permission: profit.finance.read
+      description: The seller's cost assumptions (#220). Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfitSettings'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Profit
+      operationId: updateProfitSettings
+      summary: Change cost settings
+      x-permission: profit.costs.manage
+      description: Changes the cost assumptions and recomputes the recent days' profit (queued). Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shipping_cost:
+                  type:
+                  - integer
+                  - 'null'
+                  format: int64
+                  description: The courier's charge per parcel when its own fee isn't known.
+                return_cost:
+                  type:
+                  - integer
+                  - 'null'
+                  format: int64
+                  description: 'The return leg of a refused parcel; null: the outbound amount again (both ways).'
+                cod_fee_bps:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 10000
+                  description: Cash-collection fee in basis points of the amount collected (delivered COD orders).
+                cod_fee_fixed:
+                  type:
+                  - integer
+                  - 'null'
+                  format: int64
+                  description: Fixed cash-collection fee per delivered COD order.
+                payment_fee_bps:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 10000
+                  description: Payment fee of prepaid orders, in basis points of the total.
+                include_message_costs:
+                  type: boolean
+                  description: Share the day's WhatsApp costs out to its orders.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfitSettings'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/product-costs:
+    get:
+      tags:
+      - Profit
+      operationId: listProductCosts
+      summary: Product costs
+      x-permission: profit.finance.read
+      description: Costs per SKU with the day each takes effect (#221), newest first. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: sku
+        schema:
+          type: string
+          maxLength: 100
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Product costs
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProductCost'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Profit
+      operationId: createProductCost
+      summary: Enter a product cost
+      x-permission: profit.costs.manage
+      description: A SKU's cost from a day on (default today). Replaces the row of the same SKU and day. Past orders keep the cost in effect on their day; the days from `effective_from` are recomputed. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - sku
+              - cost
+              properties:
+                sku:
+                  type: string
+                  maxLength: 100
+                cost:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 10000000000
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  example: EGP
+                  description: 'Default: the workspace''s.'
+                effective_from:
+                  type: string
+                  format: date
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 200
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProductCost'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/product-costs/import:
+    post:
+      tags:
+      - Profit
+      operationId: importProductCosts
+      summary: Import product costs
+      x-permission: profit.costs.manage
+      description: A spreadsheet with SKU and cost columns, optionally the date and currency (English or Arabic headers). Valid rows are saved, the rest reported. 10 a minute. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: A CSV file (UTF-8 or UTF-16, comma, semicolon or tab), up to PROFIT_CSV_MAX_ROWS rows (20,000) and PROFIT_CSV_MAX_KB (4 MB).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CsvImportResult'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /profit/product-costs/{cost}:
+    delete:
+      tags:
+      - Profit
+      operationId: deleteProductCost
+      summary: Delete a product cost
+      x-permission: profit.costs.manage
+      description: Removes the row; the days from its date are recomputed. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: cost
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /profit/fx-rates:
+    get:
+      tags:
+      - Profit
+      operationId: listFxRates
+      summary: Exchange rates
+      x-permission: profit.finance.read
+      description: The stored rates into the workspace's currency (`meta.currency`). Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: Rates
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FxRate'
+                  meta:
+                    type: object
+                    required:
+                    - currency
+                    properties:
+                      currency:
+                        type: string
+                        pattern: ^[A-Z]{3}$
+                        example: EGP
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Profit
+      operationId: setFxRate
+      summary: Store an exchange rate
+      x-permission: profit.costs.manage
+      description: A rate from a day on (replaces the same currency and day). Ad spend and costs in that currency are converted again and the days from it recomputed. Without a USD rate, an EGP workspace's message costs use Trik's estimate and are marked `fx_rate` missing. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - currency
+              - effective_from
+              - rate
+              properties:
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  example: EGP
+                effective_from:
+                  type: string
+                  format: date
+                rate:
+                  type: string
+                  example: '50.25'
+                  description: Positive, at most 6 decimals.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FxRate'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/fx-rates/{currency}/{day}:
+    delete:
+      tags:
+      - Profit
+      operationId: deleteFxRate
+      summary: Delete an exchange rate
+      x-permission: profit.costs.manage
+      description: Removes the rate of that currency and day. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: currency
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+      - in: path
+        name: day
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /profit/orders/{order}:
+    get:
+      tags:
+      - Profit
+      operationId: orderProfit
+      summary: An order's true profit
+      x-permission: profit.finance.read
+      description: The order's profit and every part of it (#220); computed now when its day hasn't been yet. 120 a minute. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderProfit'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /profit/ad-accounts:
+    get:
+      tags:
+      - Profit
+      operationId: listAdAccounts
+      summary: Ad accounts
+      x-permission: profit.finance.read
+      description: Connected ad accounts and their sync state (#222). Tokens are never returned. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdAccount'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Profit
+      operationId: connectAdAccount
+      summary: Connect an ad account
+      x-permission: profit.ad_spend.manage
+      description: 'Connects (or reconnects: 200) an account with a token from the platform, encrypted at rest, and queues its first sync. Meta `act_<digits>` or digits, TikTok advertiser id, Google customer id (with or without dashes), Snapchat account uuid. 20 accounts per workspace (422 `ad-account-limit`). Lab workspaces, and installations without `PROFIT_AD_SPEND_DRIVER=live`, read deterministic fake spend. Behind the `profit` and `ad_spend` features.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - platform
+              - external_id
+              - name
+              - currency
+              - access_token
+              properties:
+                platform:
+                  type: string
+                  enum:
+                  - meta
+                  - tiktok
+                  - google
+                  - snapchat
+                external_id:
+                  type: string
+                  maxLength: 64
+                name:
+                  type: string
+                  maxLength: 120
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  example: EGP
+                  description: The account's currency (its spend is reported in it).
+                access_token:
+                  type: string
+                  minLength: 8
+                  maxLength: 4096
+                  writeOnly: true
+                refresh_token:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+                  writeOnly: true
+                token_expires_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+      responses:
+        '200':
+          description: Reconnected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdAccount'
+                required:
+                - data
+        '201':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdAccount'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/ad-accounts/{account}:
+    delete:
+      tags:
+      - Profit
+      operationId: deleteAdAccount
+      summary: Disconnect an ad account
+      x-permission: profit.ad_spend.manage
+      description: Deletes the account and its token; its imported spend stays. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Disconnected
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /profit/ad-accounts/{account}/sync:
+    post:
+      tags:
+      - Profit
+      operationId: syncAdAccount
+      summary: Sync an ad account
+      x-permission: profit.ad_spend.manage
+      description: Queues a sync of the last days (`PROFIT_SYNC_DAYS`, 3) or of `from`–`to` (93 days at most); those days' rows are replaced. 6 a minute. The tick syncs every account every six hours. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                from:
+                  type: string
+                  format: date
+                to:
+                  type: string
+                  format: date
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - queued
+                    - account
+                    properties:
+                      queued:
+                        type: boolean
+                      account:
+                        $ref: '#/components/schemas/AdAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /profit/ad-spend:
+    get:
+      tags:
+      - Profit
+      operationId: listAdSpend
+      summary: Ad spend
+      x-permission: profit.finance.read
+      description: Daily spend per campaign, ad set and ad, newest day first. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+        description: First day.
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Last day, included.
+      - in: query
+        name: platform
+        schema:
+          type: string
+          enum:
+          - meta
+          - tiktok
+          - google
+          - snapchat
+          - other
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Ad spend
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdSpendRow'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/ad-spend/import:
+    post:
+      tags:
+      - Profit
+      operationId: importAdSpend
+      summary: Import ad spend
+      x-permission: profit.ad_spend.manage
+      description: 'An export from Ads Manager, TikTok, Google Ads or Snapchat, or the seller''s sheet: a day and the amount spent per row, optionally campaign, ad set and ad ids and names, impressions and clicks. The same day and ids replace earlier rows; the days are recomputed. 10 a minute. Behind the `profit` and `ad_spend` features.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: A CSV file (UTF-8 or UTF-16, comma, semicolon or tab), up to PROFIT_CSV_MAX_ROWS rows (20,000) and PROFIT_CSV_MAX_KB (4 MB).
+                platform:
+                  type: string
+                  enum:
+                  - meta
+                  - tiktok
+                  - google
+                  - snapchat
+                  - other
+                  description: When the file has no platform column.
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  example: EGP
+                  description: 'When neither a column nor the spend header ("Amount spent (USD)") says. Default: the workspace''s.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CsvImportResult'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /crm/segments:
     get:
       operationId: listSegments
@@ -44972,6 +45848,678 @@ components:
                 type:
                 - integer
                 - 'null'
+    ProfitSettings:
+      type: object
+      description: 'The seller''s cost assumptions (#220), in the workspace''s currency (minor units). Null: not entered (counts as 0, the profit is estimated).'
+      required:
+      - currency
+      - shipping_cost
+      - return_cost
+      - cod_fee_bps
+      - cod_fee_fixed
+      - payment_fee_bps
+      - include_message_costs
+      properties:
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        shipping_cost:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: The courier's charge per parcel when its own fee isn't known.
+        return_cost:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: 'The return leg of a refused parcel; null: the outbound amount again (both ways).'
+        cod_fee_bps:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 10000
+          description: Cash-collection fee in basis points of the amount collected (delivered COD orders).
+        cod_fee_fixed:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Fixed cash-collection fee per delivered COD order.
+        payment_fee_bps:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 10000
+          description: Payment fee of prepaid orders, in basis points of the total.
+        include_message_costs:
+          type: boolean
+          description: Share the day's WhatsApp costs out to its orders.
+    ProductCost:
+      type: object
+      required:
+      - id
+      - sku
+      - cost
+      - currency
+      - effective_from
+      - note
+      - source
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+          maxLength: 100
+        cost:
+          type: integer
+          format: int64
+          description: Unit cost in the minor unit of `currency`.
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        effective_from:
+          type: string
+          format: date
+          description: Orders placed from this day (workspace time) use this cost, until a later row.
+        note:
+          type:
+          - string
+          - 'null'
+        source:
+          type: string
+          enum:
+          - manual
+          - csv
+        created_at:
+          type: string
+          format: date-time
+    FxRate:
+      type: object
+      required:
+      - currency
+      - effective_from
+      - rate
+      - rate_micros
+      properties:
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        effective_from:
+          type: string
+          format: date
+        rate:
+          type: string
+          example: '50.25'
+          description: Units of the workspace's currency for 1 unit of `currency`.
+        rate_micros:
+          type: integer
+          format: int64
+    CsvImportResult:
+      type: object
+      required:
+      - rows
+      - saved
+      - rejected
+      - errors
+      properties:
+        rows:
+          type: integer
+        saved:
+          type: integer
+        rejected:
+          type: integer
+        days:
+          type: array
+          items:
+            type: string
+            format: date
+          description: 'Ad spend only: the days written (their profit is recomputed).'
+        errors:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required:
+            - line
+            - column
+            - reason
+            properties:
+              line:
+                type: integer
+              column:
+                type:
+                - string
+                - 'null'
+              reason:
+                type: string
+                enum:
+                - missing_columns
+                - invalid_sku
+                - invalid_currency
+                - invalid_date
+                - invalid_amount
+                - invalid_platform
+                - invalid_number
+                - mixed_currency
+                - invalid
+    OrderProfit:
+      type: object
+      description: 'One order''s true profit (#220): profit = revenue − product cost − shipping − return − COD fee − payment fee − message cost − ad spend. Amounts in the workspace''s currency (minor units).'
+      required:
+      - order_id
+      - day
+      - status
+      - outcome
+      - currency
+      - revenue
+      - product_cost
+      - shipping_cost
+      - return_cost
+      - cod_fee
+      - payment_fee
+      - message_cost
+      - ad_cost
+      - profit
+      - estimated
+      - missing
+      - attribution
+      - computed_at
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        day:
+          type: string
+          format: date
+        status:
+          type: string
+        outcome:
+          type: string
+          enum:
+          - open
+          - delivered
+          - refused
+          - cancelled
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        revenue:
+          type: integer
+          format: int64
+          description: The order's total when delivered or still open; 0 when refused or cancelled.
+        product_cost:
+          type: integer
+          format: int64
+          description: Items × each SKU's cost in effect on the order's day (0 when refused or cancelled).
+        shipping_cost:
+          type: integer
+          format: int64
+          description: The courier's fee when known, otherwise the shipping cost setting (0 when cancelled).
+        return_cost:
+          type: integer
+          format: int64
+          description: 'Refused only: the return leg.'
+        cod_fee:
+          type: integer
+          format: int64
+          description: Cash-collection fee (COD, when the courier's fee isn't known).
+        payment_fee:
+          type: integer
+          format: int64
+          description: Prepaid orders' payment fee.
+        message_cost:
+          type: integer
+          format: int64
+          description: The order's share of its day's WhatsApp costs.
+        ad_cost:
+          type: integer
+          format: int64
+          description: 'The order''s share of ad spend: its ad''s, its chat link campaign''s, or the day''s blended rest.'
+        profit:
+          type: integer
+          format: int64
+          description: Revenue minus every cost.
+        estimated:
+          type: boolean
+          description: Still open, or a cost is missing.
+        missing:
+          type: array
+          items:
+            type: string
+            enum:
+            - product_cost
+            - shipping_cost
+            - cod_fee
+            - payment_fee
+            - fx_rate
+        attribution:
+          type:
+          - string
+          - 'null'
+          description: '`ad:<id>`, `chat_link:<id>` or `campaign:<id>` (last touch), or null.'
+        computed_at:
+          type: string
+          format: date-time
+    AdAccount:
+      type: object
+      description: A connected ad account (#222). Its tokens are never returned.
+      required:
+      - id
+      - platform
+      - external_id
+      - name
+      - currency
+      - status
+      - has_refresh_token
+      - token_expires_at
+      - last_synced_at
+      - last_error
+      - last_error_at
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum:
+          - meta
+          - tiktok
+          - google
+          - snapchat
+        external_id:
+          type: string
+        name:
+          type: string
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        status:
+          type: string
+          enum:
+          - active
+          - error
+        has_refresh_token:
+          type: boolean
+        token_expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_synced_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_error:
+          type:
+          - string
+          - 'null'
+          enum:
+          - token-invalid
+          - rate-limited
+          - unavailable
+          - bad-response
+          - not-configured
+          - secret-unreadable
+          - null
+        last_error_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AdSpendRow:
+      type: object
+      required:
+      - id
+      - platform
+      - day
+      - campaign_id
+      - campaign_name
+      - adset_id
+      - adset_name
+      - ad_id
+      - ad_name
+      - account_id
+      - currency
+      - spend
+      - spend_converted
+      - impressions
+      - clicks
+      - source
+      properties:
+        id:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum:
+          - meta
+          - tiktok
+          - google
+          - snapchat
+          - other
+        day:
+          type: string
+          format: date
+        campaign_id:
+          type: string
+        campaign_name:
+          type:
+          - string
+          - 'null'
+        adset_id:
+          type: string
+        adset_name:
+          type:
+          - string
+          - 'null'
+        ad_id:
+          type: string
+        ad_name:
+          type:
+          - string
+          - 'null'
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        spend:
+          type: integer
+          format: int64
+          description: In the minor unit of `currency`.
+        spend_converted:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: In the workspace's currency at the stored rate of the day; null until a rate exists.
+        impressions:
+          type: integer
+          format: int64
+        clicks:
+          type: integer
+          format: int64
+        source:
+          type: string
+          enum:
+          - api
+          - csv
+    ProfitNumbers:
+      type: object
+      required:
+      - orders
+      - delivered
+      - refused
+      - cancelled
+      - open
+      - estimated_orders
+      - units
+      - revenue
+      - product_cost
+      - shipping_cost
+      - return_cost
+      - cod_fee
+      - payment_fee
+      - message_cost
+      - ad_cost
+      - unallocated_cost
+      - profit
+      - margin
+      properties:
+        orders:
+          type: integer
+          format: int64
+        delivered:
+          type: integer
+          format: int64
+        refused:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
+        open:
+          type: integer
+          format: int64
+        estimated_orders:
+          type: integer
+          format: int64
+        units:
+          type: integer
+          format: int64
+        revenue:
+          type: integer
+          format: int64
+        product_cost:
+          type: integer
+          format: int64
+        shipping_cost:
+          type: integer
+          format: int64
+        return_cost:
+          type: integer
+          format: int64
+        cod_fee:
+          type: integer
+          format: int64
+        payment_fee:
+          type: integer
+          format: int64
+        message_cost:
+          type: integer
+          format: int64
+        ad_cost:
+          type: integer
+          format: int64
+        unallocated_cost:
+          type: integer
+          format: int64
+          description: Spend and message costs of days without any order (on the totals and day rows; included in their profit).
+        profit:
+          type: integer
+          format: int64
+        margin:
+          type:
+          - number
+          - 'null'
+          description: profit ÷ revenue; null without revenue.
+    ProfitReport:
+      type: object
+      description: True profit (#223), read from the daily rollups.
+      required:
+      - from
+      - to
+      - timezone
+      - by
+      - currency
+      - totals
+      - groups
+      - refreshed_at
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        by:
+          type: string
+          enum:
+          - day
+          - product
+          - campaign
+          - courier
+          - governorate
+          - source
+          - agent
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        totals:
+          $ref: '#/components/schemas/ProfitNumbers'
+        groups:
+          type: array
+          maxItems: 500
+          items:
+            allOf:
+            - $ref: '#/components/schemas/ProfitNumbers'
+            - type: object
+              required:
+              - key
+              - label
+              properties:
+                key:
+                  type: string
+                  description: The day, SKU (`-` without one), attribution (`ad:<id>`, `chat_link:<id>`, `campaign:<id>`, `none`), courier, governorate code, source or agent id (`-` unknown).
+                label:
+                  type:
+                  - string
+                  - 'null'
+                  description: The product title, or the ad's name.
+        refreshed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AdResult:
+      type: object
+      required:
+      - ad_id
+      - platform
+      - source_type
+      - headline
+      - source_url
+      - ad_name
+      - campaign_id
+      - campaign_name
+      - conversations
+      - orders
+      - delivered_orders
+      - delivered_revenue
+      - spend
+      - spend_complete
+      - impressions
+      - clicks
+      - roas
+      - cost_per_delivered
+      properties:
+        ad_id:
+          type: string
+          description: The ad or post id (Meta's referral `source_id`, or the imported ad id).
+        platform:
+          type:
+          - string
+          - 'null'
+        source_type:
+          type:
+          - string
+          - 'null'
+          description: '`ad` or `post` (Meta''s referral).'
+        headline:
+          type:
+          - string
+          - 'null'
+        source_url:
+          type:
+          - string
+          - 'null'
+        ad_name:
+          type:
+          - string
+          - 'null'
+        campaign_id:
+          type:
+          - string
+          - 'null'
+        campaign_name:
+          type:
+          - string
+          - 'null'
+        conversations:
+          type: integer
+          description: People whose conversation it started in the period.
+        orders:
+          type: integer
+        delivered_orders:
+          type: integer
+        delivered_revenue:
+          type: integer
+          format: int64
+          description: Workspace currency.
+        spend:
+          type: integer
+          format: int64
+          description: Workspace currency (converted rows only).
+        spend_complete:
+          type: boolean
+          description: False when some spend has no exchange rate yet.
+        impressions:
+          type: integer
+          format: int64
+        clicks:
+          type: integer
+          format: int64
+        roas:
+          type:
+          - number
+          - 'null'
+          description: Delivered revenue ÷ spend.
+        cost_per_delivered:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Spend ÷ delivered orders.
+    AdResults:
+      type: object
+      required:
+      - from
+      - to
+      - timezone
+      - currency
+      - ads
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        ads:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdResult'
     CrmCustomer:
       type: object
       required:

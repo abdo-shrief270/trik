@@ -8,6 +8,7 @@ use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Features\Features;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Profit\CourierFees;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Contacts\Domain\StopWords;
@@ -17,6 +18,7 @@ use Modules\Couriers\Application\CustomerUpdates;
 use Modules\Couriers\Application\Jobs\HandleRescueReply;
 use Modules\Couriers\Application\Jobs\HandleReviewReply;
 use Modules\Couriers\Application\Rescues;
+use Modules\Couriers\Application\SettledCourierFees;
 use Modules\Couriers\Domain\RescueAnswer;
 use Modules\Couriers\Domain\ReviewRating;
 use Modules\Couriers\Infrastructure\Console\TickCommand;
@@ -32,6 +34,12 @@ use Modules\WhatsApp\Domain\Direction;
  */
 final class CouriersServiceProvider extends ModuleServiceProvider
 {
+    protected function registerModule(): void
+    {
+        // the courier's settled fee per order, for the true profit (#220)
+        $this->app->bind(CourierFees::class, SettledCourierFees::class);
+    }
+
     protected function permissions(): array
     {
         return [
