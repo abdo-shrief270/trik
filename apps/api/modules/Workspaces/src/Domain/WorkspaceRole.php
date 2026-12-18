@@ -38,7 +38,11 @@ enum WorkspaceRole: string
         // the call queue (#193) and deposits' proofs (#192)
         'confirmation.calls.work',
         'payments.deposits.record',
+        // payment links and the prepaid offer from the chat (#215, #189); refunds are the owners' and admins'
+        'payments.links.create',
         'couriers.settings.view',
+        // a customer's return or exchange, recorded from the chat (#197); a supervisor decides
+        'couriers.returns.request',
         'contacts.contacts.view',
         'contacts.contacts.update',
         'contacts.contacts.block',
@@ -46,6 +50,8 @@ enum WorkspaceRole: string
         'contacts.pii.view',
         // the teams and the inbox's rules (hours, assignment), to read only (#553): who to move a conversation to
         'workspace.teams.view',
+        // the branches and the places they serve (#291), to read only
+        'workspace.branches.view',
         // their own row of agent performance (#143); supervisors see everyone's (they have analytics.reports.view)
         'analytics.performance.view',
     ];
@@ -64,17 +70,23 @@ enum WorkspaceRole: string
         'channels.links.view',
         'commerce.stores.view',
         'compliance.requests.view',
+        'compliance.retention.view',
         'confirmation.settings.view',
         'contacts.consent.view',
         'contacts.contacts.view',
+        'couriers.accounts.view',
+        'couriers.scorecard.view',
         'couriers.settings.view',
+        'couriers.settlements.view',
         'inbox.conversations.view',
         'orders.orders.view',
+        'payments.accounts.view',
         'risk.settings.view',
         'whatsapp.messages.view',
         'whatsapp.numbers.view',
         'whatsapp.templates.view',
         'workspace.audit.view',
+        'workspace.branches.view',
         'workspace.members.view',
         'workspace.teams.view',
     ];
@@ -102,6 +114,11 @@ enum WorkspaceRole: string
                 'confirmation.settings.manage',
                 'confirmation.holds.release',
                 'payments.deposits.waive',
+                // couriers (WP20): which couriers deliver best where, and the returns queue's decisions
+                'couriers.accounts.view',
+                'couriers.scorecard.view',
+                'couriers.returns.manage',
+                'payments.accounts.view',
             ],
             self::Agent => self::AGENT,
             // the confirmation board and the chat with the customer; no settings, no new orders
@@ -117,9 +134,11 @@ enum WorkspaceRole: string
                 'orders.orders.confirm',
                 'confirmation.calls.work',
                 'payments.deposits.record',
+                'payments.links.create',
                 'contacts.contacts.view',
                 'contacts.pii.view',
                 'workspace.teams.view',
+                'workspace.branches.view',
                 'analytics.performance.view',
             ],
             // campaigns and the consent they rely on; orders only to look at

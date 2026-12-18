@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payments\Application;
 
+use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Events\EventPublisher;
 use App\Support\Events\Outbox\Outbox;
 use App\Support\Features\Features;
@@ -28,6 +29,7 @@ use Modules\Payments\Application\Contracts\DepositEvent;
 use Modules\Payments\Application\Events\DepositExpired;
 use Modules\Payments\Application\Events\DepositPaid;
 use Modules\Payments\Domain\DepositStatus;
+use Modules\Payments\Infrastructure\Models\Account;
 use Modules\Payments\Infrastructure\Models\Deposit;
 use Modules\Workspaces\Application\AuditLog;
 
@@ -69,37 +71,55 @@ final class Deposits
         if (! $order->isCod() || $order->codAmount <= 0) {
             throw Problem::conflict('not-cod', 'Only a cash-on-delivery order can take a deposit.');
         }
-        $gateway = $method === 'link' ? $this->gateways->forLinks($this->tenant->require()) : null;
-        if ($method === 'link' && $gateway === null) {
+        // with `payment_links` and a connected gateway account (#205), the link is on the seller's own account
+        $ws = $this->tenant->require();
+        $viaAccount = $method === 'link' && EnsureFeatureEnabled::enabled('payment_links', $ws)
+            && Account::query()->where('status', 'active')->where('is_default', true)->exists();
+        $gateway = $method === 'link' && ! $viaAccount ? $this->gateways->forLinks($ws) : null;
+        if ($method === 'link' && ! $viaAccount && $gateway === null) {
             throw Problem::conflict('links-unavailable', 'No payment gateway takes deposit links here yet. Ask for a manual transfer instead.');
         }
+        // the link is made first, outside the transaction (a call to the gateway), with the deposit's id as its reference
+        $depositId = (string) Str::uuid7();
+        $link = $viaAccount ? app(PaymentLinks::class)->forDeposit($order, $depositId, max(1, min($amount, $order->codAmount)), $expiryHours, $actorId) : null;
 
-        $deposit = DB::transaction(function () use ($order, $amount, $method, $instructions, $expiryHours, $actorId, $channel, $language, $gateway): Deposit {
-            if (Deposit::query()->where('order_id', $order->id)->where('status', DepositStatus::Requested)->lockForUpdate()->exists()) {
-                throw Problem::conflict('deposit-open', 'This order already waits for a deposit.');
-            }
-            $amount = max(1, min($amount, $order->codAmount));
-            $deposit = Deposit::query()->create([
-                'order_id' => $order->id,
-                'customer_phone' => $order->customerPhone,
-                'amount' => $amount,
-                'currency' => $order->currency,
-                'method' => $method,
-                'status' => DepositStatus::Requested,
-                'instructions' => $method === 'manual' ? $instructions : null,
-                'language' => $language === 'en' ? 'en' : 'ar',
-                'expires_at' => now()->addHours($expiryHours),
-                'requested_by' => $actorId,
-            ]);
-            if ($gateway !== null) {
-                $token = Str::random(40);
-                $link = $gateway->link($deposit->id, $token, $amount, $order->currency, "Deposit for order {$order->number}");
-                $deposit->fill(['gateway' => $gateway->name(), 'reference' => $link->reference, 'link_url' => $link->url, 'link_token_hash' => hash('sha256', $token)])->save();
-            }
-            $this->manage->requireDeposit($order->id, $amount, $actorId, $channel);
+        try {
+            $deposit = DB::transaction(function () use ($order, $amount, $method, $instructions, $expiryHours, $actorId, $channel, $language, $gateway, $depositId, $link): Deposit {
+                if (Deposit::query()->where('order_id', $order->id)->where('status', DepositStatus::Requested)->lockForUpdate()->exists()) {
+                    throw Problem::conflict('deposit-open', 'This order already waits for a deposit.');
+                }
+                $amount = max(1, min($amount, $order->codAmount));
+                $deposit = (new Deposit)->forceFill(['id' => $depositId])->fill([
+                    'order_id' => $order->id,
+                    'customer_phone' => $order->customerPhone,
+                    'amount' => $amount,
+                    'currency' => $order->currency,
+                    'method' => $method,
+                    'status' => DepositStatus::Requested,
+                    'instructions' => $method === 'manual' ? $instructions : null,
+                    'language' => $language === 'en' ? 'en' : 'ar',
+                    'expires_at' => now()->addHours($expiryHours),
+                    'requested_by' => $actorId,
+                ]);
+                $deposit->save();
+                if ($link !== null) {
+                    $deposit->forceFill(['gateway' => $link->provider, 'reference' => $link->reference, 'link_url' => $link->url,
+                        'account_id' => $link->account_id, 'link_id' => $link->id])->save();
+                } elseif ($gateway !== null) {
+                    $token = Str::random(40);
+                    $link = $gateway->link($deposit->id, $token, $amount, $order->currency, "Deposit for order {$order->number}");
+                    $deposit->fill(['gateway' => $gateway->name(), 'reference' => $link->reference, 'link_url' => $link->url, 'link_token_hash' => hash('sha256', $token)])->save();
+                }
+                $this->manage->requireDeposit($order->id, $amount, $actorId, $channel);
 
-            return $deposit;
-        });
+                return $deposit;
+            });
+        } catch (\Throwable $e) {
+            if ($link !== null) {
+                $link->forceFill(['status' => 'cancelled'])->save(); // the deposit wasn't made: nobody may pay its link
+            }
+            throw $e;
+        }
 
         $message = $this->messages->tell($deposit, $order);
         OrderTimeline::add($order->id, 'deposit_message', null, ['deposit_id' => $deposit->id, 'result' => $message['result'], 'message_id' => $message['message_id']]);

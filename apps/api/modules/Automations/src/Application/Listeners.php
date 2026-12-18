@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Automations\Application;
 
 use App\Support\Features\Features;
+use Illuminate\Support\Str;
 use Modules\Automations\Application\Jobs\HandleInbound;
 use Modules\Automations\Application\Jobs\HandleOrderEvent;
 use Modules\Automations\Application\Jobs\HandleTagged;
@@ -12,6 +13,8 @@ use Modules\Automations\Domain\TriggerType;
 use Modules\Inbox\Application\Events\ConversationTagged;
 use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\Orders\Application\Events\OrderChanged;
+use Modules\Orders\Application\Events\OrderDeliveryChanged;
+use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderStatus;
 
 /**
@@ -59,6 +62,21 @@ final class Listeners
         if ($starts || $exits) {
             HandleOrderEvent::dispatch($event->orderId, $starts ? $trigger?->value : null, $exits)->afterCommit();
         }
+    }
+
+    /** A courier's delivery status (#568): out for delivery, or a failed attempt (each event its own trigger key: a parcel goes out again after a failed attempt). */
+    public function deliveryChanged(OrderDeliveryChanged $event): void
+    {
+        $trigger = match ($event->status) {
+            DeliveryStatus::OutForDelivery => TriggerType::OrderOutForDelivery,
+            DeliveryStatus::FailedAttempt => TriggerType::OrderDeliveryFailed,
+            default => null,
+        };
+        if ($trigger === null || ! Features::enabled('automations', $event->workspaceId)
+            || AutomationIndex::forTriggers($event->workspaceId, [$trigger]) === []) {
+            return;
+        }
+        HandleOrderEvent::dispatch($event->orderId, $trigger->value, false, ':'.Str::uuid7())->afterCommit();
     }
 
     public function conversationTagged(ConversationTagged $event): void

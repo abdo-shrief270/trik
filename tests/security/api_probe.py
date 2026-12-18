@@ -1835,6 +1835,273 @@ check("a non-member cannot read a workspace's automation", r.status_code == 403,
 r = call("GET", f"/v1/automations/{AUTO}/runs", SUP["token"], A["ws"])
 check("a supervisor sees an automation's runs", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
 
+# ---------------- couriers (WP20: #195–#197, #202–#204): accounts, handoff, labels, settlements, scorecard, returns
+import datetime
+import hmac
+CP_OUT = signup("couriers-outsider")
+CP_AG, CP_SUP, CP_RO = member(A["ws"], "agent"), member(A["ws"], "supervisor"), member(A["ws"], "read_only")
+idem = lambda: {"Idempotency-Key": str(uuid.uuid4())}
+r = call("POST", "/v1/couriers/accounts", A["token"], A["ws"], {"provider": "fake", "credentials": {"api_key": "probe-key-123"}, "workspace_id": B["ws"], "status": "disconnected", "webhook_secret": "mine"}, idem())
+CP_ACC = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+CP_SECRET = r.json()["data"].get("webhook_secret", "") if r.status_code == 201 else ""
+row = data_sql(f"select workspace_id || '/' || status || '/' || (credentials like '%probe-key-123%')::text || '/' || (webhook_secret like '%mine%')::text from couriers_accounts where id = '{CP_ACC}'")
+check("connecting a courier ignores forged workspace, status and secret, and stores the credentials encrypted",
+      r.status_code == 201 and row == f"{A['ws']}/active/false/false" and CP_SECRET not in ("", "mine") and "credentials" not in r.json()["data"], f"{r.status_code} {row} {r.text[:160]}")
+r = call("GET", "/v1/couriers/accounts", A["token"], A["ws"])
+check("listing courier accounts never shows credentials or the webhook secret", r.status_code == 200 and "probe-key-123" not in r.text and (not CP_SECRET or CP_SECRET not in r.text), f"{r.status_code} {r.text[:160]}")
+r = call("POST", "/v1/couriers/accounts", A["token"], A["ws"], {"provider": "../fake", "credentials": {"api_key": "probe-key-123"}}, idem())
+check("a courier key is only a key", r.status_code == 422, r.status_code)
+r = call("POST", "/v1/couriers/accounts", CP_OUT["token"], CP_OUT["ws"], {"provider": "fake", "credentials": {"api_key": "outsider-key-1"}}, idem())
+CP_OUT_ACC = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+CP_OUT_SECRET = r.json()["data"].get("webhook_secret", "") if r.status_code == 201 else ""
+
+# a confirmed order and a delivered one in A
+r = call("POST", "/v1/orders", A["token"], A["ws"], {"customer_phone": "01055500021", "items": [{"title": "courier", "quantity": 2, "unit_price": 30000}], "address": {"raw": "12 street, Dokki, Giza"}}, idem())
+CP_ORDER = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+data_sql(f"update orders_orders set status = 'confirmed' where id = '{CP_ORDER}'")
+r = call("POST", f"/v1/orders/{CP_ORDER}/shipment", A["token"], A["ws"], {"account_id": CP_OUT_ACC}, idem())
+check("booking on another workspace's courier account is refused", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/orders/{CP_ORDER}/shipment", A["token"], A["ws"], {"account_id": CP_ACC, "provider": "fake", "tracking_number": "FORGED", "status": "delivered"}, idem())
+CP_TRACK = r.json()["data"]["tracking_number"] if r.status_code == 201 else "none"
+check("booking ignores a forged tracking number and status", r.status_code == 201 and CP_TRACK != "FORGED" and r.json()["data"].get("status") is None, f"{r.status_code} {r.text[:160]}")
+
+# the account's tracking webhook: its own secret only, its own workspace only
+body = json.dumps({"events": [{"id": "cp1", "tracking_number": CP_TRACK, "status": "DELIVERED", "at": "2026-12-15T10:00:00Z"}]})
+sig = lambda s: "sha256=" + hmac.new(s.encode(), body.encode(), hashlib.sha256).hexdigest()
+r = requests.post(BASE + f"/webhooks/couriers/fake/{CP_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Courier-Signature": "sha256=" + "0" * 64}, timeout=60)
+check("a courier account webhook with a forged signature is refused", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/couriers/fake/{uuid.uuid4()}", data=body, headers={"Content-Type": "application/json", "X-Fake-Courier-Signature": sig(CP_SECRET or "x")}, timeout=60)
+check("a webhook for an unknown courier account is a 404", r.status_code == 404, r.status_code)
+r = requests.post(BASE + f"/webhooks/couriers/fake/{CP_OUT_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Courier-Signature": sig(CP_OUT_SECRET or "x")}, timeout=60)
+check("another workspace's courier account can't move this workspace's parcel", r.status_code == 200 and r.json().get("accepted") == 0 and r.json().get("unknown") == 1, f"{r.status_code} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/couriers/fake/{CP_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Courier-Signature": sig(CP_SECRET or "x")}, timeout=60)
+check("the account's own signed webhook moves its parcel", r.status_code == 200 and r.json().get("accepted") == 1, f"{r.status_code} {r.text[:120]}")
+
+# returns: photos are images by their bytes; requests and decisions stay in the workspace (the tracking above is queued:
+# no worker runs here, so the order is marked delivered directly)
+data_sql(f"update orders_orders set status = 'delivered' where id = '{CP_ORDER}'")
+h = {"Authorization": f"Bearer {CP_AG['token']}", "X-Workspace-Id": A["ws"], "Accept": "application/json"}
+r = requests.post(BASE + f"/v1/orders/{CP_ORDER}/returns", headers=h, data={"kind": "return", "reason_code": "damaged"}, files={"photos[]": ("p.png", b"<?php system($_GET[1]); ?>", "image/png")}, timeout=60)
+check("a return photo that isn't an image is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/orders/{CP_ORDER}/returns", CP_AG["token"], A["ws"], {"kind": "return", "reason_code": "damaged", "status": "refunded", "refund_amount": 1, "workspace_id": B["ws"]})
+CP_RET = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("an agent records a return; forged status, refund and workspace are ignored", r.status_code == 201 and r.json()["data"]["status"] == "requested" and r.json()["data"]["refund"] is None, f"{r.status_code} {r.text[:160]}")
+r = call("POST", f"/v1/returns/{CP_RET}/resolve", A["token"], A["ws"], {"resolution": "refunded", "refund_amount": 1, "refund_method": "cash"})
+check("a requested return can't jump to refunded", r.status_code == 409, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/couriers/settlements?cursor=forged", A["token"], A["ws"])
+check("a forged settlements cursor is refused", r.status_code == 400, r.status_code)
+csv = f"tracking_number,cod_collected\n{CP_TRACK},600.00\n=cmd|' /C calc'!A0,1\n"
+r = requests.post(BASE + "/v1/couriers/settlements", headers={"Authorization": f"Bearer {A['token']}", "X-Workspace-Id": A["ws"], "Accept": "application/json"},
+                  data={"account_id": CP_ACC}, files={"file": ("s.csv", csv.encode(), "text/csv")}, timeout=60)
+CP_SET = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("a settlement sheet is imported and matched", r.status_code == 201 and r.json()["data"]["matched"] == 1, f"{r.status_code} {r.text[:160]}")
+r = requests.post(BASE + "/v1/couriers/settlements", headers={"Authorization": f"Bearer {CP_OUT['token']}", "X-Workspace-Id": CP_OUT["ws"], "Accept": "application/json"},
+                  data={"account_id": CP_ACC}, files={"file": ("s.csv", csv.encode(), "text/csv")}, timeout=60)
+check("a settlement sheet can't be imported onto another workspace's account", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/couriers/handoffs", A["token"], A["ws"], {"order_ids": [CP_ORDER]}, idem())
+CP_HAND = r.json()["data"]["id"] if r.status_code == 202 else str(uuid.uuid4())
+
+# permission escalation and IDOR across every new endpoint
+D = (datetime.date.today() + datetime.timedelta(days=2)).isoformat()
+TODAY = (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=1)).isoformat()
+for method, path, body, agent_ok, sup_ok in [
+    ("GET", "/v1/couriers/accounts", None, False, True),
+    ("POST", "/v1/couriers/accounts", {"provider": "fake", "credentials": {"api_key": "escalate-1"}}, False, False),
+    ("PATCH", f"/v1/couriers/accounts/{CP_ACC}", {"label": "x", "rotate_webhook_secret": True}, False, False),
+    ("DELETE", f"/v1/couriers/accounts/{CP_ACC}", None, False, False),
+    ("POST", f"/v1/couriers/accounts/{CP_ACC}/settlements/sync", {"from": TODAY, "to": TODAY}, False, False),
+    ("POST", "/v1/couriers/handoffs", {"order_ids": [CP_ORDER]}, False, False),
+    ("GET", f"/v1/couriers/handoffs/{CP_HAND}", None, False, False),
+    ("POST", "/v1/couriers/labels", {"order_ids": [CP_ORDER]}, False, False),
+    ("GET", f"/v1/orders/{CP_ORDER}/shipment/label", None, False, False),
+    ("POST", f"/v1/orders/{CP_ORDER}/shipment/reschedule", {"date": D}, False, False),
+    ("POST", f"/v1/orders/{CP_ORDER}/shipment/address", None, False, False),
+    ("GET", f"/v1/orders/{CP_ORDER}/courier-suggestion", None, True, True),
+    ("GET", "/v1/couriers/scorecard", None, False, True),
+    ("GET", "/v1/couriers/settlements", None, False, False),
+    ("GET", f"/v1/couriers/settlements/{CP_SET}", None, False, False),
+    ("GET", f"/v1/orders/{CP_ORDER}/returns", None, True, True),
+    ("GET", "/v1/returns", None, True, True),
+    ("GET", f"/v1/returns/{CP_RET}", None, True, True),
+    ("GET", f"/v1/returns/{CP_RET}/photos/1", None, True, True),
+    ("POST", f"/v1/returns/{CP_RET}/approve", {}, False, True),
+    ("POST", f"/v1/returns/{CP_RET}/reject", {"note": "x"}, False, True),
+    ("POST", f"/v1/returns/{CP_RET}/cancel", None, False, True),
+    ("POST", f"/v1/returns/{CP_RET}/pickup", {}, False, True),
+    ("POST", f"/v1/returns/{CP_RET}/receive", None, False, True),
+    ("POST", f"/v1/returns/{CP_RET}/resolve", {"resolution": "closed"}, False, True),
+]:
+    shown = path.replace(CP_ACC, "{account}").replace(CP_ORDER, "{order}").replace(CP_RET, "{return}").replace(CP_SET, "{settlement}").replace(CP_HAND, "{handoff}")
+    hdr = idem() if method == "POST" else None
+    if not agent_ok:
+        r = call(method, path, CP_AG["token"], A["ws"], body, hdr)
+        check(f"an agent cannot {method} {shown}", r.status_code == 403, r.status_code)
+    if not sup_ok and method != "GET":
+        r = call(method, path, CP_SUP["token"], A["ws"], body, hdr)
+        check(f"a supervisor cannot {method} {shown}", r.status_code == 403, r.status_code)
+    if method != "GET":
+        r = call(method, path, CP_RO["token"], A["ws"], body, hdr)
+        check(f"a read-only member cannot {method} {shown}", r.status_code == 403, r.status_code)
+    if any(x in path for x in (CP_ACC, CP_ORDER, CP_RET, CP_SET, CP_HAND)):
+        r = patient(method, path, CP_OUT["token"], CP_OUT["ws"], body) if hdr is None else call(method, path, CP_OUT["token"], CP_OUT["ws"], body, hdr)
+        check(f"IDOR {method} {shown} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/couriers/labels", CP_OUT["token"], CP_OUT["ws"], {"order_ids": [CP_ORDER]})
+check("another workspace can't print this workspace's labels", r.status_code in (400, 422) and CP_TRACK not in r.text, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/couriers/scorecard", CP_OUT["token"], CP_OUT["ws"])
+check("the scorecard holds only your own workspace's shipments", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/returns", CP_OUT["token"], CP_OUT["ws"])
+check("the returns queue holds only your own workspace's returns", r.status_code == 200 and CP_RET not in r.text, f"{r.status_code} {r.text[:120]}")
+
+# ---------------- payments (WP20: #205, #215, #189, #191): gateway accounts, payment links, refunds
+PY_OUT = signup("payments-outsider")
+PY_AG, PY_SUP = member(A["ws"], "agent"), member(A["ws"], "supervisor")
+r = call("POST", "/v1/payments/accounts", A["token"], A["ws"], {"provider": "fake", "credentials": {"api_key": "probe-pay-key"}, "workspace_id": B["ws"], "status": "disconnected"}, {"Idempotency-Key": str(uuid.uuid4())})
+PY_ACC = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+PY_SECRET = r.json()["data"].get("webhook_secret", "") if r.status_code == 201 else ""
+row = data_sql(f"select workspace_id || '/' || status || '/' || (credentials like '%probe-pay-key%')::text from payments_accounts where id = '{PY_ACC}'")
+check("connecting a gateway ignores forged workspace and status, and stores the credentials encrypted", r.status_code == 201 and row == f"{A['ws']}/active/false" and PY_SECRET != "", f"{r.status_code} {row} {r.text[:160]}")
+r = call("POST", "/v1/payments/accounts", PY_OUT["token"], PY_OUT["ws"], {"provider": "fake", "credentials": {"api_key": "outsider-pay-1"}}, {"Idempotency-Key": str(uuid.uuid4())})
+PY_OUT_ACC = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+PY_OUT_SECRET = r.json()["data"].get("webhook_secret", "") if r.status_code == 201 else ""
+r = call("POST", "/v1/orders", A["token"], A["ws"], {"customer_phone": "01055500031", "items": [{"title": "pay", "quantity": 1, "unit_price": 40000}], "address": {"raw": "12 street, Dokki, Giza"}}, {"Idempotency-Key": str(uuid.uuid4())})
+PY_ORDER = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("POST", f"/v1/orders/{PY_ORDER}/payment-links", A["token"], A["ws"], {"purpose": "order", "account_id": PY_OUT_ACC}, {"Idempotency-Key": str(uuid.uuid4())})
+check("a link on another workspace's gateway account is refused", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/orders/{PY_ORDER}/payment-links", PY_AG["token"], A["ws"], {"purpose": "order", "amount": 1, "discount": 39999, "status": "paid"}, {"Idempotency-Key": str(uuid.uuid4())})
+PY_LINK = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("an agent makes a link; forged amount, discount and status are ignored", r.status_code == 201 and r.json()["data"]["status"] == "open" and r.json()["data"]["discount"] == 0 and r.json()["data"]["amount"] > 1, f"{r.status_code} {r.text[:160]}")
+body = json.dumps({"id": "py1", "link_id": PY_LINK, "type": "paid", "transaction_id": "tx-probe"})
+r = requests.post(BASE + f"/webhooks/payments/fake/{PY_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": "0" * 64}, timeout=60)
+check("a payment webhook with a forged signature is refused", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/payments/fake/{uuid.uuid4()}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": hmac.new((PY_SECRET or "x").encode(), body.encode(), hashlib.sha256).hexdigest()}, timeout=60)
+check("a payment webhook for an unknown account is a 404", r.status_code == 404, r.status_code)
+r = requests.post(BASE + f"/webhooks/payments/fake/{PY_OUT_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": hmac.new((PY_OUT_SECRET or "x").encode(), body.encode(), hashlib.sha256).hexdigest()}, timeout=60)
+st = data_sql(f"select status from payments_links where id = '{PY_LINK}'")
+check("another workspace's gateway account can't pay this workspace's link", r.status_code == 200 and r.json().get("outcome") == "unknown" and st == "open", f"{r.status_code} {st} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/payments/fake/{PY_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": hmac.new((PY_SECRET or "x").encode(), body.encode(), hashlib.sha256).hexdigest()}, timeout=60)
+st = data_sql(f"select status from payments_links where id = '{PY_LINK}'")
+check("a correctly signed payment without its amount and currency pays nothing", r.status_code == 200 and r.json().get("outcome") == "amount_mismatch" and st == "open", f"{r.status_code} {st} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/payments/paymob/{PY_ACC}", data="{}", headers={"Content-Type": "application/json"}, timeout=60)
+check("a wrong gateway on a real account answers like an unknown account", r.status_code == 404 and "unknown-account" in r.text, f"{r.status_code} {r.text[:120]}")
+r = requests.post(BASE + "/v1/pay/link/" + "A" * 40, data={"result": "paid"}, timeout=60)
+check("a made-up fake payment page token pays nothing", r.status_code == 404, r.status_code)
+for method, path, body, agent_ok, sup_ok in [
+    ("GET", "/v1/payments/accounts", None, False, True),
+    ("POST", "/v1/payments/accounts", {"provider": "fake", "credentials": {"api_key": "escalate-1"}}, False, False),
+    ("PATCH", f"/v1/payments/accounts/{PY_ACC}", {"label": "x", "rotate_webhook_secret": True}, False, False),
+    ("DELETE", f"/v1/payments/accounts/{PY_ACC}", None, False, False),
+    ("GET", "/v1/payments/settings", None, False, True),
+    ("PUT", "/v1/payments/settings", {"prepaid": {"enabled": True, "discount_type": "fixed", "discount_value": 100}}, False, False),
+    ("GET", f"/v1/orders/{PY_ORDER}/payment-links", None, True, True),
+    ("POST", f"/v1/orders/{PY_ORDER}/payment-links", {"purpose": "order"}, True, True),
+    ("POST", f"/v1/payment-links/{PY_LINK}/send", None, True, True),
+    ("POST", f"/v1/payment-links/{PY_LINK}/refund", {"amount": 1}, False, False),
+    ("POST", f"/v1/payment-links/{PY_LINK}/cancel", None, True, True),
+]:
+    shown = path.replace(PY_ACC, "{account}").replace(PY_ORDER, "{order}").replace(PY_LINK, "{link}")
+    hdr = {"Idempotency-Key": str(uuid.uuid4())} if method == "POST" else None
+    if not agent_ok:
+        r = call(method, path, PY_AG["token"], A["ws"], body, hdr)
+        check(f"an agent cannot {method} {shown}", r.status_code == 403, r.status_code)
+    if not sup_ok and method != "GET":
+        r = call(method, path, PY_SUP["token"], A["ws"], body, hdr)
+        check(f"a supervisor cannot {method} {shown}", r.status_code == 403, r.status_code)
+    if any(x in path for x in (PY_ACC, PY_ORDER, PY_LINK)):
+        r = call(method, path, PY_OUT["token"], PY_OUT["ws"], body, hdr) if hdr else patient(method, path, PY_OUT["token"], PY_OUT["ws"], body)
+        check(f"IDOR {method} {shown} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+# ---------------- organisations, privacy and localisation (WP28: #290 #291 #293 #294 #296 #372 #373)
+def ocall(method, path, token, org, body=None, headers=None):
+    h = {"Accept": "application/json", "Authorization": f"Bearer {token}", "X-Organization-Id": org}
+    h.update(headers or {})
+    return requests.request(method, BASE + path, headers=h, json=body, timeout=60)
+
+
+# branches (#291): agents read, managers change; another workspace's branch and team are out of reach
+r = call("POST", "/v1/team/teams", A["token"], A["ws"], {"name": f"probe-{uuid.uuid4().hex[:4]}"})
+TEAM_A = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("POST", "/v1/team/branches", A["token"], A["ws"], {"name": f"Giza {uuid.uuid4().hex[:4]}", "team_id": TEAM_A, "regions": ["GZ"], "workspace_id": B["ws"], "id": str(uuid.uuid4())})
+BR = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id from team_branches where id = '{BR}'")
+check("creating a branch ignores a forged workspace and id", r.status_code == 201 and row == A["ws"], f"{r.status_code} {row} {r.text[:120]}")
+r = call("POST", "/v1/team/branches", A["token"], A["ws"], {"name": "Bad", "regions": ["' or 1=1 --"]})
+check("a branch takes only known place codes", r.status_code == 422, r.status_code)
+r = patient("POST", "/v1/team/teams", OUT["token"], OUT["ws"], {"name": f"out-{uuid.uuid4().hex[:4]}"})
+TEAM_OUT = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("PATCH", f"/v1/team/branches/{BR}", A["token"], A["ws"], {"team_id": TEAM_OUT})
+check("a branch can't point at another workspace's team", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+for method, body in [("PATCH", {"name": "mine"}), ("DELETE", None)]:
+    r = patient(method, f"/v1/team/branches/{BR}", OUT["token"], OUT["ws"], body)
+    check(f"IDOR {method} /v1/team/branches/{{A-branch}} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+    r = call(method, f"/v1/team/branches/{BR}", AGENT["token"], A["ws"], body)
+    check(f"an agent cannot {method} a branch", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/team/branches", AGENT["token"], A["ws"])
+check("an agent sees the branches", r.status_code == 200, r.status_code)
+r = call("GET", f"/v1/orders?branch_id={BR}", OUT["token"], OUT["ws"])
+check("filtering orders by another workspace's branch finds nothing", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:120]}")
+
+# data requests (#293): owners and admins, verified requesters, never another workspace's requests
+r = call("POST", "/v1/compliance/requests", AGENT["token"], A["ws"], {"kind": "customer_erase", "phone": "01012345678", "verification": {"method": "whatsapp_chat"}}, IDEM())
+check("an agent cannot ask to erase a customer", r.status_code == 403, r.status_code)
+r = call("POST", "/v1/compliance/requests", A["token"], A["ws"], {"kind": "customer_erase", "phone": "01055501234", "verification": {"method": "whatsapp_chat"}}, IDEM())
+check("an erase request from a number that never wrote needs another verification", r.status_code == 422 and r.json().get("code") == "requester-not-verified", f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/compliance/requests", A["token"], A["ws"], {"kind": "shop_redact", "phone": "01055501234", "verification": {"method": "in_person", "reference": "seen", "checked": {"last_message_at": "forged"}}}, IDEM())
+check("a direct request can't be a store redaction or forge the check", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/compliance/requests", A["token"], A["ws"], {"kind": "data_request", "phone": "01055501234", "verification": {"method": "in_person", "reference": "ID seen at the shop"}, "status": "done", "origin": "shopify", "requested_by": B["id"]}, IDEM())
+PR = r.json()["data"]["id"] if r.status_code in (200, 201) else str(uuid.uuid4())
+row = data_sql(f"select origin || '/' || requested_by from compliance_requests where id = '{PR}'")
+check("a direct request ignores forged origin, status and requester", r.status_code == 201 and row == f"direct/{A['id']}", f"{r.status_code} {row} {r.text[:120]}")
+r = patient("GET", f"/v1/compliance/requests/{PR}/export", OUT["token"], OUT["ws"])
+check("IDOR GET /v1/compliance/requests/{A-request}/export from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/compliance/requests", A["token"], A["ws"], {"kind": "data_request", "phone": "01055501234", "verification": {"method": "in_person", "reference": "x x x"}})
+check("a direct request needs an Idempotency-Key", r.status_code == 400, r.status_code)
+
+# retention (#294): owners and admins change it, within the limits; each workspace its own
+r = call("PUT", "/v1/compliance/retention", AGENT["token"], A["ws"], {"conversations_days": 30})
+check("an agent cannot change retention", r.status_code == 403, r.status_code)
+r = call("PUT", "/v1/compliance/retention", A["token"], A["ws"], {"conversations_days": 1, "logs_days": -5})
+check("retention below the minimum is refused", r.status_code == 422, r.status_code)
+r = call("PUT", "/v1/compliance/retention", A["token"], A["ws"], {"logs_days": 365, "workspace_id": B["ws"], "last_run_at": "2020-01-01"})
+row = data_sql(f"select coalesce(max(logs_days)::text, '-') || '/' || count(*) from compliance_retention where workspace_id = '{B['ws']}'")
+check("retention ignores a forged workspace", r.status_code == 200 and row == "-/0", f"{r.status_code} {row}")
+
+# Gulf settings (#296) and personal preferences (#290)
+r = call("PATCH", "/v1/workspace/settings", AGENT["token"], A["ws"], {"country": "SA"})
+check("an agent cannot change the workspace's country", r.status_code == 403, r.status_code)
+r = call("PATCH", "/v1/workspace/settings", A["token"], A["ws"], {"country": "XX", "calendar": "<script>"})
+check("unknown countries and calendars are refused", r.status_code == 422, r.status_code)
+r = call("PATCH", "/v1/auth/me", A["token"], body={"last_workspace_id": B["ws"]})
+check("cannot remember a workspace you are not in", r.status_code == 422, r.status_code)
+r = call("PATCH", "/v1/auth/me", A["token"], body={"calendar": "hijri", "email": "x@evil.example", "is_admin": True})
+check("preferences change only the preferences", r.status_code == 200 and r.json()["user"]["email"] == A["email"], f"{r.status_code} {r.text[:120]}")
+
+# organization reports (#372), audit (#373) and moving a workspace between organizations (#373)
+org_b = call("GET", "/v1/auth/me", B["token"]).json()["organizations"][0]["id"]
+r = ocall("GET", "/v1/organization/reports/brands", B["token"], org_a)
+check("cannot read another organization's report", r.status_code == 403, r.status_code)
+r = ocall("GET", "/v1/organization/reports/brands", A["token"], org_a)
+names = [x["name"] for x in r.json()["data"]["brands"]] if r.status_code == 200 else []
+check("the organization report shows only the organization's brands", r.status_code == 200 and B["ws"] not in [x["workspace_id"] for x in r.json()["data"]["brands"]], f"{r.status_code} {names}")
+org_member = signup("org-member")
+sql(f"insert into workspaces_organization_members (id, organization_id, user_id, role, created_at, updated_at) values (gen_random_uuid(), '{org_a}', '{org_member['id']}', 'member', now(), now())")
+r = ocall("GET", "/v1/organization/reports/brands", org_member["token"], org_a)
+check("an organization member without report rights gets no report", r.status_code == 403, r.status_code)
+r = ocall("GET", "/v1/organization/audit?action=' or 1=1 --", A["token"], org_a)
+check("a forged audit action filter is refused", r.status_code == 422, r.status_code)
+r = ocall("GET", f"/v1/organization/audit?workspace={B['ws']}", A["token"], org_a)
+check("the organization log never shows another organization's events", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:120]}")
+r = ocall("POST", f"/v1/organization/workspaces/{B['ws']}/transfer", A["token"], org_a, {"to_organization_id": org_a, "memberships": "keep"}, IDEM())
+check("cannot move another organization's workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = ocall("POST", f"/v1/organization/workspaces/{A['ws']}/transfer", org_member["token"], org_a, {"to_organization_id": org_b, "memberships": "keep"}, IDEM())
+check("an organization member cannot move a workspace", r.status_code == 403, r.status_code)
+r = ocall("POST", f"/v1/organization/workspaces/{A['ws']}/transfer", A["token"], org_a, {"to_organization_id": org_b, "memberships": "keep", "status": "accepted"}, IDEM())
+TR = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("asking to move a workspace stays pending whatever is sent", r.status_code == 201 and r.json()["data"]["status"] == "pending", f"{r.status_code} {r.text[:120]}")
+r = ocall("POST", f"/v1/organization/transfers/{TR}/accept", A["token"], org_a)
+check("the asking organization cannot accept its own transfer", r.status_code == 404, r.status_code)
+r = ocall("POST", f"/v1/organization/transfers/{TR}/accept", OUT["token"], call("GET", "/v1/auth/me", OUT["token"]).json()["organizations"][0]["id"])
+check("a third organization cannot accept a transfer", r.status_code == 404, r.status_code)
+r = ocall("DELETE", f"/v1/organization/transfers/{TR}", A["token"], org_a)
+check("the asking owner can cancel the transfer", r.status_code == 200 and r.json()["data"]["status"] == "cancelled", f"{r.status_code} {r.text[:120]}")
 # ---------------- media (#94, #65, #66): private files, workspace-scoped, signed links, typed by their bytes
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f0005000201a5f6e3a20000000049454e44ae426082")
 MEDIA_OUT = signup("media-outsider")

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Analytics\Http\Controllers\ConfirmationReportController;
 use Modules\Analytics\Http\Controllers\DigestController;
+use Modules\Analytics\Http\Controllers\OrganizationReportController;
 use Modules\Analytics\Http\Controllers\PilotController;
 use Modules\Analytics\Http\Controllers\ProfitReportController;
 use Modules\Analytics\Http\Controllers\ReportsController;
@@ -41,6 +42,13 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('anal
 
 // The digest email's unsubscribe (#226): no sign-in, a signature over the path and query instead.
 Route::post('analytics/digest/unsubscribe', [DigestController::class, 'unsubscribe'])->middleware(['signed:relative', 'throttle:10,1'])->name('analytics.digest.unsubscribe');
+
+// The organization report across brands (#372): the workspaces of the organization the viewer belongs to and may see
+// reports in, read-only.
+Route::middleware(['auth:sanctum', 'organization', 'can:organization.reports.view'])->prefix('organization/reports')->name('analytics.organization.')->group(function (): void {
+    Route::get('brands', [OrganizationReportController::class, 'brands'])->name('brands');
+    Route::get('brands.csv', [OrganizationReportController::class, 'csv'])->name('brands.csv');
+});
 
 // The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
 // key's own limits replace the app-wide per-IP one.

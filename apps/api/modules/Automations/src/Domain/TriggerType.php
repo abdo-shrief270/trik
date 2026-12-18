@@ -21,6 +21,10 @@ enum TriggerType: string
     case OrderDelivered = 'order_delivered';
     case OrderRefused = 'order_refused';
     case OrderCancelled = 'order_cancelled';
+    /** the courier says the parcel is out for delivery (Couriers, #568) */
+    case OrderOutForDelivery = 'order_out_for_delivery';
+    /** the courier could not deliver: a failed attempt (Couriers, #568); each attempt starts its own run */
+    case OrderDeliveryFailed = 'order_delivery_failed';
     case CartAbandoned = 'cart_abandoned';
     case ContactTagged = 'contact_tagged';
     case CustomerInactive = 'customer_inactive';
