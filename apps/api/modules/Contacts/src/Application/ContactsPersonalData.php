@@ -70,7 +70,11 @@ final class ContactsPersonalData implements PersonalDataSource
                 return 0;
             }
             // their opt-outs outlive them as "do not message" tombstones (a keyed hash, no readable data; owner decision
-            // 2026-12-18), in the same transaction as the deletion
+            // 2026-12-18), in the same transaction as the deletion. The contacts are locked first: a STOP arriving now
+            // (ContactConsents' bulk writes lock the contact's row) is either committed before the tombstones read the
+            // ledger, or waits for the erasure and then creates the contact again, opted out; without the lock, one
+            // committed between the read and the deletion would be deleted with the ledger and never tombstoned.
+            Contact::withMerged()->whereIn('phone', $phones)->lockForUpdate()->pluck('id');
             $this->tombstones->bury($phones);
 
             return (int) Contact::withMerged()->whereIn('phone', $phones)->delete();
