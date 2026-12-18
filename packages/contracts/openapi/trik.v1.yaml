@@ -40316,6 +40316,7 @@ components:
       - id
       - conversation_id
       - author_id
+      - author_kind
       - body
       - mentions
       - created_at
@@ -40330,6 +40331,12 @@ components:
         author_id:
           type: string
           format: uuid
+        author_kind:
+          type: string
+          enum:
+          - user
+          - ai_agent
+          description: '`ai_agent`: written by the AI agent (its hand-off summary), not a person; `author_id` is then a fixed id that is no team member''s, and nobody can edit the note.'
         body:
           type: string
           maxLength: 4000
@@ -42524,6 +42531,7 @@ components:
               type:
               - string
               - 'null'
+              description: 'The ad or post''s link from Meta''s referral: an absolute `https:` URL only; null for anything else (http, javascript:, malformed).'
             headline:
               type:
               - string
@@ -48786,6 +48794,7 @@ components:
       - impressions
       - clicks
       - source
+      - counted
       properties:
         id:
           type: string
@@ -48849,6 +48858,9 @@ components:
           enum:
           - api
           - csv
+        counted:
+          type: boolean
+          description: 'Whether the row counts in profit and the ad results. One source per platform and day: when a connected account synced any row for the platform''s day, that day''s CSV rows of the platform are listed but not counted (the API wins). Within the counted source, the most detailed level wins: a campaign row doesn''t count when the source has ad set or ad rows of that campaign that day, an ad set row doesn''t count when it has ad rows of that ad set.'
     ProfitNumbers:
       type: object
       required:
@@ -49031,6 +49043,7 @@ components:
           type:
           - string
           - 'null'
+          description: 'The ad or post''s link from Meta''s referral: an absolute `https:` URL only; null for anything else (http, javascript:, malformed).'
         ad_name:
           type:
           - string
@@ -50226,7 +50239,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model''s hand-off reason.'
+          description: 'Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model''s hand-off reason.'
         cost_micros:
           type: integer
         rating:

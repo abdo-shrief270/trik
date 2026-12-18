@@ -54,6 +54,23 @@ final class InboxNotes
         });
     }
 
+    /**
+     * A note by the AI agent (its hand-off summary, #262): written as the agent (Note::AI_AGENT_AUTHOR), not as a person,
+     * so it never borrows the name of whoever last saved the agent's settings (who may have left the workspace).
+     */
+    public function createAsAgent(Conversation $conversation, string $body): Note
+    {
+        return DB::transaction(function () use ($conversation, $body): Note {
+            $note = new Note;
+            $note->fill(['conversation_id' => $conversation->id, 'author_id' => Note::AI_AGENT_AUTHOR, 'body' => $body]);
+            $note->mentions = [];
+            $note->save();
+            $this->publish([$this->noteEvent('note.created', $note)]);
+
+            return $note;
+        });
+    }
+
     /** @param list<string>|null $mentions null keeps them */
     public function update(Note $note, string $actorId, ?string $body, ?array $mentions): Note
     {
@@ -176,6 +193,7 @@ final class InboxNotes
             'id' => $note->id,
             'conversation_id' => $note->conversation_id,
             'author_id' => $note->author_id,
+            'author_kind' => $note->authorKind(),
         ]];
     }
 

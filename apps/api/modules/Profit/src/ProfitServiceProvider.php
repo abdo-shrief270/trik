@@ -15,6 +15,7 @@ use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\OrderCostInputs;
 use Modules\Profit\Application\NoCourierFees;
 use Modules\Profit\Application\Recompute;
+use Modules\Profit\Infrastructure\Console\BackfillCommand;
 use Modules\Profit\Infrastructure\Console\TickCommand;
 
 /**
@@ -45,7 +46,7 @@ final class ProfitServiceProvider extends ModuleServiceProvider
     protected function bootModule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([TickCommand::class]);
+            $this->commands([BackfillCommand::class, TickCommand::class]);
         }
 
         // any change to an order (new, status, items, address) recomputes its day, debounced (Recompute)
