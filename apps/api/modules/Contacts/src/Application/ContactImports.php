@@ -16,6 +16,7 @@ use Modules\Contacts\Application\Jobs\ApplyContactImport;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
 use Modules\Contacts\Infrastructure\Models\ContactImport;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
@@ -162,7 +163,7 @@ final class ContactImports
     private function parse(string $contents): array
     {
         try {
-            $parsed = ContactImportCsv::read($contents, (string) config('whatsapp.default_country_code', '20'), $this->attributes->byKey(), (int) config('contacts.imports.max_rows', 50_000));
+            $parsed = ContactImportCsv::read($contents, WorkspaceLocale::localCallingCode(), $this->attributes->byKey(), (int) config('contacts.imports.max_rows', 50_000));
         } catch (InvalidArgumentException $e) {
             throw Problem::unprocessable('import-too-large', $e->getMessage(), ['max_rows' => (int) config('contacts.imports.max_rows', 50_000)]);
         }

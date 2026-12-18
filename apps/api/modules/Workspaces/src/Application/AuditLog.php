@@ -47,4 +47,18 @@ final class AuditLog
             'created_at' => now(),
         ]);
     }
+
+    /**
+     * The same event in the organization log of the workspace's organization (#373: billing changes, deletions), with
+     * the workspace as its subject.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function workspaceOrganization(string $workspaceId, string $action, ?string $actorId, array $data = []): void
+    {
+        $organizationId = DB::connection($this->shards->catalog())->table('workspaces')->where('id', $workspaceId)->value('organization_id');
+        if (is_string($organizationId)) {
+            $this->organization($organizationId, $action, $actorId, workspaceId: $workspaceId, data: $data);
+        }
+    }
 }

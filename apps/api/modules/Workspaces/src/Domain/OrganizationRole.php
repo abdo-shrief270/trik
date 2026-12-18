@@ -39,6 +39,7 @@ enum OrganizationRole: string
                 'organization.workspaces.create',
                 'organization.workspace_members.manage',
                 'organization.audit.view',
+                'organization.reports.view',
             ],
             self::Billing => [
                 'organization.settings.view',

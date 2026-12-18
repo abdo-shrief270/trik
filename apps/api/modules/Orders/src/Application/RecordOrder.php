@@ -15,6 +15,7 @@ use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The one way an order enters Trik, from any source. Idempotent: the same (source, external id)
@@ -36,7 +37,7 @@ final class RecordOrder
 
     public function handle(OrderInput $input, ?string $actorId = null): Order
     {
-        $phone = PhoneNumber::fromString($input->customerPhone, (string) config('whatsapp.default_country_code', '20'))->digits;
+        $phone = PhoneNumber::fromString($input->customerPhone, WorkspaceLocale::localCallingCode())->digits;
 
         [$order, $change, $from, $delivery] = DB::transaction(function () use ($input, $phone, $actorId): array {
             $contactId = $this->contacts->resolve([$phone => $input->customerName])[$phone];

@@ -76,7 +76,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change your own settings: your language (#89)
+         * Change your own settings: language, calendar, last workspace
          * @description The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
          */
         patch: operations["updateMe"];
@@ -531,7 +531,7 @@ export interface paths {
         };
         /**
          * Organization audit log, newest first
-         * @description Requires the `organization.audit.view` organization permission.
+         * @description Requires the `organization.audit.view` organization permission. Filters (#373) are sent again with the cursor. Holds organization changes, its workspaces created, deleted and moved between organizations, people added to and removed from them, and billing changes (plan chosen, cancelled, resumed, the billing contact).
          */
         get: operations["organizationAudit"];
         put?: never;
@@ -1193,7 +1193,11 @@ export interface paths {
          */
         get: operations["listPrivacyRequests"];
         put?: never;
-        post?: never;
+        /**
+         * Record a customer's own request: their data, or to be forgotten (#293)
+         * @description Requires `compliance.requests.create` (owners and admins). Behind the `data_requests` feature (404 where off). The requester is verified first (see `verification`). Processed in the background: a `data_request` leaves an encrypted export for 30 days (GET …/export); a `customer_erase` deletes the customer's contacts, messages, conversations and notes, automation runs and logs, and anonymises their orders (kept for the books, on an erased-customer placeholder). The same open request again returns it (200). Has a deadline (`due_at`). Audited (`compliance.request_received`, then `compliance.data_exported` / `compliance.data_redacted`). 30 a minute.
+         */
+        post: operations["createPrivacyRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6211,7 +6215,139 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/media": {
+    "/compliance/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How long conversations, media and logs are kept (#294)
+         * @description Requires `compliance.retention.view`. Behind the `retention` feature (404 where off). Everything is kept until a period is set.
+         */
+        get: operations["getRetention"];
+        /**
+         * Change the retention periods
+         * @description Requires `compliance.retention.manage` (owners and admins). A daily job purges in bounded batches what is older than each period (the next run continues what is left). Audited (`compliance.retention_changed`).
+         */
+        put: operations["updateRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Branches and the places they serve (#291)
+         * @description Requires `workspace.branches.view` (agents included). Behind the `branches` feature (404 where off).
+         */
+        get: operations["listBranches"];
+        put?: never;
+        /**
+         * Add a branch
+         * @description Requires `workspace.branches.manage`. A new order goes to the branch serving its district, else its governorate or region, else the fallback branch; a customer's next conversation goes to their latest order's branch team (before the assignment rules). Codes are checked against the address data; a place is served by one branch (422 `branch-overlap`); up to 100 branches (422 `too-many-branches`). Audited (`branch.created`).
+         */
+        post: operations["createBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/branches/{branch}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a branch
+         * @description Its orders keep no branch. Audited (`branch.deleted`).
+         */
+        delete: operations["deleteBranch"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a branch
+         * @description Send only the fields to change. Audited (`branch.updated`).
+         */
+        patch: operations["updateBranch"];
+        trace?: never;
+    };
+    "/addresses/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Countries Trik knows: phone, currency, time zone (#296)
+         * @description Any signed-in person. Egypt, Saudi Arabia and the UAE: calling code and mobile format, currency with its minor digits, time zone.
+         */
+        get: operations["listCountries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/addresses/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A country's governorates or regions (#296)
+         * @description Egypt's governorates, Saudi Arabia's 13 regions (`SA-01`…), the UAE's 7 emirates (`AE-AZ`, `AE-DU`…).
+         */
+        get: operations["listRegions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization/audit/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every action the organization audit log holds, with labels in Arabic and English
+         * @description Requires the `organization.audit.view` organization permission.
+         */
+        get: operations["organizationAuditActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization/workspaces/{workspace}/transfer": {
         parameters: {
             query?: never;
             header?: never;
@@ -6221,17 +6357,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload a file to send in a conversation
-         * @description Requires the `inbox.conversations.reply` permission in the workspace. The type is read from the bytes; WhatsApp's types and limits apply (images JPEG/PNG 5 MB, video MP4/3GPP 16 MB, audio AAC/AMR/MP3/M4A/Ogg 16 MB, documents PDF/Office/text 100 MB, stickers WebP 500 KB; lower limits can be configured). The file is private and is scanned for viruses on the queue (`status` pending, then clean or infected). Send it with `media.file_id` within a day, or it is deleted. The same file uploaded again by the same person before it is sent returns the first copy. 415 `media-type-not-allowed`, 413 `media-too-large` (`max_bytes`), 422 `media-empty`, 409 `media-quota-reached`, 429 `rate-limited` (120 uploads a minute per workspace). Returns 404 where the `media` flag is off.
+         * Ask to move a workspace to another organization (#373)
+         * @description Requires `organization.workspaces.transfer` (organization owners). Moving a workspace takes both organizations' owners: the source's owner asks (with the target organization's id, which its owner gives them), the target's owner accepts or declines within 7 days. On acceptance the workspace, its data and its billing (plan, subscription, invoices, payment methods: billed per workspace) move together; `memberships: keep` keeps its people (added to the target organization as members), `remove` takes them out, withdraws its open invitations, revokes its API keys and switches off its webhooks; the accepting owner becomes its owner. Both organization logs record it. 409 `transfer-open` (one waiting already), `sandbox-workspace` (lab workspaces stay), `workspace-suspended`, `workspace-deletion-pending` (being deleted in Trik HQ), `transfer-cross-shard` (the target organization's workspaces are on another database: Trik support moves it).
          */
-        post: operations["uploadMedia"];
+        post: operations["requestWorkspaceTransfer"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/media/{media}": {
+    "/organization/transfers": {
         parameters: {
             query?: never;
             header?: never;
@@ -6239,10 +6375,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A stored file's details
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Message files only (deposit proofs are read through their deposit); an upload not sent yet is visible only to whoever uploaded it (404 otherwise). Returns 404 where the `media` flag is off.
+         * The organization's workspace transfers, out and in
+         * @description Requires `organization.workspaces.transfer` (organization owners). Moving a workspace takes both organizations' owners: the source's owner asks (with the target organization's id, which its owner gives them), the target's owner accepts or declines within 7 days. On acceptance the workspace, its data and its billing (plan, subscription, invoices, payment methods: billed per workspace) move together; `memberships: keep` keeps its people (added to the target organization as members), `remove` takes them out; the accepting owner becomes its owner. Both organization logs record it. Newest first, the last 50.
          */
-        get: operations["getMedia"];
+        get: operations["listWorkspaceTransfers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6251,7 +6387,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/media/{media}/url": {
+    "/organization/transfers/{transfer}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a workspace into this organization
+         * @description The target organization's owner. 409 `transfer-closed`, `transfer-expired`, `transfer-stale`, `workspace-suspended`, `workspace-deletion-pending`, `transfer-cross-shard`; 403 `workspace-limit` (the organization's workspace limit).
+         */
+        post: operations["acceptWorkspaceTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization/transfers/{transfer}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Decline (target) or cancel (source) a waiting transfer */
+        delete: operations["closeWorkspaceTransfer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization/reports/brands": {
         parameters: {
             query?: never;
             header?: never;
@@ -6259,10 +6432,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A short-lived link to a file's bytes
-         * @description Requires the `inbox.conversations.view` permission in the workspace (the same visibility as GET /media/{media}). Only for a clean file: 409 `media-not-ready` while it is scanned (retry), `media-quarantined` (a virus), `media-scan-failed`; 410 `media-deleted` after its retention. Images, video and audio are served inline; everything else as a download. Returns 404 where the `media` flag is off.
+         * Brands side by side (#372)
+         * @description Requires the `organization.reports.view` organization permission (owners and admins). The organization's workspaces the viewer belongs to and may see reports in (`analytics.reports.view` there), side by side: orders by stage, rates and message costs per brand, and the total. Read-only.
          */
-        get: operations["getMediaUrl"];
+        get: operations["organizationBrandsReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6271,7 +6444,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/media/content/{workspace}/{media}": {
+    "/organization/reports/brands.csv": {
         parameters: {
             query?: never;
             header?: never;
@@ -6279,10 +6452,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A file's bytes, through a signed link
-         * @description The target of GET /media/{media}/url on the local disk: no session, the signature (workspace, file and expiry) is the permission. 403 for a bad or expired signature; 404 when the file is no longer clean, not a message file, or the workspace is suspended or has `media` off. `X-Content-Type-Options: nosniff`, a sandboxing Content-Security-Policy, and anything a browser could run is served as `application/octet-stream` with `Content-Disposition: attachment`.
+         * The brands report as CSV
+         * @description Requires the `organization.reports.view` organization permission (owners and admins). The organization's workspaces the viewer belongs to and may see reports in (`analytics.reports.view` there), side by side: orders by stage, rates and message costs per brand, and the total. Read-only. One row per brand and an `all` row. 20 downloads a minute.
          */
-        get: operations["getMediaContent"];
+        get: operations["organizationBrandsReportCsv"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7047,6 +7220,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a file to send in a conversation
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. The type is read from the bytes; WhatsApp's types and limits apply (images JPEG/PNG 5 MB, video MP4/3GPP 16 MB, audio AAC/AMR/MP3/M4A/Ogg 16 MB, documents PDF/Office/text 100 MB, stickers WebP 500 KB; lower limits can be configured). The file is private and is scanned for viruses on the queue (`status` pending, then clean or infected). Send it with `media.file_id` within a day, or it is deleted. The same file uploaded again by the same person before it is sent returns the first copy. 415 `media-type-not-allowed`, 413 `media-too-large` (`max_bytes`), 422 `media-empty`, 409 `media-quota-reached`, 429 `rate-limited` (120 uploads a minute per workspace). Returns 404 where the `media` flag is off.
+         */
+        post: operations["uploadMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{media}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A stored file's details
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Message files only (deposit proofs are read through their deposit); an upload not sent yet is visible only to whoever uploaded it (404 otherwise). Returns 404 where the `media` flag is off.
+         */
+        get: operations["getMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{media}/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A short-lived link to a file's bytes
+         * @description Requires the `inbox.conversations.view` permission in the workspace (the same visibility as GET /media/{media}). Only for a clean file: 409 `media-not-ready` while it is scanned (retry), `media-quarantined` (a virus), `media-scan-failed`; 410 `media-deleted` after its retention. Images, video and audio are served inline; everything else as a download. Returns 404 where the `media` flag is off.
+         */
+        get: operations["getMediaUrl"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/content/{workspace}/{media}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A file's bytes, through a signed link
+         * @description The target of GET /media/{media}/url on the local disk: no session, the signature (workspace, file and expiry) is the permission. 403 for a bad or expired signature; 404 when the file is no longer clean, not a message file, or the workspace is suspended or has `media` off. `X-Content-Type-Options: nosniff`, a sandboxing Content-Security-Policy, and anything a browser could run is served as `application/octet-stream` with `Content-Disposition: attachment`.
+         */
+        get: operations["getMediaContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -7130,6 +7383,11 @@ export interface components {
              * @enum {string}
              */
             locale?: "ar" | "en";
+            /**
+             * @description The calendar the apps show dates in for this person (#296); null = the workspace's (`WorkspaceSettings.calendar`).
+             * @enum {string|null}
+             */
+            calendar?: "gregorian" | "hijri" | null;
         };
         /**
          * @description Built-in roles (their permissions in GET /workspace/roles) or custom (a role of the workspace, custom_role_id).
@@ -7334,6 +7592,11 @@ export interface components {
              * @enum {string|null}
              */
             risk_action?: "deposit" | "call" | "hold" | null;
+            /**
+             * Format: uuid
+             * @description The branch serving the order's address (#291: district, else governorate or region, else the fallback branch), when the `branches` feature is on.
+             */
+            branch_id?: string | null;
         };
         /** WhatsAppMessage */
         WhatsAppMessage: {
@@ -7953,9 +8216,15 @@ export interface components {
         PrivacyRequest: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "data_request" | "customer_redact" | "shop_redact";
-            /** @example shopify */
+            /**
+             * @description `customer_erase` (#293): a customer's own request to be forgotten, recorded by the seller: contacts, messages, conversations and notes, automation runs and logs deleted; orders anonymised and kept for the books.
+             * @enum {string}
+             */
+            kind: "data_request" | "customer_redact" | "shop_redact" | "customer_erase";
+            /**
+             * @example shopify
+             * @example direct
+             */
             origin: string;
             /** @description e.g. the shop domain */
             origin_ref?: string | null;
@@ -7972,6 +8241,23 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             completed_at?: string | null;
+            /**
+             * Format: uuid
+             * @description Who recorded a direct request (#293); null for a store platform request.
+             */
+            requested_by?: string | null;
+            /**
+             * @description How the requester of a direct request was verified (the details stay encrypted, not returned).
+             * @enum {string|null}
+             */
+            verification_method?: "whatsapp_chat" | "email" | "document" | "in_person" | null;
+            /**
+             * Format: date-time
+             * @description The deadline to answer a direct request (`COMPLIANCE_SLA_DAYS`, default 30 days).
+             */
+            due_at?: string | null;
+            /** @description Past its deadline and not done. */
+            overdue?: boolean;
         };
         RiskReason: {
             /** @enum {string} */
@@ -9724,6 +10010,25 @@ export interface components {
              * @enum {string}
              */
             currency?: "EGP" | "SAR" | "AED" | "KWD" | "QAR" | "BHD" | "OMR" | "JOD" | "USD" | "EUR";
+            /**
+             * @description The workspace's country (#296), default EG: how local phone numbers are read (+20, +966, +971). SA and AE need the `gulf` feature (403 `feature-disabled` otherwise).
+             * @enum {string}
+             */
+            country?: "EG" | "SA" | "AE";
+            /**
+             * @description How the apps show dates by default (#296): a display setting only (dates in the API stay ISO 8601, Gregorian); a person's own choice (`User.calendar`) wins. `hijri` needs the `gulf` feature.
+             * @enum {string}
+             */
+            calendar?: "gregorian" | "hijri";
+            /**
+             * @description The country's calling code, without +: what a local number (0…) is read with.
+             * @example 20
+             * @example 966
+             * @example 971
+             */
+            readonly calling_code?: string;
+            /** @description Minor units in the currency: amounts are integers in them (2 for EGP, SAR, AED; 3 for KWD, BHD, OMR, JOD). */
+            readonly currency_minor_digits?: number;
         };
         /** @description One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL. */
         AdminOpsAlert: {
@@ -12570,59 +12875,197 @@ export interface components {
                 estimate?: boolean;
             };
         };
-        /** @description A stored file (#94): private, typed by its bytes, scanned for viruses before it is served or sent. */
-        MediaFile: {
+        /** DirectPrivacyRequestInput */
+        DirectPrivacyRequestInput: {
+            /** @enum {string} */
+            kind: "data_request" | "customer_erase";
+            /** @description The customer's number, local (read with the workspace's country) or international. */
+            phone: string;
+            verification: {
+                /**
+                 * @description `whatsapp_chat`: the request came from the same number on WhatsApp, which wrote to the workspace in the last 30 days (checked: 422 `requester-not-verified` otherwise). The others need a `reference`.
+                 * @enum {string}
+                 */
+                method: "whatsapp_chat" | "email" | "document" | "in_person";
+                /** @description How the requester was verified (stored encrypted, never returned). Required unless `whatsapp_chat`. */
+                reference?: string | null;
+            };
+        };
+        /** RetentionSettings */
+        RetentionSettings: {
+            /** @description Messages and internal notes older than this are deleted (the conversation row stays, its preview cleared). null: kept (the default). */
+            conversations_days: number | null;
+            /** @description Images, video, audio, documents and stickers older than this are marked expired (the message stays, the media reference is removed). null: kept. */
+            media_days: number | null;
+            /** @description Campaign sends, finished automation runs, store webhook deliveries in and out, and the assignment timeline older than this are deleted. null: kept. */
+            logs_days: number | null;
+            limits: {
+                min_days?: {
+                    [key: string]: number;
+                };
+                max_days?: number;
+            };
+            /** @description Kept whatever the settings: what invoices, the books and the law need (orders, invoices, payments, deposits, subscriptions, message costs, contacts, consents, audit logs, privacy requests). */
+            never_purged: string[];
+            /** Format: date-time */
+            updated_at?: string | null;
+            /** Format: date-time */
+            last_run_at?: string | null;
+            /** @description Rows purged per kind by the last daily run. */
+            last_result?: {
+                [key: string]: number;
+            } | null;
+        };
+        /**
+         * RetentionInput
+         * @description Send only the fields to change; null keeps that kind forever.
+         */
+        RetentionInput: {
+            conversations_days?: number | null;
+            media_days?: number | null;
+            logs_days?: number | null;
+        };
+        /** Branch */
+        Branch: {
+            /** Format: uuid */
+            id: string;
+            name: string;
             /**
              * Format: uuid
-             * @description Null while an inbound file is not stored (see status).
+             * @description The team that handles the branch's conversations (routing #544).
              */
-            id: string | null;
-            /** @enum {string} */
-            kind: "image" | "video" | "audio" | "document" | "sticker";
-            /**
-             * @description pending: being scanned; clean: shown and sent; infected: quarantined, never shown; failed: the scan (or the download) failed for good; deleted: removed by retention. Inbound files not stored: downloading (queued), expired (the provider no longer has it: its media ids expire after 30 days), too_large (over the limit for its kind), quota_reached (the workspace's storage is full), not_downloaded (the `media` flag was off).
-             * @enum {string}
-             */
-            status: "pending" | "clean" | "infected" | "failed" | "deleted" | "downloading" | "expired" | "too_large" | "quota_reached" | "not_downloaded";
-            /** @description From the bytes (never the sender's word). */
-            mime_type: string | null;
-            /** @description Bytes */
-            size: number | null;
-            /** @description Sanitised: no path, control or direction characters; the extension of what the bytes are. */
-            filename: string | null;
-            /** @enum {string} */
-            source: "upload" | "inbound";
-            /** @description An Ogg/Opus voice note (a browser recording converted, or a customer's voice message). */
-            voice: boolean;
-            /**
-             * @description How WhatsApp gets it: a WebM recording that ffmpeg could not convert goes as a document.
-             * @enum {string}
-             */
-            sent_as: "image" | "video" | "audio" | "document" | "sticker";
+            team_id: string | null;
+            /** @description Governorates (EG: `C`, `GZ`…) or Gulf regions (`SA-01`, `AE-DU`…) the branch serves. */
+            regions: string[];
+            /** @description Districts it serves (`GZ.dokki`, `SA-01.olaya`…): a district match wins over a region. */
+            districts: string[];
+            /** @description Takes orders no other branch serves (one per workspace). */
+            fallback: boolean;
             /** Format: date-time */
             created_at?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
         };
-        MediaUrl: {
+        /** BranchInput */
+        BranchInput: {
+            name?: string;
+            /** Format: uuid */
+            team_id?: string | null;
+            regions?: string[];
+            districts?: string[];
+            fallback?: boolean;
+        };
+        /** Country */
+        Country: {
+            /** @enum {string} */
+            code: "EG" | "SA" | "AE";
+            name_ar?: string;
+            name_en?: string;
+            /** @example 966 */
+            calling_code: string;
+            /** @description A regular expression for the national mobile number after the calling code. */
+            mobile_pattern?: string;
+            example?: {
+                local?: string;
+                international?: string;
+            };
+            /** @example SAR */
+            currency: string;
+            currency_minor_digits?: number;
+            timezone: string;
+        };
+        /** Region */
+        Region: {
             /**
-             * Format: uri
-             * @description Works without a session until expires_at (default 5 minutes). On S3 a presigned bucket URL; else Trik's signed /v1/media/content link.
+             * @example SA-01
+             * @example AE-DU
+             * @example GZ
              */
-            url: string;
+            code: string;
+            country: string;
+            name_ar: string;
+            name_en: string;
+        };
+        /** WorkspaceTransfer */
+        WorkspaceTransfer: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            direction: "outgoing" | "incoming";
+            workspace: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            };
+            from_organization: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            };
+            to_organization: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            };
+            /** @enum {string} */
+            memberships: "keep" | "remove";
+            /** @enum {string} */
+            status: "pending" | "accepted" | "declined" | "cancelled" | "expired";
+            /** Format: uuid */
+            requested_by?: string | null;
+            /** Format: uuid */
+            decided_by?: string | null;
+            /** Format: date-time */
+            created_at?: string;
             /** Format: date-time */
             expires_at: string;
+            /** Format: date-time */
+            decided_at?: string | null;
         };
-        /** @description The message a reply quotes or a reaction is on (#65). */
-        QuotedMessage: {
-            /**
-             * Format: uuid
-             * @description Null when Trik does not have it (older than its history).
-             */
-            id?: string | null;
-            provider_message_id?: string;
-            /** @enum {string|null} */
-            direction?: "in" | "out" | null;
-            type?: string | null;
-            preview?: string | null;
+        /** OrganizationBrandsReport */
+        OrganizationBrandsReport: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            timezone?: string;
+            brands: {
+                /** Format: uuid */
+                workspace_id?: string;
+                name?: string;
+                /** @description placed, contacted, confirmed, shipped, delivered, refused, cancelled */
+                stages?: {
+                    [key: string]: number;
+                };
+                /** @description contacted (of placed), confirmed (of confirmed + cancelled), delivered (of shipped), refused (of delivered + refused); null without a base. */
+                rates?: {
+                    [key: string]: number | null;
+                };
+                message_costs?: {
+                    messages?: number;
+                    billable?: number;
+                    free?: number;
+                    cost_micros?: number;
+                };
+            }[];
+            totals: {
+                /** @description placed, contacted, confirmed, shipped, delivered, refused, cancelled */
+                stages?: {
+                    [key: string]: number;
+                };
+                /** @description contacted (of placed), confirmed (of confirmed + cancelled), delivered (of shipped), refused (of delivered + refused); null without a base. */
+                rates?: {
+                    [key: string]: number | null;
+                };
+                message_costs?: {
+                    messages?: number;
+                    billable?: number;
+                    free?: number;
+                    cost_micros?: number;
+                };
+            };
+            /** @description The organization's workspaces the viewer belongs to but may not see reports in (left out). */
+            hidden: number;
         };
         /**
          * DeveloperApiKey
@@ -12882,6 +13325,60 @@ export interface components {
             closed_at?: string | null;
             /** Format: date-time */
             created_at?: string | null;
+        };
+        /** @description A stored file (#94): private, typed by its bytes, scanned for viruses before it is served or sent. */
+        MediaFile: {
+            /**
+             * Format: uuid
+             * @description Null while an inbound file is not stored (see status).
+             */
+            id: string | null;
+            /** @enum {string} */
+            kind: "image" | "video" | "audio" | "document" | "sticker";
+            /**
+             * @description pending: being scanned; clean: shown and sent; infected: quarantined, never shown; failed: the scan (or the download) failed for good; deleted: removed by retention. Inbound files not stored: downloading (queued), expired (the provider no longer has it: its media ids expire after 30 days), too_large (over the limit for its kind), quota_reached (the workspace's storage is full), not_downloaded (the `media` flag was off).
+             * @enum {string}
+             */
+            status: "pending" | "clean" | "infected" | "failed" | "deleted" | "downloading" | "expired" | "too_large" | "quota_reached" | "not_downloaded";
+            /** @description From the bytes (never the sender's word). */
+            mime_type: string | null;
+            /** @description Bytes */
+            size: number | null;
+            /** @description Sanitised: no path, control or direction characters; the extension of what the bytes are. */
+            filename: string | null;
+            /** @enum {string} */
+            source: "upload" | "inbound";
+            /** @description An Ogg/Opus voice note (a browser recording converted, or a customer's voice message). */
+            voice: boolean;
+            /**
+             * @description How WhatsApp gets it: a WebM recording that ffmpeg could not convert goes as a document.
+             * @enum {string}
+             */
+            sent_as: "image" | "video" | "audio" | "document" | "sticker";
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        MediaUrl: {
+            /**
+             * Format: uri
+             * @description Works without a session until expires_at (default 5 minutes). On S3 a presigned bucket URL; else Trik's signed /v1/media/content link.
+             */
+            url: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /** @description The message a reply quotes or a reaction is on (#65). */
+        QuotedMessage: {
+            /**
+             * Format: uuid
+             * @description Null when Trik does not have it (older than its history).
+             */
+            id?: string | null;
+            provider_message_id?: string;
+            /** @enum {string|null} */
+            direction?: "in" | "out" | null;
+            type?: string | null;
+            preview?: string | null;
         };
     };
     responses: {
@@ -13164,6 +13661,11 @@ export interface operations {
                         user?: components["schemas"]["User"];
                         workspaces?: components["schemas"]["WorkspaceWithBadges"][];
                         organizations?: components["schemas"]["OrganizationWithBadges"][];
+                        /**
+                         * Format: uuid
+                         * @description The workspace they opened last (#290), while they still belong to it: the switcher's fallback on a device that remembers none.
+                         */
+                        last_workspace_id?: string | null;
                     };
                 };
             };
@@ -13181,7 +13683,17 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    locale: "ar" | "en";
+                    locale?: "ar" | "en";
+                    /**
+                     * @description #296: how the apps show dates to you; null = the workspace's.
+                     * @enum {string|null}
+                     */
+                    calendar?: "gregorian" | "hijri" | null;
+                    /**
+                     * Format: uuid
+                     * @description #290: the workspace you opened last (one you belong to; 422 otherwise).
+                     */
+                    last_workspace_id?: string | null;
                 };
             };
         };
@@ -14298,6 +14810,16 @@ export interface operations {
                 per_page?: components["parameters"]["PerPage"];
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
+                /** @description Only what this person did (a user id). */
+                actor?: string;
+                /** @description Only events about this workspace. */
+                workspace?: string;
+                /** @description One action (workspace.transfer_accepted) or a group (workspace.*). The list with labels: GET /organization/audit/actions. */
+                action?: string;
+                /** @description From this time (inclusive). */
+                from?: string;
+                /** @description Up to this time (inclusive); not before from. */
+                to?: string;
             };
             header: {
                 /** @description The organization to act in. The caller must be in its people list. */
@@ -14323,6 +14845,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     organizationWorkspaces: {
@@ -14917,6 +15440,8 @@ export interface operations {
                 needs_address_fix?: boolean;
                 /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can't search by number): 403 `pii-required` without it. */
                 phone?: string;
+                /** @description Only orders of this branch (#291). */
+                branch_id?: string;
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -15329,12 +15854,14 @@ export interface operations {
     listDistricts: {
         parameters: {
             query?: {
-                /** @description Governorate code (ISO 3166-2 without the country prefix, e.g. `C`, `GZ`). Required unless `q` is given. */
+                /** @description Governorate code (ISO 3166-2 without the country prefix, e.g. `C`, `GZ`). Required unless `q` is given. Egypt only. */
                 governorate?: string;
                 /** @description Search by Arabic or English name or a common spelling (fuzzy, trigram similarity); best matches first, at most 20. */
                 q?: string;
-                /** @description Only Egypt so far; Gulf countries later. */
-                country?: "EG";
+                /** @description EG (governorate and district data), or SA / AE (#296: regions and their main cities and districts; then `region` or `q`). */
+                country?: "EG" | "SA" | "AE";
+                /** @description For SA / AE: a region code (`SA-01`, `AE-DU`; GET /addresses/regions). Required unless `q` is given. */
+                region?: string;
             };
             header?: never;
             path?: never;
@@ -15950,12 +16477,64 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["PrivacyRequest"][];
+                        meta?: {
+                            /** @description Requests past their deadline and not done. */
+                            overdue?: number;
+                        };
                     };
                 };
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    createPrivacyRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectPrivacyRequestInput"];
+            };
+        };
+        responses: {
+            /** @description The same request, still open */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrivacyRequest"];
+                    };
+                };
+            };
+            /** @description Recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrivacyRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     downloadPrivacyExport: {
@@ -22646,7 +23225,7 @@ export interface operations {
                     "application/json": {
                         data: {
                             /**
-                             * @description Every feature Trik knows (inbox, orders, commerce, risk, campaigns, billing…) and whether it is on.
+                             * @description Every feature Trik knows (inbox, orders, commerce, risk, campaigns, billing…) and whether it is on. WP28 adds `branches`, `data_requests`, `retention` and `gulf`.
                              * @example {
                              *       "inbox": true,
                              *       "orders": true,
@@ -25869,7 +26448,8 @@ export interface operations {
                 from?: string;
                 /** @description Last day, included. Default: today. */
                 to?: string;
-                by?: "source" | "governorate" | "courier" | "agent";
+                /** @description `branch` (#291): by the branch serving the order (null key: none). */
+                by?: "source" | "governorate" | "courier" | "agent" | "branch";
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -28247,70 +28827,133 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    uploadMedia: {
+    getRetention: {
         parameters: {
             query?: never;
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
-                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RetentionSettings"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateRetention: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
             };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                    /**
-                     * @description How to send it. Default: the kind its type belongs to. `document` takes any type WhatsApp accepts; `audio` also takes a browser's WebM voice recording (converted to an Ogg/Opus voice note when ffmpeg is installed, else sent as a document).
-                     * @enum {string}
-                     */
-                    kind?: "image" | "video" | "audio" | "document" | "sticker";
-                };
+                "application/json": components["schemas"]["RetentionInput"];
             };
         };
         responses: {
-            /** @description Stored (pending its scan) */
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RetentionSettings"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listBranches: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Branches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Branch"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createBranch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchInput"] & unknown;
+            };
+        };
+        responses: {
+            /** @description Created */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["MediaFile"];
+                        data: components["schemas"]["Branch"];
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            /** @description Over the limit for its kind (`media-too-large`, with `max_bytes`), or the request is too large (`payload-too-large`) */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description WhatsApp takes this type as nothing, or not as the kind asked for (`media-type-not-allowed`) */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
             422: components["responses"]["ValidationFailed"];
-            429: components["responses"]["TooManyRequests"];
         };
     };
-    getMedia: {
+    deleteBranch: {
         parameters: {
             query?: never;
             header: {
@@ -28318,29 +28961,26 @@ export interface operations {
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
             };
             path: {
-                media: string;
+                branch: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The file */
-            200: {
+            /** @description Deleted */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["MediaFile"];
-                    };
-                };
+                content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
-    getMediaUrl: {
+    updateBranch: {
         parameters: {
             query?: never;
             header: {
@@ -28348,64 +28988,318 @@ export interface operations {
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
             };
             path: {
-                media: string;
+                branch: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchInput"];
+            };
+        };
         responses: {
-            /** @description The link */
+            /** @description Branch */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["MediaUrl"];
+                        data: components["schemas"]["Branch"];
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            /** @description Removed by retention (`media-deleted`) */
-            410: {
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCountries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Countries */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": {
+                        data: components["schemas"]["Country"][];
+                    };
                 };
             };
+            401: components["responses"]["Unauthenticated"];
         };
     };
-    getMediaContent: {
+    listRegions: {
         parameters: {
             query: {
-                expires: number;
-                signature: string;
+                country: "EG" | "SA" | "AE";
             };
             header?: never;
-            path: {
-                workspace: string;
-                media: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The bytes */
+            /** @description Regions */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/octet-stream": string;
+                    "application/json": {
+                        data: components["schemas"]["Region"][];
+                        meta?: {
+                            country?: string;
+                        };
+                    };
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    organizationAuditActions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Actions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AuditAction"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    requestWorkspaceTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    to_organization_id: string;
+                    /** @enum {string} */
+                    memberships: "keep" | "remove";
+                };
+            };
+        };
+        responses: {
+            /** @description Asked */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkspaceTransfer"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listWorkspaceTransfers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Transfers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkspaceTransfer"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    acceptWorkspaceTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path: {
+                transfer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkspaceTransfer"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    closeWorkspaceTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path: {
+                transfer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkspaceTransfer"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    organizationBrandsReport: {
+        parameters: {
+            query?: {
+                /** @description First day. Default: 29 days before `to`. */
+                from?: string;
+                /** @description Last day, included. Default: today. */
+                to?: string;
+                /** @description IANA time zone of the days (default Africa/Cairo). */
+                timezone?: string;
+            };
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationBrandsReport"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    organizationBrandsReportCsv: {
+        parameters: {
+            query?: {
+                /** @description First day. Default: 29 days before `to`. */
+                from?: string;
+                /** @description Last day, included. Default: today. */
+                to?: string;
+                /** @description IANA time zone of the days (default Africa/Cairo). */
+                timezone?: string;
+            };
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV (UTF-8 with a BOM) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     developerCatalog: {
@@ -30040,6 +30934,167 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    uploadMedia: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /**
+                     * @description How to send it. Default: the kind its type belongs to. `document` takes any type WhatsApp accepts; `audio` also takes a browser's WebM voice recording (converted to an Ogg/Opus voice note when ffmpeg is installed, else sent as a document).
+                     * @enum {string}
+                     */
+                    kind?: "image" | "video" | "audio" | "document" | "sticker";
+                };
+            };
+        };
+        responses: {
+            /** @description Stored (pending its scan) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MediaFile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Over the limit for its kind (`media-too-large`, with `max_bytes`), or the request is too large (`payload-too-large`) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description WhatsApp takes this type as nothing, or not as the kind asked for (`media-type-not-allowed`) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getMedia: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                media: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MediaFile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMediaUrl: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                media: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MediaUrl"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Removed by retention (`media-deleted`) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMediaContent: {
+        parameters: {
+            query: {
+                expires: number;
+                signature: string;
+            };
+            header?: never;
+            path: {
+                workspace: string;
+                media: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     storeOrderChanged: {

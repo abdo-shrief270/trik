@@ -18,6 +18,7 @@ use Modules\Contacts\Application\PublicContact;
 use Modules\Contacts\Domain\ContactLanguage;
 use Modules\Contacts\Infrastructure\Models\Contact;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * Customers through the public API (#284): list, read, create (or find by phone) and update. Scopes `contacts:read`
@@ -112,7 +113,7 @@ final class PublicContactsController
     private static function phone(string $raw): string
     {
         try {
-            return PhoneNumber::fromString($raw, (string) config('whatsapp.default_country_code', '20'))->digits;
+            return PhoneNumber::fromString($raw, WorkspaceLocale::localCallingCode())->digits;
         } catch (\InvalidArgumentException) {
             throw Problem::unprocessable('invalid-phone', 'That is not a valid phone number. Use the international form: +201012345678.');
         }
