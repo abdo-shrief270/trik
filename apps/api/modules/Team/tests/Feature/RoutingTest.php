@@ -18,6 +18,7 @@ use Modules\Team\Application\Assigner;
 use Modules\Team\Application\AutoReplies;
 use Modules\Team\Application\Branches;
 use Modules\Team\Application\Jobs\RouteConversations;
+use Modules\Team\Application\Jobs\SweepBacklog;
 use Modules\Team\Application\ResponseTargets;
 use Modules\Team\Domain\AgentStatus;
 use Modules\Team\Infrastructure\Console\TickCommand;
@@ -383,9 +384,10 @@ describe('the backlog sweep (#544)', function (): void {
         inboxAs($this->owner['headers'])->patchJson("/v1/inbox/conversations/{$waiting[3]}", ['assignee_id' => $this->a2['user']->id])->assertOk();
         expect(routeSweep($this->ws))->toBe(0); // nobody online yet
 
-        routeOnline($this->a1); // no capacity of their own: the workspace's default, 2
-        expect(routeSweep($this->ws))->toBe(2)
-            ->and(routeAssignees($this->ws, $waiting))->toEqual([$waiting[0] => $this->a1['user']->id, $waiting[1] => $this->a1['user']->id, $waiting[2] => null, $waiting[3] => $this->a2['user']->id])
+        // coming online sweeps at once (owner decision 2026-12-18), without waiting for the tick; no capacity of their
+        // own: the workspace's default, 2
+        routeOnline($this->a1);
+        expect(routeAssignees($this->ws, $waiting))->toEqual([$waiting[0] => $this->a1['user']->id, $waiting[1] => $this->a1['user']->id, $waiting[2] => null, $waiting[3] => $this->a2['user']->id])
             ->and(routeSweep($this->ws))->toBe(0); // full: nothing more, nothing moved
         inboxAs($this->owner['headers'])->getJson("/v1/inbox/conversations/{$waiting[0]}/assignments")->assertOk()
             ->assertJsonPath('data.0.source', 'auto')->assertJsonPath('data.0.reason', 'backlog');
@@ -410,17 +412,17 @@ describe('the backlog sweep (#544)', function (): void {
         routeOnline($this->a1);
         expect(routeSweep($this->ws))->toBe(0)->and(array_filter(routeAssignees($this->ws, $waiting)))->toBe([]); // the rule is off
 
-        routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'least_busy']]);
         inboxAs($this->owner['headers'])->patchJson("/v1/team/agents/{$this->a1['user']->id}", ['shift' => ['mon' => [['from' => '06:00', 'to' => '09:00']]]])->assertOk();
         inboxAs($this->a2['headers'])->putJson('/v1/team/agents/me/status', ['status' => 'away'])->assertOk();
         $readOnly = teammate($this->ws, WorkspaceRole::ReadOnly);
         inWs($this->ws, fn () => Agent::query()->create(['user_id' => $readOnly['user']->id, 'status' => 'online', 'status_changed_at' => now()]));
-        expect(routeSweep($this->ws))->toBe(0);
+        routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'least_busy']]); // sweeps at once: nobody fits
+        expect(array_filter(routeAssignees($this->ws, $waiting)))->toBe([])->and(routeSweep($this->ws))->toBe(0);
 
-        // back on shift; one conversation is snoozed: it waits until it wakes
-        inboxAs($this->owner['headers'])->patchJson("/v1/team/agents/{$this->a1['user']->id}", ['shift' => null])->assertOk();
+        // one conversation is snoozed: it waits until it wakes; back on shift: the change sweeps at once
         inboxAs([...$this->owner['headers']])->postJson("/v1/inbox/conversations/{$waiting[1]}/snooze", ['preset' => 'tomorrow'])->assertOk();
-        expect(routeSweep($this->ws))->toBe(1)->and(routeAssignees($this->ws, $waiting))->toEqual([$waiting[0] => $this->a1['user']->id, $waiting[1] => null]);
+        inboxAs($this->owner['headers'])->patchJson("/v1/team/agents/{$this->a1['user']->id}", ['shift' => null])->assertOk();
+        expect(routeAssignees($this->ws, $waiting))->toEqual([$waiting[0] => $this->a1['user']->id, $waiting[1] => null])->and(routeSweep($this->ws))->toBe(0);
     });
 
     it('sweeps within a team\'s queue by the team\'s rule even when the workspace\'s is off', function (): void {
@@ -441,7 +443,8 @@ describe('the backlog sweep (#544)', function (): void {
             inboxAs($this->owner['headers'])->patchJson("/v1/inbox/conversations/{$id}", ['team_id' => $team])->assertOk();
         }
         routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'round_robin']]);
-        routeOnline($this->a1);
+        // online without the status endpoint (which sweeps a full batch at once): this test is about the batch's size
+        inWs($this->ws, fn () => Agent::query()->create(['user_id' => $this->a1['user']->id, 'status' => 'online', 'status_changed_at' => now()]));
 
         // a batch of 2: the hand-assigned team's two oldest would fill it, and the workspace's queue would wait forever
         expect(inWs($this->ws, fn (): int => app(Assigner::class)->sweep(2)))->toBe(1)
@@ -456,11 +459,12 @@ describe('the backlog sweep (#544)', function (): void {
         $free = fn (): bool => (bool) $other->selectOne('select pg_try_advisory_xact_lock(hashtextextended(?, 0)) as free', ['team-assign:'.$this->ws])->free;
         expect($free())->toBeTrue();
 
-        // a person takes the oldest one before the sweep reads it: the sweep leaves it with them
-        routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'round_robin']]);
+        // a person takes the oldest one before the sweep reads it: the sweep (at once, as the rule turns on) leaves it
+        // with them
         inboxAs($this->a2['headers'])->patchJson("/v1/inbox/conversations/{$waiting[0]}", ['assignee_id' => $this->a2['user']->id])->assertOk();
-        expect(routeSweep($this->ws))->toBe(1)
-            ->and(routeAssignees($this->ws, $waiting))->toEqual([$waiting[0] => $this->a2['user']->id, $waiting[1] => $this->a1['user']->id])
+        routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'round_robin']]);
+        expect(routeAssignees($this->ws, $waiting))->toEqual([$waiting[0] => $this->a2['user']->id, $waiting[1] => $this->a1['user']->id])
+            ->and(routeSweep($this->ws))->toBe(0)
             ->and(inWs($this->ws, fn () => Conversation::query()->whereKey($waiting[0])->value('assignment_source')))->toBe('person');
         // the sweep's transaction (this test's, still open) holds the lock: a concurrent assignment waits for it
         expect($free())->toBeFalse();
@@ -574,4 +578,69 @@ it('routes a workspace on a second shard', function (): void {
         }
         leaveSecondShard();
     }
+});
+
+describe('owner decisions 2026-12-18 (#544)', function (): void {
+    it('sends at most one automatic message per customer per cooldown, whatever the kind', function (): void {
+        routeRules($this->owner['headers'], [
+            'hours' => ['enabled' => true, 'days' => ['mon' => [['from' => '12:00', 'to' => '18:00']]]],
+            'messages' => ['away' => ['enabled' => true, 'text' => ['ar' => 'إحنا مقفولين دلوقتي']], 'welcome' => ['enabled' => true, 'text' => ['ar' => 'أهلاً']], 'cooldown_hours' => 12],
+        ]);
+        $reopen = function (string $msg): void {
+            inboxAs($this->owner['headers'])->patchJson('/v1/inbox/conversations/'.routeConversation($this->ws, '201000000301')->id, ['status' => 'closed'])->assertOk();
+            routeWrites($this->number, '201000000301', $msg);
+        };
+
+        routeWrites($this->number, '201000000301', 'wamid.SC1'); // Monday 10:00, closed: the away message
+        $this->travelTo(new DateTimeImmutable('2026-12-14 13:00', new DateTimeZone('Africa/Cairo'))); // open now
+        $reopen('wamid.SC2'); // a reopened conversation would be welcomed, but the away message went 3 hours ago
+        expect(routeSent($this->ws, '201000000301'))->toHaveCount(1)
+            ->and(inWs($this->ws, fn () => DB::table('team_auto_messages')->pluck('kind')->all()))->toBe(['away']);
+
+        $this->travelTo(new DateTimeImmutable('2026-12-14 21:30', new DateTimeZone('Africa/Cairo'))); // closed again, still within 12 hours
+        routeWrites($this->number, '201000000301', 'wamid.SC3');
+        expect(routeSent($this->ws, '201000000301'))->toHaveCount(1);
+
+        $this->travelTo(new DateTimeImmutable('2026-12-21 13:00', new DateTimeZone('Africa/Cairo'))); // a week later, open
+        $reopen('wamid.SC4');
+        expect(inWs($this->ws, fn () => DB::table('team_auto_messages')->orderBy('created_at')->pluck('kind')->all()))->toBe(['away', 'welcome'])
+            ->and(routeSent($this->ws, '201000000301'))->toHaveCount(2);
+        // another customer has a cooldown of their own
+        routeWrites($this->number, '201000000302', 'wamid.SC5');
+        expect(routeSent($this->ws, '201000000302'))->toHaveCount(1);
+    });
+
+    it('assigns waiting conversations as soon as an agent comes back or gets more room, without waiting for the tick', function (): void {
+        routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'round_robin', 'default_capacity' => 1]]);
+        routeOnline($this->a1);
+        $waiting = routeBacklog($this, 3, '2010000006'); // a1 takes the first on arrival (capacity 1); two wait
+        expect(routeAssignees($this->ws, $waiting))->toEqual([$waiting[0] => $this->a1['user']->id, $waiting[1] => null, $waiting[2] => null]);
+
+        // more capacity: the change sweeps at once
+        inboxAs($this->owner['headers'])->patchJson("/v1/team/agents/{$this->a1['user']->id}", ['capacity' => 2])->assertOk();
+        expect(routeAssignees($this->ws, [$waiting[1], $waiting[2]]))->toEqual([$waiting[1] => $this->a1['user']->id, $waiting[2] => null]);
+
+        // a2 went away on their own (auto-away) and comes back with a heartbeat: the third goes to them at once
+        inWs($this->ws, fn () => Agent::query()->create(['user_id' => $this->a2['user']->id, 'status' => 'away', 'status_source' => 'auto', 'status_changed_at' => now(), 'last_seen_at' => now()]));
+        inboxAs($this->a2['headers'])->postJson('/v1/team/agents/me/heartbeat')->assertOk()->assertJsonPath('data.status', 'online');
+        expect(routeAssignees($this->ws, [$waiting[2]]))->toEqual([$waiting[2] => $this->a2['user']->id])
+            ->and(inWs($this->ws, fn () => DB::table('team_assignment_events')->where('conversation_id', $waiting[2])->value('reason')))->toBe('backlog');
+    });
+
+    it('queues no sweep where no rule assigns, and one per workspace at a time where one does', function (): void {
+        Queue::fake([SendOutgoingMessage::class, SweepBacklog::class]);
+        routeOnline($this->a1); // nothing assigns here
+        inboxAs($this->owner['headers'])->patchJson("/v1/team/agents/{$this->a1['user']->id}", ['capacity' => 3])->assertOk();
+        Queue::assertNotPushed(SweepBacklog::class);
+
+        routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'least_busy']]);
+        routeOnline($this->a2);
+        inboxAs($this->owner['headers'])->patchJson("/v1/team/agents/{$this->a1['user']->id}", ['capacity' => 4])->assertOk();
+        // the rule change first; the next two ride on it (unique per workspace while it waits)
+        Queue::assertPushed(SweepBacklog::class, 1);
+        Queue::assertPushed(SweepBacklog::class, fn (SweepBacklog $job): bool => $job->workspaceId === $this->ws);
+        // an agent going away or offline frees nobody's room for the waiting: no sweep for that
+        inboxAs($this->a2['headers'])->putJson('/v1/team/agents/me/status', ['status' => 'away'])->assertOk();
+        Queue::assertPushed(SweepBacklog::class, 1);
+    });
 });

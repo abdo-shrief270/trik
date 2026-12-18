@@ -9,6 +9,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Inbox\Application\ConversationRouting;
+use Modules\Team\Application\Jobs\SweepBacklog;
 use Modules\Team\Domain\AgentStatus;
 use Modules\Team\Domain\AssignmentStrategy;
 use Modules\Team\Infrastructure\Models\Agent;
@@ -25,7 +26,8 @@ use Modules\Workspaces\Application\WorkspaceMembers;
  * overfill an agent or break the turn.
  *
  * The queue is swept too (sweep(), from team:tick every minute, #544): when an agent comes online or frees capacity,
- * the conversations already waiting go out, oldest wait first, by the same rules and under the same lock.
+ * the conversations already waiting go out, oldest wait first, by the same rules and under the same lock. A change that
+ * may give someone room (an agent online, a capacity or shift change, the rules) queues a sweep at once (sweepSoon()).
  */
 final class Assigner
 {
@@ -134,6 +136,18 @@ final class Assigner
 
             return $assigned;
         });
+    }
+
+    /**
+     * Someone may have room now (an agent came online, a capacity, shift or rule changed): one sweep of the backlog,
+     * queued after the change commits (SweepBacklog, one per workspace at a time), only where a rule may assign (the
+     * cached TeamSettings::anyRuleActs; the sweep itself checks the strategies). Owner decision 2026-12-18 (#544).
+     */
+    public static function sweepSoon(string $workspaceId): void
+    {
+        if (TeamSettings::anyRuleActs($workspaceId)) {
+            SweepBacklog::dispatch($workspaceId)->afterCommit();
+        }
     }
 
     /** The workspace's assignment lock, until the caller's transaction ends. */

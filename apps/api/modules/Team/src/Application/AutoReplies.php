@@ -26,8 +26,9 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  * new (or reopened) conversation gets the welcome message. Free-form text: the customer just wrote, so the 24-hour
  * window is open. In Arabic or English, as the customer wrote (the other language when only one is set).
  *
- * Never twice for one customer message (a unique key on it), at most once per contact and kind per cooldown
- * (default 12 hours, a per-contact lock against two batches at once), never to a contact who opted out
+ * Never twice for one customer message (a unique key on it), at most one automatic message per contact per cooldown,
+ * whatever the kind (welcome or away share it; default 12 hours, a per-contact lock against two batches at once),
+ * never to a contact who opted out
  * (ContactConsents: utility), and it doesn't count as an answer (the conversation stays unread and waiting).
  * A published keyword rule that answers the message (Automations, #131) wins over the welcome message; the away message
  * still goes.
@@ -64,8 +65,10 @@ final class AutoReplies
         try {
             return DB::transaction(function () use ($wrote, $settings, $kind, $text): ?string {
                 DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['team-auto:'.$wrote->contactId]);
+                // one shared cooldown, whatever the kind (owner decision 2026-12-18, #544): a welcome then an away
+                // message an hour later is two automatic messages, and the customer gets only the first
                 $recent = DB::table('team_auto_messages')
-                    ->where('contact_id', $wrote->contactId)->where('kind', $kind)
+                    ->where('contact_id', $wrote->contactId)
                     ->where('created_at', '>', now()->subHours($settings->auto_message_cooldown_hours))
                     ->exists();
                 if ($recent || ! $this->conversations->windowForContact($wrote->contactId)['open']) {

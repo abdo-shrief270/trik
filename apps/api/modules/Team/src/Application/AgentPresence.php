@@ -19,6 +19,7 @@ use Modules\Team\Infrastructure\Models\TeamSettings;
  * auto-away minutes (default 10) makes an online agent away; an agent away on their own comes back online with the
  * next heartbeat; an hour more without one makes them offline. Every change goes to the inbox in real time
  * (`agent.status_changed`, with their open conversations and capacity); going offline can send their conversations back to the queue (a setting).
+ * Coming online, or a capacity or shift change, sweeps the conversations already waiting (Assigner::sweepSoon).
  */
 final class AgentPresence
 {
@@ -52,6 +53,9 @@ final class AgentPresence
                 $this->announce($agent);
                 if ($status === AgentStatus::Offline && TeamSettings::current()->reassign_offline) {
                     ReleaseAgent::dispatch($userId)->afterCommit();
+                }
+                if ($status === AgentStatus::Online) {
+                    Assigner::sweepSoon($this->tenant->require()); // the conversations already waiting (#544)
                 }
             }
 
@@ -101,7 +105,11 @@ final class AgentPresence
     {
         $agent = $this->find($userId);
         $agent->fill($changes);
+        $room = $agent->isDirty(['capacity', 'shift']);
         $agent->save();
+        if ($room) {
+            Assigner::sweepSoon($this->tenant->require()); // more room, or on shift now: the waiting conversations (#544)
+        }
 
         return $agent;
     }
