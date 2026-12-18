@@ -12,7 +12,7 @@ use Modules\Profit\Application\Contracts\AdSpendSource;
 
 /**
  * Deterministic spend for development, tests and the System Lab: never calls a platform. Two campaigns, two ads each;
- * each day's amount comes from a hash of the account, day and ad, so a sync is repeatable. A token "invalid" fails
+ * each day's amount comes from a hash of the account, day and ad, so a sync is repeatable. A token starting with "invalid" fails
  * like an expired token.
  */
 final class FakeAdSpendSource implements AdSpendSource
@@ -26,7 +26,7 @@ final class FakeAdSpendSource implements AdSpendSource
 
     public function spend(AdAccountRef $account, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        if ($account->accessToken === 'invalid') {
+        if (str_starts_with($account->accessToken, 'invalid')) {
             throw new AdSpendFailed('token-invalid');
         }
         $rows = [];

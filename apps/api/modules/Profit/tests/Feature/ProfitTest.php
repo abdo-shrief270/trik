@@ -1,0 +1,339 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Authorization\PermissionGate;
+use App\Support\Realtime\Realtime;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Modules\Addresses\Domain\Address;
+use Modules\Addresses\Domain\Governorate;
+use Modules\Orders\Application\OrderInput;
+use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Application\RecordOrder;
+use Modules\Orders\Domain\OrderSource;
+use Modules\Orders\Domain\OrderStatus;
+use Modules\Profit\Application\ProfitDays;
+use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\WhatsApp\Tests\Fixtures\CloudApi;
+use Modules\Workspaces\Domain\WorkspaceRole;
+
+/** A Cairo day, $daysAgo days before today, as Y-m-d. */
+function profitDay(int $daysAgo): string
+{
+    return CarbonImmutable::now('Africa/Cairo')->subDays($daysAgo)->toDateString();
+}
+
+/** @param list<array{0: string|null, 1: int, 2: int}> $items [sku, quantity, unit price] */
+function profitOrder(string $ws, string $phone, array $items, OrderStatus $status = OrderStatus::Delivered, int $daysAgo = 0, string $payment = 'cod', int $shipping = 0, ?string $courier = 'bosta', ?Governorate $governorate = Governorate::Cairo): string
+{
+    return inWs($ws, fn (): string => app(RecordOrder::class)->handle(new OrderInput(
+        source: OrderSource::Shopify, externalId: (string) random_int(1, PHP_INT_MAX), number: '#'.random_int(1000, 9999),
+        customerPhone: $phone, customerName: 'Mona', address: new Address(raw: '12 شارع التحرير', governorate: $governorate),
+        items: array_map(fn (array $i): OrderItemInput => new OrderItemInput('فستان '.($i[0] ?? ''), $i[1], $i[2], $i[0]), $items),
+        placedAt: CarbonImmutable::parse(profitDay($daysAgo).' 12:00', 'Africa/Cairo'), shipping: $shipping,
+        paymentMethod: $payment, status: $status, courier: $courier,
+    ))->id);
+}
+
+function profitPost(array $headers, string $path, array $body = []): TestResponse
+{
+    return inboxAs($headers)->withHeader('Idempotency-Key', (string) Str::uuid())->postJson($path, $body);
+}
+
+function profitUpload(array $headers, string $path, string $csv, array $fields = []): TestResponse
+{
+    return inboxAs($headers)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->post($path, [...$fields, 'file' => UploadedFile::fake()->createWithContent('data.csv', $csv)], ['Accept' => 'application/json']);
+}
+
+function profitOf(array $headers, string $orderId): array
+{
+    return inboxAs($headers)->getJson("/v1/profit/orders/{$orderId}")->assertOk()->json('data');
+}
+
+function profitRole(string $ws, WorkspaceRole $role): array
+{
+    $member = teammate($ws, $role);
+    app(PermissionGate::class)->forget();
+
+    return $member['headers'];
+}
+
+beforeEach(function (): void {
+    config(['trik.features.profit' => 'all', 'trik.features.ad_spend' => 'all', 'trik.features.reports' => 'all', 'profit.ad_spend_driver' => 'fake']);
+    Queue::fake([SendOutgoingMessage::class]);
+    app()->instance(Realtime::class, new RecordingRealtime);
+    $this->owner = ownerWithWorkspace('Profit Store');
+    $this->ws = $this->owner['workspace'];
+    $this->h = $this->owner['headers'];
+});
+
+describe('true profit per order', function (): void {
+    it('computes each order from its costs, and past orders keep the cost of their time', function (): void {
+        inboxAs($this->h)->putJson('/v1/profit/settings', ['shipping_cost' => 5000, 'cod_fee_bps' => 100, 'cod_fee_fixed' => 0])->assertOk()
+            ->assertJsonPath('data.shipping_cost', 5000)->assertJsonPath('data.currency', 'EGP');
+        profitPost($this->h, '/v1/profit/product-costs', ['sku' => 'D1', 'cost' => 30000, 'effective_from' => profitDay(30)])->assertCreated()
+            ->assertJsonPath('data.currency', 'EGP')->assertJsonPath('data.effective_from', profitDay(30));
+        $old = profitOrder($this->ws, '01011111111', [['D1', 2, 50000]], daysAgo: 10, shipping: 3000);
+
+        // a new cost from 5 days ago: the old order keeps 300 a piece, the new one pays 400
+        profitPost($this->h, '/v1/profit/product-costs', ['sku' => 'D1', 'cost' => 40000, 'effective_from' => profitDay(5)])->assertCreated();
+        $new = profitOrder($this->ws, '01022222222', [['D1', 2, 50000]], daysAgo: 2, shipping: 3000);
+
+        $a = profitOf($this->h, $old);
+        expect($a)->toMatchArray([
+            'outcome' => 'delivered', 'currency' => 'EGP', 'revenue' => 103000, 'product_cost' => 60000, 'shipping_cost' => 5000,
+            'cod_fee' => 1030, 'return_cost' => 0, 'message_cost' => 0, 'ad_cost' => 0, 'profit' => 103000 - 60000 - 5000 - 1030,
+            'estimated' => false, 'missing' => [], 'day' => profitDay(10),
+        ])->and(profitOf($this->h, $new)['product_cost'])->toBe(80000);
+    });
+
+    it('shows refusals, cancellations and missing costs honestly', function (): void {
+        inboxAs($this->h)->putJson('/v1/profit/settings', ['shipping_cost' => 5000, 'return_cost' => 4000, 'cod_fee_bps' => 0])->assertOk();
+        $refused = profitOrder($this->ws, '01011111111', [['D1', 1, 50000]], OrderStatus::Returned, daysAgo: 1);
+        $cancelled = profitOrder($this->ws, '01022222222', [['D1', 1, 50000]], OrderStatus::Cancelled, daysAgo: 1);
+        $open = profitOrder($this->ws, '01033333333', [[null, 1, 50000]], OrderStatus::Confirmed, daysAgo: 1);
+
+        expect(profitOf($this->h, $refused))->toMatchArray(['outcome' => 'refused', 'revenue' => 0, 'shipping_cost' => 5000, 'return_cost' => 4000, 'profit' => -9000, 'estimated' => false])
+            ->and(profitOf($this->h, $cancelled))->toMatchArray(['outcome' => 'cancelled', 'profit' => 0, 'missing' => []])
+            ->and(profitOf($this->h, $open))->toMatchArray(['outcome' => 'open', 'estimated' => true, 'missing' => ['product_cost']]);
+    });
+
+    it('recomputes when an order changes, and when costs or settings change', function (): void {
+        $id = profitOrder($this->ws, '01011111111', [['D1', 1, 50000]], OrderStatus::Shipped, daysAgo: 3);
+        expect(profitOf($this->h, $id))->toMatchArray(['outcome' => 'open', 'missing' => ['product_cost', 'shipping_cost', 'cod_fee']]);
+
+        profitPost($this->h, '/v1/profit/product-costs', ['sku' => 'D1', 'cost' => 20000, 'effective_from' => profitDay(40)])->assertCreated();
+        inboxAs($this->h)->putJson('/v1/profit/settings', ['shipping_cost' => 4500, 'cod_fee_fixed' => 500])->assertOk();
+        inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $id)->update(['status' => 'delivered']));
+        inWs($this->ws, fn () => app(ProfitDays::class)->compute($this->ws, profitDay(3)));
+
+        expect(profitOf($this->h, $id))->toMatchArray(['outcome' => 'delivered', 'product_cost' => 20000, 'shipping_cost' => 4500, 'cod_fee' => 500, 'profit' => 25000, 'estimated' => false]);
+    });
+
+    it('imports product costs from a spreadsheet and lists them a page at a time', function (): void {
+        $csv = "sku,cost,effective_from,currency\nD1,120.50,".profitDay(20).",\nD2,5,".profitDay(20).",USD\nD3,oops,,\n";
+        profitUpload($this->h, '/v1/profit/product-costs/import', $csv)->assertOk()
+            ->assertJsonPath('data.saved', 2)->assertJsonPath('data.rejected', 1)->assertJsonPath('data.errors.0.reason', 'invalid_amount');
+        $page = inboxAs($this->h)->getJson('/v1/profit/product-costs?per_page=1')->assertOk();
+        expect($page->json('data'))->toHaveCount(1)->and($page->json('meta.next_cursor'))->toBeString();
+        inboxAs($this->h)->getJson('/v1/profit/product-costs?sku=D2')->assertOk()->assertJsonPath('data.0.currency', 'USD')->assertJsonPath('data.0.cost', 500);
+
+        // a cost in USD needs a rate: missing until one is stored, then converted
+        $id = profitOrder($this->ws, '01011111111', [['D2', 2, 50000]], daysAgo: 1);
+        expect(profitOf($this->h, $id)['missing'])->toContain('fx_rate');
+        inboxAs($this->h)->putJson('/v1/profit/fx-rates', ['currency' => 'USD', 'effective_from' => profitDay(60), 'rate' => '50.5'])->assertOk()
+            ->assertJsonPath('data.rate', '50.5');
+        expect(profitOf($this->h, $id)['product_cost'])->toBe(2 * 25250);
+        inboxAs($this->h)->getJson('/v1/profit/fx-rates')->assertOk()->assertJsonPath('data.0.rate_micros', 50_500_000)->assertJsonPath('meta.currency', 'EGP');
+        inboxAs($this->h)->putJson('/v1/profit/fx-rates', ['currency' => 'EGP', 'effective_from' => profitDay(1), 'rate' => '1'])->assertUnprocessable();
+        inboxAs($this->h)->deleteJson('/v1/profit/fx-rates/USD/'.profitDay(60))->assertNoContent();
+    });
+
+    it('refuses bad input and asks for an idempotency key on creation', function (): void {
+        inboxAs($this->h)->postJson('/v1/profit/product-costs', ['sku' => 'D1', 'cost' => 1])->assertStatus(400);
+        profitPost($this->h, '/v1/profit/product-costs', ['sku' => 'D1', 'cost' => -1])->assertUnprocessable();
+        profitPost($this->h, '/v1/profit/product-costs', ['sku' => ' ', 'cost' => 1])->assertUnprocessable();
+        profitPost($this->h, '/v1/profit/product-costs', ['sku' => 'D1', 'cost' => 1, 'currency' => 'egp'])->assertUnprocessable();
+        inboxAs($this->h)->putJson('/v1/profit/settings', ['cod_fee_bps' => 10001])->assertUnprocessable();
+        inboxAs($this->h)->putJson('/v1/profit/fx-rates', ['currency' => 'USD', 'effective_from' => profitDay(1), 'rate' => '-3'])->assertUnprocessable();
+        inboxAs($this->h)->getJson('/v1/profit/orders/'.Str::uuid())->assertNotFound();
+        inboxAs($this->h)->getJson('/v1/profit/product-costs?cursor=nonsense')->assertStatus(400);
+    });
+});
+
+describe('profit reports', function (): void {
+    it('rolls up by day, product, governorate, courier and campaign, adding up to the orders', function (): void {
+        inboxAs($this->h)->putJson('/v1/profit/settings', ['shipping_cost' => 5000, 'cod_fee_bps' => 0])->assertOk();
+        profitPost($this->h, '/v1/profit/product-costs', ['sku' => 'D1', 'cost' => 20000, 'effective_from' => profitDay(30)])->assertCreated();
+        profitPost($this->h, '/v1/profit/product-costs', ['sku' => 'D2', 'cost' => 10000, 'effective_from' => profitDay(30)])->assertCreated();
+        $a = profitOrder($this->ws, '01011111111', [['D1', 1, 60000], ['D2', 2, 20000]], daysAgo: 2);
+        $b = profitOrder($this->ws, '01022222222', [['D1', 1, 60000]], daysAgo: 1, courier: 'aramex', governorate: Governorate::Giza);
+        $c = profitOrder($this->ws, '01033333333', [['D2', 1, 20000]], OrderStatus::Returned, daysAgo: 1);
+        $sum = array_sum(array_map(fn (string $id): int => profitOf($this->h, $id)['profit'], [$a, $b, $c]));
+
+        $q = '/v1/analytics/profit?from='.profitDay(7).'&to='.profitDay(0);
+        $days = inboxAs($this->h)->getJson($q)->assertOk()->assertJsonPath('data.by', 'day')->assertJsonPath('data.currency', 'EGP');
+        expect($days->json('data.totals.profit'))->toBe($sum)
+            ->and($days->json('data.totals.orders'))->toBe(3)
+            ->and($days->json('data.totals.refused'))->toBe(1)
+            ->and(collect($days->json('data.groups'))->pluck('key')->all())->toBe([profitDay(2), profitDay(1)]);
+
+        $products = collect(inboxAs($this->h)->getJson($q.'&by=product')->assertOk()->json('data.groups'))->keyBy('key');
+        expect($products['D1']['units'])->toBe(2)->and($products['D2']['units'])->toBe(3)
+            ->and($products['D1']['product_cost'])->toBe(40000)
+            ->and($products['D1']['profit'] + $products['D2']['profit'])->toBe($sum)
+            ->and($products['D1']['label'])->toBe('فستان D1');
+
+        $governorates = collect(inboxAs($this->h)->getJson($q.'&by=governorate')->json('data.groups'))->keyBy('key');
+        expect($governorates['GZ']['orders'])->toBe(1)->and($governorates['C']['orders'])->toBe(2);
+        $couriers = collect(inboxAs($this->h)->getJson($q.'&by=courier')->json('data.groups'))->keyBy('key');
+        expect($couriers['aramex']['revenue'])->toBe(60000);
+        expect(inboxAs($this->h)->getJson($q.'&by=campaign')->json('data.groups.0.key'))->toBe('none');
+        inboxAs($this->h)->getJson($q.'&by=nonsense')->assertUnprocessable();
+        inboxAs($this->h)->getJson('/v1/analytics/profit?from=2026-13-01')->assertUnprocessable();
+    });
+});
+
+describe('ad spend and results per ad', function (): void {
+    it('imports spend, converts it at the stored rate, gives it to the ad\'s orders and reports ROAS', function (): void {
+        $number = inWs($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-PROFIT', ['api_key' => 'k']));
+        deliver($number, CloudApi::wrap('PNID-PROFIT', [
+            'contacts' => [['profile' => ['name' => 'Mona'], 'wa_id' => '201011111111']],
+            'messages' => [['from' => '201011111111', 'id' => 'wamid.PAD1', 'timestamp' => (string) now()->getTimestamp(), 'type' => 'text', 'text' => ['body' => 'متاح؟'],
+                'referral' => ['source_type' => 'ad', 'source_id' => '120200000', 'source_url' => 'https://fb.me/x', 'headline' => 'Winter dresses', 'ctwa_clid' => 'abc']]],
+        ]));
+        $fromAd = profitOrder($this->ws, '01011111111', [['D1', 1, 100000]]);
+        $organic = profitOrder($this->ws, '01022222222', [['D1', 1, 50000]], OrderStatus::Confirmed);
+
+        $today = profitDay(0);
+        $csv = "Day,Campaign name,Ad name,Ad ID,Amount spent (USD),Impressions,Link clicks\n{$today},Winter,Dress,120200000,10.00,1000,30\n{$today},Brand,,,4.00,500,10\n";
+        profitUpload($this->h, '/v1/profit/ad-spend/import', $csv, ['platform' => 'meta'])->assertOk()
+            ->assertJsonPath('data.saved', 2)->assertJsonPath('data.days', [$today]);
+        // no USD rate yet: not converted, the orders say so
+        expect(profitOf($this->h, $fromAd)['missing'])->toContain('fx_rate');
+
+        inboxAs($this->h)->putJson('/v1/profit/fx-rates', ['currency' => 'USD', 'effective_from' => profitDay(10), 'rate' => '50'])->assertOk();
+        inboxAs($this->h)->getJson('/v1/profit/ad-spend?platform=meta')->assertOk()->assertJsonPath('data.0.spend_converted', fn ($v): bool => in_array($v, [50000, 20000], true));
+        // the ad's 500 EGP to its order; the unmatched 200 EGP blended over both
+        expect(profitOf($this->h, $fromAd)['ad_cost'])->toBe(50000 + 10000)
+            ->and(profitOf($this->h, $fromAd)['attribution'])->toBe('ad:120200000')
+            ->and(profitOf($this->h, $organic)['ad_cost'])->toBe(10000);
+
+        $ads = collect(inboxAs($this->h)->getJson('/v1/analytics/ads?from='.profitDay(1).'&to='.$today)->assertOk()->json('data.ads'))->keyBy('ad_id');
+        expect($ads['120200000'])->toMatchArray([
+            'platform' => 'meta', 'source_type' => 'ad', 'headline' => 'Winter dresses', 'ad_name' => 'Dress', 'campaign_name' => 'Winter',
+            'conversations' => 1, 'orders' => 1, 'delivered_orders' => 1, 'delivered_revenue' => 100000, 'spend' => 50000, 'roas' => 2.0,
+            'cost_per_delivered' => 50000, 'spend_complete' => true,
+        ]);
+
+        $campaigns = collect(inboxAs($this->h)->getJson('/v1/analytics/profit?by=campaign&from='.$today.'&to='.$today)->json('data.groups'))->keyBy('key');
+        expect($campaigns['ad:120200000']['label'])->toBe('Dress')->and($campaigns['ad:120200000']['ad_cost'])->toBe(60000);
+
+        // importing the same day again replaces it, never adds
+        profitUpload($this->h, '/v1/profit/ad-spend/import', $csv, ['platform' => 'meta'])->assertOk();
+        expect(inWs($this->ws, fn (): int => DB::table('profit_ad_spend')->count()))->toBe(2);
+    });
+
+    it('keeps a day\'s spend without orders unallocated and still in the day\'s profit', function (): void {
+        inboxAs($this->h)->putJson('/v1/profit/fx-rates', ['currency' => 'USD', 'effective_from' => profitDay(10), 'rate' => '50'])->assertOk();
+        profitUpload($this->h, '/v1/profit/ad-spend/import', "date,spend,currency\n".profitDay(3).",2,USD\n", ['platform' => 'tiktok'])->assertOk();
+        $day = inboxAs($this->h)->getJson('/v1/analytics/profit?from='.profitDay(3).'&to='.profitDay(3))->assertOk();
+        expect($day->json('data.totals.unallocated_cost'))->toBe(10000)->and($day->json('data.totals.profit'))->toBe(-10000);
+    });
+
+    it('connects an ad account without returning its token, syncs it, and keeps a token failure on it', function (): void {
+        $created = profitPost($this->h, '/v1/profit/ad-accounts', ['platform' => 'meta', 'external_id' => 'act_1234567', 'name' => 'Main', 'currency' => 'USD', 'access_token' => 'EAAB-secret-token']);
+        $created
+            ->assertCreated()->assertJsonPath('data.external_id', '1234567')->assertJsonPath('data.status', 'active');
+        expect($created->getContent())->not->toContain('EAAB-secret-token')->not->toContain('access_token');
+        $raw = inWs($this->ws, fn () => DB::table('profit_ad_accounts')->value('access_token'));
+        expect($raw)->not->toContain('EAAB')->and(decrypt($raw, false))->toBe('EAAB-secret-token');
+
+        // the Fake: 4 ads a day, the last 3 days
+        expect(inWs($this->ws, fn (): int => DB::table('profit_ad_spend')->where('source', 'api')->count()))->toBe(12);
+        inboxAs($this->h)->getJson('/v1/profit/ad-accounts')->assertOk()->assertJsonPath('data.0.last_error', null)
+            ->assertJsonPath('data.0.last_synced_at', fn ($v): bool => is_string($v));
+
+        $bad = profitPost($this->h, '/v1/profit/ad-accounts', ['platform' => 'tiktok', 'external_id' => '70000001', 'name' => 'TT', 'currency' => 'USD', 'access_token' => 'invalid-token'])->assertCreated();
+        inboxAs($this->h)->getJson('/v1/profit/ad-accounts')->assertOk()->assertJsonPath('data.1.status', 'error')->assertJsonPath('data.1.last_error', 'token-invalid');
+
+        inboxAs($this->h)->postJson('/v1/profit/ad-accounts/'.$bad->json('data.id').'/sync', ['from' => profitDay(100), 'to' => profitDay(0)])->assertUnprocessable();
+        inboxAs($this->h)->postJson('/v1/profit/ad-accounts/'.$created->json('data.id').'/sync', ['from' => profitDay(5), 'to' => profitDay(4)])->assertStatus(202);
+        expect(inWs($this->ws, fn (): int => DB::table('profit_ad_spend')->where('source', 'api')->count()))->toBe(20);
+
+        profitPost($this->h, '/v1/profit/ad-accounts', ['platform' => 'google', 'external_id' => 'not-an-id', 'name' => 'G', 'currency' => 'USD', 'access_token' => 'ya29.xxxxxx'])->assertUnprocessable();
+        inboxAs($this->h)->deleteJson('/v1/profit/ad-accounts/'.$created->json('data.id'))->assertNoContent();
+        expect(inWs($this->ws, fn (): int => DB::table('profit_ad_spend')->whereNull('account_id')->count()))->toBe(20);
+    });
+});
+
+describe('access', function (): void {
+    it('shows finance data to owners and admins only', function (string $method, string $path): void {
+        foreach ([WorkspaceRole::Admin->value => true, WorkspaceRole::Supervisor->value => false, WorkspaceRole::Agent->value => false,
+            WorkspaceRole::Marketer->value => false, WorkspaceRole::ReadOnly->value => false, WorkspaceRole::ConfirmationAgent->value => false] as $role => $may) {
+            $status = inboxAs(profitRole($this->ws, WorkspaceRole::from($role)))->withHeader('Idempotency-Key', (string) Str::uuid())->json($method, $path)->status();
+            expect($status === 403)->toBe(! $may, "{$role} {$method} {$path}: {$status}");
+        }
+    })->with([
+        ['GET', '/v1/analytics/profit'],
+        ['GET', '/v1/analytics/ads'],
+        ['GET', '/v1/profit/settings'],
+        ['PUT', '/v1/profit/settings'],
+        ['GET', '/v1/profit/product-costs'],
+        ['POST', '/v1/profit/product-costs'],
+        ['GET', '/v1/profit/ad-accounts'],
+        ['POST', '/v1/profit/ad-accounts'],
+        ['GET', '/v1/profit/ad-spend'],
+    ]);
+
+    it('keeps every workspace\'s costs, spend, accounts and orders to itself', function (): void {
+        $cost = profitPost($this->h, '/v1/profit/product-costs', ['sku' => 'D1', 'cost' => 100])->json('data.id');
+        $account = profitPost($this->h, '/v1/profit/ad-accounts', ['platform' => 'meta', 'external_id' => '1234567', 'name' => 'Main', 'currency' => 'USD', 'access_token' => 'EAAB-secret'])->json('data.id');
+        $order = profitOrder($this->ws, '01011111111', [['D1', 1, 1000]]);
+        inboxAs($this->h)->getJson("/v1/profit/orders/{$order}")->assertOk();
+
+        $other = ownerWithWorkspace('Other');
+        $h2 = $other['headers'];
+        inboxAs($h2)->getJson("/v1/profit/orders/{$order}")->assertNotFound();
+        inboxAs($h2)->deleteJson("/v1/profit/product-costs/{$cost}")->assertNotFound();
+        inboxAs($h2)->deleteJson("/v1/profit/ad-accounts/{$account}")->assertNotFound();
+        inboxAs($h2)->postJson("/v1/profit/ad-accounts/{$account}/sync")->assertNotFound();
+        expect(inboxAs($h2)->getJson('/v1/profit/product-costs')->json('data'))->toBe([])
+            ->and(inboxAs($h2)->getJson('/v1/profit/ad-spend')->json('data'))->toBe([])
+            ->and(inboxAs($h2)->getJson('/v1/profit/ad-accounts')->json('data'))->toBe([])
+            ->and(inboxAs($h2)->getJson('/v1/analytics/profit')->json('data.totals.orders'))->toBe(0);
+        // a header for a workspace the user isn't in
+        inboxAs([...$h2, 'X-Workspace-Id' => $this->ws])->getJson('/v1/profit/product-costs')->assertForbidden();
+    });
+
+    it('answers 404 and computes nothing while the flags are off', function (): void {
+        config(['trik.features.profit' => 'none', 'trik.features.ad_spend' => 'none']);
+        inboxAs($this->h)->getJson('/v1/profit/settings')->assertNotFound();
+        inboxAs($this->h)->getJson('/v1/analytics/profit')->assertNotFound();
+        $order = profitOrder($this->ws, '01011111111', [['D1', 1, 1000]]);
+        expect(inWs($this->ws, fn (): int => DB::table('profit_orders')->where('order_id', $order)->count()))->toBe(0);
+
+        config(['trik.features.profit' => 'all']);
+        inboxAs($this->h)->getJson('/v1/profit/ad-accounts')->assertNotFound();
+        inboxAs($this->h)->getJson('/v1/analytics/ads')->assertNotFound();
+    });
+});
+
+describe('on a second shard', function (): void {
+    beforeEach(function (): void {
+        $this->shard2 = useSecondShard();
+        config(['shards.placement' => 2]);
+        $this->owner2 = ownerWithWorkspace('Shard Two');
+        $this->ws2 = $this->owner2['workspace'];
+    });
+
+    afterEach(function (): void {
+        app(TenantContext::class)->forget();
+        if (! secondShardIsConfigured()) {
+            DB::connection('shard_2_owner')->statement('truncate workspaces, workspaces_organizations cascade');
+        }
+        leaveSecondShard();
+    });
+
+    it('keeps the profit and its rollups on the workspace\'s shard', function (): void {
+        expect(shardOf($this->ws2)->getName())->toBe('shard_2');
+        $h = $this->owner2['headers'];
+        inboxAs($h)->putJson('/v1/profit/settings', ['shipping_cost' => 1000, 'cod_fee_bps' => 0])->assertOk();
+        $order = profitOrder($this->ws2, '01011111111', [['S2', 1, 5000]]);
+
+        expect(profitOf($h, $order)['profit'])->toBe(4000)
+            ->and(inWs($this->ws2, fn (): int => $this->shard2->table('profit_daily')->where('dimension', 'all')->count()))->toBe(1)
+            ->and(DB::connection('owner')->table('profit_orders')->where('order_id', $order)->count())->toBe(0);
+        inboxAs($this->h)->getJson("/v1/profit/orders/{$order}")->assertNotFound();
+    });
+});

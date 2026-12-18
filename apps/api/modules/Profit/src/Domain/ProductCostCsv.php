@@ -14,9 +14,9 @@ final class ProductCostCsv
     public const int MAX_ERRORS = 100;
 
     private const array COLUMNS = [
-        'sku' => '/^(sku|item ?code|product ?code|variant ?sku|كود|الكود|كود المنتج|رمز المنتج|sku المنتج)$/u',
-        'cost' => '/^(cost|unit ?cost|cost ?price|cogs|التكلفة|تكلفة|سعر التكلفة|تكلفة الوحدة)$/u',
-        'effective_from' => '/^(effective ?from|from|date|start|starts|من|من تاريخ|التاريخ|تاريخ البدء)$/u',
+        'sku' => '/^(sku|item[ _]?code|product[ _]?code|variant[ _]?sku|كود|الكود|كود المنتج|رمز المنتج|sku المنتج)$/u',
+        'cost' => '/^(cost|unit[ _]?cost|cost[ _]?price|cogs|التكلفة|تكلفة|سعر التكلفة|تكلفة الوحدة)$/u',
+        'effective_from' => '/^(effective[ _]?from|from|date|start|starts|من|من تاريخ|التاريخ|تاريخ البدء)$/u',
         'currency' => '/^(currency|العملة|عملة)$/u',
     ];
 

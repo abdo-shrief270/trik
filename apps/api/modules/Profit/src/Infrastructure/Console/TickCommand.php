@@ -39,7 +39,9 @@ final class TickCommand extends Command
                 if (! Features::enabled('ad_spend', (string) $row->workspace_id)) {
                     continue;
                 }
-                $tenant->run((string) $row->workspace_id, fn () => SyncAdAccount::dispatch((string) $row->workspace_id, (string) $row->id));
+                $tenant->run((string) $row->workspace_id, function () use ($row): void {
+                    SyncAdAccount::dispatch((string) $row->workspace_id, (string) $row->id);
+                });
                 $accounts++;
             }
             $since = CarbonImmutable::now('UTC')->subDays(3)->toDateString();
