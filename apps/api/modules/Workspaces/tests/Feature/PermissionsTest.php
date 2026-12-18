@@ -156,3 +156,34 @@ it('reads custom roles under row-level security', function (): void {
     $seen = app(TenantContext::class)->run($elsewhere['workspace'], fn () => CustomRole::query()->whereKey($role)->exists());
     expect($seen)->toBeFalse();
 });
+
+it('shows every agent\'s targets and commission only with team.commission.view_all (owners, admins, supervisors)', function (): void {
+    $agent = memberOf($this->ws, WorkspaceRole::Agent);
+    $admin = memberOf($this->ws, WorkspaceRole::Admin);
+    $supervisor = memberOf($this->ws, WorkspaceRole::Supervisor);
+    $readOnly = memberOf($this->ws, WorkspaceRole::ReadOnly);
+    $marketer = memberOf($this->ws, WorkspaceRole::Marketer);
+    $role = as_($this->owner)->postJson('/v1/workspace/roles', ['name' => 'Coach', 'permissions' => ['team.targets.view']])->assertCreated()->json('data.id');
+    $coach = memberOf($this->ws, WorkspaceRole::Custom, $role);
+    as_($this->owner)->putJson("/v1/team/targets/{$agent['user']->id}/2030-01", ['confirmed_orders' => 3, 'commission_per_delivered' => 500])->assertOk();
+
+    foreach ([$this->owner, $admin, $supervisor] as $member) {
+        $rows = as_($member)->getJson('/v1/team/targets?month=2030-01')->assertOk()->assertJsonPath('meta.scope', 'all')->json('data');
+        expect(array_column($rows, 'user_id'))->toContain($agent['user']->id);
+    }
+    // read-only and a custom role with team.targets.view but not view_all: their own row only, whatever they ask for
+    foreach ([$readOnly, $coach] as $member) {
+        $rows = as_($member)->getJson("/v1/team/targets?month=2030-01&user_id={$agent['user']->id}&scope=all")->assertOk()->assertJsonPath('meta.scope', 'own')->json('data');
+        expect(array_column($rows, 'user_id'))->toBe([$member['user']->id]);
+    }
+    // agents read their own at /team/me/targets; the list is not theirs, nor a marketer's
+    as_($agent)->getJson('/v1/team/me/targets?month=2030-01')->assertOk()->assertJsonPath('data.user_id', $agent['user']->id)
+        ->assertJsonPath('data.targets.confirmed_orders', 3)->assertJsonPath('data.commission.per_delivered', 500);
+    as_($agent)->getJson('/v1/team/targets?month=2030-01')->assertForbidden();
+    as_($marketer)->getJson('/v1/team/targets?month=2030-01')->assertForbidden();
+
+    expect(WorkspaceRole::Supervisor->grants())->toContain('team.commission.view_all');
+    foreach ([WorkspaceRole::Agent, WorkspaceRole::ConfirmationAgent, WorkspaceRole::Marketer, WorkspaceRole::ReadOnly, WorkspaceRole::Custom] as $r) {
+        expect($r->grants())->not->toContain('team.commission.view_all');
+    }
+});

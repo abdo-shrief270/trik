@@ -21,9 +21,16 @@ use stdClass;
  * report counts them); delivered orders are those delivered in the month that the agent confirmed (the latest
  * confirmation by a person). Commission = delivered orders × `commission_per_delivered` + delivered value ×
  * `commission_rate_bp` / 10,000, in piastres, rounded down. Targets are optional per measure (null: none).
+ * Everyone's rows are for `team.commission.view_all` only (VIEW_ALL); every other reader gets their own.
  */
 final class Targets
 {
+    /**
+     * Seeing every agent's targets and commission (owners, admins, supervisors). Without it, `GET /team/targets` gives
+     * only the caller's own row, like `/team/me/targets` (owner decision 2026-12-18, #582).
+     */
+    public const string VIEW_ALL = 'team.commission.view_all';
+
     public function __construct(
         private readonly TenantContext $tenant,
         private readonly TeamPeople $people,

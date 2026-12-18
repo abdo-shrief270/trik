@@ -58,6 +58,10 @@ organization's "add to workspace" accept every built-in role, within the grant c
 every registered `.view` permission, so a new one must be added to `WorkspaceRole::READ_ONLY` (the one exception:
 `contacts.pii.view`, full phone numbers, #85).
 
+Targets and commission (#279, owner decision 2026-12-18): `team.commission.view_all` (everyone's targets and commission)
+is granted to owners, admins and supervisors; read-only, marketers and custom roles without it see only their own row,
+and agents read theirs at `/team/me/targets`. It isn't a `.view` permission, so read-only doesn't get it.
+
 Teams and the inbox rules (#84, Team module): `workspace.teams.manage` for owners and admins, `workspace.teams.view` also
 for supervisors, agents, confirmation agents and read-only (#553: agents see the teams to move a conversation to one). `contacts.pii.view` (unmasked customer phones) is granted to owners, admins, supervisors,
 agents and confirmation agents; marketers, read-only and custom roles without it see `+2010••••5678`.
