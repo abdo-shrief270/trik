@@ -175,8 +175,9 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
             'address1' => mb_substr($line1, 0, 255),
             'address2' => $line2 === '' ? null : mb_substr($line2, 0, 255),
             'city' => $address->area,
-            'provinceCode' => $address->governorate?->value,
-            'countryCode' => 'EG',
+            // Egypt's governorate code; in the Gulf (#296) Shopify has provinces only for the UAE (the emirate: DU, AZ…)
+            'provinceCode' => $address->governorate?->value ?? ($address->countryCode() === 'AE' && $address->region !== null ? substr($address->region, 3) : null),
+            'countryCode' => $address->countryCode(),
         ], fn (mixed $v): bool => $v !== null && $v !== '');
 
         $this->userErrors($client->graphql($shop, $token, ShopifyQueries::ORDER_UPDATE, ['input' => ['id' => $gid, 'shippingAddress' => $input]], 10), 'orderUpdate');

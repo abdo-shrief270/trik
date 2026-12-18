@@ -58,6 +58,9 @@ template's language, with the order number and the amount in the workspace's cur
   `window-closed` without one); 409 `order-not-pending`, `no-number`. A captured address does not confirm the order:
   the agent does.
 - A person fixing the address or settling the order closes the request.
+- **Gulf customers (#296, `gulf`):** the reply is read in the order's country, or, when the order names none, the
+  country of the customer's phone (a Saudi, Emirati, Kuwaiti, Qatari, Bahraini or Omani number): its regions and places
+  (Addresses' `CustomerAddressReader`), with the store's region as the fallback. Egyptian customers: unchanged.
 - Replies are routed by a documented in-transaction, set-based listener on `WhatsApp\MessagesLogged` (one query
   per batch for the open requests of the senders; the work is a queued `HandleAddressReply` after commit).
 - `confirmation_address_requests` (shard, RLS) keeps the replies' text for the conversation: the privacy export and

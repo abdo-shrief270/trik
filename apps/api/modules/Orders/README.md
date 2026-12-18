@@ -39,6 +39,14 @@ the list). `address: {governorate, area, street, building, floor, apartment, lan
 address; governorate, area and street are required. The store's original text stays in `raw`.
 Governorates: `GET /v1/addresses/governorates` (the 27, ISO 3166-2:EG codes).
 
+**Gulf addresses (#296, `gulf`):** the same `governorate` (or `region`, its country-neutral name) takes a Gulf region
+code (`SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; `GET /v1/addresses/regions`), with an optional `country`
+that must match it. A Gulf address is shown and stored with `country`, `region` and the code under `governorate` too
+(the board's `?governorate=`, reports and segments take Gulf codes); an Egyptian one is unchanged (no `country`: EG).
+When an order is recorded or its address fixed without a country, the customer's phone decides: a Gulf number (with
+`gulf`) stores the address in that country and scores it against its places (`AddressCountries`, in `AddressScore`).
+Stored addresses from before need no backfill: no `country` reads as Egypt.
+
 Every new order's address is read and scored (#110, `AddressScore`, the Addresses normaliser): `address.confidence`
 (0–100) and `address.check` (reasons in Arabic and English, the matched district, a `suggestion` with the parsed
 fields). The parse is only a suggestion: the order keeps what the store sent until a person (or the customer in

@@ -288,10 +288,11 @@ final class ManageOrder
     public function fixAddress(Order $order, Address $address, ?string $actorId): Order
     {
         $before = $order->deliveryAddress();
-        $merged = new Address(
+        $merged = $this->score->localise(new Address(
             $address->raw ?? $before->raw,
             $address->governorate, $address->area, $address->street, $address->building, $address->floor, $address->apartment, $address->landmark,
-        );
+            $address->hasCountry() ? $address->country : $before->country, $address->region,
+        ), $order->customer_phone);
 
         if (! $merged->isDeliverable()) {
             throw Problem::unprocessable('address-incomplete', 'A delivery address needs at least the governorate, the area and the street.');
@@ -316,6 +317,7 @@ final class ManageOrder
         $address = new Address(
             $order->deliveryAddress()->raw ?? $parsed->raw,
             $parsed->governorate, $parsed->area, $parsed->street, $parsed->building, $parsed->floor, $parsed->apartment, $parsed->landmark,
+            $parsed->country, $parsed->region,
         );
 
         return $this->save($order, [

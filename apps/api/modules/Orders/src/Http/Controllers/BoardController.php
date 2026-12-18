@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Modules\Addresses\Domain\Governorate;
+use Modules\Addresses\Application\RegionRule;
 use Modules\Orders\Application\OrderPresenter;
 use Modules\Orders\Domain\BoardStage;
 use Modules\Orders\Infrastructure\Models\Order;
@@ -27,7 +27,7 @@ final class BoardController
         $request->validate([
             'stage' => ['sometimes', Rule::enum(BoardStage::class)],
             'owner' => ['sometimes', 'string'],
-            'governorate' => ['sometimes', Rule::enum(Governorate::class)],
+            'governorate' => ['sometimes', 'string', 'max:8', new RegionRule('')], // a governorate or a Gulf region (#296)
             'min_total' => ['sometimes', 'integer', 'min:0'],
             'max_total' => ['sometimes', 'integer', 'min:0'],
             'min_risk' => ['sometimes', 'integer', 'between:0,100'],

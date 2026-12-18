@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Application;
 
+use Modules\Addresses\Application\CustomerAddressReader;
 use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,7 @@ final class AddressCapture
         private readonly NumberDirectory $numbers,
         private readonly ConversationReader $conversations,
         private readonly MessageHistory $messages,
-        private readonly AddressNormaliser $normaliser,
+        private readonly CustomerAddressReader $reader,
         private readonly Realtime $realtime,
     ) {}
 
@@ -278,22 +279,16 @@ final class AddressCapture
     /** @param array{latitude: float, longitude: float, name: string|null, address: string|null}|null $location */
     private function read(string $text, ?array $location, OrderSnapshot $order): NormalisedAddress
     {
-        $read = $this->normaliser->normalise(new Address(raw: $text === '' ? null : $text), true, $location);
-        $known = Governorate::tryFrom((string) ($order->address['governorate'] ?? ''));
-        if ($read->address->governorate === null && $known !== null) {
-            // the customer named no governorate: the one the store gave is a fair guess
-            $read = $this->normaliser->normalise(new Address(raw: $text === '' ? null : $text, governorate: $known), true, $location);
-        }
-
-        return $read;
+        // Egypt's governorates, or the customer's Gulf country's regions (#296); the store's region as the fallback
+        return $this->reader->read($text, $order->address, $order->customerPhone, $location);
     }
 
     /** @return 'area'|'district'|'street'|'details' what to ask for next */
     private static function missing(NormalisedAddress $read): string
     {
         return match (true) {
-            $read->address->governorate === null && $read->district === null => 'area',
-            $read->district === null && $read->address->area === null => 'district',
+            $read->address->regionCode() === null && $read->district === null && $read->place === null => 'area',
+            $read->district === null && $read->place === null && $read->address->area === null => 'district',
             $read->address->street === null => 'street',
             default => 'details',
         };
