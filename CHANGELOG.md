@@ -229,6 +229,14 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   invoice. Owners choose what happens past the bundle (`PUT /v1/billing/overage`: allow, cap at N extra orders, or
   block new confirmations; default allow): capped or blocked orders are not billed and are not sent for confirmation
   (`confirmation_skipped`, `plan_limit`). VAT is unchanged (EGP 14% when on); Gulf VAT is a later owner decision.
+- **Gulf regions on addresses (part of #296, `gulf`).** Kuwait (6 governorates), Qatar (8 municipalities), Bahrain (4
+  governorates) and Oman (11 governorates) join Saudi Arabia (13 regions) and the UAE (7 emirates) in the address data,
+  with Arabic and English names, their phone plans, currencies and time zones; local 8-digit numbers are read in those
+  workspaces. Order addresses are country-aware: `governorate`/`region` take a Gulf region code with an optional matching
+  `country`, and a Gulf customer's phone picks the country of an address that names none (stored addresses without a
+  country read as Egypt). Chat address capture, the delivery rescue, the parse endpoint (`country`), shipping rates and
+  quotes (Selling), courier shipments, scorecard, suggestions and labels (Couriers), the risk score, the board filter and
+  the Shopify write-back use the Gulf regions. Egyptian addresses are unchanged.
 ### Changed
 - **Owner decisions of 2026-12-18.**
   - **Erasure keeps a "do not message" tombstone** (Compliance, Contacts): erasing a customer who had opted out now
