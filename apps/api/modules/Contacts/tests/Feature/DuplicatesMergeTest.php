@@ -67,6 +67,9 @@ it('finds duplicates by national number, email and name', function (): void {
 
 it('merges two customers and their conversations, keeps the history and undoes it', function (): void {
     $order = mergeOrder($this->ws, '201155556666');
+    $return = (string) Str::uuid7();
+    inWs($this->ws, fn () => DB::table('couriers_returns')->insert(['id' => $return, 'workspace_id' => $this->ws, 'order_id' => $order, 'contact_id' => $this->source,
+        'kind' => 'return', 'status' => 'requested', 'reason_code' => 'size', 'created_at' => now(), 'updated_at' => now()]));
     inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->source)->update(['email' => 'mona@x.test']));
     inWs($this->ws, fn () => app(ContactConsents::class)->revoke($this->source, ConsentPurpose::Marketing, ConsentSource::StopWord, null));
     $task = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
@@ -83,6 +86,7 @@ it('merges two customers and their conversations, keeps the history and undoes i
     $texts = array_column(inboxAs($this->h)->getJson("/v1/inbox/conversations/{$this->inbox['conversation']}/messages")->assertOk()->json('data'), 'content');
     expect(array_column($texts, 'text'))->toContain('second phone', 'السلام عليكم');
     expect(inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $order)->value('contact_id')))->toBe($this->target)
+        ->and(inWs($this->ws, fn () => DB::table('couriers_returns')->where('id', $return)->value('contact_id')))->toBe($this->target)
         ->and(inWs($this->ws, fn () => DB::table('contacts_tasks')->where('id', $task)->first()))->contact_id->toBe($this->target)
         ->conversation_id->toBe($this->inbox['conversation'])
         ->and(inWs($this->ws, fn () => app(ContactConsents::class)->current($this->target)['marketing']->status->value))->toBe('revoked');
@@ -99,6 +103,7 @@ it('merges two customers and their conversations, keeps the history and undoes i
     inboxAs($this->h)->getJson("/v1/contacts/{$this->source}")->assertOk();
     inboxAs($this->h)->getJson('/v1/inbox/conversations')->assertOk()->assertJsonCount(2, 'data');
     expect(inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $order)->value('contact_id')))->toBe($this->source)
+        ->and(inWs($this->ws, fn () => DB::table('couriers_returns')->where('id', $return)->value('contact_id')))->toBe($this->source)
         ->and(inWs($this->ws, fn () => DB::table('contacts_tasks')->where('id', $task)->value('conversation_id')))->toBe($this->sourceConversation)
         ->and(inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->target)->value('email')))->toBeNull();
 });

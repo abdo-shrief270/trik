@@ -64,6 +64,7 @@ Pause stops new runs (live runs carry on); archive ends them too.
 | `campaign_reply` | a customer replies within `within_hours` (default 72) of a campaign message | `msg:<message>` |
 | `order_created`, `order_confirmed`, `order_shipped`, `order_delivered`, `order_cancelled` | `OrderChanged` | `order:<id>:<trigger>` |
 | `order_refused` | the order is returned without having been delivered | `order:<id>:order_refused` |
+| `order_out_for_delivery`, `order_delivery_failed` | the courier's tracking (Couriers, via `OrderDeliveryChanged`; #568): out for delivery, a failed attempt | `order:<id>:<trigger>:<event>` (each attempt and each delivery round its own run) |
 | `cart_abandoned` | an open cart with a phone is `after_minutes` old (15 minutes to 7 days; the minute tick) | `cart:<id>` |
 | `contact_tagged` | a person (or the inbox's rules) adds the tag to the customer's conversation | `tag:<tag>:<customer>:<minute>` |
 | `customer_inactive` | the customer's last order was `days` ago (7 to 365; the tick, once a day in the workspace's time zone, page by page) | `inactive:<customer>:<date>` |
@@ -254,6 +255,6 @@ migration (new tables: no locks on existing ones).
 ## Not done yet
 
 The builder screens (UI); forms in flows (#249); surveys and NPS (#255); retargeting audiences (#241); coupons
-(#242); triggers for payments, low stock, courier events other than the order's status, ad clicks, comments and
+(#242); triggers for payments, low stock, ad clicks, comments and
 pipeline stages; steps that create or change orders or hand over to an AI agent; signed webhook payloads; A/B splits
 and goals; per-step rate limits other than the daily cap.
