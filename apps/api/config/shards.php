@@ -79,6 +79,8 @@ return [
         // the AI assistant and agent (WP22): settings, usage, knowledge, the agent's conversations, answers, audit, transcripts
         'ai_settings', 'ai_usage', 'ai_knowledge_sources', 'ai_knowledge_chunks', 'ai_conversations', 'ai_answers', 'ai_actions', 'ai_transcripts',
         'ai_budget_holds',
+        // true profit and ad spend (#220–#224)
+        'profit_settings', 'profit_product_costs', 'profit_fx_rates', 'profit_ad_accounts', 'profit_ad_spend', 'profit_orders', 'profit_daily',
     ],
 
     // Catalog rows each shard keeps a copy of (written by ShardMirror), so shard tables can reference them.
