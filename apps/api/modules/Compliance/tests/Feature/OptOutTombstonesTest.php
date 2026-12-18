@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\Shards;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
@@ -47,6 +48,31 @@ function tombImport(array $headers, string $csv): TestResponse
 function tombKey(): string
 {
     return 'base64:'.base64_encode(random_bytes(32));
+}
+
+/**
+ * Runs `trik:tombstones:rekey`. It works on each shard's owner connection, which can't see this test's uncommitted rows:
+ * here each owner connection is the shard's app connection (inside the test's transaction), as the session user (the
+ * owner's rights: no row-level security, update and delete), then back to the app role.
+ */
+function tombRekey(array $options = []): int
+{
+    $shards = app(Shards::class);
+    $roles = [];
+    foreach ($shards->ids() as $id) {
+        $app = DB::connection($shards->app($id));
+        $roles[$id] = (string) $app->selectOne('select current_user as u')->u;
+        $app->statement('set local role "'.$app->selectOne('select session_user as u')->u.'"');
+        app('db')->extend($shards->owner($id), fn () => $app);
+        app('db')->purge($shards->owner($id));
+    }
+    try {
+        return Artisan::call('trik:tombstones:rekey', $options);
+    } finally {
+        foreach ($roles as $id => $role) {
+            DB::connection($shards->app($id))->statement('set local role "'.$role.'"');
+        }
+    }
 }
 
 /** @return list<string> the phones the Fake provider sent to */
@@ -207,11 +233,11 @@ it('re-keys every tombstone of a previous key with trik:tombstones:rekey, idempo
     $new = tombKey();
     config(['contacts.tombstones.key' => $new, 'contacts.tombstones.previous_keys' => [$old]]);
 
-    expect(Artisan::call('trik:tombstones:rekey', ['--dry-run' => true]))->toBe(0)
+    expect(tombRekey(['--dry-run' => true]))->toBe(0)
         ->and(Artisan::output())->toContain('Would re-key')->toContain('Dry run')
         ->and([...$rows($this->ws), ...$rows($other['workspace'])])->toBe($before);
 
-    expect(Artisan::call('trik:tombstones:rekey', ['--batch' => 1]))->toBe(0); // one row per batch: the keyset carries on
+    expect(tombRekey(['--batch' => 1]))->toBe(0); // one row per batch: the keyset carries on
     $output = Artisan::output();
     $after = [...$rows($this->ws), ...$rows($other['workspace'])];
     expect($after)->toHaveCount(4)
@@ -231,7 +257,7 @@ it('re-keys every tombstone of a previous key with trik:tombstones:rekey, idempo
         ->and(inWs($other['workspace'], fn () => app(OptOutTombstones::class)->blocks('201011112222', ConsentPurpose::Marketing)))->toBeFalse();
 
     // a second run changes nothing
-    expect(Artisan::call('trik:tombstones:rekey'))->toBe(0)
+    expect(tombRekey())->toBe(0)
         ->and([...$rows($this->ws), ...$rows($other['workspace'])])->toBe($after);
 });
 
@@ -256,7 +282,7 @@ it('keeps matching tombstones written before the dedicated key through the legac
     expect(inWs($this->ws, fn () => app(ContactConsents::class)->mayReceive($id, ConsentPurpose::Utility)))->toBeFalse();
 
     // the re-key command can't move a legacy row (no number): it counts it and leaves it
-    expect(Artisan::call('trik:tombstones:rekey'))->toBe(0)
+    expect(tombRekey())->toBe(0)
         ->and(Artisan::output())->toContain('no tombstone key opens')
         ->and(inWs($this->ws, fn () => DB::table('contacts_optout_tombstones')->whereIn('phone_hash', [$legacy('201012345678'), $legacy('201011112222')])->count()))->toBe(2);
 
