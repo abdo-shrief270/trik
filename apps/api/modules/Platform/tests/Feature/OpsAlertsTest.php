@@ -23,6 +23,7 @@ use Modules\Platform\Application\Alerts\BackupsSource;
 use Modules\Platform\Application\Alerts\QueueLagSource;
 use Modules\Platform\Application\Alerts\RedisMemorySource;
 use Modules\Platform\Application\Alerts\SchedulerSource;
+use Modules\Platform\Application\Alerts\TombstoneKeySource;
 use Modules\Platform\Application\Alerts\WebhookBacklogSource;
 use Modules\Platform\Application\FailedJobsWatch;
 use Modules\Platform\Application\PlatformAlerts;
@@ -756,5 +757,52 @@ describe('Trik HQ', function (): void {
         $this->travel(4)->minutes();
 
         expect(oaSnap('scheduler.overdue')['stale'])->toBeTrue();
+    });
+});
+
+describe('the tombstone key (secrets.tombstone_key)', function (): void {
+    it('alerts in production while TOMBSTONE_KEY is missing or unusable, by email only, never with a key', function (): void {
+        oaHook();
+        oaSources(new TombstoneKeySource);
+        config(['contacts.tombstones.key' => '', 'contacts.tombstones.previous_keys' => []]);
+
+        // outside production a default key is derived: nothing to watch
+        oaWatch();
+        expect(oaRow(TombstoneKeySource::KEY))->toBeNull();
+
+        app()->detectEnvironment(fn (): string => 'production');
+        oaWatch();
+        expect(oaRow(TombstoneKeySource::KEY)->state)->toBe('alert')
+            ->and(oaKinds())->toBe(['opened'])
+            ->and(oaMailText(oaNotices()[0]))->toContain('TOMBSTONE_KEY is not set')->toContain('TOMBSTONE_KEY')
+            ->and(array_slice(oaPings(), -1))->toBe(['fail'])
+            // HQ's list leaves the family out until the admin app knows it
+            ->and(oaSnap(TombstoneKeySource::KEY))->toBeNull();
+
+        // too short is no better; a usable key closes it (no hold), a short previous key opens it again
+        $previous = Str::random(16);
+        config(['contacts.tombstones.key' => Str::random(20)]);
+        oaWatch();
+        expect(oaRow(TombstoneKeySource::KEY)->state)->toBe('alert');
+
+        $key = 'base64:'.base64_encode(random_bytes(32));
+        config(['contacts.tombstones.key' => $key]);
+        oaWatch();
+        expect(oaRow(TombstoneKeySource::KEY)->state)->toBe('ok')
+            ->and(oaKinds())->toBe(['opened', 'recovered']);
+
+        config(['contacts.tombstones.previous_keys' => [$previous]]);
+        oaWatch();
+        expect(oaRow(TombstoneKeySource::KEY)->state)->toBe('alert')
+            ->and(oaMailText(oaNotices()[2]))->toContain('TOMBSTONE_PREVIOUS_KEYS entry is shorter than 32 bytes');
+
+        // no key's value anywhere: the stored reading, the emails
+        $stored = (string) oaRow(TombstoneKeySource::KEY)->last_reading;
+        foreach ([$key, substr($key, 7), $previous] as $secret) {
+            expect($stored)->not->toContain($secret);
+            foreach (oaNotices() as $n) {
+                expect(oaMailText($n))->not->toContain($secret);
+            }
+        }
     });
 });
