@@ -22,9 +22,16 @@ final class TeamMembers
     /** 422 on `$field` unless the person is a member who can see customers. */
     public function assertOwner(string $userId, string $field = 'owner_id'): void
     {
-        $access = Str::isUuid($userId) ? $this->permissions->access($this->tenant->require(), $userId) : null;
-        if ($access === null || ! $this->registry->allows($access->grants, 'contacts.contacts.view')) {
+        if (! $this->mayOwn($userId)) {
             throw Problem::invalid([$field => ['That person is not on this workspace\'s team or cannot see customers.']]);
         }
+    }
+
+    /** Is the person (still) a member who can see customers? A task's reminder goes only to such an owner. */
+    public function mayOwn(string $userId): bool
+    {
+        $access = Str::isUuid($userId) ? $this->permissions->access($this->tenant->require(), $userId) : null;
+
+        return $access !== null && $this->registry->allows($access->grants, 'contacts.contacts.view');
     }
 }

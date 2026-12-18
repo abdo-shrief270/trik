@@ -181,3 +181,33 @@ it('answers 503 when a count runs past its time limit', function (): void {
     // the previous limit is back for the rest of the request
     expect(DB::selectOne("select current_setting('statement_timeout') as t")->t)->not->toBe('100ms');
 });
+
+it("bounds a campaign audience's count over a segment with the segments' time limit", function (): void {
+    $s = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson('/v1/crm/segments', ['name' => 'Bounded', 'definition' => ['match' => 'all', 'rules' => [['field' => 'orders.count', 'op' => 'gte', 'value' => 1]]]])
+        ->assertCreated()->json('data');
+    $timeouts = [];
+    DB::listen(function ($q) use (&$timeouts): void {
+        if (str_contains($q->sql, 'statement_timeout')) {
+            $timeouts[] = $q->sql;
+        }
+    });
+    inWs($this->ws, function () use ($s): void {
+        app(ContactConsents::class)->audienceCount(ConsentPurpose::Marketing, segmentId: $s['id']);
+        app(ContactConsents::class)->audienceCount(ConsentPurpose::Utility, segmentId: $s['id']);
+        app(ContactConsents::class)->audienceByCountryCode(ConsentPurpose::Marketing, ['20'], segmentId: $s['id']);
+    });
+    expect(count(array_filter($timeouts, fn (string $sql) => str_starts_with($sql, 'set local statement_timeout'))))->toBe(3);
+
+    $timeouts = [];
+    inWs($this->ws, fn () => app(ContactConsents::class)->audienceCount(ConsentPurpose::Marketing)); // no segment: as before
+    expect($timeouts)->toBe([]);
+});
+
+it('counts saving a segment against the preview budget', function (): void {
+    config(['contacts.segments.previews_per_minute' => 1]);
+    $post = fn (string $name) => inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson('/v1/crm/segments', ['name' => $name, 'definition' => ['match' => 'all', 'rules' => []]]);
+    $post('One')->assertCreated();
+    $post('Two')->assertStatus(429)->assertJsonPath('code', 'too-many-requests');
+});

@@ -127,3 +127,15 @@ it('lists open tasks overdue first, lets owners finish them and reminds the owne
     inboxAs($other['headers'])->getJson("/v1/crm/tasks/{$late['id']}")->assertNotFound();
     inboxAs($other['headers'])->patchJson("/v1/crm/tasks/{$late['id']}", ['status' => 'done'])->assertNotFound();
 });
+
+it('sends no reminder to an owner who left the team', function (): void {
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    $task = crmPost($this->h, '/v1/crm/tasks', ['title' => 'Call back', 'due_at' => now()->subHour()->toIso8601String(), 'owner_id' => $agent['user']->id, 'contact_id' => $this->contact])
+        ->assertCreated()->json('data');
+    inboxAs($this->h)->deleteJson("/v1/workspace/members/{$agent['user']->id}")->assertNoContent();
+
+    expect(inWs($this->ws, fn () => app(TaskReminders::class)->send([$task['id']])))->toBe(0);
+    expect(array_filter($this->rt->sent, fn (array $m) => ($m['data']['type'] ?? null) === 'task.reminder'))->toBeEmpty();
+    // claimed all the same: the next tick doesn't pick it up again
+    expect(inWs($this->ws, fn () => DB::table('contacts_tasks')->where('id', $task['id'])->value('reminded_at')))->not->toBeNull();
+});
