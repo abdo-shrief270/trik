@@ -230,12 +230,18 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/OrganizationWithBadges'
+                  last_workspace_id:
+                    type:
+                    - string
+                    - 'null'
+                    format: uuid
+                    description: 'The workspace they opened last (#290), while they still belong to it: the switcher''s fallback on a device that remembers none.'
         '401':
           $ref: '#/components/responses/Unauthenticated'
       description: 'Someone whose language was never set (`locale`: everyone from before languages, #89) gets the first of ar/en in their browser''s Accept-Language (else ar) once, on this call or their next sign-in; from then on only they change it (PATCH). Without Accept-Language nothing changes.'
     patch:
       operationId: updateMe
-      summary: 'Change your own settings: your language (#89)'
+      summary: 'Change your own settings: language, calendar, last workspace'
       tags:
       - Auth
       requestBody:
@@ -244,14 +250,28 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - locale
               properties:
                 locale:
                   type: string
                   enum:
                   - ar
                   - en
+                calendar:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - gregorian
+                  - hijri
+                  - null
+                  description: '#296: how the apps show dates to you; null = the workspace''s.'
+                last_workspace_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: '#290: the workspace you opened last (one you belong to; 422 otherwise).'
+              minProperties: 1
       description: The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
       responses:
         '200':
@@ -1574,8 +1594,39 @@ paths:
       - $ref: '#/components/parameters/OrganizationId'
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: actor
+        schema:
+          type: string
+          format: uuid
+        description: Only what this person did (a user id).
+      - in: query
+        name: workspace
+        schema:
+          type: string
+          format: uuid
+        description: Only events about this workspace.
+      - in: query
+        name: action
+        schema:
+          type: string
+          maxLength: 60
+          pattern: ^[a-z_]+(\.[a-z_]+)*(\.\*)?$
+        description: 'One action (workspace.transfer_accepted) or a group (workspace.*). The list with labels: GET /organization/audit/actions.'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+        description: From this time (inclusive).
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+        description: Up to this time (inclusive); not before from.
       x-permission: organization.audit.view
-      description: Requires the `organization.audit.view` organization permission.
+      description: Requires the `organization.audit.view` organization permission. Filters (#373) are sent again with the cursor. Holds organization changes, its workspaces created, deleted and moved between organizations, people added to and removed from them, and billing changes (plan chosen, cancelled, resumed, the billing contact).
       responses:
         '200':
           description: Events
@@ -1599,6 +1650,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /organization/workspaces:
     get:
       operationId: organizationWorkspaces
@@ -2406,6 +2459,12 @@ paths:
           type: string
           maxLength: 40
         description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can''t search by number): 403 `pii-required` without it.'
+      - in: query
+        name: branch_id
+        schema:
+          type: string
+          format: uuid
+        description: Only orders of this branch (#291).
       x-permission: orders.orders.view
       description: Requires the `orders.orders.view` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
       responses:
@@ -2967,7 +3026,7 @@ paths:
         name: governorate
         schema:
           type: string
-        description: Governorate code (ISO 3166-2 without the country prefix, e.g. `C`, `GZ`). Required unless `q` is given.
+        description: Governorate code (ISO 3166-2 without the country prefix, e.g. `C`, `GZ`). Required unless `q` is given. Egypt only.
       - in: query
         name: q
         schema:
@@ -2981,8 +3040,15 @@ paths:
           type: string
           enum:
           - EG
+          - SA
+          - AE
           default: EG
-        description: Only Egypt so far; Gulf countries later.
+        description: 'EG (governorate and district data), or SA / AE (#296: regions and their main cities and districts; then `region` or `q`).'
+      - in: query
+        name: region
+        schema:
+          type: string
+        description: 'For SA / AE: a region code (`SA-01`, `AE-DU`; GET /addresses/regions). Required unless `q` is given.'
       description: Built-in reference data, the same for every workspace (no workspace header). Sorted by Arabic name within a governorate. `meta.version` is the dataset version (it changes when areas are added).
       responses:
         '200':
@@ -3782,12 +3848,69 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/PrivacyRequest'
+                  meta:
+                    type: object
+                    properties:
+                      overdue:
+                        type: integer
+                        description: Requests past their deadline and not done.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createPrivacyRequest
+      summary: 'Record a customer''s own request: their data, or to be forgotten (#293)'
+      tags:
+      - Compliance
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: compliance.requests.create
+      description: 'Requires `compliance.requests.create` (owners and admins). Behind the `data_requests` feature (404 where off). The requester is verified first (see `verification`). Processed in the background: a `data_request` leaves an encrypted export for 30 days (GET …/export); a `customer_erase` deletes the customer''s contacts, messages, conversations and notes, automation runs and logs, and anonymises their orders (kept for the books, on an erased-customer placeholder). The same open request again returns it (200). Has a deadline (`due_at`). Audited (`compliance.request_received`, then `compliance.data_exported` / `compliance.data_redacted`). 30 a minute.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectPrivacyRequestInput'
+      responses:
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PrivacyRequest'
+        '200':
+          description: The same request, still open
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PrivacyRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /compliance/requests/{privacyRequest}/export:
     get:
       operationId: downloadPrivacyExport
@@ -9067,6 +9190,22 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CouriersSettings'
+              properties:
+                rescue:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    template_name:
+                      type:
+                      - string
+                      - 'null'
+                      pattern: ^[a-z0-9_]+$
+                      maxLength: 512
+                    days:
+                      type: integer
+                      minimum: 1
+                      maximum: 3
       x-permission: couriers.settings.manage
       description: 'Requires the `couriers.settings.manage` permission in the workspace. Partial: only the statuses and fields given change; an empty template name removes it. Returns 404 where orders are not rolled out yet (feature flag).'
       responses:
@@ -9143,14 +9282,22 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - provider
               properties:
                 provider:
                   type: string
-                  description: 'One of the settings'' `providers` (only `fake` so far, outside production; real couriers: #202)'
+                  description: 'A courier key (the account''s provider, or `fake` outside production). Required without the `couriers` flag; with it, optional: the account, or the courier''s account, or the suggested courier (#204), else the default account'
+                account_id:
+                  type: string
+                  format: uuid
+                  description: A connected courier account (`couriers` flag)
+                override_reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 255
+                  description: 'Why another courier than the suggested one (logged, #204)'
       x-permission: couriers.shipments.create
-      description: 'Requires the `couriers.shipments.create` permission in the workspace (owners and admins). One shipment per order: an existing one is returned (200). The courier''s name, tracking number and link go on the order (timeline `shipment_created`). The courier''s tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag).'
+      description: 'Requires the `couriers.shipments.create` permission in the workspace (owners and admins). Books on the account asked for, the courier asked for, or (neither, `couriers` flag) the suggested courier, else the default account; the choice is the decision on the suggestion and an override is logged (#204). One shipment per order: an existing one is returned (200). The courier''s name, tracking number and link go on the order (timeline `shipment_created`). The courier''s tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag). 409 `secret-unreadable` when the account''s credentials can''t be read.'
       responses:
         '200':
           description: Already booked
@@ -11124,7 +11271,7 @@ paths:
                         type: object
                         additionalProperties:
                           type: boolean
-                        description: Every feature Trik knows (inbox, orders, commerce, risk, campaigns, billing…) and whether it is on.
+                        description: Every feature Trik knows (inbox, orders, commerce, risk, campaigns, billing…) and whether it is on. WP28 adds `branches`, `data_requests`, `retention` and `gulf`.
                         example:
                           inbox: true
                           orders: true
@@ -15266,6 +15413,8 @@ paths:
           - governorate
           - courier
           - agent
+          - branch
+        description: '`branch` (#291): by the branch serving the order (null key: none).'
       responses:
         '200':
           description: OK
@@ -17436,7 +17585,7 @@ paths:
           format: uuid
       - $ref: '#/components/parameters/IdempotencyKeyRequired'
       x-permission: payments.deposits.record
-      description: 'Requires the `payments.deposits.record` permission in the workspace. The order moves to `awaiting_deposit` and can''t be confirmed until the deposit is paid or waived. The amount follows the settings unless `mode` and `value` are given. The customer is told in chat inside the 24-hour window (`message: sent`); otherwise share the link or instructions yourself. 409 `deposit-open`, `order-not-pending`, `not-cod`, `links-unavailable` (no gateway for links). Returns 404 where `deposits` is off (feature flag).'
+      description: 'Requires the `payments.deposits.record` permission in the workspace. The order moves to `awaiting_deposit` and can''t be confirmed until the deposit is paid or waived. The amount follows the settings unless `mode` and `value` are given. The customer is told in chat inside the 24-hour window (`message: sent`); otherwise share the link or instructions yourself. 409 `deposit-open`, `order-not-pending`, `not-cod`, `links-unavailable` (no gateway for links). Returns 404 where `deposits` is off (feature flag). With `payment_links` on and a gateway account connected, a `link` deposit is a payment link on that account (its webhook pays the deposit).'
       requestBody:
         required: true
         content:
@@ -18424,41 +18573,94 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /media:
-    post:
-      operationId: uploadMedia
-      summary: Upload a file to send in a conversation
+  /couriers/accounts:
+    get:
+      operationId: listCourierAccounts
+      summary: Connected courier accounts (#202)
       tags:
-      - Media
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: couriers.accounts.view
+      description: Requires the `couriers.accounts.view` permission in the workspace. Active accounts, the default first; never the credentials. `meta.providers` lists the couriers this installation offers (the fake one outside production; Bosta when `COURIERS_BOSTA_ENABLED`, untested against the live API) with their capabilities and credential keys. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CourierAccount'
+                  meta:
+                    type: object
+                    properties:
+                      providers:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            name:
+                              type: string
+                            capabilities:
+                              type: array
+                              items:
+                                $ref: '#/components/schemas/CourierCapability'
+                            credentials:
+                              type: array
+                              items:
+                                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: connectCourierAccount
+      summary: Connect a courier account (#202)
+      tags:
+      - Couriers
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - $ref: '#/components/parameters/IdempotencyKeyRequired'
       requestBody:
         required: true
         content:
-          multipart/form-data:
+          application/json:
             schema:
               type: object
-              required:
-              - file
               properties:
-                file:
+                provider:
                   type: string
-                  format: binary
-                kind:
-                  type: string
-                  enum:
-                  - image
-                  - video
-                  - audio
-                  - document
-                  - sticker
-                  description: 'How to send it. Default: the kind its type belongs to. `document` takes any type WhatsApp accepts; `audio` also takes a browser''s WebM voice recording (converted to an Ogg/Opus voice note when ffmpeg is installed, else sent as a document).'
-      x-permission: inbox.conversations.reply
-      description: Requires the `inbox.conversations.reply` permission in the workspace. The type is read from the bytes; WhatsApp's types and limits apply (images JPEG/PNG 5 MB, video MP4/3GPP 16 MB, audio AAC/AMR/MP3/M4A/Ogg 16 MB, documents PDF/Office/text 100 MB, stickers WebP 500 KB; lower limits can be configured). The file is private and is scanned for viruses on the queue (`status` pending, then clean or infected). Send it with `media.file_id` within a day, or it is deleted. The same file uploaded again by the same person before it is sent returns the first copy. 415 `media-type-not-allowed`, 413 `media-too-large` (`max_bytes`), 422 `media-empty`, 409 `media-quota-reached`, 429 `rate-limited` (120 uploads a minute per workspace). Returns 404 where the `media` flag is off.
+                label:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 80
+                credentials:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: 'fake: api_key; bosta: api_key, business_location_id'
+                is_default:
+                  type: boolean
+              required:
+              - provider
+              - credentials
+      x-permission: couriers.accounts.manage
+      description: Requires the `couriers.accounts.manage` permission in the workspace. The seller's own account with a courier. The credentials are checked with the courier first (422 `invalid-credentials`) and kept encrypted. One active account per courier (409 `account-exists`); the first is the default. The answer carries the account's `webhook_url` and `webhook_secret` (shown once) to paste into the courier's dashboard. System Lab workspaces only get the fake courier. Audited `couriers.account_connected`. 502 `courier-unavailable` when the courier does not answer. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
       responses:
         '201':
-          description: Stored (pending its scan)
+          description: Connected
           content:
             application/json:
               schema:
@@ -18467,7 +18669,7 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/MediaFile'
+                    $ref: '#/components/schemas/CourierAccount'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -18476,41 +18678,45 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-        '413':
-          description: Over the limit for its kind (`media-too-large`, with `max_bytes`), or the request is too large (`payload-too-large`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '415':
-          description: WhatsApp takes this type as nothing, or not as the kind asked for (`media-type-not-allowed`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-  /media/{media}:
-    get:
-      operationId: getMedia
-      summary: A stored file's details
+  /couriers/accounts/{account}:
+    patch:
+      operationId: updateCourierAccount
+      summary: Change a courier account (#202)
       tags:
-      - Media
+      - Couriers
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: path
-        name: media
+        name: account
         required: true
         schema:
           type: string
           format: uuid
-      x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Message files only (deposit proofs are read through their deposit); an upload not sent yet is visible only to whoever uploaded it (404 otherwise). Returns 404 where the `media` flag is off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  maxLength: 80
+                credentials:
+                  type: object
+                  additionalProperties:
+                    type: string
+                is_default:
+                  type: boolean
+                rotate_webhook_secret:
+                  type: boolean
+      x-permission: couriers.accounts.manage
+      description: Requires the `couriers.accounts.manage` permission in the workspace. Label, default, credentials (checked with the courier again), or a new webhook secret (`rotate_webhook_secret`, returned once). Audited `couriers.account_updated`. 502 `courier-unavailable` when the courier does not answer. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
       responses:
         '200':
-          description: The file
+          description: Changed
           content:
             application/json:
               schema:
@@ -18519,29 +18725,1612 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/MediaFile'
+                    $ref: '#/components/schemas/CourierAccount'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /media/{media}/url:
-    get:
-      operationId: getMediaUrl
-      summary: A short-lived link to a file's bytes
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: disconnectCourierAccount
+      summary: Disconnect a courier account (#202)
       tags:
-      - Media
+      - Couriers
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: path
-        name: media
+        name: account
         required: true
         schema:
           type: string
           format: uuid
-      x-permission: inbox.conversations.view
-      description: 'Requires the `inbox.conversations.view` permission in the workspace (the same visibility as GET /media/{media}). Only for a clean file: 409 `media-not-ready` while it is scanned (retry), `media-quarantined` (a virus), `media-scan-failed`; 410 `media-deleted` after its retention. Images, video and audio are served inline; everything else as a download. Returns 404 where the `media` flag is off.'
+      x-permission: couriers.accounts.manage
+      description: Requires the `couriers.accounts.manage` permission in the workspace. The credentials and secret are wiped; shipments keep their history, polling stops, the webhook URL stops answering. Audited `couriers.account_disconnected`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '204':
+          description: Disconnected
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /couriers/accounts/{account}/settlements/sync:
+    post:
+      operationId: syncCourierSettlements
+      summary: Read a period's settlements from the courier (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                from:
+                  type: string
+                  format: date
+                to:
+                  type: string
+                  format: date
+              required:
+              - from
+              - to
+      x-permission: couriers.settlements.manage
+      description: 'Requires the `couriers.settlements.manage` permission in the workspace. For couriers with a settlements API (capability `settlements`; 409 `courier-unsupported` otherwise: import the sheet). Up to three months; each report is imported once.'' 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '200':
+          description: Imported
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CourierSettlement'
+                  meta:
+                    type: object
+                    properties:
+                      imported:
+                        type: integer
+                      existing:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/handoffs:
+    post:
+      operationId: startCourierHandoff
+      summary: Hand many confirmed orders to couriers (#195)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                order_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+              required:
+              - order_ids
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. Up to 100 orders. Each is booked by its own job on the account asked for, or its suggested courier (#204), else the default account; poll the handoff for each result. Orders of another workspace show as `not-found`. Audited `couriers.handoff_started`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierHandoff'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/handoffs/{handoff}:
+    get:
+      operationId: getCourierHandoff
+      summary: A bulk handoff and its results (#195)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: handoff
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The handoff
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierHandoff'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /couriers/labels:
+    post:
+      operationId: printCourierLabels
+      summary: Labels of many orders in one PDF (#195)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                order_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+                format:
+                  type: string
+                  enum:
+                  - pdf
+                  - html
+              required:
+              - order_ids
+      x-permission: couriers.shipments.create
+      description: 'Requires the `couriers.shipments.create` permission in the workspace. The courier''s own labels when every order is on one account whose courier prints them (one PDF), otherwise Trik''s 100 × 150 mm labels (Code 128 tracking barcode, order number, cash to collect, pieces, phone, governorate; Latin text only: `format=html` gives a printable page with the full Arabic address). 422 `not-shipped` lists orders without a shipment. 30 a minute. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '200':
+          description: The PDF (or the printable HTML with `format=html`)
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /orders/{order}/shipment/label:
+    get:
+      operationId: getShipmentLabel
+      summary: The order's shipping label (#195)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - pdf
+          - html
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. The courier's label (kept once fetched), else Trik's PDF; `?format=html` the printable page with the full address. 422 `not-shipped`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The PDF (or the printable HTML with `format=html`)
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/shipment/reschedule:
+    post:
+      operationId: rescheduleShipment
+      summary: Ask the courier for another attempt on a day (#196)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                date:
+                  type: string
+                  format: date
+                  description: Tomorrow to 14 days ahead
+              required:
+              - date
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. Through the courier interface (capability `reschedule`; 409 `courier-unsupported`), on the timeline as `delivery_rescheduled`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Rescheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Shipment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/shipment/address:
+    post:
+      operationId: sendShipmentAddress
+      summary: Send the order's address to the courier (#196)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. After fixing the address on the order (`PATCH /orders/{id}`), sends it for the shipment on its way (capability `address_update`; 409 `courier-unsupported`). Timeline `delivery_address_sent`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Shipment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /orders/{order}/courier-suggestion:
+    get:
+      operationId: getCourierSuggestion
+      summary: The courier suggested for the order (#204)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. The seller's connected courier that did best in the order's area, else governorate, else overall (at least `COURIERS_SUGGEST_MIN_SHIPMENTS` finished deliveries, last `COURIERS_SUGGEST_WINDOW_DAYS` days), ranked by delivery rate less days to deliver and settlement delay; else the default account. Kept until the seller decides by booking (then `decision`, with `overridden` and its reason). Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The suggestion
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierSuggestion'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /couriers/scorecard:
+    get:
+      operationId: getCourierScorecard
+      summary: Courier scorecard by zone (#203)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: governorate
+        schema:
+          type: string
+      - in: query
+        name: group
+        schema:
+          type: string
+          enum:
+          - courier
+          - governorate
+          - area
+      - in: query
+        name: provider
+        schema:
+          type: string
+      x-permission: couriers.scorecard.view
+      description: 'Requires the `couriers.scorecard.view` permission in the workspace. Per courier and governorate (or area, or courier only) over the deliveries booked in the period (default the last 90 days, at most a year): delivery and refusal rates, average days to deliver and attempts, settlement delay, cash collected and fees. `meta.suggestions`: how often suggestions were overridden. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '200':
+          description: Rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CourierScorecardRow'
+                  meta:
+                    type: object
+                    properties:
+                      from:
+                        type: string
+                        format: date
+                      to:
+                        type: string
+                        format: date
+                      suggestions:
+                        type: object
+                        properties:
+                          decided:
+                            type: integer
+                          overridden:
+                            type: integer
+                          override_rate:
+                            type:
+                            - number
+                            - 'null'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/settlements:
+    get:
+      operationId: listCourierSettlements
+      summary: Imported settlement reports (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: account_id
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: couriers.settlements.view
+      description: Requires the `couriers.settlements.view` permission in the workspace. Newest first, cursor pages. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Settlements
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CourierSettlement'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      operationId: importCourierSettlement
+      summary: Import a courier's settlement sheet (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - account_id
+              - file
+              properties:
+                account_id:
+                  type: string
+                  format: uuid
+                file:
+                  type: string
+                  format: binary
+                reference:
+                  type: string
+                  maxLength: 128
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  default: EGP
+      x-permission: couriers.settlements.manage
+      description: 'Requires the `couriers.settlements.manage` permission in the workspace. Multipart: `account_id`, `file` (UTF-8 CSV, up to 2 MB and 5,000 lines) with columns `tracking_number` and `cod_collected` (amounts like 1250.50), optional `fees` and `settled_on` (YYYY-MM-DD or DD/MM/YYYY); Arabic and common header names are recognised. Lines are matched to the account courier''s shipments; the rest listed as `unmatched`. Once per `reference` (default: the file''s hash): 200 with the earlier import. 422 `invalid-settlement` names the line. Audited `couriers.settlement_imported`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '201':
+          description: Imported
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierSettlement'
+        '200':
+          description: Imported before
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierSettlement'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/settlements/{settlement}:
+    get:
+      operationId: getCourierSettlement
+      summary: A settlement report (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: settlement
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.settlements.view
+      description: Requires the `couriers.settlements.view` permission in the workspace. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The settlement
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierSettlement'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /orders/{order}/returns:
+    get:
+      operationId: listOrderReturns
+      summary: The order's returns and exchanges (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Newest first. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Returns
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: requestOrderReturn
+      summary: Record a return or exchange request (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              - reason_code
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - return
+                  - exchange
+                reason_code:
+                  type: string
+                  enum:
+                  - damaged
+                  - wrong_item
+                  - not_as_described
+                  - size
+                  - changed_mind
+                  - late
+                  - other
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
+                items:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required:
+                    - title
+                    - quantity
+                    properties:
+                      title:
+                        type: string
+                      quantity:
+                        type: integer
+                        minimum: 1
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - kind
+              - reason_code
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - return
+                  - exchange
+                reason_code:
+                  type: string
+                  enum:
+                  - damaged
+                  - wrong_item
+                  - not_as_described
+                  - size
+                  - changed_mind
+                  - late
+                  - other
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
+                items:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required:
+                    - title
+                    - quantity
+                    properties:
+                      title:
+                        type: string
+                      quantity:
+                        type: integer
+                        minimum: 1
+                photos:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: binary
+      x-permission: couriers.returns.request
+      description: 'Requires the `couriers.returns.request` permission in the workspace. From the chat: the kind, the reason, the items (default the whole order; each one of the order''s, at most its quantity) and up to five photos (multipart `photos[]`; JPEG, PNG or WebP by their bytes, `COURIERS_RETURN_PHOTO_MAX_KB` each). Only a delivered order (409 `order-not-delivered`); one open request per order (409 `return-open`). Timeline `return_requested`; `return.updated` on `inbox:{workspace}`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '201':
+          description: Requested
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns:
+    get:
+      operationId: listReturns
+      summary: The returns queue (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - requested
+          - approved
+          - rejected
+          - pickup_booked
+          - picked_up
+          - received
+          - refunded
+          - exchanged
+          - closed
+          - cancelled
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Newest first, cursor pages, optionally by status. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Returns
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReturnRequest'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}:
+    get:
+      operationId: getReturn
+      summary: A return or exchange (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /returns/{return}/photos/{n}:
+    get:
+      operationId: getReturnPhoto
+      summary: A return's photo (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: n
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. The n-th photo (1–5), private, not cached. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /returns/{return}/approve:
+    post:
+      operationId: approveReturn
+      summary: Approve a return request (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. requested → approved. Audited `couriers.return_approved`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/reject:
+    post:
+      operationId: rejectReturn
+      summary: Reject a return request (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+              required:
+              - note
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. requested → rejected, with the reason. Audited `couriers.return_rejected`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/cancel:
+    post:
+      operationId: cancelReturn
+      summary: Cancel a return request (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. requested or approved → cancelled (the customer changed their mind). 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/pickup:
+    post:
+      operationId: bookReturnPickup
+      summary: Book the return's pickup with the courier (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      x-permission: couriers.returns.manage
+      description: 'Requires the `couriers.returns.manage` permission in the workspace. approved → pickup_booked: a `return` shipment through the courier interface (capability `return_pickup`; 409 `courier-unsupported`, `return-not-approved`), on the account asked for or the delivery''s. Its tracking moves the return: picked up, then received when the courier brings it back. 502 `courier-unavailable`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/receive:
+    post:
+      operationId: receiveReturn
+      summary: The returned parcel arrived (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. approved, pickup_booked or picked_up → received. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/resolve:
+    post:
+      operationId: resolveReturn
+      summary: Refund, exchange or close a received return (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                resolution:
+                  type: string
+                  enum:
+                  - refunded
+                  - exchanged
+                  - closed
+                refund_amount:
+                  type: integer
+                  minimum: 0
+                refund_method:
+                  type: string
+                  enum:
+                  - cash
+                  - wallet
+                  - bank
+                  - gateway
+                  - store_credit
+                refund_reference:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 128
+                exchange_order_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+              required:
+              - resolution
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. received → refunded (amount up to the order's total, method, reference), exchanged (optionally the new order) or closed. Audited `couriers.return_resolved`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /payments/accounts:
+    get:
+      operationId: listPaymentAccounts
+      summary: The seller's payment gateway accounts (#205)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: payments.accounts.view
+      description: Requires the `payments.accounts.view` permission in the workspace. Active accounts, the default first; never the credentials. `meta.gateways` lists the gateways this installation offers (the fake one outside production; Paymob when `PAYMENTS_PAYMOB_ENABLED`, untested against the live API). Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentAccount'
+                  meta:
+                    type: object
+                    properties:
+                      gateways:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            name:
+                              type: string
+                            capabilities:
+                              type: array
+                              items:
+                                type: string
+                            credentials:
+                              type: array
+                              items:
+                                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: connectPaymentAccount
+      summary: Connect the seller's payment gateway account (#205, ADR 0005)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                provider:
+                  type: string
+                label:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 80
+                credentials:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: 'fake: api_key; paymob: secret_key, public_key, integration_id, hmac_secret'
+                is_default:
+                  type: boolean
+              required:
+              - provider
+              - credentials
+      x-permission: payments.accounts.manage
+      description: Requires the `payments.accounts.manage` permission in the workspace. Payments go to the seller's own account; Trik never holds money. The credentials are checked with the gateway first (422 `invalid-credentials`, 502 `gateway-unavailable`) and kept encrypted. One active account per gateway (409 `account-exists`); the first is the default. The answer carries `webhook_url` and `webhook_secret` (shown once). System Lab workspaces only get the fake gateway. Audited `payments.account_connected`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '201':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /payments/accounts/{account}:
+    patch:
+      operationId: updatePaymentAccount
+      summary: Change a payment gateway account (#205)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  maxLength: 80
+                credentials:
+                  type: object
+                  additionalProperties:
+                    type: string
+                is_default:
+                  type: boolean
+                rotate_webhook_secret:
+                  type: boolean
+      x-permission: payments.accounts.manage
+      description: Requires the `payments.accounts.manage` permission in the workspace. Label, default, credentials (checked again), or a new webhook secret (`rotate_webhook_secret`, returned once). Audited `payments.account_updated`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: disconnectPaymentAccount
+      summary: Disconnect a payment gateway account (#205)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: payments.accounts.manage
+      description: Requires the `payments.accounts.manage` permission in the workspace. The credentials and secret are wiped; open links on it are cancelled; paid ones keep their history; the webhook URL stops answering. Audited `payments.account_disconnected`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '204':
+          description: Disconnected
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /payments/settings:
+    get:
+      operationId: getPaymentsSettings
+      summary: 'Payment link settings (#189, #215)'
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: payments.accounts.view
+      description: Requires the `payments.accounts.view` permission in the workspace. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentsSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updatePaymentsSettings
+      summary: 'Change the payment link settings (#189, #215)'
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prepaid:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    on_confirm:
+                      type: boolean
+                    discount_type:
+                      type: string
+                      enum:
+                      - percent
+                      - fixed
+                    discount_value:
+                      type: integer
+                      minimum: 0
+                link_hours:
+                  type: integer
+                  minimum: 1
+                  maximum: 168
+                language:
+                  type: string
+                  enum:
+                  - ar
+                  - en
+      x-permission: payments.accounts.manage
+      description: 'Requires the `payments.accounts.manage` permission in the workspace. Partial updates: the prepaid offer (on, offered on its own after a confirmation, discount), how long links live, the language of the messages. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).'
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentsSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/payment-links:
+    get:
+      operationId: listOrderPaymentLinks
+      summary: The order's payment links (#215)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Newest first (up to 50). Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: Links
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createPaymentLink
+      summary: 'A payment link for the order (#215, #189)'
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                purpose:
+                  type: string
+                  enum:
+                  - order
+                  - prepaid
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                send:
+                  type: boolean
+              required:
+              - purpose
+      x-permission: payments.links.create
+      description: 'Requires the `payments.links.create` permission in the workspace. On the seller''s gateway account (`account_id`, else the default; 409 `no-gateway-account`): `order` for what the order still owes, `prepaid` for that less the seller''s prepaid discount (409 `prepaid-off`). Only for a cash-on-delivery order not yet shipped with something left to pay (409 `order-not-payable`, `nothing-to-pay`); one open link per order, whole amount or prepaid offer (409 `link-open`). `send: true` sends it in chat inside the 24-hour window (`sent` says whether it went). Paid (the gateway''s signed webhook; it must carry the link''s amount and currency): the discount comes off the order''s total, the amount off the cash to collect, and an order with nothing left becomes prepaid (timeline `paid_online`). 502 `gateway-unavailable`, 422 `gateway-refused`. Audited `payments.link_created`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /payment-links/{link}/send:
+    post:
+      operationId: sendPaymentLink
+      summary: Send an open link to the customer in chat (#215)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: link
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: payments.links.create
+      description: Requires the `payments.links.create` permission in the workspace. 409 `window-closed` outside the 24-hour window, `link-not-open`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
       responses:
         '200':
           description: The link
@@ -18553,7 +20342,7 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/MediaUrl'
+                    $ref: '#/components/schemas/PaymentLink'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -18562,55 +20351,154 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-        '410':
-          description: Removed by retention (`media-deleted`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-  /media/content/{workspace}/{media}:
-    get:
-      operationId: getMediaContent
-      summary: A file's bytes, through a signed link
+  /payment-links/{link}/cancel:
+    post:
+      operationId: cancelPaymentLink
+      summary: Cancel an open link (#215)
       tags:
-      - Media
-      security: []
+      - Payments
       parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
       - in: path
-        name: workspace
+        name: link
         required: true
         schema:
           type: string
           format: uuid
-      - in: path
-        name: media
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: expires
-        required: true
-        schema:
-          type: integer
-      - in: query
-        name: signature
-        required: true
-        schema:
-          type: string
-      description: 'The target of GET /media/{media}/url on the local disk: no session, the signature (workspace, file and expiry) is the permission. 403 for a bad or expired signature; 404 when the file is no longer clean, not a message file, or the workspace is suspended or has `media` off. `X-Content-Type-Options: nosniff`, a sandboxing Content-Security-Policy, and anything a browser could run is served as `application/octet-stream` with `Content-Disposition: attachment`.'
+      x-permission: payments.links.create
+      description: Requires the `payments.links.create` permission in the workspace. An order or prepaid link (a deposit link follows its deposit). 409 `link-not-open`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
       responses:
         '200':
-          description: The bytes
+          description: The link
           content:
-            application/octet-stream:
+            application/json:
               schema:
-                type: string
-                format: binary
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /payment-links/{link}/refund:
+    post:
+      operationId: refundPaymentLink
+      summary: Refund a paid link through the gateway (#205)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: link
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+      x-permission: payments.links.refund
+      description: Requires the `payments.links.refund` permission in the workspace. All of what is left (default) or part (where the gateway can), through the seller's gateway. One refund of a link at a time (409 `refund-in-progress`). 409 `not-refundable`, `gateway-unsupported` (refund it from the gateway's dashboard); 422 `refund-refused`; 502 `gateway-unavailable`. The gateway's own refund webhook doesn't count twice. Audited `payments.link_refunded`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /pay/link/{token}:
+    get:
+      operationId: fakeLinkCheckout
+      summary: The fake gateway account's payment page (not in production)
+      tags:
+      - Payments
+      security: []
+      description: '**Fake gateway, for local work, tests and demos only** (the fake gateway isn''t offered in production). A payment link on a `fake` gateway account opens this page: Pay or Fail, reported as the gateway''s webhook would. 404 for an unknown, closed or expired link.'
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A small HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: fakeLinkComplete
+      summary: Pay or fail on the fake gateway account (not in production)
+      tags:
+      - Payments
+      security: []
+      description: Form post from the fake page (`result=paid|failed`). 10 a minute per address.
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+              - result
+              properties:
+                result:
+                  type: string
+                  enum:
+                  - paid
+                  - failed
+      responses:
+        '200':
+          description: A small HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /developer/catalog:
     get:
       operationId: developerCatalog
@@ -21004,6 +22892,748 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /media:
+    post:
+      operationId: uploadMedia
+      summary: Upload a file to send in a conversation
+      tags:
+      - Media
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                kind:
+                  type: string
+                  enum:
+                  - image
+                  - video
+                  - audio
+                  - document
+                  - sticker
+                  description: 'How to send it. Default: the kind its type belongs to. `document` takes any type WhatsApp accepts; `audio` also takes a browser''s WebM voice recording (converted to an Ogg/Opus voice note when ffmpeg is installed, else sent as a document).'
+      x-permission: inbox.conversations.reply
+      description: Requires the `inbox.conversations.reply` permission in the workspace. The type is read from the bytes; WhatsApp's types and limits apply (images JPEG/PNG 5 MB, video MP4/3GPP 16 MB, audio AAC/AMR/MP3/M4A/Ogg 16 MB, documents PDF/Office/text 100 MB, stickers WebP 500 KB; lower limits can be configured). The file is private and is scanned for viruses on the queue (`status` pending, then clean or infected). Send it with `media.file_id` within a day, or it is deleted. The same file uploaded again by the same person before it is sent returns the first copy. 415 `media-type-not-allowed`, 413 `media-too-large` (`max_bytes`), 422 `media-empty`, 409 `media-quota-reached`, 429 `rate-limited` (120 uploads a minute per workspace). Returns 404 where the `media` flag is off.
+      responses:
+        '201':
+          description: Stored (pending its scan)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaFile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          description: Over the limit for its kind (`media-too-large`, with `max_bytes`), or the request is too large (`payload-too-large`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: WhatsApp takes this type as nothing, or not as the kind asked for (`media-type-not-allowed`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /media/{media}:
+    get:
+      operationId: getMedia
+      summary: A stored file's details
+      tags:
+      - Media
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: media
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. Message files only (deposit proofs are read through their deposit); an upload not sent yet is visible only to whoever uploaded it (404 otherwise). Returns 404 where the `media` flag is off.
+      responses:
+        '200':
+          description: The file
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaFile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /media/{media}/url:
+    get:
+      operationId: getMediaUrl
+      summary: A short-lived link to a file's bytes
+      tags:
+      - Media
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: media
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: 'Requires the `inbox.conversations.view` permission in the workspace (the same visibility as GET /media/{media}). Only for a clean file: 409 `media-not-ready` while it is scanned (retry), `media-quarantined` (a virus), `media-scan-failed`; 410 `media-deleted` after its retention. Images, video and audio are served inline; everything else as a download. Returns 404 where the `media` flag is off.'
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaUrl'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          description: Removed by retention (`media-deleted`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /media/content/{workspace}/{media}:
+    get:
+      operationId: getMediaContent
+      summary: A file's bytes, through a signed link
+      tags:
+      - Media
+      security: []
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: media
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: expires
+        required: true
+        schema:
+          type: integer
+      - in: query
+        name: signature
+        required: true
+        schema:
+          type: string
+      description: 'The target of GET /media/{media}/url on the local disk: no session, the signature (workspace, file and expiry) is the permission. 403 for a bad or expired signature; 404 when the file is no longer clean, not a message file, or the workspace is suspended or has `media` off. `X-Content-Type-Options: nosniff`, a sandboxing Content-Security-Policy, and anything a browser could run is served as `application/octet-stream` with `Content-Disposition: attachment`.'
+      responses:
+        '200':
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /compliance/retention:
+    get:
+      operationId: getRetention
+      summary: How long conversations, media and logs are kept (#294)
+      tags:
+      - Compliance
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: compliance.retention.view
+      description: Requires `compliance.retention.view`. Behind the `retention` feature (404 where off). Everything is kept until a period is set.
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RetentionSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateRetention
+      summary: Change the retention periods
+      tags:
+      - Compliance
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: compliance.retention.manage
+      description: Requires `compliance.retention.manage` (owners and admins). A daily job purges in bounded batches what is older than each period (the next run continues what is left). Audited (`compliance.retention_changed`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionInput'
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RetentionSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/branches:
+    get:
+      operationId: listBranches
+      summary: Branches and the places they serve (#291)
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: workspace.branches.view
+      description: Requires `workspace.branches.view` (agents included). Behind the `branches` feature (404 where off).
+      responses:
+        '200':
+          description: Branches
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createBranch
+      summary: Add a branch
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: workspace.branches.manage
+      description: Requires `workspace.branches.manage`. A new order goes to the branch serving its district, else its governorate or region, else the fallback branch; a customer's next conversation goes to their latest order's branch team (before the assignment rules). Codes are checked against the address data; a place is served by one branch (422 `branch-overlap`); up to 100 branches (422 `too-many-branches`). Audited (`branch.created`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/BranchInput'
+              - required:
+                - name
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/branches/{branch}:
+    patch:
+      operationId: updateBranch
+      summary: Change a branch
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: branch
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: workspace.branches.manage
+      description: Send only the fields to change. Audited (`branch.updated`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchInput'
+      responses:
+        '200':
+          description: Branch
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteBranch
+      summary: Delete a branch
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: branch
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: workspace.branches.manage
+      description: Its orders keep no branch. Audited (`branch.deleted`).
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /addresses/countries:
+    get:
+      operationId: listCountries
+      summary: 'Countries Trik knows: phone, currency, time zone (#296)'
+      tags:
+      - Addresses
+      description: 'Any signed-in person. Egypt, Saudi Arabia and the UAE: calling code and mobile format, currency with its minor digits, time zone.'
+      responses:
+        '200':
+          description: Countries
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Country'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /addresses/regions:
+    get:
+      operationId: listRegions
+      summary: A country's governorates or regions (#296)
+      tags:
+      - Addresses
+      parameters:
+      - in: query
+        name: country
+        required: true
+        schema:
+          type: string
+          enum:
+          - EG
+          - SA
+          - AE
+      description: Egypt's governorates, Saudi Arabia's 13 regions (`SA-01`…), the UAE's 7 emirates (`AE-AZ`, `AE-DU`…).
+      responses:
+        '200':
+          description: Regions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Region'
+                  meta:
+                    type: object
+                    properties:
+                      country:
+                        type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organization/audit/actions:
+    get:
+      operationId: organizationAuditActions
+      summary: Every action the organization audit log holds, with labels in Arabic and English
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      x-permission: organization.audit.view
+      description: Requires the `organization.audit.view` organization permission.
+      responses:
+        '200':
+          description: Actions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditAction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /organization/workspaces/{workspace}/transfer:
+    post:
+      operationId: requestWorkspaceTransfer
+      summary: Ask to move a workspace to another organization (#373)
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: organization.workspaces.transfer
+      description: 'Requires `organization.workspaces.transfer` (organization owners). Moving a workspace takes both organizations'' owners: the source''s owner asks (with the target organization''s id, which its owner gives them), the target''s owner accepts or declines within 7 days. On acceptance the workspace, its data and its billing (plan, subscription, invoices, payment methods: billed per workspace) move together; `memberships: keep` keeps its people (added to the target organization as members), `remove` takes them out, withdraws its open invitations, revokes its API keys and switches off its webhooks; the accepting owner becomes its owner. Both organization logs record it. 409 `transfer-open` (one waiting already), `sandbox-workspace` (lab workspaces stay), `workspace-suspended`, `workspace-deletion-pending` (being deleted in Trik HQ), `transfer-cross-shard` (the target organization''s workspaces are on another database: Trik support moves it).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - to_organization_id
+              - memberships
+              properties:
+                to_organization_id:
+                  type: string
+                  format: uuid
+                memberships:
+                  type: string
+                  enum:
+                  - keep
+                  - remove
+      responses:
+        '201':
+          description: Asked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WorkspaceTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organization/transfers:
+    get:
+      operationId: listWorkspaceTransfers
+      summary: The organization's workspace transfers, out and in
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      x-permission: organization.workspaces.transfer
+      description: 'Requires `organization.workspaces.transfer` (organization owners). Moving a workspace takes both organizations'' owners: the source''s owner asks (with the target organization''s id, which its owner gives them), the target''s owner accepts or declines within 7 days. On acceptance the workspace, its data and its billing (plan, subscription, invoices, payment methods: billed per workspace) move together; `memberships: keep` keeps its people (added to the target organization as members), `remove` takes them out; the accepting owner becomes its owner. Both organization logs record it. Newest first, the last 50.'
+      responses:
+        '200':
+          description: Transfers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WorkspaceTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /organization/transfers/{transfer}/accept:
+    post:
+      operationId: acceptWorkspaceTransfer
+      summary: Accept a workspace into this organization
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: path
+        name: transfer
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: organization.workspaces.transfer
+      description: The target organization's owner. 409 `transfer-closed`, `transfer-expired`, `transfer-stale`, `workspace-suspended`, `workspace-deletion-pending`, `transfer-cross-shard`; 403 `workspace-limit` (the organization's workspace limit).
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WorkspaceTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /organization/transfers/{transfer}:
+    delete:
+      operationId: closeWorkspaceTransfer
+      summary: Decline (target) or cancel (source) a waiting transfer
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: path
+        name: transfer
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: organization.workspaces.transfer
+      responses:
+        '200':
+          description: Closed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WorkspaceTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /organization/reports/brands:
+    get:
+      operationId: organizationBrandsReport
+      summary: Brands side by side (#372)
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'First day. Default: 29 days before `to`.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      - in: query
+        name: timezone
+        schema:
+          type: string
+        description: IANA time zone of the days (default Africa/Cairo).
+      x-permission: organization.reports.view
+      description: 'Requires the `organization.reports.view` organization permission (owners and admins). The organization''s workspaces the viewer belongs to and may see reports in (`analytics.reports.view` there), side by side: orders by stage, rates and message costs per brand, and the total. Read-only.'
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrganizationBrandsReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organization/reports/brands.csv:
+    get:
+      operationId: organizationBrandsReportCsv
+      summary: The brands report as CSV
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'First day. Default: 29 days before `to`.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      - in: query
+        name: timezone
+        schema:
+          type: string
+        description: IANA time zone of the days (default Africa/Cairo).
+      x-permission: organization.reports.view
+      description: 'Requires the `organization.reports.view` organization permission (owners and admins). The organization''s workspaces the viewer belongs to and may see reports in (`analytics.reports.view` there), side by side: orders by stage, rates and message costs per brand, and the total. Read-only. One row per brand and an `all` row. 20 downloads a minute.'
+      responses:
+        '200':
+          description: CSV (UTF-8 with a BOM)
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /ai/settings:
     get:
       tags:
@@ -22350,6 +24980,15 @@ components:
           - ar
           - en
           description: 'The person''s language (#89): the app''s language and the one of the emails Trik sends them.'
+        calendar:
+          type:
+          - string
+          - 'null'
+          enum:
+          - gregorian
+          - hijri
+          - null
+          description: The calendar the apps show dates in for this person (#296); null = the workspace's (`WorkspaceSettings.calendar`).
     RoleName:
       type: string
       enum:
@@ -22803,6 +25442,12 @@ components:
           - hold
           - null
           description: The risk action this order got (#190)
+        branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'The branch serving the order''s address (#291: district, else governorate or region, else the fallback branch), when the `branches` feature is on.'
     WhatsAppMessage:
       title: WhatsAppMessage
       type: object
@@ -24082,10 +26727,13 @@ components:
           - data_request
           - customer_redact
           - shop_redact
+          - customer_erase
+          description: '`customer_erase` (#293): a customer''s own request to be forgotten, recorded by the seller: contacts, messages, conversations and notes, automation runs and logs deleted; orders anonymised and kept for the books.'
         origin:
           type: string
           examples:
           - shopify
+          - direct
         origin_ref:
           type:
           - string
@@ -24117,6 +26765,32 @@ components:
           - string
           - 'null'
           format: date-time
+        requested_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Who recorded a direct request (#293); null for a store platform request.
+        verification_method:
+          type:
+          - string
+          - 'null'
+          enum:
+          - whatsapp_chat
+          - email
+          - document
+          - in_person
+          - null
+          description: How the requester of a direct request was verified (the details stay encrypted, not returned).
+        due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: The deadline to answer a direct request (`COMPLIANCE_SLA_DAYS`, default 30 days).
+        overdue:
+          type: boolean
+          description: Past its deadline and not done.
     RiskReason:
       type: object
       required:
@@ -28666,6 +31340,31 @@ components:
           - USD
           - EUR
           description: Default EGP
+        country:
+          type: string
+          enum:
+          - EG
+          - SA
+          - AE
+          description: 'The workspace''s country (#296), default EG: how local phone numbers are read (+20, +966, +971). SA and AE need the `gulf` feature (403 `feature-disabled` otherwise).'
+        calendar:
+          type: string
+          enum:
+          - gregorian
+          - hijri
+          description: 'How the apps show dates by default (#296): a display setting only (dates in the API stay ISO 8601, Gregorian); a person''s own choice (`User.calendar`) wins. `hijri` needs the `gulf` feature.'
+        calling_code:
+          type: string
+          readOnly: true
+          description: 'The country''s calling code, without +: what a local number (0…) is read with.'
+          examples:
+          - '20'
+          - '966'
+          - '971'
+        currency_minor_digits:
+          type: integer
+          readOnly: true
+          description: 'Minor units in the currency: amounts are integers in them (2 for EGP, SAR, AED; 3 for KWD, BHD, OMR, JOD).'
     AdminOpsAlert:
       type: object
       description: One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL.
@@ -29251,6 +31950,24 @@ components:
           items:
             type: string
           description: Courier connectors available for booking shipments (the fake one outside production)
+        rescue:
+          type: object
+          description: Delivery rescue after a failed attempt (#196; needs the `couriers` flag)
+          properties:
+            enabled:
+              type: boolean
+              default: false
+            template_name:
+              type:
+              - string
+              - 'null'
+              description: 'Utility template outside the 24-hour window: {{1}} name, {{2}} order number, then three quick-reply buttons (tomorrow, another day, fix the address)'
+            days:
+              type: integer
+              minimum: 1
+              maximum: 3
+              default: 3
+              description: Days offered after "another day"
     Shipment:
       title: Shipment
       type: object
@@ -29291,6 +32008,62 @@ components:
         created_at:
           type: string
           format: date-time
+        kind:
+          type: string
+          enum:
+          - delivery
+          - return
+          description: A delivery, or a return pickup (#197)
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'The courier account it was booked on (null: the fake courier without an account)'
+        waybill:
+          type:
+          - string
+          - 'null'
+        attempts:
+          type: integer
+          description: Failed delivery attempts so far
+        cod_amount:
+          type:
+          - integer
+          - 'null'
+          description: Cash to collect, in minor units
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        returned_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        settlement:
+          oneOf:
+          - type: object
+            properties:
+              id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              cod_collected:
+                type:
+                - integer
+                - 'null'
+              fees:
+                type:
+                - integer
+                - 'null'
+              settled_on:
+                type: string
+                format: date
+          - type: 'null'
+          description: The courier's settlement of this shipment (#202)
     OrderShipment:
       title: OrderShipment
       type: object
@@ -29417,6 +32190,11 @@ components:
               updated_at:
                 type: string
                 format: date-time
+        rescues:
+          type: array
+          description: Delivery rescues after failed attempts (#196), newest first
+          items:
+            $ref: '#/components/schemas/DeliveryRescue'
     CampaignStatus:
       type: string
       enum:
@@ -34946,16 +37724,18 @@ components:
       - message_received
       - keyword
       - campaign_reply
-      - button_reply
       - order_created
       - order_confirmed
       - order_shipped
       - order_delivered
       - order_refused
       - order_cancelled
+      - order_out_for_delivery
+      - order_delivery_failed
       - cart_abandoned
       - contact_tagged
       - customer_inactive
+      - button_reply
     AutomationRunStatus:
       type: string
       enum:
@@ -35548,126 +38328,734 @@ components:
               type: number
             estimate:
               type: boolean
-    MediaFile:
+    DeliveryRescue:
+      title: DeliveryRescue
       type: object
-      description: 'A stored file (#94): private, typed by its bytes, scanned for viruses before it is served or sent.'
       required:
       - id
-      - kind
+      - attempt
       - status
-      - mime_type
-      - size
-      - filename
-      - source
-      - voice
-      - sent_as
       properties:
         id:
-          type:
-          - string
-          - 'null'
-          format: uuid
-          description: Null while an inbound file is not stored (see status).
-        kind:
           type: string
-          enum:
-          - image
-          - video
-          - audio
-          - document
-          - sticker
+          format: uuid
+        attempt:
+          type: integer
         status:
           type: string
           enum:
-          - pending
-          - clean
-          - infected
-          - failed
-          - deleted
-          - downloading
+          - scheduled
+          - sent
+          - skipped
+          - awaiting_address
+          - rescheduled
+          - address_updated
+          - needs_agent
           - expired
-          - too_large
-          - quota_reached
-          - not_downloaded
-          description: 'pending: being scanned; clean: shown and sent; infected: quarantined, never shown; failed: the scan (or the download) failed for good; deleted: removed by retention. Inbound files not stored: downloading (queued), expired (the provider no longer has it: its media ids expire after 30 days), too_large (over the limit for its kind), quota_reached (the workspace''s storage is full), not_downloaded (the `media` flag was off).'
-        mime_type:
+          - closed
+        reason:
           type:
           - string
           - 'null'
-          description: From the bytes (never the sender's word).
-        size:
-          type:
-          - integer
-          - 'null'
-          description: Bytes
-        filename:
+          description: 'Why it was skipped or closed: opted_out, window_closed, no_number, no_answer, next_attempt, delivered, returned, template-not-approved…'
+        channel:
           type:
           - string
           - 'null'
-          description: 'Sanitised: no path, control or direction characters; the extension of what the bytes are.'
-        source:
-          type: string
           enum:
-          - upload
-          - inbound
-        voice:
-          type: boolean
-          description: An Ogg/Opus voice note (a browser recording converted, or a customer's voice message).
-        sent_as:
-          type: string
+          - session
+          - template
+          - null
+        answer:
+          type:
+          - string
+          - 'null'
           enum:
-          - image
-          - video
-          - audio
-          - document
-          - sticker
-          description: 'How WhatsApp gets it: a WebM recording that ffmpeg could not convert goes as a document.'
-        created_at:
+          - date
+          - address
+          - null
+        chosen_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        courier_result:
+          type:
+          - string
+          - 'null'
+          description: ok, or the problem code when the courier could not take the answer (courier-unsupported, courier-unavailable, address_unclear…)
+        due_at:
           type:
           - string
           - 'null'
           format: date-time
-    MediaUrl:
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        answered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CourierCapability:
+      type: string
+      enum:
+      - labels
+      - bulk_labels
+      - polling
+      - reschedule
+      - address_update
+      - return_pickup
+      - settlements
+    CourierAccount:
+      title: CourierAccount
       type: object
       required:
-      - url
-      - expires_at
-      properties:
-        url:
-          type: string
-          format: uri
-          description: Works without a session until expires_at (default 5 minutes). On S3 a presigned bucket URL; else Trik's signed /v1/media/content link.
-        expires_at:
-          type: string
-          format: date-time
-    QuotedMessage:
-      type: object
-      description: The message a reply quotes or a reaction is on (#65).
+      - id
+      - provider
+      - label
+      - status
+      - is_default
+      - webhook_url
       properties:
         id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          example: bosta
+        name:
+          type:
+          - string
+          - 'null'
+        label:
+          type: string
+        status:
+          type: string
+          enum:
+          - active
+          - disconnected
+        is_default:
+          type: boolean
+        last_error:
+          type:
+          - string
+          - 'null'
+        webhook_url:
+          type: string
+          format: uri
+          description: 'Paste into the courier''s dashboard: tracking webhooks for this account, checked with its secret'
+        webhook_secret:
+          type: string
+          description: 'Only when connecting or rotating: shown once, never again'
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourierCapability'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    CourierHandoff:
+      title: CourierHandoff
+      type: object
+      required:
+      - id
+      - status
+      - total
+      - booked
+      - failed
+      - results
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
           type:
           - string
           - 'null'
           format: uuid
-          description: Null when Trik does not have it (older than its history).
-        provider_message_id:
+        status:
           type: string
-        direction:
-          type:
-          - string
-          - 'null'
           enum:
-          - in
-          - out
-          - null
-        type:
+          - running
+          - done
+        total:
+          type: integer
+        booked:
+          type: integer
+        failed:
+          type: integer
+        results:
+          type: array
+          items:
+            type: object
+            required:
+            - order_id
+            - status
+            properties:
+              order_id:
+                type: string
+                format: uuid
+              status:
+                type: string
+                enum:
+                - queued
+                - booked
+                - existing
+                - failed
+              tracking_number:
+                type: string
+              provider:
+                type: string
+              error:
+                type: string
+                description: 'The problem code: not-found, order-not-ready, courier-unavailable, secret-unreadable…'
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
           type:
           - string
           - 'null'
-        preview:
+          format: date-time
+    CourierSettlement:
+      title: CourierSettlement
+      type: object
+      required:
+      - id
+      - provider
+      - reference
+      - source
+      - lines
+      - matched
+      - cod_collected
+      - fees
+      - net
+      - currency
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
           type:
           - string
           - 'null'
+          format: uuid
+        provider:
+          type: string
+        reference:
+          type: string
+        source:
+          type: string
+          enum:
+          - api
+          - csv
+        settled_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        lines:
+          type: integer
+        matched:
+          type: integer
+        unmatched:
+          type: array
+          items:
+            type: string
+          description: Tracking numbers no shipment matched (the first 100)
+        cod_collected:
+          type: integer
+          description: Minor units
+        fees:
+          type: integer
+        net:
+          type: integer
+        currency:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    CourierScorecardRow:
+      title: CourierScorecardRow
+      type: object
+      required:
+      - provider
+      - shipments
+      - delivered
+      - refused
+      properties:
+        provider:
+          type: string
+        governorate:
+          type:
+          - string
+          - 'null'
+          description: ISO 3166-2:EG code without the prefix
+        area:
+          type:
+          - string
+          - 'null'
+        shipments:
+          type: integer
+        in_transit:
+          type: integer
+        delivered:
+          type: integer
+        refused:
+          type: integer
+          description: Returned without being delivered
+        delivery_rate:
+          type:
+          - number
+          - 'null'
+          description: delivered / (delivered + refused)
+        refusal_rate:
+          type:
+          - number
+          - 'null'
+        avg_days_to_deliver:
+          type:
+          - number
+          - 'null'
+        avg_attempts:
+          type:
+          - number
+          - 'null'
+        avg_settlement_days:
+          type:
+          - number
+          - 'null'
+          description: Days from delivery to the courier settling the cash
+        cod_collected:
+          type: integer
+        fees:
+          type: integer
+        score:
+          type:
+          - number
+          - 'null'
+          description: What the suggestion ranks by
+    CourierSuggestion:
+      title: CourierSuggestion
+      type: object
+      required:
+      - order_id
+      - basis
+      - candidates
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        suggested:
+          oneOf:
+          - type: object
+            properties:
+              account_id:
+                type: string
+                format: uuid
+              provider:
+                type: string
+          - type: 'null'
+        basis:
+          type: string
+          enum:
+          - area
+          - governorate
+          - overall
+          - default
+          - none
+          description: 'Where the comparison was made; default: not enough history, the default account; none: no account connected'
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              account_id:
+                type: string
+                format: uuid
+              provider:
+                type: string
+              label:
+                type: string
+              is_default:
+                type: boolean
+              level:
+                type:
+                - string
+                - 'null'
+              finished:
+                type: integer
+              delivery_rate:
+                type:
+                - number
+                - 'null'
+              refusal_rate:
+                type:
+                - number
+                - 'null'
+              avg_days_to_deliver:
+                type:
+                - number
+                - 'null'
+              avg_settlement_days:
+                type:
+                - number
+                - 'null'
+              score:
+                type:
+                - number
+                - 'null'
+        decision:
+          oneOf:
+          - type: object
+            properties:
+              account_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              provider:
+                type: string
+              overridden:
+                type: boolean
+              reason:
+                type:
+                - string
+                - 'null'
+              decided_by:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              decided_at:
+                type: string
+                format: date-time
+          - type: 'null'
+    ReturnRequest:
+      title: ReturnRequest
+      type: object
+      required:
+      - id
+      - order_id
+      - kind
+      - status
+      - reason_code
+      - items
+      - photos
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - return
+          - exchange
+        status:
+          type: string
+          enum:
+          - requested
+          - approved
+          - rejected
+          - pickup_booked
+          - picked_up
+          - received
+          - refunded
+          - exchanged
+          - closed
+          - cancelled
+        reason_code:
+          type: string
+          enum:
+          - damaged
+          - wrong_item
+          - not_as_described
+          - size
+          - changed_mind
+          - late
+          - other
+        reason:
+          type:
+          - string
+          - 'null'
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              quantity:
+                type: integer
+        photos:
+          type: array
+          items:
+            type: object
+            properties:
+              n:
+                type: integer
+              url:
+                type: string
+        pickup:
+          oneOf:
+          - $ref: '#/components/schemas/Shipment'
+          - type: 'null'
+        refund:
+          oneOf:
+          - type: object
+            properties:
+              amount:
+                type: integer
+              method:
+                type: string
+                enum:
+                - cash
+                - wallet
+                - bank
+                - gateway
+                - store_credit
+              reference:
+                type:
+                - string
+                - 'null'
+          - type: 'null'
+        exchange_order_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        decision_note:
+          type:
+          - string
+          - 'null'
+        requested_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        decided_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        received_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PaymentAccount:
+      title: PaymentAccount
+      type: object
+      required:
+      - id
+      - provider
+      - label
+      - status
+      - is_default
+      - webhook_url
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          example: paymob
+        name:
+          type:
+          - string
+          - 'null'
+        label:
+          type: string
+        status:
+          type: string
+          enum:
+          - active
+          - disconnected
+        is_default:
+          type: boolean
+        last_error:
+          type:
+          - string
+          - 'null'
+        webhook_url:
+          type: string
+          format: uri
+          description: 'Paste into the gateway''s dashboard (Paymob: the transaction processed callback): payment webhooks for this account, checked with its secret'
+        webhook_secret:
+          type: string
+          description: 'Only when connecting or rotating: shown once, never again'
+        capabilities:
+          type: array
+          items:
+            type: string
+            enum:
+            - refunds
+            - partial_refunds
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PaymentLink:
+      title: PaymentLink
+      type: object
+      required:
+      - id
+      - order_id
+      - provider
+      - purpose
+      - amount
+      - currency
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        provider:
+          type: string
+        purpose:
+          type: string
+          enum:
+          - order
+          - prepaid
+          - deposit
+        deposit_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        amount:
+          type: integer
+          description: To pay, in minor units (after the discount)
+        discount:
+          type: integer
+          description: The prepaid discount, minor units
+        currency:
+          type: string
+        status:
+          type: string
+          enum:
+          - open
+          - paid
+          - failed
+          - expired
+          - cancelled
+          - refunded
+        url:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: The payment page (only while open)
+        transaction_id:
+          type:
+          - string
+          - 'null'
+        paid_amount:
+          type:
+          - integer
+          - 'null'
+        refunded_amount:
+          type: integer
+        expires_at:
+          type: string
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sent:
+          type: boolean
+          description: Sent to the customer in chat
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    PaymentsSettings:
+      title: PaymentsSettings
+      type: object
+      required:
+      - prepaid
+      - link_hours
+      - language
+      properties:
+        prepaid:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+              default: false
+            on_confirm:
+              type: boolean
+              default: false
+              description: Offer it on its own right after a confirmation
+            discount_type:
+              type: string
+              enum:
+              - percent
+              - fixed
+            discount_value:
+              type: integer
+              description: 'percent: basis points (500 = 5%, at most 5000); fixed: minor units. Either way the discount is at most half the amount and leaves at least 1 EGP to pay.'
+        link_hours:
+          type: integer
+          minimum: 1
+          maximum: 168
+          default: 24
+        language:
+          type: string
+          enum:
+          - ar
+          - en
+          default: ar
     DeveloperApiKey:
       title: DeveloperApiKey
       type: object
@@ -36323,6 +39711,540 @@ components:
           - string
           - 'null'
           format: date-time
+    MediaFile:
+      type: object
+      description: 'A stored file (#94): private, typed by its bytes, scanned for viruses before it is served or sent.'
+      required:
+      - id
+      - kind
+      - status
+      - mime_type
+      - size
+      - filename
+      - source
+      - voice
+      - sent_as
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Null while an inbound file is not stored (see status).
+        kind:
+          type: string
+          enum:
+          - image
+          - video
+          - audio
+          - document
+          - sticker
+        status:
+          type: string
+          enum:
+          - pending
+          - clean
+          - infected
+          - failed
+          - deleted
+          - downloading
+          - expired
+          - too_large
+          - quota_reached
+          - not_downloaded
+          description: 'pending: being scanned; clean: shown and sent; infected: quarantined, never shown; failed: the scan (or the download) failed for good; deleted: removed by retention. Inbound files not stored: downloading (queued), expired (the provider no longer has it: its media ids expire after 30 days), too_large (over the limit for its kind), quota_reached (the workspace''s storage is full), not_downloaded (the `media` flag was off).'
+        mime_type:
+          type:
+          - string
+          - 'null'
+          description: From the bytes (never the sender's word).
+        size:
+          type:
+          - integer
+          - 'null'
+          description: Bytes
+        filename:
+          type:
+          - string
+          - 'null'
+          description: 'Sanitised: no path, control or direction characters; the extension of what the bytes are.'
+        source:
+          type: string
+          enum:
+          - upload
+          - inbound
+        voice:
+          type: boolean
+          description: An Ogg/Opus voice note (a browser recording converted, or a customer's voice message).
+        sent_as:
+          type: string
+          enum:
+          - image
+          - video
+          - audio
+          - document
+          - sticker
+          description: 'How WhatsApp gets it: a WebM recording that ffmpeg could not convert goes as a document.'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    MediaUrl:
+      type: object
+      required:
+      - url
+      - expires_at
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Works without a session until expires_at (default 5 minutes). On S3 a presigned bucket URL; else Trik's signed /v1/media/content link.
+        expires_at:
+          type: string
+          format: date-time
+    QuotedMessage:
+      type: object
+      description: The message a reply quotes or a reaction is on (#65).
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Null when Trik does not have it (older than its history).
+        provider_message_id:
+          type: string
+        direction:
+          type:
+          - string
+          - 'null'
+          enum:
+          - in
+          - out
+          - null
+        type:
+          type:
+          - string
+          - 'null'
+        preview:
+          type:
+          - string
+          - 'null'
+    DirectPrivacyRequestInput:
+      title: DirectPrivacyRequestInput
+      type: object
+      required:
+      - kind
+      - phone
+      - verification
+      properties:
+        kind:
+          type: string
+          enum:
+          - data_request
+          - customer_erase
+        phone:
+          type: string
+          maxLength: 40
+          description: The customer's number, local (read with the workspace's country) or international.
+        verification:
+          type: object
+          required:
+          - method
+          additionalProperties: false
+          properties:
+            method:
+              type: string
+              enum:
+              - whatsapp_chat
+              - email
+              - document
+              - in_person
+              description: '`whatsapp_chat`: the request came from the same number on WhatsApp, which wrote to the workspace in the last 30 days (checked: 422 `requester-not-verified` otherwise). The others need a `reference`.'
+            reference:
+              type:
+              - string
+              - 'null'
+              minLength: 3
+              maxLength: 500
+              description: How the requester was verified (stored encrypted, never returned). Required unless `whatsapp_chat`.
+    RetentionSettings:
+      title: RetentionSettings
+      type: object
+      required:
+      - conversations_days
+      - media_days
+      - logs_days
+      - limits
+      - never_purged
+      properties:
+        conversations_days:
+          type:
+          - integer
+          - 'null'
+          minimum: 30
+          maximum: 3650
+          description: 'Messages and internal notes older than this are deleted (the conversation row stays, its preview cleared). null: kept (the default).'
+        media_days:
+          type:
+          - integer
+          - 'null'
+          minimum: 7
+          maximum: 3650
+          description: 'Images, video, audio, documents and stickers older than this are marked expired (the message stays, the media reference is removed). null: kept.'
+        logs_days:
+          type:
+          - integer
+          - 'null'
+          minimum: 7
+          maximum: 3650
+          description: 'Campaign sends, finished automation runs, store webhook deliveries in and out, and the assignment timeline older than this are deleted. null: kept.'
+        limits:
+          type: object
+          properties:
+            min_days:
+              type: object
+              additionalProperties:
+                type: integer
+            max_days:
+              type: integer
+        never_purged:
+          type: array
+          items:
+            type: string
+          description: 'Kept whatever the settings: what invoices, the books and the law need (orders, invoices, payments, deposits, subscriptions, message costs, contacts, consents, audit logs, privacy requests).'
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_run_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_result:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: integer
+          description: Rows purged per kind by the last daily run.
+    RetentionInput:
+      title: RetentionInput
+      type: object
+      description: Send only the fields to change; null keeps that kind forever.
+      properties:
+        conversations_days:
+          type:
+          - integer
+          - 'null'
+        media_days:
+          type:
+          - integer
+          - 'null'
+        logs_days:
+          type:
+          - integer
+          - 'null'
+    Branch:
+      title: Branch
+      type: object
+      required:
+      - id
+      - name
+      - team_id
+      - regions
+      - districts
+      - fallback
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 80
+        team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'The team that handles the branch''s conversations (routing #544).'
+        regions:
+          type: array
+          items:
+            type: string
+          description: 'Governorates (EG: `C`, `GZ`…) or Gulf regions (`SA-01`, `AE-DU`…) the branch serves.'
+        districts:
+          type: array
+          items:
+            type: string
+          description: 'Districts it serves (`GZ.dokki`, `SA-01.olaya`…): a district match wins over a region.'
+        fallback:
+          type: boolean
+          description: Takes orders no other branch serves (one per workspace).
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    BranchInput:
+      title: BranchInput
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        regions:
+          type: array
+          items:
+            type: string
+            maxLength: 8
+          maxItems: 40
+        districts:
+          type: array
+          items:
+            type: string
+            maxLength: 64
+          maxItems: 500
+        fallback:
+          type: boolean
+    Country:
+      title: Country
+      type: object
+      required:
+      - code
+      - calling_code
+      - currency
+      - timezone
+      properties:
+        code:
+          type: string
+          enum:
+          - EG
+          - SA
+          - AE
+        name_ar:
+          type: string
+        name_en:
+          type: string
+        calling_code:
+          type: string
+          examples:
+          - '966'
+        mobile_pattern:
+          type: string
+          description: A regular expression for the national mobile number after the calling code.
+        example:
+          type: object
+          properties:
+            local:
+              type: string
+            international:
+              type: string
+        currency:
+          type: string
+          examples:
+          - SAR
+        currency_minor_digits:
+          type: integer
+        timezone:
+          type: string
+    Region:
+      title: Region
+      type: object
+      required:
+      - code
+      - country
+      - name_ar
+      - name_en
+      properties:
+        code:
+          type: string
+          examples:
+          - SA-01
+          - AE-DU
+          - GZ
+        country:
+          type: string
+        name_ar:
+          type: string
+        name_en:
+          type: string
+    WorkspaceTransfer:
+      title: WorkspaceTransfer
+      type: object
+      required:
+      - id
+      - direction
+      - workspace
+      - from_organization
+      - to_organization
+      - memberships
+      - status
+      - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+          enum:
+          - outgoing
+          - incoming
+        workspace:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+        from_organization:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+        to_organization:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+        memberships:
+          type: string
+          enum:
+          - keep
+          - remove
+        status:
+          type: string
+          enum:
+          - pending
+          - accepted
+          - declined
+          - cancelled
+          - expired
+        requested_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        decided_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    OrganizationBrandsReport:
+      title: OrganizationBrandsReport
+      type: object
+      required:
+      - brands
+      - totals
+      - hidden
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        brands:
+          type: array
+          items:
+            type: object
+            properties:
+              workspace_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              stages:
+                type: object
+                additionalProperties:
+                  type: integer
+                description: placed, contacted, confirmed, shipped, delivered, refused, cancelled
+              rates:
+                type: object
+                additionalProperties:
+                  type:
+                  - number
+                  - 'null'
+                description: contacted (of placed), confirmed (of confirmed + cancelled), delivered (of shipped), refused (of delivered + refused); null without a base.
+              message_costs:
+                type: object
+                properties:
+                  messages:
+                    type: integer
+                  billable:
+                    type: integer
+                  free:
+                    type: integer
+                  cost_micros:
+                    type: integer
+        totals:
+          type: object
+          properties:
+            stages:
+              type: object
+              additionalProperties:
+                type: integer
+              description: placed, contacted, confirmed, shipped, delivered, refused, cancelled
+            rates:
+              type: object
+              additionalProperties:
+                type:
+                - number
+                - 'null'
+              description: contacted (of placed), confirmed (of confirmed + cancelled), delivered (of shipped), refused (of delivered + refused); null without a base.
+            message_costs:
+              type: object
+              properties:
+                messages:
+                  type: integer
+                billable:
+                  type: integer
+                free:
+                  type: integer
+                cost_micros:
+                  type: integer
+        hidden:
+          type: integer
+          description: The organization's workspaces the viewer belongs to but may not see reports in (left out).
     AiSettings:
       type: object
       properties:

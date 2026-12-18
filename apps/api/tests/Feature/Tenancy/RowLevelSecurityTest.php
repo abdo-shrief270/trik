@@ -113,7 +113,8 @@ it('turns row-level security on for every table with a workspace_id column', fun
           -- platform_limit_overrides (#424: the same, for per-account limits; keyed by workspace or organization),
           -- platform_workspace_deletions (#427: staff only, and the record outlives the workspace),
           -- support_tickets (the help desk: a seller's correspondence with Trik, keyed by user; sellers read only their own)
-          and c.relname not in ('workspaces_members', 'workspace_features', 'platform_limit_overrides', 'platform_workspace_deletions', 'support_tickets') and c.relname not like 'platform\_audit\_events%' and c.relname not like 'platform\_lab\_%'
+          -- workspaces_transfers (#373: between two organizations, read by their owners through the organization API)
+          and c.relname not in ('workspaces_members', 'workspace_features', 'platform_limit_overrides', 'platform_workspace_deletions', 'support_tickets', 'workspaces_transfers') and c.relname not like 'platform\_audit\_events%' and c.relname not like 'platform\_lab\_%'
           and not c.relrowsecurity
         SQL);
 

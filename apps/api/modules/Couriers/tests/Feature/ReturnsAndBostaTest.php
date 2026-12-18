@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Realtime\Realtime;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Modules\Couriers\Application\Shipments;
+use Modules\Couriers\Infrastructure\Models\Shipment;
+use Modules\Orders\Domain\OrderStatus;
+use Modules\Orders\Infrastructure\Models\Order;
+use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\Workspaces\Domain\WorkspaceRole;
+
+require_once __DIR__.'/../CouriersHelpers.php';
+
+beforeEach(function (): void {
+    config(['trik.couriers.fake.enabled' => true, 'trik.features.couriers' => 'all']);
+    Queue::fake([SendOutgoingMessage::class]);
+    $this->realtime = new RecordingRealtime;
+    app()->instance(Realtime::class, $this->realtime);
+    $this->owner = ownerWithWorkspace('Returns Store');
+    $this->ws = $this->owner['workspace'];
+});
+
+/** A small real PNG (the photo check reads the bytes, not the name). */
+function pngUpload(string $name = 'p.png'): UploadedFile
+{
+    $img = imagecreatetruecolor(4, 4);
+    ob_start();
+    imagepng($img);
+
+    return UploadedFile::fake()->createWithContent($name, (string) ob_get_clean());
+}
+
+it('takes a return from request to refund, with photos, a courier pickup and its tracking (#197)', function (): void {
+    $res = cpConnect($this->owner['headers']);
+    [$account, $secret] = [$res->json('data.id'), $res->json('data.webhook_secret')];
+    $order = cpOrder($this->ws, 'RT-1');
+    $tracking = cpBook($this->owner['headers'], $order->id)->json('data.tracking_number');
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    $ask = fn (array $headers, array $data) => inboxAs($headers)->post("/v1/orders/{$order->id}/returns", $data, ['Accept' => 'application/json']);
+
+    $ask($agent['headers'], ['kind' => 'return', 'reason_code' => 'damaged'])->assertConflict()->assertJsonPath('code', 'order-not-delivered');
+    cpWebhook($account, $secret, [cpEvent($tracking, 'DELIVERED')])->assertOk();
+
+    // the photo check reads the bytes: a text file named .jpg is refused
+    $ask($agent['headers'], ['kind' => 'return', 'reason_code' => 'damaged', 'photos' => [UploadedFile::fake()->createWithContent('x.jpg', 'not an image')]])->assertUnprocessable();
+    $ask($agent['headers'], ['kind' => 'return', 'reason_code' => 'damaged', 'items' => [['title' => 'فستان', 'quantity' => 3]]])->assertUnprocessable();
+    $ask($agent['headers'], ['kind' => 'return', 'reason_code' => 'nope'])->assertUnprocessable();
+    $created = $ask($agent['headers'], ['kind' => 'return', 'reason_code' => 'damaged', 'reason' => 'الفستان مقطوع', 'items' => [['title' => 'فستان', 'quantity' => 1]], 'photos' => [pngUpload()]])
+        ->assertCreated()->assertJsonPath('data.status', 'requested')->assertJsonPath('data.items', [['title' => 'فستان', 'quantity' => 1]])->assertJsonCount(1, 'data.photos');
+    $id = $created->json('data.id');
+    $ask($agent['headers'], ['kind' => 'exchange', 'reason_code' => 'size'])->assertConflict()->assertJsonPath('code', 'return-open');
+    expect(collect($this->realtime->sent)->where('data.type', 'return.updated')->where('data.status', 'requested'))->not->toBeEmpty();
+
+    $photo = inboxAs($this->owner['headers'])->get("/v1/returns/{$id}/photos/1")->assertOk()->assertHeader('Content-Type', 'image/png');
+    expect($photo->headers->get('Cache-Control'))->toContain('private');
+    inboxAs($this->owner['headers'])->get("/v1/returns/{$id}/photos/2")->assertNotFound();
+
+    // an agent requests; only managers decide
+    inboxAs($agent['headers'])->postJson("/v1/returns/{$id}/approve")->assertForbidden();
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$id}/receive")->assertConflict()->assertJsonPath('code', 'return-transition');
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$id}/pickup")->assertConflict()->assertJsonPath('code', 'return-not-approved');
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$id}/approve", ['note' => 'ok'])->assertOk()->assertJsonPath('data.status', 'approved');
+    $pickup = inboxAs($this->owner['headers'])->postJson("/v1/returns/{$id}/pickup")->assertOk()->assertJsonPath('data.status', 'pickup_booked')
+        ->assertJsonPath('data.pickup.kind', 'return')->json('data.pickup.tracking_number');
+    expect($pickup)->toStartWith('FAKR');
+
+    // the pickup's own tracking moves the return; the order stays delivered
+    cpWebhook($account, $secret, [cpEvent($pickup, 'PICKED_UP')])->assertOk();
+    inboxAs($this->owner['headers'])->getJson("/v1/returns/{$id}")->assertOk()->assertJsonPath('data.status', 'picked_up');
+    cpWebhook($account, $secret, [cpEvent($pickup, 'DELIVERED')])->assertOk(); // delivered back to the seller
+    inboxAs($this->owner['headers'])->getJson("/v1/returns/{$id}")->assertOk()->assertJsonPath('data.status', 'received');
+    expect(inWs($this->ws, fn () => Order::query()->find($order->id)->status))->toBe(OrderStatus::Delivered)
+        ->and(inWs($this->ws, fn () => Shipment::query()->where('kind', 'delivery')->sole()->tracking_number))->toBe($tracking);
+
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$id}/resolve", ['resolution' => 'refunded', 'refund_amount' => 999999, 'refund_method' => 'wallet'])->assertUnprocessable();
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$id}/resolve", ['resolution' => 'refunded', 'refund_amount' => 45000, 'refund_method' => 'wallet', 'refund_reference' => 'VF-123'])
+        ->assertOk()->assertJsonPath('data.status', 'refunded')->assertJsonPath('data.refund', ['amount' => 45000, 'method' => 'wallet', 'reference' => 'VF-123']);
+    inboxAs($this->owner['headers'])->getJson('/v1/returns?status=refunded')->assertOk()->assertJsonCount(1, 'data');
+    inboxAs($this->owner['headers'])->getJson("/v1/orders/{$order->id}/returns")->assertOk()->assertJsonPath('data.0.id', $id);
+
+    // another workspace sees none of it
+    $other = ownerWithWorkspace('Other Returns');
+    inboxAs($other['headers'])->getJson("/v1/returns/{$id}")->assertNotFound();
+    inboxAs($other['headers'])->get("/v1/returns/{$id}/photos/1")->assertNotFound();
+    inboxAs($other['headers'])->postJson("/v1/returns/{$id}/cancel")->assertNotFound();
+    inboxAs($other['headers'])->post("/v1/orders/{$order->id}/returns", ['kind' => 'return', 'reason_code' => 'damaged'], ['Accept' => 'application/json'])->assertNotFound();
+    inboxAs($other['headers'])->getJson('/v1/returns')->assertOk()->assertJsonCount(0, 'data');
+    config(['trik.features.couriers' => 'none']);
+    inboxAs($this->owner['headers'])->getJson('/v1/returns')->assertNotFound();
+});
+
+it('rejects with a reason, cancels, and exchanges for another order of the workspace (#197)', function (): void {
+    $order = cpOrder($this->ws, 'RT-2', OrderStatus::Delivered);
+    $first = inboxAs($this->owner['headers'])->postJson("/v1/orders/{$order->id}/returns", ['kind' => 'return', 'reason_code' => 'changed_mind'])->assertCreated()->json('data.id');
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$first}/reject")->assertUnprocessable();
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$first}/reject", ['note' => 'بعد 14 يوم'])->assertOk()->assertJsonPath('data.status', 'rejected')->assertJsonPath('data.decision_note', 'بعد 14 يوم');
+
+    $second = inboxAs($this->owner['headers'])->postJson("/v1/orders/{$order->id}/returns", ['kind' => 'exchange', 'reason_code' => 'size'])->assertCreated()->json('data.id');
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$second}/approve")->assertOk();
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$second}/receive")->assertOk()->assertJsonPath('data.status', 'received');
+    $foreign = cpOrder(ownerWithWorkspace('Foreign')['workspace'], 'RT-F');
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$second}/resolve", ['resolution' => 'exchanged', 'exchange_order_id' => $foreign->id])->assertUnprocessable();
+    $swap = cpOrder($this->ws, 'RT-2X');
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$second}/resolve", ['resolution' => 'exchanged', 'exchange_order_id' => $swap->id])->assertOk()
+        ->assertJsonPath('data.status', 'exchanged')->assertJsonPath('data.exchange_order_id', $swap->id);
+
+    $third = inboxAs($this->owner['headers'])->postJson("/v1/orders/{$order->id}/returns", ['kind' => 'return', 'reason_code' => 'other'])->assertCreated()->json('data.id');
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$third}/cancel")->assertOk()->assertJsonPath('data.status', 'cancelled');
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$third}/approve")->assertConflict();
+});
+
+it('talks to Bosta as its public API describes (HTTP fakes only: untested against the live API)', function (): void {
+    config(['trik.couriers.bosta.enabled' => true, 'trik.couriers.bosta.base_url' => 'https://bosta.test/api/v2']);
+    Http::preventStrayRequests();
+    Http::fake([
+        'bosta.test/api/v2/cities' => Http::response(['success' => true, 'data' => []]),
+        'bosta.test/api/v2/deliveries?apiVersion=1' => Http::response(['success' => true, 'data' => ['_id' => 'x', 'trackingNumber' => 7234567890]]),
+        'bosta.test/api/v2/deliveries/mass-awb*' => Http::response(['success' => true, 'data' => base64_encode('%PDF-1.4 bosta label')]),
+        'bosta.test/api/v2/deliveries/business/7234567890' => Http::sequence()
+            ->push(['success' => true, 'data' => ['trackingNumber' => '7234567890', 'state' => ['code' => 41], 'updatedAt' => '2026-12-15T10:00:00Z']])
+            ->push(['success' => true]),
+    ]);
+    $res = inboxAs([...$this->owner['headers'], 'Idempotency-Key' => 'b1'])->postJson('/v1/couriers/accounts', ['provider' => 'bosta', 'credentials' => ['api_key' => 'bosta-key-0123456789', 'business_location_id' => 'LOC1']])
+        ->assertCreated();
+    [$account, $secret] = [$res->json('data.id'), $res->json('data.webhook_secret')];
+    $order = cpOrder($this->ws, 'BO-1');
+    cpBook($this->owner['headers'], $order->id, ['account_id' => $account])->assertCreated()->assertJsonPath('data.tracking_number', '7234567890')
+        ->assertJsonPath('data.provider', 'bosta');
+    Http::assertSent(fn (Request $r): bool => $r->url() === 'https://bosta.test/api/v2/deliveries?apiVersion=1'
+        && $r->hasHeader('Authorization', 'bosta-key-0123456789')
+        && $r['type'] === 10 && $r['cod'] == 950 && $r['businessReference'] === '#BO-1' && $r['businessLocationId'] === 'LOC1'
+        && $r['dropOffAddress']['city'] === 'Giza' && $r['receiver']['firstName'] === 'Mona');
+
+    $pdf = inboxAs($this->owner['headers'])->get("/v1/orders/{$order->id}/shipment/label")->assertOk();
+    expect($pdf->getContent())->toBe('%PDF-1.4 bosta label');
+
+    // webhooks carry the Authorization the seller set in Bosta's dashboard: the account's secret
+    $hook = fn (array $body, ?string $auth) => test()->flushHeaders()->call('POST', "/webhooks/couriers/bosta/{$account}", [], [], [],
+        array_filter(['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => $auth]), (string) json_encode($body));
+    $hook(['trackingNumber' => '7234567890', 'state' => 41], null)->assertStatus(401);
+    $hook(['trackingNumber' => '7234567890', 'state' => 41], 'wrong')->assertStatus(401);
+    $hook(['trackingNumber' => '7234567890', 'state' => 'x'], $secret)->assertUnprocessable();
+    $hook(['trackingNumber' => 7234567890, 'state' => 21, 'timeStamp' => now()->getTimestampMs()], 'Bearer '.$secret)->assertOk()->assertJson(['accepted' => 1]);
+    expect(inWs($this->ws, fn () => Order::query()->find($order->id)->status))->toBe(OrderStatus::Shipped);
+
+    // polling reads the current state
+    inWs($this->ws, fn () => app(Shipments::class)->poll(Shipment::query()->sole()->id));
+    expect(inWs($this->ws, fn () => Shipment::query()->sole()->status?->value))->toBe('out_for_delivery');
+    // reschedule is a PATCH
+    inboxAs($this->owner['headers'])->postJson("/v1/orders/{$order->id}/shipment/reschedule", ['date' => now()->addDays(2)->format('Y-m-d')])->assertOk();
+    Http::assertSent(fn (Request $r): bool => $r->method() === 'PATCH' && $r['scheduledDate'] === now()->addDays(2)->format('Y-m-d'));
+    // settlements: none through Bosta's API
+    inboxAs($this->owner['headers'])->postJson("/v1/couriers/accounts/{$account}/settlements/sync", ['from' => now()->subDay()->format('Y-m-d'), 'to' => now()->format('Y-m-d')])
+        ->assertConflict()->assertJsonPath('code', 'courier-unsupported');
+
+    // switched off: the account's webhook stops, and nothing calls Bosta
+    config(['trik.couriers.bosta.enabled' => false]);
+    $hook(['trackingNumber' => '7234567890', 'state' => 45], $secret)->assertNotFound();
+});
+
+it('refuses Bosta credentials Bosta refuses, and reports Bosta being down', function (): void {
+    config(['trik.couriers.bosta.enabled' => true, 'trik.couriers.bosta.base_url' => 'https://bosta.test/api/v2']);
+    Http::preventStrayRequests();
+    Http::fake(['bosta.test/api/v2/cities' => Http::sequence()->push(['message' => 'Unauthorized'], 401)->pushFailedConnection()]);
+    inboxAs([...$this->owner['headers'], 'Idempotency-Key' => 'b1'])->postJson('/v1/couriers/accounts', ['provider' => 'bosta', 'credentials' => ['api_key' => 'bosta-key-0123456789']])
+        ->assertUnprocessable()->assertJsonPath('code', 'invalid-credentials');
+    inboxAs([...$this->owner['headers'], 'Idempotency-Key' => 'b2'])->postJson('/v1/couriers/accounts', ['provider' => 'bosta', 'credentials' => ['api_key' => 'bosta-key-0123456789']])
+        ->assertStatus(502)->assertJsonPath('code', 'courier-unavailable');
+});

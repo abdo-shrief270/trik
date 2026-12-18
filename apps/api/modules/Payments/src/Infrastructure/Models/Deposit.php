@@ -25,6 +25,8 @@ use Modules\Payments\Domain\DepositStatus;
  * @property string|null $reference
  * @property string|null $link_token_hash
  * @property string|null $link_url
+ * @property string|null $account_id the seller's gateway account (#205), when the link is on it
+ * @property string|null $link_id its payment link (payments_links)
  * @property string|null $instructions
  * @property string $language
  * @property Carbon|null $expires_at

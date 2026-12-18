@@ -61,6 +61,60 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   `.manage` (owners, admins, marketers). Steps are checked again against the publisher's permissions when they run (a
   publisher who lost the permission or left fails the step, and a webhook drops the phone); a webhook's answer is read
   up to 64 KB; win-back and abandoned-cart triggers are queued per automation from the tick and paged.
+- **Couriers (API, WP20: #195, #196, #197, #202, #203, #204)**, behind the `couriers` flag (`none` in production):
+  courier accounts per workspace (credentials and webhook secret encrypted, checked with the courier, per-account signed
+  webhooks routed by `couriers_account_route()`); single and bulk handoff (`/v1/couriers/handoffs`) on the account, the
+  courier or the suggested courier; labels (the courier's PDF, or Trik's own PDF with a Code 128 barcode, and an Arabic
+  HTML label); polling fallback in `couriers:tick`; settlement import (CSV, and the courier's API where it has one);
+  delivery rescue after a failed attempt (another day or a corrected address over WhatsApp, quiet hours and consent
+  respected, answered back to the courier; failures to the team); a courier scorecard per governorate or area and a
+  per-order suggestion with logged overrides; returns and exchanges with photos, approval, courier pickup and
+  refund/exchange tracking. The fake courier does it all; Bosta (`COURIERS_BOSTA_ENABLED`, off) is untested against the
+  live API. Automations: `order_out_for_delivery` and `order_delivery_failed` triggers (#568).
+- **Payment links on the seller's own gateway (API, WP20: #205, #215, #189, #191)**, behind the `payment_links` flag
+  (`none` in production; ADR 0005: the money goes to the seller's account, Trik only reads signed events): gateway
+  accounts per workspace (credentials and webhook secret encrypted, checked with the gateway, per-account webhooks routed
+  by `payments_account_route()`); payment links for what an order owes (`POST /v1/orders/{id}/payment-links`), sent in
+  chat inside the 24-hour window; the prepaid offer with the seller's discount, by hand or on its own after a
+  confirmation; deposits as links on the connected account; each gateway event applied once with amount and currency
+  checks; a paid link takes the discount off the order and the amount off the cash to collect (fully paid → prepaid);
+  refunds (all or part) through the gateway, one at a time per link and with an Idempotency-Key; one open payable link
+  per order; a prepaid discount of at most half the amount. The fake gateway does it all; Paymob (`PAYMENTS_PAYMOB_ENABLED`, off) is
+  untested against the live API.
+- **Organisations, privacy and localisation (API, WP28: #290, #291, #293, #294, #296, #372, #373)**, each new behaviour
+  behind a flag (`none` in production):
+  - **Branches** (#291, `branches`): branches per workspace with the governorates, Gulf regions and districts they
+    serve and a fallback (`/v1/team/branches`); a new order gets the branch serving its address (`orders.branch_id`,
+    `GET /v1/orders?branch_id=`), a customer's next conversation goes to that branch's team before the assignment
+    rules, and the funnel groups `by=branch`. Permissions `workspace.branches.view` (every built-in role) and
+    `.manage` (owners, admins).
+  - **Customers' own data requests** (#293, `data_requests`): `POST /v1/compliance/requests` records a verified
+    `data_request` or `customer_erase` (WhatsApp chat in the last 30 days, or email / document / in person with a
+    note, kept encrypted), idempotent per customer while open, with a deadline (`COMPLIANCE_SLA_DAYS`, 30; overdue
+    counted in the list and logged daily). Exports now include messages, conversations with notes and automation runs;
+    erasure deletes the contact, messages, conversations, automation runs, campaign sends, store and developer webhook logs and one-time codes, and
+    anonymises the orders (kept for the books on an erased-customer placeholder). Permission
+    `compliance.requests.create` (owners, admins).
+  - **Retention** (#294, `retention`): `GET`/`PUT /v1/compliance/retention` per workspace for conversations (30 days
+    minimum), media (7) and logs (7), everything kept by default; `compliance:retention` (daily) queues a bounded,
+    set-based purge per workspace on its shard. Orders, invoices, payments, message costs, contacts, consents, audit
+    logs and privacy requests are never purged. Permissions `compliance.retention.view` (read-only too) and `.manage`.
+  - **Gulf** (#296, `gulf`): Saudi regions and the UAE's emirates with their main cities and districts
+    (`GET /v1/addresses/countries`, `/v1/addresses/regions`, districts `country=SA|AE`); a workspace `country` (EG, SA,
+    AE) that decides how local phone numbers are read (+966, +971), `calendar` (`gregorian`/`hijri`, display only, also
+    per person on `/v1/auth/me`), `calling_code` and `currency_minor_digits` in the settings; money stays integer minor
+    units (3 digits for KWD, BHD, OMR, JOD).
+  - **Several workspaces** (#290): `/v1/auth/me` returns and `PATCH` saves the workspace opened last.
+  - **Organization report across brands** (#372): `GET /v1/organization/reports/brands` (and `.csv`), read-only over
+    the brands the viewer may see reports in. Permission `organization.reports.view` (owners, admins).
+  - **Organization audit and moving a workspace** (#373): audit filters (`actor`, `workspace`, `action`, `from`, `to`),
+    `GET /v1/organization/audit/actions` with labels, workspace deletions and billing changes now in the organization
+    log; a workspace moves to another organization when both owners agree (`/v1/organization/transfers`, 7 days,
+    `keep` or `remove` its people, billing moves with it, same shard only). Permission
+    `organization.workspaces.transfer` (owners). With `remove`, open invitations are withdrawn and the workspace's API
+    keys revoked and webhooks switched off; suspended workspaces and ones being deleted don't move (409).
+  - Dark mode (#297) is a web-only change and is not part of this API work.
+
 - **Media and interactive messages (API, WP5: #94, #65, #66)**, behind the `media` and `interactive_messages` flags
   (`none` in production). A new Media module: private files on the local disk (a shared `app_private` volume in
   production) or any S3-compatible bucket, typed by their bytes with WhatsApp's types and limits, names cleaned,
@@ -106,6 +160,9 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   workflow fails on an unpinned `uses:`. Dependabot (already on for actions, composer, npm, gomod and docker) bumps the
   SHAs.
 - The request id reaches logs through Laravel's Context (`extra.request_id`) instead of the log context.
+- `PATCH /v1/auth/me` no longer requires `locale`: any of `locale`, `calendar`, `last_workspace_id` (at least one).
+- Local phone numbers are read with the workspace's country (Egypt unless a Gulf country is set); reading a workspace's
+  settings now costs one query per order recorded.
 - Idempotency keys on multipart requests compare the form fields and the files' names, sizes and SHA-256 instead of the
   raw body (its boundary changes on every retry, so a retried upload was refused as a different request).
 - The production compose shares `storage/app/private` between the api, worker and scheduler containers (the

@@ -60,7 +60,7 @@ final class CommercePersonalData implements PersonalDataSource
             $count += DB::table('commerce_carts')->whereIn('phone', $subject->phones)->delete();
         }
         if ($subject->storeId === null) {
-            return $count;
+            return $count + ($subject->erase ? $this->eraseLogs($subject->phones) : 0);
         }
 
         if ($subject->wholeStore) {
@@ -83,6 +83,29 @@ final class CommercePersonalData implements PersonalDataSource
                     ->whereRaw("regexp_replace(payload::text, '[^0-9]', '', 'g') like ?", ['%'.$national.'%'])
                     ->delete();
             }
+        }
+
+        return $count;
+    }
+
+    /**
+     * A direct erasure (#293): the raw store deliveries and the outbound webhook deliveries that mention the person, in
+     * every store of the workspace. Both are logs kept 30 days at most (`commerce.webhook_retention_days`,
+     * `commerce.outbound_webhooks.retention_days`), so the text match reads a bounded window.
+     *
+     * @param  list<string>  $phones
+     */
+    private function eraseLogs(array $phones): int
+    {
+        $count = 0;
+        foreach ($phones as $phone) {
+            $national = substr($phone, -9);
+            if (strlen($national) !== 9) {
+                continue;
+            }
+            $count += DB::table('commerce_webhook_events')->whereRaw("regexp_replace(payload::text, '[^0-9]', '', 'g') like ?", ['%'.$national.'%'])->delete();
+            $count += DB::table('commerce_webhook_deliveries')->where('status', '!=', 'pending')
+                ->whereRaw("regexp_replace(payload::text, '[^0-9]', '', 'g') like ?", ['%'.$national.'%'])->delete();
         }
 
         return $count;

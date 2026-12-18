@@ -16,6 +16,7 @@ use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Team\Application\AgentPresence;
 use Modules\Team\Application\Assigner;
 use Modules\Team\Application\AutoReplies;
+use Modules\Team\Application\Branches;
 use Modules\Team\Application\Jobs\RouteConversations;
 use Modules\Team\Application\ResponseTargets;
 use Modules\Team\Domain\AgentStatus;
@@ -255,7 +256,7 @@ describe('smart assignment (#58)', function (): void {
         $wrote = new CustomerWrote($c->id, $c->contact_id, $this->number->id, (string) Str::uuid7(), 'hi', 'new');
 
         // the same batch routed again (a retry): nothing changes, nobody is over capacity
-        inWs($this->ws, fn () => (new RouteConversations([$wrote]))->handle(app(ResponseTargets::class), app(Assigner::class), app(AutoReplies::class)));
+        inWs($this->ws, fn () => (new RouteConversations([$wrote]))->handle(app(ResponseTargets::class), app(Assigner::class), app(AutoReplies::class), app(Branches::class)));
         routeWrites($this->number, '201000000042', 'wamid.C2');
         expect(routeConversation($this->ws, '201000000042')->assignee_id)->toBeNull()
             ->and(inWs($this->ws, fn () => DB::table('team_assignment_events')->count()))->toBe(1);

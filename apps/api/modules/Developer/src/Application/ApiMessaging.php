@@ -26,6 +26,7 @@ use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The messaging API (#146): a text or an approved template from a connected number, with the rules every automatic
@@ -67,7 +68,7 @@ final class ApiMessaging
         }
         RateLimiter::hit($limiter, 60);
         try {
-            $phone = PhoneNumber::fromString($data['to'], (string) config('whatsapp.default_country_code', '20'));
+            $phone = PhoneNumber::fromString($data['to'], WorkspaceLocale::localCallingCode());
         } catch (InvalidArgumentException) {
             throw Problem::unprocessable('invalid-phone', 'That is not a valid phone number. Use the international form: +201012345678.');
         }

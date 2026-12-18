@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Couriers\Application\Jobs\ExpireRescue;
+use Modules\Couriers\Application\Jobs\PollShipment;
+use Modules\Couriers\Application\Jobs\SendRescue;
 use Modules\Couriers\Application\Jobs\SendReviewRequest;
 
 /*
@@ -43,4 +46,29 @@ it('queues the review requests whose time came, each with its workspace (#114)',
     $mine = DB::table('jobs')->pluck('payload')->map(fn (string $p): array => json_decode($p, true))
         ->filter(fn (array $p): bool => $p['displayName'] === SendReviewRequest::class && ($p['workspace_id'] ?? null) === $this->ids['ws'])->values();
     expect($mine)->toHaveCount(1)->and($mine[0]['data']['command'])->toContain($this->ids['due']);
+});
+
+it('queues due rescues, expiries and tracking polls, each with its workspace, and skips final parcels (WP20)', function (): void {
+    config(['queue.default' => 'database']);
+    $o = DB::connection('owner');
+    $ids = ['poll' => (string) Str::uuid7(), 'done' => (string) Str::uuid7(), 'rescue' => (string) Str::uuid7(), 'expiring' => (string) Str::uuid7()];
+    $o->table('couriers_shipments')->insert([
+        ['id' => $ids['poll'], 'workspace_id' => $this->ids['ws'], 'order_id' => $this->ids['order'], 'provider' => 'fake', 'tracking_number' => 'FAKE-T1', 'kind' => 'delivery', 'status' => 'in_transit', 'next_poll_at' => now()->subMinute(), 'created_at' => now(), 'updated_at' => now()],
+        ['id' => $ids['done'], 'workspace_id' => $this->ids['ws'], 'order_id' => $this->ids['later'], 'provider' => 'fake', 'tracking_number' => 'FAKE-T2', 'kind' => 'delivery', 'status' => 'delivered', 'next_poll_at' => now()->subMinute(), 'created_at' => now(), 'updated_at' => now()],
+    ]);
+    $o->table('couriers_rescues')->insert([
+        ['id' => $ids['rescue'], 'workspace_id' => $this->ids['ws'], 'order_id' => $this->ids['order'], 'shipment_id' => $ids['poll'], 'attempt' => 1, 'status' => 'scheduled', 'customer_phone' => '201012345678', 'due_at' => now()->subMinute(), 'expires_at' => null, 'created_at' => now(), 'updated_at' => now()],
+        ['id' => $ids['expiring'], 'workspace_id' => $this->ids['ws'], 'order_id' => $this->ids['order'], 'shipment_id' => $ids['poll'], 'attempt' => 2, 'status' => 'sent', 'customer_phone' => '201012345678', 'due_at' => null, 'expires_at' => now()->subMinute(), 'created_at' => now(), 'updated_at' => now()],
+    ]);
+
+    $this->artisan('couriers:tick')->assertSuccessful();
+
+    $mine = DB::table('jobs')->pluck('payload')->map(fn (string $p): array => json_decode($p, true))
+        ->filter(fn (array $p): bool => ($p['workspace_id'] ?? null) === $this->ids['ws']);
+    $of = fn (string $class) => $mine->where('displayName', $class)->values();
+    expect($of(SendRescue::class))->toHaveCount(1)
+        ->and($of(SendRescue::class)[0]['data']['command'])->toContain($ids['rescue'])
+        ->and($of(ExpireRescue::class)[0]['data']['command'])->toContain($ids['expiring'])
+        ->and($of(PollShipment::class))->toHaveCount(1)
+        ->and($of(PollShipment::class)[0]['data']['command'])->toContain($ids['poll']);
 });
