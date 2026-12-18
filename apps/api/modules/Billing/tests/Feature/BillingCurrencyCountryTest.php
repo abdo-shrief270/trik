@@ -213,6 +213,13 @@ it('refuses the override to anyone but owner staff, forged currencies and unknow
     expect(app(Plans::class)->billingCurrency($other['workspace']))->toBe('EGP');
 });
 
+it('needs a fresh step-up to override the billing currency', function (): void {
+    $this->travel(11)->minutes(); // signing in counted as a step-up; it's stale now
+    bcOverride($this->owner, $this->ws, 'SAR')->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
+    expect(app(BillingCurrencies::class)->describe($this->ws)['override'])->toBeNull()
+        ->and(Catalog::table('platform_audit_events')->where('action', 'billing.currency_overridden')->count())->toBe(0);
+});
+
 it('backfills existing subscriptions with the currency they are billed in today', function (): void {
     // three workspaces as the previous release left them: a trial shown in SAR (billed in SAR then), a paid one shown in
     // KWD (USD then), and an Egyptian trial
@@ -244,6 +251,9 @@ it('backfills existing subscriptions with the currency they are billed in today'
     expect(app(BillingCurrencies::class)->describe($this->ws))->toMatchArray(['currency' => 'SAR', 'source' => 'previous', 'locked_at' => null])
         ->and(app(BillingCurrencies::class)->describe($paid['workspace']))->toMatchArray(['currency' => 'USD', 'source' => 'locked'])
         ->and(app(BillingCurrencies::class)->describe($plain['workspace']))->toMatchArray(['currency' => 'EGP', 'source' => 'previous']);
+    // outside one transaction (the check validated in its own step, the backfill in short batches), the check validated
+    expect($migration->withinTransaction)->toBeFalse()
+        ->and(DB::scalar("select convalidated from pg_constraint where conname = 'billing_subscriptions_billing_currency_check'"))->toBeTrue();
 
     // the trial's backfilled currency still gives way to a country change; the paid one doesn't
     bcSet($this->ws, ['country' => 'AE']);

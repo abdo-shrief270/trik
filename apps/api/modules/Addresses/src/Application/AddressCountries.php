@@ -34,10 +34,12 @@ final class AddressCountries
             return Country::tryFrom($address->countryCode()) ?? Country::Egypt;
         }
         $workspaceId ??= $this->tenant->id();
-        $gulf = $this->gulfEnabled($workspaceId);
-        $home = $this->storeCountry($workspaceId, $gulf);
+        if (! $this->gulfEnabled($workspaceId)) {
+            return Country::Egypt; // without `gulf` every address is Egyptian, as before (no read of the workspace's country)
+        }
+        $home = $this->storeCountry($workspaceId);
         $phoneCountry = Country::ofPhone($phone);
-        if ($phoneCountry === null || $phoneCountry === $home || (GulfPlaces::isGulf($phoneCountry) && ! $gulf)) {
+        if ($phoneCountry === null || $phoneCountry === $home) {
             return $home;
         }
 
@@ -65,12 +67,12 @@ final class AddressCountries
         return Features::enabled('gulf', $workspaceId ?? $this->tenant->id());
     }
 
-    /** The workspace's country (a Gulf one only with `gulf` on); Egypt outside a workspace. */
-    private function storeCountry(?string $workspaceId, bool $gulf): Country
+    /** The workspace's country when Trik reads addresses there (Egypt or a Gulf one; `gulf` is on); else Egypt. */
+    private function storeCountry(?string $workspaceId): Country
     {
         $country = $workspaceId === null ? null : Country::tryFrom(app(WorkspaceLocale::class)->get($workspaceId)['country']);
 
-        return $country !== null && ($country === Country::Egypt || ($gulf && GulfPlaces::isGulf($country))) ? $country : Country::Egypt;
+        return $country !== null && ($country === Country::Egypt || GulfPlaces::isGulf($country)) ? $country : Country::Egypt;
     }
 
     /** The address's free text read in $country; null without text. */

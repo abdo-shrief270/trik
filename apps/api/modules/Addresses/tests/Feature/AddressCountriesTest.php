@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Modules\Addresses\Application\AddressCountries;
 use Modules\Addresses\Application\CustomerAddressReader;
 use Modules\Addresses\Domain\Address;
@@ -60,4 +61,18 @@ it('reads a Gulf store\'s orders in its country, an Egyptian phone only when the
     // without the gulf feature the store's Gulf country isn't used: Egypt, as before
     config(['trik.features.gulf' => 'none']);
     inWs($this->ws, fn () => expect(app(AddressCountries::class)->countryFor(new Address(raw: 'العليا'), '966512345678'))->toBe(Country::Egypt));
+});
+
+it('reads every address in Egypt without the gulf feature, as before, without reading the workspace\'s country', function (): void {
+    config(['trik.features.gulf' => 'none']);
+    inWs($this->ws, function (): void {
+        $countries = app(AddressCountries::class);
+        $countries->countryFor(new Address(raw: 'warm-up'), '201012345678'); // the feature state cached
+        DB::enableQueryLog();
+        expect($countries->countryFor(new Address(raw: 'السالمية شارع 10 منزل 12'), '96550012345'))->toBe(Country::Egypt)
+            ->and($countries->countryFor(new Address(raw: '12 شارع التحرير الدقي'), '201012345678'))->toBe(Country::Egypt);
+        $queries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $q): bool => str_contains($q, '"workspaces"'))->all();
+        DB::disableQueryLog();
+        expect($queries)->toBe([]);
+    });
 });
