@@ -112,7 +112,7 @@ final class Comments
         } catch (MetaRequestFailed $e) {
             throw self::problem($e);
         }
-        $comment->update(['hidden' => $hidden]);
+        $comment->update(['is_hidden' => $hidden]);
 
         return $comment;
     }

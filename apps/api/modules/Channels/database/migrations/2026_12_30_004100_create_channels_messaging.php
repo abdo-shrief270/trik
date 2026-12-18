@@ -155,7 +155,7 @@ return new class extends Migration
                 author_name varchar(120),
                 text varchar(8000),
                 status varchar(10) not null default 'open' check (status in ('open', 'done')),
-                hidden boolean not null default false,
+                is_hidden boolean not null default false,
                 rule_id uuid references channels_comment_rules (id) on delete set null,
                 rule_outcome varchar(20),
                 private_reply_at timestamptz,

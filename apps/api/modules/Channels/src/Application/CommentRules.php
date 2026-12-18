@@ -33,7 +33,11 @@ final class CommentRules
             throw Problem::conflict('comment-rule-limit', 'A workspace can have up to '.self::MAX_RULES.' comment rules.');
         }
         $this->checkAccount($data['account_id'] ?? null);
-        $rule = CommentRule::query()->create([...self::clean($data), 'created_by' => $userId]);
+        $clean = self::clean($data);
+        if (($clean['private_reply'] ?? null) === null && ($clean['public_replies'] ?? []) === []) {
+            throw Problem::invalid(['private_reply' => ['A rule sends a private message, a public reply, or both.']]);
+        }
+        $rule = CommentRule::query()->create([...$clean, 'created_by' => $userId]);
         $this->audit->workspace($this->tenant->require(), 'channels.comment_rule_created', $userId, data: ['rule_id' => $rule->id, 'name' => $rule->name]);
 
         return $rule;

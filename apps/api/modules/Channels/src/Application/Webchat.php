@@ -134,7 +134,7 @@ final class Webchat
         $afterAt = $after !== null && Str::isUuid($after) ? ChannelMessage::query()->where('identity_id', $identity->id)->whereKey($after)->value('created_at') : null;
 
         $rows = ChannelMessage::query()->where('identity_id', $identity->id)
-            ->when($afterAt !== null, fn ($q) => $q->where('created_at', '>', $afterAt))
+            ->when($afterAt !== null, fn ($q) => $q->whereRaw('(created_at, id) > (?::timestamptz, ?::uuid)', [$afterAt, $after]))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(50)->get()->all();
 
         return array_map(fn (ChannelMessage $m): array => self::visitorMessage($m), array_reverse(array_values($rows)));

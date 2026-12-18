@@ -23,7 +23,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $author_name
  * @property string|null $text
  * @property string $status open | done
- * @property bool $hidden
+ * @property bool $is_hidden hidden on Meta (`hidden` would clash with Eloquent's $hidden)
  * @property string|null $rule_id
  * @property string|null $rule_outcome
  * @property Carbon|null $private_reply_at
@@ -50,7 +50,7 @@ final class Comment extends Model
     protected function casts(): array
     {
         return [
-            'hidden' => 'boolean',
+            'is_hidden' => 'boolean',
             'private_reply_at' => 'datetime',
             'public_reply_at' => 'datetime',
             'commented_at' => 'datetime',
@@ -70,7 +70,7 @@ final class Comment extends Model
             'author' => ['id' => $this->author_id, 'name' => $this->author_name],
             'text' => $this->text,
             'status' => $this->status,
-            'hidden' => $this->hidden,
+            'hidden' => $this->is_hidden,
             'rule_id' => $this->rule_id,
             'rule_outcome' => $this->rule_outcome,
             'private_reply' => $this->private_reply_at === null ? null : [

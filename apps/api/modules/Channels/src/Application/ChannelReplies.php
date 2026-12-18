@@ -46,7 +46,7 @@ final class ChannelReplies
 
     public static function windowFor(Channel $channel, ?DateTimeImmutable $lastInboundAt): ChannelWindow
     {
-        return ChannelWindow::at($channel, new DateTimeImmutable, $lastInboundAt, (bool) config('channels.meta.human_agent', false));
+        return ChannelWindow::at($channel, now()->toDateTimeImmutable(), $lastInboundAt, (bool) config('channels.meta.human_agent', false));
     }
 
     /**
@@ -125,9 +125,11 @@ final class ChannelReplies
         if ($at === null) {
             throw Problem::invalid(['last_seen_message_id' => ['Not a message of this conversation.']]);
         }
-        $newer = ChannelMessage::query()->where('identity_id', $identityId)->where('direction', 'out')->where('created_at', '>', $at)
+        // (created_at, id): a reply in the same second as the seen message is newer when its id (UUIDv7) is
+        $newer = ChannelMessage::query()->where('identity_id', $identityId)->where('direction', 'out')
+            ->whereRaw('(created_at, id) > (?::timestamptz, ?::uuid)', [$at, $seen])
             ->where(fn ($q) => $q->whereNull('sent_by')->when($userId !== null, fn ($q) => $q->orWhere('sent_by', '<>', $userId)))
-            ->orderByDesc('created_at')->first();
+            ->orderByDesc('created_at')->orderByDesc('id')->first();
         if ($newer !== null) {
             throw Problem::make(409, 'conversation-changed', 'Someone else replied to this customer after the last message you saw. Read it, then send again (or send anyway).', ['message' => $newer->toApi()]);
         }
