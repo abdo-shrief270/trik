@@ -13,6 +13,7 @@ use Modules\Channels\Domain\RefToken;
 use Modules\Channels\Infrastructure\Models\ChatLink;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\WhatsApp\Application\Events\MessageReceived;
+use Modules\Channels\Domain\AdSourceUrl;
 
 /**
  * Where conversations come from (#139, #243): a customer message carrying a chat link's ref ("ref: k7x2q9ab3m"), or
@@ -87,7 +88,7 @@ final class EntryPoints
         return [
             'source_type' => $field('source_type', 20),
             'source_id' => $field('source_id', 100),
-            'source_url' => $field('source_url', 500),
+            'source_url' => AdSourceUrl::https($field('source_url', 500)),
             'headline' => $field('headline', 200),
             'ctwa_clid' => $field('ctwa_clid', 200),
         ];

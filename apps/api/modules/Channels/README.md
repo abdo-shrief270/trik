@@ -21,7 +21,9 @@ posts and ads (#274) with comment-to-message private replies (#254), and the web
   the seller reads is what the customer sent). `EntryPoints` listens to `MessageReceived` (after the drain commits)
   and, when the text holds `ref: <code>` of a link of the same workspace and of the number the customer wrote to, or
   the message has Meta's `referral`
-  (Click-to-WhatsApp ad: source type and id, URL, headline, ctwa_clid only), queues `RecordEntry`, which writes one
+  (Click-to-WhatsApp ad: source type and id, URL, headline, ctwa_clid only; the URL only when it is an absolute
+  `https:` link, `Domain\AdSourceUrl`, checked again when read so rows kept before the rule never return an http,
+  `javascript:` or malformed link), queues `RecordEntry`, which writes one
   touch per message (`channels_touches`, unique per message id: redeliveries count once). A link wins over an ad on
   the same message.
 - **Clicks** (`channels_clicks`): bots, link previews (WhatsApp, Facebook, Telegram…), HEAD and prefetch requests are

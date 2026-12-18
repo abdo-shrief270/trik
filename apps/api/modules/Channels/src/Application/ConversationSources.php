@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Modules\Inbox\Application\ConversationReader;
+use Modules\Channels\Domain\AdSourceUrl;
 
 /** Where a conversation's customer came from (#139, #243): their newest chat link or ad entry. */
 final class ConversationSources
@@ -50,7 +51,7 @@ final class ConversationSources
             'ad' => is_array($ad) ? [
                 'source_type' => $ad['source_type'] ?? null,
                 'source_id' => $ad['source_id'] ?? null,
-                'source_url' => $ad['source_url'] ?? null,
+                'source_url' => AdSourceUrl::https($ad['source_url'] ?? null),
                 'headline' => $ad['headline'] ?? null,
             ] : null,
         ];
