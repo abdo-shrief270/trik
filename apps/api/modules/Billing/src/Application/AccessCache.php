@@ -92,22 +92,23 @@ final class AccessCache implements BillingGate
         if (! $running || $state['overage_mode'] === 'allow' || $state['period_start'] === null || $state['period_end'] === null) {
             return false;
         }
-        $limit = (int) $state['included_orders'] + ($state['overage_mode'] === 'cap' ? max(0, (int) $state['overage_cap']) : 0);
+        $cap = $state['overage_mode'] === 'cap' ? max(0, (int) $state['overage_cap']) : 0;
         $used = app(TenantContext::class)->run($workspaceId, fn (): int => DB::table('billing_usage')->where('workspace_id', $workspaceId)
             ->where('counted_at', '>=', $state['period_start'])->where('counted_at', '<', $state['period_end'])
             ->where('order_id', '<>', $orderId)->count());
 
-        return $used >= $limit;
+        // past what the setting lets through, counting what a change during the period already let through (#147)
+        return Invoices::overageReached($used, (int) $state['included_orders'], $cap, $state['overage_carry'] ?? null);
     }
 
-    /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null, included_orders: int|null, period_start: string|null, period_end: string|null, overage_mode: string, overage_cap: int|null} */
+    /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null, included_orders: int|null, period_start: string|null, period_end: string|null, overage_mode: string, overage_cap: int|null, overage_carry?: array{used: int, billed: int}|null} */
     public function state(string $workspaceId): array
     {
-        /** @var array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null, included_orders: int|null, period_start: string|null, period_end: string|null, overage_mode: string, overage_cap: int|null} */
+        /** @var array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null, included_orders: int|null, period_start: string|null, period_end: string|null, overage_mode: string, overage_cap: int|null, overage_carry?: array{used: int, billed: int}|null} */
         return Generational::remember(self::NAME, $workspaceId, self::TTL, function () use ($workspaceId): array {
             // inside the workspace whatever the caller's context: its shard, and the row-level security that shows its row
             $row = app(TenantContext::class)->run($workspaceId, fn (): ?object => DB::table('billing_subscriptions')
-                ->where('workspace_id', $workspaceId)->first(['status', 'trial_ends_at', 'past_due_since', 'plan', 'terms', 'period_start', 'period_end', 'overage_mode', 'overage_cap']));
+                ->where('workspace_id', $workspaceId)->first(['status', 'trial_ends_at', 'past_due_since', 'plan', 'terms', 'period_start', 'period_end', 'overage_mode', 'overage_cap', 'overage_carry']));
             // the plan's terms as the subscription took them (a price or limit change in HQ waits for its renewal)
             $plan = $row !== null ? app(Plans::class)->fromRow((string) $row->plan, $row->terms) : null;
 
@@ -120,6 +121,7 @@ final class AccessCache implements BillingGate
                 'period_end' => $row?->period_end !== null ? CarbonImmutable::parse((string) $row->period_end)->toIso8601String() : null,
                 'overage_mode' => $row !== null && is_string($row->overage_mode) ? $row->overage_mode : 'allow',
                 'overage_cap' => $row?->overage_cap !== null ? (int) $row->overage_cap : null,
+                'overage_carry' => $row !== null ? Subscriptions::carryOf($row->overage_carry, $row->period_start !== null ? CarbonImmutable::parse((string) $row->period_start) : null) : null,
                 'status' => $row !== null ? (string) $row->status : null,
                 'trial_ends_at' => $row?->trial_ends_at !== null ? CarbonImmutable::parse((string) $row->trial_ends_at)->toIso8601String() : null,
                 'past_due_since' => $row?->past_due_since !== null ? CarbonImmutable::parse((string) $row->past_due_since)->toIso8601String() : null,

@@ -228,7 +228,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   `coupon-invalid` `wrong_currency`) use it; a renewal after a currency change bills the month that ended on its own
   invoice. Owners choose what happens past the bundle (`PUT /v1/billing/overage`: allow, cap at N extra orders, or
   block new confirmations; default allow): capped or blocked orders are not billed and are not sent for confirmation
-  (`confirmation_skipped`, `plan_limit`). VAT is unchanged (EGP 14% when on); Gulf VAT is a later owner decision.
+  (`confirmation_skipped`, `plan_limit`); a change during a month keeps the extra orders already let through billed and
+  never bills the ones held back. The organization billing page gives open amounts per currency (`amounts_due`). VAT is unchanged (EGP 14% when on); Gulf VAT is a later owner decision.
 - **Gulf regions on addresses (part of #296, `gulf`).** Kuwait (6 governorates), Qatar (8 municipalities), Bahrain (4
   governorates) and Oman (11 governorates) join Saudi Arabia (13 regions) and the UAE (7 emirates) in the address data,
   with Arabic and English names, their phone plans, currencies and time zones; local 8-digit numbers are read in those

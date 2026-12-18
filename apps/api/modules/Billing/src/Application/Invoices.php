@@ -123,30 +123,56 @@ final class Invoices
     }
 
     /**
-     * Orders past the bundle, at the overage price of the terms the period ran under, up to $cap extra orders (the
-     * subscription's overage setting: null allow, N cap, 0 block).
+     * Orders past the bundle, at the overage price of the terms the period ran under, up to what the subscription's
+     * overage setting let through (billableOverage()).
      *
+     * @param  array{used: int, billed: int}|null  $carry  the period's last setting change (Subscriptions::overageCarry)
      * @return array{type: string, description: string, quantity: int, unit_amount: int, amount: int}|null
      */
-    public function overageLine(Plan $plan, int $used, int $included, CarbonImmutable $from, CarbonImmutable $to, ?int $cap = null): ?array
+    public function overageLine(Plan $plan, int $used, int $included, CarbonImmutable $from, CarbonImmutable $to, ?int $cap = null, ?array $carry = null): ?array
     {
-        $over = self::billableOverage($used, $included, $cap);
+        $over = self::billableOverage($used, $included, $cap, $carry);
         if ($over === 0) {
             return null;
         }
         $price = $plan->overagePrice;
 
         return ['type' => 'overage', 'description' => "Orders past the {$included}-order bundle (".$from->toDateString().' to '.$to->toDateString().')'
-            .($cap !== null && $over === $cap ? ", capped at {$cap}" : ''),
+            .($over < max(0, $used - $included) ? ", capped at {$over}" : ''),
             'quantity' => $over, 'unit_amount' => $price, 'amount' => $over * $price];
     }
 
-    /** Orders past the bundle that are billed: all of them, or at most $cap (0 when extra orders are blocked). */
-    public static function billableOverage(int $used, int $included, ?int $cap): int
+    /**
+     * Orders past the bundle that are billed (#147): all of them (allow, $cap null), or at most $cap (0 when extra orders
+     * are blocked). When the setting changed during the period ($carry: the orders counted and the extra orders billable
+     * at that moment), what was billable then stays billed, and the extra orders since are billed only up to what the
+     * new setting still allows: lowering the setting before the period closes can't drop orders already let through,
+     * and raising it can't bill orders that were held back.
+     *
+     * @param  array{used: int, billed: int}|null  $carry
+     */
+    public static function billableOverage(int $used, int $included, ?int $cap, ?array $carry = null): int
     {
-        $over = max(0, $used - $included);
+        if ($carry === null) {
+            $over = max(0, $used - $included);
 
-        return $cap === null ? $over : min($over, max(0, $cap));
+            return $cap === null ? $over : min($over, max(0, $cap));
+        }
+        $since = max(0, $used - max($carry['used'], $included));
+        $room = $cap === null ? $since : max(0, $cap - $carry['billed']);
+
+        return $carry['billed'] + min($since, $room);
+    }
+
+    /**
+     * Would one more order past those counted ($used, not counting it) go beyond what the setting lets through? Then its
+     * confirmation doesn't start (BillingGate::confirmationBlocked). Never with allow, never within the bundle.
+     *
+     * @param  array{used: int, billed: int}|null  $carry
+     */
+    public static function overageReached(int $used, int $included, ?int $cap, ?array $carry = null): bool
+    {
+        return $cap !== null && $used >= $included && self::billableOverage($used + 1, $included, $cap, $carry) === self::billableOverage($used, $included, $cap, $carry);
     }
 
     public function markPaid(Invoice $invoice): void

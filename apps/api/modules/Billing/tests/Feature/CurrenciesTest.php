@@ -8,9 +8,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Modules\Billing\Application\Credits;
+use Modules\Billing\Application\Invoices;
+use Modules\Billing\Application\OrganizationBilling;
 use Modules\Billing\Application\Plans;
 use Modules\Billing\Domain\Interval;
+use Modules\Billing\Domain\InvoiceKind;
 use Modules\Billing\Domain\Plan;
+use Modules\Billing\Infrastructure\Models\Subscription;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Platform\Domain\PlatformRole;
@@ -293,4 +297,65 @@ it('never stops confirmations during the trial, where billing is off, or in anot
     config(['trik.features.billing' => 'none']);
     expect(app(BillingGate::class)->confirmationBlocked($ws, $id))->toBeFalse();
     inboxAs($cw['owner']['headers'])->putJson('/v1/billing/overage', ['mode' => 'allow'])->assertNotFound();
+});
+
+it('keeps extra orders already let through when the setting is lowered, and never bills held-back ones when it is raised', function (): void {
+    $cw = confirmationWorkspace('Switch Store');
+    $h = $cw['owner']['headers'];
+    $ws = $cw['ws'];
+    curActive($h, 'starter');
+    inWs($ws, fn () => DB::table('billing_subscriptions')->update(['terms' => DB::raw("jsonb_set(terms, '{included_orders}', '2')")]));
+    setPlan('starter', ['included_orders' => 2]);
+    $order = fn (string $id) => inWs($ws, fn () => app(RecordOrder::class)->handle(powerupOrder($id, '0101234'.str_pad((string) (crc32($id) % 10000), 4, '0')))->id);
+    $runs = fn (): int => inWs($ws, fn () => ConfirmationRun::query()->count());
+
+    // allow: the bundle (2) and two extra orders go out; then the owner blocks before the month closes
+    foreach (['S1', 'S2', 'S3', 'S4'] as $id) {
+        $order($id);
+    }
+    inboxAs($h)->putJson('/v1/billing/overage', ['mode' => 'block'])->assertOk();
+    $order('S5');
+    expect($runs())->toBe(4)
+        ->and(inboxAs($h)->getJson('/v1/billing/usage')->json('data'))->toMatchArray(['used' => 5, 'overage_orders' => 2, 'overage_amount' => 300])
+        ->and(inboxAs($h)->getJson('/v1/billing/usage')->json('data.overage.confirmations_stopped'))->toBeTrue();
+    $this->travel(31)->days();
+    billCycle($ws);
+    // the two extra orders that were confirmed are billed; the held-back one is not
+    expect(collect(inboxAs($h)->getJson('/v1/billing/invoices')->json('data.0.lines'))->firstWhere('type', 'overage'))->toMatchArray(['quantity' => 2, 'amount' => 300]);
+
+    // a new month under block: the bundle, then one held back; allow again: only the orders after it are billed
+    foreach (['T1', 'T2', 'T3'] as $id) {
+        $order($id);
+    }
+    expect($runs())->toBe(6);
+    inboxAs($h)->putJson('/v1/billing/overage', ['mode' => 'allow'])->assertOk();
+    $order('T4');
+    expect($runs())->toBe(7)
+        ->and(inboxAs($h)->getJson('/v1/billing/usage')->json('data'))->toMatchArray(['used' => 4, 'overage_orders' => 1]);
+
+    // cap at 2 after one extra order: one more goes out, then confirmations stop
+    inboxAs($h)->putJson('/v1/billing/overage', ['mode' => 'cap', 'cap' => 2])->assertOk();
+    $order('T5');
+    $order('T6');
+    expect($runs())->toBe(8)
+        ->and(inboxAs($h)->getJson('/v1/billing/usage')->json('data'))->toMatchArray(['used' => 6, 'overage_orders' => 2]);
+    $this->travel(31)->days();
+    billCycle($ws);
+    expect(collect(inboxAs($h)->getJson('/v1/billing/invoices')->json('data.0.lines'))->firstWhere('type', 'overage'))->toMatchArray(['quantity' => 2, 'amount' => 300]);
+});
+
+it('never adds open invoices in two currencies together on the organization page', function (): void {
+    inboxAs($this->h)->getJson('/v1/billing/subscription')->assertOk();
+    inWs($this->ws, function (): void {
+        $sub = Subscription::query()->sole();
+        $sub->forceFill(['currency' => 'SAR'])->save();
+        $line = fn (int $amount): array => ['type' => 'overage', 'description' => 'x', 'quantity' => 1, 'unit_amount' => $amount, 'amount' => $amount];
+        app(Invoices::class)->issue($sub, 'starter', Interval::Month, InvoiceKind::Overage, [$line(300)], now()->toImmutable()->subMonth(), now()->toImmutable(), 'k-egp', 'EGP');
+        app(Invoices::class)->issue($sub, 'starter', Interval::Month, InvoiceKind::Overage, [$line(5_000)], now()->toImmutable()->subMonth(), now()->toImmutable(), 'k-sar');
+    });
+    $org = (string) Catalog::table('workspaces')->where('id', $this->ws)->value('organization_id');
+    $row = collect(app(OrganizationBilling::class)->summary($org))->firstWhere('workspace.id', $this->ws);
+
+    expect($row)->toMatchArray(['currency' => 'SAR', 'amount_due' => 5_000])
+        ->and((array) $row['amounts_due'])->toEqual(['EGP' => 300, 'SAR' => 5_000]);
 });

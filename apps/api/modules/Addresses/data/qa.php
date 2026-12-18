@@ -25,7 +25,6 @@ return [
         ['QA-DA', 'doha', 'city', 'الدوحة', 'Doha', ['doha', 'الدوحه']],
         ['QA-DA', 'west-bay', 'area', 'الخليج الغربي', 'West Bay', ['west bay', 'dafna', 'الدفنه']],
         ['QA-DA', 'the-pearl', 'area', 'اللؤلؤة', 'The Pearl', ['pearl', 'the pearl', 'اللؤلؤه']],
-        ['QA-DA', 'lusail', 'city', 'لوسيل', 'Lusail', ['lusail', 'losail']],
         ['QA-DA', 'msheireb', 'area', 'مشيرب', 'Msheireb', ['msheireb', 'mushayrib']],
         ['QA-DA', 'al-sadd', 'area', 'السد', 'Al Sadd', ['sadd', 'al sadd']],
         ['QA-DA', 'bin-mahmoud', 'area', 'فريج بن محمود', 'Fereej Bin Mahmoud', ['bin mahmoud', 'fereej bin mahmoud']],
@@ -49,6 +48,8 @@ return [
         ['QA-US', 'umm-salal-ali', 'city', 'أم صلال علي', 'Umm Salal Ali', ['umm salal ali']],
         ['QA-ZA', 'al-daayen', 'area', 'الضعاين', 'Al Daayen', ['daayen']],
         ['QA-ZA', 'simaisma', 'area', 'سميسمة', 'Simaisma', ['simaisma', 'سميسمه']],
+        // Lusail is in Al Daayen municipality, not Doha
+        ['QA-ZA', 'lusail', 'city', 'لوسيل', 'Lusail', ['lusail', 'losail']],
         ['QA-SH', 'al-shahaniya', 'city', 'الشحانية', 'Al Shahaniya', ['shahaniya']],
         ['QA-SH', 'dukhan', 'city', 'دخان', 'Dukhan', ['dukhan']],
     ],

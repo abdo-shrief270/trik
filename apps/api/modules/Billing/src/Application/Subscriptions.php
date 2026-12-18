@@ -218,6 +218,30 @@ final class Subscriptions
         };
     }
 
+    /**
+     * The overage setting's last change in the current period (#147, ChangePlan::setOverage): the orders counted and the
+     * extra orders billable then; null when it didn't change in this period (a carry from an earlier period is stale).
+     *
+     * @return array{used: int, billed: int}|null
+     */
+    public static function overageCarry(Subscription $sub): ?array
+    {
+        return self::carryOf($sub->getAttribute('overage_carry'), $sub->period_start === null ? null : CarbonImmutable::parse($sub->period_start));
+    }
+
+    /** @return array{used: int, billed: int}|null */
+    public static function carryOf(mixed $carry, ?CarbonImmutable $periodStart): ?array
+    {
+        if (is_string($carry)) {
+            $carry = json_decode($carry, true);
+        }
+        if (! is_array($carry) || $periodStart === null || ! is_int($carry['period_start'] ?? null) || $carry['period_start'] !== $periodStart->getTimestamp()) {
+            return null;
+        }
+
+        return ['used' => max(0, (int) ($carry['used'] ?? 0)), 'billed' => max(0, (int) ($carry['billed'] ?? 0))];
+    }
+
     public static function immutable(?Carbon $at): ?CarbonImmutable
     {
         return $at?->toImmutable();

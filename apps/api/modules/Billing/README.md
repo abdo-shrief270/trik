@@ -84,8 +84,12 @@ audited `billing.overage_changed`; `billing_subscriptions.overage_mode` / `overa
 A stopped order is not sent for confirmation: `ConfirmationEngine::start` asks `BillingGate::confirmationBlocked()`
 and writes `confirmation_skipped` (`plan_limit`) on its timeline; it waits for a person on the board. Only for a paid
 term (active, past due) where `billing` is on: the trial never stops confirmations. Orders are still counted by the
-meter; the period's invoice bills what the setting allows when it closes (the setting at that moment). The check is
-one cached state read (`billing-access-v4`) and one count of the period's usage rows per new order.
+meter; the period's invoice bills the extra orders the setting let through. A change during the period applies from
+then on: `billing_subscriptions.overage_carry` keeps the orders counted and the extra orders billable at the last change
+(`{period_start, used, billed}`, ignored once the period changes), so lowering the setting before the period closes
+doesn't drop the extra orders already confirmed, and raising it doesn't bill the ones held back
+(`Invoices::billableOverage`, `overageReached`; the usage endpoint and the gate use the same rule). The check is one
+cached state read (`billing-access-v4`) and one count of the period's usage rows per new order (only with cap or block).
 
 ## Lifecycle
 

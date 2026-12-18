@@ -136,8 +136,9 @@ final class BillingController
         $elapsed = max(3600, (int) $from->diffInSeconds(min($now, $to), true));
         $forecast = $now->greaterThanOrEqualTo($to) ? $used : intdiv($used * $total, min($total, $elapsed));
         $cap = Subscriptions::overageCap($sub);
-        $over = $trial ? 0 : Invoices::billableOverage($used, $included, $cap);
-        $forecastOver = $trial ? 0 : Invoices::billableOverage($forecast, $included, $cap);
+        $carry = Subscriptions::overageCarry($sub);
+        $over = $trial ? 0 : Invoices::billableOverage($used, $included, $cap, $carry);
+        $forecastOver = $trial ? 0 : Invoices::billableOverage($forecast, $included, $cap, $carry);
 
         return response()->json(['data' => [
             'period' => ['start' => $from->toIso8601String(), 'end' => $to->toIso8601String()],
@@ -152,7 +153,7 @@ final class BillingController
             'forecast_overage_amount' => $forecastOver * ($trial ? 0 : $plan->overagePrice),
             'overage' => ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap,
                 // new orders are not sent for confirmation (block, or cap reached); the trial never stops them
-                'confirmations_stopped' => ! $trial && $cap !== null && $used >= $included + $cap],
+                'confirmations_stopped' => ! $trial && Invoices::overageReached($used, $included, $cap, $carry)],
             'currency' => $plan->currency,
             'timezone' => $locale->timezone($tenant->require()),
             'by_day' => $meter->byDay($from, $to, $locale->timezone($tenant->require()), $now),

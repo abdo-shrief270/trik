@@ -3397,7 +3397,7 @@ export interface paths {
         get?: never;
         /**
          * Cap or block orders past the bundle
-         * @description Requires `billing.subscription.manage` (owners). What happens past the plan's bundle (#147): `allow` (the default: each extra order billed at the overage price), `cap` (at most `cap` extra orders billed a period; past them new orders are not sent for confirmation and wait for a person), `block` (no extra orders: new confirmations stop at the bundle). Applies at once, to the current period too; the trial never stops confirmations. Audited `billing.overage_changed`. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         * @description Requires `billing.subscription.manage` (owners). What happens past the plan's bundle (#147): `allow` (the default: each extra order billed at the overage price), `cap` (at most `cap` extra orders billed a period; past them new orders are not sent for confirmation and wait for a person), `block` (no extra orders: new confirmations stop at the bundle). Applies at once, to the current period too: the extra orders already let through this period stay billed (lowering it never drops them) and orders held back before are never billed (raising it lets new ones through); orders already confirmed or confirming are never affected. The trial never stops confirmations. A stopped order gets a `confirmation_skipped` timeline entry with reason `plan_limit`; `GET /v1/billing/usage` says `overage.confirmations_stopped`. Audited `billing.overage_changed`. Returns 404 where billing is not rolled out yet (feature flag `billing`).
          */
         put: operations["updateBillingOverage"];
         post?: never;
@@ -13957,9 +13957,13 @@ export interface components {
                 used: number;
                 included: number;
             } | null;
-            /** @description Piastres open across the workspace's invoices. */
+            /** @description Minor units open across the workspace's invoices in `currency` (the subscription's currency); an open invoice in another currency (the last month of a term before a renewal changed the currency) is in `amounts_due`, never added in. */
             amount_due: number;
             currency: string;
+            /** @description Open amounts per currency (minor units), every currency with an open invoice (#147). */
+            amounts_due?: {
+                [key: string]: number;
+            };
         };
         BillingCoupon: {
             /** Format: uuid */

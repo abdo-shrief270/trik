@@ -52,6 +52,7 @@ final class ChangePlan
         private readonly Coupons $coupons,
         private readonly Payments $payments,
         private readonly AuditLog $audit,
+        private readonly UsageMeter $meter,
     ) {}
 
     /**
@@ -197,17 +198,25 @@ final class ChangePlan
      * What happens past the plan's bundle (#147), audited as `billing.overage_changed`: `allow` (every extra order is
      * billed at the overage price), `cap` (at most $cap extra orders are billed in a period; past them new orders are not
      * sent for confirmation), `block` (no extra orders: new confirmations stop at the bundle). From now on, for the
-     * current period too; the period's invoice bills what the setting allows when it closes.
+     * current period too. The extra orders billable under the old setting so far stay billed (`overage_carry`:
+     * Invoices::billableOverage), so a change before the period closes neither drops orders already let through nor
+     * bills orders that were held back.
      */
     public function setOverage(string $mode, ?int $cap, string $actorId): void
     {
         DB::transaction(function () use ($mode, $cap, $actorId): void {
             $sub = $this->subscriptions->lock();
             $before = ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap];
+            $oldCap = Subscriptions::overageCap($sub);
             $sub->forceFill(['overage_mode' => $mode, 'overage_cap' => $mode === 'cap' ? $cap : null]);
             if (! $sub->isDirty()) {
                 return;
             }
+            // what the period counted and billed so far, under the setting that applied until now
+            $from = CarbonImmutable::parse($sub->period_start);
+            $used = $this->meter->count($from, CarbonImmutable::parse($sub->period_end));
+            $billed = Invoices::billableOverage($used, $this->plans->forSubscription($sub)->includedOrders, $oldCap, Subscriptions::overageCarry($sub));
+            $sub->forceFill(['overage_carry' => ['period_start' => $from->getTimestamp(), 'used' => $used, 'billed' => $billed]]);
             $this->subscriptions->save($sub);
             $after = ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap];
             $this->audit->workspace($sub->workspace_id, 'billing.overage_changed', $actorId, data: ['from' => $before, 'to' => $after]);
