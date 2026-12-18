@@ -333,5 +333,12 @@ return [
         // The AI agent (WP22: #256–#265): knowledge, replies to customers, order actions, guardrails, hand-off, review and
         // results. Off in production; on elsewhere. Off: it never answers a customer and its endpoints answer 404.
         'ai_agent' => env('FEATURE_AI_AGENT', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // More channels (WP26): Instagram messages, story replies and mentions (#81) and Messenger (#82) in the inbox, with
+        // their comments and private replies (#274, #254), through Trik's Meta app (Tech Provider); the website chat with
+        // its WhatsApp hand-off (#275). Off in production until Abdo turns them on for a pilot (the Meta app needs
+        // its messaging permissions approved first); on elsewhere, where only the fake Meta client runs.
+        'instagram' => env('FEATURE_INSTAGRAM', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'messenger' => env('FEATURE_MESSENGER', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'webchat' => env('FEATURE_WEBCHAT', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];

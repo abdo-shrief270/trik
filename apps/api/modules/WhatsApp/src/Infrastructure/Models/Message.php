@@ -77,6 +77,8 @@ final class Message extends Model
 
         return [
             'id' => $this->id,
+            'channel' => 'whatsapp', // WP26: the inbox lists other channels' messages beside these
+            'account_id' => null,
             'number_id' => $this->number_id,
             'direction' => $this->direction->value,
             'provider_message_id' => $this->provider_message_id,
@@ -91,6 +93,7 @@ final class Message extends Model
             'created_at' => $this->created_at?->toIso8601String(),
             'sent_by' => $this->sent_by,
             'automatic' => (bool) $this->automatic,
+            'tag' => null,
             'content' => $this->content(),
             'attachment' => $this->attachment($attachments),
             'quoted' => $target === null ? null : ($quoted[$target] ?? ['id' => null, 'provider_message_id' => $target, 'direction' => null, 'type' => null, 'preview' => null]),

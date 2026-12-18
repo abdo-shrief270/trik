@@ -29,6 +29,8 @@ final class EncryptedColumns
         'billing_payment_methods' => ['token' => 'encrypted'],
         'couriers_accounts' => ['credentials' => 'encrypted:array', 'webhook_secret' => 'encrypted'],
         'payments_accounts' => ['credentials' => 'encrypted:array', 'webhook_secret' => 'encrypted'],
+        'channels_accounts' => ['credentials' => 'encrypted:array'],
+        'channels_connect_sessions' => ['user_token' => 'encrypted'],
         'profit_ad_accounts' => ['access_token' => 'encrypted', 'refresh_token' => 'encrypted'],
     ];
 

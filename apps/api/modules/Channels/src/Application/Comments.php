@@ -1,0 +1,158 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Channels\Application;
+
+use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
+use DateTimeImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Modules\Channels\Application\Exceptions\MetaRequestFailed;
+use Modules\Channels\Application\Jobs\AnswerComment;
+use Modules\Channels\Domain\Channel;
+use Modules\Channels\Domain\Meta\InboundComment;
+use Modules\Channels\Infrastructure\Models\Account;
+use Modules\Channels\Infrastructure\Models\Comment;
+
+/**
+ * Comments on the workspace's posts and ads (#274) and their answers: one public reply and one private message per
+ * comment (Meta allows one private reply per comment, within 7 days of it), hiding, and done/open. Replies and private
+ * messages count against the account's hourly limits (config channels.meta.*_per_hour), whoever sends them.
+ */
+final class Comments
+{
+    public const int PRIVATE_REPLY_DAYS = 7;
+
+    public function __construct(private readonly TenantContext $tenant, private readonly MetaClients $clients) {}
+
+    /**
+     * New comments (each once), then their rules on the queue.
+     *
+     * @param  list<InboundComment>  $comments
+     */
+    public function ingest(Account $account, array $comments): void
+    {
+        $values = [];
+        $bindings = [];
+        foreach ($comments as $c) {
+            $values[] = '(?::uuid, ?, ?, ?, ?, ?, ?, ?::timestamptz)';
+            array_push($bindings, (string) Str::uuid7(), $c->commentId, $c->postId, $c->parentId, $c->authorId, $c->authorName, $c->text,
+                (new DateTimeImmutable('@'.$c->timestamp))->format(DATE_ATOM));
+        }
+        $rows = DB::select(sprintf(<<<'SQL'
+            insert into channels_comments (id, workspace_id, account_id, channel, comment_id, post_id, parent_id, author_id, author_name, text, commented_at, created_at, updated_at)
+            select v.id, ?::uuid, ?::uuid, ?, v.comment_id, v.post_id, v.parent_id, v.author_id, v.author_name, v.text, v.at, now(), now()
+            from (values %s) as v (id, comment_id, post_id, parent_id, author_id, author_name, text, at)
+            on conflict (account_id, comment_id) do nothing
+            returning id
+            SQL, implode(', ', $values)), [$this->tenant->require(), $account->id, $account->kind === Channel::Instagram ? 'instagram' : 'facebook', ...$bindings]);
+
+        $hasRules = $rows !== [] && DB::table('channels_comment_rules')->where('active', true)
+            ->where(fn ($q) => $q->whereNull('account_id')->orWhere('account_id', $account->id))->exists();
+        if ($hasRules) {
+            foreach ($rows as $row) {
+                AnswerComment::dispatch((string) $row->id)->afterCommit();
+            }
+        }
+    }
+
+    /** A person's public reply under the comment. */
+    public function reply(string $commentId, string $text, ?string $userId): Comment
+    {
+        [$comment, $account, $token] = $this->forAnswer($commentId);
+        if ($comment->public_reply_at !== null) {
+            throw Problem::conflict('comment-replied', 'This comment has a reply already.');
+        }
+        $this->limit('public', $account, 'public_replies_per_hour');
+        try {
+            $id = $this->clients->for($account->workspace_id)->publicReply($this->kind($account), $token, $comment->comment_id, $text);
+        } catch (MetaRequestFailed $e) {
+            throw self::problem($e);
+        }
+        $comment->update(['public_reply_at' => now(), 'public_reply_by' => $userId, 'public_reply_text' => $text, 'public_reply_id' => $id, 'status' => 'done']);
+
+        return $comment;
+    }
+
+    /**
+     * One private message to the comment's author (#254). The row is claimed first (private_reply_at, under a lock), so
+     * two people (or a rule and a person) can never both send one; a refusal by Meta gives the claim back.
+     */
+    public function privateReply(string $commentId, string $text, ?string $userId, ?string $ruleId = null): Comment
+    {
+        [$comment, $account, $token] = $this->forAnswer($commentId);
+        if ($comment->commented_at->lt(now()->subDays(self::PRIVATE_REPLY_DAYS))) {
+            throw Problem::conflict('private-reply-window-closed', 'Meta allows a private reply only within 7 days of the comment.');
+        }
+        $claimed = DB::transaction(fn (): int => Comment::query()->whereKey($comment->id)->whereNull('private_reply_at')
+            ->update(['private_reply_at' => now(), 'private_reply_by' => $userId, 'private_reply_text' => $text, 'rule_id' => $ruleId ?? $comment->rule_id, 'updated_at' => now()]));
+        if ($claimed === 0) {
+            throw Problem::conflict('private-reply-sent', 'This comment\'s author already got a private message (Meta allows one per comment).');
+        }
+        try {
+            $this->limit('private', $account, 'private_replies_per_hour');
+            $mid = $this->clients->for($account->workspace_id)->privateReply($this->kind($account), (string) ($account->page_id ?? $account->external_id), $token, $comment->comment_id, $text);
+        } catch (MetaRequestFailed|Problem $e) {
+            Comment::query()->whereKey($comment->id)->update(['private_reply_at' => null, 'private_reply_by' => null, 'private_reply_text' => null, 'updated_at' => now()]);
+            throw $e instanceof Problem ? $e : self::problem($e);
+        }
+        Comment::query()->whereKey($comment->id)->update(['private_reply_message_id' => $mid, 'status' => 'done', 'updated_at' => now()]);
+
+        return $comment->refresh();
+    }
+
+    public function hide(string $commentId, bool $hidden): Comment
+    {
+        [$comment, $account, $token] = $this->forAnswer($commentId);
+        try {
+            $this->clients->for($account->workspace_id)->hideComment($this->kind($account), $token, $comment->comment_id, $hidden);
+        } catch (MetaRequestFailed $e) {
+            throw self::problem($e);
+        }
+        $comment->update(['is_hidden' => $hidden]);
+
+        return $comment;
+    }
+
+    /** @return array{0: Comment, 1: Account, 2: string} */
+    private function forAnswer(string $commentId): array
+    {
+        $comment = Comment::query()->find($commentId) ?? throw Problem::notFound();
+        $account = ChannelAccounts::sendable($comment->account_id);
+        $token = ChannelAccounts::token($account) ?? throw Problem::conflict('secret-unreadable', 'This account\'s token can no longer be read. Connect it again.');
+
+        return [$comment, $account, $token];
+    }
+
+    /** The account's hourly limit (Meta's rate limits, kept well under). */
+    public function limit(string $what, Account $account, string $setting): void
+    {
+        $key = "channels:{$what}-replies:{$account->id}";
+        $max = max(1, (int) config("channels.meta.{$setting}", 60));
+        if (RateLimiter::tooManyAttempts($key, $max)) {
+            throw new Problem(429, 'reply-rate-limited', 'Too Many Requests', 'This account sent as many replies as Meta allows for now. Try again later.', [], ['Retry-After' => (string) RateLimiter::availableIn($key)]);
+        }
+        RateLimiter::hit($key, 3600);
+    }
+
+    private function kind(Account $account): string
+    {
+        return $account->kind->value;
+    }
+
+    public static function problem(MetaRequestFailed $e): Problem
+    {
+        return match ($e->errorCode) {
+            'token-invalid' => Problem::conflict('channel-token-invalid', 'Meta no longer accepts this account\'s token. Connect it again.'),
+            'recipient-unavailable' => Problem::conflict('recipient-unavailable', 'Meta says this person can\'t receive messages from this account.'),
+            'window-closed' => Problem::conflict('window-closed', 'Meta refused it: outside the time allowed to answer.'),
+            'meta-not-configured' => Problem::make(503, 'meta-not-configured', 'Instagram and Messenger are not set up on this server yet.'),
+            default => $e->retryable
+                ? new Problem(503, 'meta-unavailable', 'Service Unavailable', 'Meta did not answer. Try again in a moment.', [], ['Retry-After' => '30'])
+                : Problem::unprocessable('meta-refused', 'Meta refused it: '.Str::limit($e->getMessage(), 200)),
+        };
+    }
+}

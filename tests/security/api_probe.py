@@ -2642,6 +2642,145 @@ check("the profit dashboard refuses an unknown grouping", r.status_code == 422, 
 r = patient("DELETE", f"/v1/profit/ad-accounts/{P_ACCOUNT}", A["token"], A["ws"])
 check("an owner disconnects an ad account", r.status_code == 204 and data_sql(f"select count(*) from profit_ad_accounts where id = '{P_ACCOUNT}'") == "0", f"{r.status_code}")
 
+# ---------------- more channels (WP26): Instagram and Messenger accounts, people, comments, the website chat
+# Its own outsider and patient calls (the sections above spent A's and B's per-user budgets). Outside production the
+# Meta client is the fake one: nothing reaches Meta.
+CH_OUT = signup("channels-outsider")
+CH_RO = member(A["ws"], "read_only")
+r = call("POST", "/webhooks/meta/messaging", raw=json.dumps({"object": "page", "entry": [{"id": "1", "messaging": []}]}))
+check("an unsigned Meta delivery is refused", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/webhooks/meta/messaging", raw="{}", headers={"X-Hub-Signature-256": "sha256=" + "0" * 64})
+check("a Meta delivery with a forged signature is refused", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
+r = requests.get(BASE + "/webhooks/meta/messaging?hub_mode=subscribe&hub_verify_token=guess&hub_challenge=x", timeout=30)
+check("the Meta handshake refuses a wrong verify token", r.status_code == 403, r.status_code)
+
+r = pcall("POST", "/v1/channels/meta/connect", AGENT["token"], A["ws"])
+check("an agent cannot connect a Facebook Page", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/channels/meta/connect", CH_OUT["token"], A["ws"])
+check("a non-member cannot connect a Page in another workspace", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/channels/meta/connect", A["token"], A["ws"], {"workspace_id": CH_OUT["ws"], "status": "done"})
+CS = r.json().get("data", {}) if r.status_code == 201 else {"id": str(uuid.uuid4()), "state": "x" * 48}
+check("an owner starts connecting a Page (no token in the answer)", r.status_code == 201 and "token" not in json.dumps(CS.get("launch", {})).replace("state", ""), f"{r.status_code} {r.text[:160]}")
+r = pcall("POST", f"/v1/channels/meta/connect/{CS['id']}/authorize", A["token"], A["ws"], {"state": "y" * 48, "code": "probe-code"})
+check("a forged login state is refused", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/meta/connect/{CS['id']}/authorize", CH_OUT["token"], CH_OUT["ws"], {"state": CS["state"], "code": "probe-code"})
+check("another workspace can't use a connection session, even with its state (IDOR)", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+CH_ADM = member(A["ws"], "admin")
+r = pcall("POST", f"/v1/channels/meta/connect/{CS['id']}/authorize", CH_ADM["token"], A["ws"], {"state": CS["state"], "code": "probe-code"})
+check("another manager of the workspace can't finish someone else's Facebook login, even with its state", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/meta/connect/{CS['id']}/authorize", A["token"], A["ws"], {"state": CS["state"], "code": "probe-code"})
+PAGES = r.json().get("data", {}).get("pages", []) if r.status_code == 200 else []
+check("the granted Pages are listed without their tokens", r.status_code == 200 and PAGES != [] and "token" not in r.text, f"{r.status_code} {r.text[:160]}")
+r = pcall("POST", f"/v1/channels/meta/connect/{CS['id']}/accounts", A["token"], A["ws"], {"state": CS["state"], "page_id": PAGES[0]["id"] if PAGES else "1",
+          "channels": ["messenger", "instagram"], "workspace_id": CH_OUT["ws"], "status": "disconnected", "credentials": {"page_token": "forged"}})
+CH_ACC = r.json().get("data", []) if r.status_code == 201 else []
+check("a Page connects as Messenger and Instagram", r.status_code == 201 and len(CH_ACC) == 2, f"{r.status_code} {r.text[:160]}")
+MSG_ACC = CH_ACC[0]["id"] if CH_ACC else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || status || '/' || (credentials like '%forged%') from channels_accounts where id = '{MSG_ACC}'")
+check("connecting ignores a forged workspace, status and token; the token is encrypted", row == f"{A['ws']}/active/false", row)
+r = pcall("GET", "/v1/channels/accounts", CH_OUT["token"], A["ws"])
+check("a non-member cannot list a workspace's channel accounts", r.status_code == 403, r.status_code)
+r = pcall("GET", "/v1/channels/accounts", AGENT["token"], A["ws"])
+check("an agent cannot see the channel accounts", r.status_code == 403, r.status_code)
+r = pcall("DELETE", f"/v1/channels/accounts/{MSG_ACC}", CH_OUT["token"], CH_OUT["ws"])
+check("IDOR DELETE /v1/channels/accounts/{A-account} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+
+# people: a Messenger customer of A (as the webhook would write them), linked only by A's team to A's customers
+IDN = str(uuid.uuid4())
+data_sql(f"insert into channels_identities (id, workspace_id, account_id, channel, external_id, name, created_at, updated_at) values ('{IDN}', '{A['ws']}', '{MSG_ACC}', 'messenger', 'probe-psid', 'Probe', now(), now())")
+OUT_CONTACT = data_sql(f"select id from contacts_contacts where workspace_id = '{B['ws']}' limit 1") or str(uuid.uuid4())
+for method, path, body in [("GET", f"/v1/channels/identities/{IDN}", None), ("PUT", f"/v1/channels/identities/{IDN}/contact", {"contact_id": OUT_CONTACT}), ("DELETE", f"/v1/channels/identities/{IDN}/contact", None)]:
+    r = pcall(method, path, CH_OUT["token"], CH_OUT["ws"], body)
+    check(f"IDOR {method} {path.replace(IDN, '{A-person}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = pcall("PUT", f"/v1/channels/identities/{IDN}/contact", A["token"], A["ws"], {"contact_id": OUT_CONTACT})
+check("a person can't be linked to another workspace's customer", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("PUT", f"/v1/channels/identities/{IDN}/contact", CH_RO["token"], A["ws"], {"contact_id": OUT_CONTACT})
+check("read-only members cannot link people to customers", r.status_code == 403, r.status_code)
+
+# comments: workspace-scoped, answered only by people allowed, one private message per comment
+CMT = str(uuid.uuid4())
+data_sql(f"insert into channels_comments (id, workspace_id, account_id, channel, comment_id, post_id, author_id, author_name, text, commented_at, created_at, updated_at) "
+         f"values ('{CMT}', '{A['ws']}', '{MSG_ACC}', 'facebook', 'probe_c1', 'probe_p1', '880', 'Sara', 'Price?', now(), now(), now())")
+for method, path, body in [("GET", f"/v1/channels/comments/{CMT}", None), ("PATCH", f"/v1/channels/comments/{CMT}", {"status": "done"}),
+                           ("POST", f"/v1/channels/comments/{CMT}/reply", {"text": "x"}), ("POST", f"/v1/channels/comments/{CMT}/private-reply", {"text": "x"}),
+                           ("POST", f"/v1/channels/comments/{CMT}/hide", {"hidden": True})]:
+    r = pcall(method, path, CH_OUT["token"], CH_OUT["ws"], body, headers=IDEM())
+    check(f"IDOR {method} {path.replace(CMT, '{A-comment}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/comments/{CMT}/private-reply", CH_RO["token"], A["ws"], {"text": "x"}, headers=IDEM())
+check("read-only members cannot answer comments", r.status_code == 403, r.status_code)
+r = pcall("POST", f"/v1/channels/comments/{CMT}/private-reply", AGENT["token"], A["ws"], {"text": "Hi Sara"})
+check("a private reply needs an idempotency key", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r1 = pcall("POST", f"/v1/channels/comments/{CMT}/private-reply", AGENT["token"], A["ws"], {"text": "Hi Sara", "private_reply_by": CH_OUT["id"]}, headers=IDEM())
+r2 = pcall("POST", f"/v1/channels/comments/{CMT}/private-reply", A["token"], A["ws"], {"text": "Again"}, headers=IDEM())
+check("one private message per comment, whoever sends it; a forged sender is ignored",
+      r1.status_code == 200 and r1.json()["data"]["private_reply"]["by"] == AGENT["id"] and r2.status_code == 409, f"{r1.status_code} {r2.status_code} {r2.text[:120]}")
+r = pcall("POST", "/v1/channels/comment-rules", AGENT["token"], A["ws"], {"name": "x", "private_reply": "x"})
+check("an agent cannot create comment rules", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/channels/comment-rules", A["token"], A["ws"], {"name": "Probe rule", "private_reply": "x", "workspace_id": CH_OUT["ws"], "created_by": CH_OUT["id"]})
+RULE = r.json().get("data", {}).get("id", str(uuid.uuid4())) if r.status_code == 201 else str(uuid.uuid4())
+check("a comment rule ignores a forged workspace and author", r.status_code == 201 and data_sql(f"select workspace_id || '/' || created_by from channels_comment_rules where id = '{RULE}'") == f"{A['ws']}/{A['id']}", f"{r.status_code} {r.text[:120]}")
+for method, body in [("PATCH", {"name": "taken"}), ("DELETE", None)]:
+    r = pcall(method, f"/v1/channels/comment-rules/{RULE}", CH_OUT["token"], CH_OUT["ws"], body)
+    check(f"IDOR {method} /v1/channels/comment-rules/{{A-rule}} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+OUT_ACC = str(uuid.uuid4())
+data_sql(f"insert into channels_accounts (id, workspace_id, kind, external_id, name, status, created_at, updated_at) values ('{OUT_ACC}', '{CH_OUT['ws']}', 'messenger', 'probe-out-{OUT_ACC[:8]}', 'Out', 'active', now(), now())")
+r = pcall("POST", "/v1/channels/comment-rules", A["token"], A["ws"], {"name": "x", "private_reply": "x", "account_id": OUT_ACC})
+check("a comment rule can't use another workspace's account", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+
+# the website chat: the widget answers its own sites only, visitors are anonymous and kept apart
+SITE = "https://probe-shop.example"
+r = pcall("POST", "/v1/channels/web-widgets", AGENT["token"], A["ws"], {"name": "x", "allowed_origins": [SITE]})
+check("an agent cannot set up a website chat", r.status_code == 403, r.status_code)
+for bad in ["*", "http://probe-shop.example", "https://probe-shop.example/path", "javascript:alert(1)", "null"]:
+    r = pcall("POST", "/v1/channels/web-widgets", A["token"], A["ws"], {"name": "x", "allowed_origins": [bad]})
+    check(f"a website chat refuses the origin {bad}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/channels/web-widgets", A["token"], A["ws"], {"name": "Probe site", "allowed_origins": [SITE], "external_id": "aaaaaaaaaaaaaaaa", "workspace_id": CH_OUT["ws"]})
+WIDGET = r.json().get("data", {}) if r.status_code == 201 else {"id": str(uuid.uuid4()), "webchat": {"key": "zzzzzzzzzzzzzzzz"}}
+WKEY = WIDGET["webchat"]["key"]
+check("a website chat gets its own random key, whatever the request says", r.status_code == 201 and WKEY != "aaaaaaaaaaaaaaaa", f"{r.status_code} {r.text[:120]}")
+r = pcall("PATCH", f"/v1/channels/web-widgets/{WIDGET['id']}", CH_OUT["token"], CH_OUT["ws"], {"allowed_origins": ["https://evil.example"]})
+check("IDOR PATCH /v1/channels/web-widgets/{A-widget} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+
+
+def visitor(method, path, body=None, token=None, origin=SITE):
+    h = {"Accept": "application/json", "Origin": origin}
+    if token:
+        h["X-Visitor-Token"] = token
+    for _ in range(3):
+        r = requests.request(method, BASE + path, headers=h, json=body, timeout=30)
+        if r.status_code != 429:
+            return r
+        time.sleep(int(r.headers.get("Retry-After", 10)) + 1)
+    return r
+
+
+r = visitor("POST", f"/webchat/{WKEY}/session", origin="https://evil.example")
+check("the website chat refuses other sites", r.status_code == 403 and "Access-Control-Allow-Origin" not in r.headers, f"{r.status_code} {dict(r.headers)}")
+r = requests.options(BASE + f"/webchat/{WKEY}/messages", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}, timeout=30)
+check("the website chat's preflight refuses other sites", r.headers.get("Access-Control-Allow-Origin") is None, dict(r.headers))
+r = visitor("POST", f"/webchat/{WKEY}/session", {"visitor_token": "wv1.forged.token"})
+VT = r.json().get("data", {}).get("visitor_token", "") if r.status_code == 201 else ""
+check("the website chat answers its own site, without cookies or credentials",
+      r.status_code == 201 and r.headers.get("Access-Control-Allow-Origin") == SITE and "Set-Cookie" not in r.headers and r.headers.get("Access-Control-Allow-Credentials") is None, f"{r.status_code} {dict(r.headers)}")
+r = visitor("POST", f"/webchat/{WKEY}/messages", {"text": "probe question", "workspace_id": CH_OUT["ws"], "direction": "out", "sent_by": A["id"]}, VT)
+check("a visitor's message ignores forged fields", r.status_code == 201 and r.json()["data"]["from"] == "visitor"
+      and data_sql(f"select count(*) from channels_messages where workspace_id = '{A['ws']}' and channel = 'webchat' and direction = 'in' and sent_by is null") == "1", f"{r.status_code} {r.text[:120]}")
+OTHER_VT = visitor("POST", f"/webchat/{WKEY}/session").json().get("data", {}).get("visitor_token", "")
+r = visitor("GET", f"/webchat/{WKEY}/messages", token=OTHER_VT)
+check("a visitor never sees another visitor's messages", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:120]}")
+for forged in ["", "wv1.x.y", VT[:-3] + "AAA", "wv1." + "A" * 60 + "." + "B" * 43]:
+    r = visitor("GET", f"/webchat/{WKEY}/messages", token=forged)
+    check(f"a forged visitor token is refused ({forged[:12]}…)", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
+r = visitor("POST", f"/webchat/{WKEY}/messages", {"text": "cheap pills", "website": "http://spam.example"}, VT)
+check("a bot that fills the hidden field is dropped quietly", r.status_code == 201 and data_sql(f"select count(*) from channels_messages where body->>'text' = 'cheap pills'") == "0", f"{r.status_code} {r.text[:120]}")
+for path in ["/webchat/zzzzzzzzzzzzzzzz/session", "/webchat/' or 1=1 --/session", "/webchat/" + "z" * 64 + "/session"]:
+    r = visitor("POST", path)
+    check(f"an unknown or forged website chat key leads nowhere ({path[:28]})", r.status_code in (404, 405) and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:120]}")
+WC_CONV = data_sql(f"select id from inbox_conversations where workspace_id = '{A['ws']}' and channel = 'webchat' limit 1") or str(uuid.uuid4())
+for method, path, body in [("GET", f"/v1/inbox/conversations/{WC_CONV}/messages", None), ("POST", f"/v1/inbox/conversations/{WC_CONV}/messages", {"type": "text", "text": "x"})]:
+    r = pcall(method, path, CH_OUT["token"], CH_OUT["ws"], body, headers=IDEM())
+    check(f"IDOR {method} a website chat conversation of another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))

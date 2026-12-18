@@ -21,7 +21,7 @@ final class ConversationRouting
 {
     public function __construct(private readonly ManageConversation $manage, private readonly Realtime $realtime) {}
 
-    /** @return array{id: string, contact_id: string, status: string, assignee_id: string|null, team_id: string|null, assignment_source: string|null, awaiting_since: Carbon|null, first_reply_at: Carbon|null, response_due_at: Carbon|null}|null */
+    /** @return array{id: string, contact_id: string|null, status: string, assignee_id: string|null, team_id: string|null, assignment_source: string|null, awaiting_since: Carbon|null, first_reply_at: Carbon|null, response_due_at: Carbon|null}|null */
     public function find(string $conversationId): ?array
     {
         $c = Conversation::query()->find($conversationId);

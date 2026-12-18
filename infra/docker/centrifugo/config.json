@@ -33,6 +33,12 @@
         "history_size": 50,
         "history_ttl": "300s",
         "force_recovery": true
+      },
+      {
+        "name": "webchat",
+        "history_size": 20,
+        "history_ttl": "300s",
+        "force_recovery": true
       }
     ]
   }

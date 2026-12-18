@@ -62,6 +62,10 @@ enum WorkspaceRole: string
         // selling in chat (WP23): the catalogue to send products, and the customer's cart, checkout and stock alerts
         'commerce.catalog.view',
         'selling.carts.manage',
+        // comments on posts and ads (#274) and linking an Instagram, Messenger or website chat person to a customer (WP26)
+        'channels.comments.view',
+        'channels.comments.reply',
+        'channels.identities.link',
         // the AI assistant in the composer (WP22): suggestions, summaries, rewrites, translation, transcripts; and taking a
         // conversation from the AI agent or giving it back
         'ai.assist.use',
@@ -79,6 +83,8 @@ enum WorkspaceRole: string
         'automations.automations.view',
         'billing.subscription.view',
         'campaigns.campaigns.view',
+        'channels.accounts.view',
+        'channels.comments.view',
         'channels.links.view',
         'commerce.catalog.view',
         'commerce.stores.view',
@@ -128,6 +134,7 @@ enum WorkspaceRole: string
                 // automations (WP21): to see what runs and why; managing them is the marketer's and the admins'
                 'automations.automations.view',
                 'channels.links.view',
+                'channels.accounts.view',
                 'commerce.stores.view',
                 'risk.settings.view',
                 // runs the confirmation team: its settings (ladder, risk actions, deposits, checks, upsell, calls), holds, waivers
@@ -196,6 +203,11 @@ enum WorkspaceRole: string
                 // chat links, QR codes and the website button (#139)
                 'channels.links.view',
                 'channels.links.manage',
+                // comments on posts and ads and the rules that answer them (#274, #254); the connected accounts to look at
+                'channels.accounts.view',
+                'channels.comments.view',
+                'channels.comments.reply',
+                'channels.comments.rules',
                 'contacts.contacts.view',
                 'contacts.consent.view',
                 'contacts.consent.manage',

@@ -142,8 +142,8 @@ final class InboxNotes
             return $events;
         }
         // names for the toast ("Sara mentioned you on Mona's conversation", #548): no request back for them
-        $contactId = (string) Conversation::query()->whereKey($note->conversation_id)->value('contact_id');
-        $customer = $this->contacts->find([$contactId])[$contactId]['name'] ?? null;
+        $contactId = Conversation::query()->whereKey($note->conversation_id)->value('contact_id');
+        $customer = is_string($contactId) ? ($this->contacts->find([$contactId])[$contactId]['name'] ?? null) : null;
         $author = $this->users->find([$note->author_id])[$note->author_id]['name'] ?? null;
         foreach ($userIds as $userId) {
             $mention = Mention::query()->create([

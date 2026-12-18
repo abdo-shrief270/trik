@@ -64,7 +64,7 @@ final class ConversationReader
         }
         $out = [];
         foreach (Conversation::query()->whereIn('contact_id', array_values(array_unique($contactIds)))->orderByDesc('last_message_at')->get() as $c) {
-            $out[$c->contact_id][] = [
+            $out[(string) $c->contact_id][] = [
                 'id' => $c->id,
                 'status' => $c->status->value,
                 'unread_count' => (int) $c->unread_count,
@@ -143,6 +143,6 @@ final class ConversationReader
     public function freeEntryContacts(int $limit = 5000): array
     {
         return array_values(Conversation::query()->where('free_until', '>', now())->orderByDesc('free_until')->limit($limit)
-            ->pluck('contact_id')->map(fn (mixed $id): string => (string) $id)->unique()->all());
+            ->pluck('contact_id')->filter()->map(fn (mixed $id): string => (string) $id)->unique()->values()->all());
     }
 }

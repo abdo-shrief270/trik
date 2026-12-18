@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\Inbox\Application;
 
 use App\Support\Privacy\PersonalDataMask;
+use Modules\Channels\Application\ChannelReplies;
+use Modules\Channels\Application\Identities;
+use Modules\Channels\Domain\Channel;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Contacts\Application\ContactFlags;
 use Modules\Inbox\Infrastructure\Models\Conversation;
@@ -18,6 +21,7 @@ final class ConversationPresenter
         private readonly ConversationTags $tags,
         private readonly ContactFlags $flags,
         private readonly FreeAllowance $allowance,
+        private readonly Identities $identities,
     ) {}
 
     /**
@@ -26,7 +30,12 @@ final class ConversationPresenter
      */
     public function many(array $conversations): array
     {
-        $contacts = $this->contacts->find(array_map(fn (Conversation $c): string => $c->contact_id, $conversations));
+        // Messenger, Instagram and website chat people (WP26): one query for the page, and the customers they are linked to
+        $identities = $this->identities->forIds(array_values(array_filter(array_map(fn (Conversation $c): ?string => $c->identity_id, $conversations))));
+        $contacts = $this->contacts->find(array_values(array_filter([
+            ...array_map(fn (Conversation $c): ?string => $c->contact_id, $conversations),
+            ...array_map(fn (array $i): ?string => $i['contact_id'], array_values($identities)),
+        ])));
         // blocked (#72) and risk flags (#79): two queries for the page
         foreach ($this->flags->forContacts(array_keys($contacts)) as $id => $flags) {
             $contacts[$id] = [...$contacts[$id], ...$flags];
@@ -42,8 +51,10 @@ final class ConversationPresenter
 
         return array_map(fn (Conversation $c): array => [
             'id' => $c->id,
+            'channel' => $c->channel,
             'status' => $c->status->value,
-            'contact' => $contacts[$c->contact_id] ?? ['id' => $c->contact_id, 'name' => null, 'phone' => null, 'blocked' => false, 'flags' => []],
+            'contact' => self::contact($c, $contacts, $identities),
+            'identity' => $c->identity_id === null ? null : ($identities[$c->identity_id] ?? null),
             'assignee_id' => $c->assignee_id,
             'assignment_source' => $c->assignment_source,
             'team_id' => $c->team_id,
@@ -57,7 +68,9 @@ final class ConversationPresenter
                 'automatic' => $c->last_message_automatic,
             ],
             'last_inbound_at' => $c->last_inbound_at?->toIso8601String(),
-            'window' => self::window($c, $c->number_id === null ? null : ($tiers[$c->number_id]['remaining'] ?? null)),
+            'window' => $c->channel === 'whatsapp'
+                ? self::window($c, $c->number_id === null ? null : ($tiers[$c->number_id]['remaining'] ?? null))
+                : self::channelWindow($c),
             'priority' => $c->priority->value,
             'tags' => $tags[$c->id] ?? [],
             'snoozed_until' => $c->snoozed_until?->toIso8601String(),
@@ -90,6 +103,38 @@ final class ConversationPresenter
         };
 
         return [...$window, 'free_reply' => $reason !== null, 'free_reason' => $reason, 'free_tier_remaining' => $freeTierRemaining];
+    }
+
+    /**
+     * The customer: WhatsApp's contact, or the customer a channel person is linked to; a person not linked yet shows
+     * their name only (no id, no phone).
+     *
+     * @param  array<string, array<string, mixed>>  $contacts
+     * @param  array<string, array{id: string, channel: string, account_id: string, name: string|null, username: string|null, contact_id: string|null, suggested_contact_id: string|null}>  $identities
+     * @return array<string, mixed>
+     */
+    private static function contact(Conversation $c, array $contacts, array $identities): array
+    {
+        $identity = $c->identity_id === null ? null : ($identities[$c->identity_id] ?? null);
+        $id = $c->contact_id ?? $identity['contact_id'] ?? null;
+        if ($id !== null) {
+            return $contacts[$id] ?? ['id' => $id, 'name' => null, 'phone' => null, 'blocked' => false, 'flags' => []];
+        }
+
+        return ['name' => $identity['name'] ?? $identity['username'] ?? null, 'phone' => null, 'blocked' => false, 'flags' => []];
+    }
+
+    /**
+     * Messenger and Instagram: 24 hours, then the human agent tag up to 7 days when allowed; the website chat is always
+     * open. Never free or paid: those are WhatsApp's.
+     *
+     * @return array<string, mixed>
+     */
+    public static function channelWindow(Conversation $c): array
+    {
+        $window = ChannelReplies::windowFor(Channel::from($c->channel), $c->last_inbound_at?->toDateTimeImmutable())->toArray();
+
+        return [...$window, 'free_until' => null, 'entry' => null, 'free_reply' => false, 'free_reason' => null, 'free_tier_remaining' => null];
     }
 
     /** @return array<string, mixed> */

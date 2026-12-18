@@ -21,7 +21,7 @@ use Modules\WhatsApp\Application\Events\MessageReceived;
  */
 final class EntryPoints
 {
-    public function __construct(private readonly ContactDirectory $contacts, private readonly TenantContext $tenant) {}
+    public function __construct(private readonly ContactDirectory $contacts, private readonly TenantContext $tenant, private readonly Handoffs $handoffs) {}
 
     /** MessageReceived (after the drain commits): a regex on the text, a job only when something matches. */
     public static function messageReceived(MessageReceived $event): void
@@ -52,6 +52,10 @@ final class EntryPoints
         $contactId = $this->contacts->idForPhone($phone);
         $link = $code === null ? null : ChatLink::query()->where('code', $code)
             ->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->first();
+        // not a chat link's code: maybe a website chat's "continue on WhatsApp" (#275), which came through its chat link
+        if ($link === null && $code !== null && $contactId !== null) {
+            $link = $this->handoffs->claim($code, $contactId, $numberId);
+        }
         if ($contactId === null || ($link === null && $ad === null)) {
             return;
         }

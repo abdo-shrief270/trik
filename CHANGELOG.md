@@ -203,6 +203,22 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   confirmer) with progress and commission in piastres; agent activity (first and last seen, active minutes) from the
   app's heartbeat only, kept 180 days. New permissions `team.supervision.*`, `team.quality.*`, `team.targets.*`.
 
+- **More channels (API, WP26: #81, #82, #274, #254, #275)**, behind the `instagram`, `messenger` and `webchat` flags
+  (`none` in production). Conversations and messages carry a `channel` (`whatsapp`, `messenger`, `instagram`,
+  `webchat`); WhatsApp's conversations and its webhook drain are unchanged. Instagram DMs, story replies and mentions
+  and Messenger messages through Trik's Meta app: one webhook (`/webhooks/meta/messaging`, `X-Hub-Signature-256` with
+  the app secret) routed by Page or Instagram account id (`channels_account_route`, ids only), one conversation per
+  person, their name read once, redeliveries and echoes written once, read receipts. Replies from the inbox: text within
+  24 hours, then with the human agent tag up to 7 days when allowed (`META_HUMAN_AGENT_TAG`), queued and sent at most
+  once. Connecting a Page and its Instagram account through Facebook Login for Business (state checked, tokens
+  encrypted, one workspace per account). People are linked to a customer only by someone on the team
+  (`channels.identities.link`). Comments on posts and ads: a queue, public replies, hiding, one private message per
+  comment within 7 days, and rules (keywords, posts) that answer by themselves with hourly limits per account. The
+  website chat: widgets for listed https sites, an anonymous public API under `/webchat/{key}` (signed visitor tokens,
+  CORS for the widget's sites only, limits per visitor, IP and widget, a honeypot), replies pushed on the visitor's
+  Centrifugo channel, and "continue on WhatsApp" through a chat link with a one-off ref that suggests the WhatsApp
+  customer and counts as the link's entry. Meta is behind `MetaMessagingClient`: a fake (tests, local, the System Lab)
+  and a Graph API adapter tested with HTTP fakes only (untested against the live API).
 ### Changed
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
   run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).

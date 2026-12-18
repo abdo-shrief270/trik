@@ -180,7 +180,21 @@ real number.
 
 | Emits | Listens to |
 |---|---|
-| real time on `inbox:{workspace}`: `conversation.updated` (id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id), `conversation.response_overdue` (id, assignee_id, team_id, due_at), `note.created` / `note.updated` / `note.deleted` (id, conversation_id, author_id), `presence.updated` (conversation_id, viewers: user_id, state, expires_at), `tags.updated`; on `user:{id}`: `badges.updated`, `mention.created` (workspace_id, id, note_id, conversation_id, author_id), `conversation.snooze_ended` (workspace_id, conversation_id); all after commit. Application events `CustomersWrote` (after commit), `ConversationAssigned` (in transaction), `ConversationTagged` (after commit: tag ids added and their `origin`) | `WhatsApp\MessagesLogged` (in transaction) |
+| real time on `inbox:{workspace}` (every channel): `conversation.updated` (id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id), `conversation.response_overdue` (id, assignee_id, team_id, due_at), `note.created` / `note.updated` / `note.deleted` (id, conversation_id, author_id), `presence.updated` (conversation_id, viewers: user_id, state, expires_at), `tags.updated`; on `user:{id}`: `badges.updated`, `mention.created` (workspace_id, id, note_id, conversation_id, author_id), `conversation.snooze_ended` (workspace_id, conversation_id); all after commit. Application events `CustomersWrote` (after commit), `ConversationAssigned` (in transaction), `ConversationTagged` (after commit: tag ids added and their `origin`) | `WhatsApp\MessagesLogged` (in transaction) |
+
+## Channels (WP26)
+
+Conversations carry a `channel`: `whatsapp` (one per customer, `contact_id`, unchanged), or `messenger`, `instagram`,
+`webchat` (one per person on an account, `identity_id`, `contact_id` null: the Channels module's people have no phone).
+`RecordChannelActivity` keeps those conversations up to date with the same rules as WhatsApp's (one upsert per batch,
+on `(workspace_id, identity_id)`), called by the Channels module inside the transaction that writes their messages. The
+list filters by `channel` (comma list); the blocked-contact filter keeps conversations without a contact. A conversation
+shows `channel`, `identity` (the person: name, username, account, linked and suggested customer) and its `contact` is
+the linked customer, or only the person's name. `ConversationCustomer` gives the customer of any conversation (WhatsApp's
+contact or the linked one): the customer panel, order card, order draft and quick-reply variables use it (409
+`conversation-not-linked` until someone links the person). Messages and replies on these channels go through the
+Channels module (`ChannelMessages`, `ChannelReplies`): text only, their own windows. The public API lists WhatsApp
+conversations only. Details: the Channels README.
 
 ## Files, reactions and interactive replies (#65, #66)
 
@@ -195,7 +209,7 @@ short-lived links (`GET /v1/media/{id}/url`), with the inbox's own permissions.
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=&team={id}\|none&overdue=1&contact_id=&blocked=1` (blocked contacts, #72, are left out unless `blocked=1` or `contact_id`) | `inbox.conversations.view` |
+| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=&team={id}\|none&overdue=1&contact_id=&blocked=1&channel=whatsapp,messenger,instagram,webchat` (blocked contacts, #72, are left out unless `blocked=1` or `contact_id`) | `inbox.conversations.view` |
 | GET | `/conversations/{id}` | `inbox.conversations.view` |
 | PATCH | `/conversations/{id}` (`status`, `assignee_id`, `team_id`, `priority`, `tag_ids`) | `inbox.conversations.reply`; assigning others also `inbox.conversations.assign` |
 | POST | `/conversations/bulk` (Idempotency-Key) | `inbox.conversations.reply` (assigning others per conversation: `inbox.conversations.assign`) |

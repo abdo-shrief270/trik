@@ -56,7 +56,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $isApi = fn (Request $request): bool => $request->is('v1/*', 'webhooks/*', 'healthz', 'readyz') || $request->expectsJson();
+        $isApi = fn (Request $request): bool => $request->is('v1/*', 'webhooks/*', 'webchat/*', 'healthz', 'readyz') || $request->expectsJson();
 
         $exceptions->shouldRenderJsonWhen($isApi);
         // A client error is an answer, not an incident: only 5xx problems go to the error log

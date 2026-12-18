@@ -11,6 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
+use Modules\Channels\Application\ChannelMessages;
+use Modules\Channels\Application\ChannelReplies;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Inbox\Infrastructure\Models\Note;
@@ -31,13 +33,15 @@ final class ConversationMessageController
      * page's time span: newer than the page's oldest message (unless it is the last page) and not newer than where
      * the page starts (the cursor), so each note shows on exactly one page.
      */
-    public function index(Request $request, string $conversation, ContactDirectory $contacts, MessageHistory $history): JsonResponse
+    public function index(Request $request, string $conversation, ContactDirectory $contacts, MessageHistory $history, ChannelMessages $channelMessages): JsonResponse
     {
         $model = Conversation::query()->findOrFail($conversation);
-        // every number the customer wrote from: a merged customer's too (#236)
-        $phones = $contacts->phonesOf($model->contact_id) ?: throw Problem::notFound();
         $cursor = CursorPage::cursor($request, MessageHistory::CURSOR);
-        $page = $history->forContact($phones, CursorPage::perPage($request), $cursor);
+        // Messenger, Instagram and the website chat (WP26) keep their messages in the Channels module; WhatsApp: every
+        // number the customer wrote from, a merged customer's too (#236)
+        $page = $model->identity_id !== null
+            ? $channelMessages->forIdentity($model->identity_id, CursorPage::perPage($request), $cursor)
+            : $history->forContact($contacts->phonesOf($model->contact_id ?? throw Problem::notFound()) ?: throw Problem::notFound(), CursorPage::perPage($request), $cursor);
 
         $response = CursorPage::response($page, fn (array $m): array => $m);
         $items = $page->items();
@@ -73,7 +77,17 @@ final class ConversationMessageController
         TemplateSendLimit $limit,
         MessageHistory $history,
         MessageComposer $composer,
+        ChannelReplies $channelReplies,
     ): JsonResponse {
+        $model = Conversation::query()->findOrFail($conversation);
+        if ($model->identity_id !== null) {
+            // Messenger, Instagram and the website chat (WP26): text, their own window rules, the same collision guard
+            $data = $request->validate(ChannelReplies::rules());
+            $userId = is_string($id = $request->user()?->getAuthIdentifier()) ? $id : null;
+            $lock = fn (string $id): mixed => Conversation::query()->whereKey($id)->lockForUpdate()->value('id');
+
+            return response()->json(['data' => $channelReplies->send($model->id, $model->identity_id, $data, $userId, $lock)], 202);
+        }
         $data = $request->validate([
             ...OutgoingMessages::rules(),
             'last_seen_message_id' => ['sometimes', 'nullable', 'uuid'],
@@ -82,7 +96,6 @@ final class ConversationMessageController
         if ($data['type'] === 'template') {
             Gate::authorize('whatsapp.templates.view');
         }
-        $model = Conversation::query()->findOrFail($conversation);
 
         if ($data['type'] !== 'template' && ! $model->window()->allowsFreeForm()) {
             throw Problem::conflict('window-closed', 'The customer last wrote more than 24 hours ago. Only a template can be sent until they write again.');
@@ -94,7 +107,7 @@ final class ConversationMessageController
 
         $id = $request->user()?->getAuthIdentifier();
         $userId = is_string($id) ? $id : null;
-        $phones = $contacts->phonesOf($model->contact_id) ?: throw Problem::notFound();
+        $phones = $contacts->phonesOf($model->contact_id ?? throw Problem::notFound()) ?: throw Problem::notFound();
         // a merged customer (#236): reply to the number they last wrote from (its window is the open one)
         $phone = count($phones) > 1 ? ($history->lastInboundPhone($phones) ?? $phones[0]) : $phones[0];
 
