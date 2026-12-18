@@ -87,6 +87,20 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   messages, assign, close), orders (list, read, create, fix the address or note, cancel while the board allows it),
   templates, campaigns (list, read, start a draft) and reports (dashboard, funnel); cursor pagination, filters and
   `updated_since` for polling, unknown fields refused, idempotent creates, problem+json errors.
+- **True profit and ad attribution** (API, WP25: #220, #221, #222, #223, #224; new `Profit` module, flags `profit` and
+  `ad_spend`, `none` in production). Product costs per SKU with effective dates (an order uses the cost in effect on its
+  day; CSV import), stored exchange rates, cost settings (shipping, the return leg, the COD fee, the payment fee). Each
+  order's profit = revenue − product cost − shipping (both ways when refused) − COD fee − payment fee − WhatsApp cost −
+  allocated ad spend, marked estimated while open or while a cost is missing; recomputed per workspace day by a
+  debounced, unique queued job on every order, cost, rate, spend or settings change. Ad spend from Meta, TikTok,
+  Google Ads and Snapchat behind `AdSpendSource` (tokens encrypted; a deterministic Fake by default and in the Lab; the
+  live adapters are untested against the real APIs) or a CSV export, converted to the workspace's currency at the stored
+  rate. Ad spend goes to the orders its Click-to-WhatsApp ad started, then to chat-link orders of its UTM campaign, then
+  blended over the day. Daily rollups behind `GET /v1/analytics/profit` (by day, product, campaign, courier,
+  governorate, source, agent) and `GET /v1/analytics/ads` (conversations, orders, delivered orders, revenue, spend and
+  ROAS per ad). Finance permissions `profit.finance.read`, `profit.costs.manage`, `profit.ad_spend.manage`: owners and
+  admins only by default. Courier fees are read through `App\Support\Profit\CourierFees` (none until #202 lands).
+
 ### Changed
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
   run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).

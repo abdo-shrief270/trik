@@ -1,13 +1,181 @@
 # Profit
 
-<What this module is responsible for, in one sentence.>
+True profit and ad attribution (WP25): product costs (#221), ad spend from the ad platforms or a CSV (#222), each
+order's profit after every cost (#220), the profit reports (#223) and results per ad (#224).
+
+**Phase:** Growth  ·  **Table prefix:** `profit_`  ·  **Flags:** `profit`, `ad_spend` (`none` in production, `all`
+elsewhere)  ·  **Permissions:** `profit.finance.read`, `profit.costs.manage`, `profit.ad_spend.manage`
+
+Finance data is for **owners and admins** only by default (they hold every permission). The three permissions are
+deliberately not `.view` permissions, so read-only, supervisors, agents, marketers and confirmation agents don't get
+them; an owner can give them to a custom role (the grant ceiling applies).
+
+## The formula (#220)
+
+All amounts are integer minor units of the **workspace's currency** (`workspaces.currency`).
+
+```
+profit = revenue − product cost − shipping − return shipping − COD fee − payment fee − message cost − ad spend
+```
+
+| Where the order ended | Revenue | Product cost | Shipping | Return | COD fee | Payment fee | Messages, ads |
+|---|---|---|---|---|---|---|---|
+| delivered | total | items × cost | yes | – | yes (COD) | yes (prepaid) | yes |
+| refused at the door (`returned`) | 0 | 0 (goods come back) | yes | `return_cost`, or the outbound amount again (both ways) | – | – | yes |
+| cancelled | 0 | 0 | – | – | – | – | yes |
+| still open (new → shipped) | total (expected) | yes | yes | – | yes | yes | yes, **estimated** |
+
+- **Revenue** is the order's `total` (what the customer pays: items, shipping charged, minus discounts).
+- **Product cost:** each item's quantity × its SKU's cost in effect on the day the order was placed. An item without a
+  SKU, or a SKU without a cost on that day, counts 0 and marks `product_cost` missing.
+- **Shipping:** the courier's own fee for the parcel when known (it includes its collection fee, so no COD fee is
+  added); otherwise the setting `shipping_cost` plus the COD fee (`cod_fee_bps` of the cash collected + `cod_fee_fixed`).
+- **Payment fee:** prepaid orders, `payment_fee_bps` of the total.
+- **Message cost and ad spend** are the order's shares of its day (below).
+- A cost not entered counts as 0 and is listed in `missing` (`product_cost`, `shipping_cost`, `cod_fee`, `payment_fee`,
+  `fx_rate`): the profit is then **estimated**, like every open order.
+
+### Product costs: as-of lookup, not a snapshot (#221)
+
+A cost row is `(sku, cost, currency, effective_from)`. An order is costed with each SKU's row in effect on its placed
+day, looked up when the order's day is computed. Past orders keep the cost of their time because a new cost starts on its
+own date, and the computed result is stored in `profit_orders`. We chose the as-of lookup over copying the cost onto each
+order because sellers usually enter costs **after** their orders exist (a pilot imports 90 days of orders first):
+with a snapshot, those orders would stay at "no cost" forever, or need a separate backfill. With dated rows, entering a
+cost dated back fills in the old orders it should, and a new price for the future touches nothing before it. Deleting
+a cost row recomputes the days from its date.
+
+### Sharing a day's ad spend and message costs (`Domain\DayAllocation`)
+
+Per workspace day (its time zone), in this order, each split exactly (`Domain\Split`: no piastre lost to rounding,
+remainders to the first orders by id, so a recompute gives the same result):
+
+1. Spend of an ad goes to the orders whose conversation started from **that ad** (Meta's Click-to-WhatsApp referral,
+   attributed last-touch by Channels: `ad:<source_id>`), evenly.
+2. Spend left over (an ad with no such order that day, or a row without an ad id: TikTok, Google, Snapchat campaigns)
+   goes to the orders from a **chat link whose UTM campaign** is the spend's campaign id or name (case-insensitive),
+   evenly per campaign.
+3. The rest is **blended**: spread evenly over every order placed that day.
+4. The day's WhatsApp costs (`MessageCosts`, USD) are spread evenly over every order placed that day.
+
+A day with spend or messages but no order keeps them as `unallocated_cost` on the day (the report's totals include it).
+
+## Recomputing (bounded, queued)
+
+The unit of work is **one workspace day**: `Jobs\RecomputeProfitDay` reads the day's orders (`Orders\OrderCostInputs`),
+their attributions (`Channels\OrderSources`), costs, courier fees, spend and message costs, computes every order, then
+rebuilds that day's rollup rows, in one transaction under an advisory lock per workspace day. The job is unique while
+queued (`ShouldBeUniqueUntilProcessing`) and waits `PROFIT_RECOMPUTE_DELAY` (60 s), so a burst of changes to one day is
+computed once. A day is bounded by its own orders, so each run's time and memory are too.
+
+| Change | Days recomputed |
+|---|---|
+| An order created or changed (`OrderChanged`) | its placed day |
+| Ad spend saved (CSV or a sync) | the days in the file or the sync |
+| A product cost or exchange rate saved or deleted | days from its date that have orders or spend, at most `PROFIT_RECOMPUTE_DAYS` (400) back |
+| The settings | the same, from 400 days back |
+| `profit:tick` (every 6 hours) | yesterday and today of each workspace with profit (the day's messages, late attributions) |
+
+An order's first read (`GET /v1/profit/orders/{order}`) computes its day at once when it hasn't been yet.
+
+## Ad spend (#222)
+
+- **CSV** (`POST /v1/profit/ad-spend/import`): exports from Ads Manager, TikTok, Google Ads, Snapchat, or the seller's
+  sheet. Needs a day and the amount spent; optional platform, campaign / ad set / ad ids and names, impressions, clicks,
+  currency (from a column, from the spend header like `Amount spent (USD)`, or the import's). Headers in English or Arabic.
+  Rows of the same platform, day and ids are added up within a file, and **replace** earlier rows on import: re-importing
+  a period never counts spend twice. Up to 20,000 rows and 4 MB.
+- **API** (`AdSpendSource`): Meta (insights per ad and day), TikTok (integrated report, `AUCTION_AD`), Google Ads (GAQL,
+  `cost_micros`, needs `PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN`), Snapchat (stats per ad, micros). **All four are untested
+  against the live APIs:** built from each platform's documentation and tested with HTTP fakes only. With
+  `PROFIT_AD_SPEND_DRIVER=fake` (the default) and in Lab workspaces, accounts read deterministic fake spend and nothing
+  calls a platform.
+- **Accounts** are connected with a token the seller gets from the platform (a Meta system-user token, a TikTok or
+  Snapchat access token, a Google OAuth token). The token is encrypted with APP_KEY (`EncryptedColumns`), never returned
+  or logged. The OAuth consent screens and token refresh are not built (they need Trik's app on each platform). A failure
+  is kept on the account (`last_error`: `token-invalid`, `rate-limited`, `unavailable`, `bad-response`, `not-configured`,
+  `secret-unreadable`); temporary ones retry with backoff.
+- **Currencies:** each row keeps its own currency and amount, and `spend_converted` in the workspace's currency at the
+  seller's stored rate of its day (`profit_fx_rates`; `PUT /v1/profit/fx-rates`). Without a rate the row isn't counted and
+  the day's orders say `fx_rate` missing. WhatsApp costs (USD) without a stored USD rate use Trik's estimate
+  (`MESSAGE_COSTS_EGP_PER_USD`) for EGP workspaces, marked `fx_rate` missing.
+
+## Reports (#223, #224; Analytics module routes)
+
+`GET /v1/analytics/profit?from=&to=&by=day|product|campaign|courier|governorate|source|agent` reads `profit_daily` only:
+the rollup per day, dimension and key, rebuilt with its day. A year of a 1M-order workspace is at most 366 rows per key,
+read through the primary key `(workspace_id, dimension, day, key)`, so the report's cost doesn't grow with orders.
+Products get each order's parts shared by line totals (product cost is each line's own), so product rows add up to the
+orders. `campaign` groups by attribution (`ad:<id>`, `chat_link:<id>`, `campaign:<id>` for WhatsApp campaigns, `none`).
+
+`GET /v1/analytics/ads?from=&to=` (92 days at most): per ad or post, the conversations it started (Channels' ad
+touches), the orders attributed to it, delivered orders and revenue (`Orders\OrderOutcomes`), its spend and ROAS =
+delivered revenue ÷ spend, cost per delivered order. Ads with spend but no conversation are listed too.
+
+**Measured** (local Postgres 19 in Docker, one workspace, PHP 8.5 CLI):
+- computing one day of 3,000 orders (2 items each, a third attributed to 20 ads, 40 spend rows, 202 costs): **~0.4 s and
+  19 queries** (orders, items, attributions, costs, spend, message costs, then upserts in chunks of 1,000);
+- a year's report from ~850,000 rollup rows (two years × 6 dimensions × 200 keys a day, about what 1M orders a year
+  produce): **5 ms** by day, **~90 ms** by product or governorate (200 keys).
+
+## HTTP
+
+| Route | Permission | Flags |
+|---|---|---|
+| `GET /v1/profit/settings`, `PUT` | `profit.finance.read` / `profit.costs.manage` | `profit` |
+| `GET /v1/profit/product-costs?sku=`, `POST` (idempotent), `POST …/import` (CSV, idempotent), `DELETE …/{cost}` | `profit.finance.read` / `profit.costs.manage` | `profit` |
+| `GET /v1/profit/fx-rates`, `PUT`, `DELETE …/{currency}/{day}` | `profit.finance.read` / `profit.costs.manage` | `profit` |
+| `GET /v1/profit/orders/{order}` | `profit.finance.read` | `profit` |
+| `GET /v1/profit/ad-accounts`, `POST` (idempotent), `DELETE …/{account}`, `POST …/{account}/sync` | `profit.finance.read` / `profit.ad_spend.manage` | `profit`, `ad_spend` |
+| `GET /v1/profit/ad-spend?from=&to=&platform=`, `POST …/import` (CSV, idempotent) | `profit.finance.read` / `profit.ad_spend.manage` | `profit`, `ad_spend` |
+| `GET /v1/analytics/profit`, `GET /v1/analytics/ads` | `profit.finance.read` | `profit` (+ `ad_spend`) |
 
 ## Public API (Application layer)
 
-| Contract | Purpose |
+| Class | Purpose |
 |---|---|
+| `ProfitReport` | `report($ws, $from, $to, $by)` from the rollups; `order($id)` one order's profit |
+| `AdResults` | `report(...)` results per ad |
+| `Recompute` | queue the days a change touches (`day`, `days`, `order`, `since`, `recent`) |
+| `ProfitDays` | `compute($ws, $day)` one workspace day (the job's work) |
+| `ProductCosts`, `FxRates`, `ProfitSettings`, `AdSpend`, `AdAccounts` | the inputs |
+| `Contracts\AdSpendSource` | a platform's daily spend (Meta, TikTok, Google, Snapchat, Fake) |
+
+**Courier fees:** read through `App\Support\Profit\CourierFees` (order id → fee). Bound to `NoCourierFees` (none
+known) until the couriers' settlements land (#202, PR #577 adds `couriers_shipments.fees`): **integration point:** the
+Couriers module binds an implementation that reads the settled fee by order (converted from the order's currency like
+the other amounts). Until then shipping uses the `shipping_cost` setting.
 
 ## Events
 
 | Emits | Listens to |
 |---|---|
+| (none) | `Orders\OrderChanged` (recompute the order's day) |
+
+Logs: `profit.day_computed` (workspace, day, orders, unallocated, ms), `profit.ad_synced`, `profit.ad_sync_failed`
+(platform and code, never the token).
+
+## Settings (`config/profit.php`)
+
+| Env | Default | Meaning |
+|---|---|---|
+| `FEATURE_PROFIT`, `FEATURE_AD_SPEND` | `none` in production, `all` elsewhere | The flags |
+| `PROFIT_AD_SPEND_DRIVER` | `fake` | `live` calls the platforms with each account's token |
+| `PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN` | empty | Google Ads API access (empty: Google spend by CSV only) |
+| `PROFIT_SYNC_DAYS` | 3 | Days each sync reads |
+| `PROFIT_RECOMPUTE_DAYS` | 400 | How far back a cost, rate or settings change recomputes |
+| `PROFIT_RECOMPUTE_DELAY` | 60 | Seconds a day's recompute waits to gather changes |
+| `PROFIT_CSV_MAX_ROWS`, `PROFIT_CSV_MAX_KB` | 20,000, 4,096 | One import's size |
+
+## Tables
+
+All on the workspace's shard, under row-level security: `profit_settings`, `profit_product_costs`, `profit_fx_rates`,
+`profit_ad_accounts` (tokens encrypted), `profit_ad_spend`, `profit_orders` (one row per order), `profit_daily` (the
+rollups). Channels gains two partial indexes for the ad reports.
+
+## Not done yet
+
+- The web screens (`apps/web/layers/analytics`).
+- OAuth consent flows and token refresh for the ad platforms; the live adapters need a check against each real API.
+- Courier fees (waits for #202 / PR #577), payment gateway fees from real gateways (#149).
+- CSV exports of the profit reports.
