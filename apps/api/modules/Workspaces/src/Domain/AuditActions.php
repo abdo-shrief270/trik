@@ -114,6 +114,8 @@ final class AuditActions
         'campaign.remaining_cancelled' => ['ar' => 'إلغاء باقي أجزاء حملة', 'en' => 'Remaining campaign parts cancelled'],
         'campaign.remaining_stopped' => ['ar' => 'توقف باقي أجزاء حملة', 'en' => 'Remaining campaign parts stopped'],
         'message_costs.budget_updated' => ['ar' => 'تعديل ميزانية الرسائل', 'en' => 'Message budget changed'],
+        'ai.settings_updated' => ['ar' => 'تعديل إعدادات الذكاء الاصطناعي', 'en' => 'AI settings changed'],
+        'ai.answer_reviewed' => ['ar' => 'مراجعة رد للمساعد الذكي', 'en' => 'AI answer reviewed'],
         'compliance.request_received' => ['ar' => 'استلام طلب خصوصية', 'en' => 'Privacy request received'],
         'compliance.data_exported' => ['ar' => 'تجهيز بيانات عميل', 'en' => "Customer's data exported"],
         'compliance.data_redacted' => ['ar' => 'مسح بيانات عميل', 'en' => "Customer's data erased"],

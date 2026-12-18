@@ -62,6 +62,9 @@ enum WorkspaceRole: string
         // selling in chat (WP23): the catalogue to send products, and the customer's cart, checkout and stock alerts
         'commerce.catalog.view',
         'selling.carts.manage',
+        // the AI assistant in the composer (WP22): suggestions, summaries, rewrites, translation, transcripts; and taking a
+        // conversation from the AI agent or giving it back
+        'ai.assist.use',
     ];
 
     /**
@@ -70,6 +73,7 @@ enum WorkspaceRole: string
      * permissions, so a new `.view` permission has to be added here.
      */
     private const array READ_ONLY = [
+        'ai.settings.view',
         'analytics.performance.view',
         'analytics.reports.view',
         'automations.automations.view',
@@ -148,6 +152,9 @@ enum WorkspaceRole: string
                 'payments.accounts.view',
                 // selling in chat (WP23): sees the discounts, shipping rates and selling settings
                 'selling.settings.view',
+                // the AI agent (WP22): its settings, knowledge and results to read; its answers to review and correct
+                'ai.settings.view',
+                'ai.answers.review',
             ],
             self::Agent => self::AGENT,
             // the confirmation board and the chat with the customer; no settings, no new orders

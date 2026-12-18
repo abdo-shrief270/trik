@@ -22,6 +22,24 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   and ordered in the workspace's currency (also every chat order now, instead of always EGP); a customer's "Confirm order"
   places only the cart they were shown (`cart-changed` otherwise); back-in-stock alerts wait for the end of quiet hours;
   carts, alerts and coupon uses follow a customer merge (#273).
+- **AI assistant and AI agent** (WP22, API: #233, #232, #234, #256–#266; fake model): an `Ai` module with an
+  `LlmProvider` interface (chat with tools, embeddings, transcription), a deterministic fake and an Anthropic Messages API
+  adapter (`claude-sonnet-5-5` by default; tested with HTTP fakes only). A monthly AI budget per workspace with usage
+  metering (tokens to millionths of a USD) and a hard stop (409 `ai-budget-reached`). The assistant: suggested replies,
+  summaries, rewrites in a tone, spelling, translation, voice note transcripts and a template category advisor (#266,
+  rules over the template's own words). Knowledge from pages (SafeUrl), text documents (Media), FAQ entries and reviewed
+  answers, chunked and embedded into Postgres (`real[]`; no pgvector in CI). The agent answers customers only from
+  knowledge and live catalogue/order tools (status, products, confirm, cancel, edit, create: opt-in, the customer's own
+  orders, catalogue prices), with code guardrails (escalation topics, requests for a person, prompt injection, no number
+  the grounding lacks), Arabic dialects and Arabizi, voice notes, hand-off with a summary, a pause the moment a person
+  replies or types, an audit trail of every AI action, a review queue whose corrections become knowledge, and results.
+  Flags `ai_assist` and `ai_agent` (`none` in production); `AI_PROVIDER` defaults to `none` in production.
+  Review fixes: the budget's hard stop holds under concurrency (each call in flight holds its worst case,
+  `ai_budget_holds`); the agent skips blocked customers and those who revoked consent, runs one turn at a time per
+  conversation, creates at most one order per message, never sends a reply cut off by `max_tokens`, and follows merged
+  contacts; the Anthropic adapter sends thinking blocks back unchanged in the tool loop and allows enough output for
+  adaptive thinking; privacy erasure also covers answers learned from the customer's words and the agent's tool inputs;
+  retention (`conversations_days`, `logs_days`) purges the AI copies of conversations and the AI actions log.
 - **Transactional outbox** (#29, ADR 0006): `order.confirmed.v1` and `deposit.paid.v1` (gateway payments) are written to
   `events_outbox` in the change's transaction, on the workspace's shard, behind the `outbox` flag (`none` by default).
   `trik:outbox:relay` (every minute) publishes them in order per workspace through a transport: `log` by default

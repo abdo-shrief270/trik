@@ -109,6 +109,13 @@ final class Retention
             $result['notes'] = $this->batched('inbox_notes', 'workspace_id = ?::uuid and created_at < ?::timestamptz', [$ws, $before]);
             $result['previews'] = $this->batched('inbox_conversations', 'workspace_id = ?::uuid and last_message_at < ?::timestamptz and last_message_preview is not null', [$ws, $before],
                 set: 'last_message_preview = null');
+            // the AI agent's copies of the conversation (WP22): what the customer wrote and the replies (the answer rows
+            // stay for the results page), hand-off summaries, voice note transcripts
+            $result['ai_answers'] = $this->batched('ai_answers', 'workspace_id = ?::uuid and created_at < ?::timestamptz and (customer_text is not null or reply is not null or corrected_text is not null)',
+                [$ws, $before], set: 'customer_text = null, reply = null, corrected_text = null');
+            $result['ai_summaries'] = $this->batched('ai_conversations', 'workspace_id = ?::uuid and changed_at < ?::timestamptz and summary is not null', [$ws, $before],
+                set: 'summary = null', key: 'conversation_id');
+            $result['ai_transcripts'] = $this->batched('ai_transcripts', 'workspace_id = ?::uuid and created_at < ?::timestamptz', [$ws, $before], key: 'message_id');
         }
         if (($before = $cut($row->media_days)) !== null) {
             $types = "'".implode("','", self::MEDIA_TYPES)."'";
@@ -121,6 +128,7 @@ final class Retention
             $result['store_deliveries'] = $this->batched('commerce_webhook_events', 'workspace_id = ?::uuid and processed_at < ?::timestamptz', [$ws, $before]);
             $result['outbound_webhooks'] = $this->batched('commerce_webhook_deliveries', "workspace_id = ?::uuid and created_at < ?::timestamptz and status <> 'pending'", [$ws, $before]);
             $result['assignment_events'] = $this->batched('team_assignment_events', 'workspace_id = ?::uuid and created_at < ?::timestamptz', [$ws, $before]);
+            $result['ai_actions'] = $this->batched('ai_actions', 'workspace_id = ?::uuid and created_at < ?::timestamptz', [$ws, $before]);
         }
 
         RetentionSettings::query()->whereKey($ws)->update(['last_run_at' => now(), 'last_result' => json_encode($result, JSON_THROW_ON_ERROR)]);
@@ -134,12 +142,12 @@ final class Retention
      *
      * @param  list<mixed>  $bindings
      */
-    private function batched(string $table, string $where, array $bindings, bool $partitioned = false, ?string $set = null): int
+    private function batched(string $table, string $where, array $bindings, bool $partitioned = false, ?string $set = null, string $key = 'id'): int
     {
         $batch = max(100, (int) config('compliance.retention.batch', 5000));
         $max = max(1, (int) config('compliance.retention.max_batches', 20));
-        $key = $partitioned ? '(id, created_at)' : 'id';
-        $pick = 'select '.($partitioned ? 'id, created_at' : 'id')." from {$table} where {$where} limit {$batch}";
+        $pick = 'select '.($partitioned ? 'id, created_at' : $key)." from {$table} where {$where} limit {$batch}";
+        $key = $partitioned ? '(id, created_at)' : $key;
         $sql = $set === null
             ? "delete from {$table} where {$key} in ({$pick})"
             : "update {$table} set {$set} where {$key} in ({$pick})";

@@ -137,6 +137,24 @@ final class MessageHistory
     }
 
     /**
+     * A customer's file message for other modules (voice note transcripts, AI, WP22): its type, the stored file (null
+     * while it downloads, or when it couldn't be stored) and the customer's phone. Null for an outbound message or an
+     * unknown id.
+     *
+     * @return array{type: string, media_id: string|null, attachment_status: string|null, contact_phone: string}|null
+     */
+    public function inboundMedia(string $messageId): ?array
+    {
+        $m = Message::query()->where('id', $messageId)->where('direction', 'in')->first(['id', 'type', 'body', 'contact_phone']);
+        if ($m === null) {
+            return null;
+        }
+        $status = $m->body['attachment_status'] ?? null;
+
+        return ['type' => $m->type, 'media_id' => $m->attachmentId(), 'attachment_status' => is_string($status) ? $status : null, 'contact_phone' => $m->contact_phone];
+    }
+
+    /**
      * Why an outgoing message failed, as the provider's error code (`131026`: not on WhatsApp), for other modules (#198).
      * The send's own error, or the first of the status webhook's errors; null when there is none.
      */
