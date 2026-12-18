@@ -215,11 +215,15 @@ expiries and tracking polls, ids only per shard, each job in its workspace.
 
 ## Events
 
+`SettledCourierFees` implements `App\Support\Profit\CourierFees`: each settled shipment's fee, in the settlement's
+currency, for the true profit of its order (#220).
+
 | Emits | Listens to |
 |---|---|
 | via Orders: `OrderChanged`, `OrderDeliveryChanged` (Automations' `order_out_for_delivery` and `order_delivery_failed` triggers follow) | `Orders\OrderDeliveryChanged` (updates, review scheduling) |
 | real time: `review.unhappy`, `delivery_rescue.needs_agent`, `return.updated` on `inbox:{workspace}` | `WhatsApp\MessageReceived` (review and rescue answers, queued) |
 | | `WhatsApp\MessagesLogged` (rescue address replies; in-transaction, set-based, see above) |
+| `SettlementImported` (after an import: the matched orders; Profit recomputes their profit, #220) | |
 
 ## Not yet
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Contacts\Infrastructure\Models;
 
 use App\Support\Tenancy\BelongsToWorkspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -24,11 +25,16 @@ use Modules\Contacts\Infrastructure\Factories\ContactFactory;
  * @property Carbon|null $flagged_at
  * @property string|null $flagged_by
  * @property string|null $flag_reason
+ * @property string|null $merged_into_id
+ * @property Carbon|null $merged_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  *
  * The `attributes` column (custom attributes, #73) shares its name with Eloquent's own property: read it with
  * customAttributes(), write it with setAttribute('attributes', …) or fill().
+ *
+ * A contact merged into another (#273) keeps its row (its consent ledger and timeline are append-only) but is left out
+ * of every query through the `unmerged` global scope; `Contact::withMerged()` reads it (phone lookups, privacy, undo).
  */
 final class Contact extends Model
 {
@@ -46,7 +52,20 @@ final class Contact extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['attributes' => 'array', 'blocked_at' => 'datetime', 'flagged_at' => 'datetime'];
+        return ['attributes' => 'array', 'blocked_at' => 'datetime', 'flagged_at' => 'datetime', 'merged_at' => 'datetime'];
+    }
+
+    protected static function booted(): void
+    {
+        self::addGlobalScope('unmerged', function (Builder $query): void {
+            $query->whereNull('contacts_contacts.merged_into_id');
+        });
+    }
+
+    /** @return Builder<self> every contact, merged ones included */
+    public static function withMerged(): Builder
+    {
+        return self::query()->withoutGlobalScope('unmerged');
     }
 
     /** @return array<string, string|int|float> */

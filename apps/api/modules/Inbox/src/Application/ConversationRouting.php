@@ -8,6 +8,7 @@ use App\Support\Realtime\Realtime;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Inbox\Domain\ConversationStatus;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 
@@ -289,5 +290,73 @@ final class ConversationRouting
         }
 
         return $out;
+    }
+
+    /**
+     * Open conversations waiting for a reply per assignee (#277, the supervisor's live view): how many and since when
+     * the oldest has waited. One query.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, array{count: int, oldest: string|null}>
+     */
+    public function awaitingByAssignee(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+        $out = [];
+        $rows = Conversation::query()->whereIn('assignee_id', $userIds)->where('status', ConversationStatus::Open->value)->whereNotNull('awaiting_since')
+            ->groupBy('assignee_id')->selectRaw('assignee_id, count(*) as n, min(awaiting_since) as oldest')->get();
+        foreach ($rows as $r) {
+            $oldest = $r->getAttribute('oldest');
+            $out[(string) $r->getAttribute('assignee_id')] = ['count' => (int) $r->getAttribute('n'), 'oldest' => $oldest === null ? null : Carbon::parse($oldest)->utc()->toIso8601String()];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The queue now (#277): open, unassigned, not snoozed conversations, in all and per team, and the oldest wait.
+     *
+     * @return array{unassigned: int, oldest_waiting_since: string|null, by_team: list<array{team_id: string|null, unassigned: int}>}
+     */
+    public function queueSummary(): array
+    {
+        $rows = Conversation::query()->whereNull('assignee_id')->where('status', ConversationStatus::Open->value)
+            ->where(fn ($q) => $q->whereNull('snoozed_until')->orWhere('snoozed_until', '<=', now()))
+            ->groupBy('team_id')->selectRaw('team_id, count(*) as n, min(coalesce(awaiting_since, last_message_at)) as oldest')->get();
+        $total = 0;
+        $oldest = null;
+        $byTeam = [];
+        foreach ($rows as $r) {
+            $total += (int) $r->getAttribute('n');
+            $o = $r->getAttribute('oldest');
+            if ($o !== null && ($oldest === null || Carbon::parse($o)->lt($oldest))) {
+                $oldest = Carbon::parse($o);
+            }
+            $team = $r->getAttribute('team_id');
+            $byTeam[] = ['team_id' => $team === null ? null : (string) $team, 'unassigned' => (int) $r->getAttribute('n')];
+        }
+
+        return ['unassigned' => $total, 'oldest_waiting_since' => $oldest?->utc()->toIso8601String(), 'by_team' => $byTeam];
+    }
+
+    /**
+     * A supervisor moves a conversation (#277): to themselves (take over), to a teammate who can see conversations, or
+     * to nobody. As an assignment by a person with `inbox.conversations.assign` (recorded, `conversation.updated`).
+     * Null when there is no such conversation in the workspace.
+     *
+     * @return array{previous_assignee_id: string|null}|null
+     */
+    public function reassign(string $conversationId, ?string $assigneeId, string $actorId): ?array
+    {
+        $c = Str::isUuid($conversationId) ? Conversation::query()->whereKey($conversationId)->lockForUpdate()->first() : null;
+        if ($c === null) {
+            return null;
+        }
+        $previous = $c->assignee_id;
+        $this->manage->assign($c, $assigneeId, $actorId, true);
+
+        return ['previous_assignee_id' => $previous];
     }
 }

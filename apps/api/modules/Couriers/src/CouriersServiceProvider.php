@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace Modules\Couriers;
 
+use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Features\Features;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Profit\CourierFees;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Contacts\Domain\StopWords;
+use Modules\Couriers\Application\CouriersMergeStep;
 use Modules\Couriers\Application\CouriersPersonalData;
 use Modules\Couriers\Application\CustomerUpdates;
 use Modules\Couriers\Application\Jobs\HandleRescueReply;
 use Modules\Couriers\Application\Jobs\HandleReviewReply;
 use Modules\Couriers\Application\Rescues;
+use Modules\Couriers\Application\SettledCourierFees;
 use Modules\Couriers\Domain\RescueAnswer;
 use Modules\Couriers\Domain\ReviewRating;
 use Modules\Couriers\Infrastructure\Console\TickCommand;
@@ -30,6 +34,12 @@ use Modules\WhatsApp\Domain\Direction;
  */
 final class CouriersServiceProvider extends ModuleServiceProvider
 {
+    protected function registerModule(): void
+    {
+        // the courier's settled fee per order, for the true profit (#220)
+        $this->app->bind(CourierFees::class, SettledCourierFees::class);
+    }
+
     protected function permissions(): array
     {
         return [
@@ -50,6 +60,7 @@ final class CouriersServiceProvider extends ModuleServiceProvider
     {
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'couriers');
         app(PersonalDataRegistry::class)->register(CouriersPersonalData::class);
+        app(ContactMergeSteps::class)->register('couriers', CouriersMergeStep::class); // a customer merge (#273)
 
         Event::listen(OrderDeliveryChanged::class, fn (OrderDeliveryChanged $event) => app(CustomerUpdates::class)->deliveryChanged($event));
         // answers to a review request (#114) and to a delivery rescue (#196), handled on the queue

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Channels;
 
+use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Messaging\PersonalLinks;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Modules\Channels\Application\ChannelsMergeStep;
 use Modules\Channels\Application\ChannelsPersonalData;
 use Modules\Channels\Application\EntryPoints;
 use Modules\Channels\Application\Jobs\AttributeOrder;
@@ -52,6 +54,8 @@ final class ChannelsServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        // its part of a customer merge (#273)
+        app(ContactMergeSteps::class)->register('channels', ChannelsMergeStep::class);
         RateLimiter::for('channels-public', fn (Request $request): Limit => Limit::perMinute(max(1, (int) config('channels.public_per_minute', 60)))->by('channels-public:'.$request->ip()));
         // the website chat's public API: a first barrier per IP before any database read (finer limits in Webchat)
         RateLimiter::for('webchat-public', fn (Request $request): Limit => Limit::perMinute(120)->by('webchat-public:'.$request->ip()));

@@ -9,6 +9,7 @@ use App\Support\Authorization\PermissionRegistry;
 use App\Support\BotCheck\BotCheck;
 use App\Support\BotCheck\TurnstileBotCheck;
 use App\Support\Cache\Durable;
+use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Database\ReadConnectionEstablished;
 use App\Support\Database\TrikPostgresConnection;
 use App\Support\Events\EventPublisher;
@@ -73,6 +74,7 @@ final class AppServiceProvider extends ServiceProvider
         });
         $this->app->singleton(PermissionRegistry::class);
         $this->app->singleton(PersonalDataRegistry::class);
+        $this->app->singleton(ContactMergeSteps::class);
         $this->app->scoped(PermissionGate::class);
         // the request's or job's trace (#31): scoped, so each one starts empty under Octane and in queue workers
         $this->app->scoped(TraceContext::class);

@@ -59,6 +59,12 @@ tags:
   description: 'The public REST API (#284) under `/v1/public`, with a developer key (`developerApiKey`): contacts, conversations, messages, orders, templates, campaigns, reports, sending messages (#146) and one-time codes (#287), REST hooks for Zapier, Make and n8n (#208). Cursor pagination (`per_page`, `cursor`), problem+json errors with a stable `code`, `Idempotency-Key` on writes that send or create (24 hours, per workspace and key mode). Phones and emails are masked unless the key has `contacts.pii`. The filtered OpenAPI document is at `GET /v1/public/openapi.json`; the guide is docs/guides/en/developer-api.md.'
 - name: Media
   description: 'Private files for conversations: uploads, signed links, virus scanning (#94, #65).'
+- name: Profit
+  description: 'True profit and ad spend (WP25: #220–#224): product costs, exchange rates, cost settings, ad accounts and spend imports, each order''s profit.'
+- name: CRM
+  description: 'CRM depth (WP27, feature flag `crm`): dynamic segments (#75, #124) used as campaign and automation audiences, the sales pipeline with lost reasons (#270, #271), tasks and follow-ups (#272), and duplicate customers with merge and undo (#273, #236).'
+- name: Supervision
+  description: 'Team supervision (WP27, feature flag `supervision`): the live view, take-over, reassign and coaching notes (#277), quality scorecards (#278), targets and commission (#279), and agent activity from the app heartbeat only (#280).'
 paths:
   /auth/register:
     post:
@@ -9462,6 +9468,12 @@ paths:
                         maximum: 10
                         description: '`button`: the URL button''s index (from 0), whose URL in the approved template must be `<short link base>/r/{{1}}`; `body`: the body variable number `{{n}}` (from 1) the link fills.'
                   description: 'Links that become a personal short link per recipient (#128): who clicked is recorded (the contact, never the phone). Drafts only; `[]` removes them.'
+                segment_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: 'A dynamic segment of the workspace (needs the `crm` feature; 422 otherwise). Null: every opted-in customer.'
       responses:
         '201':
           description: The draft
@@ -9612,6 +9624,12 @@ paths:
                         maximum: 10
                         description: '`button`: the URL button''s index (from 0), whose URL in the approved template must be `<short link base>/r/{{1}}`; `body`: the body variable number `{{n}}` (from 1) the link fills.'
                   description: 'Links that become a personal short link per recipient (#128): who clicked is recorded (the contact, never the phone). Drafts only; `[]` removes them.'
+                segment_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: 'A dynamic segment of the workspace (needs the `crm` feature; 422 otherwise). Null: every opted-in customer.'
       responses:
         '200':
           description: The draft
@@ -24671,6 +24689,3388 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /analytics/profit:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsProfit
+      summary: Profit dashboard
+      x-permission: profit.finance.read
+      description: Real profit against revenue (#223) by day, product, campaign (attribution), courier, governorate, source or agent, from the daily rollups. A year at most. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 'First day (the workspace''s time zone). Default: 29 days before `to`.'
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      - in: query
+        name: by
+        schema:
+          type: string
+          enum:
+          - day
+          - product
+          - campaign
+          - courier
+          - governorate
+          - source
+          - agent
+          default: day
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfitReport'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/ads:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsAds
+      summary: Results per ad
+      x-permission: profit.finance.read
+      description: Which ad or post started conversations, the orders and delivered orders it brought, its spend and ROAS (#224). 92 days at most. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 'First day (the workspace''s time zone). Default: 29 days before `to`.'
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdResults'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/settings:
+    get:
+      tags:
+      - Profit
+      operationId: profitSettings
+      summary: Cost settings
+      x-permission: profit.finance.read
+      description: The seller's cost assumptions (#220). Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfitSettings'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Profit
+      operationId: updateProfitSettings
+      summary: Change cost settings
+      x-permission: profit.costs.manage
+      description: Changes the cost assumptions and recomputes the recent days' profit (queued). Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shipping_cost:
+                  type:
+                  - integer
+                  - 'null'
+                  format: int64
+                  description: The courier's charge per parcel when its own fee isn't known.
+                return_cost:
+                  type:
+                  - integer
+                  - 'null'
+                  format: int64
+                  description: 'The return leg of a refused parcel; null: the outbound amount again (both ways).'
+                cod_fee_bps:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 10000
+                  description: Cash-collection fee in basis points of the amount collected (delivered COD orders).
+                cod_fee_fixed:
+                  type:
+                  - integer
+                  - 'null'
+                  format: int64
+                  description: Fixed cash-collection fee per delivered COD order.
+                payment_fee_bps:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 10000
+                  description: Payment fee of prepaid orders, in basis points of the total.
+                include_message_costs:
+                  type: boolean
+                  description: Share the day's WhatsApp costs out to its orders.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfitSettings'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/product-costs:
+    get:
+      tags:
+      - Profit
+      operationId: listProductCosts
+      summary: Product costs
+      x-permission: profit.finance.read
+      description: Costs per SKU with the day each takes effect (#221), newest first. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: sku
+        schema:
+          type: string
+          maxLength: 100
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Product costs
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProductCost'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Profit
+      operationId: createProductCost
+      summary: Enter a product cost
+      x-permission: profit.costs.manage
+      description: A SKU's cost from a day on (default today). Replaces the row of the same SKU and day. Past orders keep the cost in effect on their day; the days from `effective_from` are recomputed. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - sku
+              - cost
+              properties:
+                sku:
+                  type: string
+                  maxLength: 100
+                cost:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 10000000000
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  example: EGP
+                  description: 'Default: the workspace''s.'
+                effective_from:
+                  type: string
+                  format: date
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 200
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProductCost'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/product-costs/import:
+    post:
+      tags:
+      - Profit
+      operationId: importProductCosts
+      summary: Import product costs
+      x-permission: profit.costs.manage
+      description: A spreadsheet with SKU and cost columns, optionally the date and currency (English or Arabic headers). Valid rows are saved, the rest reported. 10 a minute. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: A CSV file (UTF-8 or UTF-16, comma, semicolon or tab), up to PROFIT_CSV_MAX_ROWS rows (20,000) and PROFIT_CSV_MAX_KB (4 MB).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CsvImportResult'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /profit/product-costs/{cost}:
+    delete:
+      tags:
+      - Profit
+      operationId: deleteProductCost
+      summary: Delete a product cost
+      x-permission: profit.costs.manage
+      description: Removes the row; the days from its date are recomputed. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: cost
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /profit/fx-rates:
+    get:
+      tags:
+      - Profit
+      operationId: listFxRates
+      summary: Exchange rates
+      x-permission: profit.finance.read
+      description: The stored rates into the workspace's currency (`meta.currency`). Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: Rates
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FxRate'
+                  meta:
+                    type: object
+                    required:
+                    - currency
+                    properties:
+                      currency:
+                        type: string
+                        pattern: ^[A-Z]{3}$
+                        example: EGP
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Profit
+      operationId: setFxRate
+      summary: Store an exchange rate
+      x-permission: profit.costs.manage
+      description: A rate from a day on (replaces the same currency and day). Ad spend and costs in that currency are converted again and the days from it recomputed. Without a USD rate, an EGP workspace's message costs use Trik's estimate and are marked `fx_rate` missing. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - currency
+              - effective_from
+              - rate
+              properties:
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  example: EGP
+                effective_from:
+                  type: string
+                  format: date
+                rate:
+                  type: string
+                  example: '50.25'
+                  description: Positive, at most 6 decimals.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FxRate'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/fx-rates/{currency}/{day}:
+    delete:
+      tags:
+      - Profit
+      operationId: deleteFxRate
+      summary: Delete an exchange rate
+      x-permission: profit.costs.manage
+      description: Removes the rate of that currency and day. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: currency
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+      - in: path
+        name: day
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /profit/orders/{order}:
+    get:
+      tags:
+      - Profit
+      operationId: orderProfit
+      summary: An order's true profit
+      x-permission: profit.finance.read
+      description: The order's profit and every part of it (#220); computed now when its day hasn't been yet. 120 a minute. Behind the `profit` feature; owners and admins (`profit.finance.read` is not a `.view` permission, so read-only and the other built-in roles don't have it).
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderProfit'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /profit/ad-accounts:
+    get:
+      tags:
+      - Profit
+      operationId: listAdAccounts
+      summary: Ad accounts
+      x-permission: profit.finance.read
+      description: Connected ad accounts and their sync state (#222). Tokens are never returned. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdAccount'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Profit
+      operationId: connectAdAccount
+      summary: Connect an ad account
+      x-permission: profit.ad_spend.manage
+      description: 'Connects (or reconnects: 200) an account with a token from the platform, encrypted at rest, and queues its first sync. Meta `act_<digits>` or digits, TikTok advertiser id, Google customer id (with or without dashes), Snapchat account uuid. 20 accounts per workspace (422 `ad-account-limit`). Lab workspaces, and installations without `PROFIT_AD_SPEND_DRIVER=live`, read deterministic fake spend. Behind the `profit` and `ad_spend` features.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - platform
+              - external_id
+              - name
+              - currency
+              - access_token
+              properties:
+                platform:
+                  type: string
+                  enum:
+                  - meta
+                  - tiktok
+                  - google
+                  - snapchat
+                external_id:
+                  type: string
+                  maxLength: 64
+                name:
+                  type: string
+                  maxLength: 120
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  example: EGP
+                  description: The account's currency (its spend is reported in it).
+                access_token:
+                  type: string
+                  minLength: 8
+                  maxLength: 4096
+                  writeOnly: true
+                refresh_token:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+                  writeOnly: true
+                token_expires_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+      responses:
+        '200':
+          description: Reconnected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdAccount'
+                required:
+                - data
+        '201':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdAccount'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/ad-accounts/{account}:
+    delete:
+      tags:
+      - Profit
+      operationId: deleteAdAccount
+      summary: Disconnect an ad account
+      x-permission: profit.ad_spend.manage
+      description: Deletes the account and its token; its imported spend stays. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Disconnected
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /profit/ad-accounts/{account}/sync:
+    post:
+      tags:
+      - Profit
+      operationId: syncAdAccount
+      summary: Sync an ad account
+      x-permission: profit.ad_spend.manage
+      description: Queues a sync of the last days (`PROFIT_SYNC_DAYS`, 3) or of `from`–`to` (93 days at most); those days' rows are replaced. 6 a minute. The tick syncs every account every six hours. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                from:
+                  type: string
+                  format: date
+                to:
+                  type: string
+                  format: date
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - queued
+                    - account
+                    properties:
+                      queued:
+                        type: boolean
+                      account:
+                        $ref: '#/components/schemas/AdAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /profit/ad-spend:
+    get:
+      tags:
+      - Profit
+      operationId: listAdSpend
+      summary: Ad spend
+      x-permission: profit.finance.read
+      description: Daily spend per campaign, ad set and ad, newest day first. Behind the `profit` and `ad_spend` features.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+        description: First day.
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Last day, included.
+      - in: query
+        name: platform
+        schema:
+          type: string
+          enum:
+          - meta
+          - tiktok
+          - google
+          - snapchat
+          - other
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Ad spend
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdSpendRow'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /profit/ad-spend/import:
+    post:
+      tags:
+      - Profit
+      operationId: importAdSpend
+      summary: Import ad spend
+      x-permission: profit.ad_spend.manage
+      description: 'An export from Ads Manager, TikTok, Google Ads or Snapchat, or the seller''s sheet: a day and the amount spent per row, optionally campaign, ad set and ad ids and names, impressions and clicks. The same day and ids replace earlier rows; the days are recomputed. 10 a minute. Behind the `profit` and `ad_spend` features.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: A CSV file (UTF-8 or UTF-16, comma, semicolon or tab), up to PROFIT_CSV_MAX_ROWS rows (20,000) and PROFIT_CSV_MAX_KB (4 MB).
+                platform:
+                  type: string
+                  enum:
+                  - meta
+                  - tiktok
+                  - google
+                  - snapchat
+                  - other
+                  description: When the file has no platform column.
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  example: EGP
+                  description: 'When neither a column nor the spend header ("Amount spent (USD)") says. Default: the workspace''s.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CsvImportResult'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /crm/segments:
+    get:
+      operationId: listSegments
+      summary: Dynamic segments
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: contacts.segments.view
+      description: Requires `contacts.segments.view`. By name; `count` is the last one computed. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: Segments
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Segment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createSegment
+      summary: Save a dynamic segment
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - definition
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+                definition:
+                  $ref: '#/components/schemas/SegmentDefinition'
+      x-permission: contacts.segments.manage
+      description: Requires `contacts.segments.manage`. Names are unique per workspace (409 `segment-name-taken`); at most `CONTACTS_SEGMENTS_MAX` (100) segments (409 `segment-limit`). Unknown fields, operators, custom fields and tags answer 422. Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '201':
+          description: The segment, with a live count
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Segment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/segments/preview:
+    post:
+      operationId: previewSegment
+      summary: Count an unsaved definition
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - definition
+              properties:
+                definition:
+                  $ref: '#/components/schemas/SegmentDefinition'
+      x-permission: contacts.segments.view
+      description: Requires `contacts.segments.view`. The count and the first 10 customers. Counting is limited per person (30 a minute, 429) and bounded in time (`CONTACTS_SEGMENTS_TIMEOUT_MS`, 503 `segment-timeout`). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: Count and sample
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - count
+                    - sample
+                    properties:
+                      count:
+                        type: integer
+                      sample:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CrmCustomer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: The count ran past its time limit (`segment-timeout`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /crm/segments/{segment}:
+    get:
+      operationId: showSegment
+      summary: A segment with its live count
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: segment
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The segment
+      x-permission: contacts.segments.view
+      description: Requires `contacts.segments.view`. Counting is limited per person (30 a minute, 429). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The segment
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Segment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    patch:
+      operationId: updateSegment
+      summary: Change a segment
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: segment
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The segment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+                definition:
+                  $ref: '#/components/schemas/SegmentDefinition'
+      x-permission: contacts.segments.manage
+      description: Requires `contacts.segments.manage`. A new definition is counted again. Campaigns and automations that use the segment follow the change (a campaign freezes its audience when it starts). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The segment
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Segment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteSegment
+      summary: Delete a segment
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: segment
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The segment
+      x-permission: contacts.segments.manage
+      description: Requires `contacts.segments.manage`. A campaign or automation that names it matches nobody from then on. Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /crm/segments/{segment}/contacts:
+    get:
+      operationId: listSegmentContacts
+      summary: A segment's customers
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: segment
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The segment
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      x-permission: contacts.segments.view
+      description: Requires `contacts.segments.view`. In id order; `after` is `meta.next_after` of the previous page. Limited like counts (429). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: Customers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CrmCustomer'
+                  meta:
+                    type: object
+                    required:
+                    - next_after
+                    properties:
+                      next_after:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /crm/pipeline:
+    get:
+      operationId: showPipeline
+      summary: 'The pipeline: stages and lost reasons'
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: contacts.deals.view
+      description: Requires `contacts.deals.view`. The board's columns with their deals' count and value; the default stages and reasons are created on first use. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The pipeline
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Pipeline'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /crm/pipeline/stages:
+    put:
+      operationId: replacePipelineStages
+      summary: Replace the pipeline stages
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - stages
+              properties:
+                stages:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required:
+                    - name
+                    - kind
+                    properties:
+                      id:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 60
+                      kind:
+                        type: string
+                        enum:
+                        - open
+                        - won
+                        - lost
+      x-permission: contacts.pipeline.manage
+      description: Requires `contacts.pipeline.manage`. The whole list in order (1 to 20; at least one open stage; names unique). Existing stages keep their id; a stage left out must hold no deals (409 `stage-has-deals`). Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The pipeline
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Pipeline'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/pipeline/lost-reasons:
+    put:
+      operationId: replaceLostReasons
+      summary: Replace the lost reasons
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reasons
+              properties:
+                reasons:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required:
+                    - label
+                    properties:
+                      id:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+                      label:
+                        type: string
+                        minLength: 1
+                        maxLength: 80
+      x-permission: contacts.pipeline.manage
+      description: Requires `contacts.pipeline.manage`. The whole list in order (at most 50). Reasons left out are archived (closed deals and the report keep them). Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The pipeline
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Pipeline'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/pipeline/report:
+    get:
+      operationId: pipelineReport
+      summary: Won and lost deals, lost ones by reason
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      x-permission: contacts.deals.view
+      description: Requires `contacts.deals.view`. Deals closed between `from` and `to` (days, inclusive; default the last 30; at most a year). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PipelineReport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/deals:
+    get:
+      operationId: listDeals
+      summary: Deals
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: stage
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - open
+          - won
+          - lost
+      - name: owner
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: contact_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: conversation_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: contacts.deals.view
+      description: 'Requires `contacts.deals.view`. Newest in their stage first. Filters: `stage` (a board column), `status`, `owner` (`me` or a member id), `contact_id`, `conversation_id`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).'
+      responses:
+        '200':
+          description: Deals
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Deal'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createDeal
+      summary: Create a deal
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - contact_id
+              - title
+              properties:
+                contact_id:
+                  type: string
+                  format: uuid
+                stage_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                value:
+                  type: integer
+                  minimum: 0
+                  description: Piastres.
+                owner_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                conversation_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                order_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                expected_close_on:
+                  type:
+                  - string
+                  - 'null'
+                  format: date
+      x-permission: contacts.deals.manage
+      description: 'Requires `contacts.deals.manage`. Starts in the first open stage (or `stage_id`, an open one). The conversation and order must be the same customer''s; the owner a member who sees customers (default: the creator). On the customer''s timeline; audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).'
+      responses:
+        '201':
+          description: The deal
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Deal'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/deals/{deal}:
+    get:
+      operationId: showDeal
+      summary: A deal
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: deal
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deal
+      x-permission: contacts.deals.view
+      description: Requires `contacts.deals.view`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The deal
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Deal'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateDeal
+      summary: Change a deal
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: deal
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                value:
+                  type: integer
+                  minimum: 0
+                  description: Piastres.
+                owner_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                conversation_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                order_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                expected_close_on:
+                  type:
+                  - string
+                  - 'null'
+                  format: date
+      x-permission: contacts.deals.manage
+      description: Requires `contacts.deals.manage`. Title, value, owner, links, expected close day; the stage moves with `move`. Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The deal
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Deal'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteDeal
+      summary: Delete a deal
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: deal
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deal
+      x-permission: contacts.deals.manage
+      description: Requires `contacts.deals.manage`. Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /crm/deals/{deal}/move:
+    post:
+      operationId: moveDeal
+      summary: Move a deal to a stage
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: deal
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - stage_id
+              properties:
+                stage_id:
+                  type: string
+                  format: uuid
+                lost_reason_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                lost_note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+      x-permission: contacts.deals.manage
+      description: Requires `contacts.deals.manage`. A won or lost stage closes the deal; a lost one needs `lost_reason_id` while the workspace keeps reasons (422 `lost-reason-required`). An open stage reopens it. On the customer's timeline; audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The deal
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Deal'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/tasks:
+    get:
+      operationId: listTasks
+      summary: Tasks and follow-ups
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - open
+          - done
+          - cancelled
+      - name: owner
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: contact_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: conversation_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: deal_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: overdue
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - '0'
+          - '1'
+          - 'true'
+          - 'false'
+      - name: due_from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: due_to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: contacts.tasks.view
+      description: 'Requires `contacts.tasks.view`. Open tasks oldest due first (overdue on top); done and cancelled ones latest due first. Filters: `status` (default open), `owner` (`me` or a member id), `contact_id`, `conversation_id`, `deal_id`, `overdue`, `due_from`, `due_to`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).'
+      responses:
+        '200':
+          description: Tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CrmTask'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createTask
+      summary: Create a task
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              - due_at
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                notes:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+                due_at:
+                  type: string
+                  format: date-time
+                remind_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                owner_id:
+                  type: string
+                  format: uuid
+                contact_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                conversation_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                deal_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      x-permission: contacts.tasks.manage
+      description: 'Requires `contacts.tasks.manage`; giving it to someone else also needs `contacts.tasks.assign`. A conversation or deal fills in its customer (they must agree). The owner gets a real-time `task.reminder` on `user:{id}` at `remind_at` (default: the due time). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).'
+      responses:
+        '201':
+          description: The task
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CrmTask'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/tasks/{task}:
+    get:
+      operationId: showTask
+      summary: A task
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: task
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The task
+      x-permission: contacts.tasks.view
+      description: Requires `contacts.tasks.view`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: The task
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CrmTask'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateTask
+      summary: Change, complete or cancel a task
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: task
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                notes:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+                due_at:
+                  type: string
+                  format: date-time
+                remind_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                owner_id:
+                  type: string
+                  format: uuid
+                contact_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                conversation_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                deal_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                status:
+                  type: string
+                  enum:
+                  - open
+                  - done
+                  - cancelled
+      x-permission: contacts.tasks.manage
+      description: 'Requires `contacts.tasks.manage`. Your own tasks (or ones you created); anyone''s with `contacts.tasks.assign` (403 `not-task-owner`). `status`: done, cancelled, or open again. A new due or reminder time reminds again. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).'
+      responses:
+        '200':
+          description: The task
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CrmTask'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/duplicates:
+    get:
+      operationId: listDuplicates
+      summary: Suspected duplicate customers
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - open
+          - dismissed
+          - merged
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: contacts.contacts.merge
+      description: 'Requires `contacts.contacts.merge`. Pairs from the last scan, best first: the same national number (+20, 0 and bare forms: 60), the same email (50), the same name of two words or more (30). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).'
+      responses:
+        '200':
+          description: Pairs
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DuplicatePair'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/duplicates/scan:
+    post:
+      operationId: scanDuplicates
+      summary: Scan for duplicates
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: contacts.contacts.merge
+      description: Requires `contacts.contacts.merge`. Queued; at most one every 10 minutes (429 `scan-recently`). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - queued
+                    properties:
+                      queued:
+                        type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /crm/duplicates/{pair}/dismiss:
+    post:
+      operationId: dismissDuplicate
+      summary: Not the same person
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: pair
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The suggested pair
+      x-permission: contacts.contacts.merge
+      description: Requires `contacts.contacts.merge`. The pair is never suggested again. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '204':
+          description: Dismissed
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/{contact}/duplicates:
+    get:
+      operationId: listContactDuplicates
+      summary: A customer's possible duplicates
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: contact
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The customer
+      x-permission: contacts.contacts.merge
+      description: Requires `contacts.contacts.merge`. Found now (not from the scan), at most 20. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: Candidates
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - contact
+                      - reasons
+                      - score
+                      properties:
+                        contact:
+                          $ref: '#/components/schemas/CrmCustomer'
+                        reasons:
+                          type: array
+                          items:
+                            type: string
+                            enum:
+                            - phone
+                            - email
+                            - name
+                        score:
+                          type: integer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/{contact}/merge:
+    post:
+      operationId: mergeContacts
+      summary: Merge another customer into this one
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: contact
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - source_id
+              properties:
+                source_id:
+                  type: string
+                  format: uuid
+      x-permission: contacts.contacts.merge
+      description: 'Requires `contacts.contacts.merge`. In one transaction: this customer keeps their phone and fields and fills blanks from the other; opt-outs carry over; orders, deals, tasks, automation runs, clicks and the conversation (two conversations fold into one, history kept) move here. The other number then resolves to this customer. Undo within 24 hours (`CONTACTS_MERGE_UNDO_HOURS`). 422 `merge-same-contact`; 409 `contact-merged`. On the timeline; audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).'
+      responses:
+        '201':
+          description: The merge
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactMergeResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/merges:
+    get:
+      operationId: listContactMerges
+      summary: Recent merges
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      x-permission: contacts.contacts.merge
+      description: Requires `contacts.contacts.merge`. Newest first; `before` is `meta.next_before` of the previous page. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+      responses:
+        '200':
+          description: Merges
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactMerge'
+                  meta:
+                    type: object
+                    required:
+                    - next_before
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /crm/merges/{merge}/undo:
+    post:
+      operationId: undoContactMerge
+      summary: Undo a merge
+      tags:
+      - CRM
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: merge
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The merge
+      x-permission: contacts.contacts.merge
+      description: 'Requires `contacts.contacts.merge`. Within the window (409 `merge-undo-expired`), and only while the customer was not merged again (409 `merge-undo-blocked`: undo the later one first). Everything moved goes back; fields the merge filled are cleared unless edited since; opt-outs stay (the ledger is append-only). Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).'
+      responses:
+        '204':
+          description: Undone
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /inbox/conversations/{conversation}/merge:
+    post:
+      operationId: mergeConversations
+      summary: Merge another conversation into this one
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The conversation that stays
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - conversation_id
+              properties:
+                conversation_id:
+                  type: string
+                  format: uuid
+      x-permission: contacts.contacts.merge
+      description: 'Requires `contacts.contacts.merge`. One customer writing from two numbers: the other conversation''s customer is merged into this one''s (as `POST /contacts/{contact}/merge`), so both numbers'' messages read as this conversation and replies go to the number the customer last wrote from. Undo through `/crm/merges/{merge}/undo`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).'
+      responses:
+        '201':
+          description: The merge
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - id
+                    - target_id
+                    - source_id
+                    - conversation_id
+                    - undo_until
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      target_id:
+                        type: string
+                        format: uuid
+                      source_id:
+                        type: string
+                        format: uuid
+                      conversation_id:
+                        type: string
+                        format: uuid
+                      undo_until:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/supervision/live:
+    get:
+      operationId: supervisionLive
+      summary: 'The live view: agents and the queue'
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: team.supervision.view
+      description: 'Requires `team.supervision.view`. Each agent who answers customers: status, open conversations, how many wait for a reply and since when; the queue of unassigned conversations, in all and per team. Agents waiting longest first. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: The live view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupervisionLive'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /team/supervision/conversations/{conversation}/take-over:
+    post:
+      operationId: takeOverConversation
+      summary: Take over a conversation
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The conversation
+      x-permission: team.supervision.manage
+      description: Requires `team.supervision.manage`. The conversation becomes the supervisor's; the agent who had it gets `conversation.taken_over` on `user:{id}`. Audited (`team.conversation_taken_over`). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupervisionMove'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/supervision/conversations/{conversation}/reassign:
+    post:
+      operationId: reassignConversation
+      summary: Reassign a conversation
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - assignee_id
+              properties:
+                assignee_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      x-permission: team.supervision.manage
+      description: 'Requires `team.supervision.manage`. To a member who can see conversations (422 `assignee-cannot-view`), or null: back to the queue. Audited; the previous agent is told in real time. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupervisionMove'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/supervision/agents/{user}/notes:
+    get:
+      operationId: listCoachingNotes
+      summary: An agent's coaching notes
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The agent
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      x-permission: team.supervision.manage
+      description: Requires `team.supervision.manage`. Newest first; `before` is `meta.next_before`. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: A page, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CoachingNote'
+                  meta:
+                    type: object
+                    required:
+                    - next_before
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createCoachingNote
+      summary: Write a coaching note
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - body
+              properties:
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+                conversation_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      x-permission: team.supervision.manage
+      description: Requires `team.supervision.manage`. Private to supervisors and the agent (`coaching_note.created` on `user:{agent}`); optionally about a conversation. Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '201':
+          description: The note
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CoachingNote'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/supervision/notes/{note}:
+    delete:
+      operationId: deleteCoachingNote
+      summary: Delete a coaching note
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: note
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The note
+      x-permission: team.supervision.manage
+      description: Requires `team.supervision.manage`; only the author (403 `not-note-author`). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /team/activity:
+    get:
+      operationId: listAgentActivity
+      summary: The team's activity
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      x-permission: team.supervision.view
+      description: 'Requires `team.supervision.view`. Per agent and day (the workspace''s time zone): first and last time the app was open and minutes open, from the app''s heartbeat only (no keystrokes, screen or message content). `from`/`to` days (default the last 14; at most 92). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: Days, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentActivityDay'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/quality/checklists:
+    get:
+      operationId: listQualityChecklists
+      summary: Quality checklists
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: archived
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - '0'
+          - '1'
+          - 'true'
+          - 'false'
+      x-permission: team.quality.view
+      description: Requires `team.quality.view`. `archived=1` includes archived ones. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: Checklists
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/QualityChecklist'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createQualityChecklist
+      summary: Create a quality checklist
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - items
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required:
+                    - key
+                    - label
+                    properties:
+                      key:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_]{0,39}$
+                      label:
+                        type: string
+                        maxLength: 200
+                      weight:
+                        type: integer
+                        minimum: 1
+                        maximum: 10
+      x-permission: team.quality.manage
+      description: Requires `team.quality.manage`. 1 to 20 items, keys unique. Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '201':
+          description: The checklist
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QualityChecklist'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/quality/checklists/{checklist}:
+    put:
+      operationId: updateQualityChecklist
+      summary: Change or archive a checklist
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: checklist
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The checklist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - items
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required:
+                    - key
+                    - label
+                    properties:
+                      key:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_]{0,39}$
+                      label:
+                        type: string
+                        maxLength: 200
+                      weight:
+                        type: integer
+                        minimum: 1
+                        maximum: 10
+                archived:
+                  type: boolean
+      x-permission: team.quality.manage
+      description: Requires `team.quality.manage`. Reviews already made keep their score. Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: The checklist
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QualityChecklist'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/quality/reviews:
+    get:
+      operationId: listQualityReviews
+      summary: Quality reviews
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      x-permission: team.quality.view
+      description: Requires `team.quality.view`. Newest first, optionally one agent. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: A page, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/QualityReview'
+                  meta:
+                    type: object
+                    required:
+                    - next_before
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createQualityReview
+      summary: Review a conversation
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - checklist_id
+              - agent_id
+              - answers
+              properties:
+                checklist_id:
+                  type: string
+                  format: uuid
+                agent_id:
+                  type: string
+                  format: uuid
+                conversation_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                answers:
+                  type: object
+                  additionalProperties:
+                    type:
+                    - boolean
+                    - 'null'
+                comment:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+      x-permission: team.quality.review
+      description: 'Requires `team.quality.review`. Answers per item: met (true), not met (false) or not applicable (null). Score = weight met / weight answered × 100. Not of your own conversations (422 `self-review`). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '201':
+          description: The review
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QualityReview'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/quality/scores:
+    get:
+      operationId: qualityScores
+      summary: Scores over time
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: interval
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - week
+          - month
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      x-permission: team.quality.view
+      description: Requires `team.quality.view`. The average score per agent per week or month (workspace time zone) between two days (default the last 12 weeks; at most a year). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: Averages
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - agent_id
+                      - period
+                      - reviews
+                      - average
+                      properties:
+                        agent_id:
+                          type: string
+                          format: uuid
+                        period:
+                          type: string
+                          format: date
+                        reviews:
+                          type: integer
+                        average:
+                          type: number
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/targets:
+    get:
+      operationId: listAgentTargets
+      summary: Targets, results and commission
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[0-9]{4}-[0-9]{2}$
+      x-permission: team.targets.view
+      description: 'Requires `team.targets.view`. Per agent for a month (default this month, workspace time zone): orders they confirmed, orders delivered that they confirmed, their targets, progress and commission (piastres). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: Agents
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentTarget'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/targets/{user}/{month}:
+    put:
+      operationId: setAgentTarget
+      summary: Set an agent's monthly target
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The agent
+      - name: month
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{4}-[0-9]{2}$
+        description: YYYY-MM
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmed_orders:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                delivered_orders:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                delivered_value:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                commission_per_delivered:
+                  type: integer
+                  minimum: 0
+                commission_rate_bp:
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+      x-permission: team.targets.manage
+      description: 'Requires `team.targets.manage` (owners and admins). Targets are optional per measure (null: none); commission per delivered order (piastres) and a rate on delivered value (basis points). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: The agent's month
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentTarget'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/me/coaching-notes:
+    get:
+      operationId: myCoachingNotes
+      summary: My coaching notes
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      x-permission: inbox.conversations.reply
+      description: Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: A page, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CoachingNote'
+                  meta:
+                    type: object
+                    required:
+                    - next_before
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/me/quality-reviews:
+    get:
+      operationId: myQualityReviews
+      summary: My quality reviews
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      x-permission: inbox.conversations.reply
+      description: Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: A page, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/QualityReview'
+                  meta:
+                    type: object
+                    required:
+                    - next_before
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/me/targets:
+    get:
+      operationId: myTargets
+      summary: My target and results
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[0-9]{4}-[0-9]{2}$
+      x-permission: inbox.conversations.reply
+      description: Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: My month
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentTarget'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/me/activity:
+    get:
+      operationId: myActivity
+      summary: My activity
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      x-permission: inbox.conversations.reply
+      description: Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: Days
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentActivityDay'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -32279,6 +35679,7 @@ components:
           required:
           - purpose
           - count
+          - segment_id
           properties:
             purpose:
               $ref: '#/components/schemas/ConsentPurpose'
@@ -32287,6 +35688,12 @@ components:
               - integer
               - 'null'
               description: Frozen when the campaign started; null before.
+            segment_id:
+              type:
+              - string
+              - 'null'
+              format: uuid
+              description: 'A dynamic segment (the `crm` feature): only its customers among the opted-in ones.'
         schedule_at:
           type:
           - string
@@ -34122,6 +37529,15 @@ components:
           - contact_unflagged
           - contact_imported
           - note
+          - contact_deal_created
+          - contact_deal_moved
+          - contact_deal_won
+          - contact_deal_lost
+          - contact_task_created
+          - contact_task_done
+          - contact_merged
+          - contact_merged_into
+          - contact_merge_undone
         at:
           type: string
           format: date-time
@@ -40551,6 +43967,1537 @@ components:
               - 'null'
             state:
               type: string
+    ProfitSettings:
+      type: object
+      description: 'The seller''s cost assumptions (#220), in the workspace''s currency (minor units). Null: not entered (counts as 0, the profit is estimated).'
+      required:
+      - currency
+      - shipping_cost
+      - return_cost
+      - cod_fee_bps
+      - cod_fee_fixed
+      - payment_fee_bps
+      - include_message_costs
+      properties:
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        shipping_cost:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: The courier's charge per parcel when its own fee isn't known.
+        return_cost:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: 'The return leg of a refused parcel; null: the outbound amount again (both ways).'
+        cod_fee_bps:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 10000
+          description: Cash-collection fee in basis points of the amount collected (delivered COD orders).
+        cod_fee_fixed:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Fixed cash-collection fee per delivered COD order.
+        payment_fee_bps:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 10000
+          description: Payment fee of prepaid orders, in basis points of the total.
+        include_message_costs:
+          type: boolean
+          description: Share the day's WhatsApp costs out to its orders.
+    ProductCost:
+      type: object
+      required:
+      - id
+      - sku
+      - cost
+      - currency
+      - effective_from
+      - note
+      - source
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+          maxLength: 100
+        cost:
+          type: integer
+          format: int64
+          description: Unit cost in the minor unit of `currency`.
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        effective_from:
+          type: string
+          format: date
+          description: Orders placed from this day (workspace time) use this cost, until a later row.
+        note:
+          type:
+          - string
+          - 'null'
+        source:
+          type: string
+          enum:
+          - manual
+          - csv
+        created_at:
+          type: string
+          format: date-time
+    FxRate:
+      type: object
+      required:
+      - currency
+      - effective_from
+      - rate
+      - rate_micros
+      properties:
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        effective_from:
+          type: string
+          format: date
+        rate:
+          type: string
+          example: '50.25'
+          description: Units of the workspace's currency for 1 unit of `currency`.
+        rate_micros:
+          type: integer
+          format: int64
+    CsvImportResult:
+      type: object
+      required:
+      - rows
+      - saved
+      - rejected
+      - errors
+      properties:
+        rows:
+          type: integer
+        saved:
+          type: integer
+        rejected:
+          type: integer
+        days:
+          type: array
+          items:
+            type: string
+            format: date
+          description: 'Ad spend only: the days written (their profit is recomputed).'
+        errors:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required:
+            - line
+            - column
+            - reason
+            properties:
+              line:
+                type: integer
+              column:
+                type:
+                - string
+                - 'null'
+              reason:
+                type: string
+                enum:
+                - missing_columns
+                - invalid_sku
+                - invalid_currency
+                - invalid_date
+                - invalid_amount
+                - invalid_platform
+                - invalid_number
+                - mixed_currency
+                - invalid
+    OrderProfit:
+      type: object
+      description: 'One order''s true profit (#220): profit = revenue − product cost − shipping − return − COD fee − payment fee − message cost − ad spend. Amounts in the workspace''s currency (minor units).'
+      required:
+      - order_id
+      - day
+      - status
+      - outcome
+      - currency
+      - revenue
+      - product_cost
+      - shipping_cost
+      - return_cost
+      - cod_fee
+      - payment_fee
+      - message_cost
+      - ad_cost
+      - profit
+      - estimated
+      - missing
+      - attribution
+      - computed_at
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        day:
+          type: string
+          format: date
+        status:
+          type: string
+        outcome:
+          type: string
+          enum:
+          - open
+          - delivered
+          - refused
+          - cancelled
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        revenue:
+          type: integer
+          format: int64
+          description: The order's total when delivered or still open; 0 when refused or cancelled.
+        product_cost:
+          type: integer
+          format: int64
+          description: Items × each SKU's cost in effect on the order's day (0 when refused or cancelled).
+        shipping_cost:
+          type: integer
+          format: int64
+          description: The courier's fee when known, otherwise the shipping cost setting (0 when cancelled).
+        return_cost:
+          type: integer
+          format: int64
+          description: 'Refused only: the return leg.'
+        cod_fee:
+          type: integer
+          format: int64
+          description: Cash-collection fee (COD, when the courier's fee isn't known).
+        payment_fee:
+          type: integer
+          format: int64
+          description: Prepaid orders' payment fee.
+        message_cost:
+          type: integer
+          format: int64
+          description: The order's share of its day's WhatsApp costs.
+        ad_cost:
+          type: integer
+          format: int64
+          description: 'The order''s share of ad spend: its ad''s, its chat link campaign''s, or the day''s blended rest.'
+        profit:
+          type: integer
+          format: int64
+          description: Revenue minus every cost.
+        estimated:
+          type: boolean
+          description: Still open, or a cost is missing.
+        missing:
+          type: array
+          items:
+            type: string
+            enum:
+            - product_cost
+            - shipping_cost
+            - cod_fee
+            - payment_fee
+            - fx_rate
+        attribution:
+          type:
+          - string
+          - 'null'
+          description: '`ad:<id>`, `chat_link:<id>` or `campaign:<id>` (last touch), or null.'
+        computed_at:
+          type: string
+          format: date-time
+    AdAccount:
+      type: object
+      description: A connected ad account (#222). Its tokens are never returned.
+      required:
+      - id
+      - platform
+      - external_id
+      - name
+      - currency
+      - status
+      - has_refresh_token
+      - token_expires_at
+      - last_synced_at
+      - last_error
+      - last_error_at
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum:
+          - meta
+          - tiktok
+          - google
+          - snapchat
+        external_id:
+          type: string
+        name:
+          type: string
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        status:
+          type: string
+          enum:
+          - active
+          - error
+        has_refresh_token:
+          type: boolean
+        token_expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_synced_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_error:
+          type:
+          - string
+          - 'null'
+          enum:
+          - token-invalid
+          - rate-limited
+          - unavailable
+          - bad-response
+          - not-configured
+          - secret-unreadable
+          - null
+        last_error_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AdSpendRow:
+      type: object
+      required:
+      - id
+      - platform
+      - day
+      - campaign_id
+      - campaign_name
+      - adset_id
+      - adset_name
+      - ad_id
+      - ad_name
+      - account_id
+      - currency
+      - spend
+      - spend_converted
+      - impressions
+      - clicks
+      - source
+      properties:
+        id:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum:
+          - meta
+          - tiktok
+          - google
+          - snapchat
+          - other
+        day:
+          type: string
+          format: date
+        campaign_id:
+          type: string
+        campaign_name:
+          type:
+          - string
+          - 'null'
+        adset_id:
+          type: string
+        adset_name:
+          type:
+          - string
+          - 'null'
+        ad_id:
+          type: string
+        ad_name:
+          type:
+          - string
+          - 'null'
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        spend:
+          type: integer
+          format: int64
+          description: In the minor unit of `currency`.
+        spend_converted:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: In the workspace's currency at the stored rate of the day; null until a rate exists.
+        impressions:
+          type: integer
+          format: int64
+        clicks:
+          type: integer
+          format: int64
+        source:
+          type: string
+          enum:
+          - api
+          - csv
+    ProfitNumbers:
+      type: object
+      required:
+      - orders
+      - delivered
+      - refused
+      - cancelled
+      - open
+      - estimated_orders
+      - units
+      - revenue
+      - product_cost
+      - shipping_cost
+      - return_cost
+      - cod_fee
+      - payment_fee
+      - message_cost
+      - ad_cost
+      - unallocated_cost
+      - profit
+      - margin
+      properties:
+        orders:
+          type: integer
+          format: int64
+        delivered:
+          type: integer
+          format: int64
+        refused:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
+        open:
+          type: integer
+          format: int64
+        estimated_orders:
+          type: integer
+          format: int64
+        units:
+          type: integer
+          format: int64
+        revenue:
+          type: integer
+          format: int64
+        product_cost:
+          type: integer
+          format: int64
+        shipping_cost:
+          type: integer
+          format: int64
+        return_cost:
+          type: integer
+          format: int64
+        cod_fee:
+          type: integer
+          format: int64
+        payment_fee:
+          type: integer
+          format: int64
+        message_cost:
+          type: integer
+          format: int64
+        ad_cost:
+          type: integer
+          format: int64
+        unallocated_cost:
+          type: integer
+          format: int64
+          description: Spend and message costs of days without any order (on the totals and day rows; included in their profit).
+        profit:
+          type: integer
+          format: int64
+        margin:
+          type:
+          - number
+          - 'null'
+          description: profit ÷ revenue; null without revenue.
+    ProfitReport:
+      type: object
+      description: True profit (#223), read from the daily rollups.
+      required:
+      - from
+      - to
+      - timezone
+      - by
+      - currency
+      - totals
+      - groups
+      - refreshed_at
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        by:
+          type: string
+          enum:
+          - day
+          - product
+          - campaign
+          - courier
+          - governorate
+          - source
+          - agent
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        totals:
+          $ref: '#/components/schemas/ProfitNumbers'
+        groups:
+          type: array
+          maxItems: 500
+          items:
+            allOf:
+            - $ref: '#/components/schemas/ProfitNumbers'
+            - type: object
+              required:
+              - key
+              - label
+              properties:
+                key:
+                  type: string
+                  description: The day, SKU (`-` without one), attribution (`ad:<id>`, `chat_link:<id>`, `campaign:<id>`, `none`), courier, governorate code, source or agent id (`-` unknown).
+                label:
+                  type:
+                  - string
+                  - 'null'
+                  description: The product title, or the ad's name.
+        refreshed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AdResult:
+      type: object
+      required:
+      - ad_id
+      - platform
+      - source_type
+      - headline
+      - source_url
+      - ad_name
+      - campaign_id
+      - campaign_name
+      - conversations
+      - orders
+      - delivered_orders
+      - delivered_revenue
+      - spend
+      - spend_complete
+      - impressions
+      - clicks
+      - roas
+      - cost_per_delivered
+      properties:
+        ad_id:
+          type: string
+          description: The ad or post id (Meta's referral `source_id`, or the imported ad id).
+        platform:
+          type:
+          - string
+          - 'null'
+        source_type:
+          type:
+          - string
+          - 'null'
+          description: '`ad` or `post` (Meta''s referral).'
+        headline:
+          type:
+          - string
+          - 'null'
+        source_url:
+          type:
+          - string
+          - 'null'
+        ad_name:
+          type:
+          - string
+          - 'null'
+        campaign_id:
+          type:
+          - string
+          - 'null'
+        campaign_name:
+          type:
+          - string
+          - 'null'
+        conversations:
+          type: integer
+          description: People whose conversation it started in the period.
+        orders:
+          type: integer
+        delivered_orders:
+          type: integer
+        delivered_revenue:
+          type: integer
+          format: int64
+          description: Workspace currency.
+        spend:
+          type: integer
+          format: int64
+          description: Workspace currency (converted rows only).
+        spend_complete:
+          type: boolean
+          description: False when some spend has no exchange rate yet.
+        impressions:
+          type: integer
+          format: int64
+        clicks:
+          type: integer
+          format: int64
+        roas:
+          type:
+          - number
+          - 'null'
+          description: Delivered revenue ÷ spend.
+        cost_per_delivered:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Spend ÷ delivered orders.
+    AdResults:
+      type: object
+      required:
+      - from
+      - to
+      - timezone
+      - currency
+      - ads
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: EGP
+        ads:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdResult'
+    CrmCustomer:
+      type: object
+      required:
+      - id
+      - name
+      - phone
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        phone:
+          type:
+          - string
+          - 'null'
+          description: Masked without `contacts.pii.view`.
+    SegmentDefinition:
+      type: object
+      required:
+      - match
+      - rules
+      properties:
+        match:
+          type: string
+          enum:
+          - all
+          - any
+        rules:
+          type: array
+          maxItems: 30
+          items:
+            oneOf:
+            - $ref: '#/components/schemas/SegmentCondition'
+            - $ref: '#/components/schemas/SegmentDefinition'
+      description: 'A group of conditions (3 levels, 30 conditions in all). An empty top-level group matches every customer. Fields: `name`, `email` (contains, not_contains, exists, not_exists); `language` (eq, neq); `created` (within_days, before_days); `blocked` (is: bool); `tag` (has, not_has: tag id); `tier` (in, not_in: new, regular, vip); `flag` (has, not_has: manual, refusals, high_risk_order, any); `consent.marketing`, `consent.utility` (is, is_not: granted, revoked, none); `orders.count`, `orders.delivered_count`, `orders.total_value`, `orders.delivered_value` (eq, neq, gt, gte, lt, lte; values in piastres; cancelled orders excluded); `orders.last_order` (within_days, before_days); `orders.product` (bought, not_bought: a SKU or a product title, case aside); `orders.governorate` (in, not_in: governorate codes such as C, GZ, ALX); `cart.abandoned` (within_days); `engagement.last_message` (within_days, before_days, never); `attribute.<key>` (eq, neq, contains, exists, not_exists, gt, gte, lt, lte; typed by the custom field). Values are always bound parameters.'
+    SegmentCondition:
+      type: object
+      required:
+      - field
+      - op
+      properties:
+        field:
+          type: string
+          maxLength: 60
+        op:
+          type: string
+          maxLength: 20
+        value:
+          description: A string, integer, boolean or list, by field and operator; absent for exists, not_exists and never.
+    Segment:
+      type: object
+      required:
+      - id
+      - name
+      - description
+      - definition
+      - count
+      - counted_at
+      - created_by
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 80
+        description:
+          type:
+          - string
+          - 'null'
+        definition:
+          $ref: '#/components/schemas/SegmentDefinition'
+        count:
+          type:
+          - integer
+          - 'null'
+          description: Live on show, create and update; the last count in the list.
+        counted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PipelineStage:
+      type: object
+      required:
+      - id
+      - key
+      - name
+      - kind
+      - position
+      - deals
+      - value
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type:
+          - string
+          - 'null'
+          description: Default stages only (new_lead, contacted, interested, customer, repeat_customer, lost); a renamed stage loses it.
+        name:
+          type: string
+          maxLength: 60
+        kind:
+          type: string
+          enum:
+          - open
+          - won
+          - lost
+        position:
+          type: integer
+        deals:
+          type: integer
+          description: Open deals in the stage (all deals for won and lost stages).
+        value:
+          type: integer
+          description: Their value, piastres.
+    LostReason:
+      type: object
+      required:
+      - id
+      - label
+      - position
+      - archived
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+          maxLength: 80
+        position:
+          type: integer
+        archived:
+          type: boolean
+    Pipeline:
+      type: object
+      required:
+      - stages
+      - lost_reasons
+      properties:
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/PipelineStage'
+        lost_reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/LostReason'
+    Deal:
+      type: object
+      required:
+      - id
+      - title
+      - value
+      - currency
+      - status
+      - stage_id
+      - contact
+      - owner_id
+      - conversation_id
+      - order_id
+      - lost_reason_id
+      - lost_note
+      - expected_close_on
+      - stage_entered_at
+      - closed_at
+      - created_by
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 160
+        value:
+          type: integer
+          description: Piastres.
+        currency:
+          type: string
+        status:
+          type: string
+          enum:
+          - open
+          - won
+          - lost
+        stage_id:
+          type: string
+          format: uuid
+        contact:
+          $ref: '#/components/schemas/CrmCustomer'
+        owner_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        conversation_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        order_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        lost_reason_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        lost_note:
+          type:
+          - string
+          - 'null'
+        expected_close_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        stage_entered_at:
+          type: string
+          format: date-time
+        closed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PipelineReport:
+      type: object
+      required:
+      - from
+      - to
+      - won
+      - lost
+      - win_rate
+      - lost_by_reason
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        won:
+          type: object
+          required:
+          - count
+          - value
+          properties:
+            count:
+              type: integer
+            value:
+              type: integer
+        lost:
+          type: object
+          required:
+          - count
+          - value
+          properties:
+            count:
+              type: integer
+            value:
+              type: integer
+        win_rate:
+          type:
+          - number
+          - 'null'
+        lost_by_reason:
+          type: array
+          items:
+            type: object
+            required:
+            - reason_id
+            - label
+            - count
+            - value
+            - share
+            properties:
+              reason_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              label:
+                type:
+                - string
+                - 'null'
+              count:
+                type: integer
+              value:
+                type: integer
+              share:
+                type: number
+    CrmTask:
+      type: object
+      required:
+      - id
+      - title
+      - notes
+      - status
+      - due_at
+      - overdue
+      - remind_at
+      - reminded_at
+      - owner_id
+      - contact
+      - conversation_id
+      - deal_id
+      - completed_at
+      - completed_by
+      - created_by
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+        notes:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - open
+          - done
+          - cancelled
+        due_at:
+          type: string
+          format: date-time
+        overdue:
+          type: boolean
+        remind_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        reminded_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        owner_id:
+          type: string
+          format: uuid
+        contact:
+          oneOf:
+          - $ref: '#/components/schemas/CrmCustomer'
+          - type: 'null'
+        conversation_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        deal_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        completed_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    DuplicatePair:
+      type: object
+      required:
+      - id
+      - contacts
+      - reasons
+      - score
+      - status
+      - found_at
+      - decided_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        contacts:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/CrmCustomer'
+        reasons:
+          type: array
+          items:
+            type: string
+            enum:
+            - phone
+            - email
+            - name
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        status:
+          type: string
+          enum:
+          - open
+          - dismissed
+          - merged
+        found_at:
+          type: string
+          format: date-time
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ContactMerge:
+      type: object
+      required:
+      - id
+      - target_id
+      - source_id
+      - merged_by
+      - created_at
+      - undo_until
+      - undone_at
+      - can_undo
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        merged_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        undo_until:
+          type: string
+          format: date-time
+        undone_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        can_undo:
+          type: boolean
+    ContactMergeResult:
+      type: object
+      required:
+      - id
+      - target_id
+      - source_id
+      - undo_until
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        undo_until:
+          type: string
+          format: date-time
+    SupervisionLive:
+      type: object
+      required:
+      - agents
+      - queue
+      properties:
+        agents:
+          type: array
+          items:
+            type: object
+            required:
+            - user_id
+            - name
+            - role
+            - status
+            - last_seen_at
+            - on_shift
+            - open_conversations
+            - effective_capacity
+            - awaiting_reply
+            - oldest_awaiting_since
+            properties:
+              user_id:
+                type: string
+                format: uuid
+              name:
+                type:
+                - string
+                - 'null'
+              role:
+                type:
+                - string
+                - 'null'
+              status:
+                type: string
+              last_seen_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              on_shift:
+                type: boolean
+              open_conversations:
+                type: integer
+              effective_capacity:
+                type:
+                - integer
+                - 'null'
+              awaiting_reply:
+                type: integer
+              oldest_awaiting_since:
+                type:
+                - string
+                - 'null'
+                format: date-time
+        queue:
+          type: object
+          required:
+          - unassigned
+          - oldest_waiting_since
+          - by_team
+          properties:
+            unassigned:
+              type: integer
+            oldest_waiting_since:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            by_team:
+              type: array
+              items:
+                type: object
+                required:
+                - team_id
+                - unassigned
+                properties:
+                  team_id:
+                    type:
+                    - string
+                    - 'null'
+                    format: uuid
+                  unassigned:
+                    type: integer
+    SupervisionMove:
+      type: object
+      required:
+      - conversation_id
+      - assignee_id
+      - previous_assignee_id
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+        assignee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        previous_assignee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    CoachingNote:
+      type: object
+      required:
+      - id
+      - agent_id
+      - author_id
+      - conversation_id
+      - body
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        conversation_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        body:
+          type: string
+          maxLength: 4000
+        created_at:
+          type: string
+          format: date-time
+    QualityChecklist:
+      type: object
+      required:
+      - id
+      - name
+      - items
+      - archived
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - key
+            - label
+            properties:
+              key:
+                type: string
+                pattern: ^[a-z][a-z0-9_]{0,39}$
+              label:
+                type: string
+                maxLength: 200
+              weight:
+                type: integer
+                minimum: 1
+                maximum: 10
+        archived:
+          type: boolean
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    QualityReview:
+      type: object
+      required:
+      - id
+      - checklist_id
+      - agent_id
+      - conversation_id
+      - reviewer_id
+      - answers
+      - score
+      - comment
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        checklist_id:
+          type: string
+          format: uuid
+        agent_id:
+          type: string
+          format: uuid
+        conversation_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        reviewer_id:
+          type: string
+          format: uuid
+        answers:
+          type: object
+          additionalProperties:
+            type:
+            - boolean
+            - 'null'
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        comment:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+    AgentTarget:
+      type: object
+      required:
+      - user_id
+      - name
+      - month
+      - currency
+      - results
+      - targets
+      - progress
+      - commission
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        month:
+          type: string
+          pattern: ^[0-9]{4}-[0-9]{2}$
+        currency:
+          type: string
+        results:
+          type: object
+          required:
+          - confirmed_orders
+          - confirmed_value
+          - delivered_orders
+          - delivered_value
+          properties:
+            confirmed_orders:
+              type: integer
+            confirmed_value:
+              type: integer
+            delivered_orders:
+              type: integer
+            delivered_value:
+              type: integer
+        targets:
+          type: object
+          required:
+          - confirmed_orders
+          - delivered_orders
+          - delivered_value
+          properties:
+            confirmed_orders:
+              type:
+              - integer
+              - 'null'
+            delivered_orders:
+              type:
+              - integer
+              - 'null'
+            delivered_value:
+              type:
+              - integer
+              - 'null'
+        progress:
+          type: object
+          required:
+          - confirmed_orders
+          - delivered_orders
+          - delivered_value
+          properties:
+            confirmed_orders:
+              type:
+              - number
+              - 'null'
+            delivered_orders:
+              type:
+              - number
+              - 'null'
+            delivered_value:
+              type:
+              - number
+              - 'null'
+        commission:
+          type: object
+          required:
+          - per_delivered
+          - rate_bp
+          - amount
+          properties:
+            per_delivered:
+              type: integer
+            rate_bp:
+              type: integer
+            amount:
+              type: integer
+              description: Piastres.
+    AgentActivityDay:
+      type: object
+      required:
+      - user_id
+      - name
+      - day
+      - first_seen_at
+      - last_seen_at
+      - active_minutes
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        day:
+          type: string
+          format: date
+        first_seen_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        active_minutes:
+          type: integer
 webhooks:
   storeOrderChanged:
     post:

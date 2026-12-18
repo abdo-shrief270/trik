@@ -46,4 +46,18 @@ final class AbandonedCarts
         return $r === null ? null : ['id' => (string) $r->id, 'total' => $r->total === null ? null : (int) $r->total,
             'currency' => $r->currency === null ? null : (string) $r->currency, 'url' => $r->recovery_url === null ? null : (string) $r->recovery_url];
     }
+
+    /**
+     * Dynamic segments (#124, Contacts' SegmentCompiler): the contact's phone has a cart still open, last updated by
+     * the store in the last `$days` days and at least 15 minutes ago (a cart being filled now isn't abandoned). One set
+     * of phones computed once per query (open carts only, on commerce_carts_open_idx); the phone is a binding-free
+     * column name chosen by the caller.
+     *
+     * @return array{0: string, 1: list<mixed>}
+     */
+    public function segmentCondition(int $days, string $phoneColumn, string $workspaceId): array
+    {
+        return ["coalesce({$phoneColumn} in (select k.phone from commerce_carts k where k.workspace_id = ?::uuid and k.status = 'open' and k.phone is not null"
+            ." and k.source_updated_at >= now() - make_interval(days => ?) and k.source_updated_at <= now() - interval '15 minutes'), false)", [$workspaceId, $days]];
+    }
 }

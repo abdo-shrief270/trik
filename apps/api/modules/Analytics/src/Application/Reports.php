@@ -6,6 +6,8 @@ namespace Modules\Analytics\Application;
 
 use Modules\MessageCosts\Application\CostReport;
 use Modules\Orders\Application\OrderReports;
+use Modules\Profit\Application\AdResults;
+use Modules\Profit\Application\ProfitReport;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
@@ -25,6 +27,8 @@ final class Reports
         private readonly AgentPerformance $agents,
         private readonly CampaignResults $campaigns,
         private readonly CostReport $costs,
+        private readonly ProfitReport $profit,
+        private readonly AdResults $ads,
     ) {}
 
     public function range(string $workspaceId, ?string $from, ?string $to, int $maxDays = 366): ReportRange
@@ -78,6 +82,30 @@ final class Reports
     public function campaign(string $workspaceId, string $campaignId, int $days): ?array
     {
         return $this->campaigns->one($workspaceId, $campaignId, $days);
+    }
+
+    /**
+     * True profit (#223) by day, product, campaign, courier, governorate, source or agent, from the daily rollups.
+     *
+     * @return array<string, mixed>
+     */
+    public function profit(string $workspaceId, ReportRange $range, string $by): array
+    {
+        return [...$range->toArray(), 'by' => $by, 'currency' => $this->locale->get($workspaceId)['currency'],
+            ...$this->profit->report($workspaceId, $range->fromDay, $range->toDay, $by)];
+    }
+
+    /**
+     * Results per ad (#224): conversations, orders, delivered orders and revenue, spend and ROAS.
+     *
+     * @return array<string, mixed>
+     */
+    public function ads(string $workspaceId, ReportRange $range): array
+    {
+        $currency = $this->locale->get($workspaceId)['currency'];
+
+        return [...$range->toArray(), 'currency' => $currency,
+            'ads' => $this->ads->report($workspaceId, $currency, $range->fromDay, $range->toDay, $range->fromUtc, $range->toUtc)];
     }
 
     /** @return array<string, mixed> */

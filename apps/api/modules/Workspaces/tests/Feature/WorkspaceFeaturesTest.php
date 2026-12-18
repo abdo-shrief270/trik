@@ -38,7 +38,9 @@ it('lists every feature for any member, by the server defaults', function (): vo
             'branches' => true, 'data_requests' => true, 'retention' => true, 'gulf' => true,
             'media' => true, 'interactive_messages' => true,
             // the developer platform (WP24): the same
-            'developer_api' => true,
+            'developer_api' => true, 'profit' => true, 'ad_spend' => true,
+            // CRM depth and supervision (WP27): on outside production by default (none in production)
+            'crm' => true, 'supervision' => true,
             // more channels (WP26): the same
             'instagram' => true, 'messenger' => true, 'webchat' => true]);
 });

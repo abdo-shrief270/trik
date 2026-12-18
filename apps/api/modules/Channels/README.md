@@ -45,6 +45,10 @@ posts and ads (#274) with comment-to-message private replies (#254), and the web
   campaign results of #560: sent, delivered or read, at `coalesce(sent_at, created_at)`). Last touch, exclusive.
   Delivered revenue is read when asked (`Orders\Application\OrderOutcomes`), so a later delivery counts.
 
+## Customer merges (#273)
+
+`ChannelsMergeStep` moves clicks, touches and order attributions to the merged customer, and back on undo.
+
 ## Public API (Application layer)
 
 | Class | Purpose |
