@@ -32,7 +32,7 @@ final class Reorder
     public function preview(string $conversationId, ?string $orderId): array
     {
         $contactId = $this->carts->contactOf($conversationId);
-        $orderId ??= $this->orders->recentForContact($contactId, 1)[0] ?? throw Problem::notFound('no-previous-order', 'This customer has no order to repeat.');
+        $orderId ??= $this->orders->recentIdsForContact($contactId, 1)[0] ?? throw Problem::notFound('no-previous-order', 'This customer has no order to repeat.');
         $r = $this->orders->receipt($orderId);
         if ($r === null || $r['contact_id'] !== $contactId) {
             throw Problem::notFound('no-previous-order', 'This customer has no such order.');

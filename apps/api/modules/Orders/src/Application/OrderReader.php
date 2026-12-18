@@ -98,11 +98,11 @@ final class OrderReader
     }
 
     /**
-     * The customer's latest orders, newest first (re-order, #218).
+     * The ids of the customer's latest orders, newest first (re-order, #218).
      *
      * @return list<string> order ids
      */
-    public function recentForContact(string $contactId, int $limit = 5): array
+    public function recentIdsForContact(string $contactId, int $limit = 5): array
     {
         return array_values(Order::query()->where('contact_id', $contactId)->orderByDesc('placed_at')->orderByDesc('id')->limit(max(1, min($limit, 20)))
             ->pluck('id')->map(fn (mixed $id): string => (string) $id)->all());
