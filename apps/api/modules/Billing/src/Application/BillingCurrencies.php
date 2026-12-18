@@ -82,7 +82,8 @@ final class BillingCurrencies
         $override = $valid($row->billing_currency_override ?? null);
         $pinned = $valid($row->billing_currency ?? null);
         $lockedAt = self::iso($row->billing_currency_locked_at ?? null);
-        $pinnedFor = is_string($row->billing_currency_country ?? null) ? strtoupper(trim($row->billing_currency_country)) : null;
+        $pinnedCountry = $row?->billing_currency_country;
+        $pinnedFor = is_string($pinnedCountry) ? strtoupper(trim($pinnedCountry)) : null;
 
         [$currency, $source] = match (true) {
             $override !== null => [$override, 'override'],
