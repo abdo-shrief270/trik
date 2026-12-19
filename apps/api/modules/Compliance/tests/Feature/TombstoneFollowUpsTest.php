@@ -18,7 +18,8 @@ use Modules\Contacts\Domain\TombstoneToken;
 /*
  * Review follow-ups of the "do not message" tombstones (#588, #589): a new chat racing an erasure's commit, the re-key
  * command's set-based batches, and the message for a key that isn't base64. The first two need rows another session can
- * see: they are committed through the owner connections, fenced by a slug prefix, and removed before and after.
+ * see: they are committed (through their own sessions, or the owner connections the command uses), fenced by a slug
+ * prefix, and removed before and after.
  */
 
 /** Removes the committed fixtures of these tests (workspaces cascade to their contacts, consents and tombstones). */
@@ -44,16 +45,49 @@ function tfuWorkspace(string $prefix): string
     return $ws;
 }
 
+/**
+ * An autocommit session of an owner connection's database, outside Laravel's connections (and so outside any
+ * transaction a test or an earlier test left open on them): what it writes is committed at once.
+ */
+function tfuPdo(string $connection): PDO
+{
+    $c = config("database.connections.{$connection}");
+    $host = is_array($c['host']) ? $c['host'][0] : $c['host'];
+    $pdo = new PDO("pgsql:host={$host};port={$c['port']};dbname={$c['database']}", (string) $c['username'], (string) $c['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo->exec("set lock_timeout = '20s'");
+
+    return $pdo;
+}
+
 it('gives the opt-out back to a contact a new chat creates while an erasure of that number commits (#588)', function (): void {
+    // The fixtures are committed through sessions of their own (tfuPdo), fenced by a slug prefix and removed before and
+    // after; every wait is bounded (lock timeouts, a read timeout), so a regression fails instead of hanging.
     $prefix = 'tomb-race-';
-    tfuClear($prefix);
-    $ws = tfuWorkspace($prefix);
+    $clear = function () use ($prefix): void {
+        foreach (app(Shards::class)->ownerConnections() as $connection) {
+            $pdo = tfuPdo($connection);
+            $pdo->prepare('delete from workspaces where slug like ?')->execute([$prefix.'%']);
+            $pdo->prepare('delete from workspaces_organizations where name = ?')->execute([$prefix]);
+        }
+    };
+    $clear();
+    // removed once the test's transaction is rolled back: the contact this test writes (uncommitted, in that
+    // transaction) holds a key-share lock on the workspace row, so deleting it any earlier would wait for this test
+    (fn () => $this->beforeApplicationDestroyed($clear))->call($this);
+    $ws = (string) Str::uuid7();
+    $org = (string) Str::uuid7();
+    foreach (app(Shards::class)->ownerConnections() as $connection) {
+        $pdo = tfuPdo($connection);
+        $pdo->prepare('insert into workspaces_organizations (id, name, created_at, updated_at) values (?, ?, now(), now())')->execute([$org, $prefix]);
+        $pdo->prepare('insert into workspaces (id, organization_id, name, slug, created_at, updated_at) values (?, ?, ?, ?, now(), now())')->execute([$ws, $org, 'Follow-ups', $prefix.$ws]);
+    }
     $phone = '201055556666';
     $owner = app(Shards::class)->owner(app(ShardDirectory::class)->of($ws));
+    $process = null;
+    $pipes = [];
     try {
-        DB::connection($owner)->table('contacts_contacts')->insert([
-            'id' => (string) Str::uuid7(), 'workspace_id' => $ws, 'phone' => $phone, 'name' => 'Mona', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        tfuPdo($owner)->prepare('insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values (?, ?, ?, ?, now(), now())')
+            ->execute([(string) Str::uuid7(), $ws, $phone, 'Mona']);
         $hash = TombstoneToken::seal($ws, $phone, TombstoneKeys::current());
 
         // Another session plays the erasure: the contact locked and deleted, its tombstone written, then a commit a
@@ -62,6 +96,7 @@ it('gives the opt-out back to a contact a new chat creates while an erasure of t
         $host = is_array($config['host']) ? $config['host'][0] : $config['host'];
         $erasure = <<<'PHP'
             $pdo = new PDO(getenv('TFU_DSN'), getenv('TFU_USER'), getenv('TFU_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $pdo->exec("set lock_timeout = '20s'");
             $pdo->beginTransaction();
             $pdo->prepare('select id from contacts_contacts where workspace_id = ? and phone = ? for update')->execute([getenv('TFU_WS'), getenv('TFU_PHONE')]);
             $pdo->prepare('delete from contacts_contacts where workspace_id = ? and phone = ?')->execute([getenv('TFU_WS'), getenv('TFU_PHONE')]);
@@ -72,27 +107,30 @@ it('gives the opt-out back to a contact a new chat creates while an erasure of t
             $pdo->commit();
             echo "committed\n";
             PHP;
-        $process = proc_open([PHP_BINARY, '-r', $erasure], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, [
+        $process = proc_open([PHP_BINARY, '-r', $erasure], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, [
             'TFU_DSN' => "pgsql:host={$host};port={$config['port']};dbname={$config['database']}",
             'TFU_USER' => (string) $config['username'], 'TFU_PASSWORD' => (string) $config['password'],
             'TFU_WS' => $ws, 'TFU_PHONE' => $phone, 'TFU_HASH' => $hash,
         ]);
         expect($process)->not->toBeFalse();
+        fclose($pipes[0]);
+        stream_set_timeout($pipes[1], 30);
         $line = fgets($pipes[1]);
-        expect($line)->toBe("locked\n", (string) stream_get_contents($pipes[2]));
+        expect($line)->toBe("locked\n", 'the erasure session: '.stream_get_contents($pipes[2]));
 
+        shardOf($ws)->statement("set local lock_timeout = '20s'");
         $id = inWs($ws, fn () => app(ContactDirectory::class)->resolve([$phone => 'Mona'])[$phone]);
 
         expect(fgets($pipes[1]))->toBe("committed\n");
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        expect(proc_close($process))->toBe(0);
 
         // created again (the erasure deleted the old row), and opted out as the tombstone says
         expect(inWs($ws, fn () => DB::table('contacts_contacts')->where('phone', $phone)->value('id')))->toBe($id)
             ->and(inWs($ws, fn () => app(ContactConsents::class)->current($id))['marketing']->status)->toBe(ConsentStatus::Revoked);
     } finally {
-        tfuClear($prefix);
+        if (is_resource($process)) {
+            proc_terminate($process);
+            proc_close($process);
+        }
     }
 });
 
