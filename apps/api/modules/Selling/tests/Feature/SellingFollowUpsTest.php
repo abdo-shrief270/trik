@@ -103,12 +103,12 @@ it('adds an item once per tap when the answer fails and the job is retried', fun
 
     // another tap is another message: one more
     inWs($this->ws, fn () => app(ShopperReplies::class)->handle($reply, '201012345678', (string) Str::uuid7()));
-    expect(array_column($cart->refresh()->items, 'quantity'))->toBe([2]);
+    expect(array_column(inWs($this->ws, fn () => $cart->refresh())->items, 'quantity'))->toBe([2]);
 
     // through the webhook: the same delivery twice (a redelivery the drain drops) and two taps
     tapButton($this->number, ShopperReply::add($mug), id: 'wamid.SF1');
     tapButton($this->number, ShopperReply::add($mug), id: 'wamid.SF1');
-    expect(array_column($cart->refresh()->items, 'quantity'))->toBe([3]);
+    expect(array_column(inWs($this->ws, fn () => $cart->refresh())->items, 'quantity'))->toBe([3]);
 });
 
 it('reads products through Commerce: no query of its tables from Selling', function (): void {
