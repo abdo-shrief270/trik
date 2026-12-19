@@ -187,3 +187,26 @@ it('shows every agent\'s targets and commission only with team.commission.view_a
         expect($r->grants())->not->toContain('team.commission.view_all');
     }
 });
+
+it('answers setting another agent\'s target without their results or commission to a role without team.commission.view_all', function (): void {
+    $agent = memberOf($this->ws, WorkspaceRole::Agent);
+    $admin = memberOf($this->ws, WorkspaceRole::Admin);
+    $role = as_($this->owner)->postJson('/v1/workspace/roles', ['name' => 'Target setter', 'permissions' => ['team.targets.manage']])->assertCreated()->json('data.id');
+    $setter = memberOf($this->ws, WorkspaceRole::Custom, $role);
+
+    // a custom role that may set targets: what it set comes back, never what the agent achieved or earns
+    $row = as_($setter)->putJson("/v1/team/targets/{$agent['user']->id}/2030-01", ['confirmed_orders' => 3, 'commission_per_delivered' => 500, 'commission_rate_bp' => 100])
+        ->assertOk()->json('data');
+    expect($row['user_id'])->toBe($agent['user']->id)
+        ->and($row['targets']['confirmed_orders'])->toBe(3)
+        ->and($row['commission'])->toBe(['per_delivered' => 500, 'rate_bp' => 100, 'amount' => null])
+        ->and($row['results'])->toBeNull()
+        ->and($row['progress'])->toBeNull();
+
+    // owners and admins (team.targets.manage with team.commission.view_all) get the whole row
+    foreach ([$this->owner, $admin] as $member) {
+        $full = as_($member)->putJson("/v1/team/targets/{$agent['user']->id}/2030-01", ['confirmed_orders' => 4])->assertOk()->json('data');
+        expect($full['results'])->toBeArray()->toHaveKey('delivered_value')
+            ->and($full['commission']['amount'])->toBeInt();
+    }
+});

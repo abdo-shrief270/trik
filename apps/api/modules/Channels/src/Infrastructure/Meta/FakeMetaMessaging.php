@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Channels\Infrastructure\Meta;
 
+use Closure;
 use Modules\Channels\Application\Contracts\MetaMessagingClient;
 use Modules\Channels\Application\Exceptions\MetaRequestFailed;
 use Modules\Channels\Domain\Meta\MetaPage;
@@ -19,6 +20,9 @@ final class FakeMetaMessaging implements MetaMessagingClient
 {
     /** @var list<array{method: string, args: array<int, mixed>}> */
     public array $calls = [];
+
+    /** Tests: runs inside publicReply(), before it answers (a second person replying while Meta is being asked). */
+    public ?Closure $whilePublicReplying = null;
 
     public function exchangeCode(string $code): string
     {
@@ -80,6 +84,11 @@ final class FakeMetaMessaging implements MetaMessagingClient
     public function publicReply(string $kind, string $pageToken, string $commentId, string $text): string
     {
         $this->calls[] = ['method' => 'publicReply', 'args' => [$kind, $commentId, $text]];
+        $hook = $this->whilePublicReplying;
+        $this->whilePublicReplying = null;
+        if ($hook !== null) {
+            $hook();
+        }
         $this->failOn($text, $commentId);
 
         return 'fake_reply_'.substr(hash('sha256', $commentId.$text), 0, 20);

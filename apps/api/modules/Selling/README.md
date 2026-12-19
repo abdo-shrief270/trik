@@ -16,6 +16,7 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
 | `selling_discounts` | Coupons (`code`, stored upper case, unique per workspace among live ones) and automatic discounts (no code): `percent` (capped by `max_discount`), `fixed`, `free_shipping`; `min_subtotal`, `usage_limit` / `used_count`, `per_customer_limit`, `starts_at` / `ends_at`, `active`, `archived_at`. |
 | `selling_discount_redemptions` | One row per order that used a discount (the per-customer limit counts them; a cancelled order's row is removed and its use given back). |
 | `selling_carts` | The cart of a conversation: at most one `open` per conversation (partial unique index). `items` keep the product, variant and quantity only; `address` (null: the customer's last good address), `discount_code`, `payment_method`, `note`; after checkout `order_id`, `stock_taken`, `stock_returned_at`. |
+| `selling_shopper_taps` | The "Add to cart" taps already applied: workspace and inbound message id (primary key), the action, when. Ids only; a week's worth is kept (older rows are deleted as new taps come). |
 | `selling_stock_alerts` | Back-in-stock requests: product (and variant), contact, `consent_source` (`customer_tap` or `agent` with `recorded_by`), `consented_at`, `expires_at`, `status` waiting → notified / cancelled / expired, `outcome`. One waiting alert per customer and product or variant. |
 
 ## How it works
@@ -36,14 +37,16 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
   order number, contact, board rules, risk score, confirmation engine; each line keeps `<product>[/<variant>]` as its
   `external_id`), the discount locked, checked again and its use counted (409 `discount-unavailable`), the cart closed,
   `chat_checkout` on the order's timeline. The receipt is queued after commit.
-- **Cancelled orders** (`OrderChanged` to `cancelled`): the cart's built-in stock goes back once (`stock_returned_at`) and
-  the discount's use is released.
+- **Cancelled orders** (`OrderChanged` to `cancelled`): the built-in stock of what the order still holds goes back once
+  (`stock_returned_at`): the order's current lines, mapped by the checkout's reference or else by SKU (an agent's edit
+  keeps the SKU), each capped by what the checkout took (#587 follow-up); the discount's use is released.
 - **Checkout links.** Every product from one connected Shopify store → a cart permalink
   (`https://<shop>.myshopify.com/cart/<variant>:<qty>,…`); one WooCommerce product → `?add-to-cart=<id>&quantity=<n>`.
   Built from the platforms' public link formats, untested against live stores (`Commerce\Application\Catalog\CheckoutLinks`).
 - **Customer taps** (`Listeners::messageReceived` → `HandleShopperReply` on the queue, inside the workspace). Reply ids
   `trik:s1:add:<product>[:<variant>]`, `trik:s1:notify:<product>[:<variant>]`, `trik:s1:checkout:<cart>:<version>`
-  (`Domain\ShopperReply`; the version is `Carts::fingerprint()` of the summary the button came with: lines, prices,
+  (`Domain\ShopperReply`; an "add" is applied once per inbound message, `selling_shopper_taps` written in the cart
+  change's transaction, so a job retried after its answer failed adds nothing more; the version is `Carts::fingerprint()` of the summary the button came with: lines, prices,
   discount, delivery fee, total, currency and payment method). Add: one more in the conversation's cart, then the cart with "Confirm order" (a product with
   several variants first gets the list of variants in stock; out of stock gets the stock answer). Notify: a waiting alert
   with the customer's consent, confirmed in chat. Checkout: only the cart's own contact, only an open cart; without an
@@ -54,10 +57,15 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
   out of stock (422 `out-of-stock` with alternatives) and sends built-in products (or products without an https page, or
   `product.action: add_to_cart`) as a card with "Add to cart"; `products` takes `collection_id`, leaves out what is out of
   stock, and without a Meta catalogue sends the first 10 as a list whose rows add to the cart.
+- **Product cards' pictures**: the product's own image in the seller's files (`media_id`) when it has one, else its https
+  `image_url`. A stored image goes as `ButtonsMessage::headerImageFileId`: the send job waits for its virus scan,
+  uploads it to the provider once per number and sends its media id; a picture that can't be sent (deleted, infected,
+  scan failed) leaves the card without it rather than failing it.
 - **Stock-aware replies** (#219): `StockReplies` — in stock, the product card; out of stock, the news with "Notify me" and up
   to three in-stock alternatives (same collection, then a title starting with the same word).
 - **Back-in-stock alerts** (#199): `selling:stock-alerts` (every five minutes, on one server) reads each shard as the owner
-  (ids only) for workspaces with a waiting alert whose product is in stock or past its date, and queues one
+  (ids only) for workspaces with a waiting alert whose product is in stock or past its date (stock asked through
+`App\Support\Commerce\InStockProducts`, Commerce's `ProductStock`: Selling never reads Commerce's tables), and queues one
   `NotifyBackInStock` per workspace (unique per workspace). The job lapses old alerts; in quiet hours
   (`CAMPAIGNS_QUIET_HOURS`, default 22:00–09:00 in the workspace's time zone) it sends nothing; otherwise at most
   `SELLING_STOCK_ALERTS_PER_RUN` (200) alerts, least recently tried first: inside the 24-hour window the product with "Add to

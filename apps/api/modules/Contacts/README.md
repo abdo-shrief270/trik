@@ -137,7 +137,12 @@ with the tombstone key (below), the channel, purpose, source and day. Nothing re
 one number differ. Every path that creates a contact gives the opt-out back
 (`ContactConsents::reapplyTombstones`: a revocation with the original source and no actor): `ContactDirectory::resolve`
 (chats, orders, the public API) and the contacts CSV import for the contacts they create, and the consent bulk writes
-(`grantPhones`, `revokePhones`) for numbers with no contact yet. One indexed lookup, only for new contacts. So campaign
+(`grantPhones`, `revokePhones`) for numbers with no contact yet. One indexed lookup, only for new contacts. In
+`resolve()` the lookup is part of the insert's statement (the webhook drain's statement count stays the same) through
+`contacts_tombstone_hits()`: a volatile function given the insert's row count, so it runs after the insert on a fresh
+snapshot. A new chat arriving while an erasure of that number commits (the insert waits for the erasure's lock, then
+creates the contact again) therefore sees the tombstone the erasure just wrote (#588 follow-up; a plain `select` in the
+statement would read its first snapshot and miss it). So campaign
 audiences, automations, back-in-stock alerts, welcome and away messages and the public API, which all read the ledger,
 skip the number again; the public API also refuses a utility send to a tombstoned number that has no contact
 (`OptOutTombstones::blocks`). An existing contact keeps its ledger (a team member may grant again, one contact at a
@@ -153,11 +158,13 @@ key without the number:
 - **Rotation:** the old secret goes in `TOMBSTONE_PREVIOUS_KEYS` (newest first). A lookup (`find`, `hashesOf`,
   `blocks`) tries the current key and every previous one; a match by a previous key is copied under the current key.
   `php artisan trik:tombstones:rekey [--dry-run] [--batch=1000]` re-seals every tombstone of a previous key on each
-  shard's owner connection (insert the new row, delete the old, one transaction per batch; idempotent; counts only).
+  shard's owner connection (one transaction per batch of two set-based statements: the new rows inserted, the old ones
+  deleted; idempotent; counts only).
 - **Production requires the key:** `bury()` throws `TombstoneKeyMissing` before reading anything (the erasure fails,
   deletes nothing and is retried) and `platform:watch` alerts (`secrets.tombstone_key`). Lookups keep working with
   what the other keys sealed. Outside production an empty key means one derived from APP_KEY. A key under 32 bytes is
-  refused everywhere.
+  refused everywhere, and so is `base64:` followed by something that isn't base64 (said as such: "not valid base64",
+  `TombstoneKeys::status()['key_error']` `not-base64` or `too-short`, also in the ops alert).
 - **Legacy fallback (one time):** tombstones written before the dedicated key (#588) are an HMAC-SHA256 under a secret
   derived from APP_KEY and `APP_PREVIOUS_KEYS`. They keep matching (and are copied under the current key when met) while
   `TOMBSTONE_LEGACY_APP_KEY` is on (default outside production; off in production, which never had them); the re-key

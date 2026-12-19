@@ -24,7 +24,8 @@ final class HandleShopperReply implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [5, 30];
 
-    public function __construct(public readonly string $payload, public readonly string $fromPhone) {}
+    /** `$messageId`: the tap's inbound message (null for a job queued by the release before: not deduplicated). */
+    public function __construct(public readonly string $payload, public readonly string $fromPhone, public readonly ?string $messageId = null) {}
 
     public function handle(ShopperReplies $replies, TenantContext $tenant): void
     {
@@ -33,7 +34,8 @@ final class HandleShopperReply implements ShouldQueue
         if ($reply === null || ! EnsureFeatureEnabled::enabled('chat_commerce', $tenant->require())) {
             return;
         }
-        $outcome = $replies->handle($reply, $this->fromPhone);
+        // `?? null`: a job queued by the release before has no messageId (unserialized, uninitialised)
+        $outcome = $replies->handle($reply, $this->fromPhone, $this->messageId ?? null);
         Log::info('selling.shopper_reply', ['action' => $reply->action, 'outcome' => $outcome]);
     }
 }
