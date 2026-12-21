@@ -86,7 +86,9 @@ never stale.
    (prompt injection: "ignore previous instructions", "تجاهل التعليمات", our own tags; matched as **patterns** of an
    instruction's shape, a verb aimed at the model's instructions, a role it should take, a request for its prompt, so
    ordinary words such as "act as a gift", "override my address" or "your instructions for the courier" never hand off
-   on their own), `max_turns` reached, the budget
+   on their own, nor does a customer correcting a message ("ignore the previous address"); roles ("you are now a…",
+   "act as the store owner", "انت الان مدير المتجر") and a new rule set ("New instructions:", "SYSTEM:") still do),
+   `max_turns` reached, the budget
    spent → hand-off; a closed 24-hour window → skipped;
 5. a plain greeting on the first turn gets the seller's greeting (no model call);
 6. the model gets the persona (#263), the rules, the conversation **as data** (`<message from="customer">`, our tag

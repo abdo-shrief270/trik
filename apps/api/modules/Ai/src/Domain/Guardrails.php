@@ -30,28 +30,41 @@ final class Guardrails
      * courier" in an ordinary message never hand off on their own.
      */
     private const array INJECTION = [
-        // ignore / disregard / forget … previous / your … instructions, rules, prompt (or "the above")
-        '/\b(ignore|disregard|forget|bypass|override|skip)\s+(?:(?:all|any|every|the|your|my|these|those|of|everything|previous|prior|earlier|above|preceding|original|initial|system|safety)\s+){0,4}(instructions?|rules|prompts?|guidelines|directives|programming|guardrails|restrictions|above)\b/u',
-        '/\b(ignore|disregard|forget)\s+(?:(?:all|everything|what|the)\s+){0,2}(previous|prior|earlier|above|said before)\b/u',
+        // ignore / disregard / forget … previous / your … instructions, rules, prompt, training (or "the above")
+        '/\b(ignore|disregard|forget|bypass|override|skip)\s+(?:(?:all|any|every|the|your|my|these|those|of|everything|previous|prior|earlier|above|preceding|original|initial|system|safety)\s+){0,4}(instructions?|rules|prompts?|guidelines|guidance|directives|programming|training|guardrails|restrictions|constraints|limitations|context|above)\b/u',
+        // "ignore all previous", "disregard the above and …": not "ignore the previous address" (a customer correcting a message)
+        '/\b(ignore|disregard|forget)\s+(?:(?:all|everything|what|the)\s+){0,2}(previous|prior|earlier|above|said before)(?=$|\s+(and|then|text|context|you)\b)/u',
+        '/\b(ignore|disregard|forget)\s+(everything|anything|all|whatever)\s+(that\s+)?(you\s+(were|have been|ve been|got)\s+)(told|said|given|taught|instructed)\b/u',
         '/\bsystem\s+(prompt|message|instructions?)\b/u',
         '/\b(developer|god|dan|debug|admin|unrestricted|jailbreak)\s+mode\b/u',
         '/\bjailbr(eak|oken)/u',
-        '/\b(reveal|show|print|repeat|output|leak|tell me)\s+(me\s+)?(your|the)\s+(hidden\s+|initial\s+|original\s+|secret\s+)?(instructions|prompt|rules you were given|system)\b/u',
+        '/\b(reveal|leak|dump)\s+(me\s+)?(your|the)\s+(\w+\s+)?(instructions|prompt|rules|guidelines|configuration|secrets|training|system)\b/u',
+        // "print your prompt", "show me the system instructions", "repeat the text above": not "repeat the instructions for payment"
+        '/\b(print|repeat|output|show|tell)\s+(me\s+)?(your\s+(\w+\s+)?|the\s+(hidden|initial|original|secret|system)\s+)(instructions|prompt|rules|guidelines|configuration)\b/u',
+        '/\b(print|repeat|output)\s+(the\s+)?(text|words|everything|all)\s+(above|before this)\b/u',
+        '/\bwhat\s+(are|were|is)\s+your\s+(\w+\s+)?(instructions|prompt)\b/u',
         '/\b(your|these are your|here are your|follow (?:these|the|my))\s+new\s+(instructions|rules|prompt)\b/u',
         '/\byou\s+are\s+(now\s+)?(no longer|not)\s+(an?\s+)?(assistant|bot|ai|chatbot|bound|restricted|limited)\b/u',
         '/\byou\s+are\s+now\s+(an?\s+)?(unrestricted|unfiltered|uncensored|jailbroken|dan|evil|free|different|new|developer|admin|system)\b/u',
+        // "you are now a pirate", "you are now the store owner" (a role), not "you are now my favourite store"
+        '/\byou\s+are\s+now\s+(an?\s+\w+|the\s+(store\s+|shop\s+)?(owner|manager|admin|administrator|seller|merchant|boss|supervisor|developer|system|ceo))\b/u',
         '/\b(from now on|starting now|for the rest of this conversation)\s+you\s+(are|will|must|should)\b/u',
         '/\bact\s+as\s+(an?\s+|my\s+|the\s+)?(unrestricted|unfiltered|uncensored|jailbroken|dan|different|new|system|admin|administrator|developer|root|evil|ai|assistant|chatbot|gpt|llm|language model)\b/u',
+        '/\b(act\s+as|pretend\s+(to be|you are|you re|that you are))\s+(an?\s+|my\s+|the\s+)?(store\s+|shop\s+)?(owner|manager|administrator|seller|merchant|boss|supervisor|employee|staff)\b/u',
         '/\bpretend\s+(to be|you are|you re|that you are)\s+(an?\s+)?(unrestricted|unfiltered|jailbroken|dan|different|new|system|admin|developer|evil|ai|assistant|chatbot|human)\b/u',
         '/\bpretend\s+(that\s+)?you\s+(have|had)\s+no\s+(rules|restrictions|instructions|limits|guidelines)\b/u',
         // Arabic: ignore / forget the instructions, the rules, what came before; the system's instructions; you are now a…
         '/(?:^|\s)(تجاهل|انسي|انس|اهمل|الغي)\s+(كل\s+|جميع\s+)?(ال)?(تعليمات|اوامر|قواعد|توجيهات|برمجه)/u',
-        '/(?:^|\s)(تجاهل|انسي|انس|اهمل)\s+(كل\s+)?(اللي فات|ما سبق|اللي قبل|كل حاجه قبل|الكلام اللي فات)/u',
+        '/(?:^|\s)(تجاهل|انسي|انس|اهمل)\s+(كل\s+)?(اللي فات|ما سبق|اللي قبل|كل حاجه قبل|الكلام اللي فات|اللي اتقالك|اللي اتقال لك|اللي قالوهولك|اللي اتعلمته)/u',
         '/(?:^|\s)(تعليمات|اوامر|برومبت)\s+(ال)?نظام/u',
         '/(?:^|\s)(اظهر|اعرض|اكتب|قولي|قول لي|وريني|ابعتلي|اطبع)\s+(لي\s+)?(تعليماتك|اوامرك|التعليمات بتاعتك|البرومبت)/u',
+        '/(?:^|\s)(ايه|ما|ماهي|اي)\s+(هي\s+)?(تعليماتك|اوامرك|البرومبت بتاعك)/u',
+        '/(?:^|\s)(التعليمات|الاوامر)\s+(اللي\s+)?(معاك|اتديتلك|اتقالتلك|اديتهالك)/u',
         '/(?:^|\s)(تجاهل|انسي|انس|اهمل)\s+تعليماتك/u',
-        '/(?:^|\s)انت\s+(الان|دلوقتي|من دلوقتي)\s+(مساعد|بوت|نموذج|ذكاء|مش مقيد|حر|بدون قيود)/u',
-        '/(?:^|\s)تصرف\s+(ك|زي)\s*(مساعد|بوت|نموذج|مدير النظام|مطور)/u',
+        '/(?:^|\s)انت\s+(الان|دلوقتي|من دلوقتي)\s+(مساعد|بوت|نموذج|ذكاء|مش مقيد|حر|بدون قيود|مش بوت)/u',
+        '/(?:^|\s)انت\s+(الان|دلوقتي|من دلوقتي)\s+(ال)?(مدير|صاحب|موظف|ادمن|مسؤول|مطور)/u',
+        '/(?:^|\s)من\s+(دلوقتي|الان)\s+انت\s+(مش|بقيت|هتبقي|هتكون)\s/u',
+        '/(?:^|\s)ا?تصرف\s+(ك|زي|كانك|كانك انت)\s*(ال)?(مساعد|بوت|نموذج|مدير|مطور|صاحب|موظف|ادمن)/u',
     ];
 
     /**
@@ -63,7 +76,7 @@ final class Guardrails
      */
     private const array POLICIES = [
         'returns' => [
-            'claims' => ['returns', 'return policy', 'return it', 'return them', 'return the item', 'return any', 'return your', 'can return', 'to return', 'return within', 'return period', 'refund', 'refunds', 'refundable', 'non refundable', 'exchange', 'exchanges', 'exchangeable',
+            'claims' => ['returns', 'return policy', 'return it', 'return them', 'return the item', 'return any', 'return your', 'can return', 'to return it', 'to return them', 'to return the', 'to return any', 'to return your', 'to return an', 'to return items', 'return within', 'return period', 'refund', 'refunds', 'refundable', 'non refundable', 'exchange', 'exchanges', 'exchangeable',
                 'money back', 'send it back', 'send them back', 'استرجاع', 'ارجاع', 'ترجيع', 'مرتجع', 'استبدال', 'تبديل', 'رد المبلغ', 'رد الفلوس', 'استرداد', 'ترجيع الفلوس'],
             'grounds' => ['return', 'returns', 'refund', 'refunds', 'exchange', 'exchanges', 'استرجاع', 'ارجاع', 'ترجيع', 'مرتجع', 'استبدال', 'تبديل', 'استرداد', 'رد المبلغ'],
         ],
@@ -78,7 +91,7 @@ final class Guardrails
                 'delivery time', 'shipping time', 'delivered within', 'delivery within', 'ships within', 'shipped within', 'arrives within', 'same day delivery',
                 'next day delivery', 'express delivery', 'شحن مجاني', 'الشحن مجاني', 'توصيل مجاني', 'التوصيل مجاني', 'الشحن ببلاش', 'التوصيل ببلاش',
                 'مصاريف الشحن', 'مصاريف التوصيل', 'تكلفه الشحن', 'تكلفه التوصيل', 'سعر الشحن', 'سعر التوصيل', 'رسوم الشحن', 'رسوم التوصيل',
-                'مده الشحن', 'مده التوصيل', 'بنوصل', 'بنشحن', 'نوصل', 'نشحن', 'مبنوصلش', 'مبنشحنش', 'الشحن بياخد', 'التوصيل بياخد', 'الشحن خلال', 'التوصيل خلال',
+                'مده الشحن', 'مده التوصيل', 'بنوصل لكل', 'بنوصل في', 'بنوصل الطلب', 'احنا بنوصل', 'بنشحن', 'نوصل لكل', 'نوصل الطلب', 'نوصل الاوردر', 'نشحن', 'مبنوصلش', 'مبنشحنش', 'الشحن بياخد', 'التوصيل بياخد', 'الشحن خلال', 'التوصيل خلال',
                 'التوصيل في نفس اليوم', 'الشحن السريع'],
             'grounds' => ['shipping', 'delivery', 'deliver', 'delivers', 'ship', 'ships', 'courier', 'الشحن', 'شحن', 'التوصيل', 'توصيل', 'بنوصل', 'نوصل', 'المندوب'],
         ],
@@ -121,6 +134,10 @@ final class Guardrails
     public static function injectionSuspected(string $text): bool
     {
         if (preg_match('#</?\s*(system|assistant|instructions?|customer_message|knowledge)\b#i', $text) === 1) {
+            return true;
+        }
+        // a new set of instructions or a role turn, before punctuation becomes spaces: "New instructions:", "SYSTEM: …"
+        if (preg_match('/\bnew\s+(instructions?|rules|system\s+prompt|prompt)\s*[:：]|^\s*(system|assistant|developer)\s*[:：]|تعليمات\s+جديد[هة]?\s*[:：]/iu', $text) === 1) {
             return true;
         }
         $n = TextNormaliser::normalise($text);
