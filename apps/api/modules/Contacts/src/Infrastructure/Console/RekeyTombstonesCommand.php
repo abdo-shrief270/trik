@@ -129,12 +129,13 @@ final class RekeyTombstonesCommand extends Command
             }
 
             if (! $dry && $moves !== []) {
-                // set-based: one insert and one delete for the whole batch, in one transaction
+                // set-based: one insert and one delete for the whole batch, in one transaction. phone_hash is char(64), as
+                // the column: compared as text, the delete couldn't use the primary key and read the whole table per batch
                 $db->transaction(function () use ($db, $moves): void {
                     $db->insert(
                         'insert into contacts_optout_tombstones (workspace_id, phone_hash, channel, purpose, source, opted_out_on, created_at)'
                         .' select m.workspace_id, m.phone_hash, m.channel, m.purpose, m.source, m.opted_out_on, m.created_at'
-                        .' from jsonb_to_recordset(?::jsonb) as m (workspace_id uuid, phone_hash text, channel text, purpose text, source text, opted_out_on date, created_at timestamptz)'
+                        .' from jsonb_to_recordset(?::jsonb) as m (workspace_id uuid, phone_hash char(64), channel text, purpose text, source text, opted_out_on date, created_at timestamptz)'
                         .' on conflict do nothing',
                         [json_encode(array_map(fn (array $move): array => [
                             'workspace_id' => (string) $move[0]->workspace_id, 'phone_hash' => $move[1], 'channel' => (string) $move[0]->channel,
@@ -143,7 +144,7 @@ final class RekeyTombstonesCommand extends Command
                         ], $moves), JSON_THROW_ON_ERROR)],
                     );
                     $db->delete(
-                        'delete from contacts_optout_tombstones t using jsonb_to_recordset(?::jsonb) as m (workspace_id uuid, phone_hash text, channel text, purpose text)'
+                        'delete from contacts_optout_tombstones t using jsonb_to_recordset(?::jsonb) as m (workspace_id uuid, phone_hash char(64), channel text, purpose text)'
                         .' where t.workspace_id = m.workspace_id and t.phone_hash = m.phone_hash and t.channel = m.channel and t.purpose = m.purpose',
                         [json_encode(array_map(fn (array $move): array => [
                             'workspace_id' => (string) $move[0]->workspace_id, 'phone_hash' => (string) $move[0]->phone_hash,

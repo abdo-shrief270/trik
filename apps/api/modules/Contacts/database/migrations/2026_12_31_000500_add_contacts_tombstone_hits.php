@@ -14,7 +14,9 @@ use Illuminate\Support\Facades\DB;
  *
  * This function is VOLATILE (plpgsql takes a fresh snapshot for its query) and is called with an argument computed
  * from the insert's rows, so it runs after the insert has finished waiting and sees what the erasure committed.
- * SECURITY INVOKER: row-level security applies as for any read of the table (the active workspace).
+ * SECURITY INVOKER: row-level security applies as for any read of the table (the active workspace). The hashes are
+ * compared as `bpchar[]` (the column is char(64)): as `text` the primary key can't be used and every contact insert of
+ * the webhook drain would read all of the workspace's tombstones.
  */
 return new class extends Migration
 {
@@ -29,7 +31,7 @@ return new class extends Migration
                 -- p_after: the number of rows the caller's insert wrote; passing it makes the insert finish first
                 return query select t.phone_hash::text from contacts_optout_tombstones t
                     where t.workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid
-                      and t.phone_hash = any(coalesce(p_hashes, '{}'::text[]));
+                      and t.phone_hash = any(coalesce(p_hashes, '{}'::text[])::bpchar[]);
             end
             $$
             SQL);

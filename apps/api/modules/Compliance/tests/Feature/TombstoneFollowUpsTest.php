@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Sharding\ShardDirectory;
 use App\Support\Sharding\Shards;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,37 @@ function tfuPdo(string $connection): PDO
 
     return $pdo;
 }
+
+/**
+ * The text of every index condition in a statement's plan, with sequential scans, hash and merge joins off: the columns
+ * the statement can find through an index (a column compared with another type than its own is not among them).
+ *
+ * @param  array<int, mixed>  $bindings
+ */
+function tfuIndexCondNames(Connection $db, string $sql, array $bindings): string
+{
+    return (string) $db->transaction(function () use ($db, $sql, $bindings): string {
+        $db->statement('set local enable_seqscan = off');
+        $db->statement('set local enable_hashjoin = off');
+        $db->statement('set local enable_mergejoin = off');
+        $plan = (string) $db->selectOne('explain (format json) '.$sql, $bindings)->{'QUERY PLAN'};
+        preg_match_all('/"(?:Index Cond|Recheck Cond)":\s*"([^"]*)"/', $plan, $m);
+
+        return implode(' ', $m[1]);
+    });
+}
+
+it('looks up the tombstones of a contact insert through the primary key, not by reading the workspace\'s (#588)', function (): void {
+    // contacts_tombstone_hits() runs on every contact the webhook drain creates: its lookup must reach phone_hash
+    // through the index (char(64) compared as text can't), whatever the size of the workspace's tombstones
+    $src = (string) DB::selectOne("select prosrc from pg_proc where proname = 'contacts_tombstone_hits'")->prosrc;
+    expect(preg_match('/return query\s+(select .+?);/is', $src, $m))->toBe(1);
+    $query = str_replace('p_hashes', '?::text[]', $m[1]);
+    $ws = ownerWithWorkspace()['workspace'];
+
+    $conds = inWs($ws, fn () => tfuIndexCondNames(shardOf($ws), $query, ['{'.str_repeat('a', 64).'}']));
+    expect($conds)->toContain('phone_hash');
+});
 
 it('gives the opt-out back to a contact a new chat creates while an erasure of that number commits (#588)', function (): void {
     // The fixtures are committed through sessions of their own (tfuPdo), fenced by a slug prefix and removed before and
@@ -155,9 +187,13 @@ it('re-keys a batch of tombstones with one insert and one delete, not two statem
         }
 
         $writes = 0;
-        DB::listen(function (QueryExecuted $q) use (&$writes): void {
+        $deletes = [];
+        DB::listen(function (QueryExecuted $q) use (&$writes, &$deletes): void {
             if (preg_match('/^\s*(insert into|delete from)\s+"?contacts_optout_tombstones"?/i', $q->sql) === 1) {
                 $writes++;
+            }
+            if (preg_match('/^\s*delete from\s+"?contacts_optout_tombstones"?/i', $q->sql) === 1) {
+                $deletes[] = [$q->connectionName, $q->sql, $q->bindings];
             }
         });
         expect(Artisan::call('trik:tombstones:rekey'))->toBe(0);
@@ -169,6 +205,12 @@ it('re-keys a batch of tombstones with one insert and one delete, not two statem
             $expected = array_map(fn (string $p): string => TombstoneToken::seal($ws, $p, $kNew), $phones);
             sort($expected);
             expect($hashes)->toBe($expected, "shard {$connection}");
+        }
+        // the batch's delete finds each row through the primary key (phone_hash compared as char(64), as the column;
+        // compared as text it read the whole table once per batch)
+        expect($deletes)->not->toBeEmpty();
+        foreach ($deletes as [$connection, $sql, $bindings]) {
+            expect(tfuIndexCondNames(DB::connection($connection), $sql, $bindings))->toContain('phone_hash');
         }
         // each moved row keeps its day and source
         expect(DB::connection($owners[0])->table('contacts_optout_tombstones')->where('workspace_id', $ws)->distinct()->pluck('opted_out_on')->map(fn ($d): string => substr((string) $d, 0, 10))->all())

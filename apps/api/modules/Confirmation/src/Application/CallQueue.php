@@ -122,7 +122,8 @@ final class CallQueue
             'all' => null,
         };
         $rows = $query->orderByDesc('priority')->orderBy('queued_at')->orderBy('id')->offset($offset)->limit($perPage + 1)->get();
-        $counts = DB::selectOne("select count(*) filter (where due_at <= statement_timestamp()) as due, count(*) as open from confirmation_calls where status <> 'done'");
+        // the same clock as the list's `due` scope (the app's now(), not the database's: they differ under a test's travel)
+        $counts = DB::selectOne("select count(*) filter (where due_at <= ?::timestamptz) as due, count(*) as open from confirmation_calls where status <> 'done'", [now()->toIso8601String()]);
 
         return [
             'calls' => array_values($rows->take($perPage)->all()),
