@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Selling\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\DB;
 use Modules\Commerce\Application\Catalog\ProductCatalog;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Application\ConversationReader;
@@ -36,10 +38,19 @@ final class ShopperReplies
         private readonly ProductCatalog $catalog,
         private readonly ContactDirectory $contacts,
         private readonly ConversationReader $conversations,
+        private readonly TenantContext $tenant,
     ) {}
 
-    /** @return string what happened (logged by the job) */
-    public function handle(ShopperReply $reply, string $fromPhone): string
+    /** Applied taps are kept this long (a retry comes within minutes). */
+    public const int TAP_DAYS = 7;
+
+    /**
+     * `$messageId`: the tap's inbound message. An "add" is applied once per message (selling_shopper_taps, written with
+     * the cart change): the job is retried when its answer fails, and a retry must not add the item again.
+     *
+     * @return string what happened (logged by the job)
+     */
+    public function handle(ShopperReply $reply, string $fromPhone, ?string $messageId = null): string
     {
         $digits = PhoneNumber::fromString($fromPhone)->digits;
         $contactId = $this->contacts->idForPhone($digits);
@@ -50,13 +61,13 @@ final class ShopperReplies
         $language = SellingSettings::current()->language;
 
         return match ($reply->action) {
-            'add' => $this->add($conversation['id'], $contactId, $reply->id, $reply->variantId, $language),
+            'add' => $this->add($conversation['id'], $contactId, $reply->id, $reply->variantId, $language, $messageId),
             'notify' => $this->notify($contactId, $reply->id, $reply->variantId, $language),
             default => $this->checkout($contactId, $reply->id, (string) $reply->version, $language),
         };
     }
 
-    private function add(string $conversationId, string $contactId, string $productId, ?string $variantId, string $language): string
+    private function add(string $conversationId, string $contactId, string $productId, ?string $variantId, string $language, ?string $messageId): string
     {
         $product = $this->catalog->find([$productId])[0] ?? null;
         if ($product === null) {
@@ -69,7 +80,15 @@ final class ShopperReplies
             return $list !== null ? 'variant-asked' : 'out-of-stock';
         }
         try {
-            $this->carts->add($conversationId, $productId, $variantId, 1, 'customer', null);
+            // the tap is recorded in the cart change's transaction: both happen, or neither
+            $again = DB::transaction(function () use ($conversationId, $productId, $variantId, $messageId): bool {
+                if ($messageId !== null && ! $this->recordTap($messageId, 'add')) {
+                    return true; // a retry after the answer failed: the item is in the cart already
+                }
+                $this->carts->add($conversationId, $productId, $variantId, 1, 'customer', null);
+
+                return false;
+            });
         } catch (Problem $p) {
             if ($p->problemCode === 'out-of-stock') {
                 $this->messenger->sendIfOpen($contactId, StockReplies::outOfStock($product, $variantId, $this->catalog->alternatives($productId), $language));
@@ -86,7 +105,16 @@ final class ShopperReplies
             $this->messenger->sendIfOpen($contactId, [$this->cartMessages->summaryMessage($cart, $summary, (string) trans('selling::selling.added', ['title' => $title], $language))]);
         }
 
-        return 'added';
+        return $again ? 'added-before' : 'added';
+    }
+
+    /** False when this message's tap was applied already; old taps are forgotten on the way. */
+    private function recordTap(string $messageId, string $action): bool
+    {
+        $ws = $this->tenant->require();
+        DB::table('selling_shopper_taps')->where('workspace_id', $ws)->where('created_at', '<', now()->subDays(self::TAP_DAYS))->delete();
+
+        return DB::table('selling_shopper_taps')->insertOrIgnore(['workspace_id' => $ws, 'message_id' => $messageId, 'action' => $action, 'created_at' => now()]) === 1;
     }
 
     private function notify(string $contactId, string $productId, ?string $variantId, string $language): string

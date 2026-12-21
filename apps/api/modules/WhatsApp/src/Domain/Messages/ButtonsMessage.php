@@ -8,7 +8,10 @@ use InvalidArgumentException;
 
 /**
  * Up to three reply buttons, e.g. Confirm / Change / Cancel on an order card. WhatsApp's limits: body 1,024 characters,
- * header and footer 60, a button's title 20 (unique) and its id 256. The header may be text or an image (a link).
+ * header and footer 60, a button's title 20 (unique) and its id 256. The header may be text or an image: a link, a file
+ * stored in Trik (`headerImageFileId`, e.g. a built-in product's picture: uploaded to the provider by the send job after
+ * its virus scan, and left out if the file can't be sent) or the provider's media id (`headerImageId`, what the job
+ * sends once uploaded).
  */
 final readonly class ButtonsMessage implements OutgoingMessage
 {
@@ -19,6 +22,8 @@ final readonly class ButtonsMessage implements OutgoingMessage
         public ?string $header = null,
         public ?string $footer = null,
         public ?string $headerImage = null,
+        public ?string $headerImageFileId = null,
+        public ?string $headerImageId = null,
     ) {
         if ($buttons === [] || count($buttons) > 3) {
             throw new InvalidArgumentException('A buttons message needs 1 to 3 buttons.');
@@ -35,10 +40,22 @@ final readonly class ButtonsMessage implements OutgoingMessage
         Limits::text($body, 1024, 'The body');
         Limits::optional($header, 60, 'The header');
         Limits::optional($footer, 60, 'The footer');
-        if ($header !== null && $headerImage !== null) {
-            throw new InvalidArgumentException('A header is either a text or an image.');
+        if (count(array_filter([$header, $headerImage, $headerImageFileId, $headerImageId], fn (?string $v): bool => $v !== null)) > 1) {
+            throw new InvalidArgumentException('A header is either a text or one image.');
         }
         Limits::link($headerImage, 'The header image');
+    }
+
+    /** The same message with the provider's media id for the stored header image (once uploaded). */
+    public function withHeaderImageId(string $mediaId): self
+    {
+        return new self($this->body, $this->buttons, null, $this->footer, null, null, $mediaId);
+    }
+
+    /** The same message without its stored header image (the file can't be sent: deleted, infected, unscanned). */
+    public function withoutHeaderImageFile(): self
+    {
+        return new self($this->body, $this->buttons, $this->header, $this->footer, $this->headerImage);
     }
 
     public function type(): string

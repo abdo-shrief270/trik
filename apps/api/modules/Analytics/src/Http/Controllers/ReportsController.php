@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Modules\Analytics\Application\CsvFile;
 use Modules\Analytics\Application\Reports;
+use Modules\Team\Application\Targets;
 use Symfony\Component\HttpFoundation\Response;
 
 /** The reports (#140–#145) and their CSV exports (#227). Days in the workspace's time zone. */
@@ -39,7 +40,7 @@ final class ReportsController
         $userId = (string) $request->user()?->getAuthIdentifier();
         $only = Gate::allows('analytics.reports.view') ? null : $userId;
 
-        return response()->json(['data' => $reports->agents($tenant->require(), $reports->range($tenant->require(), $in['from'] ?? null, $in['to'] ?? null, 92), $only)]);
+        return response()->json(['data' => $reports->agents($tenant->require(), $reports->range($tenant->require(), $in['from'] ?? null, $in['to'] ?? null, 92), $only, self::revenueOf($userId))]);
     }
 
     public function campaigns(Request $request, Reports $reports, TenantContext $tenant): JsonResponse
@@ -79,7 +80,7 @@ final class ReportsController
         }
         RateLimiter::hit($key, 60);
 
-        $table = $reports->table($report, $ws, $in);
+        $table = $reports->table($report, $ws, $in, self::revenueOf((string) $request->user()?->getAuthIdentifier()));
         $name = "trik-{$report}-".now()->format('Y-m-d').'.csv';
 
         return response(CsvFile::render($table['columns'], $table['rows']), 200, [
@@ -87,6 +88,16 @@ final class ReportsController
             'Content-Disposition' => 'attachment; filename="'.$name.'"',
             'Cache-Control' => 'no-store',
         ]);
+    }
+
+    /**
+     * Whose confirmed revenue the agents report shows (owner decision 2026-12-18, #582): everyone's with
+     * `team.commission.view_all` (owners, admins, supervisors); otherwise only the caller's own (read-only sees the
+     * other agents' counts, not their money).
+     */
+    private static function revenueOf(string $userId): ?string
+    {
+        return Gate::allows(Targets::VIEW_ALL) ? null : $userId;
     }
 
     /** @return array{from?: string, to?: string, by?: string, source?: string} */
