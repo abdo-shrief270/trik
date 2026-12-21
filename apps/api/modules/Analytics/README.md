@@ -68,7 +68,11 @@ Every range is in **the workspace's time zone**: `from`/`to` are days (the last 
 | `GET /v1/analytics/exports/{report}` | `analytics.reports.view` | CSV of dashboard, funnel, agents, campaigns or costs (UTF-8 BOM, formula-looking text neutralised; 20 a minute) |
 
 **Agent performance:** supervisors, owners and admins (who have `analytics.reports.view`) see every agent; agents and
-confirmation agents see **only their own row** (`scope: own`). Satisfaction is null until ratings exist.
+confirmation agents see **only their own row** (`scope: own`). Satisfaction is null until ratings exist. Confirmed
+revenue follows the commission decision (2026-12-18): everyone's with `team.commission.view_all` (owners, admins,
+supervisors); anyone else (read-only, a custom role) gets it on their own row only, `confirmed_revenue_minor: null` on
+the others, and an empty `confirmed_revenue` in the CSV export. Scheduled report emails keep everyone's (their
+recipients are chosen by someone who manages reports).
 
 **Campaign attribution:** an order counts for a campaign when the same phone placed it within `days` after the message
 was delivered (last touch is not modelled: two campaigns to one phone both count it).

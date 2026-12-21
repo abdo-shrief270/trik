@@ -118,6 +118,9 @@ Meta app** (`META_APP_ID`, `META_APP_SECRET`, the same app as the WhatsApp Cloud
   inside the transaction that writes the messages, the same rules as WhatsApp's: opening, reopening, waking a snooze,
   unread counts, the response clock, real time and badges after commit). Not yet for these channels: Team's
   automatic assignment and auto messages, and automations (they send on WhatsApp).
+- **Search** (the inbox's `q`): people are found by name or username (`Identities::search`, normalised like the
+  customers' name search, at most 200, newest first on `channels_identities_recent_idx`) and through the customer they
+  are linked to.
 
 ## Accounts (`channels_accounts`)
 
@@ -182,7 +185,9 @@ characters, 1,000 on Instagram) and the same collision guard (`last_seen_message
 `feed` changes of a Page (new comments) and `comments` changes of an Instagram account become `channels_comments`
 (once each; the business's own comments are dropped). The queue: `GET /channels/comments?status=open|done|all&account_id=&post_id=&channel=`.
 
-- `POST …/{id}/reply`: one public reply per comment (409 `comment-replied`).
+- `POST …/{id}/reply`: one public reply per comment (409 `comment-replied`). The row is claimed (`public_reply_at`) before
+  Meta is asked, so two people (or a rule and a person) answering at once never both post; a refusal or the hourly
+  limit gives the claim back.
 - `POST …/{id}/private-reply`: **one private message per comment** (Meta's rule), within 7 days of the comment (409
   `private-reply-window-closed`). The comment row is claimed under a lock before Meta is asked, so two people (or a rule
   and a person) never both send one (409 `private-reply-sent`); a refusal gives the claim back. The person's answer
@@ -193,7 +198,10 @@ characters, 1,000 on Instagram) and the same collision guard (`last_seen_message
   Eastern digits folded; none = every comment), a private message and/or public replies (one chosen per comment). On a
   new comment `AnswerComment` (queued, in the workspace, once: `rule_outcome` is set first) runs the first active rule by
   position. Never a reply inside a thread; at most one automatic private message per person and post in
-  `CHANNELS_AUTO_REPLY_AUTHOR_HOURS` (24).
+  `CHANNELS_AUTO_REPLY_AUTHOR_HOURS` (24). A commenter the team linked to a customer (the person with the same id on
+  that account, linked in the inbox) gets no automatic answer, private or public, when that customer is blocked
+  (`rule_outcome: blocked`) or opted out of messages (ContactConsents' utility rule: `opted-out`); the comment stays
+  open for a person. Commenters nobody linked are answered as before (Meta gives no phone to check).
 - **Limits**: `CHANNELS_PRIVATE_REPLIES_PER_HOUR` (200) and `CHANNELS_PUBLIC_REPLIES_PER_HOUR` (60) per account, for
   people and rules alike (429 `reply-rate-limited`); a comment over a limit stays open for a person. Meta's own limits
   are higher and change: check them before raising these.
@@ -262,8 +270,8 @@ two `.view`; owners and admins everything.
 
 ## Privacy requests (#293)
 
-`ChannelsPersonalData` (registered with the other sources): people linked to the subject's customer, or suggested for
-them by a hand-off, are exported with their messages; a customer's own erasure (`erase`) deletes the linked people with
+`ChannelsPersonalData` (registered with the other sources): only the people the team linked to the subject's customer
+are exported with their messages (a person a hand-off merely suggested may be someone else: never exported, #586); a customer's own erasure (`erase`) deletes the linked people with
 their messages, conversations and hand-offs, and forgets the suggestions. A store's request leaves them. Comments are not
 reached (Meta gives no phone to match).
 
@@ -273,7 +281,8 @@ reached (Meta gives no phone to match).
   new channels; the mobile app.
 - Sending media, quick replies or templates on Messenger and Instagram (text only); Instagram's ice breakers and
   persistent menus.
-- Team's automatic assignment, auto messages and automations on these channels; search by a person's name.
+- Team's automatic assignment, auto messages and automations on these channels.
+- The AI assistant and agent on these channels (their endpoints answer 422 `ai-channel-unsupported`).
 - Instagram mentions in posts and comments on Instagram Live.
 - Merging a linked person's conversation into the customer's (by design: linking never merges).
 

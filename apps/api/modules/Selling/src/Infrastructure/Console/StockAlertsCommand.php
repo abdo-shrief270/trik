@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Selling\Infrastructure\Console;
 
+use App\Support\Commerce\InStockProducts;
 use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
@@ -39,19 +40,30 @@ final class StockAlertsCommand extends Command
     }
 
     /**
-     * The workspaces of one shard with alerts due (owner connection: ids only).
+     * The workspaces of one shard with alerts due (owner connection: ids only): an alert past its date, or one whose
+     * product is back in stock (asked through Commerce's InStockProducts: Selling never reads its table).
      *
      * @return list<string>
      */
     public static function due(ConnectionInterface $db, int $limit): array
     {
-        return array_values(array_map(fn (\stdClass $r): string => (string) $r->workspace_id, $db->select(
-            'select distinct a.workspace_id from selling_stock_alerts a'
-            .' join workspaces w on w.id = a.workspace_id and w.suspended_at is null'
-            .' join commerce_products p on p.id = a.product_id'
-            ." where a.status = 'waiting' and (a.expires_at <= now() or (p.status = 'active' and (p.stock is null or p.stock > 0)))"
-            .' limit ?',
+        $ids = fn (array $rows, string $column): array => array_values(array_map(fn (\stdClass $r): string => (string) $r->{$column}, $rows));
+        $expired = $ids($db->select(
+            'select distinct a.workspace_id from selling_stock_alerts a join workspaces w on w.id = a.workspace_id and w.suspended_at is null'
+            ." where a.status = 'waiting' and a.expires_at <= now() limit ?",
             [$limit],
-        )));
+        ), 'workspace_id');
+        $products = $ids($db->select(
+            'select distinct a.product_id from selling_stock_alerts a join workspaces w on w.id = a.workspace_id and w.suspended_at is null'
+            ." where a.status = 'waiting'",
+        ), 'product_id');
+        $back = $products === [] ? [] : app(InStockProducts::class)->inStockOn($db, $products);
+        $ready = $back === [] ? [] : $ids($db->select(
+            'select distinct a.workspace_id from selling_stock_alerts a join workspaces w on w.id = a.workspace_id and w.suspended_at is null'
+            ." where a.status = 'waiting' and a.product_id = any(?::uuid[]) limit ?",
+            ['{'.implode(',', $back).'}', $limit],
+        ), 'workspace_id');
+
+        return array_slice(array_values(array_unique([...$expired, ...$ready])), 0, $limit);
     }
 }

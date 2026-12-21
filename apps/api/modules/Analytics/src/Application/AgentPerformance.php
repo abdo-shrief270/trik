@@ -15,7 +15,10 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * Agent performance (#143) in a period: per person, customers written to and messages sent (WhatsApp, not automatic),
  * first replies and the median time to them and conversations closed (Inbox, by the conversation's assignee), waits
  * past their target (Team), orders moved to confirmed and their totals (Orders). Satisfaction isn't measured yet.
- * `$only` limits the rows to one person (agents see their own row). Five queries, plus the names.
+ * `$only` limits the rows to one person (agents see their own row). `$revenueOf` (#588 follow-up, the commission
+ * decision of 2026-12-18): confirmed revenue is everyone's for `team.commission.view_all` (null here: owners, admins,
+ * supervisors); for anyone else (read-only, a custom role) only their own row keeps it, the others say null. Five
+ * queries, plus the names.
  */
 final class AgentPerformance
 {
@@ -28,7 +31,7 @@ final class AgentPerformance
     ) {}
 
     /** @return list<array<string, mixed>> the `AgentPerformance` rows, busiest first */
-    public function rows(string $workspaceId, ReportRange $range, ?string $only = null): array
+    public function rows(string $workspaceId, ReportRange $range, ?string $only = null, ?string $revenueOf = null): array
     {
         $currency = $this->locale->get($workspaceId)['currency'];
         $sent = $this->messages->byAgent($range->fromUtc, $range->toUtc);
@@ -53,7 +56,7 @@ final class AgentPerformance
                 'resolution_median_seconds' => $c['resolution_median_seconds'] ?? null,
                 'targets_missed' => $breaches[$id] ?? 0,
                 'confirmations' => $confirmed[$id]['confirmations'] ?? 0,
-                'confirmed_revenue_minor' => $confirmed[$id]['revenue_minor'] ?? 0,
+                'confirmed_revenue_minor' => $revenueOf === null || $revenueOf === $id ? ($confirmed[$id]['revenue_minor'] ?? 0) : null,
                 'satisfaction' => null,
             ];
         }

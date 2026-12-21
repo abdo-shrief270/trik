@@ -341,6 +341,28 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   saved the settings; prompt-injection detection uses patterns, so ordinary phrases ("act as a gift", "override my
   address") no longer hand off on their own; the knowledge caps (sources, chunks) are counted under a per-workspace
   lock, so concurrent adds can't pass them.
+- **Channels review follow-ups** (#586): two people (or a rule and a person) replying publicly to the same comment at
+  once post one reply (the comment is claimed before Meta is asked; a refusal gives it back). Comment rules send no
+  automatic answer to a commenter linked to a blocked or opted-out customer (`rule_outcome` `blocked` / `opted-out`, the
+  comment stays open). A privacy export lists only the people the team linked to the customer, never those a WhatsApp
+  hand-off only suggested. The inbox search finds Messenger, Instagram and website chat people by name or username, and
+  through the customer they are linked to. The AI assistant and agent endpoints answer 422 `ai-channel-unsupported` on
+  those conversations instead of 404. Indexes for `channels_identities.suggested_contact_id` and
+  `channels_handoffs.contact_id` / `chat_link_id` (built concurrently).
+- **Selling in chat follow-ups** (#587): a product card shows the product's own picture from the seller's files
+  (`media_id`, uploaded by the send job after its virus scan; a picture that can't be sent leaves the card without it).
+  Cancelling a chat order gives back the built-in stock of what the order still holds (an agent's edit after the
+  checkout counts), never more than the checkout took. An "Add to cart" tap adds once even when its answer fails and the
+  job is retried (`selling_shopper_taps`, keyed by the inbound message). Selling reads stock through Commerce's
+  `InStockProducts` instead of querying `commerce_products`.
+- **Privacy and team follow-ups** (#588): a new chat arriving while an erasure of that number commits gets the opt-out
+  back (the contact insert's tombstone lookup runs after the insert, on a fresh snapshot:
+  `contacts_tombstone_hits()`). Setting another agent's target without `team.commission.view_all` answers without
+  `results`, `progress` and `commission.amount`. The agents report (and its CSV) shows other agents' confirmed revenue
+  only to `team.commission.view_all` (owners, admins, supervisors); read-only sees their counts.
+- **Tombstone re-key** (#589): `trik:tombstones:rekey` moves each batch with one insert and one delete (was two
+  statements per row); a `TOMBSTONE_KEY` that isn't valid base64 says so (`not valid base64`), in the error and in the
+  ops alert, instead of "shorter than 32 bytes".
 
 ## [1.7.0] - 2026-12-15
 

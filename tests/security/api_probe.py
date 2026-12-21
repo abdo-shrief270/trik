@@ -1129,6 +1129,19 @@ rows = r.json()["data"]["agents"] if r.status_code == 200 else None
 check("an agent sees only their own performance row", rows is not None and r.json()["data"]["scope"] == "own" and all(x["user_id"] == AGENT["id"] for x in rows), f"{r.status_code} {r.text[:160]}")
 r = patient("GET", "/v1/analytics/agents", SUP["token"], A["ws"])
 check("a supervisor sees every agent", r.status_code == 200 and r.json()["data"]["scope"] == "all", f"{r.status_code} {r.text[:120]}")
+AN_RO = member(A["ws"], "read_only")
+r = patient("GET", "/v1/analytics/agents", AN_RO["token"], A["ws"])
+rows = r.json()["data"]["agents"] if r.status_code == 200 else None
+check("read-only sees every agent's counts but no other agent's confirmed revenue",
+      rows is not None and all(x["confirmed_revenue_minor"] is None for x in rows if x["user_id"] != AN_RO["id"]), f"{r.status_code} {r.text[:160]}")
+r = patient("GET", "/v1/analytics/exports/agents", AN_RO["token"], A["ws"])
+import csv as _csv, io as _io
+_lines = [row for row in _csv.reader(_io.StringIO(r.text.lstrip("\ufeff"))) if row] if r.status_code == 200 else []
+_col = _lines[0].index("confirmed_revenue") if _lines and "confirmed_revenue" in _lines[0] else None
+_uid = _lines[0].index("user_id") if _lines and "user_id" in _lines[0] else None
+check("read-only's agents export has no other agent's revenue",
+      r.status_code == 200 and (len(_lines) <= 1 or (_col is not None and _uid is not None and all(row[_col] == "" for row in _lines[1:] if row[_uid] != AN_RO["id"]))),
+      f"{r.status_code} {r.text[:160]}")
 r = patient("GET", f"/v1/analytics/campaigns/{CAMPAIGN}/results?days=365", A["token"], A["ws"])
 check("campaign attribution is capped at 30 days", r.status_code == 422, r.status_code)
 r = patient("GET", "/v1/analytics/funnel?from=2020-01-01&to=2026-01-01", A["token"], A["ws"])
@@ -2006,6 +2019,13 @@ check("read-only sees only their own targets and commission, not the agents'",
 r = call("GET", "/v1/team/targets?month=2030-01", SUP["token"], A["ws"])
 check("a supervisor sees every agent's targets and commission",
       r.status_code == 200 and any(x["user_id"] == AGENT["id"] for x in r.json()["data"]) and r.json()["meta"]["scope"] == "all", f"{r.status_code} {r.text[:160]}")
+r = call("POST", "/v1/workspace/roles", A["token"], A["ws"], {"name": f"target-setter-{uuid.uuid4().hex[:4]}", "permissions": ["team.targets.manage"]})
+TGT_SETTER = member(A["ws"], "custom", r.json()["data"]["id"]) if r.status_code == 201 else None
+r = call("PUT", f"/v1/team/targets/{AGENT['id']}/2030-01", TGT_SETTER["token"] if TGT_SETTER else A["token"], A["ws"], {"confirmed_orders": 6})
+d = r.json().get("data", {}) if r.status_code == 200 else {}
+check("setting an agent's target without team.commission.view_all answers no results or commission amount",
+      TGT_SETTER is not None and r.status_code == 200 and d.get("results") is None and d.get("progress") is None and d.get("commission", {}).get("amount") is None
+      and d.get("targets", {}).get("confirmed_orders") == 6, f"{r.status_code} {r.text[:160]}")
 r = call("GET", "/v1/team/me/targets?month=2030-01", AGENT["token"], A["ws"])
 check("an agent reads only their own target", r.status_code == 200 and r.json()["data"]["user_id"] == AGENT["id"], f"{r.status_code} {r.text[:120]}")
 r = call("GET", "/v1/team/targets?month=2030-01", SUPV_OUT["token"], SUPV_OUT["ws"])
@@ -2800,6 +2820,21 @@ r1 = pcall("POST", f"/v1/channels/comments/{CMT}/private-reply", AGENT["token"],
 r2 = pcall("POST", f"/v1/channels/comments/{CMT}/private-reply", A["token"], A["ws"], {"text": "Again"}, headers=IDEM())
 check("one private message per comment, whoever sends it; a forged sender is ignored",
       r1.status_code == 200 and r1.json()["data"]["private_reply"]["by"] == AGENT["id"] and r2.status_code == 409, f"{r1.status_code} {r2.status_code} {r2.text[:120]}")
+# one public reply per comment, even when two people answer at the same moment (#586 follow-up); a forged author is ignored
+CMT2 = str(uuid.uuid4())
+data_sql(f"insert into channels_comments (id, workspace_id, account_id, channel, comment_id, post_id, author_id, author_name, text, commented_at, created_at, updated_at) "
+         f"values ('{CMT2}', '{A['ws']}', '{MSG_ACC}', 'facebook', 'probe_c2', 'probe_p1', '881', 'Ali', 'Price?', now(), now(), now())")
+_replies = []
+_threads = [threading.Thread(target=lambda who=who: _replies.append(pcall("POST", f"/v1/channels/comments/{CMT2}/reply", who["token"], A["ws"],
+            {"text": "We sent you a message", "public_reply_by": CH_OUT["id"]}, headers=IDEM()))) for who in (AGENT, A)]
+for t in _threads:
+    t.start()
+for t in _threads:
+    t.join()
+_codes = sorted(r.status_code for r in _replies)
+_by = data_sql(f"select coalesce(public_reply_by::text, '') from channels_comments where id = '{CMT2}'")
+check("two people replying to one comment at once post one public reply; a forged author is ignored",
+      _codes == [200, 409] and _by in (AGENT["id"], A["id"]), f"{_codes} {_by}")
 r = pcall("POST", "/v1/channels/comment-rules", AGENT["token"], A["ws"], {"name": "x", "private_reply": "x"})
 check("an agent cannot create comment rules", r.status_code == 403, r.status_code)
 r = pcall("POST", "/v1/channels/comment-rules", A["token"], A["ws"], {"name": "Probe rule", "private_reply": "x", "workspace_id": CH_OUT["ws"], "created_by": CH_OUT["id"]})

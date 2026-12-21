@@ -18,8 +18,8 @@ use stdClass;
  * needed), so the previous key can then be removed.
  *
  *  - Each shard's owner connection (the app role can't update or delete a tombstone), every workspace, keyset batches
- *    by primary key; each batch is one transaction: the new row is inserted (`on conflict do nothing`: a lookup may have
- *    copied it already) and the old one deleted.
+ *    by primary key; each batch is one transaction of two set-based statements (#589): the new rows are inserted
+ *    (`on conflict do nothing`: a lookup may have copied one already) and the old ones deleted.
  *  - Idempotent and resumable: a row the current key opens is left alone.
  *  - A row no configured key opens is counted, never touched: a tombstone written before the dedicated key (#588,
  *    matched through the legacy APP_KEY fallback while `contacts.tombstones.legacy_app_key` is on; it can't be moved
@@ -93,6 +93,7 @@ final class RekeyTombstonesCommand extends Command
                 ->limit($batch)
                 ->get();
 
+            /** @var list<array{0: stdClass, 1: string}> $moves */
             $moves = [];
             foreach ($page as $row) {
                 /** @var stdClass $row */
@@ -128,15 +129,28 @@ final class RekeyTombstonesCommand extends Command
             }
 
             if (! $dry && $moves !== []) {
+                // set-based: one insert and one delete for the whole batch, in one transaction. phone_hash is char(64), as
+                // the column: compared as text, the delete couldn't use the primary key and read the whole table per batch
                 $db->transaction(function () use ($db, $moves): void {
-                    foreach ($moves as [$row, $resealed]) {
-                        $db->table('contacts_optout_tombstones')->insertOrIgnore([
-                            'workspace_id' => $row->workspace_id, 'phone_hash' => $resealed, 'channel' => $row->channel, 'purpose' => $row->purpose,
-                            'source' => $row->source, 'opted_out_on' => $row->opted_out_on, 'created_at' => $row->created_at,
-                        ]);
-                        $db->table('contacts_optout_tombstones')->where('workspace_id', $row->workspace_id)->where('phone_hash', $row->phone_hash)
-                            ->where('channel', $row->channel)->where('purpose', $row->purpose)->delete();
-                    }
+                    $db->insert(
+                        'insert into contacts_optout_tombstones (workspace_id, phone_hash, channel, purpose, source, opted_out_on, created_at)'
+                        .' select m.workspace_id, m.phone_hash, m.channel, m.purpose, m.source, m.opted_out_on, m.created_at'
+                        .' from jsonb_to_recordset(?::jsonb) as m (workspace_id uuid, phone_hash char(64), channel text, purpose text, source text, opted_out_on date, created_at timestamptz)'
+                        .' on conflict do nothing',
+                        [json_encode(array_map(fn (array $move): array => [
+                            'workspace_id' => (string) $move[0]->workspace_id, 'phone_hash' => $move[1], 'channel' => (string) $move[0]->channel,
+                            'purpose' => (string) $move[0]->purpose, 'source' => (string) $move[0]->source,
+                            'opted_out_on' => substr((string) $move[0]->opted_out_on, 0, 10), 'created_at' => (string) $move[0]->created_at,
+                        ], $moves), JSON_THROW_ON_ERROR)],
+                    );
+                    $db->delete(
+                        'delete from contacts_optout_tombstones t using jsonb_to_recordset(?::jsonb) as m (workspace_id uuid, phone_hash char(64), channel text, purpose text)'
+                        .' where t.workspace_id = m.workspace_id and t.phone_hash = m.phone_hash and t.channel = m.channel and t.purpose = m.purpose',
+                        [json_encode(array_map(fn (array $move): array => [
+                            'workspace_id' => (string) $move[0]->workspace_id, 'phone_hash' => (string) $move[0]->phone_hash,
+                            'channel' => (string) $move[0]->channel, 'purpose' => (string) $move[0]->purpose,
+                        ], $moves), JSON_THROW_ON_ERROR)],
+                    );
                 });
             }
 

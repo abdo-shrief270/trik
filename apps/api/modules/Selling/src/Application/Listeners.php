@@ -26,7 +26,8 @@ final class Listeners
             return;
         }
         app(TenantContext::class)->run($event->workspaceId, function () use ($payload, $event): void {
-            HandleShopperReply::dispatch($payload, $event->message->from)->afterCommit();
+            // the inbound message's id makes a retried tap idempotent (an "add" is applied once)
+            HandleShopperReply::dispatch($payload, $event->message->from, $event->messageId)->afterCommit();
         });
     }
 

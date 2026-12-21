@@ -24,6 +24,14 @@ final class ConversationReader
         return $id === null ? null : (string) $id;
     }
 
+    /** The channel of a conversation of the active workspace (`whatsapp`, `messenger`, `instagram`, `webchat`), or null. */
+    public function channelOf(string $conversationId): ?string
+    {
+        $channel = Conversation::query()->whereKey($conversationId)->value('channel');
+
+        return $channel === null ? null : (string) $channel;
+    }
+
     /** @return array{id: string, status: string, unread_count: int, last_message_at: string, last_message_direction: string}|null */
     public function forPhone(string $digits): ?array
     {
