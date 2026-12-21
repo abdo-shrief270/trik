@@ -114,17 +114,25 @@ previous release reads a Gulf address as "no governorate". `AddressRules` (every
 `governorate` or `region` (the same field, two names; both must agree) is an Egyptian governorate or, with `gulf`, a
 Gulf region (`RegionRule`); `country` is optional and must match the region; a Gulf country without `gulf` is 422.
 
-**Which country an address is read in** (`AddressCountries`): the address's own country or region; otherwise the
-customer's phone: a Saudi, Emirati, Kuwaiti, Qatari, Bahraini or Omani number picks that country where the workspace has
-`gulf`; anything else is Egypt (as before). Orders do this when an order is recorded and when an address is fixed, so a
-store order from a Kuwaiti number is stored with `country: KW` and scored against Kuwait's places.
+**Which country an address is read in** (`AddressCountries`, #590 follow-up: the store's country first):
+1. the address's own country or region;
+2. otherwise the **workspace's country** (Settings → Localisation; a Gulf one only where the workspace has `gulf`, else
+   Egypt): an Egyptian store's order from a Saudi number with "12 شارع التحرير الدقي" stays Egyptian;
+3. the customer's phone counts only when it is from another country Trik has data for (Egypt, or a Gulf one with `gulf`)
+   **and** the address text, read in that country, names a region there with more confidence than it reads in the
+   store's country (the address says otherwise: "السالمية قطعة 5" from a Kuwaiti number at an Egyptian store is read in
+   Kuwait, although "قطعة" alone fuzzily matches a Cairo district).
+Orders do this when an order is recorded and when an address is fixed, so such a store order from a Kuwaiti number is
+stored with `country: KW` and scored against Kuwait's places. It costs two extra parses only for a phone from another
+country than the store's.
 
 **Reading a Gulf address** (`AddressNormaliser`): the same passes as Egypt's (markers, longest names first, then a
 misspelling within Levenshtein 1, or 2 for long names), against the country's regions and places; the country names
 ("السعودية", "Kuwait") and "region", "emirate", "wilayat" are not taken for a street. The place it matched is
 `NormalisedAddress::$place` (shown as `check.district` like an Egyptian district), the reasons and points are Egypt's.
 `CustomerAddressReader` is what the chat capture (Confirmation) and the delivery rescue (Couriers) use: the order's
-country, else the phone's, and the store's region when the reply names none.
+country, else the store's unless the reply names a place in the phone's country (the rule above, on the reply's text),
+and the store's region when the reply names none.
 
 | | |
 |---|---|

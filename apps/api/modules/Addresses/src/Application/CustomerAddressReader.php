@@ -11,8 +11,8 @@ use Modules\Addresses\Domain\NormalisedAddress;
 
 /**
  * Reads an address a customer wrote in chat (#108 confirmation, #196 delivery rescue): with Egypt's governorates and
- * districts, or (#296) with their country's regions and places when the order's address is in a Gulf country or names
- * none and the customer's phone is a Gulf number (AddressCountries, `gulf`). When the customer names no region, the one
+ * districts, or (#296) with their country's regions and places when the order's address is in a Gulf country, the
+ * store is in one, or the customer's Gulf phone and their reply both point there (AddressCountries, `gulf`). When the customer names no region, the one
  * the store gave is a fair guess.
  */
 final class CustomerAddressReader
@@ -27,7 +27,8 @@ final class CustomerAddressReader
     {
         $raw = $text === '' ? null : $text;
         $order = Address::fromArray($stored);
-        $country = $this->countries->countryFor($order, $phone);
+        // the store's country, unless the order names one or the reply names a place in the customer's phone country (#590)
+        $country = $this->countries->countryFor($order->hasCountry() ? $order : new Address(raw: $raw ?? $order->raw), $phone);
 
         if ($country !== Country::Egypt) {
             $read = $this->normaliser->normalise(new Address(raw: $raw, country: $country->value), true, $location);

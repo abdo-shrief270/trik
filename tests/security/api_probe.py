@@ -1481,9 +1481,9 @@ def redis_del_step_up(token):
     return removed
 
 
-HQ_ADMIN, HQ_SUPPORT, HQ_OWNER = staff("admin"), staff("support"), staff("owner")
+HQ_ADMIN, HQ_SUPPORT, HQ_OWNER, HQ_FINANCE = staff("admin"), staff("support"), staff("owner"), staff("finance")
 _t.sleep(max(0, 30 - _t.time() % 30) + 1)  # the confirm codes used this step: sign in with the next one
-for u in (HQ_ADMIN, HQ_SUPPORT, HQ_OWNER):
+for u in (HQ_ADMIN, HQ_SUPPORT, HQ_OWNER, HQ_FINANCE):
     staff_session(u)
 C = signup("carol")  # the account the actions are tried on (not A or B: their tokens are still needed below)
 r = call("POST", "/v1/whatsapp/numbers", C["token"], C["ws"], {"provider": "fake", "external_id": f"pn-{uuid.uuid4().hex[:6]}", "credentials": {"api_key": "k"}})
@@ -1541,6 +1541,25 @@ sar = sql("select count(*) from billing_plan_prices where plan_key = 'starter' a
 check("support staff cannot set plan prices", r.status_code == 403 and sar == "0", f"{r.status_code} {sar}")
 r = patient("POST", f"/v1/admin/workspaces/{C['ws']}/billing/credits", HQ_OWNER["admin"], body={**REASON, "amount": 100, "currency": "KWD"})
 check("a credit refuses a currency plans can't be billed in", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+# the billing currency's override (#147): owner staff only (platform.billing.currency), the workspace from the path
+CUR_PATH = f"/v1/admin/workspaces/{C['ws']}/billing/currency"
+statuses = {who: patient("PUT", CUR_PATH, u["admin"], body={**REASON, "currency": "USD"}).status_code
+            for u, who in ((HQ_SUPPORT, "support"), (HQ_ADMIN, "admin"), (HQ_FINANCE, "finance"))}
+check("only owner staff override a billing currency (support, admin and finance cannot)", set(statuses.values()) == {403}, statuses)
+r = patient("PUT", CUR_PATH, C["token"], body={**REASON, "currency": "USD"})
+check("the billing-currency override answers 404 to a seller", r.status_code == 404, r.status_code)
+for bad in ({"currency": "KWD"}, {"currency": "sar"}, {"currency": 840}, {"currency": ["SAR"]}, {}, {"currency": "SAR", "reason": ""}):
+    r = patient("PUT", CUR_PATH, HQ_OWNER["admin"], body={**REASON, **bad} if "reason" not in bad else bad)
+    check(f"the billing-currency override refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+check("nothing was overridden by a refused request", data_sql(f"select count(*) from billing_subscriptions where billing_currency_override is not null and workspace_id = '{C['ws']}'") == "0")
+r = patient("PUT", CUR_PATH, HQ_OWNER["admin"], body={**REASON, "currency": "SAR", "workspace_id": B["ws"], "billing_currency_locked_at": None, "override_at": "2000-01-01T00:00:00Z"})
+row = data_sql(f"select workspace_id || ' ' || billing_currency_override from billing_subscriptions where billing_currency_override is not null and workspace_id in ('{C['ws']}', '{B['ws']}')")
+audit = sql(f"select count(*) from platform_audit_events where action = 'billing.currency_overridden' and workspace_id = '{C['ws']}'")
+check("an owner overrides the billing currency of the workspace in the path only, audited",
+      r.status_code == 200 and r.json()["data"]["billing_currency"]["currency"] == "SAR" and row == f"{C['ws']} SAR" and audit == "1", f"{r.status_code} {row} {audit} {r.text[:160]}")
+r = patient("PUT", CUR_PATH, HQ_OWNER["admin"], body={**REASON, "currency": None})
+row = data_sql(f"select coalesce(billing_currency_override, '-') from billing_subscriptions where workspace_id = '{C['ws']}'")
+check("an owner clears the override", r.status_code == 200 and row == "-" and r.json()["data"]["billing_currency"]["source"] != "override", f"{r.status_code} {row}")
 
 # the five account actions, plus the limit routes: support may not, staff accounts are the owner's, never yourself
 ACTIONS = [("POST", f"/v1/admin/users/{C['id']}/revoke-sessions", REASON),

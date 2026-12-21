@@ -10,6 +10,7 @@ use App\Support\Tenancy\TenantContext;
 use DateTimeZone;
 use Modules\Addresses\Domain\Country;
 use Modules\Addresses\Domain\Currency;
+use Modules\Workspaces\Application\Events\WorkspaceCountryChanged;
 use Modules\Workspaces\Infrastructure\Models\Workspace;
 
 /**
@@ -109,6 +110,10 @@ final class WorkspaceLocale
             $this->mirror->workspace($workspaceId);
             $this->audit->workspace($workspaceId, 'workspace.settings_changed', $actorId, data: ['from' => array_diff_assoc($before, $after), 'to' => array_diff_assoc($after, $before)]);
         });
+        if ($after['country'] !== $before['country']) {
+            // after the commit: Billing audits whether the billing currency follows the new country (#147)
+            event(new WorkspaceCountryChanged($workspaceId, $before['country'], $after['country'], $actorId));
+        }
 
         return $after;
     }

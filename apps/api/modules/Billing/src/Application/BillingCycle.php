@@ -16,6 +16,7 @@ use Modules\Billing\Domain\SubscriptionStatus;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\PaymentMethod;
 use Modules\Billing\Infrastructure\Models\Subscription;
+use Modules\Workspaces\Application\AuditLog;
 
 /**
  * The billing cycle for one workspace (CycleCommand runs it hourly inside each workspace where `billing` is on).
@@ -31,7 +32,9 @@ use Modules\Billing\Infrastructure\Models\Subscription;
  *    ends the subscription (`cancelled`). Months the cycle missed are caught up, one invoice each.
  *    Currency (#147): a term is priced in the workspace's billing currency as it is when the term begins; when a
  *    renewal changes the currency, the month that ended is billed on its own overage invoice in the old one. Orders
- *    past the bundle are billed up to the subscription's overage setting (allow, cap at N, block: none).
+ *    past the bundle are billed up to the subscription's overage setting (allow, cap at N, block: none). A pending
+ *    downgrade to a plan not sold in the billing currency is not applied: the term renews on the current plan, the
+ *    reason is kept (`renewal_note`), audited (`billing.pending_change_kept`) and emailed to the owners.
  * 3. **Dunning:** past_due retries the saved method after `billing.dunning.retry_days`; after `grace_days` the workspace
  *    is limited; after `cancel_after_days` the subscription is cancelled.
  * Charges run in ChargeInvoice jobs (never inside the lock); emails are queued after commit.
@@ -46,6 +49,7 @@ final class BillingCycle
         private readonly Plans $plans,
         private readonly BillingNotifier $notifier,
         private readonly DataExports $exports,
+        private readonly AuditLog $audit,
     ) {}
 
     /** @return array{invoices: int, charges: int, notices: int} */
@@ -82,7 +86,7 @@ final class BillingCycle
                 $this->trial($sub, $now, $notices, $collect);
             }
             for ($i = 0; $i < 36 && in_array($sub->status, [SubscriptionStatus::Active, SubscriptionStatus::PastDue], true) && CarbonImmutable::parse($sub->period_end)->lessThanOrEqualTo($now); $i++) {
-                $this->closePeriod($sub, $collect);
+                $this->closePeriod($sub, $collect, $notices);
             }
             if ($sub->status === SubscriptionStatus::PastDue) {
                 $this->dunning($sub, $now, $hasMethod, $charges);
@@ -103,7 +107,7 @@ final class BillingCycle
     }
 
     /**
-     * @param  list<array{0: 'trial_ending'|'trial_ended'|'invoice_due', 1: array<string, string|int>}>  $notices
+     * @param  list<array{0: 'trial_ending'|'trial_ended'|'invoice_due'|'plan_change_kept', 1: array<string, string|int>}>  $notices
      * @param  callable(?Invoice): void  $collect
      */
     private function trial(Subscription $sub, CarbonImmutable $now, array &$notices, callable $collect): void
@@ -150,8 +154,11 @@ final class BillingCycle
             [$this->invoices->planLine($plan, $interval, $ends, $termEnd)], $ends, $termEnd, 'term:'.$ends->format('Uu')));
     }
 
-    /** @param callable(?Invoice): void $collect */
-    private function closePeriod(Subscription $sub, callable $collect): void
+    /**
+     * @param  callable(?Invoice): void  $collect
+     * @param  list<array{0: 'trial_ending'|'trial_ended'|'invoice_due'|'plan_change_kept', 1: array<string, string|int>}>  $notices
+     */
+    private function closePeriod(Subscription $sub, callable $collect, array &$notices): void
     {
         $from = CarbonImmutable::parse($sub->period_start);
         $to = CarbonImmutable::parse($sub->period_end);
@@ -173,12 +180,26 @@ final class BillingCycle
             }
             $interval = $sub->pending_interval ?? $sub->interval;
             $planKey = $sub->pending_plan ?? $sub->plan;
+            $billing = $this->plans->billingCurrency($sub->workspace_id);
+            $note = null;
+            if ($sub->pending_plan !== null && $sub->pending_plan !== $sub->plan && $this->plans->find($sub->pending_plan)?->in($billing) === null) {
+                // the plan chosen for the next term isn't sold in the billing currency (it changed since, or HQ stopped
+                // selling it there): never a silent drop. The next term stays on the current plan and interval, the
+                // reason is kept for the billing page, the owners get an email, the workspace's log a line.
+                $note = ['kind' => 'pending_plan_not_sold', 'plan' => $sub->pending_plan, 'kept' => $sub->plan, 'currency' => $billing, 'at' => $to->toIso8601String()];
+                $planKey = $sub->plan;
+                $interval = $sub->interval;
+            }
             $termEnd = CarbonImmutable::parse($sub->anchor_at)->addMonthsNoOverflow($next + ($interval === Interval::Year ? 12 : 1));
             // a renewal: the next term takes the plan's terms as they are now (a price changed in HQ applies from here),
             // in the workspace's billing currency as it is now
             $before = Plans::subscriptionCurrency($sub);
-            $renewed = $this->plans->snapshot($sub, $planKey, $this->plans->billingCurrency($sub->workspace_id));
-            $sub->forceFill(['interval' => $interval, 'pending_plan' => null, 'pending_interval' => null, 'term_ends_at' => $termEnd]);
+            $renewed = $this->plans->snapshot($sub, $planKey, $billing);
+            $sub->forceFill(['interval' => $interval, 'pending_plan' => null, 'pending_interval' => null, 'term_ends_at' => $termEnd, 'renewal_note' => $note]);
+            if ($note !== null) {
+                $this->audit->workspace($sub->workspace_id, 'billing.pending_change_kept', null, data: $note);
+                $notices[] = ['plan_change_kept', ['plan' => $this->plans->get($note['plan'])->name, 'kept' => $renewed->name, 'currency' => $billing]];
+            }
             $lines = [$this->invoices->planLine($renewed, $interval, $to, $termEnd)];
             if ($overage !== null && $renewed->currency !== $before) {
                 // the month that ended ran in the old currency: its own invoice, never two currencies on one

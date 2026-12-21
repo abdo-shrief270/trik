@@ -50,6 +50,8 @@ Route::prefix('admin')->middleware(['platform', 'platform.audit'])->name('platfo
     Route::get('workspaces/{workspace}/billing', [AdminBillingController::class, 'show'])->middleware('can:platform.workspaces.view')->name('show');
     Route::post('workspaces/{workspace}/billing/trial', [AdminBillingController::class, 'extendTrial'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->name('trial');
     Route::post('workspaces/{workspace}/billing/credits', [AdminBillingController::class, 'credit'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->name('credits');
+    // the billing currency's override (#147, owner staff): from the next term
+    Route::put('workspaces/{workspace}/billing/currency', [AdminBillingController::class, 'currency'])->middleware(['can:platform.billing.currency', 'platform.step-up'])->name('currency');
     Route::post('workspaces/{workspace}/billing/coupon', [AdminBillingController::class, 'coupon'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->name('coupon');
     // the plan catalogue (owner staff): a change applies to new subscriptions and renewals
     Route::get('billing/plans', [AdminBillingController::class, 'plans'])->middleware('can:platform.plans.manage')->name('plans.index');

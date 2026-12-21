@@ -10199,7 +10199,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       x-permission: billing.subscription.view
-      description: 'Requires `billing.subscription.view`. The plans offered to this workspace (#147): those sold in its billing currency, priced in it. That is the workspace''s currency (Settings → Localisation) when plans are priced in it (EGP, SAR, AED, USD), else USD; while a paid term runs, the subscription''s own currency (a change of plan is priced like the term). Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      description: 'Requires `billing.subscription.view`. The plans offered to this workspace (#147): those sold in its billing currency, priced in it. That is the workspace''s billing currency (#147, `BillingCurrency`): its country''s (Egypt EGP, Saudi Arabia SAR, the UAE AED, else USD), the one its first payment locked, or Trik HQ''s override, never the display currency of Settings → Localisation; while a paid term runs, the subscription''s own currency (a change of plan is priced like the term). Returns 404 where billing is not rolled out yet (feature flag `billing`).'
       responses:
         '200':
           description: OK
@@ -10236,7 +10236,7 @@ paths:
                         - SAR
                         - AED
                         - USD
-                        description: What the next new term will be billed in.
+                        description: 'What the next new term will be billed in: the workspace''s billing currency (country, payment lock or Trik HQ''s override).'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -11122,6 +11122,69 @@ paths:
                   description: Kept in the platform audit log.
               required:
               - code
+              - reason
+  /admin/workspaces/{workspace}/billing/currency:
+    put:
+      operationId: adminSetBillingCurrency
+      summary: Override a workspace's billing currency
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.billing.currency
+      description: 'Requires `platform.billing.currency` (owner staff). Needs a reason and a fresh authenticator code (`step-up-required`). Sets (`currency`) or clears (`currency: null`) the workspace''s billing-currency override (#147): it wins over the country and the currency its first payment locked. It applies from the next term: a running paid term keeps its currency until it renews (a trial''s first term takes it). Setting the override it already has changes nothing and audits nothing. Audited `billing.currency_overridden` with the override and the billing currency before and after.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminBilling'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currency:
+                  oneOf:
+                  - type: string
+                    enum:
+                    - EGP
+                    - SAR
+                    - AED
+                    - USD
+                  - type: 'null'
+                  description: A plan currency, or null to clear the override (the country decides again, or the currency a payment locked).
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the platform audit log.
+              required:
+              - currency
               - reason
   /admin/billing/plans:
     get:
@@ -39464,7 +39527,61 @@ components:
           - SAR
           - AED
           - USD
-          description: 'What the subscription is billed in (#147): the workspace''s currency when plans are priced in it, else USD, taken when a term begins (a running term keeps its currency until it renews). Invoices, credit and fixed codes are in it.'
+          description: 'What the subscription is billed in (#147): the workspace''s billing currency (`billing_currency`) taken when a term begins (a running term keeps its currency until it renews). Invoices, credit and fixed codes are in it.'
+        billing_currency:
+          type: object
+          required:
+          - currency
+          - source
+          description: 'The currency the next term is billed in (#147): the workspace country''s, the one its first payment locked, or Trik HQ''s override (`source`, see `BillingCurrency`).'
+          properties:
+            currency:
+              type: string
+              enum:
+              - EGP
+              - SAR
+              - AED
+              - USD
+            source:
+              type: string
+              enum:
+              - override
+              - locked
+              - previous
+              - country
+        renewal_note:
+          oneOf:
+          - type: object
+            required:
+            - kind
+            - plan
+            - kept
+            - currency
+            - at
+            properties:
+              kind:
+                type: string
+                enum:
+                - pending_plan_not_sold
+              plan:
+                type: string
+                description: The plan chosen for the next term.
+              kept:
+                type: string
+                description: The plan the subscription renewed on instead.
+              currency:
+                type: string
+                enum:
+                - EGP
+                - SAR
+                - AED
+                - USD
+                description: The billing currency the chosen plan is not sold in.
+              at:
+                type: string
+                format: date-time
+          - type: 'null'
+          description: 'Why the last renewal didn''t apply the pending change: the plan chosen is not sold in the billing currency, so the term renewed on the current plan (the owners were emailed). Cleared by the next plan choice or renewal.'
         overage:
           type: object
           description: 'Orders past the bundle (#147): `allow` (each billed at the overage price), `cap` (at most `cap` extra orders billed a period; past them new orders are not sent for confirmation), `block` (new confirmations stop at the bundle). The trial never stops confirmations.'
@@ -39668,6 +39785,8 @@ components:
       - interval
       - plan_chosen
       - currency
+      - billing_currency
+      - renewal_note
       - overage
       - access
       - trial
@@ -40048,6 +40167,8 @@ components:
     AdminBilling:
       type: object
       properties:
+        billing_currency:
+          $ref: '#/components/schemas/BillingCurrency'
         subscription:
           oneOf:
           - $ref: '#/components/schemas/BillingSubscription'
@@ -40207,6 +40328,7 @@ components:
           - balances
           - entries
       required:
+      - billing_currency
       - subscription
       - usage
       - invoices
@@ -50811,6 +50933,65 @@ components:
               - 'null'
             state:
               type: string
+    BillingCurrency:
+      type: object
+      description: 'The currency a workspace is billed in from its next term (#147, owner decision 2026-12-18), and why. Its **country** decides (Egypt EGP, Saudi Arabia SAR, the UAE AED, else USD), never the display currency of Settings → Localisation. Once the workspace has had a paid (non-trial) term or a paid invoice it is locked: a country change no longer moves it, only Trik HQ can (`override`). A running paid term keeps its subscription''s currency until it renews.'
+      required:
+      - currency
+      - source
+      - country
+      - country_currency
+      - override
+      - override_at
+      - locked_at
+      properties:
+        currency:
+          type: string
+          enum:
+          - EGP
+          - SAR
+          - AED
+          - USD
+        source:
+          type: string
+          enum:
+          - override
+          - locked
+          - previous
+          - country
+          description: '`override`: set by Trik HQ; `locked`: the currency of the workspace''s first payment; `previous`: what it was billed in before the country rule, kept while the country is unchanged; `country`: the country''s currency (or USD).'
+        country:
+          type: string
+          description: The workspace country (ISO 3166-1 alpha-2).
+        country_currency:
+          type: string
+          enum:
+          - EGP
+          - SAR
+          - AED
+          - USD
+          description: The country's plan currency (USD for a country whose currency plans are not priced in).
+        override:
+          oneOf:
+          - type: string
+            enum:
+            - EGP
+            - SAR
+            - AED
+            - USD
+          - type: 'null'
+          description: Trik HQ's override, if any.
+        override_at:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        locked_at:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          description: When the first payment locked it; null during the trial (a country change still moves it).
 webhooks:
   storeOrderChanged:
     post:
