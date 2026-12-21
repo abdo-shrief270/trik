@@ -46,6 +46,12 @@ use Modules\Billing\Domain\SubscriptionStatus;
  * @property string $overage_mode allow | cap | block (orders past the bundle)
  * @property int|null $overage_cap with cap: the most extra orders a period
  * @property array{period_start: int, used: int, billed: int}|null $overage_carry the setting's last change in a period
+ * @property string|null $billing_currency the billing currency pinned (a payment locked it, or the backfill), BillingCurrencies
+ * @property string|null $billing_currency_country the workspace's country when it was pinned
+ * @property Carbon|null $billing_currency_locked_at the first paid term or paid invoice: a country change no longer moves it
+ * @property string|null $billing_currency_override Trik HQ's override (from the next renewal)
+ * @property Carbon|null $billing_currency_override_at
+ * @property array{kind: string, plan: string, kept: string, currency: string, at: string}|null $renewal_note why the last renewal kept the plan
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -85,6 +91,9 @@ final class Subscription extends Model
             'coupon_cycles_left' => 'integer',
             'overage_cap' => 'integer',
             'overage_carry' => 'array',
+            'billing_currency_locked_at' => 'datetime',
+            'billing_currency_override_at' => 'datetime',
+            'renewal_note' => 'array',
         ];
     }
 }

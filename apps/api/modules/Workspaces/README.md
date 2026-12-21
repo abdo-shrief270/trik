@@ -101,7 +101,7 @@ Pennant isn't used: the existing resolution already gives per-workspace override
 
 | Emits | Listens to |
 |---|---|
-| — | — |
+| `WorkspaceTransferred` (after the move commits; Developer), `WorkspaceCountryChanged` (after a settings change of `country` commits; Billing audits whether the billing currency follows, #147) | — |
 
 ## Local formats (#92)
 
@@ -114,7 +114,9 @@ Gulf (#296): `country` (EG, SA, AE; default EG) decides how local numbers (0…)
 is a display setting only: dates in the API stay ISO 8601; a person's own choice (`users.calendar`, `PATCH /v1/auth/me`)
 wins. The answer also carries `calling_code` and `currency_minor_digits`. A country other than EG or the Hijri calendar
 needs the `gulf` flag (403 `feature-disabled`). Money is integer minor units in every currency;
-`WorkspaceLocale::money()` formats with the currency's digits.
+`WorkspaceLocale::money()` formats with the currency's digits. The country also decides the address data an order is
+read with (Addresses, before the customer's phone) and the currency Trik bills the workspace in until it pays (Billing,
+#147); `currency` is a display setting only and never affects billing.
 
 ## Organization audit, reports and moving a workspace (#372, #373)
 

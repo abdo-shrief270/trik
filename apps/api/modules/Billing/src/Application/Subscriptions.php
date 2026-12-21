@@ -92,6 +92,8 @@ final class Subscriptions
 
     public function save(Subscription $sub): void
     {
+        // a paid term locks the billing currency (#147): a later country change no longer moves it
+        app(BillingCurrencies::class)->lockIfPaid($sub);
         $sub->save();
         AccessCache::invalidate($sub->workspace_id);
     }
@@ -131,6 +133,10 @@ final class Subscriptions
         }
         if ($sub->status === SubscriptionStatus::PastDue && ! Invoice::query()->where('status', InvoiceStatus::Open)->whereKeyNot($invoice->id)->exists()) {
             $sub->forceFill(['status' => SubscriptionStatus::Active, 'past_due_since' => null, 'next_retry_at' => null, 'retries' => 0]);
+        }
+        // any paid invoice locks the billing currency (#147)
+        app(BillingCurrencies::class)->lockIfPaid($sub, true);
+        if ($sub->isDirty()) {
             $this->save($sub);
         }
     }
@@ -166,6 +172,7 @@ final class Subscriptions
         $open = $invoices->oldestOpen();
         $method = PaymentMethod::query()->orderByDesc('is_default')->orderByDesc('created_at')->first();
         $trialing = $sub->status === SubscriptionStatus::Trialing;
+        $billing = app(BillingCurrencies::class)->describe($sub->workspace_id);
 
         return [
             'status' => $sub->status->value,
@@ -173,6 +180,10 @@ final class Subscriptions
             'interval' => $sub->interval->value,
             'plan_chosen' => $sub->plan_chosen_at !== null,
             'currency' => Plans::subscriptionCurrency($sub),
+            // the currency the next term is billed in (#147): the country's, the one a payment locked, or Trik HQ's
+            'billing_currency' => ['currency' => $billing['currency'], 'source' => $billing['source']],
+            // why the last renewal didn't apply the pending change (a plan not sold in the billing currency), until the next choice
+            'renewal_note' => is_array($sub->renewal_note) ? $sub->renewal_note : null,
             'overage' => ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap],
             'access' => [
                 'state' => $restriction === null ? 'full' : 'limited',

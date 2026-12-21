@@ -92,13 +92,29 @@ final class AccessCache implements BillingGate
         if (! $running || $state['overage_mode'] === 'allow' || $state['period_start'] === null || $state['period_end'] === null) {
             return false;
         }
-        $cap = $state['overage_mode'] === 'cap' ? max(0, (int) $state['overage_cap']) : 0;
-        $used = app(TenantContext::class)->run($workspaceId, fn (): int => DB::table('billing_usage')->where('workspace_id', $workspaceId)
-            ->where('counted_at', '>=', $state['period_start'])->where('counted_at', '<', $state['period_end'])
-            ->where('order_id', '<>', $orderId)->count());
 
-        // past what the setting lets through, counting what a change during the period already let through (#147)
-        return Invoices::overageReached($used, (int) $state['included_orders'], $cap, $state['overage_carry'] ?? null);
+        // the cached state says the setting may stop this order: decide on the row itself, one order at a time (#590
+        // follow-up). The subscription row is locked for the decision, and the order is counted on the meter before
+        // the others are counted, so a decision always sees every order decided before it: two orders confirmed at
+        // the same moment can't both take the last extra order the cap lets through.
+        return app(TenantContext::class)->run($workspaceId, fn (): bool => DB::transaction(function () use ($workspaceId, $orderId): bool {
+            $row = DB::table('billing_subscriptions')->where('workspace_id', $workspaceId)->lockForUpdate()
+                ->first(['status', 'plan', 'terms', 'period_start', 'period_end', 'overage_mode', 'overage_cap', 'overage_carry']);
+            if ($row === null || ! in_array((string) $row->status, [SubscriptionStatus::Active->value, SubscriptionStatus::PastDue->value], true)
+                || $row->overage_mode === 'allow' || $row->period_start === null || $row->period_end === null) {
+                return false;
+            }
+            $from = CarbonImmutable::parse((string) $row->period_start);
+            $cap = $row->overage_mode === 'cap' ? max(0, (int) $row->overage_cap) : 0;
+            app(UsageMeter::class)->record($orderId);
+            $used = DB::table('billing_usage')->where('workspace_id', $workspaceId)
+                ->where('counted_at', '>=', $from)->where('counted_at', '<', CarbonImmutable::parse((string) $row->period_end))
+                ->where('order_id', '<>', $orderId)->count();
+            $included = app(Plans::class)->fromRow((string) $row->plan, $row->terms)->includedOrders;
+
+            // past what the setting lets through, counting what a change during the period already let through (#147)
+            return Invoices::overageReached($used, $included, $cap, Subscriptions::carryOf($row->overage_carry, $from));
+        }));
     }
 
     /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null, included_orders: int|null, period_start: string|null, period_end: string|null, overage_mode: string, overage_cap: int|null, overage_carry?: array{used: int, billed: int}|null} */

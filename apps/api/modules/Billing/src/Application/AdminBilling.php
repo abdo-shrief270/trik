@@ -35,12 +35,13 @@ final class AdminBilling
         private readonly Plans $plans,
         private readonly PlatformAudit $audit,
         private readonly StaffContext $staff,
+        private readonly BillingCurrencies $currencies,
     ) {}
 
     /** @return array<string, mixed> */
     public function show(string $workspaceId): array
     {
-        return $this->tenant->run($workspaceId, function (): array {
+        return $this->tenant->run($workspaceId, function () use ($workspaceId): array {
             $sub = $this->subscriptions->current();
             $usage = null;
             if ($sub !== null) {
@@ -51,6 +52,8 @@ final class AdminBilling
             }
 
             return [
+                // the currency the workspace is billed in from its next term, and why (#147: country, payment lock, HQ)
+                'billing_currency' => $this->currencies->describe($workspaceId),
                 'subscription' => $sub !== null ? $this->subscriptions->present($sub, $this->credits, $this->invoices) : null,
                 'usage' => $usage,
                 'invoices' => Invoice::query()->orderByDesc('id')->limit(24)->get()->map(fn (Invoice $i): array => $this->invoices->present($i))->values()->all(),
@@ -107,6 +110,34 @@ final class AdminBilling
                 }
                 $this->audit->record('billing.credit_granted', (string) $this->staff->email(), ['workspace', $workspaceId], $workspaceId, null, $reason,
                     ['amount' => $amount, 'currency' => $currency, 'invoices_paid' => $paid]);
+            });
+        });
+    }
+
+    /**
+     * Sets ($currency, one of Plans::CURRENCIES) or clears (null) the workspace's billing-currency override (#147, owner
+     * staff): it wins over the country and the payment lock, from the next term (a running paid term keeps its
+     * currency; a trial's first term takes it). Audited `billing.currency_overridden` with the billing currency before
+     * and after. Setting what is already set changes nothing and audits nothing.
+     */
+    public function setCurrency(string $workspaceId, ?string $currency, string $reason): void
+    {
+        $this->tenant->run($workspaceId, function () use ($workspaceId, $currency, $reason): void {
+            DB::transaction(function () use ($workspaceId, $currency, $reason): void {
+                $sub = $this->subscriptions->lock();
+                $before = $this->currencies->describe($workspaceId);
+                if ($before['override'] === $currency) {
+                    return;
+                }
+                $sub->forceFill(['billing_currency_override' => $currency, 'billing_currency_override_at' => $currency === null ? null : now()]);
+                $this->subscriptions->save($sub);
+                $after = $this->currencies->describe($workspaceId);
+                $this->audit->record('billing.currency_overridden', (string) $this->staff->email(), ['workspace', $workspaceId], $workspaceId, null, $reason, [
+                    'from' => $before['override'] ?? 'none', 'to' => $currency ?? 'none',
+                    'billing_currency' => ['before' => $before['currency'], 'after' => $after['currency']],
+                    // a running paid term keeps its currency: the new one applies when it renews
+                    'applies_at' => ChangePlan::paidTermRunning($sub) ? $sub->term_ends_at->toIso8601String() : 'next_term',
+                ]);
             });
         });
     }
