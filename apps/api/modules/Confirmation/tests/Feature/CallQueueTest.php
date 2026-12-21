@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Support\Authorization\PermissionGate;
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\Catalog;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -185,13 +186,16 @@ it('ranks in SQL exactly as in PHP', function (): void {
 });
 
 it('puts a call outside working hours at the next opening (#544)', function (): void {
-    $this->travelTo(new DateTimeImmutable('2026-12-18 22:00', new DateTimeZone('Africa/Cairo'))); // a Friday night
+    // a Friday night after the real date: the queue's due count reads the database clock (statement_timestamp()), which
+    // travel() can't move, so a fixed date in the past made the Saturday opening already due (written for 2026-12-18)
+    $friday = CarbonImmutable::now('Africa/Cairo')->next(CarbonImmutable::FRIDAY)->setTime(22, 0);
+    $this->travelTo($friday);
     $day = [['from' => '09:00', 'to' => '17:00']];
     inboxAs($this->s['owner']['headers'])->patchJson('/v1/team/rules', ['hours' => ['enabled' => true, 'days' => ['sat' => $day, 'sun' => $day]]])->assertOk();
 
     $late = inWs($this->ws, fn () => app(RecordOrder::class)->handle(powerupOrder('Q-3', '01033333334')));
     $due = callOf($this->ws, $late->id)->due_at;
-    expect($due->toIso8601String())->toBe((new DateTimeImmutable('2026-12-19 09:00', new DateTimeZone('Africa/Cairo')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\\TH:i:sP'))
+    expect($due->toIso8601String())->toBe($friday->addDay()->setTime(9, 0)->setTimezone('UTC')->format('Y-m-d\\TH:i:sP'))
         ->and(callAs($this->a)->getJson('/v1/calls')->json('meta.due'))->toBe(2); // the late one isn't due yet
     callAs($this->a)->getJson('/v1/calls?scope=all')->assertJsonCount(3, 'data');
 });
