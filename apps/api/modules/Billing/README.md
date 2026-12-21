@@ -56,22 +56,41 @@ offered in those currencies. Seats and numbers have no add-on price today, so th
   longer affects billing: a seller could pick a cheaper one. In order (`source`):
   1. `override`: owner staff set it per workspace in Trik HQ (`PUT /v1/admin/workspaces/{ws}/billing/currency`, one of
      the four or `null` to clear; `platform.billing.currency`, owner only; a fresh step-up, a reason, audited
-     `billing.currency_overridden` with the billing currency before and after);
+     `billing.currency_overridden` with the billing currency before and after). On a workspace without a subscription it
+     starts no trial (#591 follow-up): it waits in `billing_currency_overrides` (shard, row-level security) and
+     `Subscriptions::ensure()` moves it onto the row it creates (both under a transaction-scoped advisory lock, so an
+     override set while the trial starts is never left behind; audited `applies_at: subscription_start`);
   2. `locked`: once the workspace has had a paid (non-trial) term or a paid invoice, the currency it was billed in then
      (`billing_currency`, `billing_currency_locked_at`, set by `Subscriptions::save()` / `invoicePaid()`): a country change
      no longer moves it, only HQ can;
-  3. `previous`: what the workspace was billed in before this rule (the migration's backfill), while its country is the
-     one it had then (`billing_currency_country`); a trial's country change still moves it;
+  3. `previous`: what the workspace was billed in before this rule (#591's backfill), while its country is the one it
+     had then (`billing_currency_country`). Since the owner decision of 2026-12-21 only paid subscriptions keep a pin:
+     migration `2026_12_31_000610` (`CountryRuleBackfill`, re-run with `php artisan billing:currency-follow-country`)
+     removed it from every unpaid, unlocked subscription (a trial, or one that ended or was cancelled without a
+     payment), which now follows its country; a trial without a chosen plan took its trial terms in that currency. Each
+     move is audited (`billing.currency_changed`, `reason` `country_rule`); locked or paid ones were untouched;
   4. `country`.
   The state is on the subscription row (shard); a workspace without one follows its country. A country change is
   audited in the workspace log when it touches billing (`billing.currency_changed`: it moved; `billing.currency_kept`:
   locked or overridden), from the `Workspaces\WorkspaceCountryChanged` event after the settings commit; the rule is read
   from the row, so a lost event loses only the audit line. HQ's workspace billing shows it all (`billing_currency`:
   currency, source, country, the country's currency, override, locked at); the seller's subscription shows
-  `billing_currency` {currency, source}, the offer `meta.workspace_billing_currency`. Applies from the next term: a
+  `billing_currency` {currency, source}, the offer `meta.workspace_billing_currency`. These are resolved from the
+  subscription row already read (`BillingCurrencies::describeSubscription`): the summary, the offer and HQ's page read
+  the row and the workspace's settings once each (#591 follow-up, a query-count test guards it).
+- **Country mismatch (owner decision 2026-12-21):** HQ's workspace billing has `country_check`: the declared country,
+  the calling-code country of each connected WhatsApp business number (`WhatsApp\Application\NumberDirectory::
+  businessPhones()`, never the test number) and `mismatch` when one differs (a calling code outside the countries Trik
+  knows counts as different). A signal for staff only: nothing changes by itself. Applies from the next term: a
   running paid term keeps its currency (below).
 - **Offered:** a plan without a price in that currency is not offered to it (`GET /v1/billing/offer`, the 422 on
-  choosing it). The public catalogue takes `?currency=` (default EGP).
+  choosing it). The public catalogue takes `?currency=`; without it (owner decision 2026-12-21) the visitor's country
+  from Cloudflare's `CF-IPCountry` (`billing.visitor_country_header`; two letters only, `XX` and anything else ignored)
+  picks that country's billing currency (`BillingCurrencies::ofCountry`) when plans are offered in it, else EGP
+  (`Plans::visitorCurrency`). `meta.currency_source` says which (`query`, `country`, `default`). A list chosen by
+  country is `Cache-Control: private, max-age=300` with `Vary: CF-IPCountry` (a shared cache must never hand one
+  country's prices to another); one asked for is `public, max-age=300`. The header only picks which public prices are
+  shown: Cloudflare sets it and the origin only accepts Cloudflare.
 - **The subscription's currency** (`billing_subscriptions.currency`, existing rows EGP) is taken with its terms
   (`Plans::snapshot`): the trial, the first term, each renewal, a new term after an end. A paid term that runs keeps
   its currency: an upgrade is priced in it. A renewal after the workspace changed currency moves to the new one; the
@@ -89,8 +108,12 @@ offered in those currencies. Seats and numbers have no add-on price today, so th
 - **Codes:** a fixed code has a currency (`billing_coupons.currency`, EGP when HQ leaves it out, as before) and is
   only redeemed by a subscription billed in it (422 `coupon-invalid`, `reason` `wrong_currency`); a fixed code already
   on a subscription waits, without counting down, for an invoice in its currency. Percent codes work in any currency.
-- **VAT** is unchanged: EGP 14% when `BILLING_VAT_ENABLED`, on every invoice whatever its currency. Gulf VAT (KSA 15%,
-  UAE 5%, registration, the invoice's tax details) is a later owner decision.
+- **VAT** (owner decision 2026-12-21, `Application\Vat`): when `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies only to
+  an **Egyptian** workspace's **EGP** invoices (start, renewal, overage, proration: all through `Invoices::issue`).
+  SAR, AED and USD invoices, and an EGP invoice of a workspace in another country (an HQ override), carry none until
+  Trik registers there: the rate is per country and the currency it applies to in `billing.vat.rates` (EG 1400 on EGP,
+  SA and AE 0). Credit pays the invoice's total as issued. The public list's `meta.vat` is the listed currency's rate.
+  Gulf VAT (KSA 15%, UAE 5%, registration, the invoice's tax details) is a later owner decision: config only.
 
 ## Extra orders: allow, cap or block (#147)
 
@@ -113,9 +136,15 @@ doesn't drop the extra orders already confirmed, and raising it doesn't bill the
 (`Invoices::billableOverage`, `overageReached`; the usage endpoint and the gate use the same rule). The check is one
 cached state read (`billing-access-v4`); only with cap or block (in a paid term) it then decides **on the row, under its
 lock** (#590 follow-up: race-safe): the subscription row is locked (`for update`, a short transaction on the shard),
-the order is counted on the meter first (idempotent), then the period's other usage rows are counted. Every decision
-therefore sees each order decided before it, so orders confirmed at the same moment can't take more than the bundle plus
-the cap. One workspace's cap decisions run one at a time (a few milliseconds each); with allow nothing is locked.
+the order is counted on the meter first (idempotent), then the period's orders that count before it
+(`UsageMeter::decidedBefore`, #591 follow-up): those already let through (`billing_usage.gate` = `allowed`) and the
+undecided ones (not sent for confirmation, or not decided yet) that entered Trik before it (by `counted_at`, then order
+id). Held-back orders (`blocked`) and orders that entered after it don't count. The decision is written on the meter
+(`gate`) under the same lock. So orders confirmed at the same moment can't take more than the bundle plus the cap, and
+two orders at the boundary can't both be held back while the cap still has room. Held-back orders are counted on the
+meter (`used`) but not billed: the invoice, the usage figures (`overage.held_back`) and a setting change's carry use
+`UsageMeter::billable()` (every counted order but the held-back ones). One workspace's cap decisions run one at a time
+(a few milliseconds each); with allow nothing is locked.
 
 ## Lifecycle
 
@@ -157,8 +186,8 @@ order stays counted if it is cancelled or deleted.
 
 Kinds: `start` (the first term), `subscription` (each renewal: plan + last period's overage), `overage` (monthly, on
 an annual plan), `proration`. Numbers `TRK-<year>-<000001>` from the catalog sequence `billing_invoice_numbers`
-(unique, gaps possible). Due in 7 days. VAT is off by default (`BILLING_VAT_ENABLED`, 14% when on, rounded half up
-per invoice). Credit (granted in HQ) pays invoices first. The printable HTML view is escaped and served with a strict
+(unique, gaps possible). Due in 7 days. VAT is off by default (`BILLING_VAT_ENABLED`; when on, 14% on an Egyptian
+workspace's EGP invoices only, rounded half up per invoice; see Currencies). Credit (granted in HQ) pays invoices first. The printable HTML view is escaped and served with a strict
 CSP; it prints the organization's billing contact (email, company name, tax id) and the issuer
 (`BILLING_ISSUER_NAME`, `BILLING_ISSUER_ADDRESS`, `BILLING_ISSUER_TAX_ID`). Every invoice has one currency (the
 subscription's); Gulf VAT is a later owner decision (see Currencies). Plans stay per workspace; the
@@ -231,7 +260,9 @@ dunning, export expiry. Each step is idempotent (invoice idempotency keys per pe
 | `App\Support\Billing\BillingGate` | `restriction($workspaceId)`: null or the reason new campaigns are refused; `confirmationBlocked($workspaceId, $orderId)`: the overage setting stops a new confirmation |
 | `Application\UsageMeter` | `record()`, `reconcile()`, `count()`, `byDay()` |
 | `Application\Plans` | the catalogue (the only reader of `billing_plans` and `billing_plan_prices`), `offered($currency)`, `billingCurrency($workspaceId)`, `forSubscription()` / `snapshot()` for a subscription's own terms |
-| `Application\BillingCurrencies` | the billing currency and its source (`describe()`, `current()`, `ofCountry()`), the payment lock |
+| `Application\BillingCurrencies` | the billing currency and its source (`describe()`, `describeSubscription()`, `current()`, `ofCountry()`), the payment lock, HQ's override waiting for a subscription |
+| `Application\Vat` | the VAT rate of an invoice (`rate($country, $currency)`), the rate shown with a currency's prices |
+| `Application\CountryRuleBackfill` | moves unpaid, unlocked subscriptions to the country rule (the migration, `billing:currency-follow-country`) |
 | `Application\PlanEditor` | Trik HQ's plan list and edit (audited) |
 | `Application\Contracts\PaymentGateway` | a payment provider |
 
@@ -245,6 +276,7 @@ dunning, export expiry. Each step is idempotent (invoice idempotency keys per pe
 
 Prices (now in Trik HQ, Plans and prices, per currency: SAR, AED and USD prices are his to set); USD as the billing
 currency of workspaces in other countries; the billing currency by country, locked at the first payment, overridden by
-owner staff only; Gulf VAT; the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
+owner staff only; Gulf VAT (0 until Trik registers there, `billing.vat.rates`); the public list's currency by the visitor's country
+(EGP when plans aren't priced in it); the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
 the limited state (only new campaigns blocked); proration (upgrades now, downgrades at term end, no refunds); VAT
 (off; registration and the issuer's details are his); the meter's 7-day history rule; which gateway first.

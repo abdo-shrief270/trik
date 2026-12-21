@@ -1075,6 +1075,22 @@ check("the organization owner sees every workspace's billing", r.status_code == 
 # plans per currency and the overage setting (#147): the offer and the setting are the workspace's own, owners only
 r = call("GET", "/v1/billing/plans?currency=KWD")
 check("the public catalogue refuses a currency plans can't be priced in", r.status_code == 422, r.status_code)
+# the visitor's country (CF-IPCountry, set by Cloudflare's edge) picks the currency only as two letters; forged values
+# fall back to EGP, never an error; ?currency= wins; a list chosen by country is never cached by a shared cache
+for bad in ("EG' OR 1=1--", "SAU", "XX", "<script>", "../../etc"):
+    r = call("GET", "/v1/billing/plans", headers={"CF-IPCountry": bad})
+    meta = r.json().get("meta", {}) if r.status_code == 200 else {}
+    check(f"the public catalogue ignores a forged visitor country {bad!r}", r.status_code == 200 and meta.get("currency") == "EGP" and meta.get("country") is None,
+          f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/billing/plans", headers={"CF-IPCountry": "SA"})
+check("a list chosen by the visitor's country varies with it and is private to the browser",
+      r.status_code == 200 and "CF-IPCountry" in r.headers.get("Vary", "") and "private" in r.headers.get("Cache-Control", "")
+      and r.json()["meta"]["country"] == "SA", f"{r.status_code} {r.headers.get('Vary')} {r.headers.get('Cache-Control')}")
+r = call("GET", "/v1/billing/plans?currency=EGP", headers={"CF-IPCountry": "SA"})
+check("?currency= wins over the visitor's country", r.status_code == 200 and r.json()["meta"]["currency"] == "EGP" and r.json()["meta"]["currency_source"] == "query",
+      f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/billing/usage", B["token"], A["ws"])
+check("a non-member cannot read another workspace's usage (held-back orders)", r.status_code == 403, r.status_code)
 r = call("GET", "/v1/billing/offer", AGENT["token"], A["ws"])
 check("an agent cannot see the workspace's plan offer", r.status_code == 403, r.status_code)
 r = call("GET", "/v1/billing/offer", B["token"], A["ws"])
@@ -1547,6 +1563,24 @@ check("an owner overrides the billing currency of the workspace in the path only
 r = patient("PUT", CUR_PATH, HQ_OWNER["admin"], body={**REASON, "currency": None})
 row = data_sql(f"select coalesce(billing_currency_override, '-') from billing_subscriptions where workspace_id = '{C['ws']}'")
 check("an owner clears the override", r.status_code == 200 and row == "-" and r.json()["data"]["billing_currency"]["source"] != "override", f"{r.status_code} {row}")
+# a workspace without a subscription: the override waits for it, no trial is started (#591 follow-up)
+NOSUB = signup("billing-nosub")
+NOSUB_PATH = f"/v1/admin/workspaces/{NOSUB['ws']}/billing/currency"
+r = patient("PUT", NOSUB_PATH, HQ_FINANCE["admin"], body={**REASON, "currency": "USD"})
+check("finance staff cannot set a waiting override either", r.status_code == 403, r.status_code)
+r = patient("PUT", NOSUB_PATH, HQ_OWNER["admin"], body={**REASON, "currency": "AED", "workspace_id": C["ws"], "set_at": "2000-01-01T00:00:00Z"})
+subs = data_sql(f"select count(*) from billing_subscriptions where workspace_id = '{NOSUB['ws']}'")
+waiting = data_sql(f"select workspace_id || ' ' || currency from billing_currency_overrides where workspace_id in ('{NOSUB['ws']}', '{C['ws']}')")
+check("an override on a workspace without a subscription starts no trial and waits for the one in the path",
+      r.status_code == 200 and r.json()["data"]["subscription"] is None and r.json()["data"]["billing_currency"]["source"] == "override" and subs == "0"
+      and waiting == f"{NOSUB['ws']} AED", f"{r.status_code} {subs} {waiting} {r.text[:160]}")
+r = call("GET", "/v1/billing/subscription", NOSUB["token"], NOSUB["ws"])
+waiting = data_sql(f"select count(*) from billing_currency_overrides where workspace_id = '{NOSUB['ws']}'")
+check("the subscription takes the waiting override when it starts", r.status_code == 200 and r.json()["data"]["billing_currency"] == {"currency": "AED", "source": "override"} and waiting == "0",
+      f"{r.status_code} {waiting} {r.text[:160]}")
+r = patient("GET", f"/v1/admin/workspaces/{NOSUB['ws']}/billing", HQ_SUPPORT["admin"])
+check("HQ billing shows the country check (declared country against the WhatsApp numbers)",
+      r.status_code == 200 and r.json()["data"]["country_check"] == {"declared": "EG", "numbers": [], "mismatch": False}, f"{r.status_code} {r.text[:160]}")
 
 # the five account actions, plus the limit routes: support may not, staff accounts are the owner's, never yourself
 ACTIONS = [("POST", f"/v1/admin/users/{C['id']}/revoke-sessions", REASON),

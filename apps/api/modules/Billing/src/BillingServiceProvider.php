@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Modules\Billing\Application\AccessCache;
 use Modules\Billing\Application\BillingCurrencies;
 use Modules\Billing\Application\UsageListener;
+use Modules\Billing\Infrastructure\Console\CurrencyFollowCountryCommand;
 use Modules\Billing\Infrastructure\Console\CycleCommand;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Workspaces\Application\Events\WorkspaceCountryChanged;
@@ -42,7 +43,7 @@ final class BillingServiceProvider extends ModuleServiceProvider
         RateLimiter::for('billing-plans', fn (Request $request) => Limit::perMinute(60)->by('billing-plans:'.$request->ip()));
 
         if ($this->app->runningInConsole()) {
-            $this->commands([CycleCommand::class]);
+            $this->commands([CycleCommand::class, CurrencyFollowCountryCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

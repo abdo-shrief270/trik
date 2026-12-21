@@ -15,6 +15,7 @@ use Modules\Billing\Domain\Money;
 use Modules\Billing\Domain\Plan;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\Subscription;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * Issues invoices (call inside the transaction that holds the subscription's row lock, in the workspace, and save the
@@ -23,7 +24,8 @@ use Modules\Billing\Infrastructure\Models\Subscription;
  *    (`proration`); the coupon takes its amount off the plan line only (`discount`), and counts down its invoices;
  *  - in the subscription's currency (#147): its terms' prices, the credit in that currency, a fixed code only when its
  *    amount is in that currency (otherwise it waits, without counting down, for an invoice in its currency);
- *  - VAT (`billing.vat`, off by default) on the total after the discount, rounded half up to the minor unit;
+ *  - VAT (`billing.vat`, off by default) on the total after the discount, rounded half up to the minor unit, only on an
+ *    Egyptian workspace's EGP invoices (Vat: SAR, AED and USD invoices carry none until Trik registers in the Gulf);
  *  - the workspace's credit pays what it can; an invoice with nothing left to pay is paid at once;
  *  - numbered `TRK-<year>-<6 digits>` from the catalog's sequence (unique across shards; a rolled-back invoice leaves a gap);
  *  - the organization's billing contact (#371) is copied on, as it was when issued;
@@ -35,6 +37,7 @@ final class Invoices
         private readonly TenantContext $tenant,
         private readonly Credits $credits,
         private readonly BillingContacts $contacts,
+        private readonly WorkspaceLocale $locale,
     ) {}
 
     /**
@@ -70,7 +73,8 @@ final class Invoices
 
         $subtotal = array_sum(array_map(fn (array $l): int => $l['type'] === 'discount' ? 0 : $l['amount'], $lines));
         $taxable = max(0, $subtotal - $discount);
-        $rate = (bool) config('billing.vat.enabled', false) ? max(0, (int) config('billing.vat.rate_basis_points', 0)) : 0;
+        // only where Trik is registered: Egyptian VAT on an Egyptian workspace's EGP invoice, none on SAR, AED or USD (Vat)
+        $rate = Vat::rate($this->locale->get($this->tenant->require())['country'], $currency);
         $tax = Money::basisPoints($taxable, $rate);
         $total = $taxable + $tax;
         $now = CarbonImmutable::now();
