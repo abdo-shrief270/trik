@@ -26,7 +26,7 @@ require_once __DIR__.'/../../../Platform/tests/PlatformHelpers.php';
 
 /*
  * Gulf-ready billing (#147, owner decisions 2026-12-18): plan prices per currency (EGP, SAR, AED, USD) set in Trik HQ, a
- * workspace billed in its workspace currency (USD where plans can't be priced in it), invoices, credit and codes in the
+ * workspace billed in its country's currency (USD where plans can't be priced in it; HQ can override it), invoices, credit and codes in the
  * subscription's currency, and the overage setting (allow, cap at N, block new confirmations).
  */
 
@@ -36,9 +36,16 @@ function curPrices(array $hq, string $plan, array $prices): TestResponse
     return paAs($hq)->patchJson("/v1/admin/billing/plans/{$plan}", ['prices' => $prices, 'reason' => 'Gulf launch prices']);
 }
 
-function curCurrency(string $ws, string $currency): void
+/** The workspace's country (#147, 2026-12-18: the country decides the billing currency until the workspace pays). */
+function curCountry(string $ws, string $country): void
 {
-    app(WorkspaceLocale::class)->update($ws, ['currency' => $currency], null);
+    app(WorkspaceLocale::class)->update($ws, ['country' => $country], null);
+}
+
+/** Trik HQ's override of the billing currency (owner staff): what moves a workspace that already pays. */
+function curOverride(array $hq, string $ws, ?string $currency): TestResponse
+{
+    return paAs($hq)->putJson("/v1/admin/workspaces/{$ws}/billing/currency", ['currency' => $currency, 'reason' => 'Moved to the Gulf']);
 }
 
 function curActive(array $h, string $plan): array
@@ -118,7 +125,7 @@ it('serves the public catalogue per currency: only the plans sold in it, priced 
 
 it('bills a Saudi workspace in SAR: the offer, the invoice, the subscription and the renewal', function (): void {
     curPrices($this->owner, 'starter', ['SAR' => ['monthly_price' => 12_900, 'overage_price' => 50]])->assertOk();
-    curCurrency($this->ws, 'SAR');
+    curCountry($this->ws, 'SA');
 
     $offer = inboxAs($this->h)->getJson('/v1/billing/offer')->assertOk();
     expect(array_column($offer->json('data'), 'key'))->toBe(['starter'])->and($offer->json('meta.currency'))->toBe('SAR');
@@ -140,19 +147,19 @@ it('bills a Saudi workspace in SAR: the offer, the invoice, the subscription and
     expect($invoice)->toMatchArray(['kind' => 'subscription', 'currency' => 'SAR', 'total' => 12_900]);
 });
 
-it('bills a workspace whose currency plans are not priced in (KWD) in USD', function (): void {
+it('bills a workspace in a country whose currency plans are not priced in (Kuwait) in USD', function (): void {
     curPrices($this->owner, 'pro', ['USD' => ['monthly_price' => 9_900, 'overage_price' => 5]])->assertOk();
-    curCurrency($this->ws, 'KWD');
+    curCountry($this->ws, 'KW');
     expect(app(Plans::class)->billingCurrency($this->ws))->toBe('USD');
     $offer = inboxAs($this->h)->getJson('/v1/billing/offer')->assertOk();
     expect(array_column($offer->json('data'), 'key'))->toBe(['pro'])->and($offer->json('meta.currency'))->toBe('USD');
     expect(curActive($this->h, 'pro')['invoice'])->toMatchArray(['currency' => 'USD', 'total' => 9_900]);
 });
 
-it('keeps a running term in its currency when the workspace changes currency, and bills the month that ended in it', function (): void {
+it('keeps a running term in its currency when HQ changes the billing currency, and bills the month that ended in it', function (): void {
     curPrices($this->owner, 'starter', ['AED' => ['monthly_price' => 13_000, 'overage_price' => 60]])->assertOk();
     curActive($this->h, 'starter'); // EGP
-    curCurrency($this->ws, 'AED');
+    curOverride($this->owner, $this->ws, 'AED')->assertOk();
     setPlan('starter', ['included_orders' => 0]);
 
     // during the term: still EGP (an upgrade is priced in EGP, the offer too)
@@ -184,7 +191,8 @@ it('puts the old currency\'s overage on its own invoice when a renewal changes t
     billOrder($this->ws, 'Y1');
     billOrder($this->ws, 'Y2');
     billOrder($this->ws, 'Y3');
-    curCurrency($this->ws, 'SAR');
+    // a paid workspace's currency moves only by Trik HQ (#147): its country no longer does
+    curOverride($this->owner, $this->ws, 'SAR')->assertOk();
     $this->travel(31)->days();
     billCycle($this->ws);
 
@@ -196,7 +204,7 @@ it('puts the old currency\'s overage on its own invoice when a renewal changes t
 
 it('spends credit only on invoices in its currency', function (): void {
     curPrices($this->owner, 'starter', ['SAR' => ['monthly_price' => 12_900, 'overage_price' => 50]])->assertOk();
-    curCurrency($this->ws, 'SAR');
+    curCountry($this->ws, 'SA');
     inWs($this->ws, fn () => app(Credits::class)->grant(100_000, 'EGP', 'old EGP credit', null));
 
     $r = billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'start_now' => true])->assertOk()->json('data');
@@ -212,7 +220,7 @@ it('spends credit only on invoices in its currency', function (): void {
 
 it('takes a fixed code only in its currency; a percent code works in any', function (): void {
     curPrices($this->owner, 'starter', ['SAR' => ['monthly_price' => 12_900, 'overage_price' => 50]])->assertOk();
-    curCurrency($this->ws, 'SAR');
+    curCountry($this->ws, 'SA');
     $finance = paSignIn(paUser(PlatformRole::Finance));
     $make = fn (array $body) => paAs($finance)->postJson('/v1/admin/billing/coupons', ['reason' => 'partner deal', 'duration' => 'once', ...$body]);
     $make(['code' => 'EGP100', 'kind' => 'fixed', 'value' => 10_000])->assertCreated()->assertJsonPath('data.currency', 'EGP');

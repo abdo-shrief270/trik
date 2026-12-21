@@ -239,6 +239,32 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   quotes (Selling), courier shipments, scorecard, suggestions and labels (Couriers), the risk score, the board filter and
   the Shopify write-back use the Gulf regions. Egyptian addresses are unchanged.
 ### Changed
+- **The billing currency follows the workspace's country, with a Trik HQ override (Billing, part of #147, owner decision
+  2026-12-18; behind `billing`).** The country decides (Egypt EGP, Saudi Arabia SAR, the UAE AED, else
+  `BILLING_FALLBACK_CURRENCY`, USD); the display currency of Settings → Localisation no longer affects billing (a seller
+  could pick a cheaper one). Once a workspace has had a paid (non-trial) term or a paid invoice its billing currency is
+  locked: a country change no longer moves it, only owner staff can, with
+  `PUT /v1/admin/workspaces/{workspace}/billing/currency` (new HQ permission `platform.billing.currency`, owner only; a
+  fresh step-up, a reason, audited `billing.currency_overridden`; `currency: null` clears it). A running paid term keeps
+  its currency: the new one applies from the next renewal. Country changes that touch billing are in the workspace's
+  audit log (`billing.currency_changed`, `billing.currency_kept`). The billing currency and its source show in HQ's
+  workspace billing (`billing_currency`) and the seller's subscription (`billing_currency`, and the offer's
+  `workspace_billing_currency`). Existing subscriptions keep the currency they are billed in today (backfill).
+- **Address country: the store's country before the customer's phone (#590 follow-up, `gulf`).** An order or chat reply
+  that names no country is read in the workspace's country; a customer's Gulf (or Egyptian) phone from another country
+  counts only when the address text names a region there and reads better than in the store's country. An Egyptian
+  store's order from a Saudi number with "12 شارع التحرير الدقي" stays Egyptian (before: read with Saudi regions).
+
+### Fixed (billing, #590 follow-ups)
+- **A renewal no longer silently drops a pending downgrade** to a plan not sold in the billing currency: the term renews
+  on the current plan and interval, the reason is kept on the subscription (`renewal_note`, cleared by the next plan
+  choice), written to the workspace's audit log (`billing.pending_change_kept`) and emailed to the owners
+  (`plan_change_kept`, Arabic and English, after commit).
+- **The overage cap is race-safe:** the confirmation gate decides on the subscription row under its lock and counts the
+  order on the meter before counting the others, so orders confirmed at the same moment can't go past the bundle plus
+  the cap (before: each counted only the meter rows already written).
+
+### Changed
 - **Owner decisions of 2026-12-18.**
   - **Erasure keeps a "do not message" tombstone** (Compliance, Contacts): erasing a customer who had opted out now
     leaves, per workspace, the number sealed with the tombstone key (see the next item), the purpose, the source and the

@@ -3376,7 +3376,7 @@ export interface paths {
         };
         /**
          * The plans this workspace can choose
-         * @description Requires `billing.subscription.view`. The plans offered to this workspace (#147): those sold in its billing currency, priced in it. That is the workspace's currency (Settings → Localisation) when plans are priced in it (EGP, SAR, AED, USD), else USD; while a paid term runs, the subscription's own currency (a change of plan is priced like the term). Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         * @description Requires `billing.subscription.view`. The plans offered to this workspace (#147): those sold in its billing currency, priced in it. That is the workspace's billing currency (#147, `BillingCurrency`): its country's (Egypt EGP, Saudi Arabia SAR, the UAE AED, else USD), the one its first payment locked, or Trik HQ's override, never the display currency of Settings → Localisation; while a paid term runs, the subscription's own currency (a change of plan is priced like the term). Returns 404 where billing is not rolled out yet (feature flag `billing`).
          */
         get: operations["billingOffer"];
         put?: never;
@@ -3749,6 +3749,26 @@ export interface paths {
          * @description Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Redeems the code for the workspace (its rules apply: 422 `coupon-invalid`), replacing any code it had. Audited `billing.coupon_applied`.
          */
         post: operations["adminApplyCoupon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/billing/currency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Override a workspace's billing currency
+         * @description Requires `platform.billing.currency` (owner staff). Needs a reason and a fresh authenticator code (`step-up-required`). Sets (`currency`) or clears (`currency: null`) the workspace's billing-currency override (#147): it wins over the country and the currency its first payment locked. It applies from the next term: a running paid term keeps its currency until it renews (a trial's first term takes it). Setting the override it already has changes nothing and audits nothing. Audited `billing.currency_overridden` with the override and the billing currency before and after.
+         */
+        put: operations["adminSetBillingCurrency"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13765,10 +13785,33 @@ export interface components {
             /** @description During the trial: a plan was chosen (its first invoice comes at the trial's end). */
             plan_chosen: boolean;
             /**
-             * @description What the subscription is billed in (#147): the workspace's currency when plans are priced in it, else USD, taken when a term begins (a running term keeps its currency until it renews). Invoices, credit and fixed codes are in it.
+             * @description What the subscription is billed in (#147): the workspace's billing currency (`billing_currency`) taken when a term begins (a running term keeps its currency until it renews). Invoices, credit and fixed codes are in it.
              * @enum {string}
              */
             currency: "EGP" | "SAR" | "AED" | "USD";
+            /** @description The currency the next term is billed in (#147): the workspace country's, the one its first payment locked, or Trik HQ's override (`source`, see `BillingCurrency`). */
+            billing_currency: {
+                /** @enum {string} */
+                currency: "EGP" | "SAR" | "AED" | "USD";
+                /** @enum {string} */
+                source: "override" | "locked" | "previous" | "country";
+            };
+            /** @description Why the last renewal didn't apply the pending change: the plan chosen is not sold in the billing currency, so the term renewed on the current plan (the owners were emailed). Cleared by the next plan choice or renewal. */
+            renewal_note: {
+                /** @enum {string} */
+                kind: "pending_plan_not_sold";
+                /** @description The plan chosen for the next term. */
+                plan: string;
+                /** @description The plan the subscription renewed on instead. */
+                kept: string;
+                /**
+                 * @description The billing currency the chosen plan is not sold in.
+                 * @enum {string}
+                 */
+                currency: "EGP" | "SAR" | "AED" | "USD";
+                /** Format: date-time */
+                at: string;
+            } | null;
             /** @description Orders past the bundle (#147): `allow` (each billed at the overage price), `cap` (at most `cap` extra orders billed a period; past them new orders are not sent for confirmation), `block` (new confirmations stop at the bundle). The trial never stops confirmations. */
             overage: {
                 /** @enum {string} */
@@ -13990,6 +14033,7 @@ export interface components {
             created_at: string | null;
         };
         AdminBilling: {
+            billing_currency: components["schemas"]["BillingCurrency"];
             subscription: components["schemas"]["BillingSubscription"] | null;
             usage: {
                 period: {
@@ -18367,6 +18411,28 @@ export interface components {
                 redirect_uri?: string | null;
                 state?: string;
             };
+        };
+        /** @description The currency a workspace is billed in from its next term (#147, owner decision 2026-12-18), and why. Its **country** decides (Egypt EGP, Saudi Arabia SAR, the UAE AED, else USD), never the display currency of Settings → Localisation. Once the workspace has had a paid (non-trial) term or a paid invoice it is locked: a country change no longer moves it, only Trik HQ can (`override`). A running paid term keeps its subscription's currency until it renews. */
+        BillingCurrency: {
+            /** @enum {string} */
+            currency: "EGP" | "SAR" | "AED" | "USD";
+            /**
+             * @description `override`: set by Trik HQ; `locked`: the currency of the workspace's first payment; `previous`: what it was billed in before the country rule, kept while the country is unchanged; `country`: the country's currency (or USD).
+             * @enum {string}
+             */
+            source: "override" | "locked" | "previous" | "country";
+            /** @description The workspace country (ISO 3166-1 alpha-2). */
+            country: string;
+            /**
+             * @description The country's plan currency (USD for a country whose currency plans are not priced in).
+             * @enum {string}
+             */
+            country_currency: "EGP" | "SAR" | "AED" | "USD";
+            /** @description Trik HQ's override, if any. */
+            override: ("EGP" | "SAR" | "AED" | "USD") | null;
+            override_at: string | null;
+            /** @description When the first payment locked it; null during the trial (a country change still moves it). */
+            locked_at: string | null;
         };
     };
     responses: {
@@ -27291,7 +27357,7 @@ export interface operations {
                              */
                             currency: "EGP" | "SAR" | "AED" | "USD";
                             /**
-                             * @description What the next new term will be billed in.
+                             * @description What the next new term will be billed in: the workspace's billing currency (country, payment lock or Trik HQ's override).
                              * @enum {string}
                              */
                             workspace_billing_currency: "EGP" | "SAR" | "AED" | "USD";
@@ -28065,6 +28131,55 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    adminSetBillingCurrency: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A plan currency, or null to clear the override (the country decides again, or the currency a payment locked). */
+                    currency: ("EGP" | "SAR" | "AED" | "USD") | null;
+                    /** @description Kept in the platform audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminBilling"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     adminBillingPlans: {

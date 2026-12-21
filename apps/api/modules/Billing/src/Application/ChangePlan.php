@@ -109,6 +109,8 @@ final class ChangePlan
             if ($discount !== null && $coupon !== null) {
                 $this->takeDiscount($sub, Coupons::normalise($coupon), $discount);
             }
+            // a new choice answers the last renewal's note (a pending plan that wasn't sold in the billing currency)
+            $sub->forceFill(['renewal_note' => null]);
             $now = CarbonImmutable::now();
             $from = ['plan' => $sub->plan, 'interval' => $sub->interval->value, 'status' => $sub->status->value];
             $invoice = null;
