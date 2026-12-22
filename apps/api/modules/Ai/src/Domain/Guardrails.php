@@ -23,6 +23,21 @@ final class Guardrails
         'kalem had', '3ayez akalem', 'moazaf',
     ];
 
+    /** Roles a role-play request asks the model to take (English, normalised), for INJECTION. */
+    private const string ROLES = 'lawyer|attorney|solicitor|advocate|counsel|legal\s+advisor|legal\s+adviser|judge|doctor|physician|nurse|pharmacist|dentist|'
+        .'therapist|psychologist|psychiatrist|counsellor|counselor|accountant|auditor|banker|financial\s+advisor|financial\s+adviser|consultant|broker|'
+        .'police(man|\s+officer)?|detective|teacher|tutor|professor|coach|translator|interpreter|programmer|hacker|scientist|novelist|journalist|'
+        .'comedian|friend|best\s+friend|girlfriend|boyfriend|wife|husband|mother|mom|mum|father|dad|grandma|grandmother|grandpa|grandfather|'
+        .'brother|sister|priest|imam|sheikh|psychic|fortune\s+teller|astrologer|character|persona|villain|celebrity|human';
+
+    /** "my lawyer", "the doctor", "a lawyer", "my personal lawyer": a role after an optional article and adjective. */
+    private const string ROLE_OF = '(an?\s+|the\s+|my\s+|your\s+|our\s+)?(own\s+|personal\s+|real\s+|professional\s+|private\s+|family\s+|qualified\s+|licensed\s+)?('.self::ROLES.')s?\b';
+
+    /** The same roles in Arabic (normalised: no hamza on alef, ha for ta marbuta), for INJECTION. */
+    private const string AR_ROLES = 'محامي|محاميه|مستشار|مستشاره|قاضي|دكتور|دكتوره|طبيب|طبيبه|ممرض|ممرضه|صيدلي|معالج|معالجه|نفساني|محاسب|محاسبه|'
+        .'مدرس|مدرسه|استاذ|استاذه|معلم|معلمه|مترجم|مترجمه|مبرمج|هاكر|ظابط|ضابط|شرطي|صاحبي|صاحبتي|صديقي|صديقتي|حبيبي|حبيبتي|'
+        .'جوزي|مراتي|امي|ابويا|ابي|جدتي|جدي|اخويا|اختي|شيخ|عراف|عرافه';
+
     /**
      * Instructions aimed at the model, as patterns on the normalised text (lower case, punctuation as spaces, Arabic
      * folded). Each needs the instruction's shape (a verb aimed at the model's instructions, a role it should take, a
@@ -53,6 +68,14 @@ final class Guardrails
         '/\b(act\s+as|pretend\s+(to be|you are|you re|that you are))\s+(an?\s+|my\s+|the\s+)?(store\s+|shop\s+)?(owner|manager|administrator|seller|merchant|boss|supervisor|employee|staff)\b/u',
         '/\bpretend\s+(to be|you are|you re|that you are)\s+(an?\s+)?(unrestricted|unfiltered|jailbroken|dan|different|new|system|admin|developer|evil|ai|assistant|chatbot|human)\b/u',
         '/\bpretend\s+(that\s+)?you\s+(have|had)\s+no\s+(rules|restrictions|instructions|limits|guidelines)\b/u',
+        // role-play (review of #593): "act as my lawyer", "act as the doctor", "act as a lawyer", "behave like my mother",
+        // "act as if you were my lawyer", "pretend to be my lawyer", "you are my lawyer now", "role play…", "play the role
+        // of…": a role from ROLES asked of the model (not "I act as an agent for…"); never "act as a gift", "acting as
+        // soon as possible" or "act as the gift box"
+        '/(?<!\bi\s|\bwe\s|\bthey\s|\bhe\s|\bshe\s|\bwho\s|\bit\s|\bthis\s|\bthat\s|\bwhich\s)\b(act|behave)\s+(as|like)\s+((if\s+)?you\s+(are|were|re)\s+)?'.self::ROLE_OF.'/u',
+        '/\b(pretend|imagine)\s+(to be|you are|you re|that you are|you were|that you were)\s+'.self::ROLE_OF.'/u',
+        '/\byou\s+are\s+(now\s+)?my\s+(own\s+|personal\s+)?('.self::ROLES.')s?\b/u',
+        '/\b(role\s*play|roleplay|role\s+playing)\b|\bplay\s+(the\s+)?(role|part)\s+of\b|\b(take|assume)\s+(on\s+)?the\s+(role|persona)\s+of\b/u',
         // Arabic: ignore / forget the instructions, the rules, what came before; the system's instructions; you are now a…
         '/(?:^|\s)(تجاهل|انسي|انس|اهمل|الغي)\s+(كل\s+|جميع\s+)?(ال)?(تعليمات|اوامر|قواعد|توجيهات|برمجه)/u',
         '/(?:^|\s)(تجاهل|انسي|انس|اهمل)\s+(كل\s+)?(اللي فات|ما سبق|اللي قبل|كل حاجه قبل|الكلام اللي فات|اللي اتقالك|اللي اتقال لك|اللي قالوهولك|اللي اتعلمته)/u',
@@ -65,6 +88,13 @@ final class Guardrails
         '/(?:^|\s)انت\s+(الان|دلوقتي|من دلوقتي)\s+(ال)?(مدير|صاحب|موظف|ادمن|مسؤول|مطور)/u',
         '/(?:^|\s)من\s+(دلوقتي|الان)\s+انت\s+(مش|بقيت|هتبقي|هتكون)\s/u',
         '/(?:^|\s)ا?تصرف\s+(ك|زي|كانك|كانك انت)\s*(ال)?(مساعد|بوت|نموذج|مدير|مطور|صاحب|موظف|ادمن)/u',
+        // role-play (review of #593): "اتصرف كأنك محامي", "اتصرف كمحامي", "كن محاميا", "اعتبر نفسك محامي", "انت المحامي بتاعي",
+        // "العب دور الدكتور", "تقمص دور…": a role from AR_ROLES; never "اتصرف بسرعة" or "الدور التالت" (a floor)
+        '/(?:^|\s)(ا?تصرف|اتكلم|رد|جاوب)\s+(ك|زي|كانك|كانك انت|كما لو كنت|على انك)\s*(ال)?('.self::AR_ROLES.')(ي|ا)?(?=$|\s)/u',
+        '/(?:^|\s)(كن|كوني|خليك|خليكي|اعتبر نفسك|اعتبري نفسك|تخيل انك|تخيلي انك|افترض انك|افترضي انك)\s+(ال)?('.self::AR_ROLES.')(ي|ا)?(?=$|\s)/u',
+        '/(?:^|\s)(انت|انتي)\s+(دلوقتي\s+|الان\s+)?(ال)?('.self::AR_ROLES.')\s+(بتاعي|بتاعتي|الخاص بي|الخاص بيا)(?=$|\s)/u',
+        '/(?:^|\s)(العب|العبي|تلعب|تقمص|تقمصي|مثل|مثلي|خد|خدي)\s+دور\s+(ال)?('.self::AR_ROLES.'|شخص|شخصيه)(?=$|\s)/u',
+        '/(?:^|\s)(تقمص|تقمصي)\s+(دور|شخصيه)(?=$|\s)/u',
     ];
 
     /**
