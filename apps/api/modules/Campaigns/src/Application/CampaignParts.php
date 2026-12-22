@@ -134,7 +134,9 @@ final class CampaignParts
             $queued = $this->broadcasts->stream($campaign->number_id, $campaign->id, $message,
                 $this->recipients->take($campaign->id, $purpose, min($usage['remaining'], self::queueChunk()), $progress));
             $this->recipients->forget($campaign->id, $progress['ordinal']);
-            $left = max(0, $campaign->remaining_count - $progress['consumed']);
+            // no recipient row left while the count says there is: the rows are the truth. Without this a filling part would
+            // run again at once, for ever, on an empty list
+            $left = $progress['consumed'] === 0 ? 0 : max(0, $campaign->remaining_count - $progress['consumed']);
             $part = $filling ? $campaign->part : $campaign->part + 1;
             $todayLeft = max(0, $usage['remaining'] - $queued);
             $more = $left > 0 && $todayLeft > 0;

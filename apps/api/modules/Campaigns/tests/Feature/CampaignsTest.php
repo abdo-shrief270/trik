@@ -1063,6 +1063,23 @@ describe('starting a big audience in steps (#554)', function (): void {
         expect(inWs($this->ws, fn () => app(CampaignParts::class)->handle($id)))->toBe(StartOutcome::Skipped);
     });
 
+    it('ends a filling part whose recipient rows are gone instead of running again for ever', function (): void {
+        Queue::fake([DrainBroadcast::class, ContinueCampaignJob::class]);
+        config(['trik.limits.broadcast_daily_cap.default' => 100, 'campaigns.start.single_max' => 3, 'campaigns.start.queue_chunk' => 2, 'campaigns.start.budget_seconds' => 600]);
+        campaignSeed($this->ws, 7);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinute()->toIso8601String()])->assertStatus(202);
+        $this->travel(2)->minutes();
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Started);
+        inWs($this->ws, fn () => DB::table('campaigns_pending_recipients')->where('campaign_id', $id)->delete());
+
+        config(['campaigns.start.budget_seconds' => 0]);
+        expect(inWs($this->ws, fn () => app(CampaignParts::class)->handle($id)))->toBe(StartOutcome::Started)
+            ->and(campaignSends($this->ws, $id))->toBe(2);
+        $row = inWs($this->ws, fn () => Campaign::query()->find($id));
+        expect($row->part_filling)->toBeFalse()->and($row->remaining_count)->toBe(0)->and($row->next_part_at)->toBeNull();
+    });
+
     it('lets the continue job go on while a day\'s part fills', function (): void {
         Queue::fake([DrainBroadcast::class, ContinueCampaignJob::class]);
         config(['trik.limits.broadcast_daily_cap.default' => 100, 'campaigns.start.single_max' => 3, 'campaigns.start.queue_chunk' => 2, 'campaigns.start.budget_seconds' => 0]);
