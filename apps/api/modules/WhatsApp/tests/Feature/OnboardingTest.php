@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Cache\Durable;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Client\Request;
@@ -284,6 +285,39 @@ describe('Meta Embedded Signup', function (): void {
         $s = obStart($this->owner['headers'], ['provider' => 'meta_cloud']);
         obPost($this->owner['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", ['state' => $s['state'], 'code' => 'c', 'waba_id' => '44440000', 'phone_number_id' => '99990000'])
             ->assertConflict()->assertJsonPath('code', 'number-registered-elsewhere');
+    });
+
+    it('asks Meta outside any database transaction, one completion at a time', function (): void {
+        $baseline = inWs($this->ws, fn (): int => DB::transactionLevel());
+        $levels = [];
+        $answer = function (array $body) use (&$levels): Closure {
+            return function () use ($body, &$levels) {
+                $levels[] = DB::transactionLevel();
+
+                return Http::response($body);
+            };
+        };
+        Http::fake([
+            'graph.facebook.com/v24.0/oauth/access_token*' => $answer(['access_token' => 'biz-token', 'token_type' => 'bearer']),
+            'graph.facebook.com/v24.0/44440000/phone_numbers*' => $answer(['data' => [['id' => '99990000', 'display_phone_number' => '+20 100 444 5555']]]),
+            'graph.facebook.com/v24.0/44440000/subscribed_apps' => $answer(['success' => true]),
+            'graph.facebook.com/v24.0/99990000/register' => $answer(['success' => true]),
+            'graph.facebook.com/v24.0/99990000*' => $answer(['display_phone_number' => '+20 100 444 5555', 'verified_name' => 'Nour', 'quality_rating' => 'GREEN', 'messaging_limit_tier' => 'TIER_1K', 'status' => 'CONNECTED']),
+        ]);
+        $s = obStart($this->owner['headers'], ['provider' => 'meta_cloud']);
+        $body = ['state' => $s['state'], 'code' => 'AQB-code', 'waba_id' => '44440000', 'phone_number_id' => '99990000'];
+
+        // another request completing the same signup holds its lock: refused, Meta not asked
+        $held = Durable::store()->getStore()->lock('whatsapp-onboarding:'.$s['id'], 120);
+        expect($held->get())->toBeTrue();
+        obPost($this->owner['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", $body)->assertConflict()->assertJsonPath('code', 'onboarding-in-progress');
+        expect($levels)->toBe([]);
+        $held->release();
+
+        obPost($this->owner['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", $body)->assertCreated();
+        expect($levels)->not->toBeEmpty()
+            ->and(array_values(array_unique($levels)))->toBe([$baseline]);
+        expect(inWs($this->ws, fn () => Onboarding::query()->find($s['id'])->status))->toBe('completed');
     });
 
     it('keeps the onboarding pending when Meta is down (503, retry)', function (): void {
