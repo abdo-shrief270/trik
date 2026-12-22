@@ -264,6 +264,44 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   order on the meter before counting the others, so orders confirmed at the same moment can't go past the bundle plus
   the cap (before: each counted only the meter rows already written).
 
+### Changed (billing, owner decisions 2026-12-21; part of #147; behind `billing` unless noted)
+- **The public plan list shows the visitor's country's currency.** `GET /v1/billing/plans` without `?currency=` reads
+  the visitor's country from Cloudflare's `CF-IPCountry` (two letters only; `XX`, Tor and anything else are ignored) and
+  lists that country's billing currency (Egypt EGP, Saudi Arabia SAR, the UAE AED, others USD) when plans are priced in
+  it, else EGP. `?currency=` still wins. New `meta.currency_source` (`query`, `country`, `default`) and `meta.country`; a
+  list chosen by country is `Cache-Control: private, max-age=300` with `Vary: CF-IPCountry`, one asked for is
+  `public, max-age=300` (`private` on a call from the seller app's origin, which carries its session cookies). `BILLING_VISITOR_COUNTRY_HEADER` (default `CF-IPCountry`; empty: always EGP). Public, not
+  behind the flag; nothing changes until HQ sets Gulf or USD prices.
+- **VAT only on Egyptian workspaces' EGP invoices.** With `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies only to an
+  Egyptian workspace's EGP invoices (start, renewal, overage, proration); SAR, AED and USD invoices, and an EGP invoice
+  of a workspace in another country, carry none until Trik registers there. The rate is per country and currency in
+  `billing.vat.rates` (Egypt 1400 bps, Saudi Arabia and the UAE 0). The public list's `meta.vat` is the rate of the
+  listed currency (EGP 14% when on, others 0). Egyptian workspaces' EGP invoices are unchanged.
+- **Unpaid subscriptions follow the country rule.** #591's backfill pinned existing unpaid trials to the currency they
+  were billed in then (`previous`); migration `2026_12_31_000610` (and `php artisan billing:currency-follow-country`,
+  safe to re-run) removes that pin from every unpaid, unlocked subscription (a trial, or one that ended or was cancelled
+  without a payment), so it follows its country; a trial without a chosen plan takes its trial terms in that currency.
+  Locked (paid) subscriptions and those with a paid invoice are untouched; HQ's override still wins. Each move is in the
+  workspace's audit log (`billing.currency_changed`, `reason` `country_rule`).
+- **HQ shows a country mismatch.** `GET /v1/admin/workspaces/{workspace}/billing` has `country_check`: the declared
+  country, each connected WhatsApp business number's calling-code country (never the test number), and `mismatch` when
+  one differs (an unknown calling code counts as different). A signal only: nothing changes by itself. Read through the
+  WhatsApp module (`NumberDirectory::businessPhones()`).
+
+### Fixed (billing, #591 follow-ups)
+- **The overage cap is decided exactly at its boundary.** Two orders already on the meter but not decided could both be
+  held back while the cap still had room (each counted the other). A decision now counts only the orders let through
+  before it and the undecided ones that entered Trik before it, and records its outcome on the meter
+  (`billing_usage.gate`, under the same row lock, so it stays race-safe and never goes past the cap). Held-back orders
+  are counted but don't use the room and are not billed (the invoice, the usage figures and a setting change's carry
+  use the same count); the usage endpoint shows them (`overage.held_back`).
+- **No extra reads in the billing summary and the offer.** The seller's subscription, the offer and HQ's workspace
+  billing read the subscription row and the workspace's settings once (the billing currency is resolved from the row in
+  hand; the offer computed it twice). A query-count test guards it.
+- **An HQ billing-currency override no longer starts a trial.** On a workspace without a subscription the override
+  waits in `billing_currency_overrides` (new shard table, row-level security) and the subscription takes it when it
+  starts; the audit line says `applies_at: subscription_start`.
+
 ### Changed
 - **Owner decisions of 2026-12-18.**
   - **Erasure keeps a "do not message" tombstone** (Compliance, Contacts): erasing a customer who had opted out now

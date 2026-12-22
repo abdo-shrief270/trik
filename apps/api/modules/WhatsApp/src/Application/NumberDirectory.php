@@ -26,6 +26,26 @@ final class NumberDirectory
         return strlen($digits) >= 6 && strlen($digits) <= 15 ? $digits : null;
     }
 
+    /**
+     * The phones of the active workspace's connected business numbers, as digits (international, no plus), oldest first;
+     * never the test number (#268) or a number whose phone isn't known yet. For signals such as Trik HQ's check that a
+     * workspace's declared country matches its number's calling code (Billing, owner decision 2026-12-21).
+     *
+     * @return list<string>
+     */
+    public function businessPhones(): array
+    {
+        $phones = [];
+        foreach (WhatsAppNumber::query()->where('status', 'active')->where('is_test', false)->orderBy('created_at')->limit(20)->pluck('display_phone_number') as $phone) {
+            $digits = preg_replace('/\D+/', '', (string) $phone) ?? '';
+            if (strlen($digits) >= 6 && strlen($digits) <= 15) {
+                $phones[] = $digits;
+            }
+        }
+
+        return $phones;
+    }
+
     /** The workspace's first connected number, when nothing more specific is set (never the test number, #268). */
     public function defaultNumberId(): ?string
     {

@@ -9890,7 +9890,7 @@ paths:
       tags:
       - Billing
       security: []
-      description: 'Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in `currency` (default EGP), priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial''s terms and whether VAT is charged. Money in integer minor units of the currency. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.'
+      description: 'Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in a currency, priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial''s terms and the VAT added to these prices. Money in integer minor units of the currency. The currency: `?currency=` when given; otherwise the visitor''s country as Cloudflare''s edge reports it (`CF-IPCountry`, two letters; `XX` and anything else are ignored) picks that country''s billing currency (Egypt EGP, Saudi Arabia SAR, the UAE AED, other countries USD) when plans are priced in it, else EGP (owner decision 2026-12-21). A list chosen by the visitor''s country is only cached by the browser (`Cache-Control: private, max-age=300`, `Vary: CF-IPCountry`); with `?currency=` it is `public, max-age=300` (`private` on a call from the seller app''s origin, which carries its session cookies). VAT: Egyptian VAT on EGP prices when it is on; none on SAR, AED and USD until Trik registers there. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.'
       responses:
         '200':
           description: Plans, in display order
@@ -9916,7 +9916,19 @@ paths:
                         - SAR
                         - AED
                         - USD
-                        description: The currency asked for.
+                        description: 'The currency listed: the one asked for, else the visitor''s country''s billing currency when plans are priced in it, else EGP.'
+                      currency_source:
+                        type: string
+                        enum:
+                        - query
+                        - country
+                        - default
+                        description: 'Where `currency` came from: `?currency=`, the visitor''s country (`country`), or the default (EGP).'
+                      country:
+                        type:
+                        - string
+                        - 'null'
+                        description: The visitor's country from the edge (two letters) when no currency was asked for; null otherwise or when unknown.
                       currencies:
                         type: array
                         items:
@@ -9950,11 +9962,23 @@ paths:
                         required:
                         - enabled
                         - rate_basis_points
+                        description: 'The VAT added to these prices: Egyptian VAT (14%, `rate_basis_points` 1400) on EGP prices when it is on; none (false, 0) on SAR, AED and USD.'
                     required:
                     - currency
                     - currencies
                     - trial
                     - vat
+                    - currency_source
+                    - country
+          headers:
+            Cache-Control:
+              description: '`public, max-age=300` with `?currency=` (`private` on a call from the seller app''s own origin, which carries its session and XSRF cookies); `private, max-age=300` when the visitor''s country chose the currency.'
+              schema:
+                type: string
+            Vary:
+              description: '`CF-IPCountry` when the visitor''s country chose the currency.'
+              schema:
+                type: string
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -9963,7 +9987,7 @@ paths:
       - name: currency
         in: query
         required: false
-        description: EGP (default), SAR, AED or USD; anything else is 422.
+        description: EGP, SAR, AED or USD (anything else is 422). Wins over the visitor's country; without it, the visitor's country's billing currency when plans are priced in it, else EGP.
         schema:
           type: string
           enum:
@@ -9971,7 +9995,12 @@ paths:
           - SAR
           - AED
           - USD
-          default: EGP
+      - in: header
+        name: CF-IPCountry
+        required: false
+        schema:
+          type: string
+        description: 'Set by Cloudflare''s edge (a client''s own value is replaced): the visitor''s country, ISO 3166-1 alpha-2. Used only without `?currency=`.'
   /billing/subscription:
     get:
       operationId: billingSubscription
@@ -11133,7 +11162,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.billing.currency
-      description: 'Requires `platform.billing.currency` (owner staff). Needs a reason and a fresh authenticator code (`step-up-required`). Sets (`currency`) or clears (`currency: null`) the workspace''s billing-currency override (#147): it wins over the country and the currency its first payment locked. It applies from the next term: a running paid term keeps its currency until it renews (a trial''s first term takes it). Setting the override it already has changes nothing and audits nothing. Audited `billing.currency_overridden` with the override and the billing currency before and after.'
+      description: 'Requires `platform.billing.currency` (owner staff). Needs a reason and a fresh authenticator code (`step-up-required`). Sets (`currency`) or clears (`currency: null`) the workspace''s billing-currency override (#147): it wins over the country and the currency its first payment locked. It applies from the next term: a running paid term keeps its currency until it renews (a trial''s first term takes it). A workspace without a subscription gets no trial for it: the override waits and the subscription takes it when it starts (audited `applies_at` `subscription_start`). Setting the override it already has changes nothing and audits nothing. Audited `billing.currency_overridden` with the override and the billing currency before and after.'
       parameters:
       - in: path
         name: workspace
@@ -39847,6 +39876,7 @@ components:
           - mode
           - cap
           - confirmations_stopped
+          - held_back
           properties:
             mode:
               type: string
@@ -39860,7 +39890,10 @@ components:
               - 'null'
             confirmations_stopped:
               type: boolean
-              description: 'New orders are not sent for confirmation now (block, or the cap is reached): they wait for a person, with `confirmation_skipped` (`plan_limit`) on their timeline.'
+              description: 'New orders are not sent for confirmation now (block, or the cap is reached): they wait for a person, with `confirmation_skipped` (`plan_limit`) on their timeline. Each decision counts only the orders let through before it and the undecided ones that entered before it, so the bundle and the cap are used exactly.'
+            held_back:
+              type: integer
+              description: Orders this period whose confirmation the setting held back (block, or the cap reached). Counted on the meter, never billed, and they don't use the cap's room.
         currency:
           type: string
         timezone:
@@ -40169,6 +40202,39 @@ components:
       properties:
         billing_currency:
           $ref: '#/components/schemas/BillingCurrency'
+        country_check:
+          type: object
+          description: 'The workspace''s declared country (what its billing currency follows) against the country of each connected WhatsApp business number, by calling code (owner decision 2026-12-21). A signal only: nothing changes by itself.'
+          required:
+          - declared
+          - numbers
+          - mismatch
+          properties:
+            declared:
+              type: string
+              description: Settings → Localisation, two letters.
+            numbers:
+              type: array
+              description: Each active connected number (never the test number), oldest first.
+              items:
+                type: object
+                required:
+                - calling_code
+                - country
+                properties:
+                  calling_code:
+                    type:
+                    - string
+                    - 'null'
+                    description: Null when outside the countries Trik knows.
+                  country:
+                    type:
+                    - string
+                    - 'null'
+                    description: The calling code's country; null when outside the countries Trik knows.
+            mismatch:
+              type: boolean
+              description: A number's country differs from the declared one (an unknown calling code counts as different). False without numbers.
         subscription:
           oneOf:
           - $ref: '#/components/schemas/BillingSubscription'
@@ -40335,6 +40401,7 @@ components:
       - payments
       - payment_methods
       - credit
+      - country_check
     LocalizedText:
       type: object
       required:

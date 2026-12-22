@@ -45,6 +45,46 @@ final class UsageMeter
             ->where('counted_at', '>=', $from)->where('counted_at', '<', $to)->count();
     }
 
+    /**
+     * The orders of [$from, $to) that count towards the overage (#591 follow-up): every counted order but those whose
+     * confirmation the overage setting held back (`gate` blocked). The invoice, the usage figures and a setting change's
+     * carry use it, so an order held back is never billed and doesn't use the cap's room.
+     */
+    public function billable(CarbonImmutable $from, CarbonImmutable $to): int
+    {
+        return (int) DB::table('billing_usage')->where('workspace_id', $this->tenant->require())
+            ->where('counted_at', '>=', $from)->where('counted_at', '<', $to)
+            ->where(fn ($q) => $q->whereNull('gate')->orWhere('gate', '<>', 'blocked'))->count();
+    }
+
+    /**
+     * For the overage decision on $orderId (under the subscription's row lock, AccessCache::confirmationBlocked): the
+     * period's orders that count before it. Those already decided and let through (`gate` allowed), and those not
+     * decided (never sent for confirmation, or not decided yet) that entered Trik before it (by `counted_at`, then
+     * order id). Held-back orders and the orders that entered after it don't count. An order that isn't on the meter
+     * (the store's history) is decided after every undecided order.
+     */
+    public function decidedBefore(string $orderId, CarbonImmutable $from, CarbonImmutable $to): int
+    {
+        $workspaceId = $this->tenant->require();
+        $own = DB::table('billing_usage')->where('workspace_id', $workspaceId)->where('order_id', $orderId)->value('counted_at');
+        $query = DB::table('billing_usage')->where('workspace_id', $workspaceId)
+            ->where('counted_at', '>=', $from)->where('counted_at', '<', $to)->where('order_id', '<>', $orderId);
+        if ($own === null) {
+            return (int) $query->where(fn ($q) => $q->whereNull('gate')->orWhere('gate', '<>', 'blocked'))->count();
+        }
+
+        return (int) $query->where(fn ($q) => $q->where('gate', 'allowed')
+            ->orWhere(fn ($u) => $u->whereNull('gate')->whereRaw('(counted_at, order_id) < (?::timestamptz, ?::uuid)', [$own, $orderId])))->count();
+    }
+
+    /** Writes the overage decision for an order on the meter (no-op when the order isn't on it). Under the row lock. */
+    public function decide(string $orderId, bool $blocked): void
+    {
+        DB::table('billing_usage')->where('workspace_id', $this->tenant->require())->where('order_id', $orderId)
+            ->update(['gate' => $blocked ? 'blocked' : 'allowed']);
+    }
+
     /** @return list<array{date: string, orders: int}> every day of [$from, $to) in $timezone up to $until's day, zeros included */
     public function byDay(CarbonImmutable $from, CarbonImmutable $to, string $timezone, ?CarbonImmutable $until = null): array
     {

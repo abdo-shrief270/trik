@@ -59,17 +59,64 @@ final class BillingCurrencies
     public const array COLUMNS = ['billing_currency', 'billing_currency_country', 'billing_currency_locked_at', 'billing_currency_override', 'billing_currency_override_at'];
 
     /**
-     * The billing currency with where it comes from (HQ and the seller's billing summary).
+     * The billing currency with where it comes from (HQ and the seller's billing summary). Reads the subscription row, or
+     * for a workspace without one, Trik HQ's override waiting for it (pending()).
      *
      * @return array{currency: string, source: 'override'|'locked'|'previous'|'country', country: string, country_currency: string, override: string|null, override_at: string|null, locked_at: string|null}
      */
     public function describe(string $workspaceId): array
     {
-        $country = $this->locale->get($workspaceId)['country'];
-        $row = $this->tenant->run($workspaceId, fn (): ?object => DB::table('billing_subscriptions')->where('workspace_id', $workspaceId)
-            ->first(self::COLUMNS));
+        return self::resolve($this->state($workspaceId), $this->locale->get($workspaceId)['country']);
+    }
 
-        return self::resolve($row, $country);
+    /**
+     * describe() for a subscription already read (the billing summary, the offer, HQ): its own columns, no second read
+     * of the row (#591 follow-up); only the workspace's country is read.
+     *
+     * @return array{currency: string, source: 'override'|'locked'|'previous'|'country', country: string, country_currency: string, override: string|null, override_at: string|null, locked_at: string|null}
+     */
+    public function describeSubscription(Subscription $sub): array
+    {
+        $row = [];
+        foreach (self::COLUMNS as $column) {
+            $value = $sub->getAttribute($column);
+            $row[$column] = $value instanceof DateTimeInterface ? CarbonImmutable::instance($value)->toIso8601String() : $value;
+        }
+
+        return self::resolve((object) $row, $this->locale->get($sub->workspace_id)['country']);
+    }
+
+    /** The subscription row's billing-currency columns, or the pending override's for a workspace without one. */
+    private function state(string $workspaceId): ?object
+    {
+        return $this->tenant->run($workspaceId, function () use ($workspaceId): ?object {
+            $row = DB::table('billing_subscriptions')->where('workspace_id', $workspaceId)->first(self::COLUMNS);
+            $pending = $row === null ? self::pending($workspaceId) : null;
+
+            return $row ?? ($pending !== null ? (object) $pending : null);
+        });
+    }
+
+    /**
+     * Trik HQ's override set before the workspace had a subscription (#591 follow-up: setting it starts no trial), as the
+     * subscription's columns; Subscriptions::ensure() moves it onto the row it creates. Inside the workspace.
+     */
+    /** @return array{billing_currency_override: string, billing_currency_override_at: string}|null */
+    public static function pending(string $workspaceId, bool $lock = false): ?array
+    {
+        $query = DB::table('billing_currency_overrides')->where('workspace_id', $workspaceId);
+        $row = ($lock ? $query->lockForUpdate() : $query)->first(['currency', 'set_at']);
+
+        return $row === null ? null : ['billing_currency_override' => (string) $row->currency, 'billing_currency_override_at' => (string) $row->set_at];
+    }
+
+    /**
+     * Serialises starting a subscription with setting an override before there is one (a transaction-scoped advisory
+     * lock on the workspace's shard): an override set while the trial starts is never left behind. In a transaction.
+     */
+    public static function lockStart(string $workspaceId): void
+    {
+        DB::statement('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['billing-subscription-start:'.$workspaceId]);
     }
 
     /**
@@ -133,8 +180,7 @@ final class BillingCurrencies
     public function countryChanged(WorkspaceCountryChanged $event): void
     {
         try {
-            $row = $this->tenant->run($event->workspaceId, fn (): ?object => DB::table('billing_subscriptions')->where('workspace_id', $event->workspaceId)
-                ->first(self::COLUMNS));
+            $row = $this->state($event->workspaceId);
             $before = self::resolve($row, $event->from);
             $after = self::resolve($row, $event->to);
             if ($before['currency'] !== $after['currency']) {

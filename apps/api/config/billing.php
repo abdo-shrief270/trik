@@ -18,6 +18,11 @@ return [
     // workspaces whose currency plans can't be priced in (KWD, QAR, BHD, OMR, JOD, EUR) are billed in this one
     'fallback_currency' => env('BILLING_FALLBACK_CURRENCY', 'USD'),
 
+    // The public plan list without `?currency=` shows the visitor's country's billing currency (when plans are priced
+    // in it, else EGP), read from this header, which Cloudflare's edge sets (owner decision 2026-12-21). Empty: always
+    // EGP (BILLING_VISITOR_COUNTRY_HEADER=, e.g. without Cloudflare in front).
+    'visitor_country_header' => env('BILLING_VISITOR_COUNTRY_HEADER', 'CF-IPCountry'),
+
     // The plans (prices, bundles, overage, seats, numbers, the daily broadcast limit, the annual discount) are in the
     // catalog table `billing_plans`, edited in Trik HQ by owner staff (Billing\Application\Plans, PlanEditor).
 
@@ -42,7 +47,16 @@ return [
     // Egyptian VAT is 14%; off until Abdo registers Trik for VAT. The rate is in basis points (1400 = 14%).
     'vat' => [
         'enabled' => (bool) env('BILLING_VAT_ENABLED', false),
+        // Egypt's rate (read by the previous release); the rule is `rates` below
         'rate_basis_points' => 1_400,
+        // Per country (owner decision 2026-12-21): the currency the country's VAT applies to and its rate. Egyptian VAT
+        // only on an Egyptian workspace's EGP invoices; SAR, AED and USD invoices carry none until Trik registers in the
+        // Gulf (then set the rate here). A country not listed: no VAT (Billing\Application\Vat).
+        'rates' => [
+            'EG' => ['currency' => 'EGP', 'basis_points' => 1_400],
+            'SA' => ['currency' => 'SAR', 'basis_points' => 0],
+            'AE' => ['currency' => 'AED', 'basis_points' => 0],
+        ],
     ],
 
     // Invoice numbers: TRK-2026-000001 (one sequence on the catalog, unique across shards; gaps are possible).

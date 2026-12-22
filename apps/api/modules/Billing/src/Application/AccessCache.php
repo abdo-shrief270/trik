@@ -94,9 +94,12 @@ final class AccessCache implements BillingGate
         }
 
         // the cached state says the setting may stop this order: decide on the row itself, one order at a time (#590
-        // follow-up). The subscription row is locked for the decision, and the order is counted on the meter before
-        // the others are counted, so a decision always sees every order decided before it: two orders confirmed at
-        // the same moment can't both take the last extra order the cap lets through.
+        // follow-up). The subscription row is locked for the decision and the order is counted on the meter first. The
+        // decision counts only the orders decided before it (their `gate`, written under the same lock) and the
+        // undecided ones that entered Trik before it (#591 follow-up): two orders at the boundary can't both take the
+        // last extra order (never over the cap), and can't both be held back while the cap still has room (an order
+        // that entered later, already on the meter but not decided yet, no longer counts against an earlier one).
+        // Held-back orders don't count: they don't use the room, and they are not billed (UsageMeter::billable).
         return app(TenantContext::class)->run($workspaceId, fn (): bool => DB::transaction(function () use ($workspaceId, $orderId): bool {
             $row = DB::table('billing_subscriptions')->where('workspace_id', $workspaceId)->lockForUpdate()
                 ->first(['status', 'plan', 'terms', 'period_start', 'period_end', 'overage_mode', 'overage_cap', 'overage_carry']);
@@ -106,14 +109,16 @@ final class AccessCache implements BillingGate
             }
             $from = CarbonImmutable::parse((string) $row->period_start);
             $cap = $row->overage_mode === 'cap' ? max(0, (int) $row->overage_cap) : 0;
-            app(UsageMeter::class)->record($orderId);
-            $used = DB::table('billing_usage')->where('workspace_id', $workspaceId)
-                ->where('counted_at', '>=', $from)->where('counted_at', '<', CarbonImmutable::parse((string) $row->period_end))
-                ->where('order_id', '<>', $orderId)->count();
+            $meter = app(UsageMeter::class);
+            $meter->record($orderId);
+            $used = $meter->decidedBefore($orderId, $from, CarbonImmutable::parse((string) $row->period_end));
             $included = app(Plans::class)->fromRow((string) $row->plan, $row->terms)->includedOrders;
 
             // past what the setting lets through, counting what a change during the period already let through (#147)
-            return Invoices::overageReached($used, $included, $cap, Subscriptions::carryOf($row->overage_carry, $from));
+            $blocked = Invoices::overageReached($used, $included, $cap, Subscriptions::carryOf($row->overage_carry, $from));
+            $meter->decide($orderId, $blocked);
+
+            return $blocked;
         }));
     }
 

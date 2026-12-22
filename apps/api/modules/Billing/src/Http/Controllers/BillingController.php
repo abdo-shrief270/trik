@@ -15,6 +15,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Modules\Billing\Application\BillingCurrencies;
 use Modules\Billing\Application\ChangePlan;
 use Modules\Billing\Application\Credits;
 use Modules\Billing\Application\DataExports;
@@ -24,6 +25,7 @@ use Modules\Billing\Application\Payments;
 use Modules\Billing\Application\Plans;
 use Modules\Billing\Application\Subscriptions;
 use Modules\Billing\Application\UsageMeter;
+use Modules\Billing\Application\Vat;
 use Modules\Billing\Domain\ExportStatus;
 use Modules\Billing\Domain\Interval;
 use Modules\Billing\Domain\SubscriptionStatus;
@@ -39,20 +41,67 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 final class BillingController
 {
     /**
-     * The public catalogue (#147): the plans sold in `?currency=` (EGP, SAR, AED or USD; default EGP), priced in it.
-     * An unknown currency is 422; a currency nothing is sold in yet is an empty list.
+     * The public catalogue (#147): the plans sold in a currency, priced in it. `?currency=` (EGP, SAR, AED or USD) wins;
+     * without it, the visitor's country as Cloudflare's edge reports it (`CF-IPCountry`, owner decision 2026-12-21) picks
+     * that country's billing currency when plans are priced in it, else EGP. An unknown currency is 422; a currency
+     * nothing is sold in yet is an empty list. A list chosen by the visitor's country varies with that header and is
+     * only cached by the browser (`private`, `Vary: CF-IPCountry`): a shared cache must never give a Saudi visitor's
+     * prices to an Egyptian one. Asked for by currency it is `public`, except on a call from the seller app's origin,
+     * which carries the session and XSRF cookies (`private`).
      */
     public function plans(Request $request, Plans $plans): JsonResponse
     {
         $data = $request->validate(['currency' => ['sometimes', 'string', Rule::in(Plans::CURRENCIES)]]);
-        $currency = (string) ($data['currency'] ?? 'EGP');
+        $header = self::countryHeader();
+        $country = isset($data['currency']) ? null : self::visitorCountry($request, $header);
+        [$currency, $source] = match (true) {
+            isset($data['currency']) => [(string) $data['currency'], 'query'],
+            $country !== null => [$plans->visitorCurrency($country), 'country'],
+            default => ['EGP', 'default'],
+        };
+        $vat = Vat::rateForCurrency($currency);
 
-        return response()->json(['data' => array_map(fn ($p): array => $plans->present($p), $plans->offered($currency)), 'meta' => [
+        $response = response()->json(['data' => array_map(fn ($p): array => $plans->present($p), $plans->offered($currency)), 'meta' => [
             'currency' => $currency,
+            // where the currency came from: the query, the visitor's country (and which), or the default
+            'currency_source' => $source,
+            'country' => $country,
             'currencies' => Plans::CURRENCIES,
             'trial' => ['days' => (int) config('billing.trial.days', 14), 'plan' => $plans->trialPlan(), 'included_orders' => (int) config('billing.trial.included_orders', 0)],
-            'vat' => ['enabled' => (bool) config('billing.vat.enabled', false), 'rate_basis_points' => (int) config('billing.vat.rate_basis_points', 0)],
+            // the VAT added to these prices: Egyptian VAT on EGP when it is on, none on the Gulf and USD prices
+            'vat' => ['enabled' => $vat > 0, 'rate_basis_points' => $vat],
         ]]);
+        // a shared cache may keep only a list that is the same for everyone: asked for by currency, and without the
+        // session and XSRF cookies a call from the seller app's own origin gets (Sanctum's stateful requests)
+        if (isset($data['currency']) && ! $request->hasSession()) {
+            return $response->header('Cache-Control', 'public, max-age=300');
+        }
+        if (isset($data['currency'])) {
+            return $response->header('Cache-Control', 'private, max-age=300');
+        }
+        $response->header('Cache-Control', 'private, max-age=300');
+
+        return $header !== null ? $response->setVary($header, false) : $response;
+    }
+
+    /** The header the edge puts the visitor's country in (`billing.visitor_country_header`, CF-IPCountry); null: not used. */
+    private static function countryHeader(): ?string
+    {
+        $header = trim((string) config('billing.visitor_country_header', ''));
+
+        return preg_match('/^[A-Za-z][A-Za-z0-9-]{0,63}$/', $header) === 1 ? $header : null;
+    }
+
+    /**
+     * The visitor's country from the edge: two letters (ISO 3166-1 alpha-2), upper-cased. Cloudflare sets the header
+     * itself (a client's own value is replaced) and the origin only accepts Cloudflare (CLAUDE.md, the edge runbook);
+     * it only ever chooses which public prices are shown. `XX` (unknown), `T1` (Tor) and anything else: null.
+     */
+    private static function visitorCountry(Request $request, ?string $header): ?string
+    {
+        $value = $header !== null ? strtoupper(trim((string) $request->headers->get($header, ''))) : '';
+
+        return preg_match('/^[A-Z]{2}$/', $value) === 1 && $value !== 'XX' ? $value : null;
     }
 
     public function subscription(Subscriptions $subscriptions, Credits $credits, Invoices $invoices): JsonResponse
@@ -96,14 +145,16 @@ final class BillingController
     }
 
     /** The plans this workspace can choose: those sold in its billing currency (#147), priced in it. */
-    public function offer(Plans $plans, Subscriptions $subscriptions, TenantContext $tenant): JsonResponse
+    public function offer(Plans $plans, Subscriptions $subscriptions, BillingCurrencies $currencies): JsonResponse
     {
         $sub = $subscriptions->ensure();
-        $currency = ChangePlan::paidTermRunning($sub) ? Plans::subscriptionCurrency($sub) : $plans->billingCurrency($tenant->require());
+        // once, from the row in hand (#591 follow-up)
+        $billing = $currencies->describeSubscription($sub)['currency'];
+        $currency = ChangePlan::paidTermRunning($sub) ? Plans::subscriptionCurrency($sub) : $billing;
 
         return response()->json(['data' => array_map(fn ($p): array => $plans->present($p), $plans->offered($currency)), 'meta' => [
             'currency' => $currency,
-            'workspace_billing_currency' => $plans->billingCurrency($tenant->require()),
+            'workspace_billing_currency' => $billing,
         ]]);
     }
 
@@ -132,13 +183,15 @@ final class BillingController
         $trial = $sub->status === SubscriptionStatus::Trialing;
         $included = $trial ? $sub->trial_included_orders : $plan->includedOrders;
         $used = $meter->count($from, $to);
+        // the orders whose confirmation the overage setting held back: counted, never billed (#591 follow-up)
+        $billable = $meter->billable($from, $to);
         $total = max(1, (int) $from->diffInSeconds($to, true));
         $elapsed = max(3600, (int) $from->diffInSeconds(min($now, $to), true));
         $forecast = $now->greaterThanOrEqualTo($to) ? $used : intdiv($used * $total, min($total, $elapsed));
         $cap = Subscriptions::overageCap($sub);
         $carry = Subscriptions::overageCarry($sub);
-        $over = $trial ? 0 : Invoices::billableOverage($used, $included, $cap, $carry);
-        $forecastOver = $trial ? 0 : Invoices::billableOverage($forecast, $included, $cap, $carry);
+        $over = $trial ? 0 : Invoices::billableOverage($billable, $included, $cap, $carry);
+        $forecastOver = $trial ? 0 : Invoices::billableOverage($forecast - ($used - $billable), $included, $cap, $carry);
 
         return response()->json(['data' => [
             'period' => ['start' => $from->toIso8601String(), 'end' => $to->toIso8601String()],
@@ -153,7 +206,9 @@ final class BillingController
             'forecast_overage_amount' => $forecastOver * ($trial ? 0 : $plan->overagePrice),
             'overage' => ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap,
                 // new orders are not sent for confirmation (block, or cap reached); the trial never stops them
-                'confirmations_stopped' => ! $trial && Invoices::overageReached($used, $included, $cap, $carry)],
+                'confirmations_stopped' => ! $trial && Invoices::overageReached($billable, $included, $cap, $carry),
+                // orders this period whose confirmation the setting held back (not billed)
+                'held_back' => $used - $billable],
             'currency' => $plan->currency,
             'timezone' => $locale->timezone($tenant->require()),
             'by_day' => $meter->byDay($from, $to, $locale->timezone($tenant->require()), $now),
