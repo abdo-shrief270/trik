@@ -74,6 +74,39 @@ final class Identities
         return $out;
     }
 
+    /**
+     * The customer linked to the person with this id on this account (a commenter is the same person as the one who
+     * writes to that Page or Instagram account), or null: nobody, or not linked. Never a suggestion.
+     */
+    public function linkedContactOn(string $accountId, string $externalId): ?string
+    {
+        $id = DB::table('channels_identities')->where('account_id', $accountId)->where('external_id', $externalId)->value('contact_id');
+
+        return $id === null ? null : (string) $id;
+    }
+
+    /**
+     * Inbox search (#69, WP26): the people whose name or username contains the text (Arabic letter forms, diacritics
+     * and case folded, as the customers' name search), and the people linked to these customers, newest first.
+     *
+     * @param  list<string>  $contactIds  customers the search found
+     * @return list<string> identity ids
+     */
+    public function search(string $text, array $contactIds, int $limit = 200): array
+    {
+        $text = trim($text);
+        if (mb_strlen($text) < 2) {
+            return [];
+        }
+        $ids = DB::table('channels_identities')
+            ->where(fn ($q) => $q->whereRaw('trik_search_normalize(name) like trik_search_pattern(?)', [$text])
+                ->orWhereRaw('trik_search_normalize(username) like trik_search_pattern(?)', [$text])
+                ->when($contactIds !== [], fn ($w) => $w->orWhereIn('contact_id', $contactIds)))
+            ->orderByRaw('last_inbound_at desc nulls last, id desc')->limit(max(1, min($limit, 200)))->pluck('id')->all();
+
+        return array_values(array_map('strval', $ids));
+    }
+
     /** The customer a person is linked to (#81: linked by someone on the team, never automatically), or null. */
     public function linkedContact(string $identityId): ?string
     {

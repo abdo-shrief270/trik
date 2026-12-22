@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Ai\Application;
 
+use App\Support\Http\Problem;
 use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Application\ConversationReader;
@@ -21,10 +22,21 @@ final class ConversationContext
         private readonly MessageHistory $history,
     ) {}
 
-    /** @return array{contact_id: string, phone: string, name: string|null}|null */
+    /**
+     * The WhatsApp customer of a conversation, or null when there is no such conversation. A Messenger, Instagram or
+     * website chat conversation (WP26) is 422 `ai-channel-unsupported`: the assistant and the agent read WhatsApp
+     * messages only, so they answer clearly instead of a 404 for a conversation that exists (#586 follow-up).
+     *
+     * @return array{contact_id: string, phone: string, name: string|null}|null
+     *
+     * @throws Problem 422 `ai-channel-unsupported`
+     */
     public function customer(string $conversationId): ?array
     {
         $contactId = $this->conversations->contactOf($conversationId);
+        if ($contactId === null && ! in_array($this->conversations->channelOf($conversationId), [null, 'whatsapp'], true)) {
+            throw Problem::unprocessable('ai-channel-unsupported', 'The AI assistant works on WhatsApp conversations only for now.');
+        }
         $contact = $contactId === null ? null : ($this->contacts->find([$contactId])[$contactId] ?? null);
 
         return $contact === null ? null : ['contact_id' => $contact['id'], 'phone' => $contact['phone'], 'name' => $contact['name']];

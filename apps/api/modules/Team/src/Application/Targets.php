@@ -111,6 +111,21 @@ final class Targets
         return $rows;
     }
 
+    /**
+     * A report() row without what the agent achieved: results, progress and the commission amount are null; the targets
+     * and the commission settings (what the caller just set) stay. For someone who may set targets but not see other
+     * agents' results (#588 follow-up).
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    public static function withoutResults(array $row): array
+    {
+        $commission = is_array($row['commission'] ?? null) ? $row['commission'] : [];
+
+        return [...$row, 'results' => null, 'progress' => null, 'commission' => [...$commission, 'amount' => null]];
+    }
+
     public static function month(?string $value, string $timezone): string
     {
         if ($value === null) {
