@@ -1336,6 +1336,9 @@ r = call("POST", "/v1/whatsapp/templates", AGENT["token"], A["ws"], {"number_id"
 check("an agent cannot create templates", r.status_code == 403, r.status_code)
 r = call("POST", f"/v1/whatsapp/templates/{TPL}/submit", AGENT["token"], A["ws"])
 check("an agent cannot submit templates", r.status_code == 403, r.status_code)
+for method, path in [("POST", f"/v1/whatsapp/templates/{TPL}/submit"), ("DELETE", f"/v1/whatsapp/templates/{TPL}"), ("DELETE", f"/v1/whatsapp/numbers/{NA}/templates/probe_tpl")]:
+    r = call(method, path, A["token"], A["ws"])
+    check(f"{method} {path.replace(TPL, '{template}').replace(NA, '{number}')} needs an Idempotency-Key (it reaches the provider)", r.status_code == 400 and r.json().get("code") == "idempotency-key-required", f"{r.status_code} {r.text[:120]}")
 r = call("POST", "/v1/whatsapp/template-library/..%2F..%2Fetc.en/use", A["token"], A["ws"], {"number_id": NA}, IDEM())
 check("a library key outside the catalogue is refused", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
 # ---------------- real-time connection tokens (#98)

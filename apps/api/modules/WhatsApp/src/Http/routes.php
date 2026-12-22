@@ -20,8 +20,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('what
     Route::delete('numbers/{number}', [NumberController::class, 'destroy'])->whereUuid('number')->middleware('can:whatsapp.numbers.manage')->name('numbers.destroy');
     Route::prefix('numbers/{number}')->whereUuid('number')->group(function (): void {
         Route::get('templates', [TemplateController::class, 'index'])->middleware('can:whatsapp.templates.view')->name('templates.index');
-        Route::post('templates', [TemplateController::class, 'store'])->middleware('can:whatsapp.templates.manage')->name('templates.store');
-        Route::delete('templates/{name}', [TemplateController::class, 'destroy'])->middleware('can:whatsapp.templates.manage')->name('templates.destroy');
+        Route::post('templates', [TemplateController::class, 'store'])->middleware(['can:whatsapp.templates.manage', 'idempotency:required'])->name('templates.store');
+        Route::delete('templates/{name}', [TemplateController::class, 'destroy'])->middleware(['can:whatsapp.templates.manage', 'idempotency:required'])->name('templates.destroy');
         Route::get('messages', [MessageController::class, 'index'])->middleware('can:whatsapp.messages.view')->name('messages.index');
         Route::post('messages', [MessageController::class, 'store'])->middleware(['can:whatsapp.messages.send', 'idempotency:required'])->name('messages.store');
         // number health (#54) and the connection check (#48)
@@ -41,14 +41,14 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('what
     Route::post('test-number', [TestNumberController::class, 'store'])->middleware(['can:whatsapp.numbers.manage', 'idempotency:required'])->name('test-number.store');
     Route::post('test-number/inbound', [TestNumberController::class, 'inbound'])->middleware(['can:whatsapp.numbers.manage', 'idempotency:required'])->name('test-number.inbound');
 
-    // the template manager (#52) and library (#53)
+    // the template manager (#52) and library (#53); a submit or delete reaches the provider: Idempotency-Key required
     Route::get('templates', [ManagedTemplateController::class, 'index'])->middleware('can:whatsapp.templates.view')->name('managed-templates.index');
     Route::post('templates', [ManagedTemplateController::class, 'store'])->middleware(['can:whatsapp.templates.manage', 'idempotency:required'])->name('managed-templates.store');
     Route::prefix('templates/{template}')->whereUuid('template')->group(function (): void {
         Route::get('/', [ManagedTemplateController::class, 'show'])->middleware('can:whatsapp.templates.view')->name('managed-templates.show');
         Route::patch('/', [ManagedTemplateController::class, 'update'])->middleware('can:whatsapp.templates.manage')->name('managed-templates.update');
-        Route::delete('/', [ManagedTemplateController::class, 'destroy'])->middleware('can:whatsapp.templates.manage')->name('managed-templates.destroy');
-        Route::post('submit', [ManagedTemplateController::class, 'submit'])->middleware('can:whatsapp.templates.manage')->name('managed-templates.submit');
+        Route::delete('/', [ManagedTemplateController::class, 'destroy'])->middleware(['can:whatsapp.templates.manage', 'idempotency:required'])->name('managed-templates.destroy');
+        Route::post('submit', [ManagedTemplateController::class, 'submit'])->middleware(['can:whatsapp.templates.manage', 'idempotency:required'])->name('managed-templates.submit');
     });
     Route::get('template-library', [TemplateLibraryController::class, 'index'])->middleware('can:whatsapp.templates.view')->name('template-library.index');
     Route::post('template-library/{key}/use', [TemplateLibraryController::class, 'use'])->where('key', '[a-z_]{1,60}\.(ar_eg|ar_gulf|en)')->middleware(['can:whatsapp.templates.manage', 'idempotency:required'])->name('template-library.use');

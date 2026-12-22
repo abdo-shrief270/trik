@@ -116,13 +116,13 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 | GET / POST | `/whatsapp/numbers/{id}/health` | numbers.view / manage | health panel / refresh now (once a minute) (#54) |
 | POST | `/whatsapp/numbers/{id}/test-message` | numbers.manage | send a test text; the delivery back verifies the webhook (#48) |
 | GET / POST | `/whatsapp/numbers/{id}/messages` | numbers.view / messages.send | message log / send (`type`: text, template, buttons, media, list, cta_url, product, products, reaction) |
-| GET / POST / DELETE | `/whatsapp/numbers/{id}/templates[/{name}]` | templates.view / manage | the provider's templates (raw) |
+| GET / POST / DELETE | `/whatsapp/numbers/{id}/templates[/{name}]` | templates.view / manage | the provider's templates (raw); POST and DELETE need an `Idempotency-Key` |
 | POST, GET | `/whatsapp/onboarding`, `/whatsapp/onboarding/{id}` | numbers.manage | start the signup / read it (feature `whatsapp_onboarding`) |
 | POST | `/whatsapp/onboarding/{id}/complete` | numbers.manage | finish it: `state` + the provider's ids |
 | POST | `/whatsapp/test-number`, `/whatsapp/test-number/inbound` | numbers.manage | the test number (#268) / "a customer writes" |
 | GET / POST | `/whatsapp/templates` | templates.view / manage | the template manager (#52): list / create (draft or `submit`) |
-| GET / PATCH / DELETE | `/whatsapp/templates/{id}` | templates.view / manage | read / edit (and resubmit) / delete |
-| POST | `/whatsapp/templates/{id}/submit` | templates.manage | submit for review |
+| GET / PATCH / DELETE | `/whatsapp/templates/{id}` | templates.view / manage | read / edit (and resubmit) / delete (`Idempotency-Key` required) |
+| POST | `/whatsapp/templates/{id}/submit` | templates.manage | submit for review (`Idempotency-Key` required: a retry never submits twice) |
 | GET, POST | `/whatsapp/template-library`, `/whatsapp/template-library/{key}/use` | templates.view / manage | ready templates (#53) / copy one as a draft |
 
 ## Connecting a number (#48, #330)

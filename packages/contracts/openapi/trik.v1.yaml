@@ -1169,6 +1169,7 @@ paths:
       - WhatsApp
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
       - in: path
         name: number
         required: true
@@ -1225,6 +1226,8 @@ paths:
                         type: string
                       status:
                         type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -1241,6 +1244,7 @@ paths:
       - WhatsApp
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
       - in: path
         name: number
         required: true
@@ -1257,6 +1261,8 @@ paths:
       responses:
         '204':
           description: Deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -14879,6 +14885,7 @@ paths:
       - WhatsApp
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
       - in: path
         name: template
         required: true
@@ -14890,6 +14897,8 @@ paths:
       responses:
         '204':
           description: Deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -14914,6 +14923,7 @@ paths:
       - WhatsApp
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
       - in: path
         name: template
         required: true
@@ -14934,6 +14944,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/ManagedTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':

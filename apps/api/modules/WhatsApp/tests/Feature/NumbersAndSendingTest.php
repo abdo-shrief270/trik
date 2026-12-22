@@ -6,6 +6,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
@@ -166,7 +167,7 @@ it('manages templates through the number\'s provider', function (): void {
     $owner = ownerWithWorkspace();
     $number = connectFake($owner['headers']);
 
-    $this->withHeaders($owner['headers'])->postJson("/v1/whatsapp/numbers/{$number}/templates", [
+    $this->withHeaders($owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/whatsapp/numbers/{$number}/templates", [
         'name' => 'order_shipped', 'language' => 'ar', 'category' => 'utility',
         'components' => [['type' => 'BODY', 'text' => 'أوردرك {{1}} اتشحن']],
     ])->assertCreated();
@@ -174,7 +175,7 @@ it('manages templates through the number\'s provider', function (): void {
     $this->withHeaders($owner['headers'])->getJson("/v1/whatsapp/numbers/{$number}/templates")
         ->assertOk()->assertJsonPath('data.0.name', 'order_shipped');
 
-    $this->withHeaders($owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$number}/templates/order_shipped")->assertNoContent();
+    $this->withHeaders($owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->deleteJson("/v1/whatsapp/numbers/{$number}/templates/order_shipped")->assertNoContent();
 });
 
 it('never exposes or uses another workspace\'s number', function (): void {

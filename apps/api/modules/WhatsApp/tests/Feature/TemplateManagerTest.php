@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\WhatsApp\Domain\TemplateReview;
 use Modules\WhatsApp\Infrastructure\Models\ManagedTemplate;
@@ -77,7 +78,7 @@ it('creates a draft with header, variables, footer and buttons, in Meta\'s shape
 
 it('submits, then follows WhatsApp\'s decision from webhooks, with a suggested fix for a rejection', function (): void {
     $id = tmPost($this->owner['headers'], '/v1/whatsapp/templates', tmBody($this->number))->json('data.id');
-    inboxAs($this->owner['headers'])->postJson("/v1/whatsapp/templates/{$id}/submit")->assertOk()
+    inboxAs($this->owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/whatsapp/templates/{$id}/submit")->assertOk()
         ->assertJsonPath('data.status', 'pending')->assertJsonPath('data.provider_template_id', 'fake-order_shipped');
     expect(app(FakeWhatsApp::class)->templates)->toHaveKey('order_shipped');
     // still under review: it can't be changed
@@ -117,17 +118,17 @@ it('refuses to submit what WhatsApp would reject, and says why', function (): vo
 
     tmPost($this->owner['headers'], '/v1/whatsapp/templates', [...$bad, 'name' => 'bad_two', 'submit' => true])
         ->assertUnprocessable()->assertJsonPath('code', 'template-invalid');
-    inboxAs($this->owner['headers'])->postJson("/v1/whatsapp/templates/{$draft->json('data.id')}/submit")->assertUnprocessable()->assertJsonPath('code', 'template-invalid');
+    inboxAs($this->owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/whatsapp/templates/{$draft->json('data.id')}/submit")->assertUnprocessable()->assertJsonPath('code', 'template-invalid');
     expect(app(FakeWhatsApp::class)->templates)->toBeEmpty();
 });
 
 it('deletes a draft locally and a submitted template at the provider too (every language of the name)', function (): void {
     $draft = tmPost($this->owner['headers'], '/v1/whatsapp/templates', tmBody($this->number, ['name' => 'just_a_draft']))->json('data.id');
-    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/templates/{$draft}")->assertNoContent();
+    inboxAs($this->owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->deleteJson("/v1/whatsapp/templates/{$draft}")->assertNoContent();
 
     $ar = tmPost($this->owner['headers'], '/v1/whatsapp/templates', tmBody($this->number, ['submit' => true]))->assertCreated()->json('data.id');
     tmPost($this->owner['headers'], '/v1/whatsapp/templates', tmBody($this->number, ['language' => 'en', 'body' => 'Hi {{1}}, your order {{2}} is on its way.', 'examples' => ['Mona', '1048']]))->assertCreated();
-    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/templates/{$ar}")->assertNoContent();
+    inboxAs($this->owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->deleteJson("/v1/whatsapp/templates/{$ar}")->assertNoContent();
 
     expect(app(FakeWhatsApp::class)->templates)->not->toHaveKey('order_shipped');
     // the English draft was never submitted: it stays
@@ -169,7 +170,7 @@ it('approves templates on the test number at once, flagged as such', function ()
 });
 
 it('tracks templates made through the number\'s template endpoint too', function (): void {
-    inboxAs($this->owner['headers'])->postJson("/v1/whatsapp/numbers/{$this->number}/templates", [
+    inboxAs($this->owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/whatsapp/numbers/{$this->number}/templates", [
         'name' => 'legacy_one', 'language' => 'en', 'category' => 'utility', 'components' => [['type' => 'BODY', 'text' => 'Hello there, your order is ready.']],
     ])->assertCreated();
     tmStatus($this->number, 'legacy_one', 'APPROVED', null, 'en');
@@ -183,8 +184,8 @@ it('keeps templates inside their workspace (IDOR) and needs the templates permis
 
     inboxAs($other['headers'])->getJson("/v1/whatsapp/templates/{$id}")->assertNotFound();
     inboxAs($other['headers'])->patchJson("/v1/whatsapp/templates/{$id}", ['body' => 'x'])->assertNotFound();
-    inboxAs($other['headers'])->postJson("/v1/whatsapp/templates/{$id}/submit")->assertNotFound();
-    inboxAs($other['headers'])->deleteJson("/v1/whatsapp/templates/{$id}")->assertNotFound();
+    inboxAs($other['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/whatsapp/templates/{$id}/submit")->assertNotFound();
+    inboxAs($other['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->deleteJson("/v1/whatsapp/templates/{$id}")->assertNotFound();
     inboxAs($other['headers'])->getJson('/v1/whatsapp/templates')->assertJsonCount(0, 'data');
     // another workspace's number can't be named
     tmPost($other['headers'], '/v1/whatsapp/templates', tmBody($this->number))->assertNotFound()->assertJsonPath('code', 'number-not-found');
@@ -194,7 +195,7 @@ it('keeps templates inside their workspace (IDOR) and needs the templates permis
     inboxAs($marketer['headers'])->getJson('/v1/whatsapp/templates')->assertOk()->assertJsonCount(1, 'data');
     inboxAs($marketer['headers'])->getJson('/v1/whatsapp/template-library')->assertOk();
     tmPost($marketer['headers'], '/v1/whatsapp/templates', tmBody($this->number, ['name' => 'nope']))->assertForbidden();
-    inboxAs($marketer['headers'])->postJson("/v1/whatsapp/templates/{$id}/submit")->assertForbidden();
+    inboxAs($marketer['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/whatsapp/templates/{$id}/submit")->assertForbidden();
     tmPost($marketer['headers'], '/v1/whatsapp/template-library/abandoned_cart.en/use', ['number_id' => $this->number])->assertForbidden();
 });
 
@@ -209,4 +210,20 @@ it('says when the provider can\'t edit a submitted template (360dialog)', functi
 
     inboxAs($this->owner['headers'])->patchJson("/v1/whatsapp/templates/{$id}", ['footer' => 'جديد', 'submit' => true])
         ->assertUnprocessable()->assertJsonPath('code', 'template-edit-unsupported');
+});
+
+it('needs an Idempotency-Key to submit or delete a template, and a retry reaches WhatsApp once', function (): void {
+    $id = tmPost($this->owner['headers'], '/v1/whatsapp/templates', tmBody($this->number))->json('data.id');
+    inboxAs($this->owner['headers'])->postJson("/v1/whatsapp/templates/{$id}/submit")->assertStatus(400)->assertJsonPath('code', 'idempotency-key-required');
+    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/templates/{$id}")->assertStatus(400)->assertJsonPath('code', 'idempotency-key-required');
+    inboxAs($this->owner['headers'])->postJson("/v1/whatsapp/numbers/{$this->number}/templates", [
+        'name' => 'legacy_two', 'language' => 'en', 'category' => 'utility', 'components' => [['type' => 'BODY', 'text' => 'Hello there.']],
+    ])->assertStatus(400)->assertJsonPath('code', 'idempotency-key-required');
+    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$this->number}/templates/legacy_two")->assertStatus(400);
+    expect(app(FakeWhatsApp::class)->templates)->toBeEmpty();
+
+    $key = ['Idempotency-Key' => (string) Str::uuid()];
+    inboxAs($this->owner['headers'] + $key)->postJson("/v1/whatsapp/templates/{$id}/submit")->assertOk()->assertJsonPath('data.status', 'pending');
+    inboxAs($this->owner['headers'] + $key)->postJson("/v1/whatsapp/templates/{$id}/submit")->assertOk()->assertHeader('Idempotent-Replayed', 'true');
+    expect(app(FakeWhatsApp::class)->templates)->toHaveCount(1);
 });
