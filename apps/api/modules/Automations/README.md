@@ -132,12 +132,13 @@ automation where the target already has one ends (`exited`, `merged`).
   the list). Skips are not failures: the run goes on.
 - **History:** finished runs are deleted after `automations.keep_days` (90) by `automations:tick --prune` (daily).
 
-
 A run sends at most `max_messages_per_run` messages. A template step's approval is looked up before its transaction
 (`Messaging::prefetchTemplate`: it may ask the provider when the number's cached list lacks it), so the provider is never
 called while the run's row is locked. Abandoned carts are read by (update time, id) from `cursor_key` (Commerce's
-`AbandonedCartPages`): carts updated at the same moment at a batch boundary are never skipped. Run history and test
+`AbandonedCartPages`): carts updated at the same moment at a batch boundary are never skipped. A key that no longer
+matches `cursor_at` (the release before moves only that one) is not read. Run history and test
 runs mask customers' names (`M•••`, `Domain\NameMask`) for people without `contacts.contacts.view`.
+
 ### What every message respects (`Application\Messaging`)
 
 - **Blocked customers:** nothing (`contact-blocked`).
@@ -176,15 +177,16 @@ On the inbound hot path, per webhook batch:
 under 19): the index read on a cold cache. With the index cached a batch with no match adds no query; a match adds one
 job.
 
-
 Review follow-ups (2026-12-22):
 - The Persian yeh and kaf (ی ک, as a Persian or Urdu keyboard types them) fold into ي ك (index cache `automations-index-v2`;
   a change bumps the previous key too, for the release still rolling out).
 - A "message received" automation held back for a keyword or button answer (`fallback` in the match) starts when that
-  answer's run doesn't (blocked, once per customer, cooldown, the daily limit, its conditions). `KeywordAnswers::answers()`
-  takes the customer (optional): with it, a rule answers only when its run would start (`Enrollment::wouldStart`) or
+  answer's run doesn't (blocked, once per customer, cooldown, the daily limit, its conditions, a run for an earlier
+  message still live). A retry of the job finds this message's own run by its trigger key: still answered.
+  `KeywordAnswers::answers()` takes the customer (optional): with it, a rule answers only when its run would start (`Enrollment::wouldStart`) or
   started in the last two minutes (this message's own); without it (Team today) any matching rule answers, as before.
   Team passing `$wrote->contactId` is a one-line follow-up in its module.
+
 ## Button and list replies (#66)
 
 The `button_reply` trigger starts when a customer taps a reply button or chooses a list row (or a template's quick

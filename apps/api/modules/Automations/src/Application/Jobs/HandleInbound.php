@@ -60,6 +60,7 @@ final class HandleInbound implements ShouldQueue
             }
             // a "message received" automation held back for a keyword or button answer starts when no answer's run did
             $answered = false;
+            $key = 'msg:'.$item['message_id'];
             $matches = $item['matches'];
             usort($matches, fn (array $a, array $b): int => (int) ($a['fallback'] ?? false) <=> (int) ($b['fallback'] ?? false));
             foreach ($matches as $m) {
@@ -81,10 +82,12 @@ final class HandleInbound implements ShouldQueue
                     $context['reply_id'] = $item['reply_id']; // branches read it (`message.reply_id`, #66)
                 }
                 try {
-                    $result = $enrollment->enter($m['automation_id'], $item['contact_id'], TriggerType::from($m['trigger']), 'msg:'.$item['message_id'], $context);
-                    // a retry finds the answer's run as a duplicate: still answered, the fallback stays back
-                    if (in_array($m['trigger'], [TriggerType::Keyword->value, TriggerType::ButtonReply->value], true) && in_array($result, ['started', 'duplicate'], true)) {
-                        $answered = true;
+                    $result = $enrollment->enter($m['automation_id'], $item['contact_id'], TriggerType::from($m['trigger']), $key, $context);
+                    // answered when this message's own run is there: started now, or by an earlier try of this job (then
+                    // enter() says `duplicate`, or `once` or `cooldown` because of that very run). Another message's live
+                    // run (`duplicate` too) answers nothing here: the fallback starts
+                    if (! $answered && in_array($m['trigger'], [TriggerType::Keyword->value, TriggerType::ButtonReply->value], true)) {
+                        $answered = $result === 'started' || $enrollment->startedBy($m['automation_id'], $key);
                     }
                 } catch (Throwable $e) {
                     report($e);

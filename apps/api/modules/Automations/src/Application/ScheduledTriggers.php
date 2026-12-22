@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Automations\Application;
 
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Str;
 use Modules\Automations\Domain\TriggerType;
 use Modules\Automations\Infrastructure\Models\Automation;
@@ -65,7 +66,7 @@ final class ScheduledTriggers
         $until = CarbonImmutable::now()->subMinutes($afterMinutes);
         $after = $automation->cursor_at === null ? $until->subHour() : CarbonImmutable::instance($automation->cursor_at);
         // keyset on (update time, id): carts sharing an update time at a batch boundary are never skipped
-        $cursor = self::cursor($automation->cursor_key);
+        $cursor = self::cursor($automation->cursor_key, $automation->cursor_at);
         $carts = $this->carts->page($cursor, $after, $until, self::batch());
         if ($carts === []) {
             return null;
@@ -97,12 +98,18 @@ final class ScheduledTriggers
         return null; // the next batch on the next tick
     }
 
-    /** @return array{updated_at: string, id: string}|null the cart cursor (`time|id`), or null without a valid one */
-    private static function cursor(?string $key): ?array
+    /**
+     * The cart cursor (`time|id`), or null without a valid one: then `cursor_at` alone. The release before moves (or
+     * clears) only `cursor_at`, during a rolling deploy or after a rollback: a key that no longer matches it is stale and
+     * never read, so old carts are not gone through again.
+     *
+     * @return array{updated_at: string, id: string}|null
+     */
+    private static function cursor(?string $key, ?DateTimeInterface $at): ?array
     {
         $parts = $key === null ? [] : explode('|', $key, 2);
-        if (count($parts) !== 2 || ! Str::isUuid($parts[1]) || strtotime($parts[0]) === false) {
-            return null; // none yet (or set by the release before): `cursor_at` alone
+        if ($at === null || count($parts) !== 2 || ! Str::isUuid($parts[1]) || strtotime($parts[0]) !== $at->getTimestamp()) {
+            return null;
         }
 
         return ['updated_at' => $parts[0], 'id' => $parts[1]];

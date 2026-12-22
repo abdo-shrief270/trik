@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Support\Sharding\Catalog;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Automations\Application\InboundMatches;
+use Modules\Automations\Application\Jobs\HandleInbound;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
@@ -85,6 +87,32 @@ it('lets "message received" answer when the keyword rule\'s run doesn\'t start, 
     expect(arfTexts($this->a['ws'], '201044440003'))->toBe(['Price answer', 'Hello']);
 });
 
+it('keeps "message received" back when the job is retried after the keyword\'s run started, once per customer or not', function (array $settings): void {
+    $rule = autoLive($this->a['headers'], ['trigger' => ['type' => 'keyword', 'keywords' => ['price']], 'settings' => $settings,
+        'steps' => [['id' => 'a', 'type' => 'send_text', 'text' => ['en' => 'Price answer']]]], 'Rule');
+    autoLive($this->a['headers'], ['trigger' => ['type' => 'message_received'], 'steps' => [['id' => 'b', 'type' => 'send_text', 'text' => ['en' => 'Hello']]]], 'Any');
+    autoWrites($this->a['number'], '201044440007', 'price', 'wamid.R1');
+    expect(arfTexts($this->a['ws'], '201044440007'))->toBe(['Price answer']);
+
+    // the same job again (another customer's entry in its batch failed): `once` or `cooldown` is this message's own run
+    $run = autoRuns($this->a['ws'], $rule)[0];
+    $context = json_decode((string) $run->context, true);
+    inWs($this->a['ws'], fn () => HandleInbound::dispatchSync([['contact_id' => $run->contact_id, 'conversation_id' => $context['conversation_id'],
+        'number_id' => $context['number_id'], 'message_id' => $context['message_id'], 'matches' => InboundMatches::for($this->a['ws'], 'price', null)]]));
+    expect(arfTexts($this->a['ws'], '201044440007'))->toBe(['Price answer']);
+})->with(['once per customer' => [['once_per_contact' => true]], 'cooldown' => [['cooldown_minutes' => 60]], 'no limit' => [[]]]);
+
+it('lets "message received" answer while the keyword rule\'s run for an earlier message is still live', function (): void {
+    autoLive($this->a['headers'], ['trigger' => ['type' => 'keyword', 'keywords' => ['price']], 'steps' => [
+        ['id' => 'a', 'type' => 'send_text', 'text' => ['en' => 'Price answer']], ['id' => 'w', 'type' => 'wait', 'minutes' => 30],
+    ]], 'Waits');
+    autoLive($this->a['headers'], ['trigger' => ['type' => 'message_received'], 'steps' => [['id' => 'b', 'type' => 'send_text', 'text' => ['en' => 'Hello']]]], 'Any');
+
+    autoWrites($this->a['number'], '201044440008', 'price');
+    autoWrites($this->a['number'], '201044440008', 'price'); // the first run still waits: no second one starts
+    expect(arfTexts($this->a['ws'], '201044440008'))->toBe(['Price answer', 'Hello']);
+});
+
 it('tells the welcome message a keyword answers only when its run starts for that customer', function (): void {
     autoLive($this->a['headers'], ['trigger' => ['type' => 'keyword', 'keywords' => ['price']], 'settings' => ['once_per_contact' => true],
         'steps' => [['id' => 'a', 'type' => 'send_text', 'text' => ['en' => 'Price answer']]]], 'Once');
@@ -130,6 +158,25 @@ it('reminds every cart when a batch boundary falls among carts updated at the sa
 
     expect(autoRuns($this->a['ws'], $id))->toHaveCount(5);
     expect(inWs($this->a['ws'], fn () => DB::table('automations_automations')->where('id', $id)->value('cursor_key')))->toContain('|');
+});
+
+it('never goes back over old carts from a cursor key the release before left behind', function (): void {
+    config(['trik.features.commerce' => 'all', 'trik.features.commerce_custom' => 'all']);
+    [, $key] = customStore($this->a);
+    $id = autoLive($this->a['headers'], ['trigger' => ['type' => 'cart_abandoned', 'after_minutes' => 60], 'steps' => [
+        ['id' => 'remind', 'type' => 'send_template', 'template' => ['name' => 'order_update', 'language' => 'ar', 'params' => ['{{contact.first_name}}', '{{cart.url}}']]],
+    ]], 'Carts');
+    storeApi($key, 'POST', 'carts', ['carts' => [['external_id' => 'old', 'phone' => '01022220021', 'name' => 'Mona Ali', 'total' => 1000,
+        'items' => [['title' => 'Scarf', 'quantity' => 1]], 'recovery_url' => 'https://shop.example/cart/old']]])->assertSuccessful();
+    inWs($this->a['ws'], fn () => DB::table('commerce_carts')->update(['source_updated_at' => now()->subDays(5)]));
+    $stale = now()->subDays(10)->format('Y-m-d H:i:sP').'|'.Str::uuid7();
+
+    // the release before moved only `cursor_at` on (then cleared it: another trigger published, and this one again)
+    foreach ([now()->subDay(), null] as $at) {
+        inWs($this->a['ws'], fn () => DB::table('automations_automations')->where('id', $id)->update(['cursor_at' => $at, 'cursor_key' => $stale]));
+        autoTick($this->a['ws']);
+        expect(autoRuns($this->a['ws'], $id))->toBe([]);
+    }
 });
 
 it('masks customers\' names in run history and test runs for someone without contacts.contacts.view', function (): void {

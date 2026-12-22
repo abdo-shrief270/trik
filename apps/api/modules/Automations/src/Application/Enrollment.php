@@ -90,6 +90,12 @@ final class Enrollment
                 ->whereIn('status', [RunStatus::Running->value, RunStatus::Waiting->value])->exists();
     }
 
+    /** Did this trigger (its key, unique per automation) start a run already? */
+    public function startedBy(string $automationId, string $triggerKey): bool
+    {
+        return Run::query()->where('automation_id', $automationId)->where('trigger_key', mb_substr($triggerKey, 0, 200))->exists();
+    }
+
     /**
      * The checks before the lock: the feature, the published version, its trigger, the customer, the entry conditions.
      *
