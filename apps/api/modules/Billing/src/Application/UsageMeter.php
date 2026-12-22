@@ -58,24 +58,33 @@ final class UsageMeter
     }
 
     /**
-     * For the overage decision on $orderId (under the subscription's row lock, AccessCache::confirmationBlocked): the
-     * period's orders that count before it. Those already decided and let through (`gate` allowed), and those not
-     * decided (never sent for confirmation, or not decided yet) that entered Trik before it (by `counted_at`, then
-     * order id). Held-back orders and the orders that entered after it don't count. An order that isn't on the meter
-     * (the store's history) is decided after every undecided order.
+     * For the overage decision on $orderId (under the subscription's row lock, AccessCache::confirmationBlocked): counts
+     * the order on the meter (idempotent, like record()) and returns the period's orders that count before it, in one
+     * statement (billing polish 2026-12-22: the order's own `counted_at` comes back from the insert instead of a read of
+     * its own). They are:
+     *  - those already decided and let through (`gate` allowed);
+     *  - those not sent for confirmation (`gate` unsent, #147 polish), whenever they entered: they used the room as soon
+     *    as they were counted, so an order that entered after this one but was settled before its decision counts too
+     *    (the cap is exact: the bundle and the cap, never one confirmation more);
+     *  - those not decided yet (their confirmation not started yet, or counted before this rule) that entered Trik
+     *    before it (by `counted_at`, then order id).
+     * Held-back orders and the undecided ones that entered after it don't count, so two orders at the boundary can't
+     * both be held back while the cap has room. An order that isn't on the meter (the store's history) is decided after
+     * every undecided order. The upsert's no-op update returns the order's row when it is already counted, even when
+     * another worker counted it after this statement's snapshot.
      */
-    public function decidedBefore(string $orderId, CarbonImmutable $from, CarbonImmutable $to): int
+    public function recordAndCountBefore(string $orderId, CarbonImmutable $from, CarbonImmutable $to): int
     {
         $workspaceId = $this->tenant->require();
-        $own = DB::table('billing_usage')->where('workspace_id', $workspaceId)->where('order_id', $orderId)->value('counted_at');
-        $query = DB::table('billing_usage')->where('workspace_id', $workspaceId)
-            ->where('counted_at', '>=', $from)->where('counted_at', '<', $to)->where('order_id', '<>', $orderId);
-        if ($own === null) {
-            return (int) $query->where(fn ($q) => $q->whereNull('gate')->orWhere('gate', '<>', 'blocked'))->count();
-        }
-
-        return (int) $query->where(fn ($q) => $q->where('gate', 'allowed')
-            ->orWhere(fn ($u) => $u->whereNull('gate')->whereRaw('(counted_at, order_id) < (?::timestamptz, ?::uuid)', [$own, $orderId])))->count();
+        return (int) DB::scalar(
+            'with own as ('.self::insertSql('o.id = ?')
+            .' on conflict (workspace_id, order_id) do update set counted_at = billing_usage.counted_at returning counted_at)'
+            .' select count(*) as n from billing_usage u'
+            .' where u.workspace_id = ? and u.counted_at >= ? and u.counted_at < ? and u.order_id <> ?'
+            ." and (u.gate in ('allowed', 'unsent') or (u.gate is null and (not exists (select 1 from own)"
+            .' or (u.counted_at, u.order_id) < ((select counted_at from own), ?::uuid))))',
+            [$workspaceId, $orderId, self::historyDays(), $workspaceId, $from, $to, $orderId, $orderId],
+        );
     }
 
     /** Writes the overage decision for an order on the meter (no-op when the order isn't on it). Under the row lock. */
@@ -83,6 +92,18 @@ final class UsageMeter
     {
         DB::table('billing_usage')->where('workspace_id', $this->tenant->require())->where('order_id', $orderId)
             ->update(['gate' => $blocked ? 'blocked' : 'allowed']);
+    }
+
+    /**
+     * An order the confirmation engine didn't send for confirmation (not COD, the engine off, a blocked customer, an old
+     * order...): marked `unsent` so the overage decisions count it from now on, whenever it entered (#147 polish). Only an
+     * undecided order is marked (a decision is never overwritten); no-op when the order isn't on the meter. No lock: a
+     * decision that runs before the mark counts the order as undecided (by when it entered).
+     */
+    public function markUnsent(string $orderId): void
+    {
+        DB::table('billing_usage')->where('workspace_id', $this->tenant->require())->where('order_id', $orderId)
+            ->whereNull('gate')->update(['gate' => 'unsent']);
     }
 
     /** @return list<array{date: string, orders: int}> every day of [$from, $to) in $timezone up to $until's day, zeros included */
@@ -107,15 +128,20 @@ final class UsageMeter
     /** @param list<mixed> $bindings */
     private function insertFrom(string $where, array $bindings): int
     {
-        $days = max(0, (int) config('billing.meter.history_days', 7));
+        return DB::affectingStatement(self::insertSql($where).' on conflict do nothing', [$this->tenant->require(), ...$bindings, self::historyDays()]);
+    }
 
-        return DB::affectingStatement(
-            'insert into billing_usage (workspace_id, order_id, counted_at)'
+    /** The meter's insert of the orders matching $where (bindings: the workspace, $where's, the history days), without its conflict clause. */
+    private static function insertSql(string $where): string
+    {
+        return 'insert into billing_usage (workspace_id, order_id, counted_at)'
             .' select o.workspace_id, o.id, o.created_at from orders_orders o'
             ." where o.workspace_id = ? and {$where}"
-            .' and (o.placed_at is null or o.placed_at >= o.created_at - make_interval(days => ?))'
-            .' on conflict do nothing',
-            [$this->tenant->require(), ...$bindings, $days],
-        );
+            .' and (o.placed_at is null or o.placed_at >= o.created_at - make_interval(days => ?))';
+    }
+
+    private static function historyDays(): int
+    {
+        return max(0, (int) config('billing.meter.history_days', 7));
     }
 }
