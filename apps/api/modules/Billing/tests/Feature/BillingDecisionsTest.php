@@ -150,8 +150,7 @@ it('never puts Egyptian VAT on SAR, AED or USD invoices: start, upgrade, renewal
 
     $up = billPost($this->h, '/v1/billing/subscription', ['plan' => 'growth'])->assertOk()->json('data.invoice');
     expect($up)->toMatchArray(['kind' => 'proration', 'currency' => 'SAR', 'tax_rate_basis_points' => 0, 'tax' => 0])
-        ->and($up['total'])->toBe($up['subtotal']);
-    billPay($this->h, $up['id'])->assertOk();
+        ->and($up['total'])->toBe($up['subtotal']); // charged to the saved method
 
     // credit in SAR pays the renewal: the invoice it pays carries no VAT either
     paAs($this->owner)->postJson("/v1/admin/workspaces/{$this->ws}/billing/credits", ['amount' => 100_000, 'currency' => 'SAR', 'reason' => 'Goodwill'])->assertOk();
@@ -221,17 +220,20 @@ it('moves unpaid, unlocked subscriptions to their country\'s currency, audited, 
         ->and(app(BillingCurrencies::class)->describe($over['workspace']))->toMatchArray(['currency' => 'AED', 'source' => 'override'])
         ->and(app(BillingCurrencies::class)->describe($paid['workspace']))->toMatchArray(['currency' => 'EGP', 'source' => 'locked'])
         ->and(inWs($paid['workspace'], fn () => (array) DB::table('billing_subscriptions')->first(['billing_currency', 'billing_currency_locked_at', 'currency', 'terms'])))->toEqual($paidBefore);
-    $audit = inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $this->ws)->where('action', 'billing.currency_changed')->get());
+    // the move's own lines (the seller's earlier country change wrote one too)
+    $moves = fn (array $ws) => Catalog::table('workspaces_audit_events')->whereIn('workspace_id', $ws)->where('action', 'billing.currency_changed')
+        ->whereRaw("data->>'reason' = 'country_rule'");
+    $audit = inWs($this->ws, fn () => $moves([$this->ws])->get());
     expect($audit)->toHaveCount(1)
         ->and(json_decode((string) $audit[0]->data, true))->toMatchArray(['reason' => 'country_rule', 'country' => 'SA', 'currency' => ['from' => 'EGP', 'to' => 'SAR'],
             'source' => ['from' => 'previous', 'to' => 'country'], 'subscription_currency' => ['from' => 'EGP', 'to' => 'SAR']])
         ->and($audit[0]->actor_id)->toBeNull()
-        ->and(Catalog::table('workspaces_audit_events')->where('workspace_id', $paid['workspace'])->where('action', 'billing.currency_changed')->count())->toBe(0);
+        ->and($moves([$paid['workspace']])->count())->toBe(0);
 
     // re-runnable: nothing left to move, nothing audited twice (the command does the same on every shard)
     bdMigrate('2026_12_31_000610_billing_trials_follow_country.php', $this->ws);
     $this->artisan('billing:currency-follow-country')->assertSuccessful()->expectsOutputToContain('0 subscription(s) moved');
-    expect(Catalog::table('workspaces_audit_events')->whereIn('workspace_id', [$this->ws, $expired['workspace'], $over['workspace']])->where('action', 'billing.currency_changed')->count())->toBe(3);
+    expect($moves([$this->ws, $expired['workspace'], $over['workspace']])->count())->toBe(3);
 
     // the trial's first term is now billed in SAR
     billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter'])->assertOk();
@@ -242,15 +244,17 @@ it('moves unpaid, unlocked subscriptions to their country\'s currency, audited, 
 
 it('leaves a subscription with a paid invoice pinned', function (): void {
     inboxAs($this->h)->getJson('/v1/billing/subscription')->assertOk();
-    inWs($this->ws, fn () => DB::table('billing_subscriptions')->update(['billing_currency' => 'EGP', 'billing_currency_country' => 'EG']));
+    bdCountry($this->ws, 'SA');
+    // pinned to EGP for Saudi Arabia (source previous), as #591's backfill could leave it
+    inWs($this->ws, fn () => DB::table('billing_subscriptions')->update(['billing_currency' => 'EGP', 'billing_currency_country' => 'SA']));
     // a paid invoice that didn't lock (as before #591)
     inWs($this->ws, fn () => DB::table('billing_invoices')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'number' => 'TRK-TEST-'.random_int(100000, 999999),
         'kind' => 'start', 'status' => 'paid', 'currency' => 'EGP', 'plan' => 'starter', 'interval' => 'month', 'period_start' => now(), 'period_end' => now()->addMonth(),
         'lines' => '[]', 'subtotal' => 100, 'total' => 100, 'amount_due' => 0, 'idempotency_key' => 'probe-paid', 'issued_at' => now(), 'due_at' => now(), 'paid_at' => now(),
         'created_at' => now(), 'updated_at' => now()]));
-    bdCountry($this->ws, 'SA');
+    expect(app(BillingCurrencies::class)->describe($this->ws))->toMatchArray(['currency' => 'EGP', 'source' => 'previous']);
     bdMigrate('2026_12_31_000610_billing_trials_follow_country.php', $this->ws);
-    expect(app(BillingCurrencies::class)->describe($this->ws))->toMatchArray(['currency' => 'EGP']);
+    expect(app(BillingCurrencies::class)->describe($this->ws))->toMatchArray(['currency' => 'EGP', 'source' => 'previous']);
 });
 
 // ---------------------------------------------------------------- 4. the country mismatch signal in Trik HQ
