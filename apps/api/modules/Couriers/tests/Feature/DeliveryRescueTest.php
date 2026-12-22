@@ -25,6 +25,7 @@ use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\WhatsApp\Tests\Fixtures\CloudApi;
 
 require_once __DIR__.'/../CouriersHelpers.php';
 
@@ -123,6 +124,54 @@ it('takes the corrected address from the chat, puts it on the order and sends it
     // the next message from the customer is a normal chat message again
     deliver($this->number, customerWrites(text: 'شكرا', id: 'wamid.THX'));
     expect(FakeCourier::calls($this->tracking))->toHaveCount(1);
+});
+
+it('routes an address reply to the rescue it quotes when the customer has two waiting, else to the newest', function (): void {
+    // two parcels for the same customer, both failed, and both waiting for an address
+    $second = cpOrder($this->ws, 'DR-2');
+    $secondTracking = cpBook($this->owner['headers'], $second->id)->json('data.tracking_number');
+    cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED')])->assertOk();
+    $this->travel(1)->minutes();
+    cpWebhook($this->account, $this->secret, [cpEvent($secondTracking, 'DELIVERY_FAILED')])->assertOk();
+    [$first, $newest] = inWs($this->ws, fn () => [Rescue::query()->where('order_id', $this->order->id)->sole(), Rescue::query()->where('order_id', $second->id)->sole()]);
+    tapButton($this->number, RescueAnswer::payload('addr', $first->id));
+    tapButton($this->number, RescueAnswer::payload('addr', $newest->id));
+    $first = inWs($this->ws, fn () => Rescue::query()->findOrFail($first->id));
+    expect($first->status)->toBe(RescueStatus::AwaitingAddress)->and($first->address_prompt_id)->not->toBeNull()
+        ->and(inWs($this->ws, fn () => Rescue::query()->findOrFail($newest->id)->status))->toBe(RescueStatus::AwaitingAddress);
+
+    // unquoted: the newest rescue takes it
+    $address = 'الجيزة، الدقي، 15 شارع مصدق، عمارة 4 الدور 3 شقة 12';
+    deliver($this->number, customerWrites(text: $address, id: 'wamid.PLAIN'));
+    expect(inWs($this->ws, fn () => Rescue::query()->findOrFail($newest->id)->status))->toBe(RescueStatus::AddressUpdated)
+        ->and(inWs($this->ws, fn () => Rescue::query()->findOrFail($first->id)->status))->toBe(RescueStatus::AwaitingAddress)
+        ->and(array_column(FakeCourier::calls($secondTracking), 0))->toBe(['address'])->and(FakeCourier::calls($this->tracking))->toBe([]);
+
+    // a third parcel waits too; the customer quotes the first rescue's request for the address: the first one takes it
+    $third = cpOrder($this->ws, 'DR-3');
+    $thirdTracking = cpBook($this->owner['headers'], $third->id)->json('data.tracking_number');
+    $this->travel(1)->minutes();
+    cpWebhook($this->account, $this->secret, [cpEvent($thirdTracking, 'DELIVERY_FAILED')])->assertOk();
+    $latest = inWs($this->ws, fn () => Rescue::query()->where('order_id', $third->id)->sole());
+    tapButton($this->number, RescueAnswer::payload('addr', $latest->id));
+    inWs($this->ws, fn () => Message::query()->whereKey($first->address_prompt_id)->update(['provider_message_id' => 'wamid.ASK-FIRST']));
+    deliver($this->number, CloudApi::wrap('PNID-1', [
+        'contacts' => [['profile' => ['name' => 'Mona'], 'wa_id' => '201012345678']],
+        'messages' => [['from' => '201012345678', 'id' => 'wamid.QUOTED', 'timestamp' => (string) now()->getTimestamp(), 'type' => 'text',
+            'text' => ['body' => 'الجيزة، الدقي، 20 شارع التحرير، عمارة 7 الدور 2 شقة 5'], 'context' => ['from' => 'PNID-1', 'id' => 'wamid.ASK-FIRST']]],
+    ]));
+    expect(inWs($this->ws, fn () => Rescue::query()->findOrFail($first->id)->status))->toBe(RescueStatus::AddressUpdated)
+        ->and(inWs($this->ws, fn () => Rescue::query()->findOrFail($first->id)->address_text))->toContain('20 شارع التحرير')
+        ->and(inWs($this->ws, fn () => Rescue::query()->findOrFail($latest->id)->status))->toBe(RescueStatus::AwaitingAddress)
+        ->and(array_column(FakeCourier::calls($this->tracking), 0))->toBe(['address'])->and(FakeCourier::calls($thirdTracking))->toBe([]);
+
+    // a quote of a message that is no rescue's (or another workspace's): the newest waiting one, as unquoted
+    deliver($this->number, CloudApi::wrap('PNID-1', [
+        'contacts' => [['profile' => ['name' => 'Mona'], 'wa_id' => '201012345678']],
+        'messages' => [['from' => '201012345678', 'id' => 'wamid.QUOTED-2', 'timestamp' => (string) now()->getTimestamp(), 'type' => 'text',
+            'text' => ['body' => $address], 'context' => ['from' => 'PNID-1', 'id' => 'wamid.SOMETHING-ELSE']]],
+    ]));
+    expect(inWs($this->ws, fn () => Rescue::query()->findOrFail($latest->id)->status))->toBe(RescueStatus::AddressUpdated);
 });
 
 it('hands the rescue to the team when the address is unclear or the courier refuses', function (): void {

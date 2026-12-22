@@ -225,7 +225,8 @@ final class Rescues
                 $rescue->fill(['status' => RescueStatus::AwaitingAddress, 'answer' => 'address', 'answered_at' => now(),
                     'expires_at' => now()->addHours(self::answerHours())])->save();
                 self::awaitingChanged($rescue->workspace_id);
-                $this->reply($rescue, $order, new TextMessage(trans('couriers::rescue.ask_address', ['number' => $order->number], $language)));
+                $prompt = $this->reply($rescue, $order, new TextMessage(trans('couriers::rescue.ask_address', ['number' => $order->number], $language)));
+                $rescue->forceFill(['address_prompt_id' => $prompt])->save();
 
                 return;
             }
@@ -266,9 +267,11 @@ final class Rescues
             fn (): bool => Rescue::query()->where('status', RescueStatus::AwaitingAddress)->exists())) {
             return;
         }
+        // one rescue per phone: the newest (oldest first, so the last one keyed by a phone wins); the job moves the reply
+        // to another of the customer's rescues when it quotes that one's message (addressReply)
         $waiting = Rescue::query()->where('status', RescueStatus::AwaitingAddress)
             ->whereIn('customer_phone', array_values(array_unique(array_column($inbound, 'phone'))))
-            ->orderBy('created_at')->pluck('id', 'customer_phone');
+            ->orderBy('created_at')->orderBy('id')->pluck('id', 'customer_phone');
         foreach ($inbound as $m) {
             $rescueId = $waiting[$m['phone']] ?? null;
             if ($rescueId !== null) {
@@ -277,13 +280,18 @@ final class Rescues
         }
     }
 
-    /** The customer wrote the corrected address: good enough → the order and the courier get it; else a person. */
+    /**
+     * The customer wrote the corrected address: good enough → the order and the courier get it; else a person. With two
+     * rescues waiting for the same customer's address (two parcels), a reply quoting one's message (the rescue's question,
+     * or its request for the address) goes to that one; an unquoted reply to the newest (the listener's choice).
+     */
     public function addressReply(string $rescueId, string $messageId): void
     {
         $content = $this->messages->inboundContent($messageId);
         if ($content === null || ($content['text'] === null && $content['location'] === null)) {
             return;
         }
+        $rescueId = $this->quotedRescue($messageId, $content['from']) ?? $rescueId;
         $read = null;
         DB::transaction(function () use ($rescueId, $content, &$read): void {
             /** @var Rescue|null $rescue */
@@ -364,6 +372,20 @@ final class Rescues
         return array_values(Rescue::query()->where('order_id', $orderId)->orderByDesc('created_at')->limit(20)->get()->all());
     }
 
+    /** The customer's rescue waiting for an address whose message this reply quotes, if any. */
+    private function quotedRescue(string $messageId, string $phone): ?string
+    {
+        $quoted = $this->messages->quotedMessageId($messageId);
+        if ($quoted === null) {
+            return null;
+        }
+        $id = Rescue::query()->where('status', RescueStatus::AwaitingAddress)->where('customer_phone', $phone)
+            ->where(fn ($q) => $q->where('message_id', $quoted)->orWhere('address_prompt_id', $quoted))
+            ->orderByDesc('created_at')->value('id');
+
+        return is_string($id) ? $id : null;
+    }
+
     private function needsAgent(Rescue $rescue, string $why): void
     {
         DB::transaction(function () use ($rescue, $why): void {
@@ -387,13 +409,12 @@ final class Rescues
         OrderTimeline::add($rescue->order_id, 'delivery_rescue_'.$status->value, null, ['attempt' => $rescue->attempt, 'reason' => $reason]);
     }
 
-    /** A follow-up in the conversation the customer just answered in (their window is open). */
-    private function reply(Rescue $rescue, OrderSnapshot $order, OutgoingMessage $message): void
+    /** A follow-up in the conversation the customer just answered in (their window is open): the message id, if sent. */
+    private function reply(Rescue $rescue, OrderSnapshot $order, OutgoingMessage $message): ?string
     {
         $numberId = $this->activeNumber($rescue->number_id, $this->conversations->windowForContact($order->contactId)['number_id']);
-        if ($numberId !== null) {
-            $this->deliver($numberId, $order, $message);
-        }
+
+        return $numberId === null ? null : $this->deliver($numberId, $order, $message);
     }
 
     private function deliver(string $numberId, OrderSnapshot $order, OutgoingMessage $message): ?string

@@ -128,9 +128,12 @@ address; payloads `trik:dr1:<choice>:<rescue id>`), outside it the seller's util
 answers count:
 - a day (tomorrow, or one of the next `rescue.days` (1–3) days after "another day", Western digits) → the courier's
   `reschedule`; the customer is told the day; `rescheduled`;
-- "fix the address" → `awaiting_address`; the customer's next text or location (found by the `MessagesLogged`
-  listener below) is normalised (`AddressNormaliser`); good enough → `ManageOrder::captureAddress` and the courier's
-  `updateAddress`; `address_updated`;
+- "fix the address" → `awaiting_address` (the request's message id is kept, `address_prompt_id`); the customer's next text
+  or location (found by the `MessagesLogged` listener below) is normalised (`AddressNormaliser`); good enough →
+  `ManageOrder::captureAddress` and the courier's `updateAddress`; `address_updated`. With two rescues waiting for the
+  same customer's address (two parcels), a reply that quotes one's message (the rescue's question or its request for the
+  address; WhatsApp's `context`, read with `MessageHistory::quotedMessageId`) goes to that one, any other reply to the
+  newest;
 - an unclear address or a courier that refuses or is down → `needs_agent`: timeline `delivery_rescue_needs_agent` and
   `delivery_rescue.needs_agent` on `inbox:{workspace}`.
 Unanswered after `COURIERS_RESCUE_ANSWER_HOURS` (12): `expired`. Delivered or returned closes it.
