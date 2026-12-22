@@ -59,7 +59,7 @@ final class BillingController
             $country !== null => [$plans->visitorCurrency($country), 'country'],
             default => ['EGP', 'default'],
         };
-        $vat = Vat::rateForCurrency($currency);
+        $vat = Vat::rate($currency);
 
         $response = response()->json(['data' => array_map(fn ($p): array => $plans->present($p), $plans->offered($currency)), 'meta' => [
             'currency' => $currency,
