@@ -242,7 +242,9 @@ The source stays as a hidden row (`merged_into_id`; the `Contact` model's `unmer
 `Contact::withMerged()` reads it). Its phone resolves to the target from then on (`ContactDirectory`, the block list,
 stop words), the conversation reads both numbers' messages and replies go to the number the customer last wrote from.
 `contacts_merges` records what moved: `undo()` puts it back within `CONTACTS_MERGE_UNDO_HOURS` (24) unless the target
-was merged again since. Ledgers are append-only: an opt-out the merge wrote stays after an undo. A privacy request for
+was merged again since. A message that read the merged-away number's customer just before the merge committed can start
+a conversation for them after it; the undo then can't bring their conversation back beside it and is refused with 409
+`merge-undo-new-conversation` (the whole undo rolls back; never a 500; follow-up 2026-12-22). Ledgers are append-only: an opt-out the merge wrote stays after an undo. A privacy request for
 any phone of a merged customer covers all of them, and clears what the merge records kept (which ends the undo window).
 
 ## Public API (Application layer)

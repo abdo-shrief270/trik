@@ -138,14 +138,19 @@ doesn't drop the extra orders already confirmed, and raising it doesn't bill the
 cached state read (`billing-access-v4`); only with cap or block (in a paid term) it then decides **on the row, under its
 lock** (#590 follow-up: race-safe) in three statements (billing polish 2026-12-22, two fewer than #598): the
 subscription row is locked (`for update`, a short transaction on the shard); one statement counts the order on the meter
-(idempotent; the upsert hands back its own `counted_at`) and counts the period's orders that count before it
+(idempotent: `on conflict do nothing`, the order's own `counted_at` from the insert or from its row in the same
+statement, so an order already counted gets no new row version; follow-up 2026-12-22: only when the statement's
+snapshot can't see a row another worker just counted, or the order is the store's history, the count is asked again in
+a statement of its own) and counts the period's orders that count before it
 (`UsageMeter::recordAndCountBefore`): those already let through (`billing_usage.gate` = `allowed`), those **not sent
 for confirmation** (`unsent`, whenever they entered), and the undecided ones (not decided yet) that entered Trik before
 it (by `counted_at`, then order id); the third writes the decision on the meter (`gate`) under the same lock. Held-back
 orders (`blocked`) and undecided orders that entered after it don't count. With cap or block, an order the
 confirmation engine doesn't send (not COD, the engine off, a blocked customer, an old order) is marked `unsent` by
 `UsageListener::afterConfirmationStart`, a listener registered once the app has booted so it runs after the engine's
-own in the same synchronous dispatch (an order the gate didn't decide was not sent). So an order not sent that entered
+own in the same synchronous dispatch (an order the gate didn't decide was not sent). An order whose decision the gate
+just wrote in this request or job is skipped without a statement (`DecidedOrders`, a scoped hint; follow-up
+2026-12-22), and a decision that doesn't change `gate` (a redelivery) writes nothing. So an order not sent that entered
 between an order and its decision counts against it, and no confirmation goes out past the bundle + the cap (#598
 review). A decision that runs before an order's mark counts it as undecided, by when it entered. So orders confirmed at the same moment can't take more than the bundle plus the cap, and
 two orders at the boundary can't both be held back while the cap still has room. Held-back orders are counted on the
@@ -224,7 +229,12 @@ transaction (row lock) before the workspace's subscription changes; if that chan
     renewals; payment notifications v2 with their signature. A reference code is paid later: invoice stays open.
   - *InstaPay*: no merchant API for subscriptions today; at most a manual transfer with a reference that staff mark as
     paid (HQ credit), or through a gateway that offers it (Paymob).
-- Webhooks: `POST /webhooks/billing/{gateway}`; the payment's workspace is found with the definer function
+- Checkout pages are allow-listed (follow-up 2026-12-22): the URL a gateway answers must be https on a host listed in
+  `billing.checkout_hosts.<gateway>` (exact host, no port or user info; `BILLING_CHECKOUT_HOSTS_<GATEWAY>` replaces a
+  list; the defaults for Paymob and Fawry are to be confirmed with the merchant accounts, InstaPay's is empty). The fake
+  gateway's page must be on FRONTEND_URL's host. Anything else: the payment fails (`checkout-url-rejected`), the
+  rejection is reported, the seller gets 503 `gateway-unavailable` and no URL is stored or returned.
+- Webhooks: `POST /webhooks/billing/{gateway}` (throttled per IP, 600 a minute, like the payment and courier webhooks); the payment's workspace is found with the definer function
   `billing_payment_workspace(uuid)` on each shard. Settling is idempotent (a replay or a late failure after paid
   changes nothing; a success after a decline on the same checkout counts). A real gateway must report the amount and
   currency collected (`GatewayEvent::$amount`, `$currency`): a paid event that doesn't match the payment is recorded
@@ -285,5 +295,7 @@ Prices (now in Trik HQ, Plans and prices, per currency: SAR, AED and USD prices 
 currency of workspaces in other countries; the billing currency by country, locked at the first payment, overridden by
 owner staff only; VAT by the invoice's currency (EGP 14% whatever the declared country; Gulf and USD 0 until Trik registers there, `billing.vat.rates`); the public list's currency by the visitor's country
 (EGP when plans aren't priced in it); the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
-the limited state (only new campaigns blocked); proration (upgrades now, downgrades at term end, no refunds); VAT
+the limited state (only new campaigns blocked); proration (upgrades now, downgrades at term end, no refunds; over the
+term's real length, from its start on the anchor's day: `Subscriptions::termStart`, so a 31st anchor's February term is
+28 days); VAT
 (off; registration and the issuer's details are his); the meter's 7-day history rule; which gateway first.

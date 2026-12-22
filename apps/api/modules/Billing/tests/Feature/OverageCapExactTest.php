@@ -6,6 +6,7 @@ use App\Support\Billing\BillingGate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Billing\Application\AccessCache;
+use Modules\Billing\Application\UsageMeter;
 use Modules\Confirmation\Application\ConfirmationEngine;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationSettings;
@@ -131,7 +132,7 @@ it('decides in three statements: the locked row, the count with the order counte
     expect($blocked)->toBeFalse()
         ->and($billing)->toHaveCount(3)
         ->and($billing[0])->toMatch('/from "billing_subscriptions".*for update/s')
-        ->and($billing[1])->toStartWith('with own as (insert into billing_usage')->toContain('select count(*) as n from billing_usage')
+        ->and($billing[1])->toStartWith('with ins as (insert into billing_usage')->toContain('on conflict do nothing returning counted_at')->toContain('select count(*) as n')
         ->and($billing[2])->toStartWith('update "billing_usage" set "gate"')
         // before: a separate insert and a read of the order's own counted_at
         ->and($sql->filter(fn (string $q): bool => str_contains($q, 'select "counted_at" from "billing_usage"'))->all())->toBe([])
@@ -163,4 +164,53 @@ it('counts the store\'s history (an order not on the meter) after every undecide
         ->and(app(BillingGate::class)->confirmationBlocked($this->ws, $old))->toBeTrue() // the bundle + the undecided one
         ->and(inWs($this->ws, fn () => DB::table('billing_usage')->where('order_id', $old)->exists()))->toBeFalse()
         ->and(exGates($this->ws))->toEqual([$first => 'allowed', $pending => null]);
+});
+
+it('runs no wasted statement for a new COD order and writes no row version for an order already counted (follow-up 2026-12-22)', function (): void {
+    exOrder($this->ws, 'W0');
+    exOrder($this->ws, 'W0b'); // the bundle (1) and the cap (1) are used
+    $db = shardOf($this->ws);
+    $db->flushQueryLog();
+    $db->enableQueryLog();
+    $order = exOrder($this->ws, 'W1'); // the whole intake: the meter, the engine's decision, the listener after it
+    $sql = collect($db->getQueryLog())->pluck('query');
+    $db->disableQueryLog();
+
+    // the engine decided it: the listener after the engine's sends no `update … where gate is null` that can't match
+    expect(exGates($this->ws)[$order])->toBe('blocked')
+        ->and($sql->filter(fn (string $q): bool => str_starts_with($q, 'update "billing_usage"'))->values()->all())
+        ->toHaveCount(1) // the decision only
+        ->and($sql->filter(fn (string $q): bool => str_starts_with($q, 'update "billing_usage"') && str_ends_with($q, '"gate" is null'))->all())->toBe([]);
+
+    // a prepaid order (not sent) is still marked, in one statement
+    $prepaid = exOrder($this->ws, 'W2', 'prepaid');
+    expect(exGates($this->ws)[$prepaid])->toBe('unsent');
+
+    // the decision again on the counted order (a redelivery): the meter's row isn't rewritten (same xmin), and the
+    // decision, unchanged, isn't either
+    $xmin = fn (): string => (string) inWs($this->ws, fn () => DB::scalar('select xmin::text from billing_usage where order_id = ?', [$order]));
+    $before = $xmin();
+    $db->flushQueryLog();
+    $db->enableQueryLog();
+    expect(app(BillingGate::class)->confirmationBlocked($this->ws, $order))->toBeTrue();
+    $again = collect($db->getQueryLog())->pluck('query')->filter(fn (string $q): bool => preg_match('/billing_(subscriptions|usage)/', $q) === 1)->values();
+    $db->disableQueryLog();
+    expect($xmin())->toBe($before)
+        ->and($again)->toHaveCount(3)
+        ->and($again[1])->toContain('on conflict do nothing returning counted_at')->not->toContain('do update')
+        ->and(exGates($this->ws)[$order])->toBe('blocked');
+});
+
+it('counts the orders before one already on the meter, and the store\'s history through the fallback read', function (): void {
+    $first = billOrderInFlight($this->ws, 'S1');
+    $second = billOrderInFlight($this->ws, 'S2');
+    // both already counted: found by the read in the same statement; exactly one of them counts before the other
+    $count = fn (string $id): int => inWs($this->ws, fn () => DB::transaction(fn () => app(UsageMeter::class)->recordAndCountBefore(
+        $id, now()->subDay()->toImmutable(), now()->addMonth()->toImmutable())));
+    expect($count($second) + $count($first))->toBe(1);
+
+    // a store-history order (never on the meter): the fallback statement counts every undecided order
+    $old = billOrder($this->ws, 'S3', 30);
+    expect($count($old))->toBe(2)
+        ->and(inWs($this->ws, fn () => DB::table('billing_usage')->where('order_id', $old)->exists()))->toBeFalse();
 });
