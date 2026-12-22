@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * REINDEX CONCURRENTLY, one index at a time, outside a transaction: reads and writes (the webhook path, status updates)
  * go on during each build; only a short SHARE UPDATE EXCLUSIVE wait at its start and end, capped by lock_timeout (behind
  * a long transaction the migration fails instead of queueing writers: run it again). An interrupted REINDEX leaves an
- * invalid `…_ccnew` copy: it is dropped first on the next run. Safe to run again (each index is just rebuilt); safe while
+ * invalid `…_ccnew` copy (stopped before the swap) or `…_ccold` one (after it): both are dropped first on the next run. Safe to run again (each index is just rebuilt); safe while
  * the previous release serves.
  */
 return new class extends Migration
@@ -65,14 +65,14 @@ return new class extends Migration
         return array_values(array_map('strval', array_column($rows, 'name')));
     }
 
-    /** An invalid copy a previous, interrupted REINDEX CONCURRENTLY left (`<index>_ccnew`, `_ccnew1`…; names are [a-z0-9_]). */
+    /** Invalid copies a previous, interrupted REINDEX CONCURRENTLY left (`<index>_ccnew`, `_ccold`, `_ccnew1`…; names are [a-z0-9_]). */
     private function dropLeftovers(string $leaf): void
     {
         $rows = DB::select(<<<'SQL'
             select c.relname as name from pg_class c join pg_index i on i.indexrelid = c.oid
              where not i.indisvalid and c.relnamespace = 'public'::regnamespace
-               and c.relname like ? escape '\'
-            SQL, [str_replace('_', '\_', substr($leaf, 0, 50)).'%\_ccnew%']);
+               and c.relname ~ ?
+            SQL, ['^'.substr($leaf, 0, 50).'.*_cc(new|old)[0-9]*$']);
         foreach (array_column($rows, 'name') as $name) {
             DB::statement('drop index concurrently if exists '.self::quote((string) $name));
         }

@@ -17,6 +17,8 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // behind a long campaign start this fails (run it again) instead of queueing every reader behind the ALTER
+        DB::statement("set local lock_timeout = '5s'");
         DB::statement('alter table campaigns_campaigns add column if not exists part_filling boolean not null default false');
     }
 
