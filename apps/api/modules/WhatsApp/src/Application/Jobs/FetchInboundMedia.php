@@ -105,7 +105,7 @@ final class FetchInboundMedia implements ShouldQueue
 
     public function failed(?Throwable $e): void
     {
-        $this->mark($this->items, 'failed', onlyPending: true);
+        $this->mark($this->items, 'failed');
     }
 
     /**
@@ -176,11 +176,17 @@ final class FetchInboundMedia implements ShouldQueue
         return 'stored';
     }
 
-    /** @param list<array{message_id: string, created_at: string}> $items */
-    private function mark(array $items, string $status, bool $onlyPending = false): void
+    /**
+     * Settles the files still on their way (`downloading`). A file already stored (an `attachment_id`, whatever run stored
+     * it: a job outliving the queue's retry_after runs twice) or already settled (`expired`, `too_large`, `quota_reached`,
+     * `failed`, `not_downloaded`) keeps its state: a late run or the last try's `failed()` never relabels it.
+     *
+     * @param  list<array{message_id: string, created_at: string}>  $items
+     */
+    private function mark(array $items, string $status): void
     {
         foreach ($items as $item) {
-            $this->update($item, ['attachment_status' => $status], $onlyPending);
+            $this->update($item, ['attachment_status' => $status], onlyPending: true, onlyDownloading: true);
         }
     }
 
@@ -188,11 +194,13 @@ final class FetchInboundMedia implements ShouldQueue
      * @param  array{message_id: string, created_at: string}  $item
      * @param  array<string, string>  $fields
      */
-    private function update(array $item, array $fields, bool $onlyPending = false): int
+    private function update(array $item, array $fields, bool $onlyPending = false, bool $onlyDownloading = false): int
     {
         // the partition key (created_at) with the id: the update touches one partition
         return DB::update(
-            'update whatsapp_messages set body = body || ?::jsonb, updated_at = now() where id = ? and created_at = ?'.($onlyPending ? " and body->>'attachment_id' is null" : ''),
+            'update whatsapp_messages set body = body || ?::jsonb, updated_at = now() where id = ? and created_at = ?'
+                .($onlyPending ? " and body->>'attachment_id' is null" : '')
+                .($onlyDownloading ? " and coalesce(body->>'attachment_status', 'downloading') = 'downloading'" : ''),
             [json_encode($fields, JSON_THROW_ON_ERROR), $item['message_id'], $item['created_at']],
         );
     }
