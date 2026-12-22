@@ -21,6 +21,9 @@ return [
     'unattached_hours' => (int) env('MEDIA_UNATTACHED_HOURS', 24),
     // Infected files stay in quarantine this long (for a look by staff), then are deleted.
     'quarantine_days' => (int) env('MEDIA_QUARANTINE_DAYS', 30),
+    // Stored bytes no file row stands for (a store whose transaction rolled back, a worker killed mid-store) are deleted
+    // by the daily media:prune once they are this many hours old.
+    'orphan_hours' => (int) env('MEDIA_ORPHAN_HOURS', 6),
     // Bytes a workspace may keep, in MB (0 = no limit).
     'workspace_quota_mb' => (int) env('MEDIA_WORKSPACE_QUOTA_MB', 0),
 

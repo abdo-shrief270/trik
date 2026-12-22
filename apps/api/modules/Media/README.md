@@ -37,6 +37,13 @@ workspace and deleted when their time is up.
    uploads nobody sent after `MEDIA_UNATTACHED_HOURS` (24), message files after `MEDIA_RETENTION_DAYS` (180, 0 keeps
    them), quarantined files after `MEDIA_QUARANTINE_DAYS` (30). Deposit proofs have no expiry (they go with the
    customer's privacy erase). The row stays (`deleted`, 410 `media-deleted` on its link); the bytes go.
+6. **Orphans swept.** The bytes are written before the row's transaction, and a store's own failure deletes them; but a
+   transaction around the store that rolls back later (a deposit proof whose deposit fails to save), or a worker killed
+   between the write and the commit, leaves bytes with no row. `media:prune` also queues `SweepOrphanMedia` for each
+   workspace folder on `MEDIA_DISK` whose workspace still exists (inside that workspace, one at a time), which deletes
+   `<workspace>/<yyyy>/<mm>/<uuid>.<ext>` objects of this month and the end of the last one, older than
+   `MEDIA_ORPHAN_HOURS` (6; the age is read from the UUIDv7 name), with no live row at that path (none, or `deleted`).
+   Other names, `quarantine/` and other workspaces' folders are never touched; at most 5,000 deletes a run.
 
 `media_usage` keeps files and bytes per workspace (updated in the same transaction as the file); `MEDIA_WORKSPACE_QUOTA_MB`
 (0 = no limit) refuses uploads beyond it (409 `media-quota-reached`, `scope: workspace`; inbound files are marked
@@ -57,10 +64,10 @@ disk they were written to, so switching disks later only affects new files.
 
 | Contract | Purpose |
 |---|---|
-| `MediaLibrary` | `storeUpload`, `storeInbound`, `find`, `summaries` (many ids, one query), `attach` (to a message), `location`, `readStream`, `temporaryUrl`, `providerId` / `rememberProviderId` (a provider's media id per number, 25 days), `recordScan`, `delete`, `usage`, `maxBytes` |
+| `MediaLibrary` | `storeUpload`, `storeInbound`, `find`, `sweepOrphans`, `summaries` (many ids, one query), `attach` (to a message), `location`, `readStream`, `temporaryUrl`, `providerId` / `rememberProviderId` (a provider's media id per number, 25 days), `recordScan`, `delete`, `usage`, `maxBytes` |
 | `MediaObject` | A file's details and its API shape (`toApi`); `sendableKind()` (WebM audio goes as a document) |
 | `Contracts\VirusScanner` | `scan(path): ScanResult`, throws `ScannerUnavailable` (retried) |
-| `Jobs\ScanMedia`, `Jobs\PruneMedia` | Queued in the file's workspace |
+| `Jobs\ScanMedia`, `Jobs\PruneMedia`, `Jobs\SweepOrphanMedia` | Queued in the file's workspace |
 
 ## Events
 

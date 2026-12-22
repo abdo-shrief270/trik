@@ -323,6 +323,66 @@ final class MediaLibrary
         return $deleted;
     }
 
+    /**
+     * Deletes this workspace's bytes that no file row stands for (#94 review): a store whose surrounding transaction
+     * rolled back after the bytes were written (a deposit proof whose deposit failed to save: the row goes with the
+     * rollback, the object stays), a worker killed between the write and the commit, a delete whose bytes outlived its
+     * row. Looks only at `<workspace>/<yyyy>/<mm>/<uuid>.<ext>` objects of this month and the last days of the one
+     * before (media:prune runs daily), older than `media.orphan_hours` (the id is a UUIDv7: its time is in the name, so
+     * no request per object). An object is kept while a live row points at it; a converted voice note written but not yet
+     * committed (a row with another path) is kept while its object is younger than the grace period.
+     */
+    public function sweepOrphans(string $disk, int $limit = 5000): int
+    {
+        $workspace = $this->tenant->require();
+        $graceHours = max(1, (int) config('media.orphan_hours', 6));
+        $cutoff = now()->subHours($graceHours);
+        $storage = Storage::disk($disk);
+
+        /** @var array<string, list<string>> $candidates id => its objects */
+        $candidates = [];
+        foreach (array_unique([now()->format('Y/m'), now()->subHours($graceHours + 48)->format('Y/m')]) as $month) {
+            $prefix = $workspace.'/'.$month.'/';
+            foreach ($storage->files($workspace.'/'.$month) as $path) {
+                if (preg_match('~^'.preg_quote($prefix, '~').'([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12})\.[a-z0-9]{1,8}$~', $path, $m) !== 1) {
+                    continue; // not a name this library writes: never touched
+                }
+                if ((int) hexdec(substr(str_replace('-', '', $m[1]), 0, 12)) > $cutoff->getTimestampMs()) {
+                    continue; // young: its transaction may still be open
+                }
+                $candidates[$m[1]][] = $path;
+            }
+        }
+
+        $deleted = 0;
+        foreach (array_chunk(array_keys($candidates), 500) as $ids) {
+            $rows = MediaFile::query()->whereIn('id', $ids)->get(['id', 'path', 'status'])->keyBy('id');
+            foreach ($ids as $id) {
+                $row = $rows->get($id);
+                foreach ($candidates[$id] as $path) {
+                    if ($row !== null && $row->status !== MediaStatus::Deleted && ($row->path === $path || $storage->lastModified($path) > $cutoff->getTimestamp())) {
+                        continue;
+                    }
+                    try {
+                        $storage->delete($path);
+                    } catch (Throwable $e) {
+                        report($e);
+
+                        continue;
+                    }
+                    if (++$deleted >= $limit) {
+                        break 3; // the rest on the next run
+                    }
+                }
+            }
+        }
+        if ($deleted > 0) {
+            Log::info('media.orphans_deleted', ['workspace_id' => $workspace, 'disk' => $disk, 'files' => $deleted]);
+        }
+
+        return $deleted;
+    }
+
     /** @return array{files: int, bytes: int} */
     public function usage(): array
     {
