@@ -76,6 +76,7 @@ final class UsageMeter
     public function recordAndCountBefore(string $orderId, CarbonImmutable $from, CarbonImmutable $to): int
     {
         $workspaceId = $this->tenant->require();
+
         return (int) DB::scalar(
             'with own as ('.self::insertSql('o.id = ?')
             .' on conflict (workspace_id, order_id) do update set counted_at = billing_usage.counted_at returning counted_at)'
