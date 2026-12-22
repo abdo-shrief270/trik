@@ -162,7 +162,7 @@ final class NumberHealth
     public function present(WhatsAppNumber $number, ?string $userId = null): array
     {
         $alerts = NumberAlert::query()->where('number_id', $number->id)->orderByDesc('created_at')->limit(20)->get();
-        $dismissed = $userId === null ? [] : $this->alerts->dismissedBy($userId, array_values($alerts->modelKeys()));
+        $dismissed = $userId === null ? [] : $this->alerts->dismissedBy($userId, array_values($alerts->map(fn (NumberAlert $a): string => $a->id)->all()));
         $api = $number->toApi();
 
         return [
