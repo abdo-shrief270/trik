@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\DB;
  * didn't send for confirmation (written with cap or block only). The overage decision counts it whenever it entered, so
  * the cap is exact (UsageMeter::recordAndCountBefore).
  *
- * Safe while the previous release serves: it never writes `unsent`, bills every order but `blocked` (an `unsent` one is
- * billed, as it should be) and its decision counts an `unsent` order only if it entered before (its old rule). Not in one
+ * Safe while the previous release serves: v1.7.0 has no `gate` at all; the pre-polish v1.8 code never writes `unsent`,
+ * bills every order but `blocked` (an `unsent` one is billed, as it should be) and its decision doesn't count an `unsent`
+ * order (only `allowed` and undecided ones), so after a rollback confirmations can go past the cap (billing still stops at it). Not in one
  * transaction: the check is swapped in a short one (ACCESS EXCLUSIVE, metadata only, its wait capped by lock_timeout) and
  * comes back NOT VALID, then is validated in its own statement (reads and writes go on). Every step is safe to repeat.
  */
