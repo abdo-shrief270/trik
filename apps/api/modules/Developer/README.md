@@ -100,7 +100,8 @@ for `campaign.*` and Automations for `automation.*`).
 `POST /v1/public/messages`: a text inside the 24-hour window or an approved MARKETING / UTILITY template, from a
 chosen, the conversation's or the default number. Refused for blocked customers, without consent, in quiet hours
 (marketing) and past the budget's hard stop, like campaigns and automations. Queued through
-`WhatsApp\SendMessage::fromNumber` and marked automatic. `Idempotency-Key` required (`App\Support\Http\KeyIdempotency`,
+`WhatsApp\SendMessage::fromNumber` and marked automatic. The message row keeps the sending key's id
+(`whatsapp_messages.api_key_id`, also for one-time codes), so its cost can be split per key. `Idempotency-Key` required (`App\Support\Http\KeyIdempotency`,
 shared with the store API, scoped per workspace and key mode).
 
 ## One-time codes (`Application\OneTimeCodes`, #287)

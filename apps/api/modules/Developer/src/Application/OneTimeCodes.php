@@ -105,7 +105,7 @@ final class OneTimeCodes
         if (! $caller->sandbox) {
             if ($message !== null && $numberId !== null) {
                 $masked = self::message($message->name, $message->language, str_repeat('•', strlen($code)), $components);
-                $sent = $this->sender->secret($numberId, $phone, $message, $masked);
+                $sent = $this->sender->secret($numberId, $phone, $message, $masked, $caller->keyId);
                 $row->update(['message_id' => $sent->id]);
             } else {
                 SendCodeBySms::dispatch($row->workspace_id, $row->id, $phone->digits, $code)->afterCommit();

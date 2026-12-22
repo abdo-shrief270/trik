@@ -32,7 +32,7 @@ beforeEach(function (): void {
     $this->owner = ownerWithWorkspace('Nile Gadgets');
     $this->ws = $this->owner['workspace'];
     $this->number = inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-O1', ['api_key' => 'k']));
-    [, $this->key] = devKey($this->owner, ['otp:write']);
+    [$this->keyId, $this->key] = devKey($this->owner, ['otp:write']);
     $this->sms = new class implements SmsSender
     {
         /** @var list<array{0: string, 1: string}> */
@@ -83,6 +83,7 @@ it('sends a code through an authentication template and verifies it once', funct
 
     // never stored or logged in clear: the message log shows dots, the code row a keyed hash
     $logged = (string) inWs($this->ws, fn () => DB::table('whatsapp_messages')->value('body'));
+    expect(inWs($this->ws, fn () => DB::table('whatsapp_messages')->value('api_key_id')))->toBe($this->keyId);
     expect($logged)->not->toContain($code)->toContain('••••••')
         ->and(json_encode(inWs($this->ws, fn () => DB::table('developer_otp_codes')->first())))->not->toContain('"'.$code.'"');
     Log::shouldNotHaveReceived('info', [Mockery::any(), Mockery::on(fn (array $ctx): bool => str_contains((string) json_encode($ctx), $code))]);
