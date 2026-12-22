@@ -42,7 +42,15 @@ webhooks and installs, which run before any workspace is active.
 3. The browser lands on `{FRONTEND_URL}/settings/stores?shopify=connected&store=<id>` or `?shopify_error=<code>`.
 
 A seller arriving from Shopify (install link, App Store, admin) hits the app URL `GET /webhooks/shopify/app`, which checks the
-HMAC. A shop that is already connected goes to `{FRONTEND_URL}/settings/stores?shopify=open&shop=<shop>`. Otherwise Shopify
+query's HMAC and age (10 minutes) with the app's secrets (current and previous; never the System Lab secret, which signs lab
+webhooks only). When Shopify adds a session token (`id_token`, an HS256 JWT signed with the client secret), it is verified in
+full (`Domain\Shopify\SessionToken`): the signature (current or previous secret), `aud` = our client id, `exp` / `nbf` with 10
+seconds of leeway, and `dest` = `https://<shop>` and `iss` = `https://<shop>/admin` for exactly the shop in the query. Any
+mismatch goes back to the web app with `?shopify_error=invalid-signature | expired | shop-mismatch | invalid-shop`. A shop
+whose store is **active** (`commerce_store_route` finds only active stores) goes to
+`{FRONTEND_URL}/settings/stores?shopify=open&shop=<shop>&notice=shopify-opened`: no token, workspace or session is handed over,
+the web app still needs the member's own sign-in (the `notice` is for its banner). An uninstalled or disconnected store goes
+through OAuth again, like a new install. Otherwise Shopify
 wants OAuth at once, before any Trik screen: the app URL starts it **bound to this browser only and to no workspace**. The
 callback then keeps the token as a **pending install** (encrypted with the app key, in the durable cache, 30 minutes,
 `commerce.shopify.claim_ttl_seconds`), sets the claim cookie and sends the browser to
