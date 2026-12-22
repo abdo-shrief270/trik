@@ -138,14 +138,19 @@ doesn't drop the extra orders already confirmed, and raising it doesn't bill the
 cached state read (`billing-access-v4`); only with cap or block (in a paid term) it then decides **on the row, under its
 lock** (#590 follow-up: race-safe) in three statements (billing polish 2026-12-22, two fewer than #598): the
 subscription row is locked (`for update`, a short transaction on the shard); one statement counts the order on the meter
-(idempotent; the upsert hands back its own `counted_at`) and counts the period's orders that count before it
+(idempotent: `on conflict do nothing`, the order's own `counted_at` from the insert or from its row in the same
+statement, so an order already counted gets no new row version; follow-up 2026-12-22: only when the statement's
+snapshot can't see a row another worker just counted, or the order is the store's history, the count is asked again in
+a statement of its own) and counts the period's orders that count before it
 (`UsageMeter::recordAndCountBefore`): those already let through (`billing_usage.gate` = `allowed`), those **not sent
 for confirmation** (`unsent`, whenever they entered), and the undecided ones (not decided yet) that entered Trik before
 it (by `counted_at`, then order id); the third writes the decision on the meter (`gate`) under the same lock. Held-back
 orders (`blocked`) and undecided orders that entered after it don't count. With cap or block, an order the
 confirmation engine doesn't send (not COD, the engine off, a blocked customer, an old order) is marked `unsent` by
 `UsageListener::afterConfirmationStart`, a listener registered once the app has booted so it runs after the engine's
-own in the same synchronous dispatch (an order the gate didn't decide was not sent). So an order not sent that entered
+own in the same synchronous dispatch (an order the gate didn't decide was not sent). An order whose decision the gate
+just wrote in this request or job is skipped without a statement (`DecidedOrders`, a scoped hint; follow-up
+2026-12-22), and a decision that doesn't change `gate` (a redelivery) writes nothing. So an order not sent that entered
 between an order and its decision counts against it, and no confirmation goes out past the bundle + the cap (#598
 review). A decision that runs before an order's mark counts it as undecided, by when it entered. So orders confirmed at the same moment can't take more than the bundle plus the cap, and
 two orders at the boundary can't both be held back while the cap still has room. Held-back orders are counted on the

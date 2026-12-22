@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Billing\Application\AccessCache;
 use Modules\Billing\Application\BillingCurrencies;
+use Modules\Billing\Application\DecidedOrders;
 use Modules\Billing\Application\UsageListener;
 use Modules\Billing\Infrastructure\Console\CurrencyFollowCountryCommand;
 use Modules\Billing\Infrastructure\Console\CycleCommand;
@@ -34,6 +35,8 @@ final class BillingServiceProvider extends ModuleServiceProvider
     protected function registerModule(): void
     {
         $this->app->bind(BillingGate::class, AccessCache::class);
+        // the decisions written in this request or job (a hint for UsageListener::afterConfirmationStart; Octane-safe)
+        $this->app->scoped(DecidedOrders::class);
     }
 
     protected function bootModule(): void
