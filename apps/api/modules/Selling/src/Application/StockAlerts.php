@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Selling\Application;
 
+use App\Support\Commerce\InStockProducts;
 use App\Support\Http\Problem;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -38,6 +39,7 @@ final class StockAlerts
         private readonly ContactConsents $consents,
         private readonly ContactDirectory $contacts,
         private readonly CampaignClock $clock,
+        private readonly InStockProducts $stock,
     ) {}
 
     /** @param 'customer_tap'|'agent' $source */
@@ -91,9 +93,11 @@ final class StockAlerts
             return $out;
         }
 
-        // the waiting alerts whose product is active, oldest touched first (an alert that had to wait goes to the back)
-        $alerts = StockAlert::query()->where('status', 'waiting')
-            ->whereIn('product_id', DB::table('commerce_products')->where('status', 'active')->where(fn ($w) => $w->whereNull('stock')->orWhere('stock', '>', 0))->select('id'))
+        // the waiting alerts whose product is active and in stock (asked through Commerce's InStockProducts, never its
+        // table), oldest touched first (an alert that had to wait goes to the back)
+        $waiting = array_values(array_map('strval', StockAlert::query()->where('status', 'waiting')->distinct()->pluck('product_id')->all()));
+        $back = $waiting === [] ? [] : $this->stock->inStock($waiting);
+        $alerts = StockAlert::query()->where('status', 'waiting')->whereIn('product_id', $back)
             ->orderBy('updated_at')->orderBy('id')->limit(max(1, $limit))->get();
         if ($alerts->isEmpty()) {
             return $out;

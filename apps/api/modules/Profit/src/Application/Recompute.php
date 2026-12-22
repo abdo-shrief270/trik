@@ -24,13 +24,14 @@ final class Recompute
 {
     public function __construct(private readonly TenantContext $tenant, private readonly WorkspaceLocale $locale) {}
 
-    public function day(string $workspaceId, string $day): void
+    /** The day recomputed after `profit.recompute_delay` seconds, plus `$later` (a backfill's stagger). */
+    public function day(string $workspaceId, string $day, int $later = 0): void
     {
         if (! Features::enabled('profit', $workspaceId)) {
             return;
         }
-        $this->tenant->run($workspaceId, function () use ($workspaceId, $day): void {
-            RecomputeProfitDay::dispatch($workspaceId, $day)->delay(max(0, (int) config('profit.recompute_delay', 60)));
+        $this->tenant->run($workspaceId, function () use ($workspaceId, $day, $later): void {
+            RecomputeProfitDay::dispatch($workspaceId, $day)->delay(max(0, (int) config('profit.recompute_delay', 60)) + max(0, $later));
         });
     }
 
@@ -53,10 +54,13 @@ final class Recompute
     }
 
     /** @param list<string> $days */
-    public function days(string $workspaceId, array $days): void
+    public function days(string $workspaceId, array $days, int $after = 0, int $spread = 0): void
     {
-        foreach (array_values(array_unique($days)) as $day) {
-            $this->day($workspaceId, $day);
+        $days = array_values(array_unique($days));
+        $count = max(1, count($days));
+        foreach ($days as $i => $day) {
+            // a backfill spreads the days evenly over `$spread` seconds from `$after` on, instead of all at once
+            $this->day($workspaceId, $day, max(0, $after) + intdiv($i * max(0, $spread), $count));
         }
     }
 
@@ -65,14 +69,17 @@ final class Recompute
      * found and queued by a job (RecomputeProfitSince): days never computed before (orders placed before `profit` was
      * turned on, a 90-day import) are filled in too.
      */
-    public function since(string $workspaceId, string $from): void
+    public function since(string $workspaceId, string $from, int $after = 0, int $spread = 0): void
     {
         if (! Features::enabled('profit', $workspaceId)) {
             return;
         }
         $from = max($from, $this->floor($workspaceId));
-        $this->tenant->run($workspaceId, function () use ($workspaceId, $from): void {
-            RecomputeProfitSince::dispatch($workspaceId, $from);
+        $this->tenant->run($workspaceId, function () use ($workspaceId, $from, $after, $spread): void {
+            $job = RecomputeProfitSince::dispatch($workspaceId, $from, max(0, $spread));
+            if ($after > 0) {
+                $job->delay($after);
+            }
         });
     }
 

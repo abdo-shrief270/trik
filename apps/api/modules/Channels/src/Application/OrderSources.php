@@ -6,6 +6,7 @@ namespace Modules\Channels\Application;
 
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
+use Modules\Channels\Domain\AdSourceUrl;
 
 /**
  * Where orders came from, for the true profit and ad results (#220, #224, Profit module): each order's attribution
@@ -64,7 +65,7 @@ final class OrderSources
             $out[(string) $r->ad_id] = [
                 'source_type' => is_string($r->source_type) ? $r->source_type : null,
                 'headline' => is_string($r->headline) ? $r->headline : null,
-                'source_url' => is_string($r->source_url) ? $r->source_url : null,
+                'source_url' => AdSourceUrl::https($r->source_url), // a link only when it is https
                 'conversations' => (int) $r->people,
                 'order_ids' => [],
             ];

@@ -104,6 +104,14 @@ final class ConversationActions
         return $conversation === null ? null : $this->notes->create($conversation, $authorId, mb_substr($text, 0, 2000), [])->id;
     }
 
+    /** An internal note by the AI agent (not a person) on the contact's latest conversation. */
+    public function agentNote(string $contactId, string $text): ?string
+    {
+        $conversation = $this->conversation($contactId);
+
+        return $conversation === null ? null : $this->notes->createAsAgent($conversation, mb_substr($text, 0, 2000))->id;
+    }
+
     private function conversation(string $contactId): ?Conversation
     {
         return Conversation::query()->where('contact_id', $contactId)->orderByDesc('last_message_at')->first();

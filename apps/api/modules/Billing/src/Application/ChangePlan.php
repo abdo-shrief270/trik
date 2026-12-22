@@ -109,6 +109,8 @@ final class ChangePlan
             if ($discount !== null && $coupon !== null) {
                 $this->takeDiscount($sub, Coupons::normalise($coupon), $discount);
             }
+            // a new choice answers the last renewal's note (a pending plan that wasn't sold in the billing currency)
+            $sub->forceFill(['renewal_note' => null]);
             $now = CarbonImmutable::now();
             $from = ['plan' => $sub->plan, 'interval' => $sub->interval->value, 'status' => $sub->status->value];
             $invoice = null;
@@ -214,7 +216,8 @@ final class ChangePlan
             }
             // what the period counted and billed so far, under the setting that applied until now
             $from = CarbonImmutable::parse($sub->period_start);
-            $used = $this->meter->count($from, CarbonImmutable::parse($sub->period_end));
+            // the orders that count towards the overage: those held back by the setting are not billed (UsageMeter::billable)
+            $used = $this->meter->billable($from, CarbonImmutable::parse($sub->period_end));
             $billed = Invoices::billableOverage($used, $this->plans->forSubscription($sub)->includedOrders, $oldCap, Subscriptions::overageCarry($sub));
             $sub->forceFill(['overage_carry' => ['period_start' => $from->getTimestamp(), 'used' => $used, 'billed' => $billed]]);
             $this->subscriptions->save($sub);

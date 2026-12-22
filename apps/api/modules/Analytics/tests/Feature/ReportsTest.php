@@ -126,6 +126,35 @@ it('shows agents everyone\'s performance to supervisors and only their own row t
     inboxAs($agent['headers'])->getJson('/v1/analytics/dashboard')->assertForbidden();
 });
 
+it('hides other agents\' confirmed revenue from roles without team.commission.view_all, in the report and its export', function (): void {
+    $ws = $this->ws;
+    $agent = teammate($ws, WorkspaceRole::Agent);
+    $other = teammate($ws, WorkspaceRole::Agent);
+    $supervisor = teammate($ws, WorkspaceRole::Supervisor);
+    $readOnly = teammate($ws, WorkspaceRole::ReadOnly);
+    $o1 = rpOrder($ws, 60);
+    $o2 = rpOrder($ws, 60);
+    inWs($ws, fn () => app(ManageOrder::class)->moveById($o1, OrderStatus::Confirmed, $agent['user']->id, 'agent'));
+    inWs($ws, fn () => app(ManageOrder::class)->moveById($o2, OrderStatus::Confirmed, $other['user']->id, 'agent'));
+
+    // owners and supervisors (team.commission.view_all): everyone's money
+    foreach ([$this->owner, $supervisor] as $member) {
+        $rows = collect(inboxAs($member['headers'])->getJson('/v1/analytics/agents')->assertOk()->json('data.agents'));
+        expect($rows->pluck('confirmed_revenue_minor', 'user_id')->all())->toEqual([$agent['user']->id => 50000, $other['user']->id => 50000]);
+    }
+    // read-only sees every agent's counts (analytics.reports.view), never their revenue
+    $data = inboxAs($readOnly['headers'])->getJson('/v1/analytics/agents')->assertOk()->json('data');
+    expect($data['scope'])->toBe('all')
+        ->and(collect($data['agents'])->pluck('confirmations', 'user_id')->all())->toEqual([$agent['user']->id => 1, $other['user']->id => 1])
+        ->and(collect($data['agents'])->pluck('confirmed_revenue_minor')->unique()->all())->toBe([null]);
+    $csv = inboxAs($readOnly['headers'])->get('/v1/analytics/exports/agents')->assertOk()->getContent();
+    expect((string) $csv)->not->toContain('500.00');
+    $csv = inboxAs($this->owner['headers'])->get('/v1/analytics/exports/agents')->assertOk()->getContent();
+    expect((string) $csv)->toContain('500.00');
+    // an agent keeps their own
+    inboxAs($agent['headers'])->getJson('/v1/analytics/agents')->assertOk()->assertJsonPath('data.agents.0.confirmed_revenue_minor', 50000);
+});
+
 it('exports reports as CSV with a BOM, formula-looking text neutralised', function (): void {
     $ws = $this->ws;
     $agent = teammate($ws, WorkspaceRole::Agent);

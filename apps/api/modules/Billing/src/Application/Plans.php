@@ -9,7 +9,6 @@ use App\Support\Sharding\Catalog;
 use Modules\Billing\Domain\Interval;
 use Modules\Billing\Domain\Plan;
 use Modules\Billing\Infrastructure\Models\Subscription;
-use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The plan catalogue (`billing_plans` on the catalog, edited in Trik HQ by owner staff: PlanEditor): the one place code
@@ -17,8 +16,9 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * price change never reaches a running term; it applies to new subscriptions and from the next renewal.
  *
  * Prices per currency (#147): each plan has a price (and an overage price) in some of EGP, SAR, AED and USD
- * (`billing_plan_prices`). A workspace is billed in its workspace currency when that is one of them, else in USD
- * (`billing.fallback_currency`); a plan without a price in that currency is not offered to it.
+ * (`billing_plan_prices`). A workspace is billed in its country's currency when that is one of them, else in USD
+ * (`billing.fallback_currency`), unless Trik HQ overrides it (BillingCurrencies); a plan without a price in that
+ * currency is not offered to it.
  *
  * The catalogue is cached for 5 minutes under a generation (Generational `billing-plans-v2`; v2 carries the prices),
  * bumped by PlanEditor in the write's transaction: every worker sees an edit at once. Redis down: read from the
@@ -138,14 +138,25 @@ final class Plans
     }
 
     /**
-     * The currency a workspace is billed in: its workspace currency (Settings → Localisation) when plans can be priced
-     * in it, else `billing.fallback_currency` (USD): a Kuwaiti or Omani workspace pays in USD.
+     * The currency a workspace is billed in (BillingCurrencies): Trik HQ's override, else the currency locked by its first
+     * payment, else its **country's** (Egypt EGP, Saudi Arabia SAR, the UAE AED, else `billing.fallback_currency`: a
+     * Kuwaiti or Omani workspace pays in USD). The display currency of Settings → Localisation never decides it.
      */
     public function billingCurrency(string $workspaceId): string
     {
-        $currency = strtoupper(app(WorkspaceLocale::class)->get($workspaceId)['currency']);
+        return app(BillingCurrencies::class)->current($workspaceId);
+    }
 
-        return in_array($currency, self::CURRENCIES, true) ? $currency : self::fallbackCurrency();
+    /**
+     * The currency the public plan list shows a visitor from $country (ISO alpha-2, from the edge): the billing currency
+     * a workspace in that country would have (BillingCurrencies::ofCountry: EGP, SAR, AED, else the fallback) when plans
+     * are offered in it, else EGP (owner decision 2026-12-21).
+     */
+    public function visitorCurrency(string $country): string
+    {
+        $currency = BillingCurrencies::ofCountry($country);
+
+        return $currency !== 'EGP' && $this->offered($currency) === [] ? 'EGP' : $currency;
     }
 
     public static function fallbackCurrency(): string

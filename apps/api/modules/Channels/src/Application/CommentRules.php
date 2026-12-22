@@ -11,6 +11,9 @@ use Modules\Channels\Domain\CommentText;
 use Modules\Channels\Infrastructure\Models\Account;
 use Modules\Channels\Infrastructure\Models\Comment;
 use Modules\Channels\Infrastructure\Models\CommentRule;
+use Modules\Contacts\Application\ContactConsents;
+use Modules\Contacts\Application\ContactDirectory;
+use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Workspaces\Application\AuditLog;
 
 /**
@@ -18,13 +21,23 @@ use Modules\Workspaces\Application\AuditLog;
  * posts and keywords match a new comment answers it, once. Never a comment by the account itself (the parser drops
  * those), never a reply to a reply, at most one automatic private message per commenter and post in
  * `auto_reply_author_hours`, and the account's hourly limits apply: a comment over a limit stays open for a person
- * (`rule_outcome` says why).
+ * (`rule_outcome` says why). A commenter the team linked to a customer (the same person writing to that account, linked
+ * to a customer; on Facebook through the Page-scoped id Meta named when one of their comments got a private reply) gets
+ * no automatic answer at all when that customer is blocked (#72, `blocked`) or opted out of messages (ContactConsents'
+ * utility rule, `opted-out`): the comment stays open for a person.
  */
 final class CommentRules
 {
     public const int MAX_RULES = 50;
 
-    public function __construct(private readonly TenantContext $tenant, private readonly Comments $comments, private readonly AuditLog $audit) {}
+    public function __construct(
+        private readonly TenantContext $tenant,
+        private readonly Comments $comments,
+        private readonly AuditLog $audit,
+        private readonly Identities $identities,
+        private readonly ContactDirectory $contacts,
+        private readonly ContactConsents $consents,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public function create(array $data, ?string $userId): CommentRule
@@ -80,6 +93,12 @@ final class CommentRules
 
             return;
         }
+        $refused = $this->refusedCommenter($comment);
+        if ($refused !== null) {
+            $comment->update(['rule_id' => $rule->id, 'rule_outcome' => $refused]);
+
+            return;
+        }
         $comment->update(['rule_id' => $rule->id, 'rule_outcome' => 'matched']);
         $outcome = [];
 
@@ -116,6 +135,28 @@ final class CommentRules
 
             return 'private-'.mb_substr($p->problemCode, 0, 10);
         }
+    }
+
+    /**
+     * `blocked` or `opted-out` when the commenter is linked to a customer who must not get an automatic answer; null
+     * otherwise (most commenters are nobody's customer yet: Meta gives no phone).
+     */
+    private function refusedCommenter(Comment $comment): ?string
+    {
+        $contactIds = $comment->author_id === null ? [] : $this->identities->linkedContactsOfCommenter($comment->account_id, $comment->author_id);
+        $optedOut = false;
+        foreach ($contactIds as $contactId) {
+            $customer = $this->contacts->details($contactId);
+            if ($customer === null) {
+                continue;
+            }
+            if ($customer['blocked']) {
+                return 'blocked';
+            }
+            $optedOut = $optedOut || ! $this->consents->mayReceive($contactId, ConsentPurpose::Utility);
+        }
+
+        return $optedOut ? 'opted-out' : null;
     }
 
     private function match(Comment $comment): ?CommentRule
