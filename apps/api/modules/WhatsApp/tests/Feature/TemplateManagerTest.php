@@ -6,6 +6,8 @@ use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\WhatsApp\Application\TemplateManager;
+use Modules\WhatsApp\Domain\Inbound\TemplateStatusUpdate;
 use Modules\WhatsApp\Domain\TemplateReview;
 use Modules\WhatsApp\Infrastructure\Models\ManagedTemplate;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -226,4 +228,19 @@ it('needs an Idempotency-Key to submit or delete a template, and a retry reaches
     inboxAs($this->owner['headers'] + $key)->postJson("/v1/whatsapp/templates/{$id}/submit")->assertOk()->assertJsonPath('data.status', 'pending');
     inboxAs($this->owner['headers'] + $key)->postJson("/v1/whatsapp/templates/{$id}/submit")->assertOk()->assertHeader('Idempotent-Replayed', 'true');
     expect(app(FakeWhatsApp::class)->templates)->toHaveCount(1);
+});
+
+it('applies a template status to the numbers of the same WABA only: a number without a WABA matches itself', function (): void {
+    $bare = fn (string $id): string => inboxAs($this->owner['headers'])->postJson('/v1/whatsapp/numbers', ['provider' => 'fake', 'external_id' => $id, 'credentials' => ['api_key' => 'x']])
+        ->assertCreated()->json('data.id');
+    [$one, $two] = [$bare('fake-no-waba-1'), $bare('fake-no-waba-2')];
+    $t1 = tmPost($this->owner['headers'], '/v1/whatsapp/templates', tmBody($one))->assertCreated()->json('data.id');
+    $t2 = tmPost($this->owner['headers'], '/v1/whatsapp/templates', tmBody($two))->assertCreated()->json('data.id');
+    inWs($this->ws, fn () => ManagedTemplate::query()->whereIn('id', [$t1, $t2])->update(['status' => 'pending']));
+
+    $changed = inWs($this->ws, fn () => app(TemplateManager::class)->applyStatus($one, new TemplateStatusUpdate('', null, 'order_shipped', 'ar', 'APPROVED')));
+
+    expect($changed)->toBe(1)
+        ->and(inWs($this->ws, fn () => ManagedTemplate::query()->whereKey($t1)->value('status')))->toBe('approved')
+        ->and(inWs($this->ws, fn () => ManagedTemplate::query()->whereKey($t2)->value('status')))->toBe('pending');
 });
