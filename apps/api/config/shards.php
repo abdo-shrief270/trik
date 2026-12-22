@@ -71,7 +71,7 @@ return [
         'channels_chat_links', 'channels_tracked_links', 'channels_clicks', 'channels_touches', 'channels_attributions', 'channels_website_buttons',
         // more channels (WP26): Instagram, Messenger, the website chat, comments and their rules
         'channels_accounts', 'channels_identities', 'channels_messages', 'channels_meta_events', 'channels_comments', 'channels_comment_rules',
-        'channels_handoffs', 'channels_connect_sessions',
+        'channels_handoffs', 'channels_connect_sessions', 'channels_commenter_links',
         'team_settings', 'team_teams', 'team_team_members', 'team_agents', 'team_auto_messages', 'team_assignment_events', 'team_response_breaches',
         'team_coaching_notes', 'team_quality_checklists', 'team_quality_reviews', 'team_targets', 'team_activity_days',
         'billing_subscriptions', 'billing_usage', 'billing_invoices', 'billing_payments', 'billing_payment_methods',

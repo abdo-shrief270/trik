@@ -75,19 +75,45 @@ final class Identities
     }
 
     /**
-     * The customer linked to the person with this id on this account (a commenter is the same person as the one who
-     * writes to that Page or Instagram account), or null: nobody, or not linked. Never a suggestion.
+     * The customers linked to a commenter on this account, or none: nobody, or not linked. Never a suggestion. On
+     * Instagram a commenter's id is the id the person writes with; a Facebook comment names its author by another id,
+     * so the Page-scoped id Meta gave when Trik answered one of their comments privately (`channels_commenter_links`) is
+     * looked up too. With neither, nothing is found and the comment is treated as any stranger's.
+     *
+     * @return list<string> contact ids
      */
-    public function linkedContactOn(string $accountId, string $externalId): ?string
+    public function linkedContactsOfCommenter(string $accountId, string $commenterId): array
     {
-        $id = DB::table('channels_identities')->where('account_id', $accountId)->where('external_id', $externalId)->value('contact_id');
+        $ids = DB::table('channels_identities')->where('account_id', $accountId)->whereNotNull('contact_id')
+            ->where(fn ($q) => $q->where('external_id', $commenterId)->orWhereIn('external_id', DB::table('channels_commenter_links')
+                ->where('account_id', $accountId)->where('commenter_id', $commenterId)->select('recipient_id')))
+            ->distinct()->pluck('contact_id')->all();
 
-        return $id === null ? null : (string) $id;
+        return array_values(array_map('strval', $ids));
+    }
+
+    /**
+     * Remembers the id a commenter has on the account's messages (Meta's answer to a private reply names it), so their
+     * later comments find their Messenger person. Only when it differs from the comment's author id (Facebook);
+     * the newest answer wins.
+     */
+    public function rememberCommenter(Account $account, string $commenterId, string $recipientId, string $commentId): void
+    {
+        if ($commenterId === $recipientId || $commenterId === '' || $recipientId === '') {
+            return;
+        }
+        DB::statement(<<<'SQL'
+            insert into channels_commenter_links (workspace_id, account_id, commenter_id, recipient_id, comment_id, created_at, updated_at)
+            values (?::uuid, ?::uuid, ?, ?, ?, now(), now())
+            on conflict (account_id, commenter_id) do update set recipient_id = excluded.recipient_id, comment_id = excluded.comment_id, updated_at = now()
+            SQL, [$this->tenant->require(), $account->id, mb_substr($commenterId, 0, 128), mb_substr($recipientId, 0, 128), mb_substr($commentId, 0, 100)]);
     }
 
     /**
      * Inbox search (#69, WP26): the people whose name or username contains the text (Arabic letter forms, diacritics
-     * and case folded, as the customers' name search), and the people linked to these customers, newest first.
+     * and case folded, as the customers' name search), and the people linked to these customers, newest first. Names
+     * and usernames go through channels_search_identities (a narrow definer function on the trigram indexes: under
+     * row-level security `like` can't use an index); the final read is the app's own, under the policies.
      *
      * @param  list<string>  $contactIds  customers the search found
      * @return list<string> identity ids
@@ -98,11 +124,15 @@ final class Identities
         if (mb_strlen($text) < 2) {
             return [];
         }
+        $limit = max(1, min($limit, 200));
+        $named = array_map(fn (\stdClass $r): string => (string) $r->id, DB::select('select id from channels_search_identities(?, ?) as id', [$text, $limit]));
+        if ($named === [] && $contactIds === []) {
+            return [];
+        }
         $ids = DB::table('channels_identities')
-            ->where(fn ($q) => $q->whereRaw('trik_search_normalize(name) like trik_search_pattern(?)', [$text])
-                ->orWhereRaw('trik_search_normalize(username) like trik_search_pattern(?)', [$text])
+            ->where(fn ($q) => $q->when($named !== [], fn ($w) => $w->whereIn('id', $named))
                 ->when($contactIds !== [], fn ($w) => $w->orWhereIn('contact_id', $contactIds)))
-            ->orderByRaw('last_inbound_at desc nulls last, id desc')->limit(max(1, min($limit, 200)))->pluck('id')->all();
+            ->orderByRaw('last_inbound_at desc nulls last, id desc')->limit($limit)->pluck('id')->all();
 
         return array_values(array_map('strval', $ids));
     }
