@@ -18,9 +18,9 @@ require_once __DIR__.'/../BillingHelpers.php';
 require_once __DIR__.'/../../../Platform/tests/PlatformHelpers.php';
 
 /*
- * Billing decisions (owner, 2026-12-21): the public plan list in the visitor's country's currency, Egyptian VAT only on
- * Egyptian workspaces' EGP invoices, unpaid subscriptions following the country rule, the country mismatch signal in
- * Trik HQ; and the #591 follow-ups (the cap decided exactly, no extra reads, an HQ override that starts no trial).
+ * Billing decisions (owner, 2026-12-21): the public plan list in the visitor's country's currency, Egyptian VAT on EGP
+ * invoices (by the invoice's currency since 2026-12-22), unpaid subscriptions following the country rule, the country
+ * mismatch signal in Trik HQ; and the #591 follow-ups (the cap decided exactly, no extra reads, an HQ override that starts no trial).
  */
 
 function bdPrices(array $hq, string $plan, array $prices): void
@@ -138,7 +138,7 @@ it('never lets a shared cache keep a list that carries the seller app\'s session
         ->and($anon->headers->get('Cache-Control'))->toContain('public')->toContain('max-age=300');
 });
 
-// ---------------------------------------------------------------- 2. VAT only on Egyptian workspaces' EGP invoices
+// ---------------------------------------------------------------- 2. VAT by the invoice's currency (2026-12-22)
 
 it('keeps Egyptian VAT on an Egyptian workspace\'s EGP invoices, renewals and upgrades', function (): void {
     config(['billing.vat.enabled' => true]);
@@ -174,27 +174,26 @@ it('never puts Egyptian VAT on SAR, AED or USD invoices: start, upgrade, renewal
     ]);
 });
 
-it('puts no VAT on an EGP invoice of a workspace outside Egypt, nor on an Egyptian workspace billed in USD', function (): void {
+it('puts VAT by the invoice currency: Egyptian VAT on EGP whatever the declared country, none on USD (owner decision 2026-12-22)', function (): void {
     config(['billing.vat.enabled' => true]);
-    // a Saudi workspace that Trik HQ bills in EGP: not an Egyptian workspace
+    // a Saudi workspace that Trik HQ bills in EGP: an EGP invoice carries Egyptian VAT (before: none, by the country)
     bdCountry($this->ws, 'SA');
     bdOverride($this->owner, $this->ws, 'EGP')->assertOk();
-    expect(bdActive($this->h, 'starter'))->toMatchArray(['currency' => 'EGP', 'tax' => 0, 'tax_rate_basis_points' => 0]);
+    expect(bdActive($this->h, 'starter'))->toMatchArray(['currency' => 'EGP', 'tax' => 6986, 'tax_rate_basis_points' => 1400, 'total' => 56_886]);
 
-    // an Egyptian workspace billed in USD
+    // an Egyptian workspace billed in USD: none
     bdPrices($this->owner, 'starter', ['USD' => ['monthly_price' => 1_900, 'overage_price' => 5]]);
     $cairo = ownerWithWorkspace('Cairo Store');
     bdOverride($this->owner, $cairo['workspace'], 'USD')->assertOk();
     expect(bdActive($cairo['headers'], 'starter'))->toMatchArray(['currency' => 'USD', 'tax' => 0, 'total' => 1_900]);
 
-    // the rule itself: per country and currency, off when VAT is off
-    expect(Vat::rate('EG', 'EGP'))->toBe(1400)->and(Vat::rate('eg', 'egp'))->toBe(1400)
-        ->and(Vat::rate('EG', 'USD'))->toBe(0)->and(Vat::rate('SA', 'SAR'))->toBe(0)->and(Vat::rate('AE', 'AED'))->toBe(0)
-        ->and(Vat::rate('KW', 'USD'))->toBe(0)->and(Vat::rate('SA', 'EGP'))->toBe(0);
-    config(['billing.vat.rates.SA.basis_points' => 1500]); // the day Trik registers in Saudi Arabia: config only
-    expect(Vat::rate('SA', 'SAR'))->toBe(1500)->and(Vat::rate('SA', 'USD'))->toBe(0);
+    // the rule itself: per currency, off when VAT is off
+    expect(Vat::rate('EGP'))->toBe(1400)->and(Vat::rate(' egp '))->toBe(1400)
+        ->and(Vat::rate('USD'))->toBe(0)->and(Vat::rate('SAR'))->toBe(0)->and(Vat::rate('AED'))->toBe(0)->and(Vat::rate('KWD'))->toBe(0);
+    config(['billing.vat.rates.SAR' => 1500]); // the day Trik registers in Saudi Arabia: config only
+    expect(Vat::rate('SAR'))->toBe(1500)->and(Vat::rate('USD'))->toBe(0);
     config(['billing.vat.enabled' => false]);
-    expect(Vat::rate('EG', 'EGP'))->toBe(0)->and(Vat::rateForCurrency('EGP'))->toBe(0);
+    expect(Vat::rate('EGP'))->toBe(0);
 });
 
 // ---------------------------------------------------------------- 3. unpaid subscriptions follow the country
@@ -316,9 +315,9 @@ it('lets the last extra order through at the cap boundary when two orders are on
 
     // two orders on the meter (written by the listener), not decided yet; the later one is decided first
     $this->travel(2)->seconds();
-    $early = billOrder($this->ws, 'B2');
+    $early = billOrderInFlight($this->ws, 'B2');
     $this->travel(2)->seconds();
-    $late = billOrder($this->ws, 'B3');
+    $late = billOrderInFlight($this->ws, 'B3');
     // before: each counted the other, so both were held back with one extra order still free
     expect($gate->confirmationBlocked($this->ws, $late))->toBeTrue()
         ->and($gate->confirmationBlocked($this->ws, $early))->toBeFalse();
@@ -340,11 +339,11 @@ it('decides the boundary the same way in the other order, and lets held-back roo
     inWs($this->ws, fn () => DB::table('billing_subscriptions')->update(['terms' => DB::raw("jsonb_set(terms, '{included_orders}', '1')")]));
     inboxAs($this->h)->putJson('/v1/billing/overage', ['mode' => 'cap', 'cap' => 1])->assertOk();
     $gate = app(BillingGate::class);
-    $a = billOrder($this->ws, 'D1');
+    $a = billOrderInFlight($this->ws, 'D1');
     $this->travel(2)->seconds();
-    $b = billOrder($this->ws, 'D2');
+    $b = billOrderInFlight($this->ws, 'D2');
     $this->travel(2)->seconds();
-    $c = billOrder($this->ws, 'D3');
+    $c = billOrderInFlight($this->ws, 'D3');
     // in arrival order: the bundle, the cap, then held back
     expect($gate->confirmationBlocked($this->ws, $a))->toBeFalse()
         ->and($gate->confirmationBlocked($this->ws, $b))->toBeFalse()

@@ -5,48 +5,25 @@ declare(strict_types=1);
 namespace Modules\Billing\Application;
 
 /**
- * The VAT rate of an invoice (owner decision 2026-12-21): only where Trik is registered. Egyptian VAT (14%) applies to an
- * **Egyptian** workspace's **EGP** invoices, and only when `billing.vat.enabled` is on; every other invoice (SAR, AED,
- * USD, or EGP for a workspace in another country) carries none until Trik registers there. The rates are per country
- * in `billing.vat.rates` (country => the currency it applies to and the rate in basis points; Egypt 1400, the Gulf 0).
- * Renewals, prorations, overage and start invoices all go through Invoices::issue(), which asks this once per invoice.
- * Stateless (Octane).
+ * The VAT rate of an invoice: it follows the **invoice's currency**, not the workspace's declared country (owner decision
+ * 2026-12-22, replacing the country rule of 2026-12-21). An EGP invoice carries Egyptian VAT (14%) whatever country the
+ * workspace declares (an EGP-locked Egyptian seller who declares Saudi Arabia still pays it on EGP invoices); SAR, AED and
+ * USD invoices carry their own rate, 0 until Trik registers there. Only when `billing.vat.enabled` is on. The rates are
+ * per currency in `billing.vat.rates` (currency => basis points; a currency not listed: none). Renewals, prorations,
+ * overage and start invoices all go through Invoices::issue(), which asks this once per invoice; the public plan list
+ * shows the listed currency's rate. Stateless (Octane).
  */
 final class Vat
 {
-    /** The rate in basis points (1400 = 14%) for an invoice in $currency of a workspace in $country; 0 when none applies. */
-    public static function rate(string $country, string $currency): int
+    /** The rate in basis points (1400 = 14%) for an invoice in $currency; 0 when none applies or VAT is off. */
+    public static function rate(string $currency): int
     {
         if (! (bool) config('billing.vat.enabled', false)) {
             return 0;
         }
-        $rule = self::rules()[strtoupper(trim($country))] ?? null;
+        $rates = (array) config('billing.vat.rates', []);
+        $rate = $rates[strtoupper(trim($currency))] ?? 0;
 
-        return $rule !== null && $rule['currency'] === strtoupper(trim($currency)) ? $rule['basis_points'] : 0;
-    }
-
-    /** The rate shown with prices in $currency (the public plan list): the rate of the country whose currency it is. */
-    public static function rateForCurrency(string $currency): int
-    {
-        foreach (self::rules() as $country => $rule) {
-            if ($rule['currency'] === strtoupper(trim($currency))) {
-                return self::rate($country, $currency);
-            }
-        }
-
-        return 0;
-    }
-
-    /** @return array<string, array{currency: string, basis_points: int}> */
-    private static function rules(): array
-    {
-        $rules = [];
-        foreach ((array) config('billing.vat.rates', []) as $country => $rule) {
-            if (is_string($country) && is_array($rule) && is_string($rule['currency'] ?? null)) {
-                $rules[strtoupper($country)] = ['currency' => strtoupper($rule['currency']), 'basis_points' => max(0, (int) ($rule['basis_points'] ?? 0))];
-            }
-        }
-
-        return $rules;
+        return is_int($rate) || is_string($rate) ? max(0, (int) $rate) : 0;
     }
 }
