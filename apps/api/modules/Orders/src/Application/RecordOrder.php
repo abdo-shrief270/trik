@@ -8,6 +8,7 @@ use App\Support\Events\EventPublisher;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Addresses\Application\AddressCountries;
+use Modules\Addresses\Application\WorkspaceCountries;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderDeliveryChanged;
@@ -16,7 +17,6 @@ use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Domain\PhoneNumber;
-use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The one way an order enters Trik, from any source. Idempotent: the same (source, external id)
@@ -39,7 +39,8 @@ final class RecordOrder
 
     public function handle(OrderInput $input, ?string $actorId = null): Order
     {
-        $phone = PhoneNumber::fromString($input->customerPhone, WorkspaceLocale::localCallingCode())->digits;
+        // the workspace's country is read once per request or job, not once per order (bulk drains, #590 follow-up)
+        $phone = PhoneNumber::fromString($input->customerPhone, app(WorkspaceCountries::class)->callingCode($this->tenant->id()))->digits;
         // a Gulf customer's address that names no country is read with their country's regions (#296)
         $address = $this->countries->localise($input->address, $phone);
 

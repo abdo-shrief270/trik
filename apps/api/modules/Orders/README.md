@@ -46,6 +46,9 @@ that must match it. A Gulf address is shown and stored with `country`, `region` 
 When an order is recorded or its address fixed without a country, the customer's phone decides: a Gulf number (with
 `gulf`) stores the address in that country and scores it against its places (`AddressCountries`, in `AddressScore`).
 Stored addresses from before need no backfill: no `country` reads as Egypt.
+The workspace's country (a typed local number's calling code, the store's country for the address) is read once per
+workspace for the request or job (Addresses' `WorkspaceCountries`), not once per recorded order: a bulk drain of N
+orders reads the `workspaces` row once instead of N to 2N times (`RecordOrderSettingsReadsTest`).
 
 Every new order's address is read and scored (#110, `AddressScore`, the Addresses normaliser): `address.confidence`
 (0–100) and `address.check` (reasons in Arabic and English, the matched district, a `suggestion` with the parsed
