@@ -46,19 +46,22 @@ final class ContactDirectory
 
         // erased customers' "do not message" tombstones (owner decision 2026-12-18), looked up in the same statement (the
         // webhook drain's statement count stays the same): their sealed forms under every tombstone key, computed here
-        // (none in production without TOMBSTONE_KEY and the legacy fallback off: `in (null)` matches nothing)
+        // (none in production without TOMBSTONE_KEY and the legacy fallback off: an empty list matches nothing)
         $hashes = $this->tombstones->hashesOf(array_map('strval', array_keys($phones)));
 
-        // `xmax = 0`: the row was inserted, not updated (the new contacts, announced as contact.created for webhooks)
+        // `xmax = 0`: the row was inserted, not updated (the new contacts, announced as contact.created for webhooks).
+        // The lookup is contacts_tombstone_hits(): volatile, and given the insert's row count, so it runs once the insert
+        // is done, on a fresh snapshot. An erasure that held this number's contact (locked, deleted, tombstone written)
+        // made the insert wait; the contact is created again when it commits, and its tombstone is seen here (#588: a
+        // plain select would read the statement's first snapshot and miss it).
         $written = DB::select(
             'with w as (insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values '.implode(', ', $values)
             .' on conflict (workspace_id, phone) do update set name = excluded.name, updated_at = now()'
             .' where contacts_contacts.name is null and excluded.name is not null'
             .' returning id, phone, name, (xmax = 0) as inserted)'
             .' select id::text as id, phone::text as phone, name::text as name, inserted, null::text as hash from w'
-            .' union all select null, null, null, null, phone_hash::text from contacts_optout_tombstones'
-            .' where workspace_id = ?::uuid and phone_hash in ('.($hashes === [] ? 'null' : implode(', ', array_fill(0, count($hashes), '?'))).')',
-            [...$bindings, $workspace, ...array_keys($hashes)],
+            .' union all select null, null, null, null, h from contacts_tombstone_hits(?::text[], (select count(*) from w)) as h',
+            [...$bindings, '{'.implode(',', array_filter(array_keys($hashes), fn (string $h): bool => ctype_xdigit($h))).'}'],
         );
         $created = [];
         $tombstoned = [];

@@ -56,7 +56,13 @@ final class Subscriptions
         $terms = ($trial->in($currency) ?? $trial->in('EGP') ?? $trial)->terms();
 
         DB::transaction(function () use ($workspaceId, $start, $ends, $currency, $terms): void {
+            // Trik HQ's override set before there was a subscription (#591 follow-up) moves onto the row; the advisory
+            // lock keeps an override being set right now from being left behind
+            BillingCurrencies::lockStart($workspaceId);
+            $pending = BillingCurrencies::pending($workspaceId, true);
             $inserted = DB::table('billing_subscriptions')->insertOrIgnore([
+                'billing_currency_override' => $pending['billing_currency_override'] ?? null,
+                'billing_currency_override_at' => $pending['billing_currency_override_at'] ?? null,
                 'id' => (string) Str::uuid7(),
                 'workspace_id' => $workspaceId,
                 'plan' => $this->plans->trialPlan(),
@@ -75,6 +81,7 @@ final class Subscriptions
                 'updated_at' => now(),
             ]);
             if ($inserted > 0) {
+                DB::table('billing_currency_overrides')->where('workspace_id', $workspaceId)->delete();
                 AccessCache::invalidate($workspaceId);
             }
         });
@@ -92,6 +99,8 @@ final class Subscriptions
 
     public function save(Subscription $sub): void
     {
+        // a paid term locks the billing currency (#147): a later country change no longer moves it
+        app(BillingCurrencies::class)->lockIfPaid($sub);
         $sub->save();
         AccessCache::invalidate($sub->workspace_id);
     }
@@ -131,6 +140,10 @@ final class Subscriptions
         }
         if ($sub->status === SubscriptionStatus::PastDue && ! Invoice::query()->where('status', InvoiceStatus::Open)->whereKeyNot($invoice->id)->exists()) {
             $sub->forceFill(['status' => SubscriptionStatus::Active, 'past_due_since' => null, 'next_retry_at' => null, 'retries' => 0]);
+        }
+        // any paid invoice locks the billing currency (#147)
+        app(BillingCurrencies::class)->lockIfPaid($sub, true);
+        if ($sub->isDirty()) {
             $this->save($sub);
         }
     }
@@ -156,8 +169,11 @@ final class Subscriptions
         $this->save($sub);
     }
 
-    /** @return array<string, mixed> */
-    public function present(Subscription $sub, Credits $credits, Invoices $invoices): array
+    /**
+     * @param  array{currency: string, source: string}|null  $billing  the billing currency when the caller has it (HQ)
+     * @return array<string, mixed>
+     */
+    public function present(Subscription $sub, Credits $credits, Invoices $invoices, ?array $billing = null): array
     {
         $now = CarbonImmutable::now();
         $grace = (int) config('billing.dunning.grace_days', 7);
@@ -166,6 +182,8 @@ final class Subscriptions
         $open = $invoices->oldestOpen();
         $method = PaymentMethod::query()->orderByDesc('is_default')->orderByDesc('created_at')->first();
         $trialing = $sub->status === SubscriptionStatus::Trialing;
+        // from the row in hand: the subscription is not read again (#591 follow-up)
+        $billing ??= app(BillingCurrencies::class)->describeSubscription($sub);
 
         return [
             'status' => $sub->status->value,
@@ -173,6 +191,10 @@ final class Subscriptions
             'interval' => $sub->interval->value,
             'plan_chosen' => $sub->plan_chosen_at !== null,
             'currency' => Plans::subscriptionCurrency($sub),
+            // the currency the next term is billed in (#147): the country's, the one a payment locked, or Trik HQ's
+            'billing_currency' => ['currency' => $billing['currency'], 'source' => $billing['source']],
+            // why the last renewal didn't apply the pending change (a plan not sold in the billing currency), until the next choice
+            'renewal_note' => is_array($sub->renewal_note) ? $sub->renewal_note : null,
             'overage' => ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap],
             'access' => [
                 'state' => $restriction === null ? 'full' : 'limited',

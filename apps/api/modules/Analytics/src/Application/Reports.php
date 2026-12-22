@@ -66,10 +66,14 @@ final class Reports
         ];
     }
 
-    /** @return array<string, mixed> */
-    public function agents(string $workspaceId, ReportRange $range, ?string $only): array
+    /**
+     * `$revenueOf`: null shows everyone's confirmed revenue; a user id only theirs (AgentPerformance::rows).
+     *
+     * @return array<string, mixed>
+     */
+    public function agents(string $workspaceId, ReportRange $range, ?string $only, ?string $revenueOf = null): array
     {
-        return [...$range->toArray(), 'scope' => $only === null ? 'all' : 'own', 'agents' => $this->agents->rows($workspaceId, $range, $only)];
+        return [...$range->toArray(), 'scope' => $only === null ? 'all' : 'own', 'agents' => $this->agents->rows($workspaceId, $range, $only, $revenueOf)];
     }
 
     /** @return list<array<string, mixed>> */
@@ -115,12 +119,12 @@ final class Reports
     }
 
     /**
-     * A report as a table, for CSV.
+     * A report as a table, for CSV. `$revenueOf`: as agents() (the agents report's confirmed revenue).
      *
      * @param  array{from?: string|null, to?: string|null, by?: string|null, source?: string|null}  $filters
      * @return array{columns: list<string>, rows: list<array<string, int|float|string|null>>}
      */
-    public function table(string $report, string $workspaceId, array $filters): array
+    public function table(string $report, string $workspaceId, array $filters, ?string $revenueOf = null): array
     {
         $range = fn (int $max = 366): ReportRange => $this->range($workspaceId, $filters['from'] ?? null, $filters['to'] ?? null, $max);
         $usd = fn (int $micros): string => number_format($micros / 1_000_000, 6, '.', '');
@@ -147,8 +151,8 @@ final class Reports
                 }
                 break;
             case 'agents':
-                $rows = array_map(fn (array $a): array => [...$a, 'confirmed_revenue' => $major($a['confirmed_revenue_minor'])],
-                    $this->agents($workspaceId, $range(92), null)['agents']);
+                $rows = array_map(fn (array $a): array => [...$a, 'confirmed_revenue' => $a['confirmed_revenue_minor'] === null ? null : $major($a['confirmed_revenue_minor'])],
+                    $this->agents($workspaceId, $range(92), null, $revenueOf)['agents']);
                 $rows = array_map(function (array $a): array {
                     unset($a['satisfaction'], $a['confirmed_revenue_minor']);
 

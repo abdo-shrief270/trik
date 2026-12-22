@@ -3,10 +3,14 @@
 declare(strict_types=1);
 
 use App\Support\Authorization\PermissionGate;
+use App\Support\Queue\UniqueWhenQueued;
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -18,7 +22,10 @@ use Modules\Orders\Application\OrderItemInput;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
+use Modules\Profit\Application\Jobs\RecomputeProfitDay;
+use Modules\Profit\Application\Jobs\RecomputeProfitSince;
 use Modules\Profit\Application\ProfitDays;
+use Modules\Profit\Application\Recompute;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Provider;
@@ -375,5 +382,167 @@ describe('on a second shard', function (): void {
             ->and(inWs($this->ws2, fn (): int => $this->shard2->table('profit_daily')->where('dimension', 'all')->count()))->toBe(1)
             ->and(DB::connection('owner')->table('profit_orders')->where('order_id', $order)->count())->toBe(0);
         inboxAs($this->h)->getJson("/v1/profit/orders/{$order}")->assertNotFound();
+    });
+});
+
+describe('review follow-ups (#584)', function (): void {
+    it('counts one source per platform and day: an account\'s API wins over a campaign-level CSV, the most detailed level within a source', function (): void {
+        $day = profitDay(1);
+        profitPost($this->h, '/v1/profit/ad-accounts', ['platform' => 'meta', 'external_id' => 'act_7654321', 'name' => 'Main', 'currency' => 'EGP', 'access_token' => 'EAAB-token'])->assertCreated();
+        $api = (int) inWs($this->ws, fn () => DB::table('profit_ad_spend')->where('source', 'api')->where('day', $day)->sum('spend_converted'));
+        expect($api)->toBeGreaterThan(0);
+
+        // the same Meta day from a campaign-level export (by name, as Ads Manager exports it) and a TikTok row
+        profitUpload($this->h, '/v1/profit/ad-spend/import', "date,campaign name,spend,currency\n{$day},Winter,300,EGP\n", ['platform' => 'meta'])->assertOk();
+        profitUpload($this->h, '/v1/profit/ad-spend/import', "date,campaign name,spend,currency\n{$day},TT Winter,40,EGP\n", ['platform' => 'tiktok'])->assertOk();
+
+        // no orders that day: the day's spend is unallocated; the Meta CSV row is listed, not counted
+        $totals = inboxAs($this->h)->getJson("/v1/analytics/profit?from={$day}&to={$day}")->assertOk()->json('data.totals');
+        expect($totals['unallocated_cost'])->toBe($api + 4000);
+        $rows = collect(inboxAs($this->h)->getJson("/v1/profit/ad-spend?from={$day}&to={$day}")->assertOk()->json('data'));
+        expect($rows->where('source', 'csv')->where('platform', 'meta')->first()['counted'])->toBeFalse()
+            ->and($rows->where('platform', 'tiktok')->first()['counted'])->toBeTrue()
+            ->and($rows->where('source', 'api')->pluck('counted')->unique()->all())->toBe([true]);
+
+        // within one source: a campaign row and its own ad rows count once, at the ad level; another campaign still counts
+        $other = profitDay(5);
+        profitUpload($this->h, '/v1/profit/ad-spend/import', "date,campaign id,ad set id,ad id,spend,currency\n"
+            ."{$other},C1,,,500,EGP\n{$other},C1,S1,,250,EGP\n{$other},C1,S1,A1,200,EGP\n{$other},C1,S1,A2,100,EGP\n{$other},C2,S9,,70,EGP\n", ['platform' => 'tiktok'])->assertOk();
+        expect(inboxAs($this->h)->getJson("/v1/analytics/profit?from={$other}&to={$other}")->assertOk()->json('data.totals.unallocated_cost'))->toBe(30000 + 7000);
+    });
+
+    it('backfills a workspace that turned profit on after its orders, idempotently, for one workspace or all', function (): void {
+        config(['trik.features.profit' => 'none']);
+        $orders = [profitOrder($this->ws, '+201001112201', [['SKU-B', 1, 50000]], daysAgo: 2), profitOrder($this->ws, '+201001112202', [['SKU-B', 2, 50000]], daysAgo: 9)];
+        $other = ownerWithWorkspace('Second Store');
+        profitOrder($other['workspace'], '+201001112203', [['SKU-C', 1, 30000]], daysAgo: 1);
+        config(['trik.features.profit' => 'all']);
+        $computed = fn (string $ws): int => inWs($ws, fn (): int => DB::table('profit_orders')->count());
+        expect($computed($this->ws))->toBe(0);
+
+        $this->artisan('profit:backfill')->assertFailed();
+        $this->artisan('profit:backfill', ['workspace' => 'not-a-uuid'])->assertFailed();
+        $this->artisan('profit:backfill', ['workspace' => $this->ws, '--days' => 5])->assertSuccessful();
+        expect($computed($this->ws))->toBe(1); // 9 days ago is before --days
+        $this->artisan('profit:backfill', ['workspace' => $this->ws])->assertSuccessful();
+        $this->artisan('profit:backfill', ['workspace' => $this->ws])->assertSuccessful();
+        expect($computed($this->ws))->toBe(count($orders))
+            ->and(inWs($this->ws, fn () => DB::table('profit_orders')->pluck('order_id')->sort()->values()->all()))->toBe(collect($orders)->sort()->values()->all())
+            ->and($computed($other['workspace']))->toBe(0);
+
+        $this->artisan('profit:backfill', ['--all' => true, '--chunk' => 1])->assertSuccessful();
+        expect($computed($other['workspace']))->toBe(1)->and($computed($this->ws))->toBe(2);
+    });
+
+    it('returns an ad\'s source_url only when it is https', function (): void {
+        $number = inWs($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-URL', ['api_key' => 'k']));
+        foreach ([['201033333331', '555', 'javascript:alert(document.cookie)'], ['201033333332', '556', 'https://fb.me/old'], ['201033333333', '557', 'https://fb.me/ok']] as $i => [$phone, $ad, $url]) {
+            deliver($number, CloudApi::wrap('PNID-URL', [
+                'contacts' => [['profile' => ['name' => 'Mona'], 'wa_id' => $phone]],
+                'messages' => [['from' => $phone, 'id' => 'wamid.URL'.$i, 'timestamp' => (string) now()->getTimestamp(), 'type' => 'text', 'text' => ['body' => 'hi'],
+                    'referral' => ['source_type' => 'ad', 'source_id' => $ad, 'source_url' => $url, 'headline' => 'Ad '.$ad]]],
+            ]));
+        }
+        // a plain http link kept before the rule reads as null too
+        inWs($this->ws, fn () => DB::update("update channels_touches set ad = jsonb_set(ad, '{source_url}', to_jsonb('http://fb.me/old'::text)) where ad->>'source_id' = '556'"));
+
+        $ads = collect(inboxAs($this->h)->getJson('/v1/analytics/ads?from='.profitDay(1).'&to='.profitDay(0))->assertOk()->json('data.ads'))->keyBy('ad_id');
+        expect($ads['555']['source_url'])->toBeNull()->and($ads['556']['source_url'])->toBeNull()->and($ads['557']['source_url'])->toBe('https://fb.me/ok');
+    });
+
+    it('takes no unique lock when the queue is off (null, as in trik:demo) or runs jobs inline (sync)', function (): void {
+        $day = profitDay(0);
+        $free = function (object $job): bool {
+            $lock = Cache::lock(UniqueLock::getKey($job), 10);
+            $got = $lock->get();
+            if ($got) {
+                $lock->release();
+            }
+
+            return (bool) $got;
+        };
+
+        config(['queue.connections.null' => ['driver' => 'null'], 'queue.default' => 'null']);
+        app(Recompute::class)->day($this->ws, $day);
+        app(Recompute::class)->since($this->ws, $day);
+        expect($free(new RecomputeProfitDay($this->ws, $day)))->toBeTrue()
+            ->and($free(new RecomputeProfitSince($this->ws, $day)))->toBeTrue();
+
+        // inline: the day is computed at once and no lock is left behind either
+        config(['queue.default' => 'sync']);
+        $order = profitOrder($this->ws, '+201001112204', [['SKU-D', 1, 50000]]);
+        expect(inWs($this->ws, fn () => DB::table('profit_orders')->where('order_id', $order)->exists()))->toBeTrue()
+            ->and($free(new RecomputeProfitDay($this->ws, $day)))->toBeTrue();
+
+        // a real queue still takes it
+        expect(UniqueWhenQueued::queueRunsInline('redis'))->toBeFalse()
+            ->and(UniqueWhenQueued::queueRunsInline('sync'))->toBeTrue()
+            ->and(UniqueWhenQueued::queueRunsInline('null'))->toBeTrue();
+    });
+});
+
+describe('review follow-ups (#593)', function (): void {
+    it('staggers profit:backfill --all: a capped number of workspaces a run, each later than the last, and continues where it stopped', function (): void {
+        Queue::fake();
+        ownerWithWorkspace('Second Store');
+        ownerWithWorkspace('Third Store');
+        $all = Catalog::table('workspaces')->whereNull('suspended_at')->orderBy('id')->pluck('id')->map(fn (mixed $id): string => (string) $id)->all();
+        $total = count($all);
+        expect($total)->toBeGreaterThanOrEqual(3);
+        $pushed = function (): array {
+            $jobs = [];
+            Queue::assertPushed(RecomputeProfitSince::class, function (RecomputeProfitSince $job) use (&$jobs): bool {
+                $jobs[] = ['ws' => $job->workspaceId, 'delay' => $job->delay instanceof DateTimeInterface ? $job->delay->getTimestamp() - now()->getTimestamp() : (int) $job->delay, 'spread' => $job->spread];
+
+                return true;
+            });
+
+            return $jobs;
+        };
+
+        // the first run: at most --limit workspaces, 60 s apart, each one's days spread over those 60 s
+        $this->artisan('profit:backfill', ['--all' => true, '--limit' => $total - 1, '--stagger' => 60, '--chunk' => 1])->assertSuccessful();
+        $first = $pushed();
+        expect(array_column($first, 'ws'))->toBe(array_slice($all, 0, $total - 1))
+            ->and(array_column($first, 'delay'))->toBe(array_map(fn (int $i): int => $i * 60, range(0, $total - 2)))
+            ->and(array_unique(array_column($first, 'spread')))->toBe([60]);
+
+        // the next run continues after the last one queued, and starts after the previous run's last delay
+        Queue::fake();
+        $this->artisan('profit:backfill', ['--all' => true, '--limit' => $total - 1, '--stagger' => 60])->assertSuccessful()
+            ->expectsOutputToContain('Every workspace is queued');
+        $second = $pushed();
+        expect(array_column($second, 'ws'))->toBe([$all[$total - 1]])
+            ->and($second[0]['delay'])->toBeGreaterThanOrEqual(($total - 1) * 60 - 5);
+
+        // finished: a new run starts from the first workspace again (idempotent: the days are recomputed, never doubled)
+        Queue::fake();
+        $this->artisan('profit:backfill', ['--all' => true, '--limit' => 1])->assertSuccessful();
+        expect(array_column($pushed(), 'ws'))->toBe([$all[0]]);
+        Queue::fake();
+        $this->artisan('profit:backfill', ['--all' => true, '--limit' => 1, '--restart' => true])->assertSuccessful();
+        expect(array_column($pushed(), 'ws'))->toBe([$all[0]]);
+        $this->artisan('profit:backfill', ['--all' => true, '--after' => 'not-a-uuid'])->assertFailed();
+    });
+
+    it('spreads a workspace\'s day jobs over the stagger instead of queueing them all with the same delay', function (): void {
+        foreach ([2, 9, 20] as $daysAgo) {
+            profitOrder($this->ws, '+20100111'.str_pad((string) $daysAgo, 4, '0', STR_PAD_LEFT), [['SKU-B', 1, 50000]], daysAgo: $daysAgo);
+        }
+        Queue::fake();
+        (new RecomputeProfitSince($this->ws, profitDay(30), 90))->handle(app(Recompute::class), app(TenantContext::class));
+        $delays = [];
+        Queue::assertPushed(RecomputeProfitDay::class, function (RecomputeProfitDay $job) use (&$delays): bool {
+            $delays[$job->day] = $job->delay instanceof DateTimeInterface ? $job->delay->getTimestamp() - now()->getTimestamp() : (int) $job->delay;
+
+            return true;
+        });
+        ksort($delays);
+        $base = (int) config('profit.recompute_delay', 60);
+        expect(array_values($delays))->toBe([$base, $base + 30, $base + 60]);
+
+        // a job queued by the previous release (no spread) still runs: every day at the usual delay
+        $old = (new ReflectionClass(RecomputeProfitSince::class))->newInstanceWithoutConstructor(); // as unserialize builds it
+        expect($old->spread)->toBe(0);
     });
 });

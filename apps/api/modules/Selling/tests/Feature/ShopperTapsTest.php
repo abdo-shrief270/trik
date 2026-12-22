@@ -233,3 +233,46 @@ it('keeps taps and alerts inside the workspace', function (): void {
     expect(inWs($other['workspace'], fn () => Cart::query()->count()))->toBe(0)
         ->and(inWs($this->ws, fn () => DB::table('selling_carts')->count()))->toBe(0);
 });
+
+it('asks only about products changed since the last run, a page of waiting products at a time, with a full sweep now and then', function (): void {
+    $lamp = tapProduct($this->headers, ['title' => 'Lamp', 'price' => 50000, 'stock' => 0]);
+    $mug = tapProduct($this->headers, ['title' => 'Mug', 'price' => 9000, 'stock' => 0]);
+    foreach ([$lamp, $mug] as $p) {
+        tapPost($this->headers, "/v1/inbox/conversations/{$this->conversation}/stock-alerts", ['product_id' => $p['id'], 'customer_asked' => true])->assertCreated();
+    }
+    $db = shardOf($this->ws);
+    $due = function (?DateTimeInterface $since, int $page = 1000) use ($db): array {
+        $db->statement('set role "'.$db->scalar('select session_user').'"');
+        $out = StockAlertsCommand::due($db, 100, $since, $page);
+        $db->statement('set role "'.config('database.connections.pgsql.role').'"');
+
+        return $out;
+    };
+    expect($due(null))->toBe([]);
+
+    $this->travel(10)->minutes();
+    $lastRun = now()->toImmutable();
+    $this->travel(1)->minutes();
+    tapPost($this->headers, "/v1/catalog/products/{$mug['id']}/stock", ['set' => 3])->assertOk();
+    // back since the last run: found, a page of one product at a time too
+    expect($due($lastRun))->toBe([$this->ws])
+        ->and($due($lastRun, 1))->toBe([$this->ws])
+        // back, but not changed since this later run: not asked about until the next full sweep
+        ->and($due(now()->addMinute()))->toBe([])
+        ->and($due(null, 1))->toBe([$this->ws]);
+
+    // the shard's markers: a full sweep first, then only changes (with the overlap), a full sweep again after the period
+    config(['selling.stock_alerts_full_sweep_minutes' => 30]);
+    $start = now()->toImmutable();
+    expect(StockAlertsCommand::changedSince('probe-shard', $start))->toBeNull();
+    StockAlertsCommand::remember('probe-shard', $start, true);
+    $this->travel(5)->minutes();
+    expect(StockAlertsCommand::changedSince('probe-shard', now()->toImmutable())?->getTimestamp())->toBe($start->getTimestamp() - 120);
+    StockAlertsCommand::remember('probe-shard', now()->toImmutable(), false);
+    $this->travel(26)->minutes();
+    expect(StockAlertsCommand::changedSince('probe-shard', now()->toImmutable()))->toBeNull();
+
+    // the command runs, in full or on changes only
+    expect(Artisan::call('selling:stock-alerts', ['--full' => true]))->toBe(0)
+        ->and(Artisan::call('selling:stock-alerts', ['--page' => 1]))->toBe(0);
+});

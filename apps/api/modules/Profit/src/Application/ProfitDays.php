@@ -82,10 +82,10 @@ final class ProfitDays
             return $micros === null ? null : Currency::convert($amount, $cur, $currency, $micros);
         };
 
-        // the day's ad spend, converted
+        // the day's ad spend that counts (CountedSpend: one source per platform, the most detailed level), converted
         $spend = [];
         $labels = [];
-        foreach (DB::select('select ad_id, campaign_id, campaign_name, ad_name, currency, spend, spend_converted from profit_ad_spend where workspace_id = ?::uuid and day = ?::date', [$workspaceId, $day]) as $r) {
+        foreach (DB::select('select s.ad_id, s.campaign_id, s.campaign_name, s.ad_name, s.currency, s.spend, s.spend_converted from profit_ad_spend s where s.workspace_id = ?::uuid and s.day = ?::date and '.CountedSpend::SQL, [$workspaceId, $day]) as $r) {
             $amount = $r->spend_converted !== null ? (int) $r->spend_converted : $convert((int) $r->spend, trim((string) $r->currency));
             if ($amount === null) {
                 $dayMissingFx = true;

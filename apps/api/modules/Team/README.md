@@ -147,7 +147,10 @@ Behind `feature:supervision` on top of the inbox's flag (`none` in production). 
   `commission_rate_bp` ÷ 10,000. Only owners and admins set targets (`team.targets.manage`). **Who sees whose** (owner
   decision 2026-12-18, #582): everyone's rows need `team.commission.view_all` (owners, admins, supervisors); anyone else
   with `team.targets.view` (read-only, a custom role without it) gets only their own row from `GET /team/targets`
-  (`meta.scope`: `all` or `own`; the query can't widen it); every agent reads their own at `/team/me/targets`.
+  (`meta.scope`: `all` or `own`; the query can't widen it); every agent reads their own at `/team/me/targets`. A custom
+  role with `team.targets.manage` but not `team.commission.view_all` sets another agent's target and gets back what it
+  set only: `results`, `progress` and `commission.amount` are null (`Targets::withoutResults`). The agents report's
+  confirmed revenue follows the same rule (Analytics).
 - **Activity (#280), privacy first.** From the app's existing heartbeat only (`POST /team/agents/me/heartbeat`, about
   once a minute while the app is open): per day, the first and last heartbeat and active minutes (a gap over 3 minutes
   counts as one minute: the app was closed or the agent was away). No keystrokes, clicks, screenshots, message content

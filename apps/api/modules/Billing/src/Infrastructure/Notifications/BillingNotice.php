@@ -12,7 +12,7 @@ use Illuminate\Notifications\Notification;
 /**
  * Billing emails to a workspace's owners (and the organization's billing contact for money matters), in Arabic and
  * English: the trial is ending or ended (#150), a payment failed or went through (#149), an invoice is due, the data
- * export is ready (#153). From the queue, after the change commits. The workspace name is typed by users: reduced to
+ * export is ready (#153), a renewal kept the plan because the chosen one isn't sold in the billing currency (#147). From the queue, after the change commits. The workspace name is typed by users: reduced to
  * plain words, never a link.
  */
 final class BillingNotice extends Notification implements ShouldQueue
@@ -25,7 +25,7 @@ final class BillingNotice extends Notification implements ShouldQueue
     public array $backoff = [10, 60, 300];
 
     /**
-     * @param  'trial_ending'|'trial_ended'|'payment_failed'|'payment_received'|'invoice_due'|'export_ready'  $kind
+     * @param  'trial_ending'|'trial_ended'|'payment_failed'|'payment_received'|'invoice_due'|'export_ready'|'plan_change_kept'  $kind
      * @param  array<string, string|int>  $data
      */
     public function __construct(public readonly string $kind, public readonly string $workspace, public readonly string $url, public readonly array $data = [])
@@ -73,6 +73,11 @@ final class BillingNotice extends Notification implements ShouldQueue
                 ->action('الفواتير · Invoices', $this->url)
                 ->line('---')
                 ->line("We received {$d['amount']} for invoice {$d['number']}. Thank you!"),
+            'plan_change_kept' => $mail->subject("{$ws} · اشتراكك اتجدد على نفس الباقة / Your Trik plan renewed unchanged")
+                ->line("الباقة اللي اخترتها للفترة الجاية ({$d['plan']}) مش متاحة بعملة الفوترة {$d['currency']}، فالاشتراك اتجدد على {$d['kept']}. تقدر تختار باقة تانية من الإعدادات.")
+                ->action('الباقات · Plans', $this->url)
+                ->line('---')
+                ->line("The plan you chose for the next term ({$d['plan']}) is not sold in your billing currency, {$d['currency']}, so your subscription renewed on {$d['kept']}. You can choose another plan from Settings."),
             default => $mail->subject("{$ws} · نسخة البيانات جاهزة / Your Trik data export is ready")
                 ->line("نسخة كل بيانات {$ws} جاهزة للتحميل لحد {$d['expires']}.")
                 ->action('حمّل البيانات · Download', $this->url)

@@ -25,11 +25,11 @@ final class AdResults
         $ads = $this->sources->ads($fromUtc, $toUtc);
         $spend = [];
         foreach (DB::select(
-            "select ad_id, max(platform) as platform, max(ad_name) as ad_name, max(campaign_id) as campaign_id, max(campaign_name) as campaign_name,
-                    sum(spend_converted)::bigint as spend, count(*) filter (where spend_converted is null) as unconverted,
-                    sum(impressions)::bigint as impressions, sum(clicks)::bigint as clicks
-             from profit_ad_spend where workspace_id = ?::uuid and ad_id <> '' and day between ?::date and ?::date
-             group by ad_id order by 6 desc nulls last limit 1000",
+            "select s.ad_id, max(s.platform) as platform, max(s.ad_name) as ad_name, max(s.campaign_id) as campaign_id, max(s.campaign_name) as campaign_name,
+                    sum(s.spend_converted)::bigint as spend, count(*) filter (where s.spend_converted is null) as unconverted,
+                    sum(s.impressions)::bigint as impressions, sum(s.clicks)::bigint as clicks
+             from profit_ad_spend s where s.workspace_id = ?::uuid and s.ad_id <> '' and s.day between ?::date and ?::date and ".CountedSpend::SQL.'
+             group by s.ad_id order by 6 desc nulls last limit 1000',
             [$workspaceId, $fromDay, $toDay],
         ) as $r) {
             $spend[(string) $r->ad_id] = $r;

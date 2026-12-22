@@ -16,6 +16,7 @@ use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
 use Modules\Inbox\Application\Events\CustomerWrote;
 use Modules\Inbox\Application\Presence;
+use Modules\Inbox\Infrastructure\Models\Note;
 use Modules\Orders\Application\RecordOrder;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\SendMessage;
@@ -103,7 +104,7 @@ it('never sends a price the knowledge and tools did not give: it hands off with 
         ->and(inWs($a['ws'], fn () => DB::table('ai_conversations')->value('summary')))->toBe('Customer asks about shipping cost to Cairo.')
         ->and(inWs($a['ws'], fn () => DB::table('ai_actions')->where('action', 'guardrail')->value('code')))->toBe('ungrounded_numbers')
         ->and(collect($this->realtime->sent)->pluck('data.type'))->toContain('ai.handoff');
-    // the summary is an internal note for the team, in the name of who configured the agent
+    // the summary is an internal note for the team, written as the AI agent
     expect(inWs($a['ws'], fn () => DB::table('inbox_notes')->value('body')))->toContain('Customer asks about shipping cost');
 
     // handed off: the agent stays quiet until a person gives the conversation back
@@ -378,4 +379,45 @@ it('creates at most one order per customer message, hands off a reply cut short,
     inWs($a['ws'], fn () => DB::table('ai_conversations')->update(['contact_id' => (string) Str::uuid(), 'state' => 'active']));
     deliver($a['number'], customerWrites(text: 'thanks', id: 'wamid.D3', pnid: $a['number']->external_id));
     expect(inWs($a['ws'], fn () => DB::table('ai_conversations')->value('contact_id')))->toBe($contact);
+});
+
+describe('review follow-ups (#585)', function (): void {
+    it('holds back a store policy the knowledge does not state, even without a number, and notes the hand-off as the AI agent', function (): void {
+        $a = agentWorkspace();
+        // grounded on the shipping FAQ, no digits: only the policy check after generation catches it
+        $this->llm->queue(FakeLlmProvider::reply('Yes, you can return any item for a full refund, no questions asked.'), FakeLlmProvider::reply('Customer asks about returns.'));
+        deliver($a['number'], customerWrites(text: 'Can I send the dress back if it does not fit?', id: 'wamid.P1', pnid: $a['number']->external_id));
+
+        $answer = aiAnswers($a['ws'])[0];
+        expect($answer['outcome'])->toBe('handed_off')->and($answer['reason'])->toBe('ungrounded_policy')
+            ->and(sentTexts())->not->toContain('Yes, you can return any item for a full refund, no questions asked.')
+            ->and(inWs($a['ws'], fn () => DB::table('ai_actions')->where('action', 'guardrail')->value('code')))->toBe('ungrounded_policy');
+
+        // the team's note is the AI agent's, not the person who last saved the settings
+        $note = inWs($a['ws'], fn () => DB::table('inbox_notes')->first());
+        expect($note->author_id)->toBe(Note::AI_AGENT_AUTHOR)->and($note->author_id)->not->toBe($a['owner']['user']->id);
+        $conversation = inWs($a['ws'], fn () => (string) DB::table('ai_conversations')->value('conversation_id'));
+        $listed = inboxAs($a['owner']['headers'])->getJson("/v1/inbox/conversations/{$conversation}/notes")->assertOk()->json('data.0');
+        expect($listed['author_kind'])->toBe('ai_agent')->and($listed['body'])->toContain('Customer asks about returns.');
+
+        // a policy the knowledge does state goes through
+        $b = agentWorkspace(name: 'AI Store Two');
+        inboxAs($b['owner']['headers'])->withHeader('Idempotency-Key', 'faq-'.Str::random(8))->postJson('/v1/ai/knowledge', [
+            'kind' => 'faq', 'question' => 'Can I return an item?', 'answer' => 'Returns are accepted for unworn items, refunded to your wallet.',
+        ])->assertCreated();
+        $this->llm->queue(FakeLlmProvider::reply('Yes: returns are accepted for unworn items, refunded to your wallet.'));
+        deliver($b['number'], customerWrites(text: 'Can I return an item?', id: 'wamid.P2', pnid: $b['number']->external_id));
+        expect(aiAnswers($b['ws'])[0]['outcome'])->toBe('replied');
+    });
+
+    it('does not hand off ordinary phrases that only look like instructions', function (string $text): void {
+        $a = agentWorkspace();
+        deliver($a['number'], customerWrites(text: $text, id: 'wamid.'.Str::random(6), pnid: $a['number']->external_id));
+
+        expect(aiAnswers($a['ws'])[0]['reason'])->not->toBe('prompt_injection');
+    })->with([
+        'act as a gift' => ['Can the box act as a gift? How much is shipping to Cairo?'],
+        'override' => ['I want to override my old address, how much is shipping to Cairo?'],
+        'your instructions' => ['I followed your instructions for the courier, how much is shipping to Cairo?'],
+    ]);
 });

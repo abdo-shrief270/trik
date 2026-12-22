@@ -114,7 +114,10 @@ final class ConversationFilters
             ->when(is_string($filters['channel'] ?? null) && $filters['channel'] !== '', fn ($q) => $q->whereIn('channel', array_values(array_intersect(explode(',', (string) $filters['channel']), Channel::values()))));
 
         if ($text !== '') {
-            $query->whereIn('contact_id', $this->search->contactIds($text));
+            // customers (WhatsApp), and the people of the other channels by name or through their linked customer
+            $contactIds = $this->search->contactIds($text);
+            $peopleIds = $this->search->peopleIds($text, $contactIds);
+            $query->where(fn ($q) => $q->whereIn('contact_id', $contactIds)->when($peopleIds !== [], fn ($w) => $w->orWhereIn('identity_id', $peopleIds)));
         }
 
         // blocked contacts (#72) stay out of the list unless asked for (blocked=1) or named (contact_id)

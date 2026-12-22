@@ -6,7 +6,7 @@ namespace Modules\Contacts\Application;
 
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
-use App\Support\Csv\SpreadsheetCell;
+use App\Support\Csv\CsvWriter;
 use App\Support\Http\Problem;
 use App\Support\Privacy\PersonalDataMask;
 use App\Support\Sharding\Catalog;
@@ -26,7 +26,7 @@ use Throwable;
 /**
  * Contact export (#78): a CSV of the workspace's contacts (filtered like the list), built in the queue in id order
  * (chunks of 1,000, flat memory), kept `contacts.exports.ttl_hours`; the requester is emailed a link to the contacts page,
- * where they download it signed in. Cells a spreadsheet would run as a formula are quoted (SpreadsheetCell). At most
+ * where they download it signed in. Cells a spreadsheet would run as a formula are quoted (CsvWriter, SpreadsheetCell). At most
  * `contacts.exports.per_day` a day per workspace. Requests and downloads are audited. Phones and emails are in clear only
  * while the requester still holds contacts.pii.view when the file is built (#85), masked otherwise.
  */
@@ -92,8 +92,8 @@ final class ContactExports
             $access = $this->permissions->access($workspaceId, $export->requested_by);
             $reveal = $access !== null && $this->registry->allows($access->grants, PersonalDataMask::PERMISSION);
             $keys = array_keys($this->attributes->byKey());
-            fwrite($out, "\xEF\xBB\xBF"); // Excel reads Arabic as UTF-8 with the byte-order mark
-            fputcsv($out, [...self::COLUMNS, ...$keys], escape: '');
+            fwrite($out, CsvWriter::BOM); // Excel reads Arabic as UTF-8 with the byte-order mark
+            CsvWriter::row($out, [...self::COLUMNS, ...$keys]); // custom field keys are the seller's text too
             $rows = 0;
             $filters = $export->filters;
             // the list's filters (#555): blocked, phone, the name search's matches, tier, flag, consent
@@ -113,7 +113,7 @@ final class ContactExports
                             $value = $attributes[$key] ?? '';
                             $line[] = is_scalar($value) ? (string) $value : '';
                         }
-                        fputcsv($out, array_map(fn (string $cell): string => SpreadsheetCell::safe($cell), $line), escape: '');
+                        CsvWriter::row($out, $line);
                         $rows++;
                     }
                 });

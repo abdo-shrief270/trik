@@ -17,7 +17,7 @@ final class BillingNotifier
     public function __construct(private readonly BillingContacts $contacts) {}
 
     /**
-     * @param  'trial_ending'|'trial_ended'|'payment_failed'|'payment_received'|'invoice_due'|'export_ready'  $kind
+     * @param  'trial_ending'|'trial_ended'|'payment_failed'|'payment_received'|'invoice_due'|'export_ready'|'plan_change_kept'  $kind
      * @param  array<string, string|int>  $data
      */
     public function tell(string $workspaceId, string $kind, array $data = [], ?string $onlyUser = null): void
