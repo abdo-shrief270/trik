@@ -100,8 +100,9 @@ final class BillingCurrencies
     /**
      * Trik HQ's override set before the workspace had a subscription (#591 follow-up: setting it starts no trial), as the
      * subscription's columns; Subscriptions::ensure() moves it onto the row it creates. Inside the workspace.
+     *
+     * @return array{billing_currency_override: string, billing_currency_override_at: string}|null
      */
-    /** @return array{billing_currency_override: string, billing_currency_override_at: string}|null */
     public static function pending(string $workspaceId, bool $lock = false): ?array
     {
         $query = DB::table('billing_currency_overrides')->where('workspace_id', $workspaceId);

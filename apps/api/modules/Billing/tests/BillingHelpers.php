@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Addresses\Domain\Address;
@@ -18,6 +19,18 @@ function billOrder(string $ws, string $id, int $placedDaysAgo = 0): string
     return inWs($ws, fn () => app(RecordOrder::class)->handle(new OrderInput(OrderSource::Shopify, $id, '#'.$id,
         '0101234'.str_pad((string) (crc32($id) % 10000), 4, '0'), 'C', new Address(raw: 'x'), [new OrderItemInput('x', 1, 50000)],
         now()->subDays($placedDaysAgo)))->id);
+}
+
+/**
+ * An order on the meter whose confirmation isn't decided yet (in flight: the engine's gate is still to run for it). With
+ * the engine off (these tests), a new order is not sent for confirmation and, with cap or block, is marked `unsent`.
+ */
+function billOrderInFlight(string $ws, string $id): string
+{
+    $order = billOrder($ws, $id);
+    inWs($ws, fn () => DB::table('billing_usage')->where('order_id', $order)->update(['gate' => null]));
+
+    return $order;
 }
 
 /** @param array<string, string> $headers */

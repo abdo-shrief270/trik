@@ -84,22 +84,17 @@ final class AccessCache implements BillingGate
 
     public function confirmationBlocked(string $workspaceId, string $orderId): bool
     {
-        if (! Features::enabled('billing', $workspaceId)) {
-            return false;
-        }
-        $state = $this->state($workspaceId);
-        $running = $state['status'] !== null && in_array(SubscriptionStatus::from($state['status']), [SubscriptionStatus::Active, SubscriptionStatus::PastDue], true);
-        if (! $running || $state['overage_mode'] === 'allow' || $state['period_start'] === null || $state['period_end'] === null) {
+        if (! $this->capMayApply($workspaceId)) {
             return false;
         }
 
         // the cached state says the setting may stop this order: decide on the row itself, one order at a time (#590
-        // follow-up). The subscription row is locked for the decision and the order is counted on the meter first. The
-        // decision counts only the orders decided before it (their `gate`, written under the same lock) and the
-        // undecided ones that entered Trik before it (#591 follow-up): two orders at the boundary can't both take the
-        // last extra order (never over the cap), and can't both be held back while the cap still has room (an order
-        // that entered later, already on the meter but not decided yet, no longer counts against an earlier one).
-        // Held-back orders don't count: they don't use the room, and they are not billed (UsageMeter::billable).
+        // follow-up). The subscription row is locked for the decision (then the meter: the cycle's lock order). One
+        // statement counts the order on the meter and counts the orders before it (UsageMeter::recordAndCountBefore:
+        // those let through, those not sent for confirmation, and the undecided ones that entered Trik before it); a
+        // second writes the decision (`gate`) under the same lock. So two orders at the boundary can't both take the
+        // last extra order (never over the cap), and can't both be held back while the cap still has room. Held-back
+        // orders don't count: they don't use the room, and they are not billed (UsageMeter::billable).
         return app(TenantContext::class)->run($workspaceId, fn (): bool => DB::transaction(function () use ($workspaceId, $orderId): bool {
             $row = DB::table('billing_subscriptions')->where('workspace_id', $workspaceId)->lockForUpdate()
                 ->first(['status', 'plan', 'terms', 'period_start', 'period_end', 'overage_mode', 'overage_cap', 'overage_carry']);
@@ -110,8 +105,7 @@ final class AccessCache implements BillingGate
             $from = CarbonImmutable::parse((string) $row->period_start);
             $cap = $row->overage_mode === 'cap' ? max(0, (int) $row->overage_cap) : 0;
             $meter = app(UsageMeter::class);
-            $meter->record($orderId);
-            $used = $meter->decidedBefore($orderId, $from, CarbonImmutable::parse((string) $row->period_end));
+            $used = $meter->recordAndCountBefore($orderId, $from, CarbonImmutable::parse((string) $row->period_end));
             $included = app(Plans::class)->fromRow((string) $row->plan, $row->terms)->includedOrders;
 
             // past what the setting lets through, counting what a change during the period already let through (#147)
@@ -120,6 +114,30 @@ final class AccessCache implements BillingGate
 
             return $blocked;
         }));
+    }
+
+    /**
+     * A new order the confirmation engine didn't send for confirmation (UsageListener, after the engine's own listener):
+     * with cap or block in a paid term, it is marked on the meter so the overage decisions count it whenever it entered
+     * (#147 polish: the cap is exact). Nothing with allow or in the trial (one cached state read).
+     */
+    public function confirmationNotSent(string $workspaceId, string $orderId): void
+    {
+        if ($this->capMayApply($workspaceId)) {
+            app(TenantContext::class)->run($workspaceId, fn () => app(UsageMeter::class)->markUnsent($orderId));
+        }
+    }
+
+    /** Billing is on and the cached state is a paid term (active, past due) with cap or block in a known period. */
+    private function capMayApply(string $workspaceId): bool
+    {
+        if (! Features::enabled('billing', $workspaceId)) {
+            return false;
+        }
+        $state = $this->state($workspaceId);
+        $running = $state['status'] !== null && in_array(SubscriptionStatus::from($state['status']), [SubscriptionStatus::Active, SubscriptionStatus::PastDue], true);
+
+        return $running && $state['overage_mode'] !== 'allow' && $state['period_start'] !== null && $state['period_end'] !== null;
     }
 
     /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null, included_orders: int|null, period_start: string|null, period_end: string|null, overage_mode: string, overage_cap: int|null, overage_carry?: array{used: int, billed: int}|null} */

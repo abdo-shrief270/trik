@@ -49,13 +49,14 @@ return [
         'enabled' => (bool) env('BILLING_VAT_ENABLED', false),
         // Egypt's rate (read by the previous release); the rule is `rates` below
         'rate_basis_points' => 1_400,
-        // Per country (owner decision 2026-12-21): the currency the country's VAT applies to and its rate. Egyptian VAT
-        // only on an Egyptian workspace's EGP invoices; SAR, AED and USD invoices carry none until Trik registers in the
-        // Gulf (then set the rate here). A country not listed: no VAT (Billing\Application\Vat).
+        // Per invoice currency (owner decision 2026-12-22): the rate in basis points. An EGP invoice carries Egyptian VAT
+        // whatever country the workspace declares; SAR, AED and USD carry none until Trik registers there (then set the
+        // rate here). A currency not listed: no VAT (Billing\Application\Vat).
         'rates' => [
-            'EG' => ['currency' => 'EGP', 'basis_points' => 1_400],
-            'SA' => ['currency' => 'SAR', 'basis_points' => 0],
-            'AE' => ['currency' => 'AED', 'basis_points' => 0],
+            'EGP' => 1_400,
+            'SAR' => 0,
+            'AED' => 0,
+            'USD' => 0,
         ],
     ],
 
