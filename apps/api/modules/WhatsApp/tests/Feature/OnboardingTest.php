@@ -255,7 +255,10 @@ describe('Meta Embedded Signup', function (): void {
         ])->assertCreated();
         expect($done->json('data.number'))->toMatchArray(['provider' => 'meta_cloud', 'external_id' => '99990000', 'waba_id' => '44440000', 'verified_name' => 'Nour'])
             ->and($done->json('data.number.health.messaging_tier'))->toBe('TIER_10K');
-        Http::assertSent(fn (Request $r): bool => str_contains($r->url(), '/oauth/access_token') && $r['client_secret'] === 'app-secret' && $r['code'] === 'AQB-code');
+        Http::assertSent(fn (Request $r): bool => str_contains($r->url(), '/oauth/access_token') && $r->method() === 'POST'
+            && $r->isForm() && $r['client_secret'] === 'app-secret' && $r['code'] === 'AQB-code');
+        // the app secret never travels in a URL
+        Http::assertNotSent(fn (Request $r): bool => str_contains($r->url(), 'app-secret'));
         Http::assertSent(fn (Request $r): bool => str_ends_with($r->url(), '/99990000/register') && preg_match('/^\d{6}$/', (string) $r['pin']) === 1 && $r->header('Authorization') === ['Bearer biz-token']);
         $creds = inWs($this->ws, fn () => WhatsAppNumber::query()->find($done->json('data.number.id'))->credentials);
         expect($creds['access_token'])->toBe('biz-token')->and($creds['pin'])->toMatch('/^\d{6}$/');
