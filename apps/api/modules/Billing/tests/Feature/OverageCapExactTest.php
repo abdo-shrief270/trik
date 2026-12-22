@@ -47,7 +47,7 @@ function exGates(string $ws): array
 
 it('marks an order not sent for confirmation on the meter, after the engine has looked at it', function (): void {
     $sent = exOrder($this->ws, 'M1');
-    $prepaid = exOrder($this->ws, 'M2', 'card'); // not COD: the engine doesn't send it
+    $prepaid = exOrder($this->ws, 'M2', 'prepaid'); // not COD: the engine doesn't send it
     expect(exGates($this->ws))->toEqual([$sent => 'allowed', $prepaid => 'unsent'])
         ->and(inWs($this->ws, fn () => ConfirmationRun::query()->count()))->toBe(1);
 
@@ -69,9 +69,9 @@ it('counts an order not sent for confirmation that entered between an order and 
         DB::table('billing_usage')->where('order_id', $pending)->update(['gate' => null]);
         ConfirmationSettings::query()->update(['enabled' => true]);
     });
-    // after it, an order the engine doesn't send (paid by card) takes the cap's room before the first one is decided
+    // after it, an order the engine doesn't send (prepaid) takes the cap's room before the first one is decided
     $this->travel(2)->seconds();
-    $prepaid = exOrder($this->ws, 'I3', 'card');
+    $prepaid = exOrder($this->ws, 'I3', 'prepaid');
 
     // before: only the orders that entered before it counted, so it went out (2 confirmations + 1 order = 3 used)
     expect(inWs($this->ws, fn () => app(ConfirmationEngine::class)->start($pending)))->toBeNull();
@@ -88,7 +88,7 @@ it('counts an order not sent for confirmation that entered between an order and 
 });
 
 it('still lets an earlier order through before a later undecided one, with orders not sent around them', function (): void {
-    $prepaid = exOrder($this->ws, 'F0', 'card'); // the bundle, used by an order not sent
+    $prepaid = exOrder($this->ws, 'F0', 'prepaid'); // the bundle, used by an order not sent
     inWs($this->ws, fn () => ConfirmationSettings::query()->update(['enabled' => false]));
     $this->travel(2)->seconds();
     $early = exOrder($this->ws, 'F1');
@@ -108,12 +108,12 @@ it('still lets an earlier order through before a later undecided one, with order
 
 it('marks nothing with allow or during the trial', function (): void {
     inboxAs($this->h)->putJson('/v1/billing/overage', ['mode' => 'allow'])->assertOk();
-    $allowed = exOrder($this->ws, 'A1', 'card');
+    $allowed = exOrder($this->ws, 'A1', 'prepaid');
     expect(exGates($this->ws)[$allowed])->toBeNull();
 
     $trial = confirmationWorkspace('Trial Store', [], 'PNID-2');
     inboxAs($trial['owner']['headers'])->putJson('/v1/billing/overage', ['mode' => 'block'])->assertOk();
-    $order = exOrder($trial['ws'], 'A2', 'card');
+    $order = exOrder($trial['ws'], 'A2', 'prepaid');
     expect(exGates($trial['ws'])[$order])->toBeNull();
 });
 
@@ -121,6 +121,7 @@ it('decides in three statements: the locked row, the count with the order counte
     $order = billOrder($this->ws, 'Q1');
     inWs($this->ws, fn () => DB::table('billing_usage')->where('order_id', $order)->delete()); // its listener hasn't run yet
     $db = shardOf($this->ws);
+    $db->flushQueryLog();
     $db->enableQueryLog();
     $blocked = app(BillingGate::class)->confirmationBlocked($this->ws, $order);
     $sql = collect($db->getQueryLog())->pluck('query');
@@ -143,6 +144,7 @@ it('decides in three statements: the locked row, the count with the order counte
     // allow stays lock-free and touches no billing table
     inboxAs($this->h)->putJson('/v1/billing/overage', ['mode' => 'allow'])->assertOk();
     $next = billOrder($this->ws, 'Q2');
+    $db->flushQueryLog();
     $db->enableQueryLog();
     expect(app(BillingGate::class)->confirmationBlocked($this->ws, $next))->toBeFalse();
     $allow = collect($db->getQueryLog())->pluck('query')->implode("\n");
