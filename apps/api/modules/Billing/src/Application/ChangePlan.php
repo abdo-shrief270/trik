@@ -140,7 +140,8 @@ final class ChangePlan
                     $sub->forceFill(['pending_plan' => null, 'pending_interval' => null]);
                 } elseif ($interval === $sub->interval && $plan->monthlyPrice > $old->monthlyPrice) {
                     $termEnd = CarbonImmutable::parse($sub->term_ends_at);
-                    $termStart = $termEnd->subMonthsNoOverflow($sub->interval === Interval::Year ? 12 : 1);
+                    // the term's real length (a 31st anchor's February term is 28 days, not "the end minus a month")
+                    $termStart = Subscriptions::termStart($sub);
                     $amount = Money::prorate($plan->price($interval) - $old->price($interval), (int) $now->diffInSeconds($termEnd, true), (int) $termStart->diffInSeconds($termEnd, true));
                     $this->plans->snapshot($sub, $plan->key, $plan->currency);
                     $sub->forceFill(['pending_plan' => null, 'pending_interval' => null]);

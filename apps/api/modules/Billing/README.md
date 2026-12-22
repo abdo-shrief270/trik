@@ -290,5 +290,7 @@ Prices (now in Trik HQ, Plans and prices, per currency: SAR, AED and USD prices 
 currency of workspaces in other countries; the billing currency by country, locked at the first payment, overridden by
 owner staff only; VAT by the invoice's currency (EGP 14% whatever the declared country; Gulf and USD 0 until Trik registers there, `billing.vat.rates`); the public list's currency by the visitor's country
 (EGP when plans aren't priced in it); the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
-the limited state (only new campaigns blocked); proration (upgrades now, downgrades at term end, no refunds); VAT
+the limited state (only new campaigns blocked); proration (upgrades now, downgrades at term end, no refunds; over the
+term's real length, from its start on the anchor's day: `Subscriptions::termStart`, so a 31st anchor's February term is
+28 days); VAT
 (off; registration and the issuer's details are his); the meter's 7-day history rule; which gateway first.
