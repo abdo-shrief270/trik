@@ -245,7 +245,9 @@ final class MediaLibrary
             return;
         }
         if (! $result->infected) {
-            $row->forceFill(['status' => MediaStatus::Clean, 'scanner' => $scanner, 'scanned_at' => now()])->save();
+            // only while still pending: a file erased during the scan stays erased
+            MediaFile::query()->whereKey($id)->where('status', MediaStatus::Pending->value)
+                ->update(['status' => MediaStatus::Clean->value, 'scanner' => $scanner, 'scanned_at' => now(), 'updated_at' => now()]);
 
             return;
         }
@@ -257,10 +259,26 @@ final class MediaLibrary
             report($e); // still never served: the status decides
             $quarantined = $row->path;
         }
-        $row->forceFill([
-            'status' => MediaStatus::Infected, 'scanner' => $scanner, 'scanned_at' => now(), 'scan_signature' => $result->signature,
-            'path' => $quarantined, 'expires_at' => now()->addDays(max(1, (int) config('media.quarantine_days', 30))),
-        ])->save();
+        $recorded = DB::transaction(function () use ($id, $row, $result, $scanner, $quarantined): bool {
+            $current = MediaFile::query()->lockForUpdate()->find($id);
+            if ($current === null || $current->status !== MediaStatus::Pending) {
+                if ($current === null || $current->status === MediaStatus::Deleted) {
+                    // erased during the scan: the bytes moved to quarantine go too
+                    DB::afterCommit(fn () => Storage::disk($row->disk)->delete($quarantined));
+                }
+
+                return false;
+            }
+            $current->forceFill([
+                'status' => MediaStatus::Infected, 'scanner' => $scanner, 'scanned_at' => now(), 'scan_signature' => $result->signature,
+                'path' => $quarantined, 'expires_at' => now()->addDays(max(1, (int) config('media.quarantine_days', 30))),
+            ])->save();
+
+            return true;
+        });
+        if (! $recorded) {
+            return;
+        }
         Log::warning('media.infected', ['workspace_id' => $row->workspace_id, 'media_id' => $row->id, 'signature' => $result->signature, 'source' => $row->source]);
     }
 

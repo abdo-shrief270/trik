@@ -6,11 +6,14 @@ use App\Support\Privacy\DataSubject;
 use App\Support\Privacy\PersonalDataRegistry;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Media\Application\MediaLibrary;
 use Modules\Media\Application\MediaPersonalData;
+use Modules\Media\Domain\ScanResult;
+use Modules\Media\Infrastructure\Models\MediaFile;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Application\WhatsAppPersonalData;
 use Modules\WhatsApp\Domain\MediaFile as ProviderFile;
@@ -111,6 +114,25 @@ it('keeps the files when the erasure rolls back', function (): void {
     expect(inWs($this->ws, fn () => DB::table('media_files')->where('id', $this->mona)->value('status')))->toBe('clean')
         ->and(Storage::disk('media')->exists($path))->toBeTrue();
 });
+
+it('keeps a file erased while the scanner was reading it erased, whatever the verdict', function (ScanResult $verdict): void {
+    inWs($this->ws, fn () => DB::table('media_files')->where('id', $this->mona)->update(['status' => 'pending']));
+    $path = inWs($this->ws, fn () => app(MediaLibrary::class)->location($this->mona))['path'];
+    $erased = false;
+    // the erasure lands between the scan's read of the row and its verdict
+    Event::listen('eloquent.retrieved: '.MediaFile::class, function (MediaFile $row) use (&$erased): void {
+        if (! $erased && $row->id === $this->mona) {
+            $erased = true;
+            app(MediaLibrary::class)->erase([$row->id]);
+        }
+    });
+    inWs($this->ws, fn () => app(MediaLibrary::class)->recordScan($this->mona, $verdict, 'fake'));
+
+    $row = inWs($this->ws, fn () => DB::table('media_files')->where('id', $this->mona)->first());
+    expect($erased)->toBeTrue()->and($row->status)->toBe('deleted')->and($row->scan_signature)->toBeNull()
+        ->and(Storage::disk('media')->exists($path))->toBeFalse()
+        ->and(Storage::disk('media')->exists('quarantine/'.$path))->toBeFalse();
+})->with(['clean' => [ScanResult::clean()], 'infected' => [ScanResult::infected('Eicar')]]);
 
 it('erases on the second shard', function (): void {
     useSecondShard();

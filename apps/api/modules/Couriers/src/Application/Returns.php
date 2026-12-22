@@ -249,18 +249,26 @@ final class Returns
     }
 
     /**
-     * Deletes a return's stored photos (the bytes; privacy erasure). Returns how many files there were.
+     * Deletes a return's stored photos (the bytes; privacy erasure). The row no longer names them by then, so a delete
+     * the disk refuses is reported with the paths (ids only), never lost in silence.
      *
      * @param  list<array{path: string, mime: string, size: int}>  $photos
      */
-    public static function deletePhotos(array $photos): int
+    public static function deletePhotos(array $photos): void
     {
         $paths = array_values(array_column($photos, 'path'));
-        if ($paths !== []) {
-            Storage::disk(self::disk())->delete($paths);
+        if ($paths === []) {
+            return;
         }
-
-        return count($paths);
+        try {
+            $deleted = Storage::disk(self::disk())->delete($paths);
+        } catch (\Throwable $e) {
+            report($e);
+            $deleted = false;
+        }
+        if (! $deleted) {
+            report(new \RuntimeException('Erased return photos could not be deleted from the disk: '.implode(', ', $paths)));
+        }
     }
 
     /** @return list<string> */

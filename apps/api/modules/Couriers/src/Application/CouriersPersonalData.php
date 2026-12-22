@@ -74,13 +74,13 @@ final class CouriersPersonalData implements PersonalDataSource
 
         $this->fillReturnPhones();
         foreach (ReturnRequest::query()->whereIn('customer_phone', $subject->phones)->get() as $r) {
-            // the row first (in its transaction), then the bytes: a failed delete leaves an orphan file, never a row
-            // pointing at photos that are gone
+            // the row now, the bytes once the whole request commits (it runs in one transaction over every source): a
+            // rolled-back erasure leaves the return as it was, never a row pointing at photos that are gone
             $photos = $r->photos;
-            DB::transaction(function () use ($r): void {
+            DB::transaction(function () use ($r, $photos): void {
                 $r->fill(['customer_phone' => '', 'photos' => [], 'reason' => null, 'decision_note' => null])->save();
+                DB::afterCommit(fn () => Returns::deletePhotos($photos));
             });
-            Returns::deletePhotos($photos);
             $count++;
         }
 

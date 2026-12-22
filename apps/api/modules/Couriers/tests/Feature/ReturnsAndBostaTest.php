@@ -6,6 +6,7 @@ use App\Support\Privacy\DataSubject;
 use App\Support\Realtime\Realtime;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -243,6 +244,20 @@ it('exports a customer\'s returns and erases their photos (the files too) and no
     expect($export['returns'])->toHaveCount(1)->and($export['returns'][0])->toMatchArray([
         'kind' => 'return', 'reason' => 'Mona says the box was crushed', 'photos' => 2, 'decision_note' => 'Called Mona at home',
     ]);
+
+    // the request rolls back (a later source failed): the photos stay with their return
+    try {
+        inWs($this->ws, fn () => DB::transaction(function () use ($phone): void {
+            app(CouriersPersonalData::class)->redact(new DataSubject(phones: [$phone]));
+
+            throw new RuntimeException('a later source failed');
+        }));
+    } catch (RuntimeException) {
+    }
+    expect(inWs($this->ws, fn () => ReturnRequest::query()->findOrFail($id)->photos))->toHaveCount(2);
+    foreach ($paths as $path) {
+        $disk->assertExists($path);
+    }
 
     // a return the previous release recorded without the phone is found through its order
     inWs($this->ws, fn () => ReturnRequest::query()->whereKey($id)->update(['customer_phone' => null]));
