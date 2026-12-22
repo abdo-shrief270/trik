@@ -247,6 +247,7 @@ it('wakes a stalled broadcast with one unique drain per slot, which sends like a
     drainQueue(3);
     Queue::assertPushed(DrainBroadcast::class, 1);
 
+    config(['queue.default' => 'database']); // a real queue: the wake's drains are unique there (not on sync)
     // woken twice (the tick, a minute apart, during an outage): the slots' drains are still queued, nothing piles up
     inWs($this->ws, fn () => app(SendBroadcast::class)->resume($this->number->id, $this->broadcast, $this->template));
     inWs($this->ws, fn () => app(SendBroadcast::class)->resume($this->number->id, $this->broadcast, $this->template));

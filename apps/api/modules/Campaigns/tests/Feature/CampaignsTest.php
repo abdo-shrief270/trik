@@ -483,6 +483,7 @@ describe('scheduling and the tick', function (): void {
         Queue::assertPushed(DrainBroadcast::class, 1); // moving recently: nothing to do
         Queue::assertNotPushed(ResumeBroadcastDrain::class);
 
+        config(['queue.default' => 'database']); // a real queue: the wake's drains are unique there (not on sync)
         inWs($this->ws, fn () => DB::table('whatsapp_broadcast_stats')->where('broadcast_id', $id)->update(['updated_at' => now()->subMinutes(10)]));
         campaignTick($this->ws);
         $drains = (int) config('whatsapp.broadcast_drains');
