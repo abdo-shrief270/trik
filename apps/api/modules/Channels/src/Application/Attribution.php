@@ -40,9 +40,10 @@ final class Attribution
         $placed = CarbonImmutable::instance($order->placedAt ?? now())->utc();
         $from = $placed->subDays(self::windowDays());
 
+        // the workspace named, not left to row-level security alone
         $touch = DB::selectOne(
-            'select kind, chat_link_id, campaign_id, ad, at from channels_touches where contact_id = ? and at between ?::timestamptz and ?::timestamptz order by at desc limit 1',
-            [$order->contactId, $from->format('Y-m-d H:i:s.uP'), $placed->format('Y-m-d H:i:s.uP')],
+            'select kind, chat_link_id, campaign_id, ad, at from channels_touches where workspace_id = ?::uuid and contact_id = ? and at between ?::timestamptz and ?::timestamptz order by at desc limit 1',
+            [$this->tenant->require(), $order->contactId, $from->format('Y-m-d H:i:s.uP'), $placed->format('Y-m-d H:i:s.uP')],
         );
         $candidate = $touch === null ? null : [
             'kind' => (string) $touch->kind,

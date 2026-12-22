@@ -42529,6 +42529,7 @@ components:
         - clicks
         - visitors
         - conversations
+        - attribution_days
         properties:
           clicks:
             type: integer
@@ -42539,6 +42540,10 @@ components:
           conversations:
             type: integer
             description: Customers who wrote with this link's reference.
+          attribution_days:
+            type: integer
+            minimum: 1
+            description: 'The attribution window: an order counts for the link when it was placed within this many days of the customer''s last touch (`ANALYTICS_ATTRIBUTION_DAYS`, 7).'
     ChatLink:
       type: object
       required:
