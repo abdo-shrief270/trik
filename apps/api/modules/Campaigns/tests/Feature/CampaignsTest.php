@@ -15,6 +15,7 @@ use Illuminate\Testing\TestResponse;
 use Modules\Billing\Application\AccessCache;
 use Modules\Campaigns\Application\CampaignParts;
 use Modules\Campaigns\Application\CampaignTick;
+use Modules\Campaigns\Application\Jobs\ContinueCampaignJob;
 use Modules\Campaigns\Application\Jobs\StartCampaignJob;
 use Modules\Campaigns\Application\StartCampaign;
 use Modules\Campaigns\Domain\StartOutcome;
@@ -600,15 +601,22 @@ describe('scale', function (): void {
         campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinute()->toIso8601String()])->assertStatus(202);
         $this->travel(2)->minutes();
 
+        // over `campaigns.start.single_max`: written in steps, then today's part a queue chunk per transaction
+        Queue::fake([DrainBroadcast::class, ContinueCampaignJob::class]);
+        config(['campaigns.start.budget_seconds' => 600, 'campaigns.start.queue_chunk' => 25_000]);
         $before = memory_get_usage();
         memory_reset_peak_usage();
         $outcome = inWs($this->ws, fn () => app(StartCampaign::class)->handle($id));
+        expect($outcome)->toBe(StartOutcome::Started)->and(campaignSends($this->ws, $id))->toBe(25_000);
+        Queue::assertPushed(ContinueCampaignJob::class, 1); // the rest of today's part, at once
+        $continued = inWs($this->ws, fn () => app(CampaignParts::class)->handle($id));
         $peak = memory_get_peak_usage() - $before;
 
-        expect($outcome)->toBe(StartOutcome::Started)
+        expect($continued)->toBe(StartOutcome::Started)
             ->and(campaignSends($this->ws, $id))->toBe(100_000)
             ->and($peak)->toBeLessThan(16 * 1024 * 1024);
-        Queue::assertPushed(DrainBroadcast::class, (int) config('whatsapp.broadcast_drains'));
+        expect(campaignGet($this->owner['headers'], $id)['parts'])->toMatchArray(['current' => 1, 'remaining_recipients' => 0]);
+        expect(inWs($this->ws, fn () => Campaign::query()->find($id)?->part_filling))->toBeFalse();
         inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->assertJsonPath('data.audience.count', 100_000)->assertJsonPath('data.stats.queued', 100_000);
     });
 });
@@ -1022,6 +1030,56 @@ describe('starting a big audience in steps (#554)', function (): void {
         $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
         expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Started)->and(campaignSends($this->ws, $id))->toBe(2)
             ->and(campaignGet($this->owner['headers'], $id)['parts'])->toMatchArray(['current' => 1, 'remaining_recipients' => 3]);
+    });
+
+    it('queues a big day\'s part a chunk per transaction, resumable, as one part', function (): void {
+        Queue::fake([DrainBroadcast::class, ContinueCampaignJob::class]);
+        config(['trik.limits.broadcast_daily_cap.default' => 100, 'campaigns.start.single_max' => 3, 'campaigns.start.queue_chunk' => 2, 'campaigns.start.budget_seconds' => 600]);
+        campaignSeed($this->ws, 7);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinute()->toIso8601String()])->assertStatus(202);
+        $this->travel(2)->minutes();
+
+        // the audience (7) is over single_max: written in steps; today's part (all 7 fit) goes 2 per transaction
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Started)->and(campaignSends($this->ws, $id))->toBe(2);
+        Queue::assertPushed(ContinueCampaignJob::class, 1);
+        $row = inWs($this->ws, fn () => Campaign::query()->find($id));
+        expect($row->part_filling)->toBeTrue()->and($row->part)->toBe(1)->and($row->remaining_count)->toBe(5)
+            ->and($row->next_part_at?->isFuture())->toBeFalse();
+
+        // the job was lost: the tick finds the part due and continues it; one chunk per run with no time budget
+        config(['campaigns.start.budget_seconds' => 0]);
+        expect(inWs($this->ws, fn () => app(CampaignParts::class)->handle($id)))->toBe(StartOutcome::Filling)
+            ->and(campaignSends($this->ws, $id))->toBe(4);
+        config(['campaigns.start.budget_seconds' => 600]);
+        expect(inWs($this->ws, fn () => app(CampaignParts::class)->handle($id)))->toBe(StartOutcome::Started)
+            ->and(campaignSends($this->ws, $id))->toBe(7);
+
+        $row = inWs($this->ws, fn () => Campaign::query()->find($id));
+        expect($row->part)->toBe(1)->and($row->part_filling)->toBeFalse()->and($row->remaining_count)->toBe(0)->and($row->next_part_at)->toBeNull()
+            ->and(campaignGet($this->owner['headers'], $id)['parts'])->toMatchArray(['current' => 1, 'total' => 1, 'remaining_recipients' => 0]);
+        // nothing due any more: a second run does nothing
+        expect(inWs($this->ws, fn () => app(CampaignParts::class)->handle($id)))->toBe(StartOutcome::Skipped);
+    });
+
+    it('lets the continue job go on while a day\'s part fills', function (): void {
+        Queue::fake([DrainBroadcast::class, ContinueCampaignJob::class]);
+        config(['trik.limits.broadcast_daily_cap.default' => 100, 'campaigns.start.single_max' => 3, 'campaigns.start.queue_chunk' => 2, 'campaigns.start.budget_seconds' => 0]);
+        campaignSeed($this->ws, 5);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinute()->toIso8601String()])->assertStatus(202);
+        $this->travel(2)->minutes();
+        config(['campaigns.start.budget_seconds' => 600]);
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Started);
+        config(['campaigns.start.budget_seconds' => 0]);
+
+        $job = (new ContinueCampaignJob($id))->withFakeQueueInteractions();
+        inWs($this->ws, fn () => $job->handle(app(CampaignParts::class)));
+        $job->assertReleased(1);
+        $job = (new ContinueCampaignJob($id))->withFakeQueueInteractions();
+        inWs($this->ws, fn () => $job->handle(app(CampaignParts::class)));
+        $job->assertNotReleased();
+        expect(campaignSends($this->ws, $id))->toBe(5);
     });
 
     it('lets the job go on where the time budget stopped', function (): void {
