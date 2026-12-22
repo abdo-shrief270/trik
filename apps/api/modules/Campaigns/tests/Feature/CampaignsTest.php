@@ -29,6 +29,7 @@ use Modules\WhatsApp\Application\BroadcastStats;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\DailyBroadcastLimit;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
+use Modules\WhatsApp\Application\Jobs\ResumeBroadcastDrain;
 use Modules\WhatsApp\Application\LabNumbers;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
@@ -470,20 +471,29 @@ describe('scheduling and the tick', function (): void {
         expect(campaignSends($this->ws, $id))->toBe(1);
     });
 
-    it('wakes a broadcast whose drain jobs were lost', function (): void {
+    it('wakes a broadcast whose drain jobs were lost, without piling up drains while it stays stalled', function (): void {
         campaignOptIns($this->ws, 3);
-        Queue::fake([DrainBroadcast::class]);
+        Queue::fake([DrainBroadcast::class, ResumeBroadcastDrain::class]);
         $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
         campaignSend($this->owner['headers'], $id);
         Queue::assertPushed(DrainBroadcast::class, 1);
 
         campaignTick($this->ws);
         Queue::assertPushed(DrainBroadcast::class, 1); // moving recently: nothing to do
+        Queue::assertNotPushed(ResumeBroadcastDrain::class);
 
         inWs($this->ws, fn () => DB::table('whatsapp_broadcast_stats')->where('broadcast_id', $id)->update(['updated_at' => now()->subMinutes(10)]));
         campaignTick($this->ws);
-        Queue::assertPushed(DrainBroadcast::class, 1 + (int) config('whatsapp.broadcast_drains'));
+        $drains = (int) config('whatsapp.broadcast_drains');
+        Queue::assertPushed(ResumeBroadcastDrain::class, $drains);
+        Queue::assertPushed(ResumeBroadcastDrain::class, fn (ResumeBroadcastDrain $job): bool => $job->broadcastId === $id && $job->slot === $drains);
         inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->assertJsonPath('data.status', 'sending');
+
+        // still stalled a minute later (an outage): the slots' drains are still queued, so nothing more is added
+        $this->travel(1)->minutes();
+        campaignTick($this->ws);
+        campaignTick($this->ws);
+        Queue::assertPushed(ResumeBroadcastDrain::class, $drains);
     });
 });
 
