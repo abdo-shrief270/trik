@@ -476,10 +476,10 @@ It uses Identity only through `Identity\Application\StaffCredentials` (password,
 
 ## Migration names: a known shared prefix
 
-Two migrations share the timestamp prefix `2026_12_27_000100`: `database/migrations/2026_12_27_000100_create_events_outbox.php`
+Several migrations share a timestamp prefix (one review flagged this pair, which shares `2026_12_27_000100`): `database/migrations/2026_12_27_000100_create_events_outbox.php`
 (the app-level outbox, #29) and `modules/Automations/database/migrations/2026_12_27_000100_create_automations_tables.php`.
 Laravel orders migrations by file name, so the full names still sort (`create_automations…` before `create_events…`)
 and each runs once: nothing breaks. They are **not** renamed: the `migrations` table records them by name in
 production, so a rename would run a table's creation again. Use the prefix range you were given for new migrations
-(this PR: `2026_12_31_0012xx`), and check `ls apps/api/{database,modules/*/database}/migrations | sort | uniq -d` style
-for a clash before adding one.
+(e.g. `2026_12_31_0012xx`), and check for a clash before adding one:
+`ls apps/api/database/migrations apps/api/modules/*/database/migrations | grep -o '^[0-9_]\{17\}' | sort | uniq -d`.
