@@ -67,6 +67,16 @@ fails once. Audited `couriers.account_connected` / `_updated` / `_disconnected`.
   else the default account. The courier's name, tracking number and link go on the order; the governorate, area and cash
   to collect are kept on the shipment (the scorecard reads them), and a courier label is stored when the courier returns
   one (`COURIERS_DISK`).
+- **Booking never holds a transaction open on the courier:** the shipment is claimed first (`booking_state: booking`, a
+  placeholder tracking number `pending-<id>`, committed), the courier is called (Bosta: a 10 s timeout), and its answer is
+  recorded in a second transaction (`booked` with the tracking number; or `failed` with `booking_error`, the account's
+  `last_error`). The claim's `booking_key` goes with the booking (`ShipmentRequest::$idempotencyKey`; Bosta gets an
+  `Idempotency-Key` header, the fake courier gives the same tracking number for the same key) and is kept across retries
+  on the same account: booking a failed shipment again, or taking over a claim whose process died (older than two
+  minutes), can't book the parcel twice. A claim in flight answers 409 `shipment-booking`. Only `booked` shipments have
+  labels, tracking, polling, reschedules, settlements and a place in the scorecard; the API shows `tracking_number: null`
+  until then. If two bookings on different accounts both succeed (only possible after a stale takeover), the first one
+  recorded stands and the timeline gets `shipment_booked_twice` so the seller can cancel the other with the courier.
 - **Bulk handoff** (#195): `POST /v1/couriers/handoffs {order_ids (≤ 100), account_id?}` → 202; one `BookHandoffOrder` job
   per order books it like the single endpoint (its own suggestion when no account is given), and the handoff keeps each
   result (`booked`, `existing`, `failed` with the problem code); `GET /v1/couriers/handoffs/{id}`.

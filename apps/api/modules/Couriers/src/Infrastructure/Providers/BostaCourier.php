@@ -180,7 +180,14 @@ final class BostaCourier implements CourierProvider
             'receiver' => ['firstName' => $first, 'lastName' => $last, 'phone' => $request->customerPhone],
             'businessLocationId' => $account->credential('business_location_id') !== '' ? $account->credential('business_location_id') : null,
         ], fn (mixed $v): bool => $v !== null);
-        $data = $this->read(fn (): Response => $this->client($account)->post('/deliveries?apiVersion=1', $body));
+        // a short timeout: the booking is recorded only after this answer (outside any transaction); the key goes along
+        // so a retry of the same booking can be recognised (Bosta's documentation names no idempotency header: the
+        // header is harmless where it is ignored, and the order number is the businessReference either way)
+        $client = $this->client($account)->timeout(10);
+        if ($request->idempotencyKey !== null) {
+            $client = $client->withHeaders(['Idempotency-Key' => $request->idempotencyKey]);
+        }
+        $data = $this->read(fn (): Response => $client->post('/deliveries?apiVersion=1', $body));
         $delivery = is_array($data['data'] ?? null) ? $data['data'] : [];
         $tracking = $delivery['trackingNumber'] ?? null;
         $tracking = is_int($tracking) ? (string) $tracking : $tracking;

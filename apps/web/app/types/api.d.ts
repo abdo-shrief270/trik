@@ -3126,7 +3126,7 @@ export interface paths {
         put?: never;
         /**
          * Book the order's shipment with a courier (#113)
-         * @description Requires the `couriers.shipments.create` permission in the workspace (owners and admins). Books on the account asked for, the courier asked for, or (neither, `couriers` flag) the suggested courier, else the default account; the choice is the decision on the suggestion and an override is logged (#204). One shipment per order: an existing one is returned (200). The courier's name, tracking number and link go on the order (timeline `shipment_created`). The courier's tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag). 409 `secret-unreadable` when the account's credentials can't be read.
+         * @description Requires the `couriers.shipments.create` permission in the workspace (owners and admins). Books on the account asked for, the courier asked for, or (neither, `couriers` flag) the suggested courier, else the default account; the choice is the decision on the suggestion and an override is logged (#204). One shipment per order: an existing one is returned (200). The courier is called outside any database transaction: the shipment is claimed (`booking_state: booking`), the courier is asked with a short timeout and an idempotency key, then the answer is recorded (`booked`, or `failed` with `booking_error`); booking a failed one again retries it with the same key, so the courier can't book the parcel twice. 409 `shipment-booking` while another booking of the order is in flight (a claim older than two minutes is taken over). The courier's name, tracking number and link go on the order (timeline `shipment_created`). The courier's tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag). 409 `secret-unreadable` when the account's credentials can't be read.
          */
         post: operations["bookOrderShipment"];
         delete?: never;
@@ -13434,7 +13434,16 @@ export interface components {
             id: string;
             /** @example fake */
             provider: string;
-            tracking_number: string;
+            /**
+             * @description `booking` while the courier is being asked (the claim is committed before the call), `booked` with its tracking number, `failed` when it refused or did not answer: booking again retries it with the same idempotency key on the same account, so a retry never books the parcel twice
+             * @enum {string}
+             */
+            booking_state?: "booking" | "booked" | "failed";
+            /** @description Why the last booking failed (a problem code: `courier-unavailable`, `courier-unsupported`, `secret-unreadable`, `error`) */
+            booking_error?: string | null;
+            /** @description The courier's tracking number; null until the booking is `booked` */
+            tracking_number: string | null;
+            /** @description Null until the booking is `booked` */
             tracking_url?: string | null;
             /** @enum {string|null} */
             status?: "picked_up" | "in_transit" | "out_for_delivery" | "failed_attempt" | "delivered" | "returned" | null;

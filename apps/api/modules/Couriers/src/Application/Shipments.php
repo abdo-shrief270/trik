@@ -47,6 +47,9 @@ final class Shipments
     /** Seconds after a failed attempt from which another failed report is a new attempt (not the same one again). */
     private const int NEW_ATTEMPT_AFTER = 6 * 3600;
 
+    /** Seconds after which a booking claim still in flight is taken over (its process died): well above the courier's timeout. */
+    private const int BOOKING_STALE_AFTER = 120;
+
     public function __construct(
         private readonly CourierAccounts $accounts,
         private readonly CourierProviders $providers,
@@ -61,6 +64,12 @@ final class Shipments
      * suggested courier, else the default account. One per order: an existing one is returned as it is. The choice is
      * the seller's decision on the suggestion (#204): a different courier is logged as an override.
      *
+     * The courier is never called inside a database transaction: the shipment is claimed first (`booking`, committed),
+     * the courier is called (a short timeout), and its answer is recorded in a second transaction (`booked`, or
+     * `failed`). The claim keeps a `booking_key` sent with the booking: booking again after a failure, a timeout or a
+     * crash retries with the same key on the same account, so the courier can't book the parcel twice. A claim still in
+     * flight answers 409 `shipment-booking`; one older than BOOKING_STALE_AFTER (the process died) is taken over.
+     *
      * @return array{0: Shipment, 1: bool} the shipment, and whether it was booked now
      */
     public function book(string $orderId, ?string $accountId, ?string $providerKey, ?string $actorId, ?string $overrideReason = null): array
@@ -72,45 +81,102 @@ final class Shipments
         }
         [$provider, $account, $model] = $this->accounts->resolve($accountId, $providerKey);
 
-        return DB::transaction(function () use ($orderId, $provider, $account, $model, $actorId, $overrideReason): array {
+        // 1. the claim (committed before the courier is called)
+        /** @var array{0: Shipment, 1: OrderSnapshot|null} $claim */
+        $claim = DB::transaction(function () use ($orderId, $provider, $model, $actorId): array {
             $order = $this->orders->find($orderId) ?? throw Problem::notFound();
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['couriers-shipment:'.$orderId]);
-            $existing = Shipment::query()->where('order_id', $orderId)->where('kind', 'delivery')->first();
-            if ($existing !== null) {
-                return [$existing, false];
+            /** @var Shipment|null $shipment */
+            $shipment = Shipment::query()->where('order_id', $orderId)->where('kind', 'delivery')->lockForUpdate()->first();
+            if ($shipment !== null && $shipment->isBooked()) {
+                return [$shipment, null];
+            }
+            if ($shipment !== null && $shipment->booking_state === Shipment::BOOKING
+                && $shipment->booking_started_at !== null && $shipment->booking_started_at->getTimestamp() > now()->getTimestamp() - self::BOOKING_STALE_AFTER) {
+                throw Problem::conflict('shipment-booking', 'This order is being booked with the courier. Try again in a minute.');
             }
             if (! in_array($order->status, [OrderStatus::Confirmed, OrderStatus::ReadyToShip], true)) {
                 throw Problem::conflict('order-not-ready', 'Only a confirmed order can be shipped.');
             }
-
-            try {
-                $booked = $provider->book($this->request($order, $order->isCod() ? $order->codAmount : 0), $account);
-            } catch (CourierRequestFailed $e) {
-                $model?->forceFill(['last_error' => mb_substr($e->getMessage(), 0, 255)])->save();
-                throw Problem::make(502, 'courier-unavailable', 'The courier did not accept the shipment: '.$e->getMessage());
+            if ($shipment === null) {
+                $shipment = new Shipment(['order_id' => $orderId, 'kind' => 'delivery']);
+                $shipment->id = (string) Str::uuid7();
+                $shipment->tracking_number = 'pending-'.$shipment->id;
             }
-
-            $shipment = Shipment::query()->create([
-                'order_id' => $orderId,
+            // the same courier account again: the same key (the courier recognises the retry); another one: a new key
+            $sameTarget = $shipment->exists && $shipment->provider === $provider->key() && $shipment->account_id === $model?->id;
+            $shipment->fill([
                 'account_id' => $model?->id,
-                'kind' => 'delivery',
                 'provider' => $provider->key(),
-                'tracking_number' => $booked->trackingNumber,
-                'tracking_url' => $booked->trackingUrl,
-                'waybill' => $booked->waybill,
+                'booking_state' => Shipment::BOOKING,
+                'booking_key' => $sameTarget && $shipment->booking_key !== null ? $shipment->booking_key : (string) Str::uuid(),
+                'booking_started_at' => now(),
+                'booking_error' => null,
                 'governorate' => $order->address['governorate'] ?? null,
                 'area' => self::area($order),
                 'cod_amount' => $order->isCod() ? $order->codAmount : 0,
-                'next_poll_at' => in_array(CourierCapability::Polling, $provider->capabilities(), true) ? now()->addMinutes(self::pollMinutes()) : null,
                 'created_by' => $actorId,
-            ]);
+            ])->save();
+
+            return [$shipment, $order];
+        });
+        [$shipment, $order] = $claim;
+        if ($order === null) {
+            return [$shipment, false];
+        }
+        $key = (string) $shipment->booking_key;
+
+        // 2. the courier, outside any transaction
+        try {
+            $booked = $provider->book($this->request($order, $order->isCod() ? $order->codAmount : 0, null, $key), $account);
+        } catch (CourierRequestFailed $e) {
+            $this->bookingFailed($shipment->id, $key, 'courier-unavailable', $model, $e->getMessage());
+            throw Problem::make(502, 'courier-unavailable', 'The courier did not accept the shipment: '.$e->getMessage());
+        } catch (UnsupportedByCourier $e) {
+            $this->bookingFailed($shipment->id, $key, 'courier-unsupported', $model, $e->getMessage());
+            throw Problem::conflict('courier-unsupported', 'This courier can\'t take that through Trik.');
+        } catch (UnreadableSecret) {
+            $this->bookingFailed($shipment->id, $key, 'secret-unreadable', null, null);
+            throw Problem::conflict('secret-unreadable', 'This courier account\'s credentials can\'t be read any more. Enter them again.');
+        } catch (\Throwable $e) {
+            $this->bookingFailed($shipment->id, $key, 'error', null, null);
+            throw $e;
+        }
+
+        // 3. the answer, recorded once
+        return DB::transaction(function () use ($shipment, $key, $booked, $provider, $model, $orderId, $actorId, $overrideReason): array {
+            /** @var Shipment $row */
+            $row = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
+            if ($row->isBooked()) {
+                if ($row->tracking_number !== $booked->trackingNumber) {
+                    // two bookings raced past a stale claim on different accounts: the first one recorded stands
+                    Log::warning('courier booked an order twice', ['shipment' => $row->id, 'provider' => $provider->key()]);
+                    OrderTimeline::add($orderId, 'shipment_booked_twice', $actorId, ['courier' => $provider->key(), 'tracking_number' => $booked->trackingNumber]);
+                }
+
+                return [$row, false];
+            }
+            if ($row->booking_key !== $key) {
+                Log::info('courier booking recorded over a newer claim', ['shipment' => $row->id]);
+            }
+            $row->fill([
+                'account_id' => $model?->id,
+                'provider' => $provider->key(),
+                'booking_state' => Shipment::BOOKED,
+                'booking_key' => $key,
+                'booking_error' => null,
+                'tracking_number' => $booked->trackingNumber,
+                'tracking_url' => $booked->trackingUrl,
+                'waybill' => $booked->waybill,
+                'next_poll_at' => in_array(CourierCapability::Polling, $provider->capabilities(), true) ? now()->addMinutes(self::pollMinutes()) : null,
+            ])->save();
             if ($booked->label !== null) {
-                $this->keepLabel($shipment, $booked->label);
+                $this->keepLabel($row, $booked->label);
             }
             $this->manage->setTracking($orderId, $provider->name(), $booked->trackingNumber, $booked->trackingUrl, $actorId);
             $this->suggestions->decide($orderId, $model?->id, $provider->key(), $actorId, $overrideReason);
 
-            return [$shipment, true];
+            return [$row, true];
         });
     }
 
@@ -297,7 +363,7 @@ final class Shipments
      */
     public function labels(array $orderIds): string
     {
-        $shipments = Shipment::query()->whereIn('order_id', $orderIds)->where('kind', 'delivery')->get()->keyBy('order_id');
+        $shipments = Shipment::query()->whereIn('order_id', $orderIds)->where('kind', 'delivery')->where('booking_state', Shipment::BOOKED)->get()->keyBy('order_id');
         $missing = array_values(array_diff($orderIds, $shipments->keys()->all()));
         if ($missing !== []) {
             throw Problem::unprocessable('not-shipped', 'Some orders have no shipment yet.', ['order_ids' => $missing]);
@@ -376,11 +442,23 @@ final class Shipments
         return [$provider, $account->toAccount()];
     }
 
+    /** The courier refused or failed: the claim becomes `failed` (unless another attempt moved it on meanwhile). */
+    private function bookingFailed(string $shipmentId, string $key, string $code, ?Account $model, ?string $message): void
+    {
+        DB::transaction(function () use ($shipmentId, $key, $code): void {
+            Shipment::query()->whereKey($shipmentId)->where('booking_state', Shipment::BOOKING)->where('booking_key', $key)
+                ->update(['booking_state' => Shipment::FAILED, 'booking_error' => $code, 'updated_at' => now()]);
+        });
+        if ($model !== null && $message !== null) {
+            $model->forceFill(['last_error' => mb_substr($message, 0, 255)])->save();
+        }
+    }
+
     private function openDelivery(string $orderId): Shipment
     {
         $this->orders->find($orderId) ?? throw Problem::notFound();
         $shipment = Shipment::query()->where('order_id', $orderId)->where('kind', 'delivery')->first();
-        if ($shipment === null || $shipment->isFinal()) {
+        if ($shipment === null || ! $shipment->isBooked() || $shipment->isFinal()) {
             throw Problem::conflict('not-shipped', 'This order has no shipment on its way.');
         }
 
@@ -403,7 +481,7 @@ final class Shipments
         }
     }
 
-    private function request(OrderSnapshot $order, int $cod, ?string $description = null): ShipmentRequest
+    private function request(OrderSnapshot $order, int $cod, ?string $description = null, ?string $idempotencyKey = null): ShipmentRequest
     {
         $items = $this->orders->items($order->id);
 
@@ -411,6 +489,7 @@ final class Shipments
             $order->number, $order->customerName ?? '', $order->customerPhone, $order->address, $cod, $order->currency,
             max(1, array_sum(array_column($items, 'quantity'))),
             $description ?? mb_substr(implode(', ', array_map(fn (array $i): string => $i['quantity'].' × '.$i['title'], $items)), 0, 200),
+            idempotencyKey: $idempotencyKey,
         );
     }
 
