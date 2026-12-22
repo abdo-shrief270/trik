@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Onboarding</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F4F6}
+a{color:#4F3BF0;text-decoration:none}a:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.app{display:flex;font-family:'Inter',system-ui,sans-serif;color:#1F2328;background:#FFFFFF;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.rail{flex:0 0 60px;border-right:1px solid #E5E7EB;background:#FAFAFB;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 0}
+.rail a{width:40px;height:40px;border-radius:8px;color:#5F6673;display:flex;align-items:center;justify-content:center;position:relative}
+.rail a.on{background:#EFEDFE;color:#4F3BF0}
+.rail .badge{position:absolute;top:4px;right:3px;min-width:16px;height:16px;border-radius:8px;background:#D92D20;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 3px;box-sizing:border-box}
+.side{flex:0 0 232px;border-right:1px solid #E5E7EB;background:#FAFAFB;padding:14px 10px;box-sizing:border-box;overflow:hidden}
+.grp{margin-top:14px}
+.grp-h{display:flex;align-items:center;gap:4px;font-size:12px;color:#5F6673;font-weight:600;padding:0 8px 4px}
+.grp-h .a{margin-left:auto;display:flex;color:#5F6673}
+.item{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:#1F2328}
+.item:hover{text-decoration:none;background:#F1F2F4}
+.item .n{margin-left:auto;color:#5F6673;font-size:12.5px}
+.item.on{background:#EFEDFE;color:#3B2BC4;font-weight:600}
+.item.on .n{color:#3B2BC4}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:600;flex:0 0 auto;position:relative}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:6px 12px;font:inherit;font-weight:500;color:#1F2328;cursor:pointer;white-space:nowrap}
+.btn.p{background:#4F3BF0;border-color:#4F3BF0;color:#FFFFFF}
+.btn.sm{padding:3px 10px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:#B42318}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;border-radius:4px;padding:0 6px;line-height:20px;white-space:nowrap;font-weight:500}
+.ok{background:#E6F4EC;color:#146C3F}.warn{background:#FFF4DB;color:#7A4F00}.bad{background:#FDECEA;color:#B42318}.info{background:#EFEDFE;color:#3B2BC4}.mute{background:#F3F4F6;color:#3F4650}.out{border:1px solid #D9DCE1;line-height:18px}.trik{background:#B8F25B;color:#14121F}
+.card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px}
+.muted{color:#5F6673}
+.small{font-size:12.5px}
+.h1{font-size:21px;font-weight:700;margin:0;font-family:'Space Grotesk',sans-serif;letter-spacing:-0.01em}
+.h2{font-size:15px;font-weight:600;margin:0;font-family:'Space Grotesk',sans-serif}
+.topbar{height:56px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:10px;padding:0 20px;box-sizing:border-box;flex:0 0 auto}
+.fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:3px 10px;font:inherit;font-size:13px;color:#1F2328;white-space:nowrap}
+.fchip.on{background:#EFEDFE;border-color:#CBC4FB;color:#3B2BC4;font-weight:500}
+.cb{width:16px;height:16px;border:1.5px solid #B8BDC6;border-radius:4px;box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;background:#fff}
+.cb.on{background:#4F3BF0;border-color:#4F3BF0}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;font-weight:500;color:#5F6673;font-size:12.5px;padding:8px 12px;border-bottom:1px solid #E5E7EB;background:#FAFAFB;white-space:nowrap}
+table.t td{padding:10px 12px;border-bottom:1px solid #F0F1F3;vertical-align:middle}
+table.t tr.sel td{background:#F6F5FF}
+.r,table.t .r{text-align:right}
+.tabs{display:flex;gap:20px;border-bottom:1px solid #E5E7EB;padding:0 20px}
+.tabs a{color:#5F6673;padding:10px 0 9px;font-weight:500;border-bottom:2px solid transparent}
+.tabs a.on{color:#4F3BF0;border-bottom-color:#4F3BF0}
+.tabs a:hover{text-decoration:none;color:#1F2328}
+.kpi{padding:14px 16px}
+.kpi .v{font-size:23px;font-weight:700;margin-top:2px;font-family:'Space Grotesk',sans-serif}
+.bar{height:6px;background:#F0F1F3;border-radius:3px;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:3px}
+.tog{width:32px;height:18px;border-radius:9px;background:#C9CDD4;position:relative;flex:0 0 auto}
+.tog::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tog.on{background:#4F3BF0}.tog.on::after{left:16px}
+.field{border:1px solid #D9DCE1;border-radius:6px;padding:6px 10px;background:#fff;display:flex;align-items:center;gap:8px}
+</style>
+</helmet>
+<div class="app" style="min-height: 900px;">
+
+<div style="flex: 1; display: flex; flex-direction: column; background: #FAFAFB">
+  <div class="topbar" style="background: #fff"><svg role="img" aria-label="Trik" width="28" height="28" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#4F3BF0"></rect><g transform="translate(3.4 9.6) scale(0.45)" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 L11 27 L27 9" stroke="rgba(255,255,255,.42)"/><path d="M15 19 L23 27 L39 9" stroke="rgba(255,255,255,.78)"/><path d="M27 19 L35 27 L51 9" stroke="#B8F25B"/></g></svg><strong style="font-size: 19px; font-weight: 700; letter-spacing: -0.02em">trik</strong>
+    <span class="muted" style="margin-left: 16px">Setup · 1 of 6 done</span>
+    <div class="bar" style="width: 160px"><i style="width: 17%; background: #4F3BF0"></i></div>
+    <a href="#" style="margin-left: auto">Skip for now</a>
+  </div>
+  <div style="flex: 1; display: flex; gap: 24px; padding: 32px 48px; align-items: flex-start">
+    <ol style="list-style: none; margin: 0; padding: 0; flex: 0 0 280px; display: flex; flex-direction: column; gap: 4px"><li style="display: flex; gap: 12px; padding: 10px; border-radius: 8px; "><span style="width: 28px; height: 28px; border-radius: 50%; background: #146C3F; color: #fff; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></span><div><div style="font-weight: 600">Connect WhatsApp</div><div class="small muted">+20 10 1234 5678</div></div></li><li style="display: flex; gap: 12px; padding: 10px; border-radius: 8px; background: #EFEDFE;"><span style="width: 28px; height: 28px; border-radius: 50%; background: #4F3BF0; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px">2</span><div><div style="font-weight: 600">Connect your store</div><div class="small muted">Orders flow in automatically</div></div></li><li style="display: flex; gap: 12px; padding: 10px; border-radius: 8px; "><span style="width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid #C9CDD4; color: #5F6673; display: flex; align-items: center; justify-content: center; font-size: 13px; box-sizing: border-box">3</span><div><div style="font-weight: 500">Connect a payment gateway</div><div class="small muted">For deposits and paid orders</div></div></li><li style="display: flex; gap: 12px; padding: 10px; border-radius: 8px; "><span style="width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid #C9CDD4; color: #5F6673; display: flex; align-items: center; justify-content: center; font-size: 13px; box-sizing: border-box">4</span><div><div style="font-weight: 500">Connect couriers</div><div class="small muted">Bosta, J&amp;T, Aramex, Mylerz</div></div></li><li style="display: flex; gap: 12px; padding: 10px; border-radius: 8px; "><span style="width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid #C9CDD4; color: #5F6673; display: flex; align-items: center; justify-content: center; font-size: 13px; box-sizing: border-box">5</span><div><div style="font-weight: 500">Set confirmation rules</div><div class="small muted">Risk limit and deposit amount</div></div></li><li style="display: flex; gap: 12px; padding: 10px; border-radius: 8px; "><span style="width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid #C9CDD4; color: #5F6673; display: flex; align-items: center; justify-content: center; font-size: 13px; box-sizing: border-box">6</span><div><div style="font-weight: 500">Invite your team</div><div class="small muted">Agents and confirmation callers</div></div></li></ol>
+
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <section class="card" style="padding: 14px 16px; display: flex; gap: 12px; align-items: center">
+        <span style="width: 36px; height: 36px; border-radius: 8px; background: #E6F4EC; color: #1A9E55; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>
+        <div style="flex: 1"><div style="font-weight: 600">WhatsApp connected</div><div class="small muted">Laila Fashion · +20 10 1234 5678 · Quality: High · Limit: 1K chats/day</div></div>
+        <span class="chip ok"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg> Connected</span>
+      </section>
+
+      <section class="card" style="padding: 24px">
+        <div class="small muted">Step 2 of 6</div>
+        <h2 style="margin: 2px 0 4px; font-size: 22px; font-weight: 700">Connect your store</h2>
+        <p class="muted" style="margin: 0 0 18px">We import products and the last 90 days of orders, then sync new orders in real time. Nothing changes in your store.</p>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px"><label style="display: flex; align-items: center; gap: 12px; border: 2px solid #4F3BF0; border-radius: 8px; padding: 12px 14px; background: #F6F5FF; cursor: pointer">
+<span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 8px; background: #F3F4F6; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; color: #3F4650">SH</span>
+<span style="flex: 1; font-weight: 600">Shopify</span><span class="chip info">Most used</span></label><label style="display: flex; align-items: center; gap: 12px; border: 1px solid #E5E7EB; border-radius: 8px; padding: 12px 14px; background: #fff; cursor: pointer">
+<span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 8px; background: #F3F4F6; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; color: #3F4650">WC</span>
+<span style="flex: 1; font-weight: 600">WooCommerce</span></label><label style="display: flex; align-items: center; gap: 12px; border: 1px solid #E5E7EB; border-radius: 8px; padding: 12px 14px; background: #fff; cursor: pointer">
+<span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 8px; background: #F3F4F6; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; color: #3F4650">EO</span>
+<span style="flex: 1; font-weight: 600">EasyOrders</span></label><label style="display: flex; align-items: center; gap: 12px; border: 1px solid #E5E7EB; border-radius: 8px; padding: 12px 14px; background: #fff; cursor: pointer">
+<span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 8px; background: #F3F4F6; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; color: #3F4650">YC</span>
+<span style="flex: 1; font-weight: 600">YouCan</span></label><label style="display: flex; align-items: center; gap: 12px; border: 1px solid #E5E7EB; border-radius: 8px; padding: 12px 14px; background: #fff; cursor: pointer">
+<span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 8px; background: #F3F4F6; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; color: #3F4650">ZD</span>
+<span style="flex: 1; font-weight: 600">Zid</span></label><label style="display: flex; align-items: center; gap: 12px; border: 1px solid #E5E7EB; border-radius: 8px; padding: 12px 14px; background: #fff; cursor: pointer">
+<span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 8px; background: #F3F4F6; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; color: #3F4650">SA</span>
+<span style="flex: 1; font-weight: 600">Salla</span></label></div>
+        <div style="margin-top: 18px">
+          <div class="small muted" style="margin-bottom: 6px">Your Shopify store address</div>
+          <div style="display: flex; gap: 10px"><label class="field" style="flex: 1"><span class="sr">Store address</span><input type="text" value="laila-fashion" style="border: 0; font: inherit; flex: 1; min-width: 0; outline: none"><span class="muted">.myshopify.com</span></label><button class="btn p">Connect Shopify</button></div>
+          <div class="small muted" style="margin-top: 8px">No store? <a href="#">Use Trik with manual orders</a> or <a href="#">connect via API</a>.</div>
+        </div>
+      </section>
+
+      <section class="card" style="padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; background: #F6F5FF; border-color: #DCD8FD">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4F3BF0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>
+        <div class="small"><div style="font-weight: 600; font-size: 13.5px">You pay Meta directly for WhatsApp messages</div><div class="muted" style="margin-top: 2px">Add a card in WhatsApp Manager to send marketing campaigns. Your Trik plan covers the platform only. <a href="#">Open WhatsApp Manager</a></div></div>
+      </section>
+    </div>
+
+    <aside class="card" style="flex: 0 0 280px; padding: 16px">
+      <h2 class="h2" style="margin-bottom: 10px">After setup you get</h2>
+      <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px" class="small">
+        <li style="display: flex; gap: 8px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#146C3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg><span>Every COD order confirmed on WhatsApp within minutes</span></li>
+        <li style="display: flex; gap: 8px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#146C3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg><span>Deposits on risky orders, paid to your own gateway</span></li>
+        <li style="display: flex; gap: 8px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#146C3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg><span>Real profit per order after ads, shipping and returns</span></li>
+        <li style="display: flex; gap: 8px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#146C3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg><span>The best courier picked for each area</span></li>
+      </ul>
+      <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid #F0F1F3; display: flex; gap: 10px; align-items: center"><span class="av" aria-hidden="true" style="width: 32px; height: 32px; background: #E0F0EC; color: #1D6B57; font-size: 14px">R</span><div class="small"><div style="font-weight: 600">Need help?</div><a href="#">Book a 15-min setup call</a></div></div>
+    </aside>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
