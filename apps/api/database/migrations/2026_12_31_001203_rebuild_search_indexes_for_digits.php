@@ -7,8 +7,10 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Rebuilds the trigram indexes built on trik_search_normalize after 2026_12_31_001202 changed it (Arabic-Indic digits
- * kept): the message search (whatsapp_messages_search_idx, one index per monthly partition) and the contact name search
- * (contacts_contacts_name_search_idx). Their entries still hold the old values, so a search for "٠١٢" would miss old rows.
+ * kept): the message search (whatsapp_messages_search_idx, one index per monthly partition), the contact name search
+ * (contacts_contacts_name_search_idx) and the Instagram/Messenger people search (channels_identities_search_idx). Their
+ * entries still hold the old values, so a search for "٠١٢" would miss old rows. An index that doesn't exist on a
+ * database is skipped.
  *
  * REINDEX CONCURRENTLY, one index at a time, outside a transaction: reads and writes (the webhook path, status updates)
  * go on during each build; only a short SHARE UPDATE EXCLUSIVE wait at its start and end, capped by lock_timeout (behind
@@ -21,7 +23,7 @@ return new class extends Migration
     public $withinTransaction = false;
 
     /** @var list<string> */
-    private const array INDEXES = ['whatsapp_messages_search_idx', 'contacts_contacts_name_search_idx'];
+    private const array INDEXES = ['whatsapp_messages_search_idx', 'contacts_contacts_name_search_idx', 'channels_identities_search_idx'];
 
     public function up(): void
     {

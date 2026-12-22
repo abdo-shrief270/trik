@@ -2111,7 +2111,7 @@ paths:
           type: string
           minLength: 2
           maxLength: 100
-        description: 'Search the customer''s name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548).'
+        description: 'Search the customer''s name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), and the name or username of Messenger, Instagram and website chat people (or the customer they are linked to), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548).'
       - in: query
         name: team
         schema:
@@ -9896,7 +9896,7 @@ paths:
       tags:
       - Billing
       security: []
-      description: 'Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in `currency` (default EGP), priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial''s terms and whether VAT is charged. Money in integer minor units of the currency. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.'
+      description: 'Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in a currency, priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial''s terms and the VAT added to these prices. Money in integer minor units of the currency. The currency: `?currency=` when given; otherwise the visitor''s country as Cloudflare''s edge reports it (`CF-IPCountry`, two letters; `XX` and anything else are ignored) picks that country''s billing currency (Egypt EGP, Saudi Arabia SAR, the UAE AED, other countries USD) when plans are priced in it, else EGP (owner decision 2026-12-21). A list chosen by the visitor''s country is only cached by the browser (`Cache-Control: private, max-age=300`, `Vary: CF-IPCountry`); with `?currency=` it is `public, max-age=300` (`private` on a call from the seller app''s origin, which carries its session cookies). VAT: Egyptian VAT on EGP prices when it is on; none on SAR, AED and USD until Trik registers there. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.'
       responses:
         '200':
           description: Plans, in display order
@@ -9922,7 +9922,19 @@ paths:
                         - SAR
                         - AED
                         - USD
-                        description: The currency asked for.
+                        description: 'The currency listed: the one asked for, else the visitor''s country''s billing currency when plans are priced in it, else EGP.'
+                      currency_source:
+                        type: string
+                        enum:
+                        - query
+                        - country
+                        - default
+                        description: 'Where `currency` came from: `?currency=`, the visitor''s country (`country`), or the default (EGP).'
+                      country:
+                        type:
+                        - string
+                        - 'null'
+                        description: The visitor's country from the edge (two letters) when no currency was asked for; null otherwise or when unknown.
                       currencies:
                         type: array
                         items:
@@ -9956,11 +9968,23 @@ paths:
                         required:
                         - enabled
                         - rate_basis_points
+                        description: 'The VAT added to these prices: Egyptian VAT (14%, `rate_basis_points` 1400) on EGP prices when it is on; none (false, 0) on SAR, AED and USD.'
                     required:
                     - currency
                     - currencies
                     - trial
                     - vat
+                    - currency_source
+                    - country
+          headers:
+            Cache-Control:
+              description: '`public, max-age=300` with `?currency=` (`private` on a call from the seller app''s own origin, which carries its session and XSRF cookies); `private, max-age=300` when the visitor''s country chose the currency.'
+              schema:
+                type: string
+            Vary:
+              description: '`CF-IPCountry` when the visitor''s country chose the currency.'
+              schema:
+                type: string
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -9969,7 +9993,7 @@ paths:
       - name: currency
         in: query
         required: false
-        description: EGP (default), SAR, AED or USD; anything else is 422.
+        description: EGP, SAR, AED or USD (anything else is 422). Wins over the visitor's country; without it, the visitor's country's billing currency when plans are priced in it, else EGP.
         schema:
           type: string
           enum:
@@ -9977,7 +10001,12 @@ paths:
           - SAR
           - AED
           - USD
-          default: EGP
+      - in: header
+        name: CF-IPCountry
+        required: false
+        schema:
+          type: string
+        description: 'Set by Cloudflare''s edge (a client''s own value is replaced): the visitor''s country, ISO 3166-1 alpha-2. Used only without `?currency=`.'
   /billing/subscription:
     get:
       operationId: billingSubscription
@@ -11139,7 +11168,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.billing.currency
-      description: 'Requires `platform.billing.currency` (owner staff). Needs a reason and a fresh authenticator code (`step-up-required`). Sets (`currency`) or clears (`currency: null`) the workspace''s billing-currency override (#147): it wins over the country and the currency its first payment locked. It applies from the next term: a running paid term keeps its currency until it renews (a trial''s first term takes it). Setting the override it already has changes nothing and audits nothing. Audited `billing.currency_overridden` with the override and the billing currency before and after.'
+      description: 'Requires `platform.billing.currency` (owner staff). Needs a reason and a fresh authenticator code (`step-up-required`). Sets (`currency`) or clears (`currency: null`) the workspace''s billing-currency override (#147): it wins over the country and the currency its first payment locked. It applies from the next term: a running paid term keeps its currency until it renews (a trial''s first term takes it). A workspace without a subscription gets no trial for it: the override waits and the subscription takes it when it starts (audited `applies_at` `subscription_start`). Setting the override it already has changes nothing and audits nothing. Audited `billing.currency_overridden` with the override and the billing currency before and after.'
       parameters:
       - in: path
         name: workspace
@@ -15835,7 +15864,7 @@ paths:
       operationId: analyticsAgents
       summary: Agent performance
       x-permission: analytics.performance.view
-      description: 'Per agent: customers handled, messages, first response (median), conversations resolved, targets missed, orders confirmed and their value (#143). With `analytics.reports.view` every member who did something; without it (agents) only your own row. 92 days at most. Behind the `reports` feature.'
+      description: 'Per agent: customers handled, messages, first response (median), conversations resolved, targets missed, orders confirmed and their value (#143). With `analytics.reports.view` every member who did something; without it (agents) only your own row. Confirmed revenue only for `team.commission.view_all`, else your own. 92 days at most. Behind the `reports` feature.'
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: query
@@ -29017,7 +29046,7 @@ paths:
                   minimum: 0
                   maximum: 10000
       x-permission: team.targets.manage
-      description: 'Requires `team.targets.manage` (owners and admins). Targets are optional per measure (null: none); commission per delivered order (piastres) and a rate on delivered value (basis points). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      description: 'Requires `team.targets.manage` (owners and admins). Targets are optional per measure (null: none); commission per delivered order (piastres) and a rate on delivered value (basis points). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default). Without `team.commission.view_all` (a custom role with `team.targets.manage`), setting another agent''s target answers what was set only: `results`, `progress` and `commission.amount` are null.'
       responses:
         '200':
           description: The agent's month
@@ -29428,7 +29457,7 @@ paths:
       operationId: aiAssistSuggestion
       summary: Suggest a reply
       x-permission: ai.assist.use
-      description: 'A draft reply (#233) from the conversation and the agent''s approved knowledge, in the customer''s language and dialect (#257), for a person to edit and send: nothing is sent. Facts it doesn''t have are left as [?]. Needs `inbox.conversations.view` too. Metered and audited (without text); 30 a minute per person. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.'
+      description: 'A draft reply (#233) from the conversation and the agent''s approved knowledge, in the customer''s language and dialect (#257), for a person to edit and send: nothing is sent. Facts it doesn''t have are left as [?]. Needs `inbox.conversations.view` too. Metered and audited (without text); 30 a minute per person. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the assistant reads WhatsApp conversations only for now).'
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - name: conversation
@@ -29475,6 +29504,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
@@ -29490,7 +29521,7 @@ paths:
       operationId: aiAssistSummary
       summary: Summarise a conversation
       x-permission: ai.assist.use
-      description: 'Up to 5 bullet points (#233): what the customer wants, what was done, what is open. Needs `inbox.conversations.view` too. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.'
+      description: 'Up to 5 bullet points (#233): what the customer wants, what was done, what is open. Needs `inbox.conversations.view` too. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the assistant reads WhatsApp conversations only for now).'
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - name: conversation
@@ -29524,6 +29555,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
@@ -30249,7 +30282,7 @@ paths:
       operationId: aiConversation
       summary: The agent in a conversation
       x-permission: inbox.conversations.view
-      description: 'Whether the agent answers this conversation (`active`), was paused by a person (`paused`: a person replied, typed, or paused it) or handed it off (`handed_off`, with the summary for the team; #262). Behind `ai_agent`.'
+      description: 'Whether the agent answers this conversation (`active`), was paused by a person (`paused`: a person replied, typed, or paused it) or handed it off (`handed_off`, with the summary for the team; #262). Behind `ai_agent`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the agent answers WhatsApp conversations only for now).'
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - name: conversation
@@ -30277,6 +30310,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /ai/conversations/{conversation}/pause:
     post:
       tags:
@@ -30284,7 +30319,7 @@ paths:
       operationId: aiConversationPause
       summary: Take the conversation from the agent
       x-permission: inbox.conversations.reply
-      description: The agent stops answering this conversation (#262). A person's reply does the same on its own. Real time `ai.paused`. Audited. Behind `ai_agent`.
+      description: The agent stops answering this conversation (#262). A person's reply does the same on its own. Real time `ai.paused`. Audited. Behind `ai_agent`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the agent answers WhatsApp conversations only for now).
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - name: conversation
@@ -30312,6 +30347,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /ai/conversations/{conversation}/resume:
     post:
       tags:
@@ -30319,7 +30356,7 @@ paths:
       operationId: aiConversationResume
       summary: Give the conversation back to the agent
       x-permission: inbox.conversations.reply
-      description: The agent answers this conversation again (its turn count starts over). Real time `ai.resumed`. Audited. Behind `ai_agent`.
+      description: The agent answers this conversation again (its turn count starts over). Real time `ai.resumed`. Audited. Behind `ai_agent`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the agent answers WhatsApp conversations only for now).
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - name: conversation
@@ -30347,6 +30384,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /channels/accounts:
     get:
       operationId: listChannelAccounts
@@ -31011,7 +31050,7 @@ paths:
           type: string
           format: uuid
       x-permission: channels.comments.reply
-      description: 'Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`). Counts against the account''s hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta''s refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.'
+      description: 'Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`): the comment is claimed before Meta is asked, so two people answering at once never both post; a refusal or the hourly limit gives the claim back, and a claim left without a reply (an error after the claim, a worker that died) can be taken over after `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120), still by one person at a time. Counts against the account''s hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta''s refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.'
       requestBody:
         required: true
         content:
@@ -39880,6 +39919,7 @@ components:
           - mode
           - cap
           - confirmations_stopped
+          - held_back
           properties:
             mode:
               type: string
@@ -39893,7 +39933,10 @@ components:
               - 'null'
             confirmations_stopped:
               type: boolean
-              description: 'New orders are not sent for confirmation now (block, or the cap is reached): they wait for a person, with `confirmation_skipped` (`plan_limit`) on their timeline.'
+              description: 'New orders are not sent for confirmation now (block, or the cap is reached): they wait for a person, with `confirmation_skipped` (`plan_limit`) on their timeline. Each decision counts only the orders let through before it and the undecided ones that entered before it, so the bundle and the cap are used exactly.'
+            held_back:
+              type: integer
+              description: Orders this period whose confirmation the setting held back (block, or the cap reached). Counted on the meter, never billed, and they don't use the cap's room.
         currency:
           type: string
         timezone:
@@ -40202,6 +40245,39 @@ components:
       properties:
         billing_currency:
           $ref: '#/components/schemas/BillingCurrency'
+        country_check:
+          type: object
+          description: 'The workspace''s declared country (what its billing currency follows) against the country of each connected WhatsApp business number, by calling code (owner decision 2026-12-21). A signal only: nothing changes by itself.'
+          required:
+          - declared
+          - numbers
+          - mismatch
+          properties:
+            declared:
+              type: string
+              description: Settings → Localisation, two letters.
+            numbers:
+              type: array
+              description: Each active connected number (never the test number), oldest first.
+              items:
+                type: object
+                required:
+                - calling_code
+                - country
+                properties:
+                  calling_code:
+                    type:
+                    - string
+                    - 'null'
+                    description: Null when outside the countries Trik knows.
+                  country:
+                    type:
+                    - string
+                    - 'null'
+                    description: The calling code's country; null when outside the countries Trik knows.
+            mismatch:
+              type: boolean
+              description: A number's country differs from the declared one (an unknown calling code counts as different). False without numbers.
         subscription:
           oneOf:
           - $ref: '#/components/schemas/BillingSubscription'
@@ -40368,6 +40444,7 @@ components:
       - payments
       - payment_methods
       - credit
+      - country_check
     LocalizedText:
       type: object
       required:
@@ -40481,6 +40558,7 @@ components:
       - id
       - conversation_id
       - author_id
+      - author_kind
       - body
       - mentions
       - created_at
@@ -40495,6 +40573,12 @@ components:
         author_id:
           type: string
           format: uuid
+        author_kind:
+          type: string
+          enum:
+          - user
+          - ai_agent
+          description: '`ai_agent`: written by the AI agent (its hand-off summary), not a person; `author_id` is then a fixed id that is no team member''s, and nobody can edit the note.'
         body:
           type: string
           maxLength: 4000
@@ -42693,6 +42777,7 @@ components:
               type:
               - string
               - 'null'
+              description: 'The ad or post''s link from Meta''s referral: an absolute `https:` URL only; null for anything else (http, javascript:, malformed).'
             headline:
               type:
               - string
@@ -43439,7 +43524,10 @@ components:
           type: integer
           description: Orders they moved to confirmed in the period.
         confirmed_revenue_minor:
-          type: integer
+          type:
+          - integer
+          - 'null'
+          description: Minor units. Everyone's with `team.commission.view_all` (owners, admins, supervisors); otherwise only your own row's, null on the others (owner decision 2026-12-18). The CSV export leaves it empty the same way.
         satisfaction:
           type:
           - number
@@ -48955,6 +49043,7 @@ components:
       - impressions
       - clicks
       - source
+      - counted
       properties:
         id:
           type: string
@@ -49018,6 +49107,9 @@ components:
           enum:
           - api
           - csv
+        counted:
+          type: boolean
+          description: 'Whether the row counts in profit and the ad results. One source per platform and day: when a connected account synced any row for the platform''s day, that day''s CSV rows of the platform are listed but not counted (the API wins). Within the counted source, the most detailed level wins: a campaign row doesn''t count when the source has ad set or ad rows of that campaign that day, an ad set row doesn''t count when it has ad rows of that ad set.'
     ProfitNumbers:
       type: object
       required:
@@ -49200,6 +49292,7 @@ components:
           type:
           - string
           - 'null'
+          description: 'The ad or post''s link from Meta''s referral: an absolute `https:` URL only; null for anything else (http, javascript:, malformed).'
         ad_name:
           type:
           - string
@@ -50036,7 +50129,9 @@ components:
         currency:
           type: string
         results:
-          type: object
+          type:
+          - object
+          - 'null'
           required:
           - confirmed_orders
           - confirmed_value
@@ -50051,6 +50146,7 @@ components:
               type: integer
             delivered_value:
               type: integer
+          description: Null in the answer to setting another agent's target without `team.commission.view_all`.
         targets:
           type: object
           required:
@@ -50071,7 +50167,9 @@ components:
               - integer
               - 'null'
         progress:
-          type: object
+          type:
+          - object
+          - 'null'
           required:
           - confirmed_orders
           - delivered_orders
@@ -50089,6 +50187,7 @@ components:
               type:
               - number
               - 'null'
+          description: Null like `results`.
         commission:
           type: object
           required:
@@ -50101,8 +50200,10 @@ components:
             rate_bp:
               type: integer
             amount:
-              type: integer
-              description: Piastres.
+              type:
+              - integer
+              - 'null'
+              description: Piastres. Null like `results`.
     AgentActivityDay:
       type: object
       required:
@@ -50395,7 +50496,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model''s hand-off reason.'
+          description: 'Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model''s hand-off reason.'
         cost_micros:
           type: integer
         rating:

@@ -40,6 +40,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `ProviderRegistry` | the adapter for a connected number |
 | `CampaignRecipients::recent(phones, since)` | the last campaign message sent, delivered or read to each phone since a time (Automations' "campaign reply" trigger) |
 | `ConnectNumber` | connect a number with provider credentials (pilot onboarding) |
+| `NumberDirectory` | the active workspace's numbers for other modules: active, phone digits, the default number, default teams, `businessPhones()` (connected business numbers' phones, never the test number: Billing's country check in HQ) |
 | `SendMessage` | log as queued and send on the queue with retries (records `sent_by`; `automatic: true` for messages Trik sends on its own, carried on `LoggedMessage` and stored on the message: `automatic` in the API, #553; `apiKeyId`: the developer API key that sent it, stored as `api_key_id` for the per-key cost split) |
 | `OutgoingMessages` | request rules and builder for outgoing messages, shared by every endpoint that sends |
 | `MessageComposer` | builds what an agent sends (#65, #66): feature flags, stored files (`media.file_id`), reactions and quoted replies by Trik's message id, product cards from Commerce's catalogue |

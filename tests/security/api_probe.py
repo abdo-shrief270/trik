@@ -1075,6 +1075,22 @@ check("the organization owner sees every workspace's billing", r.status_code == 
 # plans per currency and the overage setting (#147): the offer and the setting are the workspace's own, owners only
 r = call("GET", "/v1/billing/plans?currency=KWD")
 check("the public catalogue refuses a currency plans can't be priced in", r.status_code == 422, r.status_code)
+# the visitor's country (CF-IPCountry, set by Cloudflare's edge) picks the currency only as two letters; forged values
+# fall back to EGP, never an error; ?currency= wins; a list chosen by country is never cached by a shared cache
+for bad in ("EG' OR 1=1--", "SAU", "XX", "<script>", "../../etc"):
+    r = call("GET", "/v1/billing/plans", headers={"CF-IPCountry": bad})
+    meta = r.json().get("meta", {}) if r.status_code == 200 else {}
+    check(f"the public catalogue ignores a forged visitor country {bad!r}", r.status_code == 200 and meta.get("currency") == "EGP" and meta.get("country") is None,
+          f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/billing/plans", headers={"CF-IPCountry": "SA"})
+check("a list chosen by the visitor's country varies with it and is private to the browser",
+      r.status_code == 200 and "CF-IPCountry" in r.headers.get("Vary", "") and "private" in r.headers.get("Cache-Control", "")
+      and r.json()["meta"]["country"] == "SA", f"{r.status_code} {r.headers.get('Vary')} {r.headers.get('Cache-Control')}")
+r = call("GET", "/v1/billing/plans?currency=EGP", headers={"CF-IPCountry": "SA"})
+check("?currency= wins over the visitor's country", r.status_code == 200 and r.json()["meta"]["currency"] == "EGP" and r.json()["meta"]["currency_source"] == "query",
+      f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/billing/usage", B["token"], A["ws"])
+check("a non-member cannot read another workspace's usage (held-back orders)", r.status_code == 403, r.status_code)
 r = call("GET", "/v1/billing/offer", AGENT["token"], A["ws"])
 check("an agent cannot see the workspace's plan offer", r.status_code == 403, r.status_code)
 r = call("GET", "/v1/billing/offer", B["token"], A["ws"])
@@ -1129,6 +1145,19 @@ rows = r.json()["data"]["agents"] if r.status_code == 200 else None
 check("an agent sees only their own performance row", rows is not None and r.json()["data"]["scope"] == "own" and all(x["user_id"] == AGENT["id"] for x in rows), f"{r.status_code} {r.text[:160]}")
 r = patient("GET", "/v1/analytics/agents", SUP["token"], A["ws"])
 check("a supervisor sees every agent", r.status_code == 200 and r.json()["data"]["scope"] == "all", f"{r.status_code} {r.text[:120]}")
+AN_RO = member(A["ws"], "read_only")
+r = patient("GET", "/v1/analytics/agents", AN_RO["token"], A["ws"])
+rows = r.json()["data"]["agents"] if r.status_code == 200 else None
+check("read-only sees every agent's counts but no other agent's confirmed revenue",
+      rows is not None and all(x["confirmed_revenue_minor"] is None for x in rows if x["user_id"] != AN_RO["id"]), f"{r.status_code} {r.text[:160]}")
+r = patient("GET", "/v1/analytics/exports/agents", AN_RO["token"], A["ws"])
+import csv as _csv, io as _io
+_lines = [row for row in _csv.reader(_io.StringIO(r.text.lstrip("\ufeff"))) if row] if r.status_code == 200 else []
+_col = _lines[0].index("confirmed_revenue") if _lines and "confirmed_revenue" in _lines[0] else None
+_uid = _lines[0].index("user_id") if _lines and "user_id" in _lines[0] else None
+check("read-only's agents export has no other agent's revenue",
+      r.status_code == 200 and (len(_lines) <= 1 or (_col is not None and _uid is not None and all(row[_col] == "" for row in _lines[1:] if row[_uid] != AN_RO["id"]))),
+      f"{r.status_code} {r.text[:160]}")
 r = patient("GET", f"/v1/analytics/campaigns/{CAMPAIGN}/results?days=365", A["token"], A["ws"])
 check("campaign attribution is capped at 30 days", r.status_code == 422, r.status_code)
 r = patient("GET", "/v1/analytics/funnel?from=2020-01-01&to=2026-01-01", A["token"], A["ws"])
@@ -1560,6 +1589,24 @@ check("an owner overrides the billing currency of the workspace in the path only
 r = patient("PUT", CUR_PATH, HQ_OWNER["admin"], body={**REASON, "currency": None})
 row = data_sql(f"select coalesce(billing_currency_override, '-') from billing_subscriptions where workspace_id = '{C['ws']}'")
 check("an owner clears the override", r.status_code == 200 and row == "-" and r.json()["data"]["billing_currency"]["source"] != "override", f"{r.status_code} {row}")
+# a workspace without a subscription: the override waits for it, no trial is started (#591 follow-up)
+NOSUB = signup("billing-nosub")
+NOSUB_PATH = f"/v1/admin/workspaces/{NOSUB['ws']}/billing/currency"
+r = patient("PUT", NOSUB_PATH, HQ_FINANCE["admin"], body={**REASON, "currency": "USD"})
+check("finance staff cannot set a waiting override either", r.status_code == 403, r.status_code)
+r = patient("PUT", NOSUB_PATH, HQ_OWNER["admin"], body={**REASON, "currency": "AED", "workspace_id": C["ws"], "set_at": "2000-01-01T00:00:00Z"})
+subs = data_sql(f"select count(*) from billing_subscriptions where workspace_id = '{NOSUB['ws']}'")
+waiting = data_sql(f"select workspace_id || ' ' || currency from billing_currency_overrides where workspace_id in ('{NOSUB['ws']}', '{C['ws']}')")
+check("an override on a workspace without a subscription starts no trial and waits for the one in the path",
+      r.status_code == 200 and r.json()["data"]["subscription"] is None and r.json()["data"]["billing_currency"]["source"] == "override" and subs == "0"
+      and waiting == f"{NOSUB['ws']} AED", f"{r.status_code} {subs} {waiting} {r.text[:160]}")
+r = call("GET", "/v1/billing/subscription", NOSUB["token"], NOSUB["ws"])
+waiting = data_sql(f"select count(*) from billing_currency_overrides where workspace_id = '{NOSUB['ws']}'")
+check("the subscription takes the waiting override when it starts", r.status_code == 200 and r.json()["data"]["billing_currency"] == {"currency": "AED", "source": "override"} and waiting == "0",
+      f"{r.status_code} {waiting} {r.text[:160]}")
+r = patient("GET", f"/v1/admin/workspaces/{NOSUB['ws']}/billing", HQ_SUPPORT["admin"])
+check("HQ billing shows the country check (declared country against the WhatsApp numbers)",
+      r.status_code == 200 and r.json()["data"]["country_check"] == {"declared": "EG", "numbers": [], "mismatch": False}, f"{r.status_code} {r.text[:160]}")
 
 # the five account actions, plus the limit routes: support may not, staff accounts are the owner's, never yourself
 ACTIONS = [("POST", f"/v1/admin/users/{C['id']}/revoke-sessions", REASON),
@@ -2019,6 +2066,13 @@ check("read-only sees only their own targets and commission, not the agents'",
 r = call("GET", "/v1/team/targets?month=2030-01", SUP["token"], A["ws"])
 check("a supervisor sees every agent's targets and commission",
       r.status_code == 200 and any(x["user_id"] == AGENT["id"] for x in r.json()["data"]) and r.json()["meta"]["scope"] == "all", f"{r.status_code} {r.text[:160]}")
+r = call("POST", "/v1/workspace/roles", A["token"], A["ws"], {"name": f"target-setter-{uuid.uuid4().hex[:4]}", "permissions": ["team.targets.manage"]})
+TGT_SETTER = member(A["ws"], "custom", r.json()["data"]["id"]) if r.status_code == 201 else None
+r = call("PUT", f"/v1/team/targets/{AGENT['id']}/2030-01", TGT_SETTER["token"] if TGT_SETTER else A["token"], A["ws"], {"confirmed_orders": 6})
+d = r.json().get("data", {}) if r.status_code == 200 else {}
+check("setting an agent's target without team.commission.view_all answers no results or commission amount",
+      TGT_SETTER is not None and r.status_code == 200 and d.get("results") is None and d.get("progress") is None and d.get("commission", {}).get("amount") is None
+      and d.get("targets", {}).get("confirmed_orders") == 6, f"{r.status_code} {r.text[:160]}")
 r = call("GET", "/v1/team/me/targets?month=2030-01", AGENT["token"], A["ws"])
 check("an agent reads only their own target", r.status_code == 200 and r.json()["data"]["user_id"] == AGENT["id"], f"{r.status_code} {r.text[:120]}")
 r = call("GET", "/v1/team/targets?month=2030-01", SUPV_OUT["token"], SUPV_OUT["ws"])
@@ -2813,6 +2867,21 @@ r1 = pcall("POST", f"/v1/channels/comments/{CMT}/private-reply", AGENT["token"],
 r2 = pcall("POST", f"/v1/channels/comments/{CMT}/private-reply", A["token"], A["ws"], {"text": "Again"}, headers=IDEM())
 check("one private message per comment, whoever sends it; a forged sender is ignored",
       r1.status_code == 200 and r1.json()["data"]["private_reply"]["by"] == AGENT["id"] and r2.status_code == 409, f"{r1.status_code} {r2.status_code} {r2.text[:120]}")
+# one public reply per comment, even when two people answer at the same moment (#586 follow-up); a forged author is ignored
+CMT2 = str(uuid.uuid4())
+data_sql(f"insert into channels_comments (id, workspace_id, account_id, channel, comment_id, post_id, author_id, author_name, text, commented_at, created_at, updated_at) "
+         f"values ('{CMT2}', '{A['ws']}', '{MSG_ACC}', 'facebook', 'probe_c2', 'probe_p1', '881', 'Ali', 'Price?', now(), now(), now())")
+_replies = []
+_threads = [threading.Thread(target=lambda who=who: _replies.append(pcall("POST", f"/v1/channels/comments/{CMT2}/reply", who["token"], A["ws"],
+            {"text": "We sent you a message", "public_reply_by": CH_OUT["id"]}, headers=IDEM()))) for who in (AGENT, A)]
+for t in _threads:
+    t.start()
+for t in _threads:
+    t.join()
+_codes = sorted(r.status_code for r in _replies)
+_by = data_sql(f"select coalesce(public_reply_by::text, '') from channels_comments where id = '{CMT2}'")
+check("two people replying to one comment at once post one public reply; a forged author is ignored",
+      _codes == [200, 409] and _by in (AGENT["id"], A["id"]), f"{_codes} {_by}")
 r = pcall("POST", "/v1/channels/comment-rules", AGENT["token"], A["ws"], {"name": "x", "private_reply": "x"})
 check("an agent cannot create comment rules", r.status_code == 403, r.status_code)
 r = pcall("POST", "/v1/channels/comment-rules", A["token"], A["ws"], {"name": "Probe rule", "private_reply": "x", "workspace_id": CH_OUT["ws"], "created_by": CH_OUT["id"]})
@@ -2825,6 +2894,38 @@ OUT_ACC = str(uuid.uuid4())
 data_sql(f"insert into channels_accounts (id, workspace_id, kind, external_id, name, status, created_at, updated_at) values ('{OUT_ACC}', '{CH_OUT['ws']}', 'messenger', 'probe-out-{OUT_ACC[:8]}', 'Out', 'active', now(), now())")
 r = pcall("POST", "/v1/channels/comment-rules", A["token"], A["ws"], {"name": "x", "private_reply": "x", "account_id": OUT_ACC})
 check("a comment rule can't use another workspace's account", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+
+# a public reply's claim left without a reply id (#592 review): held while fresh, taken over after the timeout by one
+# person only; forged claim fields are ignored. Facebook commenter links: never written from a request.
+CMT3, CMT4 = str(uuid.uuid4()), str(uuid.uuid4())
+for _cid, _ext, _age in [(CMT3, "probe_c3", "10 minutes"), (CMT4, "probe_c4", "5 seconds")]:
+    data_sql(f"insert into channels_comments (id, workspace_id, account_id, channel, comment_id, post_id, author_id, author_name, text, commented_at, public_reply_at, public_reply_text, created_at, updated_at) "
+             f"values ('{_cid}', '{A['ws']}', '{MSG_ACC}', 'facebook', '{_ext}', 'probe_p1', '882', 'Hoda', 'Price?', now(), now() - interval '{_age}', 'lost', now(), now())")
+r = pcall("POST", f"/v1/channels/comments/{CMT4}/reply", A["token"], A["ws"], {"text": "too soon", "public_reply_at": None, "public_reply_id": None}, headers=IDEM())
+check("a fresh public reply claim holds (forged claim fields ignored)", r.status_code == 409 and r.json().get("code") == "comment-replied", f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/comments/{CMT3}/reply", CH_OUT["token"], CH_OUT["ws"], {"text": "x"}, headers=IDEM())
+check("IDOR POST /v1/channels/comments/{A-stale-comment}/reply from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/comments/{CMT3}/reply", CH_RO["token"], A["ws"], {"text": "x"}, headers=IDEM())
+check("read-only members cannot take over a stale public reply claim", r.status_code == 403, r.status_code)
+_replies = []
+_threads = [threading.Thread(target=lambda who=who: _replies.append(pcall("POST", f"/v1/channels/comments/{CMT3}/reply", who["token"], A["ws"],
+            {"text": "Sent you a message", "public_reply_by": CH_OUT["id"]}, headers=IDEM()))) for who in (AGENT, A)]
+for t in _threads:
+    t.start()
+for t in _threads:
+    t.join()
+_codes = sorted(r.status_code for r in _replies)
+_row = data_sql(f"select coalesce(public_reply_by::text, '') || '/' || (public_reply_id is not null)::text from channels_comments where id = '{CMT3}'")
+check("two people taking over a stale public reply claim at once post one reply; a forged author is ignored",
+      _codes == [200, 409] and _row in (f"{AGENT['id']}/true", f"{A['id']}/true"), f"{_codes} {_row}")
+r = pcall("POST", f"/v1/channels/comments/{CMT4}/private-reply", A["token"], A["ws"], {"text": "Hi", "recipient_id": "7001", "commenter_id": "882", "workspace_id": CH_OUT["ws"]}, headers=IDEM())
+check("a private reply never takes a commenter link from the request",
+      r.status_code == 200 and data_sql(f"select count(*) from channels_commenter_links where workspace_id in ('{A['ws']}', '{CH_OUT['ws']}')") == "0", f"{r.status_code} {r.text[:120]}")
+# the people search (trigram indexes through a definer function) stays inside the workspace
+data_sql(f"insert into channels_identities (id, workspace_id, account_id, channel, external_id, name, username, created_at, updated_at) "
+         f"values (gen_random_uuid(), '{CH_OUT['ws']}', '{OUT_ACC}', 'messenger', 'probe-out-person', 'Probeoutsider Zed', 'probeoutsider', now(), now())")
+r = pcall("GET", "/v1/inbox/conversations?status=all&q=Probeoutsider", A["token"], A["ws"])
+check("the inbox search never finds another workspace's Messenger people", r.status_code == 200 and "Probeoutsider" not in r.text, f"{r.status_code} {r.text[:120]}")
 
 # the website chat: the widget answers its own sites only, visitors are anonymous and kept apart
 SITE = "https://probe-shop.example"

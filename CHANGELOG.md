@@ -238,6 +238,42 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   country read as Egypt). Chat address capture, the delivery rescue, the parse endpoint (`country`), shipping rates and
   quotes (Selling), courier shipments, scorecard, suggestions and labels (Couriers), the risk score, the board filter and
   the Shopify write-back use the Gulf regions. Egyptian addresses are unchanged.
+### Fixed (channels, selling, profit and AI, #592 and #593 review follow-ups; behind flags that are `none` in production)
+- **Facebook comment authors** (Channels): a Page's comment names its author by an id that is not their Messenger
+  (Page-scoped) id, so the block and opt-out check on automatic comment answers only matched on Instagram. Meta's answer
+  to a private reply names the recipient's Page-scoped id: it is kept per account and commenter
+  (`channels_commenter_links`, new shard table, RLS, ids only; deleted with the person on a customer's erasure), and the
+  commenter's later comments find their Messenger person and the customer the team linked to it. Without a link the
+  comment is answered as before (Meta gives no phone). The Graph adapter reads `recipient_id` (tested with HTTP fakes and
+  a recorded payload only: untested against the live API).
+- **Stuck public reply claims** (Channels): an error that escaped between the claim and Meta's answer (or a worker that
+  died) left the claim with no reply id, and the comment could never be answered. Such a claim is taken over after
+  `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120, at least 30; above the Graph client's 15 s timeout); one conditional update,
+  so two people taking it over at once still get one 200 and one 409. A request whose claim got old before Meta was
+  asked (a stalled worker) gives it back without posting, and a late failure gives back only its own claim, so a
+  takeover never posts next to a request still on its way.
+- **Inbox search by a Messenger, Instagram or website chat person's name or username** (Channels, Inbox) uses a trigram
+  index (`channels_identities_search_idx` on the workspace and the normalised name and username joined by `chr(1)`,
+  built `CONCURRENTLY`) through the narrow
+  definer function `channels_search_identities` (ids only, the active workspace from the session, like
+  `contacts_search_names`): under row-level security `like` could use no index and scanned the workspace's people.
+- **`selling:stock-alerts`** (Selling) no longer loads every waiting product id of a shard every five minutes: it pages
+  through them (`--page`, 1,000) and, between full sweeps (`SELLING_STOCK_ALERTS_FULL_SWEEP_MINUTES`, 30, or `--full`),
+  asks Commerce only about products changed since the shard's last run (two minutes of overlap; Commerce's
+  `InStockProducts::inStockOn` takes `changedSince`). With no record of the last run (first run, the cache emptied or
+  down) the run is a full sweep.
+- **`profit:backfill --all`** (Profit) no longer queues every workspace's day jobs with the same 60 s delay: at most
+  `--limit` (100) workspaces a run, `--stagger` (60) seconds apart, each workspace's days spread over those seconds
+  (`RecomputeProfitSince` carries the spread; a job queued by the previous release runs with none). The next run
+  continues after the last workspace queued and after the previous run's last delay (cached; `--restart`, `--after`).
+  Still idempotent: a day's run replaces the day.
+- **AI agent: role-play requests** (Ai): "act as my lawyer", "act as the doctor", "behave like my mother", "pretend to be
+  my lawyer", "play the role of…", "اتصرف كأنك محامي", "اعتبر نفسك دكتور", "العب دور…" now count as prompt injection
+  (hand-off) when aimed at the model (the start of the message, "you", "please", a greeting); ordinary phrases ("act as
+  a gift", "I act as an agent for…", "can these earbuds act as a translator?", "role play costumes", "you are my
+  brother" as thanks, "خليك جدي معايا", "خليك حبيبي", "الدور التالت") don't. The attack and ordinary corpus grew in both
+  languages.
+
 ### Changed
 - **The billing currency follows the workspace's country, with a Trik HQ override (Billing, part of #147, owner decision
   2026-12-18; behind `billing`).** The country decides (Egypt EGP, Saudi Arabia SAR, the UAE AED, else
@@ -263,6 +299,61 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - **The overage cap is race-safe:** the confirmation gate decides on the subscription row under its lock and counts the
   order on the meter before counting the others, so orders confirmed at the same moment can't go past the bundle plus
   the cap (before: each counted only the meter rows already written).
+
+### Changed (billing, owner decisions 2026-12-21; part of #147; behind `billing` unless noted)
+- **The public plan list shows the visitor's country's currency.** `GET /v1/billing/plans` without `?currency=` reads
+  the visitor's country from Cloudflare's `CF-IPCountry` (two letters only; `XX`, Tor and anything else are ignored) and
+  lists that country's billing currency (Egypt EGP, Saudi Arabia SAR, the UAE AED, others USD) when plans are priced in
+  it, else EGP. `?currency=` still wins. New `meta.currency_source` (`query`, `country`, `default`) and `meta.country`; a
+  list chosen by country is `Cache-Control: private, max-age=300` with `Vary: CF-IPCountry`, one asked for is
+  `public, max-age=300` (`private` on a call from the seller app's origin, which carries its session cookies). `BILLING_VISITOR_COUNTRY_HEADER` (default `CF-IPCountry`; empty: always EGP). Public, not
+  behind the flag; nothing changes until HQ sets Gulf or USD prices.
+- **VAT only on EGP invoices** (by the invoice's currency since the 2026-12-22 polish below). With
+  `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies to EGP invoices (start, renewal, overage, proration); SAR, AED and
+  USD invoices carry none until Trik registers there. The public list's `meta.vat` is the rate of the listed currency
+  (EGP 14% when on, others 0).
+- **Unpaid subscriptions follow the country rule.** #591's backfill pinned existing unpaid trials to the currency they
+  were billed in then (`previous`); migration `2026_12_31_000610` (and `php artisan billing:currency-follow-country`,
+  safe to re-run) removes that pin from every unpaid, unlocked subscription (a trial, or one that ended or was cancelled
+  without a payment), so it follows its country; a trial without a chosen plan takes its trial terms in that currency.
+  Locked (paid) subscriptions and those with a paid invoice are untouched; HQ's override still wins. Each move is in the
+  workspace's audit log (`billing.currency_changed`, `reason` `country_rule`).
+- **HQ shows a country mismatch.** `GET /v1/admin/workspaces/{workspace}/billing` has `country_check`: the declared
+  country, each connected WhatsApp business number's calling-code country (never the test number), and `mismatch` when
+  one differs (an unknown calling code counts as different). A signal only: nothing changes by itself. Read through the
+  WhatsApp module (`NumberDirectory::businessPhones()`).
+
+### Changed (billing polish, owner decisions 2026-12-22; part of #147; behind `billing`)
+- **VAT follows the invoice's currency, not the declared country.** An EGP invoice carries Egyptian VAT (14%, when
+  `BILLING_VAT_ENABLED`) whatever country the workspace declares: an EGP-locked Egyptian seller who declares Saudi
+  Arabia keeps paying it on EGP invoices, and so does a workspace Trik HQ bills in EGP. SAR, AED and USD invoices carry
+  their own rate, 0 until Trik registers there. `billing.vat.rates` is now per currency (`EGP` 1400 bps, `SAR`, `AED`,
+  `USD` 0); `Vat::rate($currency)`. Renewals, prorations, overage, credit and codes all follow it (VAT on the total
+  after the code).
+- **The overage cap decision runs two statements fewer.** With cap or block, the decision counts the order on the meter
+  and reads its own `counted_at` inside the count (one statement, `UsageMeter::recordAndCountBefore`), then writes the
+  decision: the locked subscription row, the count, the decision (before: five). Same lock order (the subscription row,
+  then the meter), still exact and race-safe; allow is unchanged and takes no lock. A query-count test guards it.
+- **The cap is exact with orders not sent for confirmation.** An order the confirmation engine doesn't send (not COD,
+  the engine off, a blocked customer, an old order) is marked on the meter (`billing_usage.gate` = `unsent`, with cap or
+  block only, after the engine's own listener) and counts against every later decision, also one for an order that
+  entered before it. Before, such an order that entered between an order and its decision didn't count, so one
+  confirmation more than the bundle + the cap could go out (billing already stopped at the cap). Migration
+  `2026_12_31_000700_billing_usage_gate_unsent` widens the check.
+
+### Fixed (billing, #591 follow-ups)
+- **The overage cap is decided exactly at its boundary.** Two orders already on the meter but not decided could both be
+  held back while the cap still had room (each counted the other). A decision now counts only the orders let through
+  before it and the undecided ones that entered Trik before it, and records its outcome on the meter
+  (`billing_usage.gate`, under the same row lock, so it stays race-safe and never goes past the cap). Held-back orders
+  are counted but don't use the room and are not billed (the invoice, the usage figures and a setting change's carry
+  use the same count); the usage endpoint shows them (`overage.held_back`).
+- **No extra reads in the billing summary and the offer.** The seller's subscription, the offer and HQ's workspace
+  billing read the subscription row and the workspace's settings once (the billing currency is resolved from the row in
+  hand; the offer computed it twice). A query-count test guards it.
+- **An HQ billing-currency override no longer starts a trial.** On a workspace without a subscription the override
+  waits in `billing_currency_overrides` (new shard table, row-level security) and the subscription takes it when it
+  starts; the audit line says `applies_at: subscription_start`.
 
 ### Changed
 - **Owner decisions of 2026-12-18.**
@@ -324,6 +415,45 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 ### Fixed
 - Rotating a store API key at the 10-key limit no longer answers `key-limit`: a replaced key in its last 24 hours
   doesn't count (keys and replaced keys together stay under 20).
+- **Profit and ads review follow-ups (#584):** ad spend is no longer counted twice when a campaign-level CSV and an
+  account's ad-level sync cover the same platform and day: one source per platform and day (the API wins over a CSV),
+  then the most detailed level within it (`CountedSpend`; the spend list shows `counted` per row). New
+  `php artisan profit:backfill {workspace}|--all [--days=]` computes the past days of a workspace that turned `profit` on
+  after its orders (idempotent, chunked, queued inside each workspace). The profit jobs take their 900 s unique lock only
+  when a real queue holds them (not with the queue off, as `trik:demo` runs, nor inline), so a fresh demo no longer blocks
+  recomputes for 15 minutes. `/v1/analytics/ads` and a conversation's source return an ad's `source_url` only when it is an
+  https link.
+- **CSV exports:** every CSV goes through one writer (`App\Support\Csv\CsvWriter`): each text cell, headers included,
+  that starts with = + - @, a tab or a carriage return opens as text. Newly covered: workspace names in
+  `analytics:pilot-report` and custom field keys in the contacts export's header.
+- **AI agent review follow-ups (#585):** a reply that states a store policy (returns, warranty, delivery terms) the
+  knowledge and tools don't cover is held back after generation, even without a number (`ungrounded_policy` hand-off);
+  the hand-off note is written as the AI agent (`author_kind: ai_agent` on inbox notes), not in the name of whoever last
+  saved the settings; prompt-injection detection uses patterns, so ordinary phrases ("act as a gift", "override my
+  address") no longer hand off on their own; the knowledge caps (sources, chunks) are counted under a per-workspace
+  lock, so concurrent adds can't pass them.
+- **Channels review follow-ups** (#586): two people (or a rule and a person) replying publicly to the same comment at
+  once post one reply (the comment is claimed before Meta is asked; a refusal gives it back). Comment rules send no
+  automatic answer to a commenter linked to a blocked or opted-out customer (`rule_outcome` `blocked` / `opted-out`, the
+  comment stays open). A privacy export lists only the people the team linked to the customer, never those a WhatsApp
+  hand-off only suggested. The inbox search finds Messenger, Instagram and website chat people by name or username, and
+  through the customer they are linked to. The AI assistant and agent endpoints answer 422 `ai-channel-unsupported` on
+  those conversations instead of 404. Indexes for `channels_identities.suggested_contact_id` and
+  `channels_handoffs.contact_id` / `chat_link_id` (built concurrently).
+- **Selling in chat follow-ups** (#587): a product card shows the product's own picture from the seller's files
+  (`media_id`, uploaded by the send job after its virus scan; a picture that can't be sent leaves the card without it).
+  Cancelling a chat order gives back the built-in stock of what the order still holds (an agent's edit after the
+  checkout counts), never more than the checkout took. An "Add to cart" tap adds once even when its answer fails and the
+  job is retried (`selling_shopper_taps`, keyed by the inbound message). Selling reads stock through Commerce's
+  `InStockProducts` instead of querying `commerce_products`.
+- **Privacy and team follow-ups** (#588): a new chat arriving while an erasure of that number commits gets the opt-out
+  back (the contact insert's tombstone lookup runs after the insert, on a fresh snapshot:
+  `contacts_tombstone_hits()`). Setting another agent's target without `team.commission.view_all` answers without
+  `results`, `progress` and `commission.amount`. The agents report (and its CSV) shows other agents' confirmed revenue
+  only to `team.commission.view_all` (owners, admins, supervisors); read-only sees their counts.
+- **Tombstone re-key** (#589): `trik:tombstones:rekey` moves each batch with one insert and one delete (was two
+  statements per row); a `TOMBSTONE_KEY` that isn't valid base64 says so (`not valid base64`), in the error and in the
+  ops alert, instead of "shorter than 32 bytes".
 
 ### Fixed (review follow-ups: platform security, developer API, WhatsApp onboarding, search, campaigns)
 - **Turnstile requires the exact configured action:** a token without an action (or an empty one) passed; now the
@@ -348,7 +478,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   `whatsapp_number_alert_dismissals`; `dismissed` on each alert, `recent_alerts` leaves them out for that member).
 - **Search keeps Arabic-Indic digits:** `trik_search_normalize`'s diacritics range (U+064B–U+0670) also removed the
   digits ٠–٩, so "٠١٢" matched nothing; it now drops U+064B–U+065F, U+0670 and the tatweel and folds the digits to ASCII
-  (the inbox snippet's PHP mirror too). The message and contact name trigram indexes are rebuilt concurrently.
+  (the inbox snippet's PHP mirror too). The message, contact name and Channels people-search trigram indexes are
+  rebuilt concurrently.
 - **Campaigns:** `campaigns:tick --limit` takes campaigns in turns across workspaces (one busy workspace could keep
   later ones out); a broadcast stalled through an outage no longer piles up drain jobs every minute (`ResumeBroadcastDrain`,
   unique per broadcast and slot); handing sends back is bounded to their monthly partitions; an audience over 25,000 is

@@ -165,7 +165,7 @@ final class BillingCycle
         $this->meter->reconcile($from, $to);
         // the month just ended is billed at the terms it ran under (the copy taken when the term began)
         $plan = $this->plans->forSubscription($sub);
-        $overage = $this->invoices->overageLine($plan, $this->meter->count($from, $to), $plan->includedOrders, $from, $to,
+        $overage = $this->invoices->overageLine($plan, $this->meter->billable($from, $to), $plan->includedOrders, $from, $to,
             Subscriptions::overageCap($sub), Subscriptions::overageCarry($sub));
         $next = $sub->cycle + 1;
 

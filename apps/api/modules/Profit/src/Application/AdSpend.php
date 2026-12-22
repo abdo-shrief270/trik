@@ -21,7 +21,8 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * Daily ad spend per campaign / ad set / ad (#222), from an account's API or a CSV. A row is keyed by platform, day and
  * the three ids: importing the same day again replaces it (a re-import or a later sync never counts spend twice). Each
  * row keeps its own currency and amount, plus the amount in the workspace's currency at the stored rate of its day
- * (`spend_converted`, null until a rate exists). Saving spend recomputes the profit of its days.
+ * (`spend_converted`, null until a rate exists). Saving spend recomputes the profit of its days. Which rows count when a CSV
+ * and an account's API (or two levels) cover the same platform and day: CountedSpend.
  */
 final class AdSpend
 {
@@ -132,7 +133,8 @@ final class AdSpend
 
     public function page(Request $request, ?string $from, ?string $to, ?string $platform): JsonResponse
     {
-        $query = DB::table('profit_ad_spend')->orderByDesc('day')->orderByDesc('id');
+        // the outer columns stay unqualified (the cursor's keys are day and id); CountedSpend reads the row as `s`
+        $query = DB::table('profit_ad_spend', 's')->select('s.*')->selectRaw(CountedSpend::SQL.' as counted')->orderByDesc('day')->orderByDesc('id');
         if ($from !== null) {
             $query->where('day', '>=', $from);
         }
@@ -152,6 +154,7 @@ final class AdSpend
             'account_id' => $r->account_id, 'currency' => trim((string) $r->currency), 'spend' => (int) $r->spend,
             'spend_converted' => $r->spend_converted === null ? null : (int) $r->spend_converted,
             'impressions' => (int) $r->impressions, 'clicks' => (int) $r->clicks, 'source' => (string) $r->source,
+            'counted' => (bool) $r->counted,
         ]);
     }
 }

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Analytics\Infrastructure\Models\ReportSchedule;
 use Modules\Analytics\Infrastructure\Notifications\ScheduledReportNotice;
+use Modules\Team\Application\Targets;
 use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Application\WorkspaceMembers;
 
@@ -97,14 +98,30 @@ final class ReportSchedules
             $tz = $this->locale->timezone($schedule->workspace_id);
             $at = CarbonImmutable::instance($schedule->next_run_at);
             $range = self::period($schedule->frequency, $at, $tz);
-            $table = $this->reports->table($schedule->report, $schedule->workspace_id, ['from' => $range->fromDay, 'to' => $range->toDay]);
-            $csv = CsvFile::render($table['columns'], $table['rows']);
+            $filters = ['from' => $range->fromDay, 'to' => $range->toDay];
             $ids = $this->allowedRecipients($schedule->workspace_id, array_values($schedule->recipients));
-            $emails = $ids === [] ? [] : Catalog::table('users')->whereIn('id', $ids)->whereNotNull('email_verified_at')->pluck('email')->all();
+            $emails = $ids === [] ? [] : Catalog::table('users')->whereIn('id', $ids)->whereNotNull('email_verified_at')->pluck('email', 'id')->all();
             $name = (string) Catalog::table('workspaces')->where('id', $schedule->workspace_id)->value('name');
             $file = "trik-{$schedule->report}-{$range->fromDay}-{$range->toDay}.csv";
-            foreach (array_unique(array_map(fn (mixed $e): string => mb_strtolower((string) $e), $emails)) as $email) {
-                Notification::route('mail', $email)->notify(new ScheduledReportNotice($name, $schedule->report, $schedule->frequency, $range->fromDay, $range->toDay, $file, $csv));
+            // the agents report's confirmed revenue: everyone's for `team.commission.view_all`, else the recipient's own
+            // (owner decision 2026-12-18), so each such recipient gets their own file
+            $members = $schedule->report === 'agents' ? $this->members->all($schedule->workspace_id) : [];
+            $files = [];
+            $sent = [];
+            foreach ($emails as $id => $email) {
+                $email = mb_strtolower((string) $email);
+                if (isset($sent[$email])) {
+                    continue;
+                }
+                $sent[$email] = true;
+                $revenueOf = $schedule->report === 'agents' && ! (isset($members[(string) $id]) && $this->permissions->allows($members[(string) $id]->grants, Targets::VIEW_ALL))
+                    ? (string) $id : null;
+                $key = $revenueOf ?? '';
+                if (! isset($files[$key])) {
+                    $table = $this->reports->table($schedule->report, $schedule->workspace_id, $filters, $revenueOf);
+                    $files[$key] = CsvFile::render($table['columns'], $table['rows']);
+                }
+                Notification::route('mail', $email)->notify(new ScheduledReportNotice($name, $schedule->report, $schedule->frequency, $range->fromDay, $range->toDay, $file, $files[$key]));
             }
             $schedule->forceFill(['last_sent_at' => now(), 'next_run_at' => $this->nextRun($schedule->frequency, $tz, CarbonImmutable::now())])->save();
 

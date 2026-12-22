@@ -147,6 +147,18 @@ final class Plans
         return app(BillingCurrencies::class)->current($workspaceId);
     }
 
+    /**
+     * The currency the public plan list shows a visitor from $country (ISO alpha-2, from the edge): the billing currency
+     * a workspace in that country would have (BillingCurrencies::ofCountry: EGP, SAR, AED, else the fallback) when plans
+     * are offered in it, else EGP (owner decision 2026-12-21).
+     */
+    public function visitorCurrency(string $country): string
+    {
+        $currency = BillingCurrencies::ofCountry($country);
+
+        return $currency !== 'EGP' && $this->offered($currency) === [] ? 'EGP' : $currency;
+    }
+
     public static function fallbackCurrency(): string
     {
         $fallback = strtoupper((string) config('billing.fallback_currency', 'USD'));

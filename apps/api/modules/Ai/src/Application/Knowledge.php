@@ -7,6 +7,7 @@ namespace Modules\Ai\Application;
 use App\Support\Http\Problem;
 use App\Support\Http\SafeUrl;
 use App\Support\Http\UnsafeUrl;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Ai\Application\Jobs\IngestSource;
 use Modules\Ai\Infrastructure\Models\KnowledgeSource;
@@ -24,15 +25,31 @@ final class Knowledge
     /** Document types read as text. PDF and Office files need a text extractor Trik doesn't ship yet. */
     public const array DOCUMENT_TYPES = ['text/plain', 'text/csv', 'text/markdown'];
 
-    public function __construct(private readonly SafeUrl $safe, private readonly MediaLibrary $media, private readonly AiAudit $audit) {}
+    public function __construct(private readonly SafeUrl $safe, private readonly MediaLibrary $media, private readonly AiAudit $audit, private readonly TenantContext $tenant) {}
+
+    /**
+     * Serialises changes to the workspace's knowledge size (#585 follow-up): the source and chunk caps are counted under
+     * this transaction-scoped lock, so two concurrent adds (or two indexing jobs) can't both pass a cap by counting
+     * before either has written. Call it inside the transaction that writes.
+     */
+    public static function lockSize(string $workspaceId): void
+    {
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['ai:knowledge:'.$workspaceId]);
+    }
+
+    private function full(): Problem
+    {
+        return Problem::conflict('knowledge-full', 'The agent\'s knowledge has as many sources as it can hold. Remove one first.');
+    }
 
     /**
      * @param  array{kind: string, title?: string|null, url?: string|null, media_id?: string|null, question?: string|null, answer?: string|null}  $data
      */
     public function add(array $data, ?string $userId): KnowledgeSource
     {
-        if (KnowledgeSource::query()->count() >= (int) config('ai.knowledge.max_sources', 200)) {
-            throw Problem::conflict('knowledge-full', 'The agent\'s knowledge has as many sources as it can hold. Remove one first.');
+        $max = (int) config('ai.knowledge.max_sources', 200);
+        if (KnowledgeSource::query()->count() >= $max) {
+            throw $this->full(); // early, before any URL or file check; counted again under the lock below
         }
         $attributes = ['kind' => $data['kind'], 'status' => 'pending', 'created_by' => $userId];
         switch ($data['kind']) {
@@ -63,7 +80,11 @@ final class Knowledge
                 $attributes += ['question' => $question, 'answer' => trim((string) ($data['answer'] ?? '')), 'title' => $data['title'] ?? mb_substr($question, 0, 255)];
         }
 
-        $source = DB::transaction(function () use ($attributes, $userId): KnowledgeSource {
+        $source = DB::transaction(function () use ($attributes, $userId, $max): KnowledgeSource {
+            self::lockSize($this->tenant->require());
+            if (KnowledgeSource::query()->count() >= $max) {
+                throw $this->full();
+            }
             $source = KnowledgeSource::query()->create($attributes);
             $this->audit->record('person', 'knowledge.add', 'ok', null, ['kind' => $source->kind, 'source_id' => $source->id], [], null, null, $userId);
 

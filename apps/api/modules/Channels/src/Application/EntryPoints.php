@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Channels\Application\Jobs\RecordEntry;
+use Modules\Channels\Domain\AdSourceUrl;
 use Modules\Channels\Domain\RefToken;
 use Modules\Channels\Infrastructure\Models\ChatLink;
 use Modules\Contacts\Application\ContactDirectory;
@@ -87,7 +88,7 @@ final class EntryPoints
         return [
             'source_type' => $field('source_type', 20),
             'source_id' => $field('source_id', 100),
-            'source_url' => $field('source_url', 500),
+            'source_url' => AdSourceUrl::https($field('source_url', 500)),
             'headline' => $field('headline', 200),
             'ctwa_clid' => $field('ctwa_clid', 200),
         ];
