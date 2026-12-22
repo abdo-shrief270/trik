@@ -3272,7 +3272,7 @@ export interface paths {
         };
         /**
          * The plan catalogue
-         * @description Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in `currency` (default EGP), priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial's terms and whether VAT is charged. Money in integer minor units of the currency. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.
+         * @description Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in a currency, priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial's terms and the VAT added to these prices. Money in integer minor units of the currency. The currency: `?currency=` when given; otherwise the visitor's country as Cloudflare's edge reports it (`CF-IPCountry`, two letters; `XX` and anything else are ignored) picks that country's billing currency (Egypt EGP, Saudi Arabia SAR, the UAE AED, other countries USD) when plans are priced in it, else EGP (owner decision 2026-12-21). A list chosen by the visitor's country is only cached by the browser (`Cache-Control: private, max-age=300`, `Vary: CF-IPCountry`); with `?currency=` it is `public, max-age=300` (`private` on a call from the seller app's origin, which carries its session cookies). VAT: Egyptian VAT on EGP prices when it is on; none on SAR, AED and USD until Trik registers there. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.
          */
         get: operations["billingPlans"];
         put?: never;
@@ -3376,7 +3376,7 @@ export interface paths {
         };
         /**
          * The plans this workspace can choose
-         * @description Requires `billing.subscription.view`. The plans offered to this workspace (#147): those sold in its billing currency, priced in it. That is the workspace's currency (Settings → Localisation) when plans are priced in it (EGP, SAR, AED, USD), else USD; while a paid term runs, the subscription's own currency (a change of plan is priced like the term). Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         * @description Requires `billing.subscription.view`. The plans offered to this workspace (#147): those sold in its billing currency, priced in it. That is the workspace's billing currency (#147, `BillingCurrency`): its country's (Egypt EGP, Saudi Arabia SAR, the UAE AED, else USD), the one its first payment locked, or Trik HQ's override, never the display currency of Settings → Localisation; while a paid term runs, the subscription's own currency (a change of plan is priced like the term). Returns 404 where billing is not rolled out yet (feature flag `billing`).
          */
         get: operations["billingOffer"];
         put?: never;
@@ -3749,6 +3749,26 @@ export interface paths {
          * @description Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Redeems the code for the workspace (its rules apply: 422 `coupon-invalid`), replacing any code it had. Audited `billing.coupon_applied`.
          */
         post: operations["adminApplyCoupon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/billing/currency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Override a workspace's billing currency
+         * @description Requires `platform.billing.currency` (owner staff). Needs a reason and a fresh authenticator code (`step-up-required`). Sets (`currency`) or clears (`currency: null`) the workspace's billing-currency override (#147): it wins over the country and the currency its first payment locked. It applies from the next term: a running paid term keeps its currency until it renews (a trial's first term takes it). A workspace without a subscription gets no trial for it: the override waits and the subscription takes it when it starts (audited `applies_at` `subscription_start`). Setting the override it already has changes nothing and audits nothing. Audited `billing.currency_overridden` with the override and the billing currency before and after.
+         */
+        put: operations["adminSetBillingCurrency"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5120,7 +5140,7 @@ export interface paths {
         };
         /**
          * Agent performance
-         * @description Per agent: customers handled, messages, first response (median), conversations resolved, targets missed, orders confirmed and their value (#143). With `analytics.reports.view` every member who did something; without it (agents) only your own row. 92 days at most. Behind the `reports` feature.
+         * @description Per agent: customers handled, messages, first response (median), conversations resolved, targets missed, orders confirmed and their value (#143). With `analytics.reports.view` every member who did something; without it (agents) only your own row. Confirmed revenue only for `team.commission.view_all`, else your own. 92 days at most. Behind the `reports` feature.
          */
         get: operations["analyticsAgents"];
         put?: never;
@@ -9542,7 +9562,7 @@ export interface paths {
         get?: never;
         /**
          * Set an agent's monthly target
-         * @description Requires `team.targets.manage` (owners and admins). Targets are optional per measure (null: none); commission per delivered order (piastres) and a rate on delivered value (basis points). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         * @description Requires `team.targets.manage` (owners and admins). Targets are optional per measure (null: none); commission per delivered order (piastres) and a rate on delivered value (basis points). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default). Without `team.commission.view_all` (a custom role with `team.targets.manage`), setting another agent's target answers what was set only: `results`, `progress` and `commission.amount` are null.
          */
         put: operations["setAgentTarget"];
         post?: never;
@@ -9687,7 +9707,7 @@ export interface paths {
         put?: never;
         /**
          * Suggest a reply
-         * @description A draft reply (#233) from the conversation and the agent's approved knowledge, in the customer's language and dialect (#257), for a person to edit and send: nothing is sent. Facts it doesn't have are left as [?]. Needs `inbox.conversations.view` too. Metered and audited (without text); 30 a minute per person. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.
+         * @description A draft reply (#233) from the conversation and the agent's approved knowledge, in the customer's language and dialect (#257), for a person to edit and send: nothing is sent. Facts it doesn't have are left as [?]. Needs `inbox.conversations.view` too. Metered and audited (without text); 30 a minute per person. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the assistant reads WhatsApp conversations only for now).
          */
         post: operations["aiAssistSuggestion"];
         delete?: never;
@@ -9707,7 +9727,7 @@ export interface paths {
         put?: never;
         /**
          * Summarise a conversation
-         * @description Up to 5 bullet points (#233): what the customer wants, what was done, what is open. Needs `inbox.conversations.view` too. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.
+         * @description Up to 5 bullet points (#233): what the customer wants, what was done, what is open. Needs `inbox.conversations.view` too. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the assistant reads WhatsApp conversations only for now).
          */
         post: operations["aiAssistSummary"];
         delete?: never;
@@ -9953,7 +9973,7 @@ export interface paths {
         };
         /**
          * The agent in a conversation
-         * @description Whether the agent answers this conversation (`active`), was paused by a person (`paused`: a person replied, typed, or paused it) or handed it off (`handed_off`, with the summary for the team; #262). Behind `ai_agent`.
+         * @description Whether the agent answers this conversation (`active`), was paused by a person (`paused`: a person replied, typed, or paused it) or handed it off (`handed_off`, with the summary for the team; #262). Behind `ai_agent`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the agent answers WhatsApp conversations only for now).
          */
         get: operations["aiConversation"];
         put?: never;
@@ -9975,7 +9995,7 @@ export interface paths {
         put?: never;
         /**
          * Take the conversation from the agent
-         * @description The agent stops answering this conversation (#262). A person's reply does the same on its own. Real time `ai.paused`. Audited. Behind `ai_agent`.
+         * @description The agent stops answering this conversation (#262). A person's reply does the same on its own. Real time `ai.paused`. Audited. Behind `ai_agent`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the agent answers WhatsApp conversations only for now).
          */
         post: operations["aiConversationPause"];
         delete?: never;
@@ -9995,7 +10015,7 @@ export interface paths {
         put?: never;
         /**
          * Give the conversation back to the agent
-         * @description The agent answers this conversation again (its turn count starts over). Real time `ai.resumed`. Audited. Behind `ai_agent`.
+         * @description The agent answers this conversation again (its turn count starts over). Real time `ai.resumed`. Audited. Behind `ai_agent`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the agent answers WhatsApp conversations only for now).
          */
         post: operations["aiConversationResume"];
         delete?: never;
@@ -10243,7 +10263,7 @@ export interface paths {
         put?: never;
         /**
          * Reply publicly under the comment
-         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`). Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.
+         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`): the comment is claimed before Meta is asked, so two people answering at once never both post; a refusal or the hourly limit gives the claim back, and a claim left without a reply (an error after the claim, a worker that died) can be taken over after `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120), still by one person at a time. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.
          */
         post: operations["replyToChannelComment"];
         delete?: never;
@@ -13765,10 +13785,33 @@ export interface components {
             /** @description During the trial: a plan was chosen (its first invoice comes at the trial's end). */
             plan_chosen: boolean;
             /**
-             * @description What the subscription is billed in (#147): the workspace's currency when plans are priced in it, else USD, taken when a term begins (a running term keeps its currency until it renews). Invoices, credit and fixed codes are in it.
+             * @description What the subscription is billed in (#147): the workspace's billing currency (`billing_currency`) taken when a term begins (a running term keeps its currency until it renews). Invoices, credit and fixed codes are in it.
              * @enum {string}
              */
             currency: "EGP" | "SAR" | "AED" | "USD";
+            /** @description The currency the next term is billed in (#147): the workspace country's, the one its first payment locked, or Trik HQ's override (`source`, see `BillingCurrency`). */
+            billing_currency: {
+                /** @enum {string} */
+                currency: "EGP" | "SAR" | "AED" | "USD";
+                /** @enum {string} */
+                source: "override" | "locked" | "previous" | "country";
+            };
+            /** @description Why the last renewal didn't apply the pending change: the plan chosen is not sold in the billing currency, so the term renewed on the current plan (the owners were emailed). Cleared by the next plan choice or renewal. */
+            renewal_note: {
+                /** @enum {string} */
+                kind: "pending_plan_not_sold";
+                /** @description The plan chosen for the next term. */
+                plan: string;
+                /** @description The plan the subscription renewed on instead. */
+                kept: string;
+                /**
+                 * @description The billing currency the chosen plan is not sold in.
+                 * @enum {string}
+                 */
+                currency: "EGP" | "SAR" | "AED" | "USD";
+                /** Format: date-time */
+                at: string;
+            } | null;
             /** @description Orders past the bundle (#147): `allow` (each billed at the overage price), `cap` (at most `cap` extra orders billed a period; past them new orders are not sent for confirmation), `block` (new confirmations stop at the bundle). The trial never stops confirmations. */
             overage: {
                 /** @enum {string} */
@@ -13879,8 +13922,10 @@ export interface components {
                 /** @enum {string} */
                 mode: "allow" | "cap" | "block";
                 cap: number | null;
-                /** @description New orders are not sent for confirmation now (block, or the cap is reached): they wait for a person, with `confirmation_skipped` (`plan_limit`) on their timeline. */
+                /** @description New orders are not sent for confirmation now (block, or the cap is reached): they wait for a person, with `confirmation_skipped` (`plan_limit`) on their timeline. Each decision counts only the orders let through before it and the undecided ones that entered before it, so the bundle and the cap are used exactly. */
                 confirmations_stopped: boolean;
+                /** @description Orders this period whose confirmation the setting held back (block, or the cap reached). Counted on the meter, never billed, and they don't use the cap's room. */
+                held_back: number;
             };
             currency: string;
             /** @description The workspace's time zone, which `by_day` uses. */
@@ -13990,6 +14035,21 @@ export interface components {
             created_at: string | null;
         };
         AdminBilling: {
+            billing_currency: components["schemas"]["BillingCurrency"];
+            /** @description The workspace's declared country (what its billing currency follows) against the country of each connected WhatsApp business number, by calling code (owner decision 2026-12-21). A signal only: nothing changes by itself. */
+            country_check: {
+                /** @description Settings → Localisation, two letters. */
+                declared: string;
+                /** @description Each active connected number (never the test number), oldest first. */
+                numbers: {
+                    /** @description Null when outside the countries Trik knows. */
+                    calling_code: string | null;
+                    /** @description The calling code's country; null when outside the countries Trik knows. */
+                    country: string | null;
+                }[];
+                /** @description A number's country differs from the declared one (an unknown calling code counts as different). False without numbers. */
+                mismatch: boolean;
+            };
             subscription: components["schemas"]["BillingSubscription"] | null;
             usage: {
                 period: {
@@ -14112,6 +14172,11 @@ export interface components {
             conversation_id: string;
             /** Format: uuid */
             author_id: string;
+            /**
+             * @description `ai_agent`: written by the AI agent (its hand-off summary), not a person; `author_id` is then a fixed id that is no team member's, and nobody can edit the note.
+             * @enum {string}
+             */
+            author_kind: "user" | "ai_agent";
             body: string;
             /** @description Mentioned team members (user ids) */
             mentions: string[];
@@ -15025,6 +15090,7 @@ export interface components {
                 /** @description `ad` or `post`, as Meta sends it. */
                 source_type: string | null;
                 source_id: string | null;
+                /** @description The ad or post's link from Meta's referral: an absolute `https:` URL only; null for anything else (http, javascript:, malformed). */
                 source_url: string | null;
                 headline: string | null;
             } | null;
@@ -15309,7 +15375,8 @@ export interface components {
             targets_missed: number;
             /** @description Orders they moved to confirmed in the period. */
             confirmations: number;
-            confirmed_revenue_minor: number;
+            /** @description Minor units. Everyone's with `team.commission.view_all` (owners, admins, supervisors); otherwise only your own row's, null on the others (owner decision 2026-12-18). The CSV export leaves it empty the same way. */
+            confirmed_revenue_minor: number | null;
             /** @description Not measured yet: always null. */
             satisfaction: number | null;
         };
@@ -17572,6 +17639,8 @@ export interface components {
             clicks: number;
             /** @enum {string} */
             source: "api" | "csv";
+            /** @description Whether the row counts in profit and the ad results. One source per platform and day: when a connected account synced any row for the platform's day, that day's CSV rows of the platform are listed but not counted (the API wins). Within the counted source, the most detailed level wins: a campaign row doesn't count when the source has ad set or ad rows of that campaign that day, an ad set row doesn't count when it has ad rows of that ad set. */
+            counted: boolean;
         };
         ProfitNumbers: {
             /** Format: int64 */
@@ -17642,6 +17711,7 @@ export interface components {
             /** @description `ad` or `post` (Meta's referral). */
             source_type: string | null;
             headline: string | null;
+            /** @description The ad or post's link from Meta's referral: an absolute `https:` URL only; null for anything else (http, javascript:, malformed). */
             source_url: string | null;
             ad_name: string | null;
             campaign_id: string | null;
@@ -17960,27 +18030,29 @@ export interface components {
             name: string | null;
             month: string;
             currency: string;
+            /** @description Null in the answer to setting another agent's target without `team.commission.view_all`. */
             results: {
                 confirmed_orders: number;
                 confirmed_value: number;
                 delivered_orders: number;
                 delivered_value: number;
-            };
+            } | null;
             targets: {
                 confirmed_orders: number | null;
                 delivered_orders: number | null;
                 delivered_value: number | null;
             };
+            /** @description Null like `results`. */
             progress: {
                 confirmed_orders: number | null;
                 delivered_orders: number | null;
                 delivered_value: number | null;
-            };
+            } | null;
             commission: {
                 per_delivered: number;
                 rate_bp: number;
-                /** @description Piastres. */
-                amount: number;
+                /** @description Piastres. Null like `results`. */
+                amount: number | null;
             };
         };
         AgentActivityDay: {
@@ -18093,7 +18165,7 @@ export interface components {
             tools?: Record<string, never>[];
             /** @enum {string} */
             outcome?: "pending" | "replied" | "handed_off" | "skipped" | "failed";
-            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model's hand-off reason. */
+            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model's hand-off reason. */
             reason?: string | null;
             cost_micros?: number;
             /** @enum {integer|null} */
@@ -18358,6 +18430,28 @@ export interface components {
                 redirect_uri?: string | null;
                 state?: string;
             };
+        };
+        /** @description The currency a workspace is billed in from its next term (#147, owner decision 2026-12-18), and why. Its **country** decides (Egypt EGP, Saudi Arabia SAR, the UAE AED, else USD), never the display currency of Settings → Localisation. Once the workspace has had a paid (non-trial) term or a paid invoice it is locked: a country change no longer moves it, only Trik HQ can (`override`). A running paid term keeps its subscription's currency until it renews. */
+        BillingCurrency: {
+            /** @enum {string} */
+            currency: "EGP" | "SAR" | "AED" | "USD";
+            /**
+             * @description `override`: set by Trik HQ; `locked`: the currency of the workspace's first payment; `previous`: what it was billed in before the country rule, kept while the country is unchanged; `country`: the country's currency (or USD).
+             * @enum {string}
+             */
+            source: "override" | "locked" | "previous" | "country";
+            /** @description The workspace country (ISO 3166-1 alpha-2). */
+            country: string;
+            /**
+             * @description The country's plan currency (USD for a country whose currency plans are not priced in).
+             * @enum {string}
+             */
+            country_currency: "EGP" | "SAR" | "AED" | "USD";
+            /** @description Trik HQ's override, if any. */
+            override: ("EGP" | "SAR" | "AED" | "USD") | null;
+            override_at: string | null;
+            /** @description When the first payment locked it; null during the trial (a country change still moves it). */
+            locked_at: string | null;
         };
     };
     responses: {
@@ -20138,7 +20232,7 @@ export interface operations {
                 contact_id?: string;
                 /** @description Only the conversations of blocked contacts (#72); by default they are left out */
                 blocked?: boolean;
-                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548). */
+                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), and the name or username of Messenger, Instagram and website chat people (or the customer they are linked to), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548). */
                 q?: string;
                 /** @description A team id, or `none` (no team) (#84) */
                 team?: string;
@@ -27001,10 +27095,13 @@ export interface operations {
     billingPlans: {
         parameters: {
             query?: {
-                /** @description EGP (default), SAR, AED or USD; anything else is 422. */
+                /** @description EGP, SAR, AED or USD (anything else is 422). Wins over the visitor's country; without it, the visitor's country's billing currency when plans are priced in it, else EGP. */
                 currency?: "EGP" | "SAR" | "AED" | "USD";
             };
-            header?: never;
+            header?: {
+                /** @description Set by Cloudflare's edge (a client's own value is replaced): the visitor's country, ISO 3166-1 alpha-2. Used only without `?currency=`. */
+                "CF-IPCountry"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27013,6 +27110,10 @@ export interface operations {
             /** @description Plans, in display order */
             200: {
                 headers: {
+                    /** @description `public, max-age=300` with `?currency=` (`private` on a call from the seller app's own origin, which carries its session and XSRF cookies); `private, max-age=300` when the visitor's country chose the currency. */
+                    "Cache-Control"?: string;
+                    /** @description `CF-IPCountry` when the visitor's country chose the currency. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -27020,10 +27121,17 @@ export interface operations {
                         data: components["schemas"]["BillingPlan"][];
                         meta: {
                             /**
-                             * @description The currency asked for.
+                             * @description The currency listed: the one asked for, else the visitor's country's billing currency when plans are priced in it, else EGP.
                              * @enum {string}
                              */
                             currency: "EGP" | "SAR" | "AED" | "USD";
+                            /**
+                             * @description Where `currency` came from: `?currency=`, the visitor's country (`country`), or the default (EGP).
+                             * @enum {string}
+                             */
+                            currency_source: "query" | "country" | "default";
+                            /** @description The visitor's country from the edge (two letters) when no currency was asked for; null otherwise or when unknown. */
+                            country: string | null;
                             /** @description The currencies plans can be priced in. */
                             currencies: ("EGP" | "SAR" | "AED" | "USD")[];
                             trial: {
@@ -27031,6 +27139,7 @@ export interface operations {
                                 plan: string;
                                 included_orders: number;
                             };
+                            /** @description The VAT added to these prices: Egyptian VAT (14%, `rate_basis_points` 1400) on EGP prices when it is on; none (false, 0) on SAR, AED and USD. */
                             vat: {
                                 enabled: boolean;
                                 rate_basis_points: number;
@@ -27282,7 +27391,7 @@ export interface operations {
                              */
                             currency: "EGP" | "SAR" | "AED" | "USD";
                             /**
-                             * @description What the next new term will be billed in.
+                             * @description What the next new term will be billed in: the workspace's billing currency (country, payment lock or Trik HQ's override).
                              * @enum {string}
                              */
                             workspace_billing_currency: "EGP" | "SAR" | "AED" | "USD";
@@ -28056,6 +28165,55 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    adminSetBillingCurrency: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A plan currency, or null to clear the override (the country decides again, or the currency a payment locked). */
+                    currency: ("EGP" | "SAR" | "AED" | "USD") | null;
+                    /** @description Kept in the platform audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminBilling"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     adminBillingPlans: {
@@ -41742,6 +41900,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             /** @description The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported). */
             503: {
@@ -41786,6 +41945,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             /** @description The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported). */
             503: {
@@ -42327,6 +42487,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     aiConversationPause: {
@@ -42358,6 +42519,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     aiConversationResume: {
@@ -42389,6 +42551,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     listChannelAccounts: {

@@ -12,8 +12,14 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Ai\Application\AiAudit;
 use Modules\Ai\Application\AiPersonalData;
+use Modules\Ai\Application\Contracts\LlmProvider;
 use Modules\Ai\Application\Knowledge;
 use Modules\Ai\Application\KnowledgeIndexer;
+use Modules\Ai\Domain\Llm\ChatRequest;
+use Modules\Ai\Domain\Llm\ChatResponse;
+use Modules\Ai\Domain\Llm\Embeddings;
+use Modules\Ai\Domain\Llm\Transcription;
+use Modules\Ai\Infrastructure\Llm\FakeLlmProvider;
 use Modules\Compliance\Application\Retention;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
@@ -189,4 +195,63 @@ it('purges the agent\'s copies of old conversations with the workspace\'s retent
             ->and(DB::table('ai_actions')->count())->toBe(1);
     });
     expect(array_sum(inWs($this->ws, fn () => app(Retention::class)->purge())))->toBe(0);
+});
+
+it('counts the source cap under the workspace\'s knowledge lock (#585 follow-up)', function (): void {
+    $queries = [];
+    DB::listen(function ($q) use (&$queries): void {
+        $queries[] = $q->sql;
+    });
+    addKnowledge($this->headers, ['kind' => 'faq', 'question' => 'Do you ship to Alex?', 'answer' => 'Yes.'])->assertCreated();
+
+    $lock = collect($queries)->search(fn (string $sql): bool => str_contains($sql, 'pg_advisory_xact_lock'));
+    expect($lock)->not->toBeFalse();
+    $countAfterLock = collect($queries)->slice($lock + 1)->contains(fn (string $sql): bool => str_contains($sql, 'count(*)') && str_contains($sql, 'ai_knowledge_sources'));
+    expect($countAfterLock)->toBeTrue();
+});
+
+it('never passes the chunk cap when another source is indexed while this one is embedded (#585 follow-up)', function (): void {
+    config(['ai.knowledge.max_chunks' => 2]);
+    $first = addKnowledge($this->headers, ['kind' => 'faq', 'question' => 'Do you ship to Alex?', 'answer' => 'Yes.'])->assertCreated()->json('data.id');
+
+    // while the next source is embedded, another worker finishes indexing a chunk (simulated: one more row of the first)
+    $racer = new class(app(FakeLlmProvider::class)) implements LlmProvider
+    {
+        public bool $raced = false;
+
+        public function __construct(private readonly FakeLlmProvider $fake) {}
+
+        public function name(): string
+        {
+            return 'fake';
+        }
+
+        public function chat(ChatRequest $request): ChatResponse
+        {
+            return $this->fake->chat($request);
+        }
+
+        public function embed(array $texts): Embeddings
+        {
+            if (! $this->raced) {
+                $this->raced = true;
+                $row = (array) DB::table('ai_knowledge_chunks')->first();
+                DB::table('ai_knowledge_chunks')->insert([...$row, 'id' => (string) Str::uuid7(), 'position' => 1]);
+            }
+
+            return $this->fake->embed($texts);
+        }
+
+        public function transcribe(string $path, string $mimeType, ?string $languageHint = null): Transcription
+        {
+            return $this->fake->transcribe($path, $mimeType, $languageHint);
+        }
+    };
+    app()->instance(LlmProvider::class, $racer);
+
+    $second = addKnowledge($this->headers, ['kind' => 'faq', 'question' => 'Do you ship to Aswan?', 'answer' => 'Yes.'])->assertCreated()->json('data.id');
+    expect($racer->raced)->toBeTrue()
+        ->and(inWs($this->ws, fn () => DB::table('ai_knowledge_chunks')->count()))->toBe(2)
+        ->and(inWs($this->ws, fn () => DB::table('ai_knowledge_sources')->where('id', $second)->value('error')))->toBe('knowledge-full')
+        ->and(inWs($this->ws, fn () => DB::table('ai_knowledge_sources')->where('id', $first)->value('status')))->toBe('ready');
 });

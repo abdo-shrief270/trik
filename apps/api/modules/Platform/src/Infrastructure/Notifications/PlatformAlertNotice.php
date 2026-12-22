@@ -152,8 +152,12 @@ final class PlatformAlertNotice extends Notification
             }
         } elseif ($this->key === TombstoneKeySource::KEY) {
             if (($r['key_usable'] ?? false) !== true) {
-                $lines[] = (($r['key_set'] ?? false) === true ? 'TOMBSTONE_KEY is shorter than 32 bytes.' : 'TOMBSTONE_KEY is not set.')
-                    .' Customer erasures wait (they can\'t keep the customer\'s opt-outs as tombstones) and are retried.';
+                $why = match (true) {
+                    ($r['key_set'] ?? false) !== true => 'TOMBSTONE_KEY is not set.',
+                    ($r['key_error'] ?? null) === 'not-base64' => 'TOMBSTONE_KEY is not valid base64 after "base64:".',
+                    default => 'TOMBSTONE_KEY is shorter than 32 bytes.',
+                };
+                $lines[] = $why.' Customer erasures wait (they can\'t keep the customer\'s opt-outs as tombstones) and are retried.';
             }
             if ((int) ($r['previous_invalid'] ?? 0) > 0) {
                 $lines[] = number_format((int) $r['previous_invalid']).' TOMBSTONE_PREVIOUS_KEYS entr'.((int) $r['previous_invalid'] === 1 ? 'y is' : 'ies are').' shorter than 32 bytes and not used.';

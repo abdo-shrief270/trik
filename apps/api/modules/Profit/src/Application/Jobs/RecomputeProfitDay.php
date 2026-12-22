@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Profit\Application\Jobs;
 
+use App\Support\Queue\UniqueWhenQueued;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -14,11 +15,13 @@ use Modules\Profit\Application\ProfitDays;
 /**
  * One workspace day's profit and rollups (#220, #223), in its workspace (QueueTenancy, and the id it carries). Unique
  * while queued: changes during the delay join it; a change after it started queues the next run, which sees it.
+ * The unique lock is taken only when a queue really holds the job (UniqueWhenQueued: not on `sync` or `null`).
  */
 final class RecomputeProfitDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Dispatchable;
     use Queueable;
+    use UniqueWhenQueued;
 
     public int $tries = 3;
 

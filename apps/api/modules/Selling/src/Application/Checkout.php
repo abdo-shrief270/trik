@@ -7,7 +7,9 @@ namespace Modules\Selling\Application;
 use App\Support\Http\Problem;
 use Illuminate\Support\Facades\DB;
 use Modules\Commerce\Application\Catalog\BuiltInCatalog;
+use Modules\Commerce\Application\Catalog\ProductCatalog;
 use Modules\Orders\Application\ChatOrders;
+use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderTimeline;
 use Modules\Selling\Application\Jobs\SendReceipt;
 use Modules\Selling\Infrastructure\Models\Cart;
@@ -29,6 +31,8 @@ final class Checkout
         private readonly BuiltInCatalog $builtIn,
         private readonly ChatOrders $chatOrders,
         private readonly Discounts $discounts,
+        private readonly OrderReader $orders,
+        private readonly ProductCatalog $catalog,
     ) {}
 
     /**
@@ -112,6 +116,10 @@ final class Checkout
 
     /**
      * An order from a chat checkout was cancelled: its built-in stock goes back and its discount use is released, once.
+     * What goes back is what the order holds now (#587 follow-up): a line an agent removed or reduced after the checkout
+     * gives back only what is left of it, and a line added later (never taken from the stock here) gives nothing; never
+     * more than the checkout took. The order's lines are mapped to the catalogue by the checkout's reference, else by
+     * SKU (an edit keeps the SKU, not the reference), as a re-order does.
      */
     public function orderCancelled(string $orderId): void
     {
@@ -119,14 +127,74 @@ final class Checkout
             /** @var Cart|null $cart */
             $cart = Cart::query()->where('order_id', $orderId)->lockForUpdate()->first();
             if ($cart !== null && $cart->stock_taken && $cart->stock_returned_at === null) {
-                $this->builtIn->giveBack(array_map(fn (array $l): array => [
-                    'product_id' => $l['product_id'], 'variant_id' => $l['variant_id'] ?? null, 'quantity' => (int) $l['quantity'],
-                ], $cart->items));
+                $this->builtIn->giveBack(self::stillHeld($cart->items, $this->heldBy($orderId)));
                 $cart->stock_returned_at = now();
                 $cart->save();
             }
             $this->discounts->release($orderId);
         });
+    }
+
+    /**
+     * The order's current lines as catalogue products (lines that map to none are left out).
+     *
+     * @return list<array{product_id: string, variant_id: string|null, quantity: int}>
+     */
+    private function heldBy(string $orderId): array
+    {
+        $items = $this->orders->receipt($orderId)['items'] ?? [];
+        $skus = [];
+        foreach ($items as $i) {
+            if (self::parseReference($i['external_id']) === null && $i['sku'] !== null) {
+                $skus[] = $i['sku'];
+            }
+        }
+        $bySku = $skus === [] ? [] : $this->catalog->bySkus($skus);
+        $out = [];
+        foreach ($items as $i) {
+            $ref = self::parseReference($i['external_id']);
+            if ($ref === null && $i['sku'] !== null && isset($bySku[mb_strtolower(trim($i['sku']))])) {
+                $match = $bySku[mb_strtolower(trim($i['sku']))];
+                $ref = [$match['product']['id'], $match['variant_id']];
+            }
+            if ($ref !== null) {
+                $out[] = ['product_id' => $ref[0], 'variant_id' => $ref[1], 'quantity' => (int) $i['quantity']];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The checkout's lines (what was taken), each capped by what the order's current lines hold of that product and
+     * variant.
+     *
+     * @param  list<array<string, mixed>>  $taken  the cart's lines
+     * @param  list<array{product_id: string, variant_id: string|null, quantity: int}>  $held
+     * @return list<array{product_id: string, variant_id: string|null, quantity: int}>
+     */
+    public static function stillHeld(array $taken, array $held): array
+    {
+        $left = [];
+        foreach ($held as $line) {
+            $key = $line['product_id'].'|'.($line['variant_id'] ?? '');
+            $left[$key] = ($left[$key] ?? 0) + max(0, $line['quantity']);
+        }
+        $out = [];
+        foreach ($taken as $line) {
+            $productId = (string) $line['product_id'];
+            $variantId = isset($line['variant_id']) ? (string) $line['variant_id'] : null;
+            $key = $productId.'|'.($variantId ?? '');
+            // a variant too long for the reference was stored as the product alone
+            $key = isset($left[$key]) || $variantId === null ? $key : $productId.'|';
+            $quantity = min((int) $line['quantity'], $left[$key] ?? 0);
+            if ($quantity > 0) {
+                $out[] = ['product_id' => $productId, 'variant_id' => $variantId, 'quantity' => $quantity];
+                $left[$key] -= $quantity;
+            }
+        }
+
+        return $out;
     }
 
     /** "<product id>" or "<product id>/<variant id>" (orders_items.external_id holds 100 characters). */

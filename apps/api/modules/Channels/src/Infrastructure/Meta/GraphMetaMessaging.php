@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Http;
 use Modules\Channels\Application\Contracts\MetaMessagingClient;
 use Modules\Channels\Application\Exceptions\MetaRequestFailed;
 use Modules\Channels\Domain\Meta\MetaPage;
+use Modules\Channels\Domain\Meta\PrivateReplySent;
 
 /**
  * The Graph API (Messenger Platform, and Instagram messaging through the Page). Tested with HTTP fakes only: untested
@@ -84,11 +85,18 @@ final class GraphMetaMessaging implements MetaMessagingClient
         return $this->messageId($this->call(fn (PendingRequest $h): Response => $h->post($this->url(rawurlencode($pageId).'/messages').'?'.http_build_query($this->auth($pageToken)), $body)));
     }
 
-    public function privateReply(string $kind, string $pageId, string $pageToken, string $commentId, string $text): string
+    /**
+     * Meta answers `{recipient_id, message_id}`: the recipient is the commenter's id on the account (the Page-scoped id
+     * on Facebook), kept so their later comments find their Messenger person. Untested against the live API.
+     */
+    public function privateReply(string $kind, string $pageId, string $pageToken, string $commentId, string $text): PrivateReplySent
     {
         $body = ['recipient' => ['comment_id' => $commentId], 'message' => ['text' => $text]];
+        $answer = $this->call(fn (PendingRequest $h): Response => $h->post($this->url(rawurlencode($pageId).'/messages').'?'.http_build_query($this->auth($pageToken)), $body));
+        $recipient = $answer['recipient_id'] ?? null;
+        $recipient = is_string($recipient) || is_int($recipient) ? (string) $recipient : null;
 
-        return $this->messageId($this->call(fn (PendingRequest $h): Response => $h->post($this->url(rawurlencode($pageId).'/messages').'?'.http_build_query($this->auth($pageToken)), $body)));
+        return new PrivateReplySent($this->messageId($answer), $recipient !== null && preg_match('/^[0-9A-Za-z_-]{1,128}$/', $recipient) === 1 ? $recipient : null);
     }
 
     public function publicReply(string $kind, string $pageToken, string $commentId, string $text): string

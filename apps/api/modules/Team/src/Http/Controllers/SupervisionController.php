@@ -168,8 +168,14 @@ final class SupervisionController
         ]);
         Targets::month($month, 'UTC');
 
+        $actor = self::userId($request);
         /** @var array{confirmed_orders?: int|null, delivered_orders?: int|null, delivered_value?: int|null, commission_per_delivered?: int, commission_rate_bp?: int} $data */
-        return response()->json(['data' => $targets->set($user, $month, $data, self::userId($request))]);
+        $row = $targets->set($user, $month, $data, $actor);
+        // setting a target is not seeing results: without `team.commission.view_all` (a custom role with
+        // team.targets.manage) another agent's results, progress and commission amount are not in the answer
+        $all = $request->user()?->can(Targets::VIEW_ALL) === true || $user === $actor;
+
+        return response()->json(['data' => $all ? $row : Targets::withoutResults($row)]);
     }
 
     public function activity(Request $request, Activity $activity, WorkspaceLocale $locale): JsonResponse

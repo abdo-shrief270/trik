@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Channels\Infrastructure\Meta;
 
+use Closure;
 use Modules\Channels\Application\Contracts\MetaMessagingClient;
 use Modules\Channels\Application\Exceptions\MetaRequestFailed;
 use Modules\Channels\Domain\Meta\MetaPage;
+use Modules\Channels\Domain\Meta\PrivateReplySent;
 
 /**
  * Meta without Meta: deterministic answers, nothing leaves Trik (tests, local development, the System Lab). It records
@@ -19,6 +21,17 @@ final class FakeMetaMessaging implements MetaMessagingClient
 {
     /** @var list<array{method: string, args: array<int, mixed>}> */
     public array $calls = [];
+
+    /** Tests: runs inside publicReply(), before it answers (a second person replying while Meta is being asked). */
+    public ?Closure $whilePublicReplying = null;
+
+    /**
+     * Tests: the recipient id Meta names in its answer to a private reply, by comment id (a Facebook commenter's
+     * Page-scoped id); none when not set, as when Meta leaves it out.
+     *
+     * @var array<string, string>
+     */
+    public array $privateReplyRecipients = [];
 
     public function exchangeCode(string $code): string
     {
@@ -69,17 +82,22 @@ final class FakeMetaMessaging implements MetaMessagingClient
         return 'm_fake_'.substr(hash('sha256', $pageId.$recipientId.$text.count($this->calls)), 0, 24);
     }
 
-    public function privateReply(string $kind, string $pageId, string $pageToken, string $commentId, string $text): string
+    public function privateReply(string $kind, string $pageId, string $pageToken, string $commentId, string $text): PrivateReplySent
     {
         $this->calls[] = ['method' => 'privateReply', 'args' => [$kind, $pageId, $commentId, $text]];
         $this->failOn($text, $commentId);
 
-        return 'm_fake_private_'.substr(hash('sha256', $commentId), 0, 20);
+        return new PrivateReplySent('m_fake_private_'.substr(hash('sha256', $commentId), 0, 20), $this->privateReplyRecipients[$commentId] ?? null);
     }
 
     public function publicReply(string $kind, string $pageToken, string $commentId, string $text): string
     {
         $this->calls[] = ['method' => 'publicReply', 'args' => [$kind, $commentId, $text]];
+        $hook = $this->whilePublicReplying;
+        $this->whilePublicReplying = null;
+        if ($hook !== null) {
+            $hook();
+        }
         $this->failOn($text, $commentId);
 
         return 'fake_reply_'.substr(hash('sha256', $commentId.$text), 0, 20);

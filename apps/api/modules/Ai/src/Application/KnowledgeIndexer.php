@@ -59,7 +59,7 @@ final class KnowledgeIndexer
             return;
         }
         $chunks = $source->kind === 'url' || $source->kind === 'document' ? Chunker::split($text) : [$text];
-        $others = DB::table('ai_knowledge_chunks')->where('source_id', '!=', $source->id)->count();
+        $others = DB::table('ai_knowledge_chunks')->where('source_id', '!=', $source->id)->count(); // early; again under the lock
         if ($chunks === [] || $others + count($chunks) > (int) config('ai.knowledge.max_chunks', 3000)) {
             $source->fill(['status' => 'failed', 'error' => $chunks === [] ? 'empty' : 'knowledge-full'])->save();
 
@@ -78,13 +78,27 @@ final class KnowledgeIndexer
                 ];
             }
         }
-        DB::transaction(function () use ($source, $rows, $hash): void {
+        $max = (int) config('ai.knowledge.max_chunks', 3000);
+        $written = DB::transaction(function () use ($source, $rows, $hash, $max): bool {
+            // the cap counted again under the workspace's knowledge lock: another source indexed while this one was
+            // embedded can't take the workspace past it
+            Knowledge::lockSize($this->tenant->require());
+            if (DB::table('ai_knowledge_chunks')->where('source_id', '!=', $source->id)->count() + count($rows) > $max) {
+                $source->fill(['status' => 'failed', 'error' => 'knowledge-full'])->save();
+
+                return false;
+            }
             DB::table('ai_knowledge_chunks')->where('source_id', $source->id)->delete();
             foreach (array_chunk($rows, 200) as $part) {
                 DB::table('ai_knowledge_chunks')->insert($part);
             }
             $source->fill(['status' => 'ready', 'error' => null, 'chunk_count' => count($rows), 'content_hash' => $hash, 'refreshed_at' => now()])->save();
+
+            return true;
         });
+        if (! $written) {
+            return;
+        }
         Log::info('ai.knowledge_indexed', ['source_id' => $source->id, 'chunks' => count($rows)]);
     }
 

@@ -59,7 +59,7 @@ return [
         'commerce_products', 'commerce_customers', 'commerce_carts', 'commerce_api_keys', 'commerce_webhook_endpoints',
         'commerce_webhook_deliveries', 'commerce_sheet_rows', 'commerce_collections', 'commerce_collection_products',
         // selling in chat (WP23): carts, discounts, shipping rates, back-in-stock alerts
-        'selling_settings', 'selling_shipping_rates', 'selling_discounts', 'selling_discount_redemptions', 'selling_carts', 'selling_stock_alerts',
+        'selling_settings', 'selling_shipping_rates', 'selling_discounts', 'selling_discount_redemptions', 'selling_carts', 'selling_stock_alerts', 'selling_shopper_taps',
         'developer_api_keys', 'developer_api_usage', 'developer_webhook_subscriptions', 'developer_webhook_deliveries', 'developer_otp_codes',
         'confirmation_settings', 'confirmation_runs', 'confirmation_address_requests', 'confirmation_calls', 'confirmation_attempts', 'confirmation_upsells',
         'payments_deposits', 'payments_accounts', 'payments_links', 'payments_events', 'payments_settings',
@@ -71,11 +71,11 @@ return [
         'channels_chat_links', 'channels_tracked_links', 'channels_clicks', 'channels_touches', 'channels_attributions', 'channels_website_buttons',
         // more channels (WP26): Instagram, Messenger, the website chat, comments and their rules
         'channels_accounts', 'channels_identities', 'channels_messages', 'channels_meta_events', 'channels_comments', 'channels_comment_rules',
-        'channels_handoffs', 'channels_connect_sessions',
+        'channels_handoffs', 'channels_connect_sessions', 'channels_commenter_links',
         'team_settings', 'team_teams', 'team_team_members', 'team_agents', 'team_auto_messages', 'team_assignment_events', 'team_response_breaches',
         'team_coaching_notes', 'team_quality_checklists', 'team_quality_reviews', 'team_targets', 'team_activity_days',
         'billing_subscriptions', 'billing_usage', 'billing_invoices', 'billing_payments', 'billing_payment_methods',
-        'billing_credits', 'billing_data_exports',
+        'billing_credits', 'billing_data_exports', 'billing_currency_overrides',
         'message_costs_daily', 'message_costs_broadcasts', 'message_costs_budgets', 'message_costs_alerts',
         'analytics_digest_preferences', 'analytics_digest_runs', 'analytics_digest_sends', 'analytics_report_schedules',
         // the transactional outbox and what consumers handled (#29): written in the change's transaction, so on its shard

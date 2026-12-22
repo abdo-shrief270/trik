@@ -26,6 +26,12 @@ final class Note extends Model
     use BelongsToWorkspace;
     use HasUuids;
 
+    /**
+     * The author id of a note the AI agent wrote (its hand-off summary): not a person, so nobody can edit it, it mentions
+     * nobody, and the API marks it `author_kind: ai_agent`. A fixed id no user can have (users get random v7 ids).
+     */
+    public const string AI_AGENT_AUTHOR = '00000000-0000-4000-8000-0000000000a1';
+
     protected $table = 'inbox_notes';
 
     protected $guarded = ['id', 'workspace_id'];
@@ -50,6 +56,12 @@ final class Note extends Model
         $this->attributes['mentions'] = '{'.implode(',', $ids).'}';
     }
 
+    /** @return 'user'|'ai_agent' */
+    public function authorKind(): string
+    {
+        return $this->author_id === self::AI_AGENT_AUTHOR ? 'ai_agent' : 'user';
+    }
+
     /** @return array<string, mixed> */
     public function toApi(): array
     {
@@ -57,6 +69,7 @@ final class Note extends Model
             'id' => $this->id,
             'conversation_id' => $this->conversation_id,
             'author_id' => $this->author_id,
+            'author_kind' => $this->authorKind(),
             'body' => $this->body,
             'mentions' => $this->mentions,
             'edited_at' => $this->edited_at?->toIso8601String(),

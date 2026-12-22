@@ -186,6 +186,8 @@ it('ranks in SQL exactly as in PHP', function (): void {
 
 it('puts a call outside working hours at the next opening (#544)', function (): void {
     $this->travelTo(new DateTimeImmutable('2026-12-18 22:00', new DateTimeZone('Africa/Cairo'))); // a Friday night
+    // the two calls of beforeEach were queued at the real time: due an hour before this Friday night
+    inWs($this->ws, fn () => Call::query()->whereKey([callOf($this->ws, $this->small->id)->id, callOf($this->ws, $this->big->id)->id])->update(['due_at' => now()->subHour()]));
     $day = [['from' => '09:00', 'to' => '17:00']];
     inboxAs($this->s['owner']['headers'])->patchJson('/v1/team/rules', ['hours' => ['enabled' => true, 'days' => ['sat' => $day, 'sun' => $day]]])->assertOk();
 

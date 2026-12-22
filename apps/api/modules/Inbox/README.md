@@ -59,6 +59,9 @@ cursor), so each note shows once, between the messages by `created_at`. Only the
 (`not-note-author`); the author deletes it, and so do owners and admins (`inbox.notes.delete_any`, decided
 2026-12-14) for anyone's note. Both go to the workspace audit log (a deletion with the note's `author_id`). Permission
 `inbox.notes.create` (agents, supervisors, confirmation agents; read-only members read notes but don't write them).
+Each note has `author_kind`: `user`, or `ai_agent` for the AI agent's hand-off summary (`InboxNotes::createAsAgent`,
+`ConversationActions::agentNote`; author id `Note::AI_AGENT_AUTHOR`, which no user has: nobody edits it, only owners and
+admins delete it, it mentions nobody; the contact timeline shows it with `actor_id: null`).
 
 Mention items carry `contact_id` and `customer_name`; `mention.created` carries `author_name` and `customer_name`,
 and `conversation.snooze_ended` the `customer_name`, so a notification needs no extra request (#548).
@@ -108,7 +111,9 @@ Western) and matched with `like` on GIN trigram indexes that also hold the works
 keeps non-leakproof operators like `like` out of index conditions, so each side runs in a narrow `SECURITY DEFINER`
 function (`contacts_search_names`, `whatsapp_search_message_phones`) that takes the workspace from the session's
 `app.workspace_id` (which must also be readable), never from a parameter, and returns ids or phones only.
-`SearchTest` checks the plans and the isolation.
+`SearchTest` checks the plans and the isolation. Messenger, Instagram and website chat conversations (WP26) are found by
+their person's name or username, and through the customer the person is linked to (`Channels\Application\Identities::
+search`, at most 200 people, under row-level security on a small table).
 
 With `q`, each result carries `match` (#548): `{in: contact}` (the name or phone), or `{in: message, message_id, at,
 snippet}` for the newest matching message (`whatsapp_search_message_matches`, the same definer pattern: one query for

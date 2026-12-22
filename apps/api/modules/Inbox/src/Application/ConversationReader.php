@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
+use Modules\Inbox\Infrastructure\Models\Note;
 
 /** Read access to conversations for other modules (active workspace only). */
 final class ConversationReader
@@ -21,6 +22,14 @@ final class ConversationReader
         $id = Conversation::query()->whereKey($conversationId)->value('contact_id');
 
         return $id === null ? null : (string) $id;
+    }
+
+    /** The channel of a conversation of the active workspace (`whatsapp`, `messenger`, `instagram`, `webchat`), or null. */
+    public function channelOf(string $conversationId): ?string
+    {
+        $channel = Conversation::query()->whereKey($conversationId)->value('channel');
+
+        return $channel === null ? null : (string) $channel;
     }
 
     /** @return array{id: string, status: string, unread_count: int, last_message_at: string, last_message_direction: string}|null */
@@ -129,7 +138,7 @@ final class ConversationReader
                 'id' => (string) $r['id'],
                 'type' => 'note',
                 'at' => CarbonImmutable::parse((string) $r['created_at'])->utc(),
-                'actor_id' => (string) $r['author_id'],
+                'actor_id' => (string) $r['author_id'] === Note::AI_AGENT_AUTHOR ? null : (string) $r['author_id'], // the AI agent is no team member
                 'data' => ['conversation_id' => (string) $r['conversation_id'], 'preview' => (string) $r['preview']], ];
         }, $rows));
     }

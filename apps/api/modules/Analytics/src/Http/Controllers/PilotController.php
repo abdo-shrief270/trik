@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Analytics\Http\Controllers;
 
+use App\Support\Csv\CsvWriter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -51,20 +52,12 @@ final class PilotController
             if ($out === false) {
                 return;
             }
-            fwrite($out, "\xEF\xBB\xBF"); // so Excel reads it as UTF-8
-            fputcsv($out, $columns, escape: '');
+            fwrite($out, CsvWriter::BOM); // so Excel reads it as UTF-8
+            CsvWriter::row($out, $columns);
             foreach ($rows as $row) {
-                fputcsv($out, array_map(fn (string $c): string => self::cell($row[$c] ?? null), $columns), escape: '');
+                CsvWriter::row($out, array_map(fn (string $c): int|float|string|null => $row[$c] ?? null, $columns));
             }
             fclose($out);
         }, 'trik-pilot-weekly-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=utf-8', 'Cache-Control' => 'no-store']);
-    }
-
-    /** Numbers as numbers; anything that a spreadsheet would run as a formula is neutralised. */
-    private static function cell(int|float|string|null $v): string
-    {
-        $s = $v === null ? '' : (string) $v;
-
-        return preg_match('/^[=+\-@\t\r]/', $s) === 1 && ! is_numeric($s) ? "'".$s : $s;
     }
 }

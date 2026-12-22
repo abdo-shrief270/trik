@@ -38,7 +38,7 @@ final class TombstoneKeySource extends OpsSource
     {
         $s = TombstoneKeys::status();
 
-        return [self::KEY => ['key_set' => $s['key_set'], 'key_usable' => $s['key_usable'], 'previous_invalid' => $s['previous_invalid'], 'legacy_fallback' => $s['legacy_fallback']]];
+        return [self::KEY => ['key_set' => $s['key_set'], 'key_usable' => $s['key_usable'], 'key_error' => $s['key_error'], 'previous_invalid' => $s['previous_invalid'], 'legacy_fallback' => $s['legacy_fallback']]];
     }
 
     /** @param array<string, mixed> $reading */
