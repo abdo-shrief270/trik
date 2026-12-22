@@ -250,8 +250,9 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   died) left the claim with no reply id, and the comment could never be answered. Such a claim is taken over after
   `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120, at least 30; above the Graph client's 15 s timeout); one conditional update,
   so two people taking it over at once still get one 200 and one 409.
-- **Inbox search by a Messenger, Instagram or website chat person's name or username** (Channels, Inbox) uses trigram
-  indexes (`channels_identities_name_search_idx`, `…_username_search_idx`, built `CONCURRENTLY`) through the narrow
+- **Inbox search by a Messenger, Instagram or website chat person's name or username** (Channels, Inbox) uses a trigram
+  index (`channels_identities_search_idx` on the workspace and the normalised name and username joined by `chr(1)`,
+  built `CONCURRENTLY`) through the narrow
   definer function `channels_search_identities` (ids only, the active workspace from the session, like
   `contacts_search_names`): under row-level security `like` could use no index and scanned the workspace's people.
 - **`selling:stock-alerts`** (Selling) no longer loads every waiting product id of a shard every five minutes: it pages

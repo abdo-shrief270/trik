@@ -122,8 +122,9 @@ Meta app** (`META_APP_ID`, `META_APP_SECRET`, the same app as the WhatsApp Cloud
   customers' name search, at most 200, newest first) and through the customer they are linked to. Names and usernames go
   through `channels_search_identities(query, limit)` (#592 review), a narrow `SECURITY DEFINER` function (ids only,
   `search_path` pinned, the active workspace read from the session like `contacts_search_names`) on the GIN trigram
-  indexes `channels_identities_name_search_idx` and `channels_identities_username_search_idx` (workspace and normalised
-  text): under row-level security `like` can't use an index.
+  index `channels_identities_search_idx` (the workspace, and the name and username in one normalised text joined by
+  `chr(1)`, stripped from searches so a match never spans both; one index, because with one per column the planner took
+  either for the workspace alone): under row-level security `like` can't use an index.
 
 ## Accounts (`channels_accounts`)
 

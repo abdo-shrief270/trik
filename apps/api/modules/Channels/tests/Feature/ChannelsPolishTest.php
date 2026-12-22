@@ -157,7 +157,7 @@ it('takes over a public reply claim left without a reply id after the timeout, s
     $post('r-3', 'again')->assertStatus(409)->assertJsonPath('code', 'comment-replied');
 });
 
-it('searches people by name and username through the definer function, on the trigram indexes', function (): void {
+it('searches people by name and username through the definer function, on the trigram index', function (): void {
     $s = cpoLinkedInbox();
     $ws = $s['workspace'];
     inWs($ws, fn () => DB::table('channels_identities')->where('external_id', '7001')->update(['name' => 'منى عادل', 'username' => 'mona.adel']));
@@ -165,18 +165,19 @@ it('searches people by name and username through the definer function, on the tr
     // folded like the customers' name search (alef forms, case), by name or username; nothing without a workspace
     expect(inWs($ws, fn () => app(Identities::class)->search('مني', [])))->toBe([$s['identity']])
         ->and(inWs($ws, fn () => app(Identities::class)->search('MONA.AD', [])))->toBe([$s['identity']])
-        ->and(inWs($ws, fn () => app(Identities::class)->search('x', [])))->toBe([]);
+        ->and(inWs($ws, fn () => app(Identities::class)->search('x', [])))->toBe([])
+        ->and(inWs($ws, fn () => app(Identities::class)->search("عادل\u{1}mona", [])))->toBe([]); // never across name and username
     $other = ownerWithWorkspace('Other Store');
     expect(inWs($other['workspace'], fn () => app(Identities::class)->search('mona', [])))->toBe([]);
     app(TenantContext::class)->forget();
     expect(DB::select("select * from channels_search_identities('mona', 10)"))->toBe([]);
 
-    // the plan: as the function runs (its owner), with only the primary key and the search indexes left (a handful of
+    // the plan: as the function runs (its owner), with only the primary key and the search index left (a handful of
     // rows makes the planner's pick a coin toss otherwise; all inside the test's transaction, rolled back)
     $appRole = (string) config('database.connections.pgsql.role');
     $plan = inWs($ws, function () use ($appRole): string {
         DB::statement('set role "'.DB::scalar('select session_user').'"');
-        $keep = ['channels_identities_name_search_idx', 'channels_identities_username_search_idx'];
+        $keep = ['channels_identities_search_idx'];
         $others = DB::select("select i.relname as name, c.conname from pg_index x join pg_class i on i.oid = x.indexrelid
             left join pg_constraint c on c.conindid = x.indexrelid and c.conrelid = x.indrelid
             where x.indrelid = 'channels_identities'::regclass and not x.indisprimary and i.relname <> all(?::text[])", ['{'.implode(',', $keep).'}']);
@@ -185,15 +186,14 @@ it('searches people by name and username through the definer function, on the tr
         }
         DB::statement('set local enable_seqscan = off');
         $plan = (string) preg_replace('/\s+/', ' ', collect(DB::select(
-            'explain select i.id from channels_identities i where i.workspace_id = ? and (trik_search_normalize(i.name) like trik_search_pattern(?) or trik_search_normalize(i.username) like trik_search_pattern(?))',
-            [app(TenantContext::class)->require(), 'mona', 'mona'],
+            "explain select i.id from channels_identities i where i.workspace_id = ? and trik_search_normalize(coalesce(i.name, '') || chr(1) || coalesce(i.username, '')) like trik_search_pattern(?)",
+            [app(TenantContext::class)->require(), 'mona'],
         ))->pluck('QUERY PLAN')->implode(' '));
         DB::statement('set role "'.$appRole.'"');
 
         return $plan;
     });
-    expect($plan)->toMatch('/Index Scan on channels_identities_name_search_idx .*Index Cond: \(\(workspace_id = .*~~/')
-        ->and($plan)->toMatch('/Index Scan on channels_identities_username_search_idx/');
+    expect($plan)->toMatch('/Index Scan on channels_identities_search_idx .*Index Cond: \(\(workspace_id = .*~~/');
 });
 
 function cpoAccountId(string $ws): string

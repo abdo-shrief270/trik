@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
  * channels_search_identities(query, limit): the people of the active workspace whose normalised name or username
  * contains the text, newest message first, ids only (review of #592). A narrow SECURITY DEFINER function, the same rules
  * as contacts_search_names: it applies the workspace itself, from the settings the policies read (the active workspace,
- * which must also be readable), so the trigram indexes of the previous migration can take the search; search_path
+ * which must also be readable), so the trigram index of the previous migration can take the search (the same
+ * expression: name and username joined by chr(1), which is stripped from the query); search_path
  * pinned; nothing without a workspace or for fewer than 2 characters; at most 200.
  */
 return new class extends Migration
@@ -31,9 +32,9 @@ return new class extends Migration
                 -- dynamic, so each search is planned with its own pattern
                 return query execute
                     'select i.id from channels_identities i where i.workspace_id = $1'
-                    ' and (trik_search_normalize(i.name) like trik_search_pattern($2) or trik_search_normalize(i.username) like trik_search_pattern($2))'
+                    ' and trik_search_normalize(coalesce(i.name, '''') || chr(1) || coalesce(i.username, '''')) like trik_search_pattern($2)'
                     ' order by i.last_inbound_at desc nulls last, i.id desc limit $3'
-                    using ws, p_query, least(greatest(coalesce(p_limit, 1), 1), 200);
+                    using ws, replace(p_query, chr(1), ''), least(greatest(coalesce(p_limit, 1), 1), 200);
             end
             $$
             SQL);
