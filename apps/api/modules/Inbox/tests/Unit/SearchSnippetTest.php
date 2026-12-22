@@ -12,15 +12,19 @@ it('cuts the text around the match, as written, whatever the Arabic letter forms
     'without the shadda' => ['عايز أغيّر عنوان', 'اغير', ['before' => 'عايز ', 'text' => 'أغيّر', 'after' => ' عنوان']],
     'any case' => ['Where is my ORDER today?', 'my order', ['before' => '…re is ', 'text' => 'my ORDER', 'after' => ' today…']],
     'Persian digits' => ['رقم الطلب ۱۲۳۴ لو سمحت', '1234', ['before' => '…الطلب ', 'text' => '۱۲۳۴', 'after' => ' لو سم…']],
+    'Arabic-Indic digits' => ['رقم الطلب ٠١٢٣ لو سمحت', '٠١٢', ['before' => '…الطلب ', 'text' => '٠١٢', 'after' => '٣ لو س…']],
     'new lines as spaces' => ["line one\nline two", 'two', ['before' => '…line ', 'text' => 'two', 'after' => '']],
     'not there' => ['شكراً', 'zzzz', null],
     'an empty query' => ['شكراً', 'ـ', null],
 ]);
 
-it('folds like trik_search_normalize, even where that drops a character', function (): void {
+it('folds like trik_search_normalize, digits included', function (): void {
     expect(SearchSnippet::fold('أحمد إبراهيم آمنة ۰۱۲ ﻻ ـ'))->toBe('احمد ابراهيم امنه 012 لا ')
-        // the database's diacritics range (U+064B–U+0670) holds the Arabic-Indic digits too: dropped there, so here
-        ->and(SearchSnippet::fold('طلب ١٢'))->toBe('طلب ');
+        // Arabic-Indic digits fold to ASCII (the diacritics range used to swallow U+0660–U+0669)
+        ->and(SearchSnippet::fold('طلب ١٢'))->toBe('طلب 12')
+        ->and(SearchSnippet::fold('٠١٢٣٤٥٦٧٨٩'))->toBe('0123456789')
+        // diacritics and the superscript alef still go
+        ->and(SearchSnippet::fold('هٰذا مُحَمَّد'))->toBe('هذا محمد');
 });
 
 it('keeps markup as text: the client shows it, never renders it', function (): void {
