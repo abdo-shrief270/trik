@@ -198,6 +198,9 @@ id and the recipient's id when Meta names it), `publicReply`, `hideComment`.
   taking a stale claim over at once still get one 200 and one 409. A request whose claim got old before Meta was asked
   (a stalled worker) gives it back without posting (503 `meta-unavailable`), and a late failure gives back only its own
   claim: a takeover never posts next to a request still on its way.
+  When Meta got the request but the outcome is unknown (a read timeout, a 5xx, a success without an id) the claim is
+  not given back: it holds until it gets stale (503 `meta-no-answer`, `Retry-After`), so a retry never posts a second
+  reply (review follow-up 2026-12-22). Only an answer that proves nothing was posted gives it back at once.
 - `POST …/{id}/private-reply`: **one private message per comment** (Meta's rule), within 7 days of the comment (409
   `private-reply-window-closed`). The comment row is claimed under a lock before Meta is asked, so two people (or a rule
   and a person) never both send one (409 `private-reply-sent`); a refusal gives the claim back. The person's answer
@@ -293,6 +296,10 @@ are exported with their messages (a person a hand-off merely suggested may be so
 their messages, conversations and hand-offs, and forgets the suggestions. A store's request leaves them. Comments are not
 reached (Meta gives no phone to match).
 
+
+The erasure deletes the people's Facebook commenter links in one statement per batch of 500 customers (review
+follow-up 2026-12-22). Attribution, conversation sources, link and click-to-chat stats name the workspace in their raw
+SQL (not row-level security alone); link stats carry the attribution window (`attribution_days`).
 ## Not yet (WP26)
 
 - The web screens (accounts, comments queue, rules, widgets), the embeddable widget script, and the inbox UI for the

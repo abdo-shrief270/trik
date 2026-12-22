@@ -101,7 +101,9 @@ admins). Weekly (Monday 09:00, last week) or monthly (the 1st, last month), the 
 reports (checked again on every run). 20 per workspace.
 
 `php artisan analytics:tick` runs every 15 minutes: queues each workspace's digest once its hour has passed, and the
-due schedules, then prunes the run logs after 60 days.
+due schedules (System Lab workspaces get neither: the tick skips them and a scheduled report's job does too), then, on a
+shard's first tick of the day, prunes the run logs after 60 days. The campaign results' attribution SQL names the
+workspace in every table it reads (not row-level security alone).
 
 ## Tables
 
