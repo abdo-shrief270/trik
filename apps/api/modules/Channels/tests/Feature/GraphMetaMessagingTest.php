@@ -38,7 +38,7 @@ it('replies to comments privately by comment id, and publicly on each network\'s
     ]);
     $client = new GraphMetaMessaging;
 
-    expect($client->privateReply('messenger', '1001', 't', 'c1', 'hi'))->toBe('m_private')
+    expect($client->privateReply('messenger', '1001', 't', 'c1', 'hi')->messageId)->toBe('m_private')
         ->and($client->publicReply('messenger', 't', 'c1', 'thanks'))->toBe('c1_r')
         ->and($client->publicReply('instagram', 't', 'c2', 'thanks'))->toBe('c2_r');
     $client->hideComment('instagram', 't', 'c3', true);
@@ -82,4 +82,16 @@ it('reads the granted Pages with their Instagram accounts, and needs the app sec
 
     config(['channels.meta.app_secret' => '']);
     expect(fn () => $client->pages('user-token'))->toThrow(MetaRequestFailed::class);
+});
+
+it('reads the recipient\'s Page-scoped id from Meta\'s answer to a private reply (recorded payload)', function (): void {
+    $answer = json_decode((string) file_get_contents(dirname(__DIR__).'/Fixtures/graph/private-reply.json'), true);
+    Http::fake(['graph.test/v24.0/1001/messages*' => Http::sequence()->push($answer)->push(['message_id' => 'm_2'])->push(['message_id' => 'm_3', 'recipient_id' => 'bad id; drop'])]);
+    $client = new GraphMetaMessaging;
+
+    $sent = $client->privateReply('messenger', '1001', 't', '1001_55_1', 'hi');
+    expect($sent->messageId)->toBe($answer['message_id'])->and($sent->recipientId)->toBe($answer['recipient_id'])
+        // Meta left it out, or sent something that is no id: none
+        ->and($client->privateReply('messenger', '1001', 't', '1001_55_2', 'hi')->recipientId)->toBeNull()
+        ->and($client->privateReply('messenger', '1001', 't', '1001_55_3', 'hi')->recipientId)->toBeNull();
 });

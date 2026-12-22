@@ -31,7 +31,16 @@ final class RecomputeProfitSince implements ShouldBeUniqueUntilProcessing, Shoul
 
     public int $uniqueFor = 900;
 
-    public function __construct(public readonly string $workspaceId, public readonly string $from) {}
+    /**
+     * Seconds the days' jobs are spread over (`profit:backfill`: a workspace's 400 days never land on the queue at the
+     * same second). Not readonly, with a default: a job queued by the previous release unserializes with 0.
+     */
+    public int $spread = 0;
+
+    public function __construct(public readonly string $workspaceId, public readonly string $from, int $spread = 0)
+    {
+        $this->spread = max(0, $spread);
+    }
 
     public function uniqueId(): string
     {
@@ -41,7 +50,7 @@ final class RecomputeProfitSince implements ShouldBeUniqueUntilProcessing, Shoul
     public function handle(Recompute $recompute, TenantContext $tenant): void
     {
         $tenant->run($this->workspaceId, function () use ($recompute): void {
-            $recompute->days($this->workspaceId, $recompute->daysSince($this->workspaceId, $this->from));
+            $recompute->days($this->workspaceId, $recompute->daysSince($this->workspaceId, $this->from), 0, $this->spread);
         });
     }
 }

@@ -6,6 +6,7 @@ namespace Modules\Channels\Application\Contracts;
 
 use Modules\Channels\Application\Exceptions\MetaRequestFailed;
 use Modules\Channels\Domain\Meta\MetaPage;
+use Modules\Channels\Domain\Meta\PrivateReplySent;
 
 /**
  * Everything Trik asks Meta for Messenger and Instagram (WP26), through Trik's Meta app. `FakeMetaMessaging` never
@@ -34,8 +35,11 @@ interface MetaMessagingClient
     /** @return string the message id @throws MetaRequestFailed */
     public function send(string $kind, string $pageId, string $pageToken, string $recipientId, string $text, ?string $tag): string;
 
-    /** One private message to a comment's author (#254). @return string the message id @throws MetaRequestFailed */
-    public function privateReply(string $kind, string $pageId, string $pageToken, string $commentId, string $text): string;
+    /**
+     * One private message to a comment's author (#254): the message id and, when Meta names it, the recipient's id on
+     * the account (a Facebook commenter's Page-scoped id). @throws MetaRequestFailed
+     */
+    public function privateReply(string $kind, string $pageId, string $pageToken, string $commentId, string $text): PrivateReplySent;
 
     /** @return string the reply's comment id @throws MetaRequestFailed */
     public function publicReply(string $kind, string $pageToken, string $commentId, string $text): string;

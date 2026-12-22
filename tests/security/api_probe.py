@@ -2882,6 +2882,38 @@ data_sql(f"insert into channels_accounts (id, workspace_id, kind, external_id, n
 r = pcall("POST", "/v1/channels/comment-rules", A["token"], A["ws"], {"name": "x", "private_reply": "x", "account_id": OUT_ACC})
 check("a comment rule can't use another workspace's account", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 
+# a public reply's claim left without a reply id (#592 review): held while fresh, taken over after the timeout by one
+# person only; forged claim fields are ignored. Facebook commenter links: never written from a request.
+CMT3, CMT4 = str(uuid.uuid4()), str(uuid.uuid4())
+for _cid, _ext, _age in [(CMT3, "probe_c3", "10 minutes"), (CMT4, "probe_c4", "5 seconds")]:
+    data_sql(f"insert into channels_comments (id, workspace_id, account_id, channel, comment_id, post_id, author_id, author_name, text, commented_at, public_reply_at, public_reply_text, created_at, updated_at) "
+             f"values ('{_cid}', '{A['ws']}', '{MSG_ACC}', 'facebook', '{_ext}', 'probe_p1', '882', 'Hoda', 'Price?', now(), now() - interval '{_age}', 'lost', now(), now())")
+r = pcall("POST", f"/v1/channels/comments/{CMT4}/reply", A["token"], A["ws"], {"text": "too soon", "public_reply_at": None, "public_reply_id": None}, headers=IDEM())
+check("a fresh public reply claim holds (forged claim fields ignored)", r.status_code == 409 and r.json().get("code") == "comment-replied", f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/comments/{CMT3}/reply", CH_OUT["token"], CH_OUT["ws"], {"text": "x"}, headers=IDEM())
+check("IDOR POST /v1/channels/comments/{A-stale-comment}/reply from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/comments/{CMT3}/reply", CH_RO["token"], A["ws"], {"text": "x"}, headers=IDEM())
+check("read-only members cannot take over a stale public reply claim", r.status_code == 403, r.status_code)
+_replies = []
+_threads = [threading.Thread(target=lambda who=who: _replies.append(pcall("POST", f"/v1/channels/comments/{CMT3}/reply", who["token"], A["ws"],
+            {"text": "Sent you a message", "public_reply_by": CH_OUT["id"]}, headers=IDEM()))) for who in (AGENT, A)]
+for t in _threads:
+    t.start()
+for t in _threads:
+    t.join()
+_codes = sorted(r.status_code for r in _replies)
+_row = data_sql(f"select coalesce(public_reply_by::text, '') || '/' || (public_reply_id is not null)::text from channels_comments where id = '{CMT3}'")
+check("two people taking over a stale public reply claim at once post one reply; a forged author is ignored",
+      _codes == [200, 409] and _row in (f"{AGENT['id']}/true", f"{A['id']}/true"), f"{_codes} {_row}")
+r = pcall("POST", f"/v1/channels/comments/{CMT4}/private-reply", A["token"], A["ws"], {"text": "Hi", "recipient_id": "7001", "commenter_id": "882", "workspace_id": CH_OUT["ws"]}, headers=IDEM())
+check("a private reply never takes a commenter link from the request",
+      r.status_code == 200 and data_sql(f"select count(*) from channels_commenter_links where workspace_id in ('{A['ws']}', '{CH_OUT['ws']}')") == "0", f"{r.status_code} {r.text[:120]}")
+# the people search (trigram indexes through a definer function) stays inside the workspace
+data_sql(f"insert into channels_identities (id, workspace_id, account_id, channel, external_id, name, username, created_at, updated_at) "
+         f"values (gen_random_uuid(), '{CH_OUT['ws']}', '{OUT_ACC}', 'messenger', 'probe-out-person', 'Probeoutsider Zed', 'probeoutsider', now(), now())")
+r = pcall("GET", "/v1/inbox/conversations?status=all&q=Probeoutsider", A["token"], A["ws"])
+check("the inbox search never finds another workspace's Messenger people", r.status_code == 200 and "Probeoutsider" not in r.text, f"{r.status_code} {r.text[:120]}")
+
 # the website chat: the widget answers its own sites only, visitors are anonymous and kept apart
 SITE = "https://probe-shop.example"
 r = pcall("POST", "/v1/channels/web-widgets", AGENT["token"], A["ws"], {"name": "x", "allowed_origins": [SITE]})

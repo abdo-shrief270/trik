@@ -62,6 +62,10 @@ final class ChannelsPersonalData implements PersonalDataSource
         if ($contactIds === []) {
             return 0;
         }
+        // the Facebook comment ids that led to these people (channels_commenter_links) go with them
+        foreach (DB::table('channels_identities')->whereIn('contact_id', $contactIds)->get(['account_id', 'external_id']) as $person) {
+            DB::table('channels_commenter_links')->where('account_id', $person->account_id)->where('recipient_id', $person->external_id)->delete();
+        }
         $deleted = Identity::query()->whereIn('contact_id', $contactIds)->delete();
         $forgotten = Identity::query()->whereIn('suggested_contact_id', $contactIds)->update(['suggested_contact_id' => null]);
         DB::table('channels_handoffs')->whereIn('contact_id', $contactIds)->update(['contact_id' => null]);
