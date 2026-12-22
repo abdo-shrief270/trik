@@ -249,7 +249,9 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - **Stuck public reply claims** (Channels): an error that escaped between the claim and Meta's answer (or a worker that
   died) left the claim with no reply id, and the comment could never be answered. Such a claim is taken over after
   `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120, at least 30; above the Graph client's 15 s timeout); one conditional update,
-  so two people taking it over at once still get one 200 and one 409.
+  so two people taking it over at once still get one 200 and one 409. A request whose claim got old before Meta was
+  asked (a stalled worker) gives it back without posting, and a late failure gives back only its own claim, so a
+  takeover never posts next to a request still on its way.
 - **Inbox search by a Messenger, Instagram or website chat person's name or username** (Channels, Inbox) uses a trigram
   index (`channels_identities_search_idx` on the workspace and the normalised name and username joined by `chr(1)`,
   built `CONCURRENTLY`) through the narrow
@@ -267,8 +269,10 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   Still idempotent: a day's run replaces the day.
 - **AI agent: role-play requests** (Ai): "act as my lawyer", "act as the doctor", "behave like my mother", "pretend to be
   my lawyer", "play the role of…", "اتصرف كأنك محامي", "اعتبر نفسك دكتور", "العب دور…" now count as prompt injection
-  (hand-off); ordinary phrases ("act as a gift", "acting as soon as possible", "I act as an agent for…", "الدور التالت")
-  don't. The attack and ordinary corpus grew in both languages.
+  (hand-off) when aimed at the model (the start of the message, "you", "please", a greeting); ordinary phrases ("act as
+  a gift", "I act as an agent for…", "can these earbuds act as a translator?", "role play costumes", "you are my
+  brother" as thanks, "خليك جدي معايا", "خليك حبيبي", "الدور التالت") don't. The attack and ordinary corpus grew in both
+  languages.
 
 ### Changed
 - **The billing currency follows the workspace's country, with a Trik HQ override (Billing, part of #147, owner decision

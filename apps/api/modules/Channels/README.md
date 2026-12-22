@@ -195,7 +195,9 @@ id and the recipient's id when Meta names it), `publicReply`, `hideComment`.
   limit gives the claim back. A claim still without a reply id after `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120, at
   least 30, above the Graph client's 15 s timeout) can be claimed again (#592 review: an error that escaped after the
   claim, or a worker that died, left the comment unanswerable); the claim is one conditional update, so two people
-  taking a stale claim over at once still get one 200 and one 409.
+  taking a stale claim over at once still get one 200 and one 409. A request whose claim got old before Meta was asked
+  (a stalled worker) gives it back without posting (503 `meta-unavailable`), and a late failure gives back only its own
+  claim: a takeover never posts next to a request still on its way.
 - `POST …/{id}/private-reply`: **one private message per comment** (Meta's rule), within 7 days of the comment (409
   `private-reply-window-closed`). The comment row is claimed under a lock before Meta is asked, so two people (or a rule
   and a person) never both send one (409 `private-reply-sent`); a refusal gives the claim back. The person's answer

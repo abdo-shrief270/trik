@@ -26,6 +26,9 @@ final class Comments
 {
     public const int PRIVATE_REPLY_DAYS = 7;
 
+    /** A public reply is sent only while its claim has this much time left (the Graph client's 15 s, and some). */
+    private const int SEND_MARGIN_SECONDS = 20;
+
     public function __construct(private readonly TenantContext $tenant, private readonly MetaClients $clients, private readonly Identities $identities) {}
 
     /**
@@ -68,23 +71,31 @@ final class Comments
      * that died, or an error that escaped between the claim and Meta's answer, would otherwise leave the comment
      * unanswerable for good. The claim is one conditional UPDATE (Postgres re-checks the condition on the locked row),
      * so two people taking over a stale claim at once still get one 200 and one 409. The timeout is well above the
-     * Graph client's (15 s), so a request still waiting for Meta is never taken over.
+     * Graph client's (15 s in all), and a claim that got old before Meta was asked (a stalled worker: Redis, the
+     * database) is given back instead of posting: whoever may take it over next never posts next to a request still on
+     * its way. A late failure gives back only its own claim, never a newer one.
      */
     public function reply(string $commentId, string $text, ?string $userId): Comment
     {
         [$comment, $account, $token] = $this->forAnswer($commentId);
-        $stale = now()->subSeconds(self::claimSeconds());
+        $claimedAt = now();
+        $stale = $claimedAt->copy()->subSeconds(self::claimSeconds());
         $claimed = Comment::query()->whereKey($comment->id)->whereNull('public_reply_id')
             ->where(fn ($q) => $q->whereNull('public_reply_at')->orWhere('public_reply_at', '<', $stale))
-            ->update(['public_reply_at' => now(), 'public_reply_by' => $userId, 'public_reply_text' => $text, 'updated_at' => now()]);
+            ->update(['public_reply_at' => $claimedAt, 'public_reply_by' => $userId, 'public_reply_text' => $text, 'updated_at' => now()]);
         if ($claimed === 0) {
             throw Problem::conflict('comment-replied', 'This comment has a reply already.');
         }
+        $giveBack = fn (): int => Comment::query()->whereKey($comment->id)->whereNull('public_reply_id')->where('public_reply_at', $claimedAt)
+            ->update(['public_reply_at' => null, 'public_reply_by' => null, 'public_reply_text' => null, 'updated_at' => now()]);
         try {
             $this->limit('public', $account, 'public_replies_per_hour');
+            if ($claimedAt->diffInSeconds(now(), true) > self::claimSeconds() - self::SEND_MARGIN_SECONDS) {
+                throw new MetaRequestFailed('The claim got old before Meta was asked.', 'meta-unavailable', true);
+            }
             $id = $this->clients->for($account->workspace_id)->publicReply($this->kind($account), $token, $comment->comment_id, $text);
         } catch (MetaRequestFailed|Problem $e) {
-            Comment::query()->whereKey($comment->id)->update(['public_reply_at' => null, 'public_reply_by' => null, 'public_reply_text' => null, 'updated_at' => now()]);
+            $giveBack();
             throw $e instanceof Problem ? $e : self::problem($e);
         }
         Comment::query()->whereKey($comment->id)->update(['public_reply_id' => $id, 'status' => 'done', 'updated_at' => now()]);

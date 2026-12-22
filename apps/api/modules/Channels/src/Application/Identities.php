@@ -84,9 +84,11 @@ final class Identities
      */
     public function linkedContactsOfCommenter(string $accountId, string $commenterId): array
     {
+        // two key lookups (the link's primary key, then (account_id, external_id)): an OR with a subquery would read
+        // every person of the account
+        $recipient = DB::table('channels_commenter_links')->where('account_id', $accountId)->where('commenter_id', $commenterId)->value('recipient_id');
         $ids = DB::table('channels_identities')->where('account_id', $accountId)->whereNotNull('contact_id')
-            ->where(fn ($q) => $q->where('external_id', $commenterId)->orWhereIn('external_id', DB::table('channels_commenter_links')
-                ->where('account_id', $accountId)->where('commenter_id', $commenterId)->select('recipient_id')))
+            ->whereIn('external_id', array_values(array_unique([$commenterId, ...($recipient === null ? [] : [(string) $recipient])])))
             ->distinct()->pluck('contact_id')->all();
 
         return array_values(array_map('strval', $ids));

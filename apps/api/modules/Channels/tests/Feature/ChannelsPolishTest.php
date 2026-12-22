@@ -157,6 +157,44 @@ it('takes over a public reply claim left without a reply id after the timeout, s
     $post('r-3', 'again')->assertStatus(409)->assertJsonPath('code', 'comment-replied');
 });
 
+it('never posts on a claim that got old before Meta was asked, and a late failure never gives back a newer claim', function (): void {
+    $owner = ownerWithWorkspace();
+    $ws = $owner['workspace'];
+    wp26Account($ws, 'messenger', '1001');
+    wp26Deliver(cpoFeedComment('55_7101', 'how much?'))->assertOk();
+    $comment = (string) cpoCommentRow($ws, '55_7101')->id;
+
+    // a request whose claim was taken over while Meta was being asked fails late: the newer claim stays
+    $newer = null;
+    wp26Fake()->whilePublicReplying = function () use ($ws, $comment, &$newer): void {
+        $this->travel(Comments::claimSeconds() + 5)->seconds();
+        $newer = now()->startOfSecond();
+        inWs($ws, fn () => DB::table('channels_comments')->where('id', $comment)->update(['public_reply_at' => $newer, 'public_reply_text' => 'the newer claim']));
+    };
+    expect(fn () => inWs($ws, fn () => app(Comments::class)->reply($comment, 'late [fail]', null)))->toThrow(Problem::class);
+    expect(cpoCommentRow($ws, '55_7101'))->public_reply_text->toBe('the newer claim')->public_reply_at->not->toBeNull();
+
+    // the worker stalls between the claim and Meta (the hourly limit's Redis call here) until someone could take over:
+    // it gives its claim back and never posts, so a takeover can't post next to it
+    inWs($ws, fn () => DB::table('channels_comments')->where('id', $comment)->update(['public_reply_at' => null, 'public_reply_text' => null]));
+    $before = count(wp26Fake()->callsTo('publicReply'));
+    RateLimiter::shouldReceive('tooManyAttempts')->once()->andReturnUsing(function (): bool {
+        $this->travel(Comments::claimSeconds() + 1)->seconds();
+
+        return false;
+    });
+    RateLimiter::shouldReceive('hit')->once();
+    try {
+        inWs($ws, fn () => app(Comments::class)->reply($comment, 'stalled', null));
+        $code = null;
+    } catch (Problem $p) {
+        $code = $p->problemCode;
+    }
+    expect($code)->toBe('meta-unavailable')
+        ->and(wp26Fake()->callsTo('publicReply'))->toHaveCount($before)
+        ->and(cpoCommentRow($ws, '55_7101'))->public_reply_at->toBeNull()->public_reply_id->toBeNull();
+});
+
 it('searches people by name and username through the definer function, on the trigram index', function (): void {
     $s = cpoLinkedInbox();
     $ws = $s['workspace'];
@@ -200,3 +238,28 @@ function cpoAccountId(string $ws): string
 {
     return (string) inWs($ws, fn () => DB::table('channels_accounts')->where('external_id', '1001')->value('id'));
 }
+
+it('takes the trigram index for a workspace\'s people search with the planner left alone (two busy workspaces)', function (): void {
+    $a = ownerWithWorkspace('Store A');
+    $b = ownerWithWorkspace('Store B');
+    $accounts = [$a['workspace'] => wp26Account($a['workspace'], 'messenger', '1001')->id, $b['workspace'] => wp26Account($b['workspace'], 'messenger', '2002')->id];
+    $appRole = (string) config('database.connections.pgsql.role');
+    $plan = inWs($a['workspace'], function () use ($accounts, $appRole, $a): string {
+        // as the definer function runs (its owner): 40,000 people in two workspaces, statistics up to date, no planner switches
+        DB::statement('set role "'.DB::scalar('select session_user').'"');
+        foreach ($accounts as $ws => $account) {
+            DB::statement("insert into channels_identities (id, workspace_id, account_id, channel, external_id, name, username, last_inbound_at, created_at, updated_at)
+                select gen_random_uuid(), ?::uuid, ?::uuid, 'messenger', 'p' || g, 'Person ' || md5(g::text), 'user_' || md5((g * 7)::text), now() - (g || ' minutes')::interval, now(), now()
+                from generate_series(1, 20000) g", [$ws, $account]);
+        }
+        DB::statement('analyze channels_identities');
+        $plan = (string) preg_replace('/\s+/', ' ', collect(DB::select(
+            "explain select i.id from channels_identities i where i.workspace_id = ? and trik_search_normalize(coalesce(i.name, '') || chr(1) || coalesce(i.username, '')) like trik_search_pattern(?)",
+            [$a['workspace'], 'ab12cd'],
+        ))->pluck('QUERY PLAN')->implode(' '));
+        DB::statement('set role "'.$appRole.'"');
+
+        return $plan;
+    });
+    expect($plan)->toContain('channels_identities_search_idx')->not->toContain('Seq Scan');
+});
