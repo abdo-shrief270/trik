@@ -52,6 +52,19 @@ returning bytes`, which locks it until the commit), then compares the new total 
 deleted) when it is over. Concurrent stores in one workspace take turns on that row, so they can't overshoot together; a
 first unlocked look before the bytes are written spares the disk most refusals.
 
+## Privacy requests
+
+`Application\MediaPersonalData` (source `media`, registered with `PersonalDataRegistry`) covers the files customers
+sent: the ones attached to their WhatsApp messages (`media_files.message_id` → the messages of the subject's phones;
+index `media_files_message_idx`). The export lists them (id, kind, type, size, name, received, still kept), never the
+bytes. A store's redaction request leaves them, like WhatsApp leaves the conversation; a direct erasure (`erase`) calls
+`MediaLibrary::erase`: the rows become `deleted`, the sender's file name, the content hash and provider ids are cleared,
+the usage gives the bytes back, and the bytes are deleted after the request's transaction commits (a rolled-back
+erasure leaves every file as it was). WhatsApp's own erasure deletes the messages these files are found through, so this
+source runs first: sources run in module order (Media before WhatsApp), which `MediaPersonalDataTest` checks. Deposit
+proofs go with their deposit (Payments), couriers' return photos with Couriers; files agents sent are not the
+customer's and stay until their retention ends.
+
 ## Storage
 
 `MEDIA_DISK=media` (default): `storage/app/private/media`. In production that folder is the `app_private` volume shared
@@ -64,7 +77,7 @@ disk they were written to, so switching disks later only affects new files.
 
 | Contract | Purpose |
 |---|---|
-| `MediaLibrary` | `storeUpload`, `storeInbound`, `find`, `sweepOrphans`, `summaries` (many ids, one query), `attach` (to a message), `location`, `readStream`, `temporaryUrl`, `providerId` / `rememberProviderId` (a provider's media id per number, 25 days), `recordScan`, `delete`, `usage`, `maxBytes` |
+| `MediaLibrary` | `storeUpload`, `storeInbound`, `find`, `sweepOrphans`, `summaries` (many ids, one query), `attach` (to a message), `location`, `readStream`, `temporaryUrl`, `providerId` / `rememberProviderId` (a provider's media id per number, 25 days), `recordScan`, `delete`, `erase` (privacy: rows anonymised, bytes after the commit), `usage`, `maxBytes` |
 | `MediaObject` | A file's details and its API shape (`toApi`); `sendableKind()` (WebM audio goes as a document) |
 | `Contracts\VirusScanner` | `scan(path): ScanResult`, throws `ScannerUnavailable` (retried) |
 | `Jobs\ScanMedia`, `Jobs\PruneMedia`, `Jobs\SweepOrphanMedia` | Queued in the file's workspace |

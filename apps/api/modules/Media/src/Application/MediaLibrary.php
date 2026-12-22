@@ -324,6 +324,53 @@ final class MediaLibrary
     }
 
     /**
+     * A privacy erasure (#293): the files' rows become `deleted` with nothing left that names or identifies the person
+     * (the sender's file name, the content hash, provider ids), the workspace's usage gives their bytes back, and the
+     * bytes are deleted once the caller's transaction commits (so a rolled-back erasure leaves every file as it was). A
+     * delete the disk refuses is reported (the error tracker), and the orphan sweep removes it if the file is recent
+     * (its row says `deleted`). Returns how many files were erased.
+     *
+     * @param  list<string>  $ids
+     */
+    public function erase(array $ids): int
+    {
+        $ids = array_values(array_filter($ids, fn (string $id): bool => Str::isUuid($id)));
+        if ($ids === []) {
+            return 0;
+        }
+        $workspace = $this->tenant->require();
+
+        return DB::transaction(function () use ($ids, $workspace): int {
+            $rows = MediaFile::query()->whereIn('id', $ids)->where('status', '!=', MediaStatus::Deleted->value)->lockForUpdate()->get();
+            if ($rows->isEmpty()) {
+                return 0;
+            }
+            $objects = [];
+            $bytes = 0;
+            foreach ($rows as $row) {
+                $objects[] = [$row->disk, $row->path];
+                $bytes += $row->size;
+                $row->forceFill([
+                    'status' => MediaStatus::Deleted, 'deleted_at' => now(), 'expires_at' => null, 'provider_ids' => [], 'scan_signature' => null,
+                    'filename' => FileName::sanitise($row->kind->value, pathinfo($row->filename, PATHINFO_EXTENSION)), 'sha256' => str_repeat('0', 64),
+                ])->save();
+            }
+            $this->count($workspace, -$rows->count(), -$bytes);
+            DB::afterCommit(function () use ($objects): void {
+                foreach ($objects as [$disk, $path]) {
+                    try {
+                        Storage::disk($disk)->delete($path);
+                    } catch (Throwable $e) {
+                        report($e);
+                    }
+                }
+            });
+
+            return $rows->count();
+        });
+    }
+
+    /**
      * Deletes this workspace's bytes that no file row stands for (#94 review): a store whose surrounding transaction
      * rolled back after the bytes were written (a deposit proof whose deposit failed to save: the row goes with the
      * rollback, the object stays), a worker killed between the write and the commit, a delete whose bytes outlived its
