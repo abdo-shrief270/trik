@@ -26,6 +26,9 @@ return [
     'orphan_hours' => (int) env('MEDIA_ORPHAN_HOURS', 6),
     // Bytes a workspace may keep, in MB (0 = no limit).
     'workspace_quota_mb' => (int) env('MEDIA_WORKSPACE_QUOTA_MB', 0),
+    // Bytes one member may hold in uploads not sent yet, in MB (0 = no limit): ten 100 MB documents by default. Sent
+    // files count against the workspace's quota only.
+    'member_quota_mb' => (int) env('MEDIA_MEMBER_QUOTA_MB', 1024),
 
     // The most a file of each kind may weigh, in KB. Defaults are WhatsApp's own limits.
     'max_kb' => [

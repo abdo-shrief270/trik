@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Media\Application\MediaLibrary;
 use Modules\Media\Domain\MediaKind;
+use Modules\Workspaces\Domain\WorkspaceRole;
 
 /** A 1×1 PNG (68 bytes). */
 function quotaPng(): string
@@ -103,4 +104,29 @@ it('checks the quota on the second shard too', function (): void {
     inWs($owner['workspace'], fn () => DB::table('media_usage')->insert(['workspace_id' => $owner['workspace'], 'files' => 1, 'bytes' => 1024 * 1024 - 10, 'updated_at' => now()]));
     quotaUpload($owner['headers'])->assertStatus(409)->assertJsonPath('code', 'media-quota-reached');
     expect(inWs($owner['workspace'], fn () => app(MediaLibrary::class)->usage()['bytes']))->toBe(1024 * 1024 - 10);
+});
+
+it("limits what one member holds in unsent uploads; others, sent files and deposit proofs aren't counted", function (): void {
+    config(['media.member_quota_mb' => 1]);
+    $first = quotaUpload($this->owner['headers'])->assertCreated()->json('data.id');
+    // as if that upload were nearly a megabyte
+    inWs($this->ws, fn () => DB::table('media_files')->where('id', $first)->update(['size' => 1024 * 1024 - 10]));
+
+    quotaUpload($this->owner['headers'], 'b.png', quotaPng().'b')->assertStatus(409)
+        ->assertJsonPath('code', 'media-quota-reached')->assertJsonPath('scope', 'member')->assertJsonPath('held_bytes', 1024 * 1024 - 10);
+    // a deposit proof by the same person is not an unsent upload
+    expect(inWs($this->ws, fn () => app(MediaLibrary::class)->storeUpload(UploadedFile::fake()->createWithContent('p.png', quotaPng().'p'), MediaLibrary::PURPOSE_DEPOSIT_PROOF,
+        $this->owner['user']->id, MediaKind::Image, ['image/png'], 5 * 1024 * 1024))->purpose)->toBe(MediaLibrary::PURPOSE_DEPOSIT_PROOF);
+
+    // another member of the workspace has their own allowance
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    quotaUpload($agent['headers'], 'c.png', quotaPng().'c')->assertCreated();
+
+    // once sent, the file no longer counts against its uploader
+    inWs($this->ws, fn () => DB::table('media_files')->where('id', $first)->update(['attached_at' => now(), 'message_id' => (string) Str::uuid7()]));
+    quotaUpload($this->owner['headers'], 'b.png', quotaPng().'b')->assertCreated();
+});
+
+it('has a member quota by default', function (): void {
+    expect(config('media.member_quota_mb'))->toBe(1024);
 });

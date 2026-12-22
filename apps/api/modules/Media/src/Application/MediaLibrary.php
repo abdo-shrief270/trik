@@ -470,6 +470,8 @@ final class MediaLibrary
         // a first look before the bytes are written (no lock: most refusals never touch the disk); the check that
         // counts is the one inside the transaction below
         self::checkWorkspaceQuota($this->usage()['bytes'] + $size);
+        $member = $source === 'upload' && $purpose === self::PURPOSE_MESSAGE ? $userId : null;
+        $this->checkMemberQuota($member, $size);
 
         $id = (string) Str::uuid7();
         $disk = (string) config('media.disk', 'media');
@@ -482,10 +484,12 @@ final class MediaLibrary
         }
 
         try {
-            $row = DB::transaction(function () use ($id, $workspace, $kind, $purpose, $source, $disk, $path, $mime, $size, $sha, $filename, $userId, $expires, $synthetic): MediaFile {
+            $row = DB::transaction(function () use ($id, $workspace, $kind, $purpose, $source, $disk, $path, $mime, $size, $sha, $filename, $userId, $expires, $synthetic, $member): MediaFile {
                 // the usage row first: the upsert locks it until the commit, so concurrent stores in this workspace take
-                // turns here and each sees the bytes of those before it (an over-quota store rolls its count back)
+                // turns here and each sees the bytes of those before it (an over-quota store rolls its count back); the
+                // member's sum below is read under the same lock
                 self::checkWorkspaceQuota($this->count($workspace, 1, $size));
+                $this->checkMemberQuota($member, $size);
                 $row = new MediaFile;
                 $row->forceFill([
                     'id' => $id, 'workspace_id' => $workspace, 'kind' => $kind, 'purpose' => $purpose, 'source' => $source,
@@ -522,6 +526,27 @@ final class MediaLibrary
         );
 
         return is_object($row) && isset($row->bytes) ? (int) $row->bytes : 0;
+    }
+
+    /**
+     * A member's uploads not sent yet (message files only: what one person can park for `media.unattached_hours`) stay
+     * within `media.member_quota_mb`. Sent files count against the workspace's quota only; deposit proofs and customers'
+     * files have no member quota.
+     *
+     * @throws Problem 409 `media-quota-reached` (`scope: member`)
+     */
+    private function checkMemberQuota(?string $userId, int $size): void
+    {
+        $quota = (int) config('media.member_quota_mb', 0);
+        if ($quota <= 0 || $userId === null) {
+            return;
+        }
+        // the dedupe index (workspace_id, uploaded_by, sha256) where attached_at is null and status <> 'deleted'
+        $held = (int) MediaFile::query()->where('uploaded_by', $userId)->whereNull('attached_at')->where('status', '!=', MediaStatus::Deleted->value)
+            ->where('purpose', self::PURPOSE_MESSAGE)->sum('size');
+        if ($held + $size > $quota * 1024 * 1024) {
+            throw Problem::make(409, 'media-quota-reached', 'You have '.self::human($held).' of files uploaded and not sent yet. Send them, or wait: unsent files are removed after '.max(1, (int) config('media.unattached_hours', 24)).' hours.', ['scope' => 'member', 'held_bytes' => $held, 'quota_bytes' => $quota * 1024 * 1024]);
+        }
     }
 
     /** @throws Problem 409 `media-quota-reached` when the workspace would keep more than `media.workspace_quota_mb` */

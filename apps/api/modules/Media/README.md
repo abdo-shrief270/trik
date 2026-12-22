@@ -50,7 +50,10 @@ workspace and deleted when their time is up.
 `quota_reached`). The check that counts is atomic: a store first moves the usage row (`insert … on conflict do update …
 returning bytes`, which locks it until the commit), then compares the new total with the quota and rolls back (its bytes
 deleted) when it is over. Concurrent stores in one workspace take turns on that row, so they can't overshoot together; a
-first unlocked look before the bytes are written spares the disk most refusals.
+first unlocked look before the bytes are written spares the disk most refusals. `MEDIA_MEMBER_QUOTA_MB` (default 1024, 0 =
+no limit) caps what one member holds in uploads not sent yet (message uploads only: sent files count against the workspace,
+deposit proofs and customers' files have no member quota): 409 `media-quota-reached` with `scope: member`, `held_bytes`,
+`quota_bytes`, checked under the same lock.
 
 ## Privacy requests
 
