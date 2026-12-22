@@ -221,6 +221,11 @@ answer goes to the team: `review.unhappy` on `inbox:{workspace}` (the conversati
 (per status `enabled`, `template_name`), `language`, `number_id`, `review` (`enabled`, `delay_hours`, `template_name`,
 `link`), `rescue` (`enabled`, `template_name`, `days`), and the read-only `providers`. Partial updates.
 
+`GET /v1/couriers/providers` (`couriers.shipments.create`: whoever books, without needing the settings): the couriers to
+book with, `[{key, name, enabled, connected}]`: `enabled` when this workspace may use it (a System Lab workspace: the fake
+courier only), `connected` when the seller has an active account with it. Nothing about the accounts themselves (no
+credentials, secrets or ids). Needs the `orders` flag only, like booking by courier key.
+
 Configuration (`config/trik.php` › `couriers`): `COURIERS_BOSTA_ENABLED` (false), `COURIERS_BOSTA_BASE_URL`,
 `COURIERS_POLL_MINUTES` (120), `COURIERS_POLL_LIMIT` (2,000), `COURIERS_RESCUE_ANSWER_HOURS` (12),
 `COURIERS_SUGGEST_MIN_SHIPMENTS` (20), `COURIERS_SUGGEST_WINDOW_DAYS` (180), `COURIERS_DISK` (`local`),

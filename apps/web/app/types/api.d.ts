@@ -3111,6 +3111,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/couriers/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The couriers to book shipments with
+         * @description Requires the `couriers.shipments.create` permission in the workspace (whoever books shipments; the settings and the accounts need their own permissions). The couriers this installation offers: each one's `key` (for `POST /orders/{order}/shipment` `provider`), its `name`, whether this workspace may use it (`enabled`: a System Lab workspace gets the fake courier only) and whether the seller connected an account with it (`connected`). Nothing about the accounts themselves: no credentials, secrets or account ids. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["listCourierProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/{order}/shipment": {
         parameters: {
             query?: never;
@@ -26593,6 +26613,43 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCourierProviders: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The couriers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @example bosta */
+                            key: string;
+                            /** @example Bosta */
+                            name: string;
+                            /** @description This workspace may book with it */
+                            enabled: boolean;
+                            /** @description The seller has an active account with it (`couriers` flag) */
+                            connected: boolean;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getOrderShipment: {

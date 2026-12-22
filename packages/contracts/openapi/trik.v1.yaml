@@ -9269,6 +9269,54 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /couriers/providers:
+    get:
+      operationId: listCourierProviders
+      summary: The couriers to book shipments with
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: couriers.shipments.create
+      description: 'Requires the `couriers.shipments.create` permission in the workspace (whoever books shipments; the settings and the accounts need their own permissions). The couriers this installation offers: each one''s `key` (for `POST /orders/{order}/shipment` `provider`), its `name`, whether this workspace may use it (`enabled`: a System Lab workspace gets the fake courier only) and whether the seller connected an account with it (`connected`). Nothing about the accounts themselves: no credentials, secrets or account ids. Returns 404 where orders are not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: The couriers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - key
+                      - name
+                      - enabled
+                      - connected
+                      properties:
+                        key:
+                          type: string
+                          example: bosta
+                        name:
+                          type: string
+                          example: Bosta
+                        enabled:
+                          type: boolean
+                          description: This workspace may book with it
+                        connected:
+                          type: boolean
+                          description: The seller has an active account with it (`couriers` flag)
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /orders/{order}/shipment:
     get:
       operationId: getOrderShipment
