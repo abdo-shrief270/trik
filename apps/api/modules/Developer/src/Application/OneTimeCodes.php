@@ -28,7 +28,9 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  *  - The code comes from a CSPRNG and is stored only as an HMAC (keyed from APP_KEY, the row id in it). The message log
  *    keeps the template with the code masked; the send job is encrypted on the queue. The code is never logged.
  *  - TTL (10 minutes), 5 attempts per code (then it is `failed`), a new code to the same phone at most every 30
- *    seconds and 5 an hour (all keys of the workspace), 30 a minute per key; blocked customers get nothing.
+ *    seconds and 5 an hour (all keys of the workspace), 30 a minute per key and 30 a minute per caller IP (every key
+ *    and workspace: a set of keys or a script can't fan out from one address), 60 checks a minute per caller IP;
+ *    blocked customers get nothing.
  *  - `sms_fallback`: when WhatsApp reports the message failed (the number isn't on WhatsApp…), a NEW code goes by SMS
  *    (the hashed one can't be sent again) and replaces the first. SMS goes through App\Support\Messaging\SmsSender
  *    (the fake sender until an SMS provider is connected).
@@ -48,7 +50,7 @@ final class OneTimeCodes
      * @param  array{to: string, channel?: string, language?: string, sms_fallback?: bool, number_id?: string|null, template?: array{name: string, language: string}|null}  $data
      * @return array<string, mixed>
      */
-    public function send(array $data, ApiCaller $caller): array
+    public function send(array $data, ApiCaller $caller, ?string $ip = null): array
     {
         try {
             $phone = PhoneNumber::fromString($data['to'], WorkspaceLocale::localCallingCode());
@@ -60,6 +62,7 @@ final class OneTimeCodes
             throw Problem::unprocessable('template-required', 'Name the approved authentication template to send the code with.');
         }
         $this->limit('developer-otp:key:'.$caller->keyId, (int) config('developer.otp.per_key_per_minute', 30), 60);
+        $this->perIp('send', $ip, (int) config('developer.otp.per_ip_per_minute', 30));
         if ($this->blocked->isBlocked($phone->digits)) {
             throw Problem::conflict('contact-blocked', 'This customer is blocked: nothing automatic is sent to them.');
         }
@@ -114,8 +117,9 @@ final class OneTimeCodes
     }
 
     /** @return array<string, mixed> */
-    public function verify(string $id, string $code, ApiCaller $caller): array
+    public function verify(string $id, string $code, ApiCaller $caller, ?string $ip = null): array
     {
+        $this->perIp('verify', $ip, (int) config('developer.otp.verify_per_ip_per_minute', 60));
         $result = DB::transaction(function () use ($id, $code, $caller): array {
             /** @var OtpCode|null $row */
             $row = Str::isUuid($id) ? OtpCode::query()->whereKey($id)->lockForUpdate()->first() : null;
@@ -226,6 +230,22 @@ final class OneTimeCodes
             throw self::tooMany(RateLimiter::availableIn($key), 'rate-limited', 'Too many codes from this key. Slow down.');
         }
         RateLimiter::hit($key, $decay);
+    }
+
+    /**
+     * Per caller address, across keys and workspaces (the key is a hash: no address is kept in Redis). No address (a
+     * console call) is not limited here; the per-key and per-phone limits still hold.
+     */
+    private function perIp(string $what, ?string $ip, int $max): void
+    {
+        if ($ip === null || $ip === '') {
+            return;
+        }
+        $key = 'developer-otp:ip:'.$what.':'.hash('sha256', $ip);
+        if (RateLimiter::tooManyAttempts($key, max(1, $max))) {
+            throw self::tooMany(RateLimiter::availableIn($key), 'rate-limited', 'Too many one-time code requests from this address. Slow down.');
+        }
+        RateLimiter::hit($key, 60);
     }
 
     private static function tooMany(int $seconds, string $code, string $detail): Problem

@@ -109,7 +109,9 @@ shared with the store API, scoped per workspace and key mode).
 (`WhatsApp\SendMessage::secret`: the message log keeps a copy with dots, the real one travels in an encrypted job) or
 by SMS (`App\Support\Messaging\SmsSender`, the fake sender until a provider is connected, through the encrypted
 `SendCodeBySms` job). With `sms_fallback`, a failed WhatsApp send replaces the code with a new one by SMS. Limits: one
-code a phone every 30 s and 5 an hour (advisory lock per phone), 30 a minute per key. The code is never logged.
+code a phone every 30 s and 5 an hour (advisory lock per phone), 30 a minute per key, and per caller IP across every
+key and workspace 30 sends and 60 checks a minute (`developer.otp.per_ip_per_minute`,
+`verify_per_ip_per_minute`; 429 `rate-limited`). The code is never logged.
 
 ## Developer tools (#288)
 
