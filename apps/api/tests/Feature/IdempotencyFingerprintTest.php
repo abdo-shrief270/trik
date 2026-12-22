@@ -45,12 +45,14 @@ it('fingerprints a multipart body by its fields and its files, not its (empty) r
 it('refuses a reused API-key Idempotency-Key with another multipart body', function (): void {
     config(['trik.idempotency.budget.workspace_bytes_per_window' => 0]);
     $calls = 0;
-    Route::post('/v1/_key_upload', fn (Request $request) => app(KeyIdempotency::class)->run($request, 'test:key-idem:', 'scope-1', 'test',
-        function () use (&$calls) {
+    // a plain closure, not an arrow function: arrow functions capture $calls by value
+    Route::post('/v1/_key_upload', function (Request $request) use (&$calls) {
+        return app(KeyIdempotency::class)->run($request, 'test:key-idem:', 'scope-1', 'test', function () use (&$calls) {
             $calls++;
 
             return response()->json(['call' => $calls], 201);
-        }));
+        });
+    });
     $post = fn (string $content) => $this->withHeaders(['Idempotency-Key' => 'upload-1', 'Accept' => 'application/json'])
         ->post('/v1/_key_upload', ['note' => 'hi', 'file' => UploadedFile::fake()->createWithContent('a.csv', $content)]);
 
