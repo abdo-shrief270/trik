@@ -174,12 +174,18 @@ it('never puts Egyptian VAT on SAR, AED or USD invoices: start, upgrade, renewal
     ]);
 });
 
-it('puts no VAT on an EGP invoice of a workspace outside Egypt, nor on an Egyptian workspace billed in USD', function (): void {
+it('puts Egyptian VAT on every EGP invoice whatever the declared country, and none on an Egyptian workspace billed in USD', function (): void {
     config(['billing.vat.enabled' => true]);
-    // a Saudi workspace that Trik HQ bills in EGP: not an Egyptian workspace
+    // a workspace declared in Saudi Arabia but billed in EGP (Trik HQ, or a seller locked in EGP who changed the country
+    // in Settings → Localisation): still Egyptian VAT, a declared country never removes it (owner decision 2026-12-22)
     bdCountry($this->ws, 'SA');
     bdOverride($this->owner, $this->ws, 'EGP')->assertOk();
-    expect(bdActive($this->h, 'starter'))->toMatchArray(['currency' => 'EGP', 'tax' => 0, 'tax_rate_basis_points' => 0]);
+    expect(bdActive($this->h, 'starter'))->toMatchArray(['currency' => 'EGP', 'tax_rate_basis_points' => 1400, 'tax' => 6986, 'total' => 56_886]);
+    // and its renewal after the country change
+    $this->travel(31)->days();
+    billCycle($this->ws);
+    expect(inboxAs($this->h)->getJson('/v1/billing/invoices')->json('data.0'))->toMatchArray(['kind' => 'subscription', 'currency' => 'EGP', 'tax_rate_basis_points' => 1400]);
+    $this->owner = paSignIn(paUser(PlatformRole::Owner)); // a new HQ session: a month passed
 
     // an Egyptian workspace billed in USD
     bdPrices($this->owner, 'starter', ['USD' => ['monthly_price' => 1_900, 'overage_price' => 5]]);
@@ -187,14 +193,13 @@ it('puts no VAT on an EGP invoice of a workspace outside Egypt, nor on an Egypti
     bdOverride($this->owner, $cairo['workspace'], 'USD')->assertOk();
     expect(bdActive($cairo['headers'], 'starter'))->toMatchArray(['currency' => 'USD', 'tax' => 0, 'total' => 1_900]);
 
-    // the rule itself: per country and currency, off when VAT is off
-    expect(Vat::rate('EG', 'EGP'))->toBe(1400)->and(Vat::rate('eg', 'egp'))->toBe(1400)
-        ->and(Vat::rate('EG', 'USD'))->toBe(0)->and(Vat::rate('SA', 'SAR'))->toBe(0)->and(Vat::rate('AE', 'AED'))->toBe(0)
-        ->and(Vat::rate('KW', 'USD'))->toBe(0)->and(Vat::rate('SA', 'EGP'))->toBe(0);
+    // the rule itself: by the invoice's currency, off when VAT is off
+    expect(Vat::rate('EGP'))->toBe(1400)->and(Vat::rate(' egp '))->toBe(1400)
+        ->and(Vat::rate('USD'))->toBe(0)->and(Vat::rate('SAR'))->toBe(0)->and(Vat::rate('AED'))->toBe(0)->and(Vat::rate('KWD'))->toBe(0);
     config(['billing.vat.rates.SA.basis_points' => 1500]); // the day Trik registers in Saudi Arabia: config only
-    expect(Vat::rate('SA', 'SAR'))->toBe(1500)->and(Vat::rate('SA', 'USD'))->toBe(0);
+    expect(Vat::rate('SAR'))->toBe(1500)->and(Vat::rate('USD'))->toBe(0);
     config(['billing.vat.enabled' => false]);
-    expect(Vat::rate('EG', 'EGP'))->toBe(0)->and(Vat::rateForCurrency('EGP'))->toBe(0);
+    expect(Vat::rate('EGP'))->toBe(0);
 });
 
 // ---------------------------------------------------------------- 3. unpaid subscriptions follow the country

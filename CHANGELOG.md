@@ -272,11 +272,12 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   list chosen by country is `Cache-Control: private, max-age=300` with `Vary: CF-IPCountry`, one asked for is
   `public, max-age=300` (`private` on a call from the seller app's origin, which carries its session cookies). `BILLING_VISITOR_COUNTRY_HEADER` (default `CF-IPCountry`; empty: always EGP). Public, not
   behind the flag; nothing changes until HQ sets Gulf or USD prices.
-- **VAT only on Egyptian workspaces' EGP invoices.** With `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies only to an
-  Egyptian workspace's EGP invoices (start, renewal, overage, proration); SAR, AED and USD invoices, and an EGP invoice
-  of a workspace in another country, carry none until Trik registers there. The rate is per country and currency in
-  `billing.vat.rates` (Egypt 1400 bps, Saudi Arabia and the UAE 0). The public list's `meta.vat` is the rate of the
-  listed currency (EGP 14% when on, others 0). Egyptian workspaces' EGP invoices are unchanged.
+- **VAT by the invoice's currency: Egyptian VAT on every EGP invoice, none on SAR, AED or USD.** With
+  `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies to every EGP invoice (start, renewal, overage, proration) whatever
+  country the workspace declares (owner decision 2026-12-22: the declared country is the seller's own setting, so a
+  seller locked in EGP can't leave VAT by switching it); SAR, AED and USD invoices carry none until Trik registers
+  there. The rates are in `billing.vat.rates` (Egypt 1400 bps on EGP, Saudi Arabia and the UAE 0). The public list's
+  `meta.vat` is the rate of the listed currency (EGP 14% when on, others 0). EGP invoices are unchanged.
 - **Unpaid subscriptions follow the country rule.** #591's backfill pinned existing unpaid trials to the currency they
   were billed in then (`previous`); migration `2026_12_31_000610` (and `php artisan billing:currency-follow-country`,
   safe to re-run) removes that pin from every unpaid, unlocked subscription (a trial, or one that ended or was cancelled

@@ -108,11 +108,12 @@ offered in those currencies. Seats and numbers have no add-on price today, so th
 - **Codes:** a fixed code has a currency (`billing_coupons.currency`, EGP when HQ leaves it out, as before) and is
   only redeemed by a subscription billed in it (422 `coupon-invalid`, `reason` `wrong_currency`); a fixed code already
   on a subscription waits, without counting down, for an invoice in its currency. Percent codes work in any currency.
-- **VAT** (owner decision 2026-12-21, `Application\Vat`): when `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies only to
-  an **Egyptian** workspace's **EGP** invoices (start, renewal, overage, proration: all through `Invoices::issue`).
-  SAR, AED and USD invoices, and an EGP invoice of a workspace in another country (an HQ override), carry none until
-  Trik registers there: the rate is per country and the currency it applies to in `billing.vat.rates` (EG 1400 on EGP,
-  SA and AE 0). Credit pays the invoice's total as issued. The public list's `meta.vat` is the listed currency's rate.
+- **VAT** (owner decisions 2026-12-21 and 2026-12-22, `Application\Vat`): by the invoice's **currency**. When
+  `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies to every **EGP** invoice (start, renewal, overage, proration: all
+  through `Invoices::issue`), whatever country the workspace declares: the declared country is the seller's own setting,
+  so it never removes VAT (a seller locked in EGP who switches to Saudi Arabia still pays it; HQ's country check shows
+  the mismatch). SAR, AED and USD invoices carry none until Trik registers there: `billing.vat.rates` (the registration's
+  country => the currency and the rate; EG 1400 on EGP, SA and AE 0). Credit pays the invoice's total as issued. The public list's `meta.vat` is the listed currency's rate.
   Gulf VAT (KSA 15%, UAE 5%, registration, the invoice's tax details) is a later owner decision: config only.
 
 ## Extra orders: allow, cap or block (#147)
