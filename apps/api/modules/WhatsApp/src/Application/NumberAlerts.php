@@ -16,7 +16,8 @@ use Throwable;
 /**
  * Raises a number health alert (#54): kept in the workspace (the health panel and the numbers list show it), pushed in
  * real time on `inbox:{workspace}` (`whatsapp.number_alert`), and emailed to the workspace's owners (queued, after
- * commit). Inside the workspace.
+ * commit). Inside the workspace. Each member can dismiss an alert for themselves (`dismiss()`,
+ * whatsapp_number_alert_dismissals): the panel marks it `dismissed` and the numbers list stops counting it for them.
  */
 final class NumberAlerts
 {
@@ -53,5 +54,32 @@ final class NumberAlerts
     public function recent(string $numberId, string $kind, int $hours): bool
     {
         return NumberAlert::query()->where('number_id', $numberId)->where('kind', $kind)->where('created_at', '>', now()->subHours($hours))->exists();
+    }
+
+    /**
+     * Hides an alert for one person (stored server-side, so every device of theirs agrees); the others still see it.
+     * Dismissing twice is the same as once. Inside the workspace; the caller checked the alert is the number's.
+     */
+    public function dismiss(NumberAlert $alert, string $userId): void
+    {
+        DB::table('whatsapp_number_alert_dismissals')->insertOrIgnore([
+            'workspace_id' => $alert->workspace_id, 'alert_id' => $alert->id, 'user_id' => $userId, 'dismissed_at' => now(),
+        ]);
+    }
+
+    /**
+     * Which of these alerts the person dismissed.
+     *
+     * @param  list<string>  $alertIds
+     * @return array<string, true> alert id => true
+     */
+    public function dismissedBy(string $userId, array $alertIds): array
+    {
+        if ($alertIds === []) {
+            return [];
+        }
+
+        return array_fill_keys(DB::table('whatsapp_number_alert_dismissals')->where('user_id', $userId)->whereIn('alert_id', $alertIds)
+            ->pluck('alert_id')->map(fn (mixed $id): string => (string) $id)->all(), true);
     }
 }

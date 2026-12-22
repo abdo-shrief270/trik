@@ -154,13 +154,15 @@ final class NumberHealth
     }
 
     /**
-     * The panel: the stored health, the tier's use and throughput, and the latest alerts.
+     * The panel: the stored health, the tier's use and throughput, and the latest alerts (each `dismissed` or not by
+     * $userId).
      *
      * @return array<string, mixed>
      */
-    public function present(WhatsAppNumber $number): array
+    public function present(WhatsAppNumber $number, ?string $userId = null): array
     {
         $alerts = NumberAlert::query()->where('number_id', $number->id)->orderByDesc('created_at')->limit(20)->get();
+        $dismissed = $userId === null ? [] : $this->alerts->dismissedBy($userId, array_values($alerts->modelKeys()));
         $api = $number->toApi();
 
         return [
@@ -170,7 +172,7 @@ final class NumberHealth
             'error' => $number->health_error,
             'tier_usage' => $this->tierUsage($number),
             'messages_per_second' => SendRate::messagesPerSecond($number),
-            'alerts' => $alerts->map(fn (NumberAlert $a): array => $a->toApi())->values()->all(),
+            'alerts' => $alerts->map(fn (NumberAlert $a): array => [...$a->toApi(), 'dismissed' => isset($dismissed[$a->id])])->values()->all(),
         ];
     }
 

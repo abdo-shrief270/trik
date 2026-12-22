@@ -14116,6 +14116,37 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /whatsapp/numbers/{number}/alerts/{alert}/dismiss:
+    post:
+      operationId: dismissNumberAlert
+      summary: Dismiss a number health alert for yourself
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: number
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: alert
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: whatsapp.numbers.view
+      description: 'Hides one of the number''s health alerts for the caller only (#556), stored on the server so every device agrees: the panel then marks it `dismissed: true` and the numbers list''s `recent_alerts` stops counting it for them. Other members still see it. Dismissing twice is the same as once. 404 `number-not-found`, `alert-not-found` (also an alert of another number or workspace). Requires the `whatsapp.numbers.view` permission in the workspace.'
+      responses:
+        '204':
+          description: Dismissed
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /whatsapp/numbers/{number}/test-message:
     post:
       operationId: sendTestMessage
@@ -31744,7 +31775,7 @@ components:
           $ref: '#/components/schemas/NumberHealthSummary'
         recent_alerts:
           type: integer
-          description: Health alerts of the last 7 days (list only)
+          description: Health alerts of the last 7 days the caller hasn't dismissed (list only)
         catalog_id:
           type:
           - string
@@ -42006,6 +42037,7 @@ components:
       - id
       - number_id
       - kind
+      - dismissed
       properties:
         id:
           type: string
@@ -42029,6 +42061,9 @@ components:
           - string
           - 'null'
           format: date-time
+        dismissed:
+          type: boolean
+          description: The caller dismissed this alert (POST …/alerts/{alert}/dismiss); others still see it as new.
     NumberHealth:
       type: object
       allOf:

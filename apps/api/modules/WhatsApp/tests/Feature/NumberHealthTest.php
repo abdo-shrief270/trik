@@ -11,6 +11,7 @@ use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\DailyBroadcastLimit;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\RefreshNumberHealth;
+use Modules\WhatsApp\Application\NumberAlerts;
 use Modules\WhatsApp\Application\NumberHealth;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
@@ -172,4 +173,30 @@ it('keeps health inside the workspace, and refreshing needs whatsapp.numbers.man
     inboxAs($agent['headers'])->getJson("/v1/whatsapp/numbers/{$this->number->id}/health")->assertOk();
     inboxAs($agent['headers'])->postJson("/v1/whatsapp/numbers/{$this->number->id}/health")->assertForbidden();
     expect(inWs($this->ws, fn () => DB::table('whatsapp_number_alerts')->count()))->toBe(0);
+});
+
+it('lets each member dismiss an alert for themselves, stored on the server', function (): void {
+    $alert = inWs($this->ws, fn () => app(NumberAlerts::class)->raise($this->number, 'quality_dropped', ['from' => 'GREEN', 'to' => 'YELLOW']));
+    $second = inWs($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-H3', ['api_key' => 'k'], 'WABA-H'));
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    $other = ownerWithWorkspace('Other');
+    $dismiss = fn (array $who, string $number, string $id) => inboxAs($who['headers'])->postJson("/v1/whatsapp/numbers/{$number}/alerts/{$id}/dismiss");
+
+    // another workspace, another number, a made-up id: not found, nothing stored
+    $dismiss($other, $this->number->id, $alert->id)->assertNotFound();
+    $dismiss($this->owner, $second->id, $alert->id)->assertNotFound()->assertJsonPath('code', 'alert-not-found');
+    $dismiss($this->owner, $this->number->id, (string) Str::uuid7())->assertNotFound();
+    expect(inWs($this->ws, fn () => DB::table('whatsapp_number_alert_dismissals')->count()))->toBe(0);
+
+    $dismiss($this->owner, $this->number->id, $alert->id)->assertNoContent();
+    $dismiss($this->owner, $this->number->id, $alert->id)->assertNoContent(); // twice is once
+
+    expect(healthOf($this->number->id, $this->owner['headers'])['alerts'][0])->toMatchArray(['id' => $alert->id, 'dismissed' => true])
+        ->and(healthOf($this->number->id, $agent['headers'])['alerts'][0])->toMatchArray(['id' => $alert->id, 'dismissed' => false]);
+    inboxAs($this->owner['headers'])->getJson('/v1/whatsapp/numbers')->assertJsonPath('data.0.recent_alerts', 0);
+    inboxAs($agent['headers'])->getJson('/v1/whatsapp/numbers')->assertJsonPath('data.0.recent_alerts', 1);
+
+    // an agent (numbers.view) may dismiss for themselves too
+    $dismiss($agent, $this->number->id, $alert->id)->assertNoContent();
+    expect(inWs($this->ws, fn () => DB::table('whatsapp_number_alert_dismissals')->count()))->toBe(2);
 });

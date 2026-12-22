@@ -27,6 +27,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('what
         // number health (#54) and the connection check (#48)
         Route::get('health', [NumberController::class, 'health'])->middleware('can:whatsapp.numbers.view')->name('numbers.health');
         Route::post('health', [NumberController::class, 'refreshHealth'])->middleware('can:whatsapp.numbers.manage')->name('numbers.health.refresh');
+        // a health alert hidden for the caller only (stored server-side)
+        Route::post('alerts/{alert}/dismiss', [NumberController::class, 'dismissAlert'])->whereUuid('alert')->middleware('can:whatsapp.numbers.view')->name('numbers.alerts.dismiss');
         Route::post('test-message', [NumberController::class, 'testMessage'])->middleware(['can:whatsapp.numbers.manage', 'idempotency:required'])->name('numbers.test-message');
     });
 

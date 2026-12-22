@@ -114,6 +114,7 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 | GET / POST | `/whatsapp/numbers` | numbers.view / manage | list (with health, `meta.limit`) / connect by hand (402/409 over the limit) |
 | PATCH / DELETE | `/whatsapp/numbers/{id}` | numbers.manage | label, colour, default team (#267) / disconnect |
 | GET / POST | `/whatsapp/numbers/{id}/health` | numbers.view / manage | health panel / refresh now (once a minute) (#54) |
+| POST | `/whatsapp/numbers/{id}/alerts/{alert}/dismiss` | numbers.view | hide a health alert for yourself (stored server-side, `whatsapp_number_alert_dismissals`; the panel marks it `dismissed`, the list's `recent_alerts` stops counting it) |
 | POST | `/whatsapp/numbers/{id}/test-message` | numbers.manage | send a test text; the delivery back verifies the webhook (#48) |
 | GET / POST | `/whatsapp/numbers/{id}/messages` | numbers.view / messages.send | message log / send (`type`: text, template, buttons, media, list, cta_url, product, products, reaction) |
 | GET / POST / DELETE | `/whatsapp/numbers/{id}/templates[/{name}]` | templates.view / manage | the provider's templates (raw); POST and DELETE need an `Idempotency-Key` |
@@ -163,7 +164,12 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 - **Alerts** (`whatsapp_number_alerts` + `whatsapp.number_alert` on `inbox:{workspace}` + an email to the owners,
   queued after commit): `quality_dropped`, `number_flagged`, `number_restricted`, `name_declined`, and
   `tier_limit_near` at 80% of the tier (unique customers in template and broadcast messages in 24 hours; checked after
-  a broadcast is queued and at each refresh; once in 20 hours).
+  a broadcast is queued and at each refresh; once in 20 hours). The owners' emails and the workspace's name come from
+  `Workspaces\Application\WorkspaceDirectory`. Each member can dismiss an alert for themselves
+  (`whatsapp_number_alert_dismissals`, per user, on the shard).
+- **No provider call inside a transaction**: `ConnectNumber`, `OnboardNumber::complete()` and `NumberHealth::refresh()`
+  ask the provider first and save in a short transaction afterwards (onboarding completions are serialised by a lock
+  per signup, 409 `onboarding-in-progress`).
 - **The tier feeds the daily broadcast cap** (#554): `DailyBroadcastLimit::tierLimit()` takes config
   `whatsapp.tier_limits` for the number if set, else the stored tier (`TIER_250` → 250 … `TIER_UNLIMITED` → none).
 
