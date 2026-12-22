@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Modules\Billing\Application\Subscriptions;
+use Modules\Billing\Infrastructure\Models\Subscription;
 use Modules\Billing\Infrastructure\Notifications\BillingNotice;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
@@ -193,9 +195,9 @@ it('prorates an upgrade over the term\'s real length on a 31st anchor (follow-up
 });
 
 it('finds the term\'s start from the anchor, monthly and yearly', function (): void {
-    $sub = fn (string $anchor, string $ends, string $interval): Modules\Billing\Infrastructure\Models\Subscription => (new Modules\Billing\Infrastructure\Models\Subscription)
+    $sub = fn (string $anchor, string $ends, string $interval): Subscription => (new Subscription)
         ->forceFill(['anchor_at' => CarbonImmutable::parse($anchor), 'term_ends_at' => CarbonImmutable::parse($ends), 'interval' => $interval]);
-    $start = fn ($s): string => Modules\Billing\Application\Subscriptions::termStart($s)->toDateString();
+    $start = fn ($s): string => Subscriptions::termStart($s)->toDateString();
 
     expect($start($sub('2027-01-31', '2027-02-28', 'month')))->toBe('2027-01-31')
         ->and($start($sub('2027-01-31', '2027-04-30', 'month')))->toBe('2027-03-31') // the third term
