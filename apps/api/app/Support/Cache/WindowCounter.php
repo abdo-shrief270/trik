@@ -6,6 +6,7 @@ namespace App\Support\Cache;
 
 use Illuminate\Cache\RedisStore;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Redis\Connections\PhpRedisConnection;
 
 /**
  * A counter for a fixed time window that always expires. `add($key, 0, $ttl)` then `increment()` is two commands: when
@@ -30,7 +31,14 @@ final class WindowCounter
         $backend = $store->getStore();
         if ($backend instanceof RedisStore) {
             // the store's prefix, as RedisStore::increment() adds it; the connection's own prefix is added by the client
-            return (int) $backend->connection()->eval(self::SCRIPT, 1, $backend->getPrefix().$key, $by, $ttl);
+            $connection = $backend->connection();
+            $redisKey = $backend->getPrefix().$key;
+            // phpredis takes eval(script, [keys..., args...], number of keys); Predis eval(script, number of keys, ...)
+            $parameters = $connection instanceof PhpRedisConnection
+                ? [self::SCRIPT, [$redisKey, $by, $ttl], 1]
+                : [self::SCRIPT, 1, $redisKey, $by, $ttl];
+
+            return (int) $connection->command('eval', $parameters);
         }
 
         $store->add($key, 0, $ttl);

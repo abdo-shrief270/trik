@@ -48,7 +48,7 @@ final class ConnectNumber
             $this->limits->check($workspaceId); // fail fast; reserved again under the lock below
         }
 
-        $id = $existing?->id ?? (new WhatsAppNumber)->newUniqueId();
+        $id = $existing->id ?? (new WhatsAppNumber)->newUniqueId();
         $credentials = [...$credentials, 'webhook_secret' => Str::random(48)];
 
         // the provider: before the transaction
