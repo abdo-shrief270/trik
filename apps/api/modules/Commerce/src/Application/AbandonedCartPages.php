@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application;
 
+use App\Support\Tenancy\TenantContext;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class AbandonedCartPages
 {
+    public function __construct(private readonly TenantContext $tenant) {}
+
     /**
      * @param  array{updated_at: string, id: string}|null  $cursor  where the last page ended (exclusive)
      * @param  DateTimeInterface|null  $after  without a cursor: only carts updated after this
@@ -23,7 +26,8 @@ final class AbandonedCartPages
      */
     public function page(?array $cursor, ?DateTimeInterface $after, DateTimeInterface $until, int $limit = 500): array
     {
-        $rows = DB::table('commerce_carts')->where('status', 'open')->whereNotNull('phone')
+        // the workspace named, not left to row-level security alone
+        $rows = DB::table('commerce_carts')->where('workspace_id', $this->tenant->require())->where('status', 'open')->whereNotNull('phone')
             ->when($cursor !== null, fn ($q) => $q->whereRaw('(source_updated_at, id) > (?::timestamptz, ?::uuid)', [$cursor['updated_at'] ?? '', $cursor['id'] ?? '']))
             ->when($cursor === null && $after !== null, fn ($q) => $q->where('source_updated_at', '>', $after))
             ->where('source_updated_at', '<=', $until)

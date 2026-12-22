@@ -296,10 +296,10 @@ are exported with their messages (a person a hand-off merely suggested may be so
 their messages, conversations and hand-offs, and forgets the suggestions. A store's request leaves them. Comments are not
 reached (Meta gives no phone to match).
 
-
 The erasure deletes the people's Facebook commenter links in one statement per batch of 500 customers (review
-follow-up 2026-12-22). Attribution, conversation sources, link and click-to-chat stats name the workspace in their raw
+follow-up 2026-12-22). Attribution, conversation and order sources, link and click-to-chat stats name the workspace in their raw
 SQL (not row-level security alone); link stats carry the attribution window (`attribution_days`).
+
 ## Not yet (WP26)
 
 - The web screens (accounts, comments queue, rules, widgets), the embeddable widget script, and the inbox UI for the

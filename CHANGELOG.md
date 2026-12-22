@@ -296,7 +296,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   skipped; run history and test runs show customers' names masked (`M•••`) to people without `contacts.contacts.view`.
 - **Analytics:** scheduled reports skip System Lab (sandbox) workspaces like the digest; old digest rows are pruned once a
   day per shard instead of every 15 minutes; chat link stats carry the attribution window (`attribution_days`,
-  `ANALYTICS_ATTRIBUTION_DAYS`); the raw SQL of attribution, conversation sources, link and click-to-chat stats and the
+  `ANALYTICS_ATTRIBUTION_DAYS`); the raw SQL of attribution, conversation and order sources, link and click-to-chat stats and the
   campaign results' attribution names the workspace instead of relying on row-level security alone.
 - Already on main and left as they were (checked): the Channels foreign-key indexes, the confirmed-only privacy export,
   the 422 `ai-channel-unsupported` for channel conversations, AI hand-off notes as the agent, the knowledge caps under a
