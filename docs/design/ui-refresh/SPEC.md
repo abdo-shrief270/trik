@@ -1,3 +1,6 @@
+> **ON HOLD (2026-12-22, owner's decision).** All screens are being designed first; nothing is built until the owner approves
+> the full set. If you are a builder: stop now, push nothing, open no PR, and end your session with "stopped: on hold".
+
 # UI refresh: build spec
 
 The owner approved these 15 screens on 2026-12-22. `screens/*.png` show the target; `source/*.dc.html` hold the exact
