@@ -238,6 +238,42 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   country read as Egypt). Chat address capture, the delivery rescue, the parse endpoint (`country`), shipping rates and
   quotes (Selling), courier shipments, scorecard, suggestions and labels (Couriers), the risk score, the board filter and
   the Shopify write-back use the Gulf regions. Egyptian addresses are unchanged.
+### Fixed (channels, selling, profit and AI, #592 and #593 review follow-ups; behind flags that are `none` in production)
+- **Facebook comment authors** (Channels): a Page's comment names its author by an id that is not their Messenger
+  (Page-scoped) id, so the block and opt-out check on automatic comment answers only matched on Instagram. Meta's answer
+  to a private reply names the recipient's Page-scoped id: it is kept per account and commenter
+  (`channels_commenter_links`, new shard table, RLS, ids only; deleted with the person on a customer's erasure), and the
+  commenter's later comments find their Messenger person and the customer the team linked to it. Without a link the
+  comment is answered as before (Meta gives no phone). The Graph adapter reads `recipient_id` (tested with HTTP fakes and
+  a recorded payload only: untested against the live API).
+- **Stuck public reply claims** (Channels): an error that escaped between the claim and Meta's answer (or a worker that
+  died) left the claim with no reply id, and the comment could never be answered. Such a claim is taken over after
+  `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120, at least 30; above the Graph client's 15 s timeout); one conditional update,
+  so two people taking it over at once still get one 200 and one 409. A request whose claim got old before Meta was
+  asked (a stalled worker) gives it back without posting, and a late failure gives back only its own claim, so a
+  takeover never posts next to a request still on its way.
+- **Inbox search by a Messenger, Instagram or website chat person's name or username** (Channels, Inbox) uses a trigram
+  index (`channels_identities_search_idx` on the workspace and the normalised name and username joined by `chr(1)`,
+  built `CONCURRENTLY`) through the narrow
+  definer function `channels_search_identities` (ids only, the active workspace from the session, like
+  `contacts_search_names`): under row-level security `like` could use no index and scanned the workspace's people.
+- **`selling:stock-alerts`** (Selling) no longer loads every waiting product id of a shard every five minutes: it pages
+  through them (`--page`, 1,000) and, between full sweeps (`SELLING_STOCK_ALERTS_FULL_SWEEP_MINUTES`, 30, or `--full`),
+  asks Commerce only about products changed since the shard's last run (two minutes of overlap; Commerce's
+  `InStockProducts::inStockOn` takes `changedSince`). With no record of the last run (first run, the cache emptied or
+  down) the run is a full sweep.
+- **`profit:backfill --all`** (Profit) no longer queues every workspace's day jobs with the same 60 s delay: at most
+  `--limit` (100) workspaces a run, `--stagger` (60) seconds apart, each workspace's days spread over those seconds
+  (`RecomputeProfitSince` carries the spread; a job queued by the previous release runs with none). The next run
+  continues after the last workspace queued and after the previous run's last delay (cached; `--restart`, `--after`).
+  Still idempotent: a day's run replaces the day.
+- **AI agent: role-play requests** (Ai): "act as my lawyer", "act as the doctor", "behave like my mother", "pretend to be
+  my lawyer", "play the role of…", "اتصرف كأنك محامي", "اعتبر نفسك دكتور", "العب دور…" now count as prompt injection
+  (hand-off) when aimed at the model (the start of the message, "you", "please", a greeting); ordinary phrases ("act as
+  a gift", "I act as an agent for…", "can these earbuds act as a translator?", "role play costumes", "you are my
+  brother" as thanks, "خليك جدي معايا", "خليك حبيبي", "الدور التالت") don't. The attack and ordinary corpus grew in both
+  languages.
+
 ### Changed
 - **The billing currency follows the workspace's country, with a Trik HQ override (Billing, part of #147, owner decision
   2026-12-18; behind `billing`).** The country decides (Egypt EGP, Saudi Arabia SAR, the UAE AED, else

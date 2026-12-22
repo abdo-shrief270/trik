@@ -66,7 +66,11 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
 - **Back-in-stock alerts** (#199): `selling:stock-alerts` (every five minutes, on one server) reads each shard as the owner
   (ids only) for workspaces with a waiting alert whose product is in stock or past its date (stock asked through
 `App\Support\Commerce\InStockProducts`, Commerce's `ProductStock`: Selling never reads Commerce's tables), and queues one
-  `NotifyBackInStock` per workspace (unique per workspace). The job lapses old alerts; in quiet hours
+  `NotifyBackInStock` per workspace (unique per workspace). The waiting products are read a page at a time (`--page`,
+  1,000, keyset by product id) and, between full sweeps, only the products changed since the shard's last run (two
+  minutes of overlap) are asked about (`InStockProducts::inStockOn(..., changedSince)`); a full sweep runs every
+  `SELLING_STOCK_ALERTS_FULL_SWEEP_MINUTES` (30), with `--full`, or when the cache has no record of the last run, and
+  picks up alerts that had to wait (quiet hours, a closed window, the per-run cap). The job lapses old alerts; in quiet hours
   (`CAMPAIGNS_QUIET_HOURS`, default 22:00–09:00 in the workspace's time zone) it sends nothing; otherwise at most
   `SELLING_STOCK_ALERTS_PER_RUN` (200) alerts, least recently tried first: inside the 24-hour window the product with "Add to
   cart"; outside it the seller's approved template (`back_in_stock_template`, one body parameter: the product), else the

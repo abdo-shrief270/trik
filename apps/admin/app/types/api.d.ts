@@ -10263,7 +10263,7 @@ export interface paths {
         put?: never;
         /**
          * Reply publicly under the comment
-         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`): the comment is claimed before Meta is asked, so two people answering at once never both post; a refusal or the hourly limit gives the claim back. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.
+         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`): the comment is claimed before Meta is asked, so two people answering at once never both post; a refusal or the hourly limit gives the claim back, and a claim left without a reply (an error after the claim, a worker that died) can be taken over after `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120), still by one person at a time. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.
          */
         post: operations["replyToChannelComment"];
         delete?: never;

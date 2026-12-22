@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Support\Authorization\PermissionGate;
 use App\Support\Queue\UniqueWhenQueued;
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\UniqueLock;
@@ -477,5 +478,71 @@ describe('review follow-ups (#584)', function (): void {
         expect(UniqueWhenQueued::queueRunsInline('redis'))->toBeFalse()
             ->and(UniqueWhenQueued::queueRunsInline('sync'))->toBeTrue()
             ->and(UniqueWhenQueued::queueRunsInline('null'))->toBeTrue();
+    });
+});
+
+describe('review follow-ups (#593)', function (): void {
+    it('staggers profit:backfill --all: a capped number of workspaces a run, each later than the last, and continues where it stopped', function (): void {
+        Queue::fake();
+        ownerWithWorkspace('Second Store');
+        ownerWithWorkspace('Third Store');
+        $all = Catalog::table('workspaces')->whereNull('suspended_at')->orderBy('id')->pluck('id')->map(fn (mixed $id): string => (string) $id)->all();
+        $total = count($all);
+        expect($total)->toBeGreaterThanOrEqual(3);
+        $pushed = function (): array {
+            $jobs = [];
+            Queue::assertPushed(RecomputeProfitSince::class, function (RecomputeProfitSince $job) use (&$jobs): bool {
+                $jobs[] = ['ws' => $job->workspaceId, 'delay' => $job->delay instanceof DateTimeInterface ? $job->delay->getTimestamp() - now()->getTimestamp() : (int) $job->delay, 'spread' => $job->spread];
+
+                return true;
+            });
+
+            return $jobs;
+        };
+
+        // the first run: at most --limit workspaces, 60 s apart, each one's days spread over those 60 s
+        $this->artisan('profit:backfill', ['--all' => true, '--limit' => $total - 1, '--stagger' => 60, '--chunk' => 1])->assertSuccessful();
+        $first = $pushed();
+        expect(array_column($first, 'ws'))->toBe(array_slice($all, 0, $total - 1))
+            ->and(array_column($first, 'delay'))->toBe(array_map(fn (int $i): int => $i * 60, range(0, $total - 2)))
+            ->and(array_unique(array_column($first, 'spread')))->toBe([60]);
+
+        // the next run continues after the last one queued, and starts after the previous run's last delay
+        Queue::fake();
+        $this->artisan('profit:backfill', ['--all' => true, '--limit' => $total - 1, '--stagger' => 60])->assertSuccessful()
+            ->expectsOutputToContain('Every workspace is queued');
+        $second = $pushed();
+        expect(array_column($second, 'ws'))->toBe([$all[$total - 1]])
+            ->and($second[0]['delay'])->toBeGreaterThanOrEqual(($total - 1) * 60 - 5);
+
+        // finished: a new run starts from the first workspace again (idempotent: the days are recomputed, never doubled)
+        Queue::fake();
+        $this->artisan('profit:backfill', ['--all' => true, '--limit' => 1])->assertSuccessful();
+        expect(array_column($pushed(), 'ws'))->toBe([$all[0]]);
+        Queue::fake();
+        $this->artisan('profit:backfill', ['--all' => true, '--limit' => 1, '--restart' => true])->assertSuccessful();
+        expect(array_column($pushed(), 'ws'))->toBe([$all[0]]);
+        $this->artisan('profit:backfill', ['--all' => true, '--after' => 'not-a-uuid'])->assertFailed();
+    });
+
+    it('spreads a workspace\'s day jobs over the stagger instead of queueing them all with the same delay', function (): void {
+        foreach ([2, 9, 20] as $daysAgo) {
+            profitOrder($this->ws, '+20100111'.str_pad((string) $daysAgo, 4, '0', STR_PAD_LEFT), [['SKU-B', 1, 50000]], daysAgo: $daysAgo);
+        }
+        Queue::fake();
+        (new RecomputeProfitSince($this->ws, profitDay(30), 90))->handle(app(Recompute::class), app(TenantContext::class));
+        $delays = [];
+        Queue::assertPushed(RecomputeProfitDay::class, function (RecomputeProfitDay $job) use (&$delays): bool {
+            $delays[$job->day] = $job->delay instanceof DateTimeInterface ? $job->delay->getTimestamp() - now()->getTimestamp() : (int) $job->delay;
+
+            return true;
+        });
+        ksort($delays);
+        $base = (int) config('profit.recompute_delay', 60);
+        expect(array_values($delays))->toBe([$base, $base + 30, $base + 60]);
+
+        // a job queued by the previous release (no spread) still runs: every day at the usual delay
+        $old = (new ReflectionClass(RecomputeProfitSince::class))->newInstanceWithoutConstructor(); // as unserialize builds it
+        expect($old->spread)->toBe(0);
     });
 });

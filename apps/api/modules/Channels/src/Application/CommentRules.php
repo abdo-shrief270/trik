@@ -22,8 +22,9 @@ use Modules\Workspaces\Application\AuditLog;
  * those), never a reply to a reply, at most one automatic private message per commenter and post in
  * `auto_reply_author_hours`, and the account's hourly limits apply: a comment over a limit stays open for a person
  * (`rule_outcome` says why). A commenter the team linked to a customer (the same person writing to that account, linked
- * to a customer) gets no automatic answer at all when that customer is blocked (#72, `blocked`) or opted out of
- * messages (ContactConsents' utility rule, `opted-out`): the comment stays open for a person.
+ * to a customer; on Facebook through the Page-scoped id Meta named when one of their comments got a private reply) gets
+ * no automatic answer at all when that customer is blocked (#72, `blocked`) or opted out of messages (ContactConsents'
+ * utility rule, `opted-out`): the comment stays open for a person.
  */
 final class CommentRules
 {
@@ -142,19 +143,20 @@ final class CommentRules
      */
     private function refusedCommenter(Comment $comment): ?string
     {
-        $contactId = $comment->author_id === null ? null : $this->identities->linkedContactOn($comment->account_id, $comment->author_id);
-        if ($contactId === null) {
-            return null;
-        }
-        $customer = $this->contacts->details($contactId);
-        if ($customer === null) {
-            return null;
-        }
-        if ($customer['blocked']) {
-            return 'blocked';
+        $contactIds = $comment->author_id === null ? [] : $this->identities->linkedContactsOfCommenter($comment->account_id, $comment->author_id);
+        $optedOut = false;
+        foreach ($contactIds as $contactId) {
+            $customer = $this->contacts->details($contactId);
+            if ($customer === null) {
+                continue;
+            }
+            if ($customer['blocked']) {
+                return 'blocked';
+            }
+            $optedOut = $optedOut || ! $this->consents->mayReceive($contactId, ConsentPurpose::Utility);
         }
 
-        return $this->consents->mayReceive($contactId, ConsentPurpose::Utility) ? null : 'opted-out';
+        return $optedOut ? 'opted-out' : null;
     }
 
     private function match(Comment $comment): ?CommentRule

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Commerce\Application\Catalog;
 
 use App\Support\Commerce\InStockProducts;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -22,9 +24,15 @@ final class ProductStock implements InStockProducts
         return $this->among(DB::table('commerce_products'), $productIds);
     }
 
-    public function inStockOn(ConnectionInterface $db, array $productIds): array
+    public function inStockOn(ConnectionInterface $db, array $productIds, ?DateTimeInterface $changedSince = null): array
     {
-        return $this->among($db->table('commerce_products'), $productIds);
+        $table = $db->table('commerce_products');
+        if ($changedSince !== null) {
+            // every write of a product sets updated_at (the catalogue's saves, stock moves and the stores' upserts)
+            $table->where('updated_at', '>=', CarbonImmutable::instance($changedSince)->utc()->format('Y-m-d H:i:s.u'));
+        }
+
+        return $this->among($table, $productIds);
     }
 
     /**
