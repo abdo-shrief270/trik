@@ -70,7 +70,9 @@ their attributions (`Channels\OrderSources`), costs, courier fees, spend and mes
 rebuilds that day's rollup rows, in one transaction under an advisory lock per workspace day, taken before the inputs
 are read (an older run can't commit over a newer one). The job is unique while
 queued (`ShouldBeUniqueUntilProcessing`) and waits `PROFIT_RECOMPUTE_DELAY` (60 s), so a burst of changes to one day is
-computed once. A day is bounded by its own orders, so each run's time and memory are too.
+computed once. The unique lock (900 s) is taken only when a real queue holds the job (`App\Support\Queue\UniqueWhenQueued`):
+with the queue off (`null`, as `trik:demo` runs) or inline (`sync`) no lock is taken or released, so a fresh demo
+doesn't block the next real recompute of its days for 15 minutes (`SyncAdAccount` the same). A day is bounded by its own orders, so each run's time and memory are too.
 
 | Change | Days recomputed |
 |---|---|
@@ -79,6 +81,7 @@ computed once. A day is bounded by its own orders, so each run's time and memory
 | A product cost or exchange rate saved or deleted | days from its date that have orders, computed profit or spend, at most `PROFIT_RECOMPUTE_DAYS` (400) back; found by a queued job (`Jobs\RecomputeProfitSince`), so days never computed (orders from before `profit` was on, an import) are filled in |
 | The settings | the same, from 400 days back |
 | `profit:tick` (every 6 hours) | yesterday and today of each workspace with profit (the day's messages, late attributions) |
+| `php artisan profit:backfill {workspace} \| --all [--days=] [--chunk=500]` | from `--days` back (default and maximum `PROFIT_RECOMPUTE_DAYS`), the days with orders or spend: for a workspace that turned `profit` on after its orders and has had no new order, cost or rate since (nothing else would compute those days, and `profit:tick` only settles workspaces with computed days). Queued inside each workspace (`RecomputeProfitSince`); idempotent (a day's run replaces the day); `--all` reads workspace ids from the catalog in chunks, skipping suspended ones and those without `profit` |
 
 An order's first read (`GET /v1/profit/orders/{order}`) computes its day at once when it hasn't been yet.
 
@@ -89,6 +92,15 @@ An order's first read (`GET /v1/profit/orders/{order}`) computes its day at once
   currency (from a column, from the spend header like `Amount spent (USD)`, or the import's). Headers in English or Arabic.
   Rows of the same platform, day and ids are added up within a file, and **replace** earlier rows on import: re-importing
   a period never counts spend twice. Up to 20,000 rows and 4 MB.
+- **One source per platform and day** (`CountedSpend`, used by the day's profit, the ad results and the list's `counted`):
+  when a connected account synced any row for a platform's day, that day's **CSV rows of the platform are kept but not
+  counted** (the API wins: it is per ad and exact, and a campaign-level export names campaigns where the API gives ids,
+  so the two can't be matched row by row). Within the counted source, **the most detailed level wins**: a campaign row
+  (no ad set, no ad) doesn't count when the same source has ad-set or ad rows of that campaign that day, and an ad-set
+  row doesn't count when it has ad rows of that ad set. So a campaign-level CSV plus an ad-level sync, or one export
+  holding both levels, never count the same money twice. Consequence: for a platform with an account connected, spend
+  from another account of that platform must come from its own connection too (a CSV for that platform's synced days is
+  ignored); platforms without a connection keep using CSVs. The list (`GET /v1/profit/ad-spend`) shows `counted` per row.
 - **API** (`AdSpendSource`): Meta (insights per ad and day), TikTok (integrated report, `AUCTION_AD`), Google Ads (GAQL,
   `cost_micros`, needs `PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN`), Snapchat (stats per ad, micros). **All four are untested
   against the live APIs:** built from each platform's documentation and tested with HTTP fakes only. With
@@ -114,7 +126,8 @@ orders. `campaign` groups by attribution (`ad:<id>`, `chat_link:<id>`, `campaign
 
 `GET /v1/analytics/ads?from=&to=` (92 days at most): per ad or post, the conversations it started (Channels' ad
 touches), the orders attributed to it, delivered orders and revenue (`Orders\OrderOutcomes`), its spend and ROAS =
-delivered revenue ÷ spend, cost per delivered order. Ads with spend but no conversation are listed too.
+delivered revenue ÷ spend, cost per delivered order. Ads with spend but no conversation are listed too. An ad's
+`source_url` (Meta's referral) is returned only when it is an absolute `https:` link (Channels `AdSourceUrl`), else null.
 
 **Measured** (local Postgres 19 in Docker, one workspace, PHP 8.5 CLI):
 - computing one day of 3,000 orders (2 items each, a third attributed to 20 ads, 40 spend rows, 202 costs): **~0.4 s and
@@ -183,4 +196,5 @@ rollups). Channels gains two partial indexes for the ad reports.
 - The web screens (`apps/web/layers/analytics`).
 - OAuth consent flows and token refresh for the ad platforms; the live adapters need a check against each real API.
 - Payment fees read from the gateways' own reports (the `payment_fee_bps` setting is used meanwhile).
-- CSV exports of the profit reports.
+- CSV exports of the profit reports (when built: through `App\Support\Csv\CsvWriter`, so SKUs and campaign names that
+  look like formulas open as text).

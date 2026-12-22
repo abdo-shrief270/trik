@@ -2,6 +2,9 @@
 
 Reports: pilot results (#345), the confirmation report (#142), the owner dashboard, funnel, agent performance, campaign
 results and costs (#140, #141, #143, #144, #145), CSV exports and scheduled reports (#227), the daily digest (#226).
+Every CSV is written through `App\Support\Csv\CsvWriter`: each text cell, headers included (names, SKUs, workspace
+and campaign names), that starts with = + - @, a tab or a carriage return opens as text in a spreadsheet, never as a
+formula; numbers stay numbers.
 
 **Phase:** Launch  ·  **Table prefix:** `analytics_`
 

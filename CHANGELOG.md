@@ -324,6 +324,23 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 ### Fixed
 - Rotating a store API key at the 10-key limit no longer answers `key-limit`: a replaced key in its last 24 hours
   doesn't count (keys and replaced keys together stay under 20).
+- **Profit and ads review follow-ups (#584):** ad spend is no longer counted twice when a campaign-level CSV and an
+  account's ad-level sync cover the same platform and day: one source per platform and day (the API wins over a CSV),
+  then the most detailed level within it (`CountedSpend`; the spend list shows `counted` per row). New
+  `php artisan profit:backfill {workspace}|--all [--days=]` computes the past days of a workspace that turned `profit` on
+  after its orders (idempotent, chunked, queued inside each workspace). The profit jobs take their 900 s unique lock only
+  when a real queue holds them (not with the queue off, as `trik:demo` runs, nor inline), so a fresh demo no longer blocks
+  recomputes for 15 minutes. `/v1/analytics/ads` and a conversation's source return an ad's `source_url` only when it is an
+  https link.
+- **CSV exports:** every CSV goes through one writer (`App\Support\Csv\CsvWriter`): each text cell, headers included,
+  that starts with = + - @, a tab or a carriage return opens as text. Newly covered: workspace names in
+  `analytics:pilot-report` and custom field keys in the contacts export's header.
+- **AI agent review follow-ups (#585):** a reply that states a store policy (returns, warranty, delivery terms) the
+  knowledge and tools don't cover is held back after generation, even without a number (`ungrounded_policy` hand-off);
+  the hand-off note is written as the AI agent (`author_kind: ai_agent` on inbox notes), not in the name of whoever last
+  saved the settings; prompt-injection detection uses patterns, so ordinary phrases ("act as a gift", "override my
+  address") no longer hand off on their own; the knowledge caps (sources, chunks) are counted under a per-workspace
+  lock, so concurrent adds can't pass them.
 - **Channels review follow-ups** (#586): two people (or a rule and a person) replying publicly to the same comment at
   once post one reply (the comment is claimed before Meta is asked; a refusal gives it back). Comment rules send no
   automatic answer to a commenter linked to a blocked or opted-out customer (`rule_outcome` `blocked` / `opted-out`, the

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Modules\Channels\Domain\AdSourceUrl;
 use Modules\Channels\Domain\AllowedOrigin;
 use Modules\Channels\Domain\Channel;
 use Modules\Channels\Domain\ChannelWindow;
@@ -114,3 +115,19 @@ it('keeps Meta\'s 24-hour window and the human agent tag', function (): void {
         ->and(ChannelWindow::at(Channel::Webchat, $now, null, false)->replyMode())->toBe('free')
         ->and(ChannelWindow::at(Channel::Instagram, $now, null, true)->replyMode())->toBeNull();
 });
+
+it('keeps an ad\'s source_url only when it is an https link (#584 follow-up)', function (mixed $url, ?string $kept): void {
+    expect(AdSourceUrl::https($url))->toBe($kept);
+})->with([
+    ['https://fb.me/abc', 'https://fb.me/abc'],
+    ['HTTPS://www.facebook.com/ads/1?x=1', 'HTTPS://www.facebook.com/ads/1?x=1'],
+    ['http://fb.me/abc', null],
+    ['javascript:alert(1)', null],
+    ['data:text/html,<b>x</b>', null],
+    ['//fb.me/abc', null],
+    ['https://', null],
+    ['https://user:pass@fb.me/x', null],
+    ["https://fb.me/a\nb", null],
+    [null, null],
+    [42, null],
+]);
