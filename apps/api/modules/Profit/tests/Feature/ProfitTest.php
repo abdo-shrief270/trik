@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use App\Support\Authorization\PermissionGate;
 use App\Support\Queue\UniqueWhenQueued;
-use App\Support\Sharding\Catalog;
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\UniqueLock;
