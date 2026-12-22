@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use App\Support\Realtime\Realtime;
-use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\WhatsApp\Infrastructure\Models\NumberAlert;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Infrastructure\Notifications\NumberAlertNotice;
+use Modules\Workspaces\Application\WorkspaceDirectory;
 use Throwable;
 
 /**
@@ -21,6 +21,8 @@ use Throwable;
 final class NumberAlerts
 {
     public const array KINDS = ['tier_limit_near', 'quality_dropped', 'number_flagged', 'number_restricted', 'name_declined'];
+
+    public function __construct(private readonly WorkspaceDirectory $workspaces) {}
 
     /** @param array<string, mixed> $data */
     public function raise(WhatsAppNumber $number, string $kind, array $data = []): NumberAlert
@@ -37,11 +39,10 @@ final class NumberAlerts
             }
         });
 
-        $name = (string) Catalog::table('workspaces')->where('id', $workspaceId)->value('name');
-        $emails = Catalog::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
-            ->where('m.workspace_id', $workspaceId)->where('m.role', 'owner')->pluck('u.email')->all();
+        // the workspace's name and owners come from the module that owns them, not its tables
+        $name = (string) $this->workspaces->name($workspaceId);
         $url = rtrim((string) config('app.frontend_url'), '/').'/settings/whatsapp?number='.$number->id;
-        foreach (array_unique(array_map(fn (mixed $e): string => mb_strtolower((string) $e), $emails)) as $email) {
+        foreach ($this->workspaces->ownerEmails($workspaceId) as $email) {
             Notification::route('mail', $email)->notify(new NumberAlertNotice($kind, $name, (string) $label, $url, $data));
         }
 
