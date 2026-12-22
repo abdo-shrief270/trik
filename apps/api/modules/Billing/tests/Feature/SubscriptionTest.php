@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Modules\Billing\Application\Subscriptions;
+use Modules\Billing\Infrastructure\Models\Subscription;
 use Modules\Billing\Infrastructure\Notifications\BillingNotice;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
@@ -176,6 +178,33 @@ it('upgrades at once with a prorated charge, and downgrades at the end of the te
     $sub = inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data');
     expect($sub['plan']['key'])->toBe('starter')->and($sub['pending_change'])->toBeNull();
     expect(billInvoices($this->h)[0])->toMatchArray(['kind' => 'subscription', 'plan' => 'starter', 'total' => 49_900, 'status' => 'paid']);
+});
+
+it('prorates an upgrade over the term\'s real length on a 31st anchor (follow-up 2026-12-22)', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-31 10:00:00', 'UTC'));
+    billActive($this->h, 'starter');
+    $sub = inWs($this->ws, fn () => DB::table('billing_subscriptions')->first());
+    expect(CarbonImmutable::parse((string) $sub->term_ends_at)->toDateString())->toBe('2027-02-28');
+
+    $this->travelTo(CarbonImmutable::parse('2027-02-14 10:00:00', 'UTC'));
+    // 14 of the term's 28 days are left: half the difference (the old rule took 28 Jan as the start: 14 of 31 days)
+    $termEnd = CarbonImmutable::parse('2027-02-28 10:00:00', 'UTC');
+    $expected = intdiv((149_900 - 49_900) * (int) now()->diffInSeconds($termEnd, true), (int) CarbonImmutable::parse('2027-01-31 10:00:00', 'UTC')->diffInSeconds($termEnd, true));
+    $r = billPost($this->h, '/v1/billing/subscription', ['plan' => 'growth'])->assertOk()->json('data');
+    expect($r['invoice']['kind'])->toBe('proration')->and($r['invoice']['total'])->toBe($expected)->and($expected)->toBe(50_000);
+});
+
+it('finds the term\'s start from the anchor, monthly and yearly', function (): void {
+    $sub = fn (string $anchor, string $ends, string $interval): Subscription => (new Subscription)
+        ->forceFill(['anchor_at' => CarbonImmutable::parse($anchor), 'term_ends_at' => CarbonImmutable::parse($ends), 'interval' => $interval]);
+    $start = fn ($s): string => Subscriptions::termStart($s)->toDateString();
+
+    expect($start($sub('2027-01-31', '2027-02-28', 'month')))->toBe('2027-01-31')
+        ->and($start($sub('2027-01-31', '2027-04-30', 'month')))->toBe('2027-03-31') // the third term
+        ->and($start($sub('2027-01-30', '2027-03-30', 'month')))->toBe('2027-02-28')
+        ->and($start($sub('2028-02-29', '2029-02-28', 'year')))->toBe('2028-02-29')
+        ->and($start($sub('2027-01-31', '2028-02-29', 'year')))->toBe('2027-02-28') // a yearly term from the 2nd cycle of a 31st anchor
+        ->and($start($sub('2027-05-15', '2027-06-15', 'month')))->toBe('2027-05-15');
 });
 
 it('bills orders past the bundle at the end of the month', function (): void {

@@ -7,6 +7,7 @@ namespace Modules\Contacts\Application;
 use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -143,7 +144,17 @@ final class ContactMerges
             $conversation = ($folded['mode'] ?? null) === 'folded' ? ['from' => (string) $folded['from'], 'into' => (string) $folded['into']] : null;
 
             $source->forceFill(['merged_into_id' => null, 'merged_at' => null])->save();
-            $this->conversations->restore($sourceId, $folded);
+            try {
+                $this->conversations->restore($sourceId, $folded);
+            } catch (UniqueConstraintViolationException $e) {
+                // a message read the merged-away number's customer just before the merge committed and started a new
+                // conversation for them after it (follow-up 2026-12-22): their conversation can't come back beside it.
+                // Refused with a clear answer (the whole undo rolls back), never a 500.
+                if (! str_contains($e->getMessage(), 'inbox_conversations')) {
+                    throw $e;
+                }
+                throw Problem::conflict('merge-undo-new-conversation', 'A new chat with the merged customer\'s number started after the merge, so the merge can no longer be undone.');
+            }
             foreach (array_reverse($this->steps->all(), true) as $key => $step) {
                 $step->undo($sourceId, $targetId, $conversation, is_array($moved[$key] ?? null) ? $moved[$key] : []);
             }

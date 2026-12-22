@@ -63,6 +63,14 @@ final class Payments
             $payment->forceFill(['status' => PaymentStatus::Failed, 'failure_code' => 'gateway-unavailable', 'failure_message' => mb_substr($e->getMessage(), 0, 255), 'completed_at' => now()])->save();
             throw Problem::make(503, 'gateway-unavailable', 'Payments are not available right now.');
         }
+        if (! Gateways::checkoutUrlAllowed($gateway->name(), $checkout->url)) {
+            // never send the payer to a page off the gateway's allow-list (billing.checkout_hosts): a misconfigured or
+            // compromised gateway answer would otherwise redirect them anywhere (follow-up 2026-12-22)
+            $payment->forceFill(['status' => PaymentStatus::Failed, 'reference' => $checkout->reference, 'failure_code' => 'checkout-url-rejected',
+                'failure_message' => 'The gateway answered a checkout page on a host that is not allowed.', 'completed_at' => now()])->save();
+            report(new GatewayUnavailable("The {$gateway->name()} checkout URL is not on billing.checkout_hosts."));
+            throw Problem::make(503, 'gateway-unavailable', 'Payments are not available right now.');
+        }
         $payment->forceFill(['reference' => $checkout->reference, 'checkout_url' => $checkout->url])->save();
 
         return ['payment_id' => $payment->id, 'gateway' => $gateway->name(), 'url' => $checkout->url];

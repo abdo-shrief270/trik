@@ -112,6 +112,29 @@ final class Subscriptions
     }
 
     /**
+     * When the running term began. Terms end on the anchor's day (`anchor_at` + whole months, no overflow), so the start
+     * is counted from the anchor too, never as "the end minus a month": anchored on the 31st, the term that ends on
+     * 28 February began on 31 January, not on the 28th (follow-up 2026-12-22, proration on 29th–31st anchors).
+     */
+    public static function termStart(Subscription $sub): CarbonImmutable
+    {
+        $end = CarbonImmutable::parse($sub->term_ends_at);
+        $length = $sub->interval === Interval::Year ? 12 : 1;
+        $anchorAt = $sub->getAttribute('anchor_at');
+        if ($anchorAt instanceof \DateTimeInterface) {
+            $anchor = CarbonImmutable::parse($anchorAt);
+            $months = (int) $anchor->diffInMonths($end, true);
+            for ($m = max(0, $months - 1); $m <= $months + 1; $m++) {
+                if ($anchor->addMonthsNoOverflow($m)->equalTo($end)) {
+                    return $anchor->addMonthsNoOverflow(max(0, $m - $length));
+                }
+            }
+        }
+
+        return $end->subMonthsNoOverflow($length);
+    }
+
+    /**
      * Starts a paid term now (a plan chosen after the trial, after cancelling, or paid early during the trial): the
      * anchor moves to now, the first usage period and term begin, under the plan's terms as they are now, in the
      * currency the start invoice was issued in.
