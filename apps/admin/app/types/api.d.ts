@@ -6394,7 +6394,7 @@ export interface paths {
         put?: never;
         /**
          * Labels of many orders in one PDF (#195)
-         * @description Requires the `couriers.shipments.create` permission in the workspace. The courier's own labels when every order is on one account whose courier prints them (one PDF), otherwise Trik's 100 × 150 mm labels (Code 128 tracking barcode, order number, cash to collect, pieces, phone, governorate; Latin text only: `format=html` gives a printable page with the full Arabic address). 422 `not-shipped` lists orders without a shipment. 30 a minute. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         * @description Requires the `couriers.shipments.create` permission in the workspace. The courier's own labels when every order is on one account whose courier prints them (one PDF), otherwise Trik's 100 × 150 mm labels (Code 128 tracking barcode, order number, cash to collect, pieces, phone, governorate; Latin text only: `format=html` gives a printable page with the full Arabic address). 422 `not-shipped` lists orders without a shipment. 502 `label-invalid` when the courier's label is not a PDF (its bytes don't start with `%PDF-`): never served nor stored; try again, or use `format=html`. 30 a minute. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
          */
         post: operations["printCourierLabels"];
         delete?: never;
@@ -6412,7 +6412,7 @@ export interface paths {
         };
         /**
          * The order's shipping label (#195)
-         * @description Requires the `couriers.shipments.create` permission in the workspace. The courier's label (kept once fetched), else Trik's PDF; `?format=html` the printable page with the full address. 422 `not-shipped`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         * @description Requires the `couriers.shipments.create` permission in the workspace. The courier's label (kept once fetched), else Trik's PDF; `?format=html` the printable page with the full address. 422 `not-shipped`. 502 `label-invalid` when the courier's label is not a PDF (its bytes don't start with `%PDF-`): never served nor stored; try again, or use `format=html`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
          */
         get: operations["getShipmentLabel"];
         put?: never;

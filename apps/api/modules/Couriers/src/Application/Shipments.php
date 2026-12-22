@@ -371,9 +371,13 @@ final class Shipments
         /** @var list<Shipment> $list */
         $list = array_values(array_map(fn (string $id): Shipment => $shipments[$id], $orderIds));
         if (count($list) === 1 && $list[0]->label_path !== null && Storage::disk(self::disk())->exists($list[0]->label_path)) {
-            return (string) Storage::disk(self::disk())->get($list[0]->label_path);
+            $kept = (string) Storage::disk(self::disk())->get($list[0]->label_path);
+            if (self::isPdf($kept)) {
+                return $kept;
+            }
         }
         $accounts = array_unique(array_map(fn (Shipment $s): string => $s->account_id ?? '-', $list));
+        $pdf = null;
         if (count($accounts) === 1 && $list[0]->account_id !== null) {
             try {
                 [$provider, $account] = $this->connector($list[0]);
@@ -381,17 +385,23 @@ final class Shipments
                 if (in_array($capability, $provider->capabilities(), true)) {
                     $pdf = count($list) === 1 ? $provider->label($account, $list[0]->tracking_number)
                         : $provider->labels($account, array_map(fn (Shipment $s): string => $s->tracking_number, $list));
-                    if ($pdf !== null) {
-                        if (count($list) === 1) {
-                            $this->keepLabel($list[0], $pdf);
-                        }
-
-                        return $pdf;
-                    }
                 }
             } catch (CourierRequestFailed|UnsupportedByCourier|UnreadableSecret|Problem $e) {
                 Log::info('courier label unavailable, printing Trik\'s', ['provider' => $list[0]->provider, 'error' => $e->getMessage()]);
             }
+        }
+        if ($pdf !== null) {
+            // the courier's bytes go to the browser as application/pdf: never anything but a PDF (an HTML error page,
+            // a script), and never stored
+            if (! self::isPdf($pdf)) {
+                Log::warning('courier label is not a PDF', ['provider' => $list[0]->provider, 'bytes' => strlen($pdf)]);
+                throw Problem::make(502, 'label-invalid', 'The courier sent a label that is not a PDF. Try again, or print Trik\'s label (format=html).');
+            }
+            if (count($list) === 1) {
+                $this->keepLabel($list[0], $pdf);
+            }
+
+            return $pdf;
         }
         $orders = $this->orders->many($orderIds);
 
@@ -495,9 +505,20 @@ final class Shipments
 
     private function keepLabel(Shipment $shipment, string $pdf): void
     {
+        if (! self::isPdf($pdf)) {
+            Log::warning('courier label is not a PDF: not kept', ['provider' => $shipment->provider, 'bytes' => strlen($pdf)]);
+
+            return; // the booking stands; the label is fetched (and checked) again when printed
+        }
         $path = "couriers/labels/{$shipment->workspace_id}/{$shipment->id}.pdf";
         Storage::disk(self::disk())->put($path, $pdf);
         $shipment->forceFill(['label_path' => $path])->save();
+    }
+
+    /** A PDF by its bytes (the header every PDF starts with), whatever the courier says it is. */
+    private static function isPdf(string $bytes): bool
+    {
+        return str_starts_with($bytes, '%PDF-');
     }
 
     private static function area(OrderSnapshot $order): ?string

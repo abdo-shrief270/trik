@@ -172,3 +172,42 @@ it('refuses Bosta credentials Bosta refuses, and reports Bosta being down', func
     inboxAs([...$this->owner['headers'], 'Idempotency-Key' => 'b2'])->postJson('/v1/couriers/accounts', ['provider' => 'bosta', 'credentials' => ['api_key' => 'bosta-key-0123456789']])
         ->assertStatus(502)->assertJsonPath('code', 'courier-unavailable');
 });
+
+it('refuses a courier label that is not a PDF (502 label-invalid), and never stores it', function (): void {
+    config(['trik.couriers.bosta.enabled' => true, 'trik.couriers.bosta.base_url' => 'https://bosta.test/api/v2']);
+    Http::preventStrayRequests();
+    Http::fake([
+        'bosta.test/api/v2/cities' => Http::response(['success' => true, 'data' => []]),
+        'bosta.test/api/v2/deliveries?apiVersion=1' => Http::sequence()
+            ->push(['success' => true, 'data' => ['trackingNumber' => '7000000001']])
+            ->push(['success' => true, 'data' => ['trackingNumber' => '7000000002']]),
+        'bosta.test/api/v2/deliveries/mass-awb*' => Http::sequence()
+            ->push(['success' => true, 'data' => base64_encode('<html><script>alert(1)</script></html>')])
+            ->push(['success' => true, 'data' => base64_encode('%PDF-1.7 the real label')])
+            ->push(['success' => true, 'data' => base64_encode('%PDF bad header')]),
+    ]);
+    $account = inboxAs([...$this->owner['headers'], 'Idempotency-Key' => 'b-label'])->postJson('/v1/couriers/accounts', ['provider' => 'bosta', 'credentials' => ['api_key' => 'bosta-key-0123456789']])
+        ->assertCreated()->json('data.id');
+    $order = cpOrder($this->ws, 'LB-1');
+    cpBook($this->owner['headers'], $order->id, ['account_id' => $account])->assertCreated();
+
+    inboxAs($this->owner['headers'])->get("/v1/orders/{$order->id}/shipment/label", ['Accept' => 'application/json'])
+        ->assertStatus(502)->assertJsonPath('code', 'label-invalid')->assertHeader('Content-Type', 'application/problem+json');
+    expect(inWs($this->ws, fn () => Shipment::query()->sole()->label_path))->toBeNull();
+
+    // the courier's next answer is a PDF: served, and kept (not fetched again)
+    $pdf = inboxAs($this->owner['headers'])->get("/v1/orders/{$order->id}/shipment/label")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect($pdf->getContent())->toBe('%PDF-1.7 the real label');
+    inboxAs($this->owner['headers'])->get("/v1/orders/{$order->id}/shipment/label")->assertOk();
+    expect(collect(Http::recorded())->filter(fn (array $p): bool => str_contains($p[0]->url(), 'mass-awb')))->toHaveCount(2);
+
+    // "%PDF" without the dash is not a PDF header either (bulk labels)
+    $second = cpOrder($this->ws, 'LB-2');
+    cpBook($this->owner['headers'], $second->id, ['account_id' => $account])->assertCreated();
+    inboxAs($this->owner['headers'])->postJson('/v1/couriers/labels', ['order_ids' => [$order->id, $second->id]])->assertStatus(502)->assertJsonPath('code', 'label-invalid');
+
+    // another workspace's order: 404, the courier not asked
+    $other = ownerWithWorkspace('Other Store');
+    inboxAs($other['headers'])->get("/v1/orders/{$order->id}/shipment/label", ['Accept' => 'application/json'])->assertNotFound();
+    expect(collect(Http::recorded())->filter(fn (array $p): bool => str_contains($p[0]->url(), 'mass-awb')))->toHaveCount(3);
+});

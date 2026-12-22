@@ -84,7 +84,9 @@ fails once. Audited `couriers.account_connected` / `_updated` / `_disconnected`.
   courier's own label when it prints them (stored once fetched), else Trik's (`Infrastructure\Labels\LabelPdf`: a
   hand-written PDF, 100 × 150 mm, Code 128 barcode of the tracking number, order number, cash to collect, pieces, phone,
   governorate; Latin text only, as PDF base fonts carry no Arabic). `?format=html` / `format: html`: a printable page with
-  the full Arabic address (`LabelPage`, a strict CSP).
+  the full Arabic address (`LabelPage`, a strict CSP). A courier's label is checked by its bytes: anything that doesn't
+  start with `%PDF-` (an HTML error page, a script) is never served nor stored: 502 `label-invalid` (a stored label that
+  isn't a PDF is fetched again; one returned at booking is simply not kept).
 - **Account webhooks:** `/webhooks/couriers/{provider}/{account}` is checked with that account's own secret; the account
   is found with `couriers_account_route(uuid)` (a `SECURITY DEFINER` function returning ids only, active accounts only,
   through the `ShardRouter`). Events are matched to shipments of that workspace only: another seller's valid signature

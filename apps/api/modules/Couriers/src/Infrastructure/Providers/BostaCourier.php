@@ -100,9 +100,13 @@ final class BostaCourier implements CourierProvider
     public function labels(?CourierAccount $account, array $trackingNumbers): ?string
     {
         $data = $this->read(fn (): Response => $this->client($this->need($account))->get('/deliveries/mass-awb', ['trackingNumbers' => implode(',', $trackingNumbers)]));
-        $pdf = is_string($data['data'] ?? null) ? base64_decode($data['data'], true) : false;
+        if (! is_string($data['data'] ?? null) || $data['data'] === '') {
+            return null; // no label: Trik prints its own
+        }
+        $pdf = base64_decode($data['data'], true);
 
-        return is_string($pdf) && str_starts_with($pdf, '%PDF') ? $pdf : null;
+        // the bytes as they are: Shipments refuses anything that is not a PDF (502 `label-invalid`)
+        return is_string($pdf) ? $pdf : '';
     }
 
     public function track(?CourierAccount $account, string $trackingNumber): array
