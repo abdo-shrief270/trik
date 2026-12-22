@@ -18744,7 +18744,7 @@ paths:
           type: string
           format: uuid
       x-permission: automations.automations.manage
-      description: 'Requires `automations.automations.manage`. Runs the draft (or the published version) against one customer as of now and says what each step would do: entry conditions, each message planned with its window, consent, quiet hours, budget, template and variables checked and its cost estimated, the branch taken. Nothing is sent, written or called; a wait is assumed over. 404 `contact-not-found`; 409 `not-published` for `source: published` before a first publish; 422 `definition-invalid`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.'
+      description: 'Requires `automations.automations.manage`. Runs the draft (or the published version) against one customer as of now and says what each step would do: entry conditions, each message planned with its window, consent, quiet hours, budget, template and variables checked and its cost estimated, the branch taken. Nothing is sent, written or called; a wait is assumed over. Without `contacts.contacts.view` the customer''s name reads masked in the texts (`M•••`). 404 `contact-not-found`; 409 `not-published` for `source: published` before a first publish; 422 `definition-invalid`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.'
       requestBody:
         required: true
         content:
@@ -18826,7 +18826,7 @@ paths:
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
       x-permission: automations.automations.view
-      description: Requires `automations.automations.view`. One run per customer per trigger (a message, an order event, a cart). The phone is masked without `contacts.pii.view` (#85). Finished runs are kept `automations.keep_days` (90). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      description: 'Requires `automations.automations.view`. One run per customer per trigger (a message, an order event, a cart). The phone is masked without `contacts.pii.view` (#85), and the name (first letter, `M•••`) without `contacts.contacts.view`. A run sends at most `AUTOMATIONS_MAX_MESSAGES_PER_RUN` (10) messages: the sending step past it fails the run (`message-cap-reached`). Finished runs are kept `automations.keep_days` (90). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.'
       responses:
         '200':
           description: Runs
@@ -18875,7 +18875,7 @@ paths:
           type: string
           format: uuid
       x-permission: automations.automations.view
-      description: Requires `automations.automations.view`. Each step once, oldest first, with its result, the reason it was skipped or failed (`code`), the message sent and its estimated cost. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      description: Requires `automations.automations.view`. Each step once, oldest first, with its result, the reason it was skipped or failed (`code`), the message sent and its estimated cost. The customer's phone and name are masked as in the run list. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
       responses:
         '200':
           description: The run

@@ -19,7 +19,13 @@ it('folds Arabic for matching: diacritics, tatweel, alef, taa marbuta, alef maqs
     ['عرض ٣ و ۴', 'عرض 3 و 4'],
     ["  Price?!\u{200F}  NOW ", 'price now'],
     ['ﻻ', 'لا'], // a presentation form, by NFKC
+    ['کی کیف', 'كي كيف'], // Persian kaf and yeh (a Persian or Urdu keyboard)
 ]);
+
+it('matches a keyword typed with Persian yeh and kaf as the Arabic one', function (): void {
+    expect(KeywordMatcher::matches(TextNormalizer::fold('عایز اعرف الکمیه'), [TextNormalizer::fold('الكميه')], 'word'))->toBe('الكميه')
+        ->and(KeywordMatcher::matches(TextNormalizer::fold('بکام'), [TextNormalizer::fold('بكام')], 'exact'))->toBe('بكام');
+});
 
 it('matches keywords exactly, as whole words or anywhere', function (): void {
     $folded = TextNormalizer::fold('عايز أعرف السعر لو سمحت');

@@ -41,6 +41,63 @@ final class Enrollment
     public function enter(string $automationId, string $contactId, TriggerType $trigger, string $triggerKey, array $context): string
     {
         $workspaceId = $this->tenant->require();
+        $checked = $this->check($workspaceId, $automationId, $contactId, $trigger, $context);
+        if (is_string($checked)) {
+            return $checked;
+        }
+        [$automation, $version, $definition] = $checked;
+
+        return DB::transaction(function () use ($automation, $version, $definition, $contactId, $trigger, $triggerKey, $context, $workspaceId): string {
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['automations:contact:'.$contactId]);
+            $guard = $this->guard($workspaceId, $automation, $definition, $contactId);
+            if ($guard !== null) {
+                return $guard;
+            }
+            $id = (string) Str::uuid7();
+            $inserted = DB::table('automations_runs')->insertOrIgnore([
+                'id' => $id, 'workspace_id' => $workspaceId, 'automation_id' => $automation->id, 'version_id' => $version->id,
+                'contact_id' => $contactId, 'trigger_type' => $trigger->value, 'trigger_key' => mb_substr($triggerKey, 0, 200),
+                'status' => RunStatus::Running->value, 'current_step' => $definition->firstStepId(),
+                'context' => json_encode($context, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            if ($inserted === 0) {
+                return 'duplicate'; // the same event again, or a run of this automation still live for them
+            }
+            AdvanceRun::dispatch($id)->afterCommit();
+
+            return 'started';
+        });
+    }
+
+    /**
+     * Would this customer's entry start a run now (the same checks as enter(), read without the lock, nothing written)?
+     * A keyword rule that wouldn't (blocked, once per customer, cooldown, the daily limit, its conditions, a live run
+     * of it) doesn't hold back Team's welcome message (KeywordAnswers).
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public function wouldStart(string $automationId, string $contactId, TriggerType $trigger, array $context = []): bool
+    {
+        $workspaceId = $this->tenant->require();
+        $checked = $this->check($workspaceId, $automationId, $contactId, $trigger, $context, quiet: true);
+        if (is_string($checked)) {
+            return false;
+        }
+        [$automation, , $definition] = $checked;
+
+        return $this->guard($workspaceId, $automation, $definition, $contactId, quiet: true) === null
+            && ! Run::query()->where('automation_id', $automation->id)->where('contact_id', $contactId)
+                ->whereIn('status', [RunStatus::Running->value, RunStatus::Waiting->value])->exists();
+    }
+
+    /**
+     * The checks before the lock: the feature, the published version, its trigger, the customer, the entry conditions.
+     *
+     * @param  array<string, mixed>  $context
+     * @return string|array{0: Automation, 1: AutomationVersion, 2: Definition} why not, or what to start
+     */
+    private function check(string $workspaceId, string $automationId, string $contactId, TriggerType $trigger, array $context, bool $quiet = false): string|array
+    {
         if (! Features::enabled('automations', $workspaceId)) {
             return 'feature-off';
         }
@@ -59,7 +116,7 @@ final class Enrollment
             return 'no-contact';
         }
         if ($contact['blocked']) {
-            return $this->skipped($automationId, 'contact-blocked');
+            return $quiet ? 'contact-blocked' : $this->skipped($automationId, 'contact-blocked');
         }
         $conditions = $definition->conditions();
         if ($conditions !== []) {
@@ -71,33 +128,25 @@ final class Enrollment
             }
         }
 
-        return DB::transaction(function () use ($automation, $version, $definition, $contactId, $trigger, $triggerKey, $context, $workspaceId): string {
-            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['automations:contact:'.$contactId]);
-            $mine = Run::query()->where('automation_id', $automation->id)->where('contact_id', $contactId);
-            if ($definition->oncePerContact() && (clone $mine)->exists()) {
-                return 'once';
-            }
-            if ($definition->cooldownMinutes() > 0 && (clone $mine)->where('created_at', '>', now()->subMinutes($definition->cooldownMinutes()))->exists()) {
-                return 'cooldown';
-            }
-            $today = Run::query()->where('workspace_id', $workspaceId)->where('contact_id', $contactId)->where('created_at', '>', now()->subDay())->count();
-            if ($today >= max(1, (int) config('automations.max_runs_per_contact_per_day', 10))) {
-                return $this->skipped($automation->id, 'daily-limit');
-            }
-            $id = (string) Str::uuid7();
-            $inserted = DB::table('automations_runs')->insertOrIgnore([
-                'id' => $id, 'workspace_id' => $workspaceId, 'automation_id' => $automation->id, 'version_id' => $version->id,
-                'contact_id' => $contactId, 'trigger_type' => $trigger->value, 'trigger_key' => mb_substr($triggerKey, 0, 200),
-                'status' => RunStatus::Running->value, 'current_step' => $definition->firstStepId(),
-                'context' => json_encode($context, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            if ($inserted === 0) {
-                return 'duplicate'; // the same event again, or a run of this automation still live for them
-            }
-            AdvanceRun::dispatch($id)->afterCommit();
+        return [$automation, $version, $definition];
+    }
 
-            return 'started';
-        });
+    /** The limits (under the per-customer lock in enter()): once per customer, the cooldown, the daily limit. */
+    private function guard(string $workspaceId, Automation $automation, Definition $definition, string $contactId, bool $quiet = false): ?string
+    {
+        $mine = Run::query()->where('automation_id', $automation->id)->where('contact_id', $contactId);
+        if ($definition->oncePerContact() && (clone $mine)->exists()) {
+            return 'once';
+        }
+        if ($definition->cooldownMinutes() > 0 && (clone $mine)->where('created_at', '>', now()->subMinutes($definition->cooldownMinutes()))->exists()) {
+            return 'cooldown';
+        }
+        $today = Run::query()->where('workspace_id', $workspaceId)->where('contact_id', $contactId)->where('created_at', '>', now()->subDay())->count();
+        if ($today >= max(1, (int) config('automations.max_runs_per_contact_per_day', 10))) {
+            return $quiet ? 'daily-limit' : $this->skipped($automation->id, 'daily-limit');
+        }
+
+        return null;
     }
 
     private function skipped(string $automationId, string $reason): string

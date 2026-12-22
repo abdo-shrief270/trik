@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Automations\Application;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Modules\Automations\Domain\TriggerType;
 use Modules\Automations\Infrastructure\Models\Automation;
-use Modules\Commerce\Application\AbandonedCarts;
+use Modules\Commerce\Application\AbandonedCartPages;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Application\OrderReader;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -17,8 +18,9 @@ use Throwable;
 /**
  * The triggers the minute tick finds (queued per automation inside the workspace: Jobs\RunScheduledTrigger), each
  * automation from where it got to (`cursor_at`):
- *  - cart abandoned (#246): open carts with a phone, last updated `after_minutes` ago, read once in update order (a
- *    first run looks back one hour past the delay, never at old carts); one run per cart; a batch a tick;
+ *  - cart abandoned (#246): open carts with a phone, last updated `after_minutes` ago, read once in (update time, id)
+ *    order from `cursor_key` (a first run looks back one hour past the delay, never at old carts); one run per cart; a
+ *    batch a tick;
  *  - no order for N days (#240, win-back): once a day (the workspace's day, claimed by the first page), customers whose
  *    newest order was placed on the day N days ago, a page (`automations.scheduled_batch`) a job, each page queueing
  *    the next; one run per customer and day.
@@ -27,7 +29,7 @@ final class ScheduledTriggers
 {
     public function __construct(
         private readonly Enrollment $enrollment,
-        private readonly AbandonedCarts $carts,
+        private readonly AbandonedCartPages $carts,
         private readonly ContactDirectory $contacts,
         private readonly OrderReader $orders,
         private readonly WorkspaceLocale $locale,
@@ -62,7 +64,9 @@ final class ScheduledTriggers
     {
         $until = CarbonImmutable::now()->subMinutes($afterMinutes);
         $after = $automation->cursor_at === null ? $until->subHour() : CarbonImmutable::instance($automation->cursor_at);
-        $carts = $this->carts->between($after, $until, self::batch());
+        // keyset on (update time, id): carts sharing an update time at a batch boundary are never skipped
+        $cursor = self::cursor($automation->cursor_key);
+        $carts = $this->carts->page($cursor, $after, $until, self::batch());
         if ($carts === []) {
             return null;
         }
@@ -87,9 +91,21 @@ final class ScheduledTriggers
                 $this->enrollment->enter($automation->id, $contact, TriggerType::CartAbandoned, 'cart:'.$cart['id'], ['cart_id' => $cart['id']]);
             }
         }
-        $automation->update(['cursor_at' => CarbonImmutable::parse(end($carts)['updated_at'])]);
+        $last = end($carts);
+        $automation->update(['cursor_at' => CarbonImmutable::parse($last['updated_at']), 'cursor_key' => $last['updated_at'].'|'.$last['id']]);
 
         return null; // the next batch on the next tick
+    }
+
+    /** @return array{updated_at: string, id: string}|null the cart cursor (`time|id`), or null without a valid one */
+    private static function cursor(?string $key): ?array
+    {
+        $parts = $key === null ? [] : explode('|', $key, 2);
+        if (count($parts) !== 2 || ! Str::isUuid($parts[1]) || strtotime($parts[0]) === false) {
+            return null; // none yet (or set by the release before): `cursor_at` alone
+        }
+
+        return ['updated_at' => $parts[0], 'id' => $parts[1]];
     }
 
     private function inactive(Automation $automation, int $days, ?string $after): ?string
