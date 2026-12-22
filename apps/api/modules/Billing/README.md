@@ -229,7 +229,12 @@ transaction (row lock) before the workspace's subscription changes; if that chan
     renewals; payment notifications v2 with their signature. A reference code is paid later: invoice stays open.
   - *InstaPay*: no merchant API for subscriptions today; at most a manual transfer with a reference that staff mark as
     paid (HQ credit), or through a gateway that offers it (Paymob).
-- Webhooks: `POST /webhooks/billing/{gateway}`; the payment's workspace is found with the definer function
+- Checkout pages are allow-listed (follow-up 2026-12-22): the URL a gateway answers must be https on a host listed in
+  `billing.checkout_hosts.<gateway>` (exact host, no port or user info; `BILLING_CHECKOUT_HOSTS_<GATEWAY>` replaces a
+  list; the defaults for Paymob and Fawry are to be confirmed with the merchant accounts, InstaPay's is empty). The fake
+  gateway's page must be on FRONTEND_URL's host. Anything else: the payment fails (`checkout-url-rejected`), the
+  rejection is reported, the seller gets 503 `gateway-unavailable` and no URL is stored or returned.
+- Webhooks: `POST /webhooks/billing/{gateway}` (throttled per IP, 600 a minute, like the payment and courier webhooks); the payment's workspace is found with the definer function
   `billing_payment_workspace(uuid)` on each shard. Settling is idempotent (a replay or a late failure after paid
   changes nothing; a success after a decline on the same checkout counts). A real gateway must report the amount and
   currency collected (`GatewayEvent::$amount`, `$currency`): a paid event that doesn't match the payment is recorded
