@@ -128,13 +128,9 @@ final class SendBroadcast
     }
 
     /**
-     * Queues drain jobs for a broadcast's queued sends: after a lost job or a worker restart (the Campaigns tick calls
-     * it for a broadcast that stopped moving). Parallel drains never take the same send (leases), so an extra one
-     * costs nothing.
-     */
-    /**
-     * Wakes a broadcast whose counters stopped moving (a lost job, a worker restart): one drain per slot, unique per
-     * broadcast and slot (ResumeBroadcastDrain), so waking it every minute through a long outage doesn't pile up jobs.
+     * Wakes a broadcast whose counters stopped moving (a lost job, a worker restart; the Campaigns tick calls it): one
+     * drain per slot, unique per broadcast and slot (ResumeBroadcastDrain), so waking it every minute through a long
+     * outage doesn't pile up jobs. Parallel drains never take the same send (leases), so an extra one costs nothing.
      */
     public function resume(string $numberId, string $broadcastId, TemplateMessage $template): void
     {

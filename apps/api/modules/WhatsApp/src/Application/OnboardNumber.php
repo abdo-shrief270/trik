@@ -223,6 +223,10 @@ final class OnboardNumber
         return DB::transaction(function () use ($onboarding, $failure, $number): array {
             /** @var Onboarding $locked */
             $locked = Onboarding::query()->whereKey($onboarding->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === 'completed') {
+                // completed meanwhile (the signup's lock ran out under a very slow provider): a late failure never undoes it
+                return ['number' => WhatsAppNumber::query()->find($locked->number_id), 'created' => false, 'failure' => null];
+            }
             if ($failure !== null || $number === null) {
                 return $this->fail($locked, $failure ?? Problem::conflict('onboarding-closed', 'This signup ended without a number. Start again.'));
             }

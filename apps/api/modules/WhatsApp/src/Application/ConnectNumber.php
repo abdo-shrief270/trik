@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Cache\Durable;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Domain\Capability;
@@ -13,6 +15,7 @@ use Modules\WhatsApp\Domain\NumberInfo;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Infrastructure\WebhookRouter;
+use RuntimeException;
 
 /**
  * Connects a number in the active workspace with the provider credentials the seller got from onboarding (the in-app
@@ -25,13 +28,43 @@ use Modules\WhatsApp\Infrastructure\WebhookRouter;
  * row's, or a new one) so the webhook URL can be set; then one short transaction locks the row, reserves the limit and
  * saves. A number connected in another workspace is refused before the provider is asked anything. A provider error
  * saves nothing.
+ *
+ * One connection of a number at a time (a lock on the durable store, 409 `number-connect-in-progress`): each one sets a
+ * new webhook secret at the provider and then saves it, so two interleaved ones could leave the provider signing with
+ * one secret and Trik checking the other, and every webhook of the number refused.
  */
 final class ConnectNumber
 {
     public function __construct(private readonly ProviderRegistry $providers, private readonly NumberLimits $limits, private readonly WebhookRouter $router) {}
 
+    /** Longer than the provider's calls (number info and webhook) can take. */
+    private const int LOCK_SECONDS = 120;
+
     /** @param array<string, string> $credentials */
     public function handle(Provider $provider, string $externalId, array $credentials, ?string $wabaId = null, ?string $displayPhoneNumber = null, bool $test = false): WhatsAppNumber
+    {
+        $locks = Durable::store()->getStore();
+        if (! $locks instanceof LockProvider) {
+            throw new RuntimeException('Connecting a number needs a cache store that supports locks (Redis in production).');
+        }
+        $lock = $locks->lock('whatsapp-connect:'.$provider->value.':'.hash('sha256', $externalId), self::LOCK_SECONDS);
+        if (! $lock->get()) {
+            throw self::inProgress();
+        }
+        try {
+            return $this->connect($provider, $externalId, $credentials, $wabaId, $displayPhoneNumber, $test);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private static function inProgress(): Problem
+    {
+        return Problem::conflict('number-connect-in-progress', 'This number is being connected by another request. Try again in a moment.');
+    }
+
+    /** @param array<string, string> $credentials */
+    private function connect(Provider $provider, string $externalId, array $credentials, ?string $wabaId, ?string $displayPhoneNumber, bool $test): WhatsAppNumber
     {
         $workspaceId = app(TenantContext::class)->require();
         $counts = ! $test && $provider !== Provider::Lab;
@@ -62,7 +95,7 @@ final class ConnectNumber
             $number = WhatsAppNumber::query()->where('provider', $provider)->where('external_id', $externalId)->lockForUpdate()->first();
             if ($number !== null && $number->id !== $id) {
                 // connected at the same moment by another request: its webhook URL is the one that counts
-                throw Problem::conflict('number-connect-in-progress', 'This number is being connected by another request. Try again in a moment.');
+                throw self::inProgress();
             }
             if ($counts && $number?->status !== 'active') {
                 $this->limits->reserve($workspaceId);
