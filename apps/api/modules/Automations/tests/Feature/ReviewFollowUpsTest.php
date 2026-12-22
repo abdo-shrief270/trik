@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Modules\Automations\Application\InboundMatches;
@@ -42,7 +43,8 @@ it('stops a run at the message cap: the step past it fails the run, audited', fu
     expect($run->status)->toBe('failed')
         ->and(json_decode((string) $run->error, true)['code'])->toBe('message-cap-reached')
         ->and(collect(autoSteps($this->a['ws'], $run->id))->pluck('code', 'step_id')->all())->toMatchArray(['c' => 'message-cap-reached']);
-    $audit = inWs($this->a['ws'], fn () => DB::table('workspaces_audit_events')->where('action', 'automation.message_cap_reached')->get());
+    // the workspace log lives in the catalog (ADR 0015), read inside the workspace (row-level security)
+    $audit = inWs($this->a['ws'], fn () => Catalog::table('workspaces_audit_events')->where('action', 'automation.message_cap_reached')->get());
     expect($audit)->toHaveCount(1)
         ->and(json_decode((string) $audit[0]->data, true))->toMatchArray(['automation_id' => $id, 'run_id' => $run->id, 'cap' => 2, 'step_id' => 'c']);
 });
