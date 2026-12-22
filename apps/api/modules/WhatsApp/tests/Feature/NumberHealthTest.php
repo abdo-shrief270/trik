@@ -193,8 +193,10 @@ it('lets each member dismiss an alert for themselves, stored on the server', fun
 
     expect(healthOf($this->number->id, $this->owner['headers'])['alerts'][0])->toMatchArray(['id' => $alert->id, 'dismissed' => true])
         ->and(healthOf($this->number->id, $agent['headers'])['alerts'][0])->toMatchArray(['id' => $alert->id, 'dismissed' => false]);
-    inboxAs($this->owner['headers'])->getJson('/v1/whatsapp/numbers')->assertJsonPath('data.0.recent_alerts', 0);
-    inboxAs($agent['headers'])->getJson('/v1/whatsapp/numbers')->assertJsonPath('data.0.recent_alerts', 1);
+    // by id: both numbers may share a created_at, so their order in the list isn't fixed
+    $recent = fn (array $who): int => (int) collect(inboxAs($who['headers'])->getJson('/v1/whatsapp/numbers')->assertOk()->json('data'))
+        ->firstWhere('id', $this->number->id)['recent_alerts'];
+    expect($recent($this->owner))->toBe(0)->and($recent($agent))->toBe(1);
 
     // an agent (numbers.view) may dismiss for themselves too
     $dismiss($agent, $this->number->id, $alert->id)->assertNoContent();
