@@ -39,7 +39,11 @@ workspace and deleted when their time is up.
    customer's privacy erase). The row stays (`deleted`, 410 `media-deleted` on its link); the bytes go.
 
 `media_usage` keeps files and bytes per workspace (updated in the same transaction as the file); `MEDIA_WORKSPACE_QUOTA_MB`
-(0 = no limit) refuses uploads beyond it (409 `media-quota-reached`; inbound files are marked `quota_reached`).
+(0 = no limit) refuses uploads beyond it (409 `media-quota-reached`, `scope: workspace`; inbound files are marked
+`quota_reached`). The check that counts is atomic: a store first moves the usage row (`insert … on conflict do update …
+returning bytes`, which locks it until the commit), then compares the new total with the quota and rolls back (its bytes
+deleted) when it is over. Concurrent stores in one workspace take turns on that row, so they can't overshoot together; a
+first unlocked look before the bytes are written spares the disk most refusals.
 
 ## Storage
 

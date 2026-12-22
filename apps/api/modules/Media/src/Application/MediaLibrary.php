@@ -360,10 +360,9 @@ final class MediaLibrary
     private function put(string $local, string $mime, int $size, string $sha, MediaKind $kind, string $purpose, string $source, string $filename, ?string $userId, ?DateTimeInterface $expires, bool $synthetic = false): MediaObject
     {
         $workspace = $this->tenant->require();
-        $quota = (int) config('media.workspace_quota_mb', 0);
-        if ($quota > 0 && $this->usage()['bytes'] + $size > $quota * 1024 * 1024) {
-            throw Problem::conflict('media-quota-reached', 'This workspace has used all its file storage. Older files are removed as they expire.');
-        }
+        // a first look before the bytes are written (no lock: most refusals never touch the disk); the check that
+        // counts is the one inside the transaction below
+        self::checkWorkspaceQuota($this->usage()['bytes'] + $size);
 
         $id = (string) Str::uuid7();
         $disk = (string) config('media.disk', 'media');
@@ -377,6 +376,9 @@ final class MediaLibrary
 
         try {
             $row = DB::transaction(function () use ($id, $workspace, $kind, $purpose, $source, $disk, $path, $mime, $size, $sha, $filename, $userId, $expires, $synthetic): MediaFile {
+                // the usage row first: the upsert locks it until the commit, so concurrent stores in this workspace take
+                // turns here and each sees the bytes of those before it (an over-quota store rolls its count back)
+                self::checkWorkspaceQuota($this->count($workspace, 1, $size));
                 $row = new MediaFile;
                 $row->forceFill([
                     'id' => $id, 'workspace_id' => $workspace, 'kind' => $kind, 'purpose' => $purpose, 'source' => $source,
@@ -384,7 +386,6 @@ final class MediaLibrary
                     'scanned_at' => $synthetic ? now() : null, 'disk' => $disk, 'path' => $path, 'mime' => $mime, 'size' => $size, 'sha256' => $sha,
                     'filename' => $filename, 'uploaded_by' => $userId, 'expires_at' => $expires,
                 ])->save();
-                $this->count($workspace, 1, $size);
                 if (! $synthetic) {
                     ScanMedia::dispatch($id)->afterCommit();
                 }
@@ -399,13 +400,30 @@ final class MediaLibrary
         return self::object($row);
     }
 
-    private function count(string $workspace, int $files, int $bytes): void
+    /**
+     * Moves the workspace's usage and returns its bytes after the move. The row stays locked until the transaction ends
+     * (the upsert takes it, whether it inserts or updates), so the returned total is exact for the caller's check.
+     */
+    private function count(string $workspace, int $files, int $bytes): int
     {
-        DB::statement(
+        $row = DB::connection()->selectOne(
             'insert into media_usage (workspace_id, files, bytes, updated_at) values (?, greatest(0, ?), greatest(0, ?), now())
-             on conflict (workspace_id) do update set files = greatest(0, media_usage.files + ?), bytes = greatest(0, media_usage.bytes + ?), updated_at = now()',
+             on conflict (workspace_id) do update set files = greatest(0, media_usage.files + ?), bytes = greatest(0, media_usage.bytes + ?), updated_at = now()
+             returning bytes',
             [$workspace, $files, $bytes, $files, $bytes],
+            false,
         );
+
+        return is_object($row) && isset($row->bytes) ? (int) $row->bytes : 0;
+    }
+
+    /** @throws Problem 409 `media-quota-reached` when the workspace would keep more than `media.workspace_quota_mb` */
+    private static function checkWorkspaceQuota(int $bytesAfter): void
+    {
+        $quota = (int) config('media.workspace_quota_mb', 0);
+        if ($quota > 0 && $bytesAfter > $quota * 1024 * 1024) {
+            throw Problem::make(409, 'media-quota-reached', 'This workspace has used all its file storage. Older files are removed as they expire.', ['scope' => 'workspace']);
+        }
     }
 
     /** @return resource */
