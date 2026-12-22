@@ -228,12 +228,13 @@ it('moves unpaid, unlocked subscriptions to their country\'s currency, audited, 
         ->and(json_decode((string) $audit[0]->data, true))->toMatchArray(['reason' => 'country_rule', 'country' => 'SA', 'currency' => ['from' => 'EGP', 'to' => 'SAR'],
             'source' => ['from' => 'previous', 'to' => 'country'], 'subscription_currency' => ['from' => 'EGP', 'to' => 'SAR']])
         ->and($audit[0]->actor_id)->toBeNull()
-        ->and($moves([$paid['workspace']])->count())->toBe(0);
+        ->and(inWs($paid['workspace'], fn () => $moves([$paid['workspace']])->count()))->toBe(0);
 
     // re-runnable: nothing left to move, nothing audited twice (the command does the same on every shard)
     bdMigrate('2026_12_31_000610_billing_trials_follow_country.php', $this->ws);
     $this->artisan('billing:currency-follow-country')->assertSuccessful()->expectsOutputToContain('0 subscription(s) moved');
-    expect($moves([$this->ws, $expired['workspace'], $over['workspace']])->count())->toBe(3);
+    // read inside each workspace (the audit log is under row-level security)
+    expect(array_sum(array_map(fn (string $ws): int => inWs($ws, fn () => $moves([$ws])->count()), [$this->ws, $expired['workspace'], $over['workspace']])))->toBe(3);
 
     // the trial's first term is now billed in SAR
     billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter'])->assertOk();
