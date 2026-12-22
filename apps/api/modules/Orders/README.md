@@ -54,6 +54,13 @@ chat, #108) fixes it. Scored again when the store changes the address, and when 
 threshold (`ADDRESS_LOW_CONFIDENCE`, 60), `next_action` is `fix_address`; an address a person fixed is trusted.
 Redaction clears the check.
 
+**Branches (#291, `branches`):** an order goes to the branch serving its address (`branch_id`: a district match, then the
+governorate or region, then the workspace's fallback branch) when it is recorded, and again whenever its address
+changes (the store's update, an agent's fix, the customer's reply in chat). An address no branch serves and no fallback
+catches **clears** the branch: the order never stays with the branch of its old address. Each move is on the timeline
+entry of the change (`address_fixed`, `address_captured`, or the store's `updated` / `status_changed`) as
+`data.branch: {from, to}`. With `branches` off, an address change leaves `branch_id` as it is.
+
 ## Create an order from chat (#112)
 
 `GET /v1/inbox/conversations/{id}/order-draft` gives the form's starting point: the customer's name and phone from the

@@ -105,14 +105,16 @@ final class RecordOrder
                 return [$existing, null, null, null];
             }
 
+            // the store's new address moved the order to another branch, or out of its branch (#291): on the timeline
+            $branch = AddressScore::branchChange($existing);
             $existing->save();
             if (! $keepItems) {
                 OrderItems::replace($existing->id, $input->items);
             }
             $statusChanged = $existing->status !== $from;
-            OrderTimeline::add($existing->id, $statusChanged ? 'status_changed' : 'updated', $actorId, $statusChanged
+            OrderTimeline::add($existing->id, $statusChanged ? 'status_changed' : 'updated', $actorId, [...($statusChanged
                 ? ['from' => $from->value, 'to' => $existing->status->value, 'by' => $input->source->value]
-                : ['by' => $input->source->value]);
+                : ['by' => $input->source->value]), ...$branch]);
             if ($delivery !== null) {
                 OrderTimeline::add($existing->id, 'delivery_status', null, ['status' => $delivery->value, 'by' => $input->source->value]);
             }
