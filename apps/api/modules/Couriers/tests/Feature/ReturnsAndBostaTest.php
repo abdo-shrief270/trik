@@ -2,12 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Support\Privacy\DataSubject;
 use App\Support\Realtime\Realtime;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Modules\Couriers\Application\CouriersPersonalData;
 use Modules\Couriers\Application\Shipments;
+use Modules\Couriers\Infrastructure\Models\ReturnRequest;
 use Modules\Couriers\Infrastructure\Models\Shipment;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
@@ -210,4 +214,50 @@ it('refuses a courier label that is not a PDF (502 label-invalid), and never sto
     $other = ownerWithWorkspace('Other Store');
     inboxAs($other['headers'])->get("/v1/orders/{$order->id}/shipment/label", ['Accept' => 'application/json'])->assertNotFound();
     expect(collect(Http::recorded())->filter(fn (array $p): bool => str_contains($p[0]->url(), 'mass-awb')))->toHaveCount(3);
+});
+
+it('exports a customer\'s returns and erases their photos (the files too) and notes, in this workspace only (privacy)', function (): void {
+    Storage::fake((string) config('trik.couriers.disk', 'local'));
+    $disk = Storage::disk((string) config('trik.couriers.disk', 'local'));
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    $order = cpOrder($this->ws, 'PR-1', OrderStatus::Delivered);
+    $id = inboxAs($agent['headers'])->post("/v1/orders/{$order->id}/returns", ['kind' => 'return', 'reason_code' => 'damaged', 'reason' => 'Mona says the box was crushed',
+        'photos' => [pngUpload(), pngUpload('b.png')]], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+    inboxAs($this->owner['headers'])->postJson("/v1/returns/{$id}/approve", ['note' => 'Called Mona at home'])->assertOk();
+    $paths = array_column(inWs($this->ws, fn () => ReturnRequest::query()->findOrFail($id)->photos), 'path');
+    expect($paths)->toHaveCount(2);
+    foreach ($paths as $path) {
+        $disk->assertExists($path);
+    }
+
+    // the same customer (phone) in another workspace: their return there is that seller's, untouched
+    $other = ownerWithWorkspace('Other Store');
+    $otherOrder = cpOrder($other['workspace'], 'PR-2', OrderStatus::Delivered);
+    $otherId = inboxAs($other['headers'])->post("/v1/orders/{$otherOrder->id}/returns", ['kind' => 'exchange', 'reason_code' => 'size', 'reason' => 'too small',
+        'photos' => [pngUpload()]], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+    $otherPath = inWs($other['workspace'], fn () => ReturnRequest::query()->findOrFail($otherId)->photos[0]['path']);
+
+    $phone = inWs($this->ws, fn () => ReturnRequest::query()->findOrFail($id)->customer_phone);
+    expect($phone)->toBe(inWs($this->ws, fn () => Order::query()->findOrFail($order->id)->customer_phone))->not->toBe('');
+    $export = inWs($this->ws, fn () => app(CouriersPersonalData::class)->export(new DataSubject(phones: [$phone])));
+    expect($export['returns'])->toHaveCount(1)->and($export['returns'][0])->toMatchArray([
+        'kind' => 'return', 'reason' => 'Mona says the box was crushed', 'photos' => 2, 'decision_note' => 'Called Mona at home',
+    ]);
+
+    // a return the previous release recorded without the phone is found through its order
+    inWs($this->ws, fn () => ReturnRequest::query()->whereKey($id)->update(['customer_phone' => null]));
+    expect(inWs($this->ws, fn () => app(CouriersPersonalData::class)->redact(new DataSubject(phones: [$phone]))))->toBe(1);
+
+    $erased = inWs($this->ws, fn () => ReturnRequest::query()->findOrFail($id));
+    expect($erased->photos)->toBe([])->and($erased->reason)->toBeNull()->and($erased->decision_note)->toBeNull()->and($erased->customer_phone)->toBe('')
+        ->and($erased->status->value)->toBe('approved')->and($erased->items)->not->toBe([]); // the seller's books stay
+    foreach ($paths as $path) {
+        $disk->assertMissing($path);
+    }
+    inboxAs($this->owner['headers'])->get("/v1/returns/{$id}/photos/1")->assertNotFound();
+    expect(inWs($this->ws, fn () => app(CouriersPersonalData::class)->export(new DataSubject(phones: [$phone])))['returns'])->toBe([]);
+
+    $kept = inWs($other['workspace'], fn () => ReturnRequest::query()->findOrFail($otherId));
+    expect($kept->reason)->toBe('too small')->and($kept->photos)->toHaveCount(1);
+    $disk->assertExists($otherPath);
 });

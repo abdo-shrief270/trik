@@ -270,7 +270,7 @@ it('exports and erases what a rescue keeps about the customer (privacy requests,
     expect(array_map(fn (object $s): string => $s::class, app(PersonalDataRegistry::class)->sources()))->toContain(CouriersPersonalData::class);
 
     $export = inWs($this->ws, fn () => app(CouriersPersonalData::class)->export(new DataSubject(phones: [$phone])));
-    expect($export)->toHaveCount(1)->and($export[0]['address_text'])->toContain('المسجد');
+    expect($export['rescues'])->toHaveCount(1)->and($export['rescues'][0]['address_text'])->toContain('المسجد')->and($export['returns'])->toBe([]);
     expect(inWs($this->ws, fn () => app(CouriersPersonalData::class)->redact(new DataSubject(phones: [$phone]))))->toBe(1);
     $erased = inWs($this->ws, fn () => Rescue::query()->sole());
     expect($erased->customer_phone)->toBe('')->and($erased->address_text)->toBeNull();

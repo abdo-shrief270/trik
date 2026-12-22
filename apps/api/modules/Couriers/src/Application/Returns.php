@@ -85,6 +85,7 @@ final class Returns
                 $return = new ReturnRequest([
                     'order_id' => $orderId,
                     'contact_id' => $order->contactId,
+                    'customer_phone' => $order->customerPhone,
                     'kind' => $kind,
                     'status' => ReturnStatus::Requested,
                     'reason_code' => $reason->value,
@@ -245,6 +246,21 @@ final class Returns
             'created_at' => $r->created_at?->toIso8601String(),
             'updated_at' => $r->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Deletes a return's stored photos (the bytes; privacy erasure). Returns how many files there were.
+     *
+     * @param  list<array{path: string, mime: string, size: int}>  $photos
+     */
+    public static function deletePhotos(array $photos): int
+    {
+        $paths = array_values(array_column($photos, 'path'));
+        if ($paths !== []) {
+            Storage::disk(self::disk())->delete($paths);
+        }
+
+        return count($paths);
     }
 
     /** @return list<string> */

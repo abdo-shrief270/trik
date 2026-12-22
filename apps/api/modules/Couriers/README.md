@@ -139,9 +139,14 @@ answers count:
 Unanswered after `COURIERS_RESCUE_ANSWER_HOURS` (12): `expired`. Delivered or returned closes it.
 A failed attempt counts once: the same attempt reported again under another event id (a webhook and a poll, a
 redelivery) neither raises `attempts` nor sends a second rescue; a new attempt follows another status, or comes six hours
-or more after the last failed one. Privacy requests (`CouriersPersonalData`): a rescue's phone and the address the
-customer typed are exported, and erased on redaction (an open rescue is closed). Return photos and notes are not covered
-yet: they move to the Media module's storage (#578) next.
+or more after the last failed one. Privacy requests (`CouriersPersonalData`, export key `couriers`: `rescues` and
+`returns`, found by the customer's phone): a rescue's phone and the address the customer typed are exported, and erased on
+redaction (an open rescue is closed); a return's reason (the customer's words), the team's decision note and its photos
+are exported (the photos as a count) and erased on redaction: the photo files are deleted from `COURIERS_DISK`
+(`Returns::deletePhotos`, after the row is cleared), the return itself stays without the phone (kind, status, items,
+refund: the seller's books). Returns keep the order's phone (`customer_phone`, filled from the order for older rows) so
+they are found after the order was anonymised. Return photos are still on `COURIERS_DISK`; moving them to the Media
+module's storage (#578) is separate.
 
 **In-transaction listener (documented exception):** `WhatsApp\MessagesLogged` → `Rescues::routeAddressReplies` runs in
 the webhook batch's transaction, set-based: one Generational flag read per workspace (`couriers.rescue-awaiting`, no
