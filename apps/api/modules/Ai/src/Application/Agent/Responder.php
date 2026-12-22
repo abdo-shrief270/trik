@@ -47,7 +47,8 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  *  5. a plain greeting on the first turn gets the seller's greeting (no model call);
  *  6. the model gets the persona, the rules, the conversation (as data), the matching knowledge and the allowed tools,
  *     for up to AI_AGENT_MAX_ROUNDS rounds of tool calls (each audited);
- *  7. the reply must be grounded (knowledge or a tool result) and may contain no number that the grounding doesn't;
+ *  7. the reply must be grounded (knowledge or a tool result), may contain no number that the grounding doesn't, and may
+ *     state no store policy (returns, warranty, delivery terms) the grounding doesn't cover;
  *  8. right before sending, a person typing or replying in the conversation takes it over: nothing is sent.
  */
 final class Responder
@@ -258,6 +259,14 @@ final class Responder
             $this->audit->record('agent', 'guardrail', 'refused', 'ungrounded_numbers', [], ['numbers' => $ungrounded], $answer->id, $conversation->conversation_id);
 
             return $this->handOff($answer, $conversation, $settings, 'ungrounded_numbers', null, $wrote->numberId, $read->language, $toolLog);
+        }
+        // a store policy (returns, warranty, delivery terms) the grounding doesn't cover: made up, even without a number
+        $policies = Guardrails::ungroundedPolicies($reply, $grounding);
+        if ($policies !== []) {
+            $answer->fill(['reply' => mb_substr($reply, 0, 2000)]);
+            $this->audit->record('agent', 'guardrail', 'refused', 'ungrounded_policy', [], ['policies' => $policies], $answer->id, $conversation->conversation_id);
+
+            return $this->handOff($answer, $conversation, $settings, 'ungrounded_policy', null, $wrote->numberId, $read->language, $toolLog);
         }
 
         return $this->deliver($answer, $conversation, $wrote, mb_substr($reply, 0, 1000), $sources, $toolLog, $orderCreated ? 'order_created' : null);

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Analytics\Application;
 
-use App\Support\Csv\SpreadsheetCell;
+use App\Support\Csv\CsvWriter;
 
-/** A report as CSV for spreadsheets: UTF-8 with a BOM (Excel), numbers as they are, text that looks like a formula neutralised. */
+/** A report as CSV for spreadsheets: UTF-8 with a BOM (Excel), through CsvWriter (numbers as they are, text that looks like a formula neutralised). */
 final class CsvFile
 {
     /**
@@ -19,25 +19,15 @@ final class CsvFile
         if ($out === false) {
             return '';
         }
-        fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, array_map(SpreadsheetCell::safe(...), $columns), escape: '');
+        fwrite($out, CsvWriter::BOM);
+        CsvWriter::row($out, $columns);
         foreach ($rows as $row) {
-            fputcsv($out, array_map(fn (string $c): string => self::cell($row[$c] ?? null), $columns), escape: '');
+            CsvWriter::row($out, array_map(fn (string $c): int|float|string|bool|null => $row[$c] ?? null, $columns));
         }
         rewind($out);
         $csv = (string) stream_get_contents($out);
         fclose($out);
 
         return $csv;
-    }
-
-    private static function cell(int|float|string|bool|null $v): string
-    {
-        return match (true) {
-            $v === null => '',
-            is_bool($v) => $v ? 'true' : 'false',
-            is_int($v), is_float($v) => (string) $v,
-            default => SpreadsheetCell::safe($v),
-        };
     }
 }

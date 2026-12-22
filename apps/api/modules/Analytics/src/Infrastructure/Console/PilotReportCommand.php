@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Analytics\Infrastructure\Console;
 
+use App\Support\Csv\CsvWriter;
 use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
@@ -40,8 +41,8 @@ final class PilotReportCommand extends Command
             return self::FAILURE;
         }
 
-        fputcsv($out, ['workspace_id', 'workspace', 'live_at', 'period', 'orders', 'confirmed', 'cancelled', 'delivered', 'refused', 'open',
-            'confirmation_rate', 'cancellation_rate', 'refusal_rate', 'median_minutes_to_confirm'], escape: '');
+        CsvWriter::row($out, ['workspace_id', 'workspace', 'live_at', 'period', 'orders', 'confirmed', 'cancelled', 'delivered', 'refused', 'open',
+            'confirmation_rate', 'cancellation_rate', 'refusal_rate', 'median_minutes_to_confirm']);
 
         foreach ($ids as $id) {
             $name = (string) $catalog->table('workspaces')->where('id', $id)->value('name');
@@ -51,9 +52,10 @@ final class PilotReportCommand extends Command
                 if (! is_array($p)) {
                     continue;
                 }
-                fputcsv($out, [$id, $name, $summary['live_at'], $period, $p['counts']['placed'], $p['counts']['confirmed'], $p['counts']['cancelled'],
+                // the workspace's name is the seller's text: CsvWriter keeps a formula-looking name as text
+                CsvWriter::row($out, [$id, $name, $summary['live_at'], $period, $p['counts']['placed'], $p['counts']['confirmed'], $p['counts']['cancelled'],
                     $p['counts']['delivered'], $p['counts']['refused'], $p['counts']['open'],
-                    $p['rates']['confirmation'], $p['rates']['cancellation'], $p['rates']['refusal'], $p['counts']['median_confirm_minutes']], escape: '');
+                    $p['rates']['confirmation'], $p['rates']['cancellation'], $p['rates']['refusal'], $p['counts']['median_confirm_minutes']]);
             }
         }
         fclose($out);

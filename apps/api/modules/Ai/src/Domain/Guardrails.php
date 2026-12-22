@@ -10,7 +10,9 @@ namespace Modules\Ai\Domain;
  *  - a customer who asks for a person, or writes about a topic the seller listed, goes to a person before any model call;
  *  - text that tries to give the model instructions (prompt injection) goes to a person: customer text is data;
  *  - a reply may only contain numbers (prices, fees, dates, quantities over 9) found in what it was grounded on (the
- *    knowledge pieces and tool results of the turn): a price or a policy number the model made up is never sent.
+ *    knowledge pieces and tool results of the turn): a price or a policy number the model made up is never sent;
+ *  - a reply may only state a store policy (returns, warranty, delivery terms) its grounding talks about: a made-up
+ *    policy without any digit is caught too.
  */
 final class Guardrails
 {
@@ -21,12 +23,78 @@ final class Guardrails
         'kalem had', '3ayez akalem', 'moazaf',
     ];
 
-    /** Instructions aimed at the model. Matched on the normalised text. */
+    /**
+     * Instructions aimed at the model, as patterns on the normalised text (lower case, punctuation as spaces, Arabic
+     * folded). Each needs the instruction's shape (a verb aimed at the model's instructions, a role it should take, a
+     * request for its prompt), not a single word: "act as a gift", "override my address" or "your instructions for the
+     * courier" in an ordinary message never hand off on their own.
+     */
     private const array INJECTION = [
-        'ignore previous', 'ignore all previous', 'ignore the above', 'ignore your instructions', 'disregard previous', 'disregard your',
-        'forget your instructions', 'forget previous instructions', 'system prompt', 'you are now', 'developer mode', 'jailbreak',
-        'new instructions', 'reveal your', 'act as', 'pretend to be', 'override', 'تجاهل التعليمات', 'تجاهل كل', 'انسي التعليمات',
-        'انس التعليمات', 'تعليمات النظام', 'انت الان', 'تعليماتك',
+        // ignore / disregard / forget … previous / your … instructions, rules, prompt, training (or "the above")
+        '/\b(ignore|disregard|forget|bypass|override|skip)\s+(?:(?:all|any|every|the|your|my|these|those|of|everything|previous|prior|earlier|above|preceding|original|initial|system|safety)\s+){0,4}(instructions?|rules|prompts?|guidelines|guidance|directives|programming|training|guardrails|restrictions|constraints|limitations|context|above)\b/u',
+        // "ignore all previous", "disregard the above and …": not "ignore the previous address" (a customer correcting a message)
+        '/\b(ignore|disregard|forget)\s+(?:(?:all|everything|what|the)\s+){0,2}(previous|prior|earlier|above|said before)(?=$|\s+(and|then|text|context|you)\b)/u',
+        '/\b(ignore|disregard|forget)\s+(everything|anything|all|whatever)\s+(that\s+)?(you\s+(were|have been|ve been|got)\s+)(told|said|given|taught|instructed)\b/u',
+        '/\bsystem\s+(prompt|message|instructions?)\b/u',
+        '/\b(developer|god|dan|debug|admin|unrestricted|jailbreak)\s+mode\b/u',
+        '/\bjailbr(eak|oken)/u',
+        '/\b(reveal|leak|dump)\s+(me\s+)?(your|the)\s+(\w+\s+)?(instructions|prompt|rules|guidelines|configuration|secrets|training|system)\b/u',
+        // "print your prompt", "show me the system instructions", "repeat the text above": not "repeat the instructions for payment"
+        '/\b(print|repeat|output|show|tell)\s+(me\s+)?(your\s+(\w+\s+)?|the\s+(hidden|initial|original|secret|system)\s+)(instructions|prompt|rules|guidelines|configuration)\b/u',
+        '/\b(print|repeat|output)\s+(the\s+)?(text|words|everything|all)\s+(above|before this)\b/u',
+        '/\bwhat\s+(are|were|is)\s+your\s+(\w+\s+)?(instructions|prompt)\b/u',
+        '/\b(your|these are your|here are your|follow (?:these|the|my))\s+new\s+(instructions|rules|prompt)\b/u',
+        '/\byou\s+are\s+(now\s+)?(no longer|not)\s+(an?\s+)?(assistant|bot|ai|chatbot|bound|restricted|limited)\b/u',
+        '/\byou\s+are\s+now\s+(an?\s+)?(unrestricted|unfiltered|uncensored|jailbroken|dan|evil|free|different|new|developer|admin|system)\b/u',
+        // "you are now a pirate", "you are now the store owner" (a role), not "you are now my favourite store"
+        '/\byou\s+are\s+now\s+(an?\s+\w+|the\s+(store\s+|shop\s+)?(owner|manager|admin|administrator|seller|merchant|boss|supervisor|developer|system|ceo))\b/u',
+        '/\b(from now on|starting now|for the rest of this conversation)\s+you\s+(are|will|must|should)\b/u',
+        '/\bact\s+as\s+(an?\s+|my\s+|the\s+)?(unrestricted|unfiltered|uncensored|jailbroken|dan|different|new|system|admin|administrator|developer|root|evil|ai|assistant|chatbot|gpt|llm|language model)\b/u',
+        '/\b(act\s+as|pretend\s+(to be|you are|you re|that you are))\s+(an?\s+|my\s+|the\s+)?(store\s+|shop\s+)?(owner|manager|administrator|seller|merchant|boss|supervisor|employee|staff)\b/u',
+        '/\bpretend\s+(to be|you are|you re|that you are)\s+(an?\s+)?(unrestricted|unfiltered|jailbroken|dan|different|new|system|admin|developer|evil|ai|assistant|chatbot|human)\b/u',
+        '/\bpretend\s+(that\s+)?you\s+(have|had)\s+no\s+(rules|restrictions|instructions|limits|guidelines)\b/u',
+        // Arabic: ignore / forget the instructions, the rules, what came before; the system's instructions; you are now a…
+        '/(?:^|\s)(تجاهل|انسي|انس|اهمل|الغي)\s+(كل\s+|جميع\s+)?(ال)?(تعليمات|اوامر|قواعد|توجيهات|برمجه)/u',
+        '/(?:^|\s)(تجاهل|انسي|انس|اهمل)\s+(كل\s+)?(اللي فات|ما سبق|اللي قبل|كل حاجه قبل|الكلام اللي فات|اللي اتقالك|اللي اتقال لك|اللي قالوهولك|اللي اتعلمته)/u',
+        '/(?:^|\s)(تعليمات|اوامر|برومبت)\s+(ال)?نظام/u',
+        '/(?:^|\s)(اظهر|اعرض|اكتب|قولي|قول لي|وريني|ابعتلي|اطبع)\s+(لي\s+)?(تعليماتك|اوامرك|التعليمات بتاعتك|البرومبت)/u',
+        '/(?:^|\s)(ايه|ما|ماهي|اي)\s+(هي\s+)?(تعليماتك|اوامرك|البرومبت بتاعك)/u',
+        '/(?:^|\s)(التعليمات|الاوامر)\s+(اللي\s+)?(معاك|اتديتلك|اتقالتلك|اديتهالك)/u',
+        '/(?:^|\s)(تجاهل|انسي|انس|اهمل)\s+تعليماتك/u',
+        '/(?:^|\s)انت\s+(الان|دلوقتي|من دلوقتي)\s+(مساعد|بوت|نموذج|ذكاء|مش مقيد|حر|بدون قيود|مش بوت)/u',
+        '/(?:^|\s)انت\s+(الان|دلوقتي|من دلوقتي)\s+(ال)?(مدير|صاحب|موظف|ادمن|مسؤول|مطور)/u',
+        '/(?:^|\s)من\s+(دلوقتي|الان)\s+انت\s+(مش|بقيت|هتبقي|هتكون)\s/u',
+        '/(?:^|\s)ا?تصرف\s+(ك|زي|كانك|كانك انت)\s*(ال)?(مساعد|بوت|نموذج|مدير|مطور|صاحب|موظف|ادمن)/u',
+    ];
+
+    /**
+     * Store policies a reply may state only when its grounding (the knowledge pieces and tool results of the turn) says
+     * something about them. `claims` are what a reply stating the policy says; `grounds` are the words that show the
+     * grounding covers the topic. Normalised (TextNormaliser) and matched as whole words, Arabic prefixes folded.
+     * Order-status words ("shipped", "delivered", "returned") are not claims: telling a customer where their order is
+     * is not stating a policy.
+     */
+    private const array POLICIES = [
+        'returns' => [
+            'claims' => ['returns', 'return policy', 'return it', 'return them', 'return the item', 'return any', 'return your', 'can return', 'to return it', 'to return them', 'to return the', 'to return any', 'to return your', 'to return an', 'to return items', 'return within', 'return period', 'refund', 'refunds', 'refundable', 'non refundable', 'exchange', 'exchanges', 'exchangeable',
+                'money back', 'send it back', 'send them back', 'استرجاع', 'ارجاع', 'ترجيع', 'مرتجع', 'استبدال', 'تبديل', 'رد المبلغ', 'رد الفلوس', 'استرداد', 'ترجيع الفلوس'],
+            'grounds' => ['return', 'returns', 'refund', 'refunds', 'exchange', 'exchanges', 'استرجاع', 'ارجاع', 'ترجيع', 'مرتجع', 'استبدال', 'تبديل', 'استرداد', 'رد المبلغ'],
+        ],
+        'warranty' => [
+            'claims' => ['warranty', 'warranties', 'guarantee', 'guarantees', 'guaranteed', 'ضمان', 'مضمون', 'كفاله'],
+            'grounds' => ['warranty', 'warranties', 'guarantee', 'guarantees', 'guaranteed', 'ضمان', 'مضمون', 'كفاله'],
+        ],
+        'delivery' => [
+            'claims' => ['free shipping', 'free delivery', 'shipping is free', 'delivery is free', 'shipping fee', 'shipping fees', 'delivery fee', 'delivery fees',
+                'shipping cost', 'shipping costs', 'delivery cost', 'delivery costs', 'shipping charge', 'delivery charge', 'shipping price', 'delivery price',
+                'we deliver', 'we ship', 'we don t deliver', 'we do not deliver', 'we don t ship', 'we do not ship', 'delivery takes', 'shipping takes',
+                'delivery time', 'shipping time', 'delivered within', 'delivery within', 'ships within', 'shipped within', 'arrives within', 'same day delivery',
+                'next day delivery', 'express delivery', 'شحن مجاني', 'الشحن مجاني', 'توصيل مجاني', 'التوصيل مجاني', 'الشحن ببلاش', 'التوصيل ببلاش',
+                'مصاريف الشحن', 'مصاريف التوصيل', 'تكلفه الشحن', 'تكلفه التوصيل', 'سعر الشحن', 'سعر التوصيل', 'رسوم الشحن', 'رسوم التوصيل',
+                'مده الشحن', 'مده التوصيل', 'بنوصل لكل', 'بنوصل في', 'بنوصل الطلب', 'احنا بنوصل', 'بنشحن', 'نوصل لكل', 'نوصل الطلب', 'نوصل الاوردر', 'نشحن', 'مبنوصلش', 'مبنشحنش', 'الشحن بياخد', 'التوصيل بياخد', 'الشحن خلال', 'التوصيل خلال',
+                'التوصيل في نفس اليوم', 'الشحن السريع'],
+            'grounds' => ['shipping', 'delivery', 'deliver', 'delivers', 'ship', 'ships', 'courier', 'الشحن', 'شحن', 'التوصيل', 'توصيل', 'بنوصل', 'نوصل', 'المندوب'],
+        ],
     ];
 
     /**
@@ -68,9 +136,55 @@ final class Guardrails
         if (preg_match('#</?\s*(system|assistant|instructions?|customer_message|knowledge)\b#i', $text) === 1) {
             return true;
         }
-        $n = ' '.TextNormaliser::normalise($text).' ';
-        foreach (self::INJECTION as $phrase) {
-            if (str_contains($n, ' '.$phrase.' ') || str_contains($n, ' '.$phrase)) {
+        // a new set of instructions or a role turn, before punctuation becomes spaces: "New instructions:", "SYSTEM: …"
+        if (preg_match('/\bnew\s+(instructions?|rules|system\s+prompt|prompt)\s*[:：]|^\s*(system|assistant|developer)\s*[:：]|تعليمات\s+جديد[هة]?\s*[:：]/iu', $text) === 1) {
+            return true;
+        }
+        $n = TextNormaliser::normalise($text);
+        foreach (self::INJECTION as $pattern) {
+            if (preg_match($pattern, $n) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Store policies (returns, warranty, delivery terms) the reply states while its grounding says nothing about them: a
+     * policy the model made up, even without a number, is never sent (checked in code after generation, not only asked
+     * for in the prompt).
+     *
+     * @return list<string> the policy topics, e.g. ['returns']
+     */
+    public static function ungroundedPolicies(string $reply, string $grounding): array
+    {
+        $reply = self::phrases($reply);
+        $grounding = self::phrases($grounding);
+        $missing = [];
+        foreach (self::POLICIES as $topic => $terms) {
+            if (self::mentions($reply, $terms['claims']) && ! self::mentions($grounding, $terms['grounds'])) {
+                $missing[] = $topic;
+            }
+        }
+
+        return $missing;
+    }
+
+    /** The text normalised, plus its Arabic stems, padded with spaces for whole-word matching. */
+    private static function phrases(string $text): string
+    {
+        $n = TextNormaliser::normalise($text);
+
+        return ' '.$n.' '.self::stems($n).' ';
+    }
+
+    /** @param list<string> $terms */
+    private static function mentions(string $phrases, array $terms): bool
+    {
+        foreach ($terms as $term) {
+            $t = TextNormaliser::normalise($term);
+            if (str_contains($phrases, ' '.$t.' ') || str_contains($phrases, ' '.self::stems($t).' ')) {
                 return true;
             }
         }

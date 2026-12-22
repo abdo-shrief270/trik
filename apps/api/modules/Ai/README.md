@@ -56,7 +56,10 @@ an uploaded **text or CSV** document (a clean Media file; PDF and Office need a 
 `IngestSource` (queued in the workspace) chunks (`Domain\Chunker`: paragraphs up to 900 characters with a 120-character
 overlap), embeds and replaces the source's chunks in one transaction; unchanged content only bumps `refreshed_at`.
 Failures keep a stable `error` (unsafe-url, fetch-failed, too-large, not-text, empty, media-not-ready, knowledge-full,
-lab-no-fetch). Caps: 200 sources, 3,000 chunks per workspace.
+lab-no-fetch). Caps: 200 sources, 3,000 chunks per workspace, counted under a per-workspace advisory lock in the
+transaction that writes (`Knowledge::lockSize`): two concurrent adds, or a source indexed while another one is being
+embedded, can't pass a cap together (the indexer counts again under the lock after embedding; over the cap the source
+fails as `knowledge-full`).
 
 **Storage and retrieval:** CI's `postgres:19-alpine` image has no pgvector, so embeddings are `real[]`. `Retriever`
 computes the dot product in SQL (`unnest(embedding, query)`) over the workspace's ready chunks of the same embedding model
@@ -80,7 +83,12 @@ never stale.
    team's auto-replies are: no model call, no tool;
 4. **guardrails in code, before any model call** (#261): a request for a person (Arabic dialects and English) or a topic
    from the seller's `escalation_topics` (Arabic prefixes folded: "واسترجاع" matches "استرجاع"), text aimed at the model
-   (prompt injection: "ignore previous instructions", "تجاهل التعليمات", our own tags), `max_turns` reached, the budget
+   (prompt injection: "ignore previous instructions", "تجاهل التعليمات", our own tags; matched as **patterns** of an
+   instruction's shape, a verb aimed at the model's instructions, a role it should take, a request for its prompt, so
+   ordinary words such as "act as a gift", "override my address" or "your instructions for the courier" never hand off
+   on their own, nor does a customer correcting a message ("ignore the previous address"); roles ("you are now a…",
+   "act as the store owner", "انت الان مدير المتجر") and a new rule set ("New instructions:", "SYSTEM:") still do),
+   `max_turns` reached, the budget
    spent → hand-off; a closed 24-hour window → skipped;
 5. a plain greeting on the first turn gets the seller's greeting (no model call);
 6. the model gets the persona (#263), the rules, the conversation **as data** (`<message from="customer">`, our tag
@@ -89,7 +97,13 @@ never stale.
    for up to `AI_AGENT_MAX_ROUNDS` (4) rounds;
 7. the reply must be grounded (a knowledge piece or a successful tool result) and **contain no number (≥ 10) the
    grounding doesn't** (`Guardrails::ungroundedNumbers`: a made-up price, fee or policy number is never sent; prices are
-   given to the model in minor and major units so either form matches);
+   given to the model in minor and major units so either form matches), and **state no store policy the grounding
+   doesn't cover** (`Guardrails::ungroundedPolicies`, checked in code after generation, digits or not): returns, refunds
+   and exchanges; warranty; delivery terms (free shipping, fees, delivery times, where we deliver), in English and
+   Arabic. The grounding must talk about the topic (the knowledge or a tool result says something about returns,
+   warranty or shipping); order-status words (shipped, delivered, returned) are not policies. Otherwise →
+   `ungrounded_policy` hand-off and a `guardrail` row in `ai_actions`. A word-list check: it stops the common made-up
+   policies, not every paraphrase, so the prompt's rule still applies too;
 8. a reply cut off by `max_tokens` is never sent (`reply_truncated` hand-off), and a cut-off tool call never runs;
 9. right before sending, a person typing in the conversation (`Inbox\Presence`) or a pause takes over: nothing is sent.
 
@@ -106,7 +120,8 @@ as not found); prices never come from the model; every board rule (holds, deposi
 follows the inbox's contact: after a merge it acts for the surviving customer. A new agent may only read (`order_status`, `products`); changes are opt-in in `allowed_actions`.
 
 **Hand-off** (#262, `Agent\Handoff`): the conversation becomes `handed_off` with a summary (the model's when it can, else
-the customer's last words), an internal note in the name of whoever last saved the settings, the hand-off team when set,
+the customer's last words), an internal note written **as the AI agent** (`author_kind: ai_agent`, a fixed author id no
+person has: never in the name of whoever last saved the settings, who may have left), the hand-off team when set,
 the seller's hand-off message to the customer (or the default, Arabic or English) and `ai.handoff` in real time.
 **A person's reply pauses the agent at once** (`Listeners::messagesLogged`, in the logging transaction: one statement, only
 for messages a person sent; automatic messages never pause it; `ai.paused` after commit). `POST …/pause` and `…/resume`.

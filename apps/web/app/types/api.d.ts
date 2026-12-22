@@ -14172,6 +14172,11 @@ export interface components {
             conversation_id: string;
             /** Format: uuid */
             author_id: string;
+            /**
+             * @description `ai_agent`: written by the AI agent (its hand-off summary), not a person; `author_id` is then a fixed id that is no team member's, and nobody can edit the note.
+             * @enum {string}
+             */
+            author_kind: "user" | "ai_agent";
             body: string;
             /** @description Mentioned team members (user ids) */
             mentions: string[];
@@ -15085,6 +15090,7 @@ export interface components {
                 /** @description `ad` or `post`, as Meta sends it. */
                 source_type: string | null;
                 source_id: string | null;
+                /** @description The ad or post's link from Meta's referral: an absolute `https:` URL only; null for anything else (http, javascript:, malformed). */
                 source_url: string | null;
                 headline: string | null;
             } | null;
@@ -17633,6 +17639,8 @@ export interface components {
             clicks: number;
             /** @enum {string} */
             source: "api" | "csv";
+            /** @description Whether the row counts in profit and the ad results. One source per platform and day: when a connected account synced any row for the platform's day, that day's CSV rows of the platform are listed but not counted (the API wins). Within the counted source, the most detailed level wins: a campaign row doesn't count when the source has ad set or ad rows of that campaign that day, an ad set row doesn't count when it has ad rows of that ad set. */
+            counted: boolean;
         };
         ProfitNumbers: {
             /** Format: int64 */
@@ -17703,6 +17711,7 @@ export interface components {
             /** @description `ad` or `post` (Meta's referral). */
             source_type: string | null;
             headline: string | null;
+            /** @description The ad or post's link from Meta's referral: an absolute `https:` URL only; null for anything else (http, javascript:, malformed). */
             source_url: string | null;
             ad_name: string | null;
             campaign_id: string | null;
@@ -18156,7 +18165,7 @@ export interface components {
             tools?: Record<string, never>[];
             /** @enum {string} */
             outcome?: "pending" | "replied" | "handed_off" | "skipped" | "failed";
-            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model's hand-off reason. */
+            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model's hand-off reason. */
             reason?: string | null;
             cost_micros?: number;
             /** @enum {integer|null} */
