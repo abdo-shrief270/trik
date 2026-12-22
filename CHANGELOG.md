@@ -272,11 +272,10 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   list chosen by country is `Cache-Control: private, max-age=300` with `Vary: CF-IPCountry`, one asked for is
   `public, max-age=300` (`private` on a call from the seller app's origin, which carries its session cookies). `BILLING_VISITOR_COUNTRY_HEADER` (default `CF-IPCountry`; empty: always EGP). Public, not
   behind the flag; nothing changes until HQ sets Gulf or USD prices.
-- **VAT only on Egyptian workspaces' EGP invoices.** With `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies only to an
-  Egyptian workspace's EGP invoices (start, renewal, overage, proration); SAR, AED and USD invoices, and an EGP invoice
-  of a workspace in another country, carry none until Trik registers there. The rate is per country and currency in
-  `billing.vat.rates` (Egypt 1400 bps, Saudi Arabia and the UAE 0). The public list's `meta.vat` is the rate of the
-  listed currency (EGP 14% when on, others 0). Egyptian workspaces' EGP invoices are unchanged.
+- **VAT only on EGP invoices** (by the invoice's currency since the 2026-12-22 polish below). With
+  `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies to EGP invoices (start, renewal, overage, proration); SAR, AED and
+  USD invoices carry none until Trik registers there. The public list's `meta.vat` is the rate of the listed currency
+  (EGP 14% when on, others 0).
 - **Unpaid subscriptions follow the country rule.** #591's backfill pinned existing unpaid trials to the currency they
   were billed in then (`previous`); migration `2026_12_31_000610` (and `php artisan billing:currency-follow-country`,
   safe to re-run) removes that pin from every unpaid, unlocked subscription (a trial, or one that ended or was cancelled
@@ -287,6 +286,24 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   country, each connected WhatsApp business number's calling-code country (never the test number), and `mismatch` when
   one differs (an unknown calling code counts as different). A signal only: nothing changes by itself. Read through the
   WhatsApp module (`NumberDirectory::businessPhones()`).
+
+### Changed (billing polish, owner decisions 2026-12-22; part of #147; behind `billing`)
+- **VAT follows the invoice's currency, not the declared country.** An EGP invoice carries Egyptian VAT (14%, when
+  `BILLING_VAT_ENABLED`) whatever country the workspace declares: an EGP-locked Egyptian seller who declares Saudi
+  Arabia keeps paying it on EGP invoices, and so does a workspace Trik HQ bills in EGP. SAR, AED and USD invoices carry
+  their own rate, 0 until Trik registers there. `billing.vat.rates` is now per currency (`EGP` 1400 bps, `SAR`, `AED`,
+  `USD` 0); `Vat::rate($currency)`. Renewals, prorations, overage, credit and codes all follow it (VAT on the total
+  after the code).
+- **The overage cap decision runs two statements fewer.** With cap or block, the decision counts the order on the meter
+  and reads its own `counted_at` inside the count (one statement, `UsageMeter::recordAndCountBefore`), then writes the
+  decision: the locked subscription row, the count, the decision (before: five). Same lock order (the subscription row,
+  then the meter), still exact and race-safe; allow is unchanged and takes no lock. A query-count test guards it.
+- **The cap is exact with orders not sent for confirmation.** An order the confirmation engine doesn't send (not COD,
+  the engine off, a blocked customer, an old order) is marked on the meter (`billing_usage.gate` = `unsent`, with cap or
+  block only, after the engine's own listener) and counts against every later decision, also one for an order that
+  entered before it. Before, such an order that entered between an order and its decision didn't count, so one
+  confirmation more than the bundle + the cap could go out (billing already stopped at the cap). Migration
+  `2026_12_31_000700_billing_usage_gate_unsent` widens the check.
 
 ### Fixed (billing, #591 follow-ups)
 - **The overage cap is decided exactly at its boundary.** Two orders already on the meter but not decided could both be
