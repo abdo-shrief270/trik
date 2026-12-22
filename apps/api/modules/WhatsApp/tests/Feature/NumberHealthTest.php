@@ -86,6 +86,22 @@ it('alerts the owners (email, in the app, live) when a refresh finds the quality
     expect(inWs($this->ws, fn () => NumberAlert::query()->count()))->toBe(1);
 });
 
+it('asks the provider for the health outside any database transaction (refresh, the hourly job, connecting)', function (): void {
+    $baseline = inWs($this->ws, fn (): int => DB::transactionLevel());
+    $levels = [];
+    app(FakeWhatsApp::class)->whileAskingNumberInfo = function () use (&$levels): void {
+        $levels[] = DB::transactionLevel();
+    };
+
+    $this->travel(2)->minutes();
+    inboxAs($this->owner['headers'])->postJson("/v1/whatsapp/numbers/{$this->number->id}/health")->assertOk();
+    inWs($this->ws, fn () => (new RefreshNumberHealth($this->number->id))->handle(app(NumberHealth::class)));
+    inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-H2', ['api_key' => 'k'], 'WABA-H'));
+
+    expect($levels)->toHaveCount(3)
+        ->and(array_values(array_unique($levels)))->toBe([$baseline]);
+});
+
 it('records a provider error on the panel instead of failing', function (): void {
     app(FakeWhatsApp::class)->numberInfoFailure = new ProviderRequestFailed('down', true, 503);
     $this->travel(2)->minutes();

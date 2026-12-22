@@ -11,7 +11,6 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -97,7 +96,7 @@ final class NumberController
         }
         RateLimiter::hit($key, 60);
         if ($model->status === 'active' && ! $model->is_test) {
-            DB::transaction(fn () => $health->refresh($model));
+            $health->refresh($model); // asks the provider outside any transaction
         }
 
         return response()->json(['data' => $health->present($model->refresh())]);

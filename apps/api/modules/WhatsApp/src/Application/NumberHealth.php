@@ -48,22 +48,35 @@ final class NumberHealth
         ])->save();
     }
 
-    /** Asks the provider (where it reports number info), then alerts on what changed. */
+    /**
+     * Asks the provider (where it reports number info), then alerts on what changed. The provider is asked OUTSIDE any
+     * transaction (its call takes seconds); the result is recorded in a short one that locks the number again and skips
+     * a number disconnected meanwhile. Don't call it inside a transaction. $number is refreshed with what was saved.
+     */
     public function refresh(WhatsAppNumber $number): void
     {
-        $before = $this->snapshot($number);
+        [$info, $error] = [null, null];
         try {
             $adapter = $this->providers->for($number->toConnected());
-            if ($adapter->supports(Capability::NumberInfo)) {
-                self::apply($number, $adapter->numberInfo());
-            } else {
-                $number->forceFill(['health_checked_at' => now(), 'health_error' => null])->save();
-            }
+            $info = $adapter->supports(Capability::NumberInfo) ? $adapter->numberInfo() : null;
         } catch (ProviderRequestFailed|UnreadableSecret $e) {
-            $number->forceFill(['health_checked_at' => now(), 'health_error' => Str::limit($e->getMessage(), 250)])->save();
+            $error = Str::limit($e->getMessage(), 250);
         }
 
-        $this->evaluate($number, $before);
+        DB::transaction(function () use ($number, $info, $error): void {
+            $locked = WhatsAppNumber::query()->whereKey($number->id)->where('status', 'active')->lockForUpdate()->first();
+            if ($locked === null) {
+                return;
+            }
+            $before = $this->snapshot($locked);
+            if ($info !== null) {
+                self::apply($locked, $info);
+            } else {
+                $locked->forceFill(['health_checked_at' => now(), 'health_error' => $error])->save();
+            }
+            $this->evaluate($locked, $before);
+            $number->setRawAttributes($locked->getAttributes(), true);
+        });
     }
 
     /** A Meta account-level webhook about this number (or its whole WABA). */
