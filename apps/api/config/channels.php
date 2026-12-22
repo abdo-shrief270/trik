@@ -41,6 +41,8 @@ return [
         'public_replies_per_hour' => (int) env('CHANNELS_PUBLIC_REPLIES_PER_HOUR', 60),
         // one automatic private reply per commenter and post in this many hours (a person commenting ten times gets one)
         'auto_reply_author_hours' => (int) env('CHANNELS_AUTO_REPLY_AUTHOR_HOURS', 24),
+        // a public reply's claim with no reply id is taken over after this many seconds (a worker died mid-call; at least 30)
+        'public_reply_claim_seconds' => (int) env('CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS', 120),
     ],
 
     // The website chat (#275).

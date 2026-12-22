@@ -26,7 +26,7 @@ final class Comments
 {
     public const int PRIVATE_REPLY_DAYS = 7;
 
-    public function __construct(private readonly TenantContext $tenant, private readonly MetaClients $clients) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly MetaClients $clients, private readonly Identities $identities) {}
 
     /**
      * New comments (each once), then their rules on the queue.
@@ -63,11 +63,19 @@ final class Comments
      * One public reply under the comment. The row is claimed first (public_reply_at, set only while it is null), so two
      * people (or a rule and a person) answering at the same moment never both post (409 `comment-replied`); a refusal by
      * Meta, or the hourly limit, gives the claim back.
+     *
+     * A claim with no reply id older than `channels.meta.public_reply_claim_seconds` (120) can be claimed again: a worker
+     * that died, or an error that escaped between the claim and Meta's answer, would otherwise leave the comment
+     * unanswerable for good. The claim is one conditional UPDATE (Postgres re-checks the condition on the locked row),
+     * so two people taking over a stale claim at once still get one 200 and one 409. The timeout is well above the
+     * Graph client's (15 s), so a request still waiting for Meta is never taken over.
      */
     public function reply(string $commentId, string $text, ?string $userId): Comment
     {
         [$comment, $account, $token] = $this->forAnswer($commentId);
-        $claimed = Comment::query()->whereKey($comment->id)->whereNull('public_reply_at')
+        $stale = now()->subSeconds(self::claimSeconds());
+        $claimed = Comment::query()->whereKey($comment->id)->whereNull('public_reply_id')
+            ->where(fn ($q) => $q->whereNull('public_reply_at')->orWhere('public_reply_at', '<', $stale))
             ->update(['public_reply_at' => now(), 'public_reply_by' => $userId, 'public_reply_text' => $text, 'updated_at' => now()]);
         if ($claimed === 0) {
             throw Problem::conflict('comment-replied', 'This comment has a reply already.');
@@ -101,14 +109,24 @@ final class Comments
         }
         try {
             $this->limit('private', $account, 'private_replies_per_hour');
-            $mid = $this->clients->for($account->workspace_id)->privateReply($this->kind($account), (string) ($account->page_id ?? $account->external_id), $token, $comment->comment_id, $text);
+            $sent = $this->clients->for($account->workspace_id)->privateReply($this->kind($account), (string) ($account->page_id ?? $account->external_id), $token, $comment->comment_id, $text);
         } catch (MetaRequestFailed|Problem $e) {
             Comment::query()->whereKey($comment->id)->update(['private_reply_at' => null, 'private_reply_by' => null, 'private_reply_text' => null, 'updated_at' => now()]);
             throw $e instanceof Problem ? $e : self::problem($e);
         }
-        Comment::query()->whereKey($comment->id)->update(['private_reply_message_id' => $mid, 'status' => 'done', 'updated_at' => now()]);
+        Comment::query()->whereKey($comment->id)->update(['private_reply_message_id' => $sent->messageId, 'status' => 'done', 'updated_at' => now()]);
+        if ($sent->recipientId !== null && $comment->author_id !== null && $account->kind === Channel::Messenger) {
+            // the commenter's Page-scoped id: their later comments find their Messenger person (block and opt-out checks)
+            $this->identities->rememberCommenter($account, $comment->author_id, $sent->recipientId, $comment->comment_id);
+        }
 
         return $comment->refresh();
+    }
+
+    /** How long a public reply's claim without a reply id holds (at least 30 s: above the Graph client's timeout). */
+    public static function claimSeconds(): int
+    {
+        return max(30, (int) config('channels.meta.public_reply_claim_seconds', 120));
     }
 
     public function hide(string $commentId, bool $hidden): Comment
