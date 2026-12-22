@@ -461,7 +461,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   the answer is recorded in a second transaction; a retry reuses the key, a booking in progress answers 409
   `shipment-booking`. Shipments gain `booking_state` and `booking_error`; `tracking_number` is null until booked.
 - **Couriers:** a delivery status reported on a cancelled order no longer messages the customer or asks for a review; it
-  is recorded as skipped (`order_cancelled`) and on the timeline (`delivery_on_cancelled_order`).
+  is recorded as skipped (`order_cancelled`) and on the timeline (`delivery_on_cancelled_order`). A failed attempt on
+  a cancelled order no longer asks the customer for another delivery day.
 - **Couriers:** a courier label that is not a PDF (`%PDF-`) is refused with 502 `label-invalid` and never stored.
 - **Couriers:** with two delivery rescues waiting for the same customer's address, a reply quoting one goes to that one,
   otherwise to the newest.
@@ -470,6 +471,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - **Privacy:** erasure also removes return photos (the files), return reasons and the team's notes on returns, and a
   customer's inbound WhatsApp files (bytes deleted, records anonymised; a store's redaction leaves them, as it leaves the
   conversation). The privacy export key for couriers is now `couriers` (`rescues`, `returns`); a new `media` source.
+  Files are deleted only once the whole erasure commits, and a file erased while it is being scanned stays erased.
 - **Media** (flag `media`): the storage quota is checked under a row lock, so concurrent uploads can no longer go over it
   together. A per-member limit on uploads not yet sent (`MEDIA_MEMBER_QUOTA_MB`, default 1024; 409
   `media-quota-reached` with `scope: member`). `media:prune` also deletes stored bytes no file row stands for (a

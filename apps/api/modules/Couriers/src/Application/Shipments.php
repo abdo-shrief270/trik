@@ -144,40 +144,46 @@ final class Shipments
         }
 
         // 3. the answer, recorded once
-        return DB::transaction(function () use ($shipment, $key, $booked, $provider, $model, $orderId, $actorId, $overrideReason): array {
-            /** @var Shipment $row */
-            $row = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
-            if ($row->isBooked()) {
-                if ($row->tracking_number !== $booked->trackingNumber) {
-                    // two bookings raced past a stale claim on different accounts: the first one recorded stands
-                    Log::warning('courier booked an order twice', ['shipment' => $row->id, 'provider' => $provider->key()]);
-                    OrderTimeline::add($orderId, 'shipment_booked_twice', $actorId, ['courier' => $provider->key(), 'tracking_number' => $booked->trackingNumber]);
+        try {
+            return DB::transaction(function () use ($shipment, $key, $booked, $provider, $model, $orderId, $actorId, $overrideReason): array {
+                /** @var Shipment $row */
+                $row = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
+                if ($row->isBooked()) {
+                    if ($row->tracking_number !== $booked->trackingNumber) {
+                        // two bookings raced past a stale claim on different accounts: the first one recorded stands
+                        Log::warning('courier booked an order twice', ['shipment' => $row->id, 'provider' => $provider->key()]);
+                        OrderTimeline::add($orderId, 'shipment_booked_twice', $actorId, ['courier' => $provider->key(), 'tracking_number' => $booked->trackingNumber]);
+                    }
+
+                    return [$row, false];
                 }
+                if ($row->booking_key !== $key) {
+                    Log::info('courier booking recorded over a newer claim', ['shipment' => $row->id]);
+                }
+                $row->fill([
+                    'account_id' => $model?->id,
+                    'provider' => $provider->key(),
+                    'booking_state' => Shipment::BOOKED,
+                    'booking_key' => $key,
+                    'booking_error' => null,
+                    'tracking_number' => $booked->trackingNumber,
+                    'tracking_url' => $booked->trackingUrl,
+                    'waybill' => $booked->waybill,
+                    'next_poll_at' => in_array(CourierCapability::Polling, $provider->capabilities(), true) ? now()->addMinutes(self::pollMinutes()) : null,
+                ])->save();
+                if ($booked->label !== null) {
+                    $this->keepLabel($row, $booked->label);
+                }
+                $this->manage->setTracking($orderId, $provider->name(), $booked->trackingNumber, $booked->trackingUrl, $actorId);
+                $this->suggestions->decide($orderId, $model?->id, $provider->key(), $actorId, $overrideReason);
 
-                return [$row, false];
-            }
-            if ($row->booking_key !== $key) {
-                Log::info('courier booking recorded over a newer claim', ['shipment' => $row->id]);
-            }
-            $row->fill([
-                'account_id' => $model?->id,
-                'provider' => $provider->key(),
-                'booking_state' => Shipment::BOOKED,
-                'booking_key' => $key,
-                'booking_error' => null,
-                'tracking_number' => $booked->trackingNumber,
-                'tracking_url' => $booked->trackingUrl,
-                'waybill' => $booked->waybill,
-                'next_poll_at' => in_array(CourierCapability::Polling, $provider->capabilities(), true) ? now()->addMinutes(self::pollMinutes()) : null,
-            ])->save();
-            if ($booked->label !== null) {
-                $this->keepLabel($row, $booked->label);
-            }
-            $this->manage->setTracking($orderId, $provider->name(), $booked->trackingNumber, $booked->trackingUrl, $actorId);
-            $this->suggestions->decide($orderId, $model?->id, $provider->key(), $actorId, $overrideReason);
-
-            return [$row, true];
-        });
+                return [$row, true];
+            });
+        } catch (\Throwable $e) {
+            // the parcel exists at the courier but not here: its number must not be lost (a retry sends the same key)
+            Log::error('courier booking not recorded', ['shipment' => $shipment->id, 'provider' => $provider->key(), 'tracking_number' => $booked->trackingNumber]);
+            throw $e;
+        }
     }
 
     /**

@@ -32,6 +32,7 @@ use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
 use Modules\Orders\Domain\DeliveryStatus;
+use Modules\Orders\Domain\OrderStatus;
 use Modules\WhatsApp\Application\MessageHistory;
 use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Application\NumberTemplates;
@@ -92,8 +93,8 @@ final class Rescues
             return;
         }
         $order = $this->orders->find($shipment->order_id);
-        if ($order === null) {
-            return;
+        if ($order === null || $order->status === OrderStatus::Cancelled) {
+            return; // told it was cancelled: never asked when to deliver it
         }
         $now = CarbonImmutable::now();
         $quiet = $this->clock->quietHours();
@@ -130,6 +131,11 @@ final class Rescues
             $shipment = Shipment::query()->find($rescue->shipment_id);
             if ($order === null || $shipment === null || $shipment->isFinal() || ! $settings->rescue_enabled) {
                 $this->finish($rescue, RescueStatus::Closed, 'moved_on');
+
+                return;
+            }
+            if ($order->status === OrderStatus::Cancelled) {
+                $this->finish($rescue, RescueStatus::Closed, 'order_cancelled'); // cancelled during quiet hours
 
                 return;
             }

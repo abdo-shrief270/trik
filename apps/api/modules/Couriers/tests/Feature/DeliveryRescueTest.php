@@ -261,6 +261,25 @@ it('counts one failed attempt once when the courier reports it again under anoth
         ->and(inWs($this->ws, fn () => Rescue::query()->where('attempt', 2)->count()))->toBe(1);
 });
 
+it('never asks the customer of a cancelled order when to deliver it', function (): void {
+    // cancelled before the courier's failed attempt: no rescue at all
+    inWs($this->ws, fn () => Order::query()->whereKey($this->order->id)->update(['status' => 'cancelled', 'cancelled_at' => now()]));
+    cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED', 'c1')])->assertOk();
+    expect(inWs($this->ws, fn () => Rescue::query()->count()))->toBe(0);
+
+    // cancelled while the rescue waited for the end of quiet hours: closed, nothing sent
+    inWs($this->ws, fn () => Order::query()->whereKey($this->order->id)->update(['status' => 'shipped', 'cancelled_at' => null]));
+    $this->travelTo(CarbonImmutable::parse('2026-12-16 23:00', 'Africa/Cairo'));
+    cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED', 'c2')])->assertOk();
+    $rescue = inWs($this->ws, fn () => Rescue::query()->sole());
+    expect($rescue->status)->toBe(RescueStatus::Scheduled);
+    inWs($this->ws, fn () => Order::query()->whereKey($this->order->id)->update(['status' => 'cancelled', 'cancelled_at' => now()]));
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 09:01', 'Africa/Cairo'));
+    inWs($this->ws, fn () => app(Rescues::class)->send($rescue->id));
+    $rescue = inWs($this->ws, fn () => Rescue::query()->sole());
+    expect($rescue->status)->toBe(RescueStatus::Closed)->and($rescue->reason)->toBe('order_cancelled')->and($rescue->message_id)->toBeNull();
+});
+
 it('exports and erases what a rescue keeps about the customer (privacy requests, review of #577)', function (): void {
     cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED')])->assertOk();
     $rescue = inWs($this->ws, fn () => Rescue::query()->sole());
