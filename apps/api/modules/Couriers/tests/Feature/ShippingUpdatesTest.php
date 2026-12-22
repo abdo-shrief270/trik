@@ -15,7 +15,9 @@ use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
 use Modules\Couriers\Application\Contracts\InvalidWebhook;
+use Modules\Couriers\Application\CustomerUpdates;
 use Modules\Couriers\Application\Jobs\SendReviewRequest;
+use Modules\Couriers\Domain\MessageStatus;
 use Modules\Couriers\Infrastructure\Models\OrderMessage;
 use Modules\Couriers\Infrastructure\Models\Shipment;
 use Modules\Couriers\Infrastructure\Providers\FakeCourier;
@@ -28,6 +30,7 @@ use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
+use Modules\Orders\Infrastructure\Models\OrderEvent;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Application\LabNumbers;
@@ -144,6 +147,37 @@ it('follows the courier\'s tracking: the order moves, and the customer hears wha
         ->assertJsonCount(4, 'data.events')
         ->assertJsonPath('data.messages.1.kind', 'delivered');
     expect(collect($this->realtime->sent)->where('data.type', 'order.updated')->where('data.status', 'delivered'))->not->toBeEmpty();
+});
+
+it('does not tell the customer of a cancelled order that it was delivered: the timeline records it instead', function (): void {
+    inboxAs($this->owner['headers'])->putJson('/v1/couriers/settings', ['review' => ['enabled' => true]])->assertOk();
+    $tracking = bookShipment($this->owner['headers'], $this->order->id)->json('data.tracking_number');
+    courierSays([courierEvent($tracking, 'OUT_FOR_DELIVERY', 'c1')])->assertOk();
+    $sent = inWs($this->ws, fn () => count(customerMessages()));
+    expect($sent)->toBe(1);
+
+    // the customer cancelled at the door, the seller cancelled the order; the courier reports it delivered anyway
+    inWs($this->ws, fn () => Order::query()->findOrFail($this->order->id)->forceFill(['status' => OrderStatus::Cancelled, 'cancelled_at' => now()])->save());
+    courierSays([courierEvent($tracking, 'DELIVERED', 'c2')])->assertOk();
+
+    inWs($this->ws, function () use ($sent): void {
+        $order = Order::query()->findOrFail($this->order->id);
+        expect($order->status)->toBe(OrderStatus::Cancelled)
+            ->and($order->delivery_status)->toBe(DeliveryStatus::Delivered)
+            ->and(customerMessages())->toHaveCount($sent) // no "delivered" message
+            ->and(OrderMessage::query()->where('order_id', $order->id)->where('kind', 'delivered')->sole()->only(['status', 'reason']))
+            ->toEqual(['status' => MessageStatus::Skipped, 'reason' => 'order_cancelled'])
+            ->and(OrderMessage::query()->where('order_id', $order->id)->where('kind', 'review')->exists())->toBeFalse()
+            ->and(OrderEvent::query()->where('order_id', $order->id)->where('type', 'delivery_on_cancelled_order')->sole()->data)
+            ->toMatchArray(['status' => 'delivered', 'by' => 'courier:fake']);
+    });
+
+    // the job queued before a cancellation re-checks the order when it runs
+    $other = inWs($this->ws, fn () => app(RecordOrder::class)->handle(shipOrder('SH-C2', OrderStatus::Shipped)));
+    inWs($this->ws, fn () => Order::query()->findOrFail($other->id)->forceFill(['status' => OrderStatus::Cancelled])->save());
+    inWs($this->ws, fn () => app(CustomerUpdates::class)->sendUpdate($other->id, DeliveryStatus::Delivered));
+    inWs($this->ws, fn () => expect(OrderMessage::query()->where('order_id', $other->id)->sole()->reason)->toBe('order_cancelled')
+        ->and(customerMessages())->toHaveCount($sent));
 });
 
 it('refuses unsigned webhooks and bad payloads, and counts unknown parcels', function (): void {

@@ -190,6 +190,11 @@ on, `SendShippingUpdate` sends one message per (order, status) (`couriers_order_
   A customer who wrote STOP still gets these: they are about their own order, not a broadcast (#127). Only the review
   request checks consent (`opted_out` when utility consent is revoked).
 
+**A cancelled order gets nothing:** a courier (or a store) reporting a delivery status on a cancelled order (e.g. delivered
+after the customer cancelled) sends no update and schedules no review request; the update is recorded as skipped
+(`order_cancelled`) and the timeline gets `delivery_on_cancelled_order` (`status`, `by`) for the seller to sort out. The
+queued job checks again when it runs (an order cancelled after the update was queued).
+
 Defaults: **out for delivery and delivered on**, the others off; language `ar`. Orders placed more than
 `COURIERS_MAX_ORDER_AGE_DAYS` (30) ago get nothing (a store backfill must not message old customers). Sends go through
 `SendMessage`, so System Lab workspaces stay behind the lab fence.
