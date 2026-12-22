@@ -89,7 +89,7 @@ offered in those currencies. Seats and numbers have no add-on price today, so th
   picks that country's billing currency (`BillingCurrencies::ofCountry`) when plans are offered in it, else EGP
   (`Plans::visitorCurrency`). `meta.currency_source` says which (`query`, `country`, `default`). A list chosen by
   country is `Cache-Control: private, max-age=300` with `Vary: CF-IPCountry` (a shared cache must never hand one
-  country's prices to another); one asked for is `public, max-age=300`. The header only picks which public prices are
+  country's prices to another); one asked for is `public, max-age=300` (`private` on a call from the seller app's origin: it carries the session and XSRF cookies). The header only picks which public prices are
   shown: Cloudflare sets it and the origin only accepts Cloudflare.
 - **The subscription's currency** (`billing_subscriptions.currency`, existing rows EGP) is taken with its terms
   (`Plans::snapshot`): the trial, the first term, each renewal, a new term after an end. A paid term that runs keeps

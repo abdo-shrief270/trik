@@ -9890,7 +9890,7 @@ paths:
       tags:
       - Billing
       security: []
-      description: 'Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in a currency, priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial''s terms and the VAT added to these prices. Money in integer minor units of the currency. The currency: `?currency=` when given; otherwise the visitor''s country as Cloudflare''s edge reports it (`CF-IPCountry`, two letters; `XX` and anything else are ignored) picks that country''s billing currency (Egypt EGP, Saudi Arabia SAR, the UAE AED, other countries USD) when plans are priced in it, else EGP (owner decision 2026-12-21). A list chosen by the visitor''s country is only cached by the browser (`Cache-Control: private, max-age=300`, `Vary: CF-IPCountry`); with `?currency=` it is `public, max-age=300`. VAT: Egyptian VAT on EGP prices when it is on; none on SAR, AED and USD until Trik registers there. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.'
+      description: 'Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in a currency, priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial''s terms and the VAT added to these prices. Money in integer minor units of the currency. The currency: `?currency=` when given; otherwise the visitor''s country as Cloudflare''s edge reports it (`CF-IPCountry`, two letters; `XX` and anything else are ignored) picks that country''s billing currency (Egypt EGP, Saudi Arabia SAR, the UAE AED, other countries USD) when plans are priced in it, else EGP (owner decision 2026-12-21). A list chosen by the visitor''s country is only cached by the browser (`Cache-Control: private, max-age=300`, `Vary: CF-IPCountry`); with `?currency=` it is `public, max-age=300` (`private` on a call from the seller app''s origin, which carries its session cookies). VAT: Egyptian VAT on EGP prices when it is on; none on SAR, AED and USD until Trik registers there. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.'
       responses:
         '200':
           description: Plans, in display order
@@ -9972,7 +9972,7 @@ paths:
                     - country
           headers:
             Cache-Control:
-              description: '`public, max-age=300` with `?currency=`; `private, max-age=300` when the visitor''s country chose the currency.'
+              description: '`public, max-age=300` with `?currency=` (`private` on a call from the seller app''s own origin, which carries its session and XSRF cookies); `private, max-age=300` when the visitor''s country chose the currency.'
               schema:
                 type: string
             Vary:

@@ -125,6 +125,19 @@ it('lets ?currency= win over the visitor\'s country, and ignores anything but a 
     bdPlans(['CF-IPCountry' => 'SA'], '?currency=KWD')->assertUnprocessable();
 });
 
+it('never lets a shared cache keep a list that carries the seller app\'s session cookies', function (): void {
+    // a call from the seller app's own origin is stateful (Sanctum): it gets the session and XSRF cookies
+    config(['sanctum.stateful' => ['app.trik.test']]);
+    $spa = bdPlans(['Origin' => 'https://app.trik.test', 'Referer' => 'https://app.trik.test/settings/billing'], '?currency=EGP')->assertOk();
+    expect($spa->headers->getCookies())->not->toBeEmpty()
+        ->and($spa->headers->get('Cache-Control'))->toContain('private')->not->toContain('public');
+
+    // anyone else asking by currency: the same list for everyone, no cookie, a shared cache may keep it
+    $anon = bdPlans([], '?currency=EGP')->assertOk();
+    expect($anon->headers->getCookies())->toBeEmpty()
+        ->and($anon->headers->get('Cache-Control'))->toContain('public')->toContain('max-age=300');
+});
+
 // ---------------------------------------------------------------- 2. VAT only on Egyptian workspaces' EGP invoices
 
 it('keeps Egyptian VAT on an Egyptian workspace\'s EGP invoices, renewals and upgrades', function (): void {

@@ -149,13 +149,8 @@ final class AdminBilling
     /** The country whose calling code starts an international phone (digits), among the countries Trik knows. */
     public static function countryOfPhone(string $digits): ?Country
     {
-        foreach (Country::cases() as $country) {
-            if (str_starts_with($digits, $country->callingCode())) {
-                return $country;
-            }
-        }
-
-        return null;
+        // the Addresses module's own rule (also reads a number written with the 00 prefix)
+        return Country::ofPhone($digits);
     }
 
     /**

@@ -46,7 +46,8 @@ final class BillingController
      * that country's billing currency when plans are priced in it, else EGP. An unknown currency is 422; a currency
      * nothing is sold in yet is an empty list. A list chosen by the visitor's country varies with that header and is
      * only cached by the browser (`private`, `Vary: CF-IPCountry`): a shared cache must never give a Saudi visitor's
-     * prices to an Egyptian one.
+     * prices to an Egyptian one. Asked for by currency it is `public`, except on a call from the seller app's origin,
+     * which carries the session and XSRF cookies (`private`).
      */
     public function plans(Request $request, Plans $plans): JsonResponse
     {
@@ -70,8 +71,13 @@ final class BillingController
             // the VAT added to these prices: Egyptian VAT on EGP when it is on, none on the Gulf and USD prices
             'vat' => ['enabled' => $vat > 0, 'rate_basis_points' => $vat],
         ]]);
-        if (isset($data['currency'])) {
+        // a shared cache may keep only a list that is the same for everyone: asked for by currency, and without the
+        // session and XSRF cookies a call from the seller app's own origin gets (Sanctum's stateful requests)
+        if (isset($data['currency']) && ! $request->hasSession()) {
             return $response->header('Cache-Control', 'public, max-age=300');
+        }
+        if (isset($data['currency'])) {
+            return $response->header('Cache-Control', 'private, max-age=300');
         }
         $response->header('Cache-Control', 'private, max-age=300');
 

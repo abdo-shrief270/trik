@@ -270,7 +270,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   lists that country's billing currency (Egypt EGP, Saudi Arabia SAR, the UAE AED, others USD) when plans are priced in
   it, else EGP. `?currency=` still wins. New `meta.currency_source` (`query`, `country`, `default`) and `meta.country`; a
   list chosen by country is `Cache-Control: private, max-age=300` with `Vary: CF-IPCountry`, one asked for is
-  `public, max-age=300`. `BILLING_VISITOR_COUNTRY_HEADER` (default `CF-IPCountry`; empty: always EGP). Public, not
+  `public, max-age=300` (`private` on a call from the seller app's origin, which carries its session cookies). `BILLING_VISITOR_COUNTRY_HEADER` (default `CF-IPCountry`; empty: always EGP). Public, not
   behind the flag; nothing changes until HQ sets Gulf or USD prices.
 - **VAT only on Egyptian workspaces' EGP invoices.** With `BILLING_VAT_ENABLED`, Egyptian VAT (14%) applies only to an
   Egyptian workspace's EGP invoices (start, renewal, overage, proration); SAR, AED and USD invoices, and an EGP invoice
