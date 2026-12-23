@@ -53,7 +53,20 @@
     "help": {
       "page": "Guide to this page",
       "start": "Getting started",
-      "all": "All guides"
+      "all": "All guides",
+      "title": "Help",
+      "status": "System status",
+      "states": {
+        "operational": "All working",
+        "maintenance": "Maintenance",
+        "degraded": "Some problems",
+        "outage": "Not working"
+      },
+      "shortcutsHint": "For a computer or a connected keyboard",
+      "more": "Help and shortcuts",
+      "version": "Trik {version}",
+      "whatsNew": "What's new",
+      "whatsNewCount": "{n} new"
     },
     "filters": {
       "title": "Filters",
@@ -94,7 +107,18 @@
     "workspaceAdded": "{name} is ready.",
     "workspaceLimit": "This organisation has the most workspaces allowed. Write to support to raise the limit.",
     "jump": "Press {keys} to jump straight to one.",
-    "twoStepOn": "Two-step on"
+    "twoStepOn": "Two-step on",
+    "whatsNew": {
+      "since": "One new since your last visit | {n} new since your last visit",
+      "none": "Nothing new since your last visit",
+      "kinds": {
+        "new": "New",
+        "improved": "Improved",
+        "fixed": "Fixed"
+      },
+      "unread": "Not read yet",
+      "show": "Show me"
+    }
   },
   "roles": {
     "owner": "Owner",
@@ -288,7 +312,21 @@
     "sentShort": "Link sent",
     "doneTitle": "Email confirmed.",
     "doneBody": "Thanks. You can now connect your WhatsApp number.",
-    "continue": "Continue"
+    "continue": "Continue",
+    "doneBodyName": "Thanks, {name}. You can now connect your WhatsApp number.",
+    "signedOutBody": "Thanks. Sign in to carry on.",
+    "stepsLabel": "What comes next",
+    "steps": {
+      "email": "Confirm your email",
+      "whatsapp": "Connect your WhatsApp number",
+      "whatsappHint": "About 5 minutes, with your Meta business account",
+      "store": "Connect your store",
+      "storeHint": "Shopify or EasyOrders",
+      "confirm": "Turn on confirmation",
+      "confirmHint": "Pick the message and the reminders"
+    },
+    "connect": "Connect WhatsApp",
+    "home": "Go to Home first"
   },
   "errors": {
     "network": "We can't reach Trik. Check your connection and try again.",
@@ -334,8 +372,7 @@
     "placeholders": {
       "name": "e.g. Mona Ahmed",
       "workspace": "e.g. Cotton House",
-      "email": "name{'@'}example.com",
-      "code": "123456"
+      "email": "name{'@'}example.com"
     },
     "password": "Password",
     "forgot": "Forgot your password?",
@@ -377,7 +414,50 @@
     },
     "agree": "By creating an account, you agree to the {terms} and the {privacy}.",
     "terms": "Terms of Service",
-    "privacy": "Privacy Policy"
+    "privacy": "Privacy Policy",
+    "footer": {
+      "label": "About Trik",
+      "help": "Help",
+      "status": "System status",
+      "privacy": "Privacy",
+      "terms": "Terms",
+      "rights": "© {year} Trik"
+    },
+    "panel": {
+      "signUp": {
+        "title": "14 days free, with 100 orders.",
+        "body": "Connect your WhatsApp number and your store, and the first confirmation goes out today."
+      },
+      "twoFactor": {
+        "title": "Your password alone is not enough.",
+        "body": "Two-step sign-in keeps your customers' chats and orders safe, even if a password leaks."
+      },
+      "invite": {
+        "title": "Your team is already working here.",
+        "body": "You will see the conversations and orders your role covers."
+      }
+    },
+    "scene": {
+      "customer": "Omar Khaled",
+      "channel": "WhatsApp · Main line",
+      "auto": "Auto-confirmation",
+      "message": "Hi Omar, we received your order #1052: Cotton shirt, white, size L. Total EGP 890, cash on delivery.",
+      "confirm": "Confirm",
+      "change": "Change something",
+      "cancel": "Cancel",
+      "done": "Order #1052 confirmed by the customer"
+    },
+    "forgotNote": "After you send, check your email. If this address has a Trik account, a link is on its way. It works for 60 minutes.",
+    "sentTips": {
+      "wait": "It can take a minute or two to arrive.",
+      "spam": "Look in Spam or Promotions for an email from Trik.",
+      "wrong": "Typed the wrong address?",
+      "change": "Use a different email"
+    },
+    "resend": "Send the link again",
+    "resendIn": "Send the link again in {time}",
+    "resent": "Sent again. Check your email.",
+    "resetNote": "Saving signs you out on your other devices."
   },
   "forms": {
     "required": "Fill this in.",
@@ -3240,10 +3320,6 @@
     "title": "Team invitation",
     "kicker": "Team invitation",
     "join": "Join {workspace} on Trik",
-    "byWhom": "{name} invited you as {role}.",
-    "asRole": "You're invited as {role}.",
-    "forEmail": "This invitation is for",
-    "createAccount": "Create my account",
     "haveAccount": "I already have an account",
     "accept": "Join {workspace}",
     "alreadyIn": "You're already on this team.",
@@ -3258,9 +3334,6 @@
     "notFoundTitle": "This link doesn't work.",
     "notFoundBody": "Check that you opened the whole link, or ask for a new invitation.",
     "home": "Go to Trik",
-    "signUpTitle": "Join your team.",
-    "signUpSub": "Create your account to join the workspace you were invited to.",
-    "emailHint": "The address the invitation was sent to.",
     "errors": {
       "invitation-used": "This invitation was already used.",
       "invitation-revoked": "This invitation is no longer valid. Ask for a new one.",
@@ -3268,6 +3341,20 @@
       "invitation-other-email": "This invitation was sent to another email address.",
       "invitation-not-found": "This link doesn't work. Ask for a new invitation.",
       "invitation-invalid": "This invitation isn't for this email address, or it has expired."
+    },
+    "invitedAs": "{name} invited you as {role}",
+    "invitedOnly": "You're invited as {role}",
+    "emailLocked": "The address the invitation was sent to. It can't be changed here.",
+    "createAndJoin": "Create my account and join",
+    "until": "This invitation works until {date}.",
+    "roleHelp": {
+      "owner": "Owners can do everything in the workspace.",
+      "admin": "Admins run the workspace. They can't delete it or change the subscription.",
+      "supervisor": "Supervisors lead the team: they assign conversations, run confirmation and read the reports.",
+      "agent": "Agents reply to customers and confirm orders. They can't change settings or billing.",
+      "confirmation_agent": "Confirmation agents confirm orders with customers. They can't change settings or billing.",
+      "marketer": "Marketers run campaigns. They can't change billing.",
+      "read_only": "Read-only members can look, but not change or send anything."
     }
   },
   "twoFactor": {
@@ -3317,7 +3404,9 @@
       "wrongPassword": "That password isn't right.",
       "expired": "That took too long, or too many tries. Sign in again.",
       "locked": "Too many wrong codes. Wait 15 minutes and try again."
-    }
+    },
+    "signInHint": "Enter the 6-digit code from your authenticator app. A new one every 30 seconds.",
+    "notYou": "Not you?"
   },
   "whatsapp": {
     "title": "WhatsApp",
@@ -4068,11 +4157,106 @@
       "waiting": "Waiting for you",
       "solved": "Solved",
       "closed": "Closed"
+    },
+    "topNote": "Ask anything, in Arabic or English · we answer here and by email",
+    "requests": "Requests",
+    "help": "Help",
+    "views": {
+      "all": "All requests",
+      "waiting": "Waiting for you",
+      "open": "Open",
+      "done": "Solved and closed"
+    },
+    "search": "Search your requests",
+    "count": "One request | {n} requests",
+    "countCapped": "Your latest {n} requests",
+    "cols": {
+      "request": "Request",
+      "number": "Number",
+      "status": "Status",
+      "updated": "Updated"
+    },
+    "newTitle": "New request",
+    "subjectHint": "e.g. A template was rejected",
+    "tooShort": "Write at least 3 characters.",
+    "context": {
+      "page": "Page: {page}",
+      "version": "Version {version}",
+      "error": "Error: {code}",
+      "noError": "No error"
+    },
+    "hours": "We work Saturday to Thursday, Cairo time, and usually answer within the hour.",
+    "faster": {
+      "title": "Faster answers",
+      "message": "Why a customer didn't get a message",
+      "template": "Template rejected: what to change",
+      "number": "Connect a WhatsApp number"
+    },
+    "emptyBody": "When you write to us, the request and our answers stay here.",
+    "noMatch": "No request matches",
+    "noMatchBody": "Try other words, or look in all requests.",
+    "back": "Back to your requests",
+    "number": "Request #{number}",
+    "openedAt": "Opened {when}",
+    "replyHint": "Trik support also gets it by email",
+    "thread": "Conversation",
+    "notFound": "We can't find this request",
+    "notFoundBody": "It may belong to another account.",
+    "facts": {
+      "title": "This request",
+      "status": "Status",
+      "opened": "Opened",
+      "first": "First answer",
+      "by": "Answered by",
+      "workspace": "Workspace",
+      "waiting": "Not yet",
+      "h": "h",
+      "min": "min"
+    },
+    "access": {
+      "title": "Trik support access",
+      "body": "Support sees only account details (numbers, stores, errors) until you allow more.",
+      "now": "Now",
+      "until": "Until",
+      "history": "Access history in Settings",
+      "ask": "Let Trik support see this workspace?",
+      "askBody": "{name} asked to see {workspace}. They will see what you see. Everything they open is recorded in your audit log, and you can revoke access any time.",
+      "linkUntil": "Link works until",
+      "viewOnly": "View only",
+      "allow": "Allow access",
+      "dismissed": "Nothing was allowed. The link still works until it expires.",
+      "granted": "Access is on. You can revoke it in Settings.",
+      "ownerOnly": "Someone who manages the team in this workspace can answer this request.",
+      "answered": "This request expired or was already answered. If you allowed it, the access shows under “Trik support access”."
     }
   },
   "sessionUnavailable": {
     "title": "We can't load your account right now",
-    "retry": "Try again"
+    "retry": "Try again",
+    "reachTitle": "We can't reach Trik",
+    "reachBody": "Your work is safe. Nothing you saved is lost.",
+    "offlineTitle": "You are offline",
+    "offlineBody": "Trik opens by itself when your connection is back.",
+    "updateTitle": "Trik is being updated",
+    "updateBody": "This page opens Trik by itself when it is ready.",
+    "keptMessages": "Customers' WhatsApp messages are kept and appear when we are back",
+    "keptWork": "Confirmation messages and campaigns wait, then send in order",
+    "crashTitle": "Trik didn't open",
+    "crashBody": "Something stopped the app on this device. Your work is safe.",
+    "internet": "Your internet",
+    "trik": "Trik",
+    "working": "Working",
+    "off": "Not connected",
+    "silent": "Not answering",
+    "busy": "Asked us to wait",
+    "fault": "Has a problem",
+    "between": "It may be something between you and Trik: a company network, a VPN or an ad blocker. We try again every few seconds.",
+    "retryIn": "in {n} s",
+    "now": "Try now",
+    "statusPage": "Status page",
+    "support": "Support",
+    "reference": "Reference for support:",
+    "reload": "Open Trik again"
   },
   "help": {
     "window": {
@@ -5322,7 +5506,8 @@
     "print": {
       "title": "Printable invoice",
       "back": "Back to Billing",
-      "print": "Print or save as PDF"
+      "print": "Print or save as PDF",
+      "loading": "Loading the invoice"
     },
     "returned": {
       "paidTitle": "Payment received",
@@ -6520,7 +6705,14 @@
     "settings": "Open report emails",
     "invalidTitle": "This link doesn't work",
     "invalidBody": "It may be incomplete or too old. Sign in and turn the daily summary off in Settings › Report emails.",
-    "error": "That didn't work. Check your connection and try again."
+    "error": "That didn't work. Check your connection and try again.",
+    "keep": "Keep it",
+    "keptTitle": "Nothing changed",
+    "keptBody": "You will keep getting the daily summary.",
+    "note": "You can turn it back on at any time in Settings › Report emails.",
+    "weekly": "Send it weekly instead",
+    "weeklyTitle": "Done. Once a week from now on",
+    "weeklyBody": "You will get one summary every Saturday, for the seven days before it."
   },
   "reports": {
     "title": "Analytics",
@@ -11930,5 +12122,143 @@
       "webhooks_write": "Add and remove webhooks",
       "otp_write": "Send one-time codes"
     }
+  },
+  "appNotFound": {
+    "title": "Page not found",
+    "heading": "We can't find this page",
+    "body": "The link may be old or mistyped, or it belongs to another workspace. Nothing is broken and your work is safe.",
+    "opened": "You opened",
+    "back": "Go back",
+    "home": "Home",
+    "goTo": "Go to",
+    "search": "Search orders and customers",
+    "searchButton": "Search",
+    "results": "Did you mean",
+    "order": "Order {number}",
+    "none": "Nothing found for “{q}”.",
+    "carryOn": "Or carry on with today's work",
+    "confirmations": "Orders waiting for an answer",
+    "inbox": "Conversations assigned to you",
+    "orders": "All orders and their delivery",
+    "where": "You are in {workspace}.",
+    "other": "If the link came from a teammate in another shop, {switch}.",
+    "switch": "switch workspace",
+    "missing": "Something should be here? {support}.",
+    "support": "Tell support",
+    "signIn": "Sign in"
+  },
+  "shopper": {
+    "loading": "Loading",
+    "retry": "Try again",
+    "by": "Order confirmed with",
+    "trackedBy": "Order tracked with",
+    "failedTitle": "We couldn't open this page",
+    "failedBody": "Check your internet and try again.",
+    "busyBody": "Too many tries. Wait a minute and try again.",
+    "missingTitle": "This link isn't available",
+    "missingBody": "It may have been turned off or mistyped. Ask the shop for a new link."
+  },
+  "payPage": {
+    "title": "Payment",
+    "for": {
+      "deposit": "Deposit for order {number}",
+      "order": "Payment for order {number}",
+      "prepaid": "Payment for order {number}"
+    },
+    "toPay": "To pay now",
+    "depositLead": "It comes off what you pay the courier. Pay by {when} to keep your order.",
+    "orderLead": "Pay by {when}. After that the link stops working.",
+    "orderTotal": "Order total",
+    "discount": "Discount for paying online",
+    "now": {
+      "deposit": "Deposit now",
+      "order": "To pay now",
+      "prepaid": "To pay now"
+    },
+    "onDelivery": "Cash on delivery",
+    "safe": "You pay on the payment company's own page. {store} and Trik never see your card.",
+    "continue": "Continue to pay · {amount}",
+    "once": "The link works until {when} and can be paid once.",
+    "noCheckout": "Paying isn't ready yet. Try again in a minute, or ask the shop.",
+    "paidTitle": "Paid: {amount}",
+    "paidDeposit": "Thank you. {store} has your deposit.",
+    "paidOrder": "Thank you. {store} has your payment.",
+    "paidRow": {
+      "deposit": "Deposit paid",
+      "order": "Paid",
+      "prepaid": "Paid"
+    },
+    "left": "Left to pay on delivery",
+    "when": "When",
+    "haveReady": "Have {amount} ready for the courier.",
+    "paidSafe": "Your card was typed on the payment company's page only: {store} and Trik never see it.",
+    "expiredTitle": "This payment link has expired",
+    "expiredBody": "It worked until {when}. Nothing can be paid with it now.",
+    "notPaid": "Not paid",
+    "amountRow": {
+      "deposit": "Deposit",
+      "order": "Amount",
+      "prepaid": "Amount"
+    },
+    "askNew": "Still want your order? Ask {store} for a new link in the chat where you got this one.",
+    "already": "Already paid?",
+    "alreadyBody": "Send the shop the message from your bank or wallet. They can find the payment by its time and amount.",
+    "failedTitle": "The payment didn't go through",
+    "failedBody": "This link can't be used again.",
+    "cancelledTitle": "This payment link was cancelled",
+    "cancelledBody": "{store} cancelled it. Nothing can be paid with it now.",
+    "refundedTitle": "Refunded",
+    "refundedBody": "{store} sent this payment back. Your bank or wallet may take a few days to show it.",
+    "refundedRow": "Payment refunded",
+    "refundedChip": "Refunded",
+    "justPaid": "Just paid? It can take a minute to show here. This page checks by itself: don't pay twice."
+  },
+  "trackPage": {
+    "title": "Your order",
+    "order": "Order {number}",
+    "head": {
+      "placed": "We have your order",
+      "confirmed": "Your order is confirmed",
+      "shipped": "On its way to you",
+      "out_for_delivery": "Out for delivery",
+      "failed_attempt": "The courier couldn't deliver",
+      "delivered": "Delivered",
+      "cancelled": "This order was cancelled",
+      "returned": "This order went back to the shop"
+    },
+    "lead": {
+      "placed": "{store} will confirm it with you before it ships.",
+      "confirmed": "{store} is getting it ready.",
+      "shipped": "{courier} has your parcel.",
+      "shippedPlain": "Your parcel is with the courier.",
+      "out_for_delivery": "The courier is bringing it to you.",
+      "failed_attempt": "The courier tried and couldn't hand it over. Ask {store} about the next try.",
+      "delivered": "Thank you for ordering from {store}.",
+      "cancelled": "Ask {store} if you didn't expect this.",
+      "returned": "Ask {store} if you still want it."
+    },
+    "steps": {
+      "label": "Order steps",
+      "placed": "Order placed",
+      "confirmed": "Confirmed",
+      "shipped": "Shipped",
+      "shippedWith": "Shipped with {courier}",
+      "out_for_delivery": "Out for delivery",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled",
+      "returned": "Returned to the shop",
+      "done": "done",
+      "next": "not yet"
+    },
+    "number": "{courier} tracking number",
+    "numberPlain": "Tracking number",
+    "copy": "Copy",
+    "copied": "Copied",
+    "trackOn": "Track on {courier}",
+    "trackPlain": "Track the parcel",
+    "total": "Order total",
+    "cod": "Cash on delivery",
+    "ask": "Ask {store} on WhatsApp",
+    "private": "Only people with this link can open this page. It never shows your name, phone or address."
   }
 }

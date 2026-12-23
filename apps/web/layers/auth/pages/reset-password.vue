@@ -48,22 +48,23 @@ async function submit() {
 
 <template>
   <div>
-    <h1 class="font-display text-h1 font-bold tracking-[-0.03em] sm:text-display">{{ t('auth.resetTitle') }}</h1>
+    <h1 class="font-display text-display font-bold tracking-[-0.02em]">{{ t('auth.resetTitle') }}</h1>
 
     <template v-if="!token || !email">
-      <UiAlert tone="danger" class="mt-6">{{ t('auth.resetInvalid') }}</UiAlert>
-      <UiButton to="/forgot-password" block class="mt-6">{{ t('auth.sendLink') }}</UiButton>
+      <UiAlert tone="danger" class="mt-5">{{ t('auth.resetInvalid') }}</UiAlert>
+      <UiButton to="/forgot-password" size="lg" block class="mt-4">{{ t('auth.sendLink') }}</UiButton>
+      <BackToSignIn />
     </template>
 
     <template v-else>
-      <p class="mt-3 text-muted">{{ t('auth.resetSub') }} <bdi class="font-semibold break-all text-ink">{{ email }}</bdi></p>
-      <UiAlert v-if="failure || summary" tone="danger" live="assertive" class="mt-6">
+      <p class="mt-2 text-muted">{{ t('auth.resetSub') }} <bdi class="font-semibold break-all text-ink">{{ email }}</bdi></p>
+      <UiAlert v-if="failure || summary" tone="danger" live="assertive" class="mt-5">
         {{ failure || summary }}
         <template v-if="expired" #action>
           <UiButton :to="{ path: '/forgot-password', query: { email } }" variant="secondary" size="sm">{{ t('auth.sendLink') }}</UiButton>
         </template>
       </UiAlert>
-      <form class="mt-8 space-y-5" novalidate @submit.prevent="submit">
+      <form class="mt-5 space-y-4" novalidate @submit.prevent="submit">
         <!-- The account's email, for password managers: they save the new password under it. -->
         <input type="email" name="email" :value="email" autocomplete="username" readonly hidden>
         <div class="flex flex-col gap-2">
@@ -71,8 +72,10 @@ async function submit() {
           <PasswordRules :id="rulesId" :value="password" />
         </div>
         <UiInput v-model="confirmation" :label="t('auth.passwordConfirm')" type="password" autocomplete="new-password" dir="ltr" required :error="errors.confirmation" />
+        <p class="text-caption text-muted">{{ t('auth.resetNote') }}</p>
         <UiButton type="submit" size="lg" block :loading="busy">{{ t('auth.resetSave') }}</UiButton>
       </form>
+      <BackToSignIn />
     </template>
   </div>
 </template>

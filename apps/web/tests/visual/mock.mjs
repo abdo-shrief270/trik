@@ -846,7 +846,7 @@ function sellerHandlers(state, locale = 'ar') {
     // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
     '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...SETTINGS_REFRESH_PERMS, ...INBOX_PERMS, ...ORDER_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs|profit|couriers\.scorecard|team\.(supervision|quality|targets|commission))\b/.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, command_bar: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
       confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true,
       // orders and home: the catalogue picker
@@ -1483,6 +1483,62 @@ function polish(pathname, body, state, url = '', at = '') {
   return body
 }
 
+// ---- access: sign-in, support, and the pages a shop's customer opens (A1 to A16, C1 to C3, C7, C8) ----
+/** A payment link's secret, one per state it can be in (`open…`, `paid…`), and an order-tracking token. */
+export const PAY = (status) => status.padEnd(40, '0')
+export const TRACK = (at) => at.padEnd(59, '0')
+const ACCESS_TOKEN = 'Demo'.padEnd(48, '7')
+const TICKET = (i, number, subject, status, hours) => ({ id: i === 0 ? FIRST_ID : uuid('ticket', i), number, subject, status, priority: 'normal', channel: 'app', workspace_id: WORKSPACES[i === 3 ? 1 : 0], created_at: ago(hours + 2), updated_at: ago(hours) })
+const TICKETS = () => [
+  TICKET(0, 2291, 'العملاء مش بتوصلهم رسالة التأكيد', 'waiting', 1), TICKET(1, 2289, 'Agent can’t sign in after the invitation', 'open', 24), TICKET(2, 2240, 'الرسايل اتأخرت يوم 9 ديسمبر', 'solved', 340),
+  TICKET(3, 2198, 'ينفع فاتورة واحدة في الشهر وعليها الرقم الضريبي؟ عندنا أكتر من مساحة عمل ومحتاجين نجمعهم كلهم في فاتورة واحدة', 'solved', 600), TICKET(4, 2104, 'أوردرات Shopify بتوصل متأخر', 'closed', 1000),
+]
+const TICKET_EVENTS = (origin) => [
+  { id: uuid('tev', 0), kind: 'message', author_type: 'seller', author: null, body: 'من يوم الحد وعملاء كتير بيقولوا إن رسالة التأكيد ماوصلتهمش، فالطلبات واقفة في «مستني التأكيد» وبنكلمهم واحد واحد.\nمفيش حاجة اتغيرت عندنا. ممكن تشوفوا؟', at: ago(3) },
+  { id: uuid('tev', 1), kind: 'message', author_type: 'staff', author: 'أميرة', body: 'أهلًا، لقيت السبب: WhatsApp نزّل جودة الخط الرئيسي بعد آخر حملة، وبيأخر بعض الرسايل لكام يوم.', at: ago(2.7) },
+  { id: uuid('tev', 2), kind: 'message', author_type: 'staff', author: 'أميرة', body: `محتاجة أشوف مساحة العمل ساعة واحدة: ${origin}/settings/team?workspace=${WORKSPACES[0]}&support_request=${ACCESS_TOKEN}`, at: ago(1) },
+]
+const PAYMENT = (status) => ({
+  status: status === 'late' ? 'open' : status, store: 'بيت القطن', order_number: '1048', purpose: status === 'cancelled' ? 'order' : 'deposit', amount: 20_000, discount: 0, currency: 'EGP', order_total: 125_000, remaining_on_delivery: status === 'cancelled' ? 0 : 105_000,
+  expires_at: status === 'expired' || status === 'late' ? ago(30) : days(1), paid_at: status === 'paid' || status === 'refunded' ? ago(1) : null, paid_amount: status === 'paid' || status === 'refunded' ? 20_000 : null, checkout_url: status === 'open' ? 'https://pay.example.test/checkout/demo' : null,
+})
+const TRACKING_PAGE = (at) => {
+  const steps = ['placed', 'confirmed', 'shipped', 'out_for_delivery', 'delivered'].map((key, i) => ({ key, at: i <= ['placed', 'confirmed', 'shipped', 'out', 'delivered'].indexOf(at) ? ago(90 - i * 20) : null }))
+  return {
+    number: '1041', status: 'shipped', store: 'بيت القطن', delivery_status: null, courier: at === 'placed' ? null : 'Bosta', tracking_number: at === 'placed' ? null : 'BST48210937', tracking_url: at === 'placed' ? null : 'https://track.example.test/BST48210937', total: 89_000, currency: 'EGP', payment_method: 'cod',
+    items: [{ title: 'قميص قطن', variant: 'أبيض · L', quantity: 2 }], placed_at: ago(90), delivered_at: null, steps: at === 'cancelled' ? [steps[0], { key: 'cancelled', at: ago(70) }].map((s) => ({ ...s, at: s.at ?? ago(90) })) : steps, whatsapp_url: 'https://wa.me/201055501234?text=1041',
+  }
+}
+function accessPack(pathname, method, state, origin) {
+  const ok = (data, status = 200) => ({ status, body: { data } })
+  if (state === 'guest' && pathname === '/auth/login') return { status: 200, body: { challenge: 'demo-challenge' } }
+  if (state === 'guest' && pathname === '/auth/forgot-password') return { status: 200, body: { message: 'sent' } }
+  if (/^\/invitations\/[^/]+$/.test(pathname)) return ok({ workspace: { name: 'بيت القطن' }, inviter: { name: 'ليلى حسن' }, email: 'hana@example.test', role: 'agent', custom_role: null, status: 'pending', expires_at: days(5) })
+  if (pathname === '/status') return ok({ updated_at: ago(0), overall: 'operational', components: [], incidents: [] })
+  if (pathname.startsWith('/whats-new')) {
+    const entry = (i, kind, version, ar, en, link, unread) => ({ id: uuid('whatsnew', i), kind, version, title: { ar: ar[0], en: en[0] }, body: { ar: ar[1], en: en[1] }, link, published_at: ago(40 + i * 90), unread: unread && method === 'GET' })
+    const data = state === 'empty' ? [] : [
+      entry(0, 'new', '1.8.0', ['العربون بلينك دفع', 'اطلب عربون من عميل خطره عالي من الشات أو من صفحة الطلب.'], ['Deposits by payment link', 'Ask a risky customer for a deposit from the chat or the order page.'], '/orders', true),
+      entry(1, 'improved', '1.8.0', ['خطر الرفض بقى عارف منطقة شركة الشحن', 'الدرجة بقت بتبص على توصيل كل شركة شحن في منطقة العميل.'], ['Refusal risk knows the courier’s area', 'The score now looks at how each courier delivers in the customer’s area.'], null, true),
+      entry(2, 'fixed', '1.7.1', ['طلبات Shopify المتأخرة', 'الطلبات اللي اتأخرت وصلت كلها.'], ['Late Shopify orders', 'The orders that were late have all arrived.'], null, false),
+    ]
+    return { status: 200, body: { data, meta: { unread: data.filter((e) => e.unread).length, seen_at: ago(200) } } }
+  }
+  const pay = /^\/pay\/([a-z]+)0+$/.exec(pathname)?.[1]
+  if (pay) return pay === 'missing' ? { status: 404, body: { code: 'not-found', status: 404 } } : ok(PAYMENT(pay))
+  const track = /^\/track\/([a-z]+)0+$/.exec(pathname)?.[1]
+  if (track) return ok(TRACKING_PAGE(track))
+  if (pathname === '/search') return ok({ customers: [], orders: [{ id: FIRST_ID, number: '1048', status: 'awaiting_deposit', total: 125_000, currency: 'EGP', customer_name: 'منى عادل', contact_id: uuid('contact', 0), placed_at: ago(20) }], conversations: [] })
+  if (pathname === '/support/tickets' && method === 'GET') return ok(state === 'empty' ? [] : TICKETS())
+  if (/^\/support\/tickets\/[^/]+(\/messages)?$/.test(pathname)) {
+    const { ...ticket } = TICKETS()[state === 'ticketclosed' ? 4 : 0]
+    return state === 'ticketmissing' ? { status: 404, body: { code: 'not-found', status: 404 } } : ok({ ...ticket, events: TICKET_EVENTS(origin) })
+  }
+  if (/^\/workspace\/support-access\/requests\//.test(pathname)) return ok({ mode: 'act', duration: '1h', message: 'عشان أحل الطلب #2291', requested_by: 'أميرة', expires_at: days(2) })
+  if (pathname === '/workspace/support-access' && method === 'GET') return ok({ active: null, history: [] })
+  return null
+}
+
 // ---------- orders and home (W2 to W9, C6): one shop's day, the same orders on every screen ----------
 const ORDER_PERMS = ['couriers.shipments.create', 'couriers.settings.view', 'couriers.returns.request', 'couriers.returns.manage', 'profit.finance.read', 'commerce.catalog.view', 'confirmation.calls.work', 'payments.deposits.record', 'payments.deposits.waive', 'confirmation.holds.release', 'risk.settings.manage', 'inbox.conversations.view', 'workspace.members.view', 'orders.orders.export', 'orders.orders.confirm', 'contacts.contacts.view']
 const EGP = (pounds) => ({ amount: pounds * 100, currency: 'EGP' })
@@ -1681,7 +1737,7 @@ function roundTwo(pathname, method, state, url) {
  * `featureoff` (Campaigns is not turned on for the workspace), `collision` (a teammate is typing, and a reply meets
  * 409 conversation-changed), `walegacy` (Connect WhatsApp is not turned on: the old WhatsApp settings), `waconnecting` /
  * `wafailed` / `walimit` / `waconnected` (the return from the provider: still connecting, refused, over the plan,
- * connected), `wasingle` (one number). `locale` is the signed-in person's language.
+ * connected), `wasingle` (one number), `down` (nothing answers: no session) and `updating` (503 to everything). `locale` is the signed-in person's language.
  */
 export async function mockApi(page, app, state = 'data', locale = 'ar') {
   const hand = app === 'web' ? sellerHandlers(state, locale) : staffHandlers()
@@ -1692,6 +1748,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
 
     if (pathname === '/sanctum/csrf-cookie') return route.fulfill({ status: 204 })
     if (state === 'guest' && pathname === '/auth/me') return json(401, { code: 'unauthenticated', status: 401, title: 'Unauthenticated' })
+    if (app === 'web' && state === 'down') return route.abort('connectionrefused')
+    if (app === 'web' && state === 'updating') return json(503, { code: 'unavailable', status: 503, title: 'Unavailable', request_id: 'req_demo_123' })
     const growthFeatures = app === 'web' ? featureStates(pathname, state, hand) : null
     if (growthFeatures) return json(200, growthFeatures)
     if (hand[pathname]) {
@@ -1716,6 +1774,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (state === 'empty' && app === 'admin' && Array.isArray(billing.data)) billing.data = []
       return json(200, billing)
     }
+    const access = app === 'web' ? accessPack(pathname, req.method(), state, new URL(page.url()).origin) : null
+    if (access) return json(access.status, access.body)
     const hq = app === 'admin' ? hqPack(pathname, req.method(), state, req.url(), STAFF_PERMS) : null
     if (hq) return json(hq.status, hq.body)
     const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state, req.url())) : null
