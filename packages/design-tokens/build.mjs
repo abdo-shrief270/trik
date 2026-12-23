@@ -31,7 +31,8 @@ export function buildCss(tokens) {
   const block = (selector, pairs, extra = []) => [`${selector} {`, ...extra, ...pairs.map(([k, v]) => `  ${k}: ${v};`), '}']
   return [
     '/* Generated from tokens.json. Do not edit by hand. */',
-    ...block(':root', variables(tokens, 'light'), ['  color-scheme: light;']),
+    // [data-theme="light"] too: an element inside a dark page can ask for the light values (a printed invoice's preview)
+    ...block(':root, [data-theme="light"]', variables(tokens, 'light'), ['  color-scheme: light;']),
     ...block('[data-theme="dark"]', variables(tokens, 'dark'), ['  color-scheme: dark;']),
     '',
   ].join('\n')

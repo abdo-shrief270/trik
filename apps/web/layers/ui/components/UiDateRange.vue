@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DatePreset, DateRange } from '../utils/daterange'
+import UiSheet from './UiSheet.vue'
 
 /**
  * A date range: quick ranges (today, last 7 days, this month…) and two months to pick any other. Analytics,
@@ -161,7 +162,7 @@ const dayClass = (day: string) => {
     />
 
     <component
-      :is="phone ? resolveComponent('UiSheet') : 'div'"
+      :is="phone ? UiSheet : 'div'"
       v-if="open || phone"
       :id="phone ? undefined : id"
       ref="panel"

@@ -63,8 +63,8 @@ export function mountTrik3D(canvas: HTMLCanvasElement, options: { scene: TrikSce
   const body = new Group() // what turns, leans and floats
   scene.add(body)
   const ground = new Mesh(keep(new CircleGeometry(1.5, 40)), flat(options.palette.ground))
-  ground.rotation.x = -90 * DEG
-  ground.scale.set(1, 0.62, 1)
+  // one flat shape under the drawing, seen from the front: an ellipse behind it
+  ground.scale.set(1, 0.2, 1)
   scene.add(ground)
 
   let third: Group | null = null
@@ -89,9 +89,10 @@ export function mountTrik3D(canvas: HTMLCanvasElement, options: { scene: TrikSce
         g.add(m)
       }
       const cap = (p: [number, number]) => {
-        const m = new Mesh(keep(new CylinderGeometry(0.125, 0.125, 0.24, 16)), [side, top, side])
+        // a hair taller than the arms, so the two tops never fight for the same pixels
+        const m = new Mesh(keep(new CylinderGeometry(0.125, 0.125, 0.244, 20)), [side, top, side])
         m.rotation.x = 90 * DEG
-        m.position.set(p[0], p[1], 0.12)
+        m.position.set(p[0], p[1], 0.122)
         g.add(m)
       }
       const [a, b, c] = [at(3 + dx, 19), at(11 + dx, 27), at(27 + dx, 9)]
@@ -104,7 +105,7 @@ export function mountTrik3D(canvas: HTMLCanvasElement, options: { scene: TrikSce
     tick(12, options.palette.tick2, options.palette.slabShade)
     third = tick(24, options.palette.lime, options.palette.limeShade)
     body.rotation.set(-40 * DEG, 0, -16 * DEG)
-    ground.position.set(0.25, -1.55, 0)
+    ground.position.set(0.2, -1.5, -1.2)
   } else {
     // a parcel: three tones, a tape strip over the top and down the front, a lime sticker with one tick
     const top = lambert(options.palette.parcelTop)
@@ -132,8 +133,8 @@ export function mountTrik3D(canvas: HTMLCanvasElement, options: { scene: TrikSce
     stroke(-0.13, -0.08, 0.26, -45)
     stroke(0.1, 0.03, 0.52, 55)
     body.rotation.set(26 * DEG, -38 * DEG, 0)
-    ground.position.set(0.3, -1.25, 0)
-    ground.scale.set(1.15, 0.5, 1)
+    ground.position.set(0.25, -1.3, -1.6)
+    ground.scale.set(1.15, 0.2, 1)
   }
 
   const base = { x: body.rotation.x, y: body.rotation.y, z: body.rotation.z }

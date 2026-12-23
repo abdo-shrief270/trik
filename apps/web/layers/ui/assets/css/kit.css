@@ -21,10 +21,13 @@ html[dir="rtl"] .font-display,
 html[dir="rtl"] .font-sans { font-family: var(--font-arabic); letter-spacing: 0; }
 
 ::selection { background: var(--trik-color-indigo); color: var(--trik-color-white); }
-:focus-visible { outline: 2px solid var(--trik-color-indigo-border); outline-offset: 2px; }
-/* The ring follows the element's own radius; plain links and other unrounded elements get a soft one. */
-:focus-visible:not([class*="rounded"]) { border-radius: var(--trik-radius-chip); }
-.on-dark :focus-visible { outline-color: var(--trik-color-lime); }
+/* In the base layer, so a control that draws its own focus (a field: border and halo) can say `outline-none`. */
+@layer base {
+  :focus-visible { outline: 2px solid var(--trik-color-indigo-border); outline-offset: 2px; }
+  /* The ring follows the element's own radius; plain links and other unrounded elements get a soft one. */
+  :focus-visible:not([class*="rounded"]) { border-radius: var(--trik-radius-chip); }
+  .on-dark :focus-visible { outline-color: var(--trik-color-lime); }
+}
 
 /* Dialogs and sheets: one scrim. */
 dialog::backdrop { background: var(--trik-surface-scrim); }

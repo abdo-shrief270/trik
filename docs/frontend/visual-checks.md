@@ -18,6 +18,13 @@ pnpm visual                             # all three apps; or: make visual (from 
 | `pnpm visual --filter 'sign-(in|up)'` | Only the screenshots whose path matches the regular expression (`web/sign-in-ar-390.png`) |
 | `pnpm visual --out <dir>` | Where the output goes. Default: `apps/web/tests/visual/output/` (ignored by git) |
 
+The seller app's build for these checks includes the kit preview pages (`/dev/kit`, `/dev/frame`, `/dev/motion`).
+The pages named in `ALSO` (`pages.mjs`) are also shot in the dark theme (`<page>.dark-…`) and at tablet width
+(1024 px, where the rail stays and the side and end panels fold): add a page there when you redraw it.
+
+On a machine whose Chromium is not the build this Playwright version downloads (a cloud sandbox), point the run at
+the one that is there: `TRIK_CHROMIUM=/path/to/chrome pnpm visual`.
+
 Each app needs its dependencies installed (`pnpm install` in `apps/web`, `apps/admin`, `apps/landing`).
 
 **CI does not run this yet** (no Playwright browser in the workflows): run it locally and say so in the PR.
