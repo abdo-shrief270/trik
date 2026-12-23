@@ -111,10 +111,11 @@ it('turns row-level security on for every table with a workspace_id column', fun
           -- platform_lab_* (System Lab, ADR 0014: staff only, and they span the lab workspaces),
           -- workspace_features (#422: platform configuration set by staff, read by the feature middleware through a cache),
           -- platform_limit_overrides (#424: the same, for per-account limits; keyed by workspace or organization),
+          -- platform_feature_picks (feature flags v2: HQ's picked customers per feature; the same, read through the feature cache),
           -- platform_workspace_deletions (#427: staff only, and the record outlives the workspace),
           -- support_tickets (the help desk: a seller's correspondence with Trik, keyed by user; sellers read only their own)
           -- workspaces_transfers (#373: between two organizations, read by their owners through the organization API)
-          and c.relname not in ('workspaces_members', 'workspace_features', 'platform_limit_overrides', 'platform_workspace_deletions', 'support_tickets', 'workspaces_transfers') and c.relname not like 'platform\_audit\_events%' and c.relname not like 'platform\_lab\_%'
+          and c.relname not in ('workspaces_members', 'workspace_features', 'platform_limit_overrides', 'platform_feature_picks', 'platform_workspace_deletions', 'support_tickets', 'workspaces_transfers') and c.relname not like 'platform\_audit\_events%' and c.relname not like 'platform\_lab\_%'
           and not c.relrowsecurity
         SQL);
 
