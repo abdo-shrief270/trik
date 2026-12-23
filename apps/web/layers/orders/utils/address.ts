@@ -91,7 +91,7 @@ export interface ProblemLike { status: number; code: string }
  * `orders.ask.errors`, or null when the general message for the problem says it best.
  */
 export function addressRequestErrorKey(p: ProblemLike): string | null {
-  if (p.status === 409 && ['window-closed', 'order-not-pending', 'no-number'].includes(p.code)) return `orders.ask.errors.${p.code}`
+  if (p.status === 409 && ['window-closed', 'order-not-pending', 'no-number', 'address-request-busy'].includes(p.code)) return `orders.ask.errors.${p.code}`
   if (p.status === 409) return 'orders.ask.errors.order-not-pending'
   if (p.status === 403) return p.code === 'email-not-verified' ? null : 'orders.ask.errors.forbidden'
   if (p.status === 429) return 'orders.ask.errors.rate-limited'
