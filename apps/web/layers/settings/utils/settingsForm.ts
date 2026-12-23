@@ -35,6 +35,15 @@ export function onlyChanges<T extends Record<string, unknown>>(saved: T, draft: 
   return Object.fromEntries(changedFields(saved, draft).map((k) => [k, draft[k]])) as Partial<T>
 }
 
+/**
+ * A newer answer under a draft that is being edited (another tab, a colleague, a poll): what this person changed stays
+ * theirs, everything else follows the answer. Without it an old value would count as an edit and be written back.
+ */
+export function mergeDraft<T extends Record<string, unknown>>(before: T, draft: T, after: T): T {
+  const mine = new Set<string>(changedFields(before, draft))
+  return Object.fromEntries([...new Set([...Object.keys(after), ...mine])].map((k) => [k, mine.has(k) ? draft[k] : cloneDraft(after[k])])) as T
+}
+
 /** A secret shown once, as it stays on screen afterwards: the first and last four, the middle hidden. */
 export function maskSecret(value: string): string {
   if (value.length <= 12) return '•'.repeat(Math.max(8, value.length))

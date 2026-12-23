@@ -1,5 +1,9 @@
 // The forms on screen that can hold unsaved changes: what switching workspace asks about.
 const guards = new Set<() => boolean>()
+// One question per navigation, however many forms of the page hold changes; a second navigation (Back pressed again)
+// while the question is open goes nowhere.
+let asking = false
+let agreed: object | null = null
 
 /**
  * Before switching workspace: true when nothing is unsaved, or the member chose to leave it. The page stays open on a
@@ -22,12 +26,14 @@ export function useWorkspaceLeave() {
 export function useUnsavedGuard(dirty: () => boolean) {
   const { t } = useI18n()
   const confirm = useConfirm()
-  let asking = false
-  onBeforeRouteLeave(async () => {
-    if (!dirty() || asking) return true
+  onBeforeRouteLeave(async (to) => {
+    if (!dirty() || agreed === to) return true
+    if (asking) return false
     asking = true
     try {
-      return await confirm({ title: t('settingsUi.leave.title'), body: t('settingsUi.leave.body'), confirmLabel: t('settingsUi.leave.confirm'), cancelLabel: t('settingsUi.leave.stay'), tone: 'danger' })
+      const leave = await confirm({ title: t('settingsUi.leave.title'), body: t('settingsUi.leave.body'), confirmLabel: t('settingsUi.leave.confirm'), cancelLabel: t('settingsUi.leave.stay'), tone: 'danger' })
+      if (leave) agreed = to
+      return leave
     } finally {
       asking = false
     }

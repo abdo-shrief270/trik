@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changedFields, cloneDraft, countChanges, countNested, maskSecret, onlyChanges, sameValue } from '../../layers/settings/utils/settingsForm'
+import { changedFields, cloneDraft, countChanges, countNested, maskSecret, mergeDraft, onlyChanges, sameValue } from '../../layers/settings/utils/settingsForm'
 
 describe('settings form drafts', () => {
   it('compares by content, whatever the key order (jsonb answers)', () => {
@@ -29,6 +29,15 @@ describe('settings form drafts', () => {
     draft.name = 'Nadine'
     draft.hours.mon[0]!.to = '18:00'
     expect(countChanges(saved, draft)).toBe(0)
+  })
+
+  it('takes a newer answer without losing what was typed or writing back what was not touched', () => {
+    const before = { name: 'A', zone: 'Cairo', hours: { from: 9, to: 17 } }
+    const draft = { ...cloneDraft(before), name: 'typed' }
+    const merged = mergeDraft(before, draft, { name: 'B', zone: 'Riyadh', hours: { from: 10, to: 18 } })
+    expect(merged).toEqual({ name: 'typed', zone: 'Riyadh', hours: { from: 10, to: 18 } })
+    // what a PATCH would then send: only the field this person changed
+    expect(onlyChanges({ name: 'B', zone: 'Riyadh', hours: { from: 10, to: 18 } }, merged)).toEqual({ name: 'typed' })
   })
 
   it('has nothing to count before the answer arrives', () => {

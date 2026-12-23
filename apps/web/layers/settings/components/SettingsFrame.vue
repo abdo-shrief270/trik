@@ -13,6 +13,7 @@
  * - `dirty` (a count) turns the save bar on: "N unsaved changes", Discard and Save in the top bar, and pinned at
  *   the bottom on a phone. While it is above 0, leaving the page asks first. A page that saves each change at once
  *   passes nothing.
+ *   While `saving`, the page takes no input: what is typed then would be neither sent nor kept.
  * - `#aside`: cards beside the page from 1200 px, and below it on narrower screens (they explain, they are not a
  *   picked row). With `panel` it is a real end panel instead (an invoice's lines): it folds into a drawer or sheet,
  *   opened through `v-model:aside-open`.
@@ -69,11 +70,12 @@ const blocked = computed<'permission' | 'locked' | 'soon' | 'hidden' | null>(() 
 const asked = computed(() => [props.feature ?? []].flat().find((f) => ['locked', 'coming_soon'].includes(features.view(f))) ?? null)
 const { busy, told, asked: ownerAsked, tellMe, askOwner } = useFeatureRequests(() => asked.value ?? '')
 const savable = computed(() => props.dirty !== undefined && !blocked.value)
-useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
+const held = inject(DIRTY_PANEL, null)
+useUnsavedGuard(() => (props.dirty ?? 0) > 0) // also while it saves: the save may fail
 </script>
 
 <template>
-  <UiFrame v-model:aside-open="asideOpen" :side-label="t('settingsNav.label')" :aside-label="asideLabel">
+  <UiFrame v-model:aside-open="asideOpen" :side-label="t('settingsNav.label')" :aside-label="asideLabel" :aside-held="held?.dirty.value ?? false" @aside-dismiss="held?.dismiss()">
     <template v-if="tablet" #side><SettingsSide /></template>
     <template #topbar>
       <NuxtLink v-if="!tablet" :to="back" class="relative -ms-1.5 grid size-8 shrink-0 place-items-center rounded-control text-indigo hit-44 hover:bg-surface-hover" :aria-label="t('settingsUi.back')">
@@ -96,7 +98,7 @@ useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
 
     <!-- the page's sections (SettingsJump), under the top bar -->
     <div v-if="$slots.tabs && !blocked" class="sticky top-0 z-sticky shrink-0 border-b border-line bg-surface px-gutter"><slot name="tabs" /></div>
-    <div class="flex w-full flex-col gap-4 px-gutter py-5" :class="wide ? '' : 'max-w-5xl'" data-settings-page>
+    <div class="flex w-full flex-col gap-4 px-gutter py-5" :class="wide ? '' : 'max-w-5xl'" :inert="saving" data-settings-page>
       <UiProblemState v-if="blocked" :kind="blocked">
         <UiButton v-if="blocked === 'soon' && asked && !told" size="sm" variant="secondary" :loading="busy" @click="tellMe">{{ t('featuresPage.tell') }}</UiButton>
         <UiButton v-if="blocked === 'locked' && asked && !can('billing.subscription.view') && !ownerAsked" size="sm" :loading="busy" @click="askOwner">{{ t('featuresPage.ask') }}</UiButton>
