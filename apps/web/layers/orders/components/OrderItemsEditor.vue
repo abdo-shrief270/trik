@@ -10,13 +10,15 @@ import { emptyItem } from '../utils/ops'
  *   <OrderItemsEditor v-model="items" :errors="errors" />
  *
  * `errors`: the form's mistakes (`item.<n>.title | quantity | price`, from validateDraft / validateItems).
+ * `currency`: an existing order's own; a new order is in the workspace's.
  * `narrow`: always one field per line pair (inside a drawer or a side card), whatever the window's width.
  * `#actions` puts something beside "Add an item" (the catalogue picker).
  */
-const props = withDefaults(defineProps<{ errors?: DraftErrors; narrow?: boolean; disabled?: boolean }>(), { errors: () => ({}), narrow: false, disabled: false })
+const props = withDefaults(defineProps<{ errors?: DraftErrors; currency?: string; narrow?: boolean; disabled?: boolean }>(), { errors: () => ({}), currency: undefined, narrow: false, disabled: false })
 const items = defineModel<DraftItem[]>({ required: true })
 const { t, locale } = useI18n()
-const { currency } = useWorkspaceSettings()
+const { currency: shopCurrency } = useWorkspaceSettings()
+const currency = computed(() => props.currency ?? shopCurrency.value)
 const err = (k: keyof DraftErrors) => (props.errors[k] ? t(`create.err.${props.errors[k]}`) : undefined)
 const tablet = useMediaQuery(FRAME_QUERY.tablet)
 /** One row per item under column heads; otherwise a small card per item with its labels. */
@@ -38,7 +40,7 @@ const rename = (i: DraftItem, title: string) => { i.title = title; delete i.sku;
           <UiInput v-model="item.variant" dir="auto" :disabled="disabled" :class="rows ? '' : 'col-span-2'" :hide-label="rows" :label="t('create.variant')" />
           <UiInput v-model="item.quantity" dir="ltr" inputmode="numeric" required :disabled="disabled" :hide-label="rows" :label="t('orders.qty')" :error="err(`item.${i}.quantity`)" />
           <UiInput v-model="item.price" dir="ltr" inputmode="decimal" required :disabled="disabled" :hide-label="rows" :label="t('create.unitPrice', { currency })" :error="err(`item.${i}.price`)" />
-          <bdi class="font-semibold tabular-nums" :class="rows ? 'pt-2 text-end' : 'self-center'">{{ formatMoney({ amount: itemTotal(item), currency }, locale) }}</bdi>
+          <bdi class="font-semibold tabular-nums" :class="rows ? 'pt-2 text-end' : 'self-center'">{{ formatMoney({ amount: itemTotal(item, currency), currency }, locale) }}</bdi>
           <UiButton v-if="items.length > 1 && !disabled" variant="ghost" size="sm" icon="x" :class="rows ? 'mt-1' : 'justify-self-end'" :label="t('create.removeItem', { n: i + 1 })" @click="items.splice(i, 1)" />
         </div>
         <p v-if="item.stock !== undefined && item.stock !== null" class="mt-1 text-caption" :class="item.stock > 0 ? 'text-success' : 'text-danger'">{{ item.stock > 0 ? t('create.stock', { n: formatNumber(item.stock, locale) }) : t('create.stockOut') }}</p>

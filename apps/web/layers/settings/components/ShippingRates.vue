@@ -33,7 +33,8 @@ const shown = computed(() => {
   const q = search.value.trim().toLocaleLowerCase()
   return q ? rows.value.filter((r) => `${place(r)} ${r.name ?? ''} ${kind(r)}`.toLocaleLowerCase().includes(q)) : rows.value
 })
-const money = (amount: number) => formatMoney({ amount, currency: 'EGP' }, locale.value)
+const { currency } = useWorkspaceSettings()
+const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const daysText = (r: ShippingRate) => (r.min_days === r.max_days ? formatNumber(r.min_days, locale.value) : t('rates.toDays', { a: r.min_days, b: r.max_days }))
 const columns = computed<SettingsColumn[]>(() => [
   { id: 'place', label: t('rates.place'), primary: true }, { id: 'name', label: t('rates.name') }, { id: 'fee', phone: 'end', label: t('rates.fee'), numeric: true }, { id: 'covers', phone: 'line', phoneLabel: true, label: t('rates.coversShort'), numeric: true },

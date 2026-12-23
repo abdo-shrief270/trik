@@ -25,7 +25,7 @@ const saving = ref(false)
 watch(open, (on) => {
   if (!on) return
   how.value = props.item.kind === 'exchange' ? 'exchanged' : 'refunded'
-  amount.value = minorToText(props.order?.total?.amount)
+  amount.value = minorToText(props.order?.total?.amount, props.order?.total?.currency ?? currency.value)
   method.value = 'cash'
   reference.value = note.value = failure.value = ''
   bad.value = false
@@ -34,7 +34,7 @@ const hows = computed(() => (['refunded', 'exchanged', 'closed'] as const).map((
 const methods = computed(() => (['cash', 'wallet', 'bank', 'gateway', 'store_credit'] as const).map((v) => ({ value: v, label: t(`returns.method.${v}`) })))
 
 async function submit() {
-  const minor = parsePounds(amount.value)
+  const minor = parsePounds(amount.value, props.order?.total?.currency ?? currency.value)
   bad.value = how.value === 'refunded' && (minor === null || minor > (props.order?.total?.amount ?? Infinity))
   if (bad.value || saving.value) return
   saving.value = true

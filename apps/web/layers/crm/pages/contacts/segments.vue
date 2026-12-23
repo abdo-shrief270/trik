@@ -56,10 +56,11 @@ const saving = ref(false)
 const failure = ref('')
 const keys = idempotencyKeeper()
 
+const { currency, loaded: currencyRead } = useWorkspaceSettings()
 const cleanKey = computed(() => (saved.value ? definitionKey(saved.value.definition) : ''))
-const problems = computed(() => draftProblems(draft.value, defs.value))
+const problems = computed(() => draftProblems(draft.value, defs.value, currency.value))
 const ready = computed(() => !Object.keys(problems.value).length && rulesOf(draft.value).length <= MAX_RULES)
-const definition = computed(() => (ready.value ? toDefinition(draft.value, defs.value) : null))
+const definition = computed(() => (ready.value ? toDefinition(draft.value, defs.value, currency.value) : null))
 const dirty = computed(() => {
   if (!editing.value) return false
   if (!saved.value) return !!name.value.trim() || !!description.value.trim() || draft.value.rules.length > 0
@@ -69,14 +70,14 @@ function open(s: Segment | null) {
   saved.value = s
   name.value = s?.name ?? ''
   description.value = s?.description ?? ''
-  draft.value = s ? fromDefinition(s.definition) : newGroup('all')
+  draft.value = s ? fromDefinition(s.definition, currency.value) : newGroup('all')
   attempted.value = false
   failure.value = ''
   editing.value = true
 }
 /** The page follows the address: the asked one, else the first on a desktop, else (a phone, or none yet) nothing. */
-watch([asked, loaded, segments, fieldsRead], () => {
-  if (!loaded.value || !fieldsRead.value || saving.value) return // a save moves the address and the list itself
+watch([asked, loaded, segments, fieldsRead, currencyRead], () => {
+  if (!loaded.value || !fieldsRead.value || !currencyRead.value || saving.value) return // a save moves the address and the list itself
   if (asked.value === 'new') { if (!editing.value || saved.value) open(null); return }
   const found = segments.value.find((s) => s.id === asked.value) ?? segments.value[0] ?? null
   if (!found) { editing.value = false; saved.value = null; return }

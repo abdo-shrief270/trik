@@ -44,6 +44,11 @@ export function templateProblems(f: Sent, templates: readonly NamedTemplate[]): 
   if (missingIn(templates, f.address_template_name, f.template_language)) wrong.push('address_template_name')
   return wrong
 }
+/** Of those, the ones this edit made wrong (another template, or another language): one that was wrong before doesn't stop the rest from being saved. */
+export const blockingTemplates = (f: Sent, saved: Sent, templates: readonly NamedTemplate[]) =>
+  templateProblems(f, templates).filter((field) => f[field] !== saved[field] || f.template_language !== saved.template_language)
+/** The confirmation template is approved in no language any more (paused, rejected or deleted on WhatsApp): nothing can be sent with it. */
+export const templateGone = (f: Sent, templates: readonly NamedTemplate[]): boolean => !!f.template_name && !approvedLanguages(templates, f.template_name).length
 /** The language to switch to when the confirmation template isn't approved in the saved one, else null. */
 export function wrongLanguage(f: Sent, templates: readonly NamedTemplate[]): string | null {
   return missingIn(templates, f.template_name, f.template_language) ? pickLanguage(approvedLanguages(templates, f.template_name), f.template_language) : null

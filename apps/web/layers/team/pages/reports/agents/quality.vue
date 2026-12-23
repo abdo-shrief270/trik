@@ -108,7 +108,7 @@ const report = useReport<Targets>('targets', async () => {
 const targets = computed(() => (report.data.value?.data ?? []).filter((r) => inTeam(r.user_id)))
 const all = computed(() => report.data.value?.meta?.scope !== 'own')
 const cur = computed(() => targets.value[0]?.currency ?? currency.value)
-const amount = (minor: number | null) => (minor === null ? null : num(minor / 100, 0))
+const amount = (minor: number | null) => (minor === null ? null : num(minorToMajor(minor, cur.value), 0))
 const rule = (c: Target['commission']) => [c.per_delivered ? t('reports.targets.rulePer', { v: money(c.per_delivered, cur.value) }) : '', c.rate_bp ? t('reports.targets.ruleRate', { p: bpToPercent(c.rate_bp) }) : ''].filter(Boolean).join(' + ') || t('reports.targets.noRule')
 const MEASURES = ['confirmed_orders', 'delivered_orders', 'delivered_value'] as const
 const LABEL = { confirmed_orders: 'confirmed', delivered_orders: 'delivered', delivered_value: 'value' } as const

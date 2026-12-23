@@ -58,8 +58,8 @@ export function useSavedViews() {
     void load()
   }, { immediate: true })
   const byName = (list: InboxView[]) => [...list].sort((a, b) => a.name.localeCompare(b.name))
-  async function create(name: string, filters: ViewFilters) {
-    const res = await call(useApi().POST('/inbox/views', { params: inWorkspace(), body: { name, filters } }))
+  async function create(name: string, filters: ViewFilters, sort: InboxView['sort'] = 'newest') {
+    const res = await call(useApi().POST('/inbox/views', { params: inWorkspace(), body: { name, filters, sort } }))
     views.value = byName([...views.value, res.data])
     return res.data
   }

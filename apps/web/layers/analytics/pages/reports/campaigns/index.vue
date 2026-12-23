@@ -17,8 +17,37 @@ const router = useRouter()
 const { range, key, days, last90 } = useReportRange()
 const phone = usePhone()
 
-const report = useReport<Summary[]>('campaigns', () => useApi().GET('/analytics/campaigns', { params: { ...inWorkspace(), query: { ...range.value } } }), [key])
-const { data } = report
+interface Page { rows: Summary[]; next: string | null }
+const ask = async (cursor?: string) => {
+  const res = await useApi().GET('/analytics/campaigns', { params: { ...inWorkspace(), query: { ...range.value, ...(cursor ? { cursor } : {}) } } })
+  return { ...res, data: res.data ? { data: { rows: res.data.data, next: res.data.meta.next_cursor ?? null } satisfies Page } : undefined }
+}
+const report = useReport<Page>('campaigns', () => ask(), [key])
+// the pages after the first belong to one answer of the first: other days or another workspace start again
+const further = shallowRef<Page & { of: Page | null }>({ of: null, rows: [], next: null })
+const first = computed(() => report.data.value)
+const later = computed(() => (first.value && further.value.of === first.value ? further.value : null))
+const data = computed(() => (first.value ? (later.value ? [...first.value.rows, ...later.value.rows] : first.value.rows) : null))
+const next = computed(() => (later.value ? later.value.next : first.value?.next ?? null))
+const loadingMore = ref(false)
+const moreFailed = ref(false)
+watch(first, () => { loadingMore.value = false; moreFailed.value = false })
+async function more() {
+  const [of, cursor] = [first.value, next.value]
+  if (!of || !cursor || loadingMore.value) return
+  loadingMore.value = true
+  moreFailed.value = false
+  try {
+    const page = (await call(ask(cursor))).data
+    if (first.value !== of) return
+    const known = new Set(data.value!.map((c) => c.campaign_id))
+    further.value = { of, rows: [...(later.value?.rows ?? []), ...page.rows.filter((c) => !known.has(c.campaign_id))], next: page.next }
+  } catch {
+    if (first.value === of) moreFailed.value = true
+  } finally {
+    if (first.value === of) loadingMore.value = false
+  }
+}
 const picked = computed(() => (typeof route.query.campaign === 'string' && /^[0-9a-f-]{36}$/i.test(route.query.campaign) ? route.query.campaign : null))
 const panel = ref(!!picked.value)
 function pick(id: string | null) {
@@ -73,6 +102,7 @@ const elsewhere = computed(() => !!picked.value && !!data.value && !data.value.s
           </UiCard>
           <template v-else>
             <ReportKpis :items="kpis" :label="t('reports.tabs.campaigns')" />
+            <p v-if="next" class="text-caption text-muted" data-so-far>{{ t('reports.campaigns.soFar', { n: num(data.length) }) }}</p>
             <section v-if="phone" :aria-label="t('reports.campaigns.title')">
               <h2 class="font-semibold">{{ t('reports.campaigns.title') }}</h2>
               <p class="text-caption text-muted">{{ t('reports.campaigns.pick') }}</p>
@@ -93,6 +123,8 @@ const elsewhere = computed(() => !!picked.value && !!data.value && !data.value.s
                 <template #cell-cost="{ row }"><bdi>{{ row.cost }}</bdi></template>
               </UiTable>
             </UiCard>
+            <UiAlert v-if="moreFailed" tone="danger" live="polite">{{ t('reports.campaigns.moreFailed') }}</UiAlert>
+            <UiPagination v-if="next" :loaded="data.length" has-more :loading="loadingMore" @load-more="more" />
           </template>
           <p class="text-caption text-muted">{{ t('reports.campaigns.automations') }} <NuxtLink to="/reports/costs" class="text-indigo hover:underline">{{ t('reports.tabs.costs') }}</NuxtLink></p>
         </div>

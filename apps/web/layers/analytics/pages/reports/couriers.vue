@@ -2,7 +2,7 @@
 import type { components } from '~/types/api'
 import type { ReportFact } from '../../components/ReportFacts.vue'
 import type { ReportKpi } from '../../components/ReportKpis.vue'
-import { clearlyHigher, courierPlaces, courierTotals, MIN_FINISHED, pointsDelta, type CourierPlace } from '../../utils/charts'
+import { clearlyHigher, courierPlaces, courierTotals, MIN_FINISHED, otherCurrencies, pointsDelta, type CourierPlace } from '../../utils/charts'
 import { courierName } from '../../utils/couriers'
 import { shareOf } from '../../utils/reports'
 
@@ -12,9 +12,9 @@ import { shareOf } from '../../utils/reports'
  * clearly better than the next one, over enough parcels each.
  */
 type Row = components['schemas']['CourierScorecardRow']
-interface Scorecard { data: Row[]; meta: { suggestions?: { decided?: number; overridden?: number; override_rate?: number | null } } }
+interface Scorecard { data: Row[]; meta: { timezone?: string; currency?: string; suggestions?: { decided?: number; overridden?: number; override_rate?: number | null } } }
 
-const { t, num, pct, round, points, count, locale, currency } = useReportText()
+const { t, num, pct, money, round: roundIn, points, count, locale, currency: shopCurrency } = useReportText()
 const { can } = usePermissions()
 const { range, before, key, days, last90 } = useReportRange()
 const governorates = useGovernorates()
@@ -30,6 +30,9 @@ const report = useReport<Scorecard>('couriers', async () => {
   return { ...res, data: res.data ? { data: res.data as Scorecard } : undefined }
 }, [key])
 const all = computed(() => report.data.value?.data ?? null)
+/** The amounts' currency and the days' time zone are the report's own (the shop's when it was counted). */
+const currency = computed(() => report.data.value?.meta.currency ?? shopCurrency.value)
+const round = (minor?: number | null) => roundIn(minor, currency.value)
 const earlier = useReportExtra('couriers-before', () => !!before.value, () => useApi().GET('/couriers/scorecard', { params: { ...inWorkspace(), query: { ...before.value!, group: 'courier' } } }), [key])
 const zones = useReportExtra('couriers-zones', () => true, () => useApi().GET('/couriers/scorecard', { params: { ...inWorkspace(), query: { ...range.value, group: group.value === 'area' ? 'area' : 'governorate', ...(group.value === 'area' && place.value ? { governorate: place.value } : {}) } } }), [key, group, place])
 watch(group, () => (place.value = ''))
@@ -39,6 +42,7 @@ const only = <T extends { provider: string }>(rows: readonly T[] | null | undefi
 const rows = computed(() => [...only(all.value)].sort((a, b) => b.shipments - a.shipments))
 const total = computed(() => courierTotals(rows.value))
 const was = computed(() => (earlier.data.value && !report.pending.value ? courierTotals(only(earlier.data.value.data)) : null))
+const others = computed(() => otherCurrencies(rows.value))
 const everything = computed(() => courierTotals(all.value ?? []))
 const finishedOf = (s: { delivered: number; refused: number } | null) => (s ? s.delivered + s.refused : 0)
 /** Cash and fees are known once a courier's settlement is imported: until then there is nothing to show, not zero. */
@@ -70,14 +74,15 @@ const columns = computed(() => [
 const lines = computed(() => {
   const list = rows.value.map((r) => ({
     id: r.provider, name: name(r.provider), share: t('reports.couriers.ofParcels', { p: pct(shareOf(r.shipments, everything.value.shipments), 0) }), parcels: num(r.shipments), moving: r.in_transit ? t('reports.line.moving', { n: num(r.in_transit) }) : '', delivered: num(r.delivered), refused: num(r.refused), refusedShare: pct(refusedShare(r)),
-    rate: r.delivery_rate ?? null, days: num(r.avg_days_to_deliver, 1), tries: num(r.avg_attempts, 1), pays: r.avg_settlement_days == null ? '–' : t('reports.couriers.days', { n: num(r.avg_settlement_days, 1) }), cash: settled(r) ? round(r.cod_collected ?? 0) : '–', fees: settled(r) ? round(r.fees ?? 0) : '–', ofCash: r.cod_collected ? t('reports.couriers.ofCash', { p: pct((r.fees ?? 0) / r.cod_collected) }) : '',
+    rate: r.delivery_rate ?? null, days: num(r.avg_days_to_deliver, 1), tries: num(r.avg_attempts, 1), pays: r.avg_settlement_days == null ? '–' : t('reports.couriers.days', { n: num(r.avg_settlement_days, 1) }), cash: settled(r) ? round(r.cod_collected ?? 0) : '–', fees: settled(r) ? round(r.fees ?? 0) : '–', others: otherCurrencies([r]), ofCash: r.cod_collected ? t('reports.couriers.ofCash', { p: pct((r.fees ?? 0) / r.cod_collected) }) : '',
   }))
   const s = total.value
-  return list.length > 1 ? [...list, { id: 'all', name: t('reports.funnel.all.courier'), share: '', parcels: num(s.shipments), moving: '', delivered: num(s.delivered), refused: num(s.refused), refusedShare: pct(refusedShare(s)), rate: s.rate, days: num(s.days, 1), tries: num(s.attempts, 1), pays: ' ', cash: settled(s) ? round(s.collected) : '–', fees: settled(s) ? round(s.fees) : '–', ofCash: '' }] : list
+  return list.length > 1 ? [...list, { id: 'all', name: t('reports.funnel.all.courier'), share: '', parcels: num(s.shipments), moving: '', delivered: num(s.delivered), refused: num(s.refused), refusedShare: pct(refusedShare(s)), rate: s.rate, days: num(s.days, 1), tries: num(s.attempts, 1), pays: ' ', cash: settled(s) ? round(s.collected) : '–', fees: settled(s) ? round(s.fees) : '–', others: others.value, ofCash: '' }] : list
 })
 const phoneFacts = (l: (typeof lines.value)[number]): ReportFact[] => [
   { id: 'parcels', label: t('reports.couriers.parcels'), value: l.parcels, note: l.moving || undefined }, { id: 'delivered', label: t('reports.couriers.delivered'), value: l.delivered }, { id: 'refused', label: t('reports.couriers.refused'), value: l.refused, note: l.refusedShare }, { id: 'days', label: t('reports.couriers.avgDays'), value: l.days },
   { id: 'tries', label: t('reports.couriers.tries'), value: l.tries }, { id: 'pays', label: t('reports.couriers.pays'), value: l.pays }, { id: 'cash', label: t('reports.couriers.collected'), value: l.cash }, { id: 'fees', label: t('reports.couriers.fees'), value: l.fees, note: l.ofCash || undefined },
+  ...l.others.map((o) => ({ id: o.currency, label: currencyLabel(o.currency, locale.value), value: t('reports.couriers.otherLine', { cash: money(o.cod_collected, o.currency), fees: money(o.fees, o.currency) }) })),
 ]
 
 // by place
@@ -121,7 +126,7 @@ const tone = (rate: number | null) => (rate !== null && total.value.rate !== nul
 </script>
 
 <template>
-  <ReportsFrame report="couriers" comparable zone="UTC" :sub="t('reports.sub.couriers')">
+  <ReportsFrame report="couriers" comparable :zone="report.data.value?.meta.timezone" :sub="t('reports.sub.couriers')">
     <template #filters><ReportChip v-if="providerOptions.length > 2" v-model="provider" :label="t('reports.funnel.by.courier')" :options="providerOptions" /></template>
     <ReportBody :report="report">
       <template v-if="all">
@@ -130,6 +135,9 @@ const tone = (rate: number | null) => (rate !== null && total.value.rate !== nul
         </UiCard>
         <div v-else class="space-y-4">
           <ReportKpis :items="kpis" :label="t('reports.tabs.couriers')" phone="cards" />
+          <UiCard v-if="others.length" :title="t('reports.couriers.otherTitle')" :description="t('reports.couriers.otherBody')" data-other-currencies>
+            <ReportFacts :items="others.map((o) => ({ id: o.currency, label: currencyLabel(o.currency, locale), value: t('reports.couriers.otherLine', { cash: money(o.cod_collected, o.currency), fees: money(o.fees, o.currency) }) }))" />
+          </UiCard>
           <UiAlert v-if="finding" tone="info">
             {{ t('reports.couriers.finding', { place: finding.place, n: num(finding.n), courier: finding.courier, rate: pct(finding.rate), best: finding.best, bestRate: pct(finding.bestRate) }) }} {{ t(`reports.couriers.fewer.${pluralForm(finding.fewer, locale)}`, { n: num(finding.fewer) }) }}
             <template v-if="rules" #action><UiButton size="sm" variant="secondary" :to="rules">{{ t('reports.couriers.rules') }}</UiButton></template>
@@ -152,8 +160,8 @@ const tone = (rate: number | null) => (rate !== null && total.value.rate !== nul
                   <template #cell-refused="{ row }">{{ row.refused }}<span class="block text-caption font-normal text-muted"><bdi>{{ row.refusedShare }}</bdi></span></template>
                   <template #cell-rate="{ row }"><span class="inline-flex items-center gap-2.5"><span v-if="row.id !== 'all'" class="h-1.5 w-11 overflow-hidden rounded-pill bg-surface-sunken" aria-hidden="true"><span class="block h-full rounded-pill" :class="tone(row.rate)" :style="{ width: `${(row.rate ?? 0) * 100}%` }" /></span><bdi class="font-semibold">{{ pct(row.rate) }}</bdi></span></template>
                   <template #cell-pays="{ row }"><span class="whitespace-nowrap">{{ row.pays }}</span></template>
-                  <template #cell-cash="{ row }"><bdi class="whitespace-nowrap">{{ row.cash }}</bdi></template>
-                  <template #cell-fees="{ row }"><bdi class="whitespace-nowrap">{{ row.fees }}</bdi><span v-if="row.ofCash" class="block text-caption whitespace-nowrap text-muted">{{ row.ofCash }}</span></template>
+                  <template #cell-cash="{ row }"><bdi class="whitespace-nowrap">{{ row.cash }}</bdi><bdi v-for="o in row.others" :key="o.currency" class="block text-caption font-normal whitespace-nowrap text-muted">{{ money(o.cod_collected, o.currency) }}</bdi></template>
+                  <template #cell-fees="{ row }"><bdi class="whitespace-nowrap">{{ row.fees }}</bdi><span v-if="row.ofCash" class="block text-caption whitespace-nowrap text-muted">{{ row.ofCash }}</span><bdi v-for="o in row.others" :key="o.currency" class="block text-caption font-normal whitespace-nowrap text-muted">{{ money(o.fees, o.currency) }}</bdi></template>
                 </UiTable>
               </UiCard>
 

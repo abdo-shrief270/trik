@@ -1,6 +1,6 @@
 import type { InjectionKey } from 'vue'
 import type { components } from '~/types/api'
-import { automationError, blankTrigger, flowIssues, refusedIssues, sends, type AutomationDetail, type Issue } from '../utils/automations'
+import { automationError, automationNow, blankTrigger, flowIssues, refusedIssues, sends, type AutomationDetail, type Issue } from '../utils/automations'
 import { insertStep, moveStep, readFlow, removeStep, sameFlow, updateStep, writeFlow, type Flow, type Slot, type Step, type StepType, type TriggerType } from '../utils/flow'
 
 type Stats = components['schemas']['AutomationStats']
@@ -32,6 +32,10 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
   const future = shallowRef<Flow[]>([])
   const busy = ref<'save' | 'publish' | null>(null)
   const failure = ref<string | null>(null)
+  /** The `revision` of the draft this page read: sent with every save, so nobody's newer changes are replaced unseen. */
+  let revision = ''
+  /** Someone saved a newer draft while this one was edited: the person says which one stays (AutomationConflict). */
+  const conflict = shallowRef<{ current: AutomationDetail; answer: (keep: 'mine' | 'theirs' | null) => void } | null>(null)
 
   const editable = computed(() => can('automations.automations.manage') && !session.suspended && automation.value?.status !== 'archived')
   const dirty = computed(() => !!automation.value && !sameFlow(flow.value, saved.value))
@@ -43,12 +47,14 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
   function show(a: AutomationDetail) {
     if (a.id !== id.value) return
     automation.value = a
+    // a new name or state, and the draft is still the one read here: that revision is ours too
+    if (sameFlow(readFlow(a.definition), saved.value)) revision = a.revision
     onChange(a)
   }
   /** The same, and its draft is the one this page now has. */
   function adopt(a: AutomationDetail) {
-    show(a)
     saved.value = readFlow(a.definition)
+    show(a)
   }
   async function load() {
     const asked = id.value
@@ -76,6 +82,7 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
     }
   }
   watch([id, () => session.workspaceId], ([, ws], before) => {
+    decide(null) // a question about the automation that was open
     if (!before?.[1] || ws === before[1]) return void load()
     // another workspace: this automation can't be saved any more, so there is nothing to ask about on the way out
     flow.value = saved.value
@@ -150,30 +157,51 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
     if (at && at !== 'flow') selected.value = at
   }
   const path = () => ({ params: { ...inWorkspace(), path: { automation: id.value } } })
-  /**
-   * The API keeps the last draft it is given, so before giving it ours: is its draft still the one read here? If someone
-   * else saved in between, with nothing changed here theirs is shown; with changes here the person decides.
-   */
-  async function unmoved(): Promise<boolean> {
-    const asked = id.value
-    const a = (await call(useApi().GET('/automations/{automation}', path()))).data
-    if (asked !== id.value) return false
-    if (sameFlow(readFlow(a.definition), saved.value)) return true
-    if (dirty.value) return confirm({ title: t('automations.conflict.title'), body: t('automations.conflict.body'), confirmLabel: t('automations.conflict.mine'), cancelLabel: t('ui.cancel'), tone: 'danger' })
+  function decide(keep: 'mine' | 'theirs' | null) {
+    conflict.value?.answer(keep)
+    conflict.value = null
+  }
+  /** Their draft in place of ours. */
+  function take(a: AutomationDetail) {
     adopt(a)
     flow.value = readFlow(a.definition)
     past.value = future.value = []
     selected.value = null
+    refused.value = []
     failure.value = t('automations.conflict.theirs')
-    return false
+  }
+  /**
+   * Sends a change made on `revision`. Refused because the automation changed since (409 `automation-changed`): when only
+   * its name or state did, it goes again as it is; with nothing changed here, theirs is shown; with changes here, the
+   * person keeps theirs or takes the other. Null: it was not sent, or it doesn't belong to this page any more.
+   * `keep`: how "keep mine" gets this page's draft to the API when the request itself doesn't carry it (publish).
+   */
+  async function send(request: (expected: string) => Promise<{ data: AutomationDetail }>, keep?: () => Promise<boolean>): Promise<AutomationDetail | null> {
+    const asked = id.value
+    for (;;) {
+      try {
+        const a = (await request(revision)).data
+        return asked === id.value ? a : null
+      } catch (e) {
+        if (asked !== id.value) return null
+        const current = automationNow(e)
+        if (!current || current.id !== asked || current.revision === revision) throw e
+        if (sameFlow(readFlow(current.definition), saved.value)) { show(current); continue }
+        if (!dirty.value) { take(current); return null }
+        const chosen = await new Promise<'mine' | 'theirs' | null>((answer) => { conflict.value = { current, answer } })
+        if (asked !== id.value || !chosen) return null
+        if (chosen === 'theirs') { take(current); return null }
+        // theirs is known now: what is sent next replaces it, and nothing newer than it
+        adopt(current)
+        if (keep && dirty.value && !(await keep())) return null
+      }
+    }
   }
   async function put(): Promise<boolean> {
-    const sent = writeFlow(flow.value)
-    const asked = id.value
+    let sent = writeFlow(flow.value)
     try {
-      if (!(await unmoved())) return false
-      const a = (await call(useApi().PATCH('/automations/{automation}', { ...path(), body: { definition: sent } }))).data
-      if (asked !== id.value) return false
+      const a = await send((expected_revision) => call(useApi().PATCH('/automations/{automation}', { ...path(), body: { definition: (sent = writeFlow(flow.value)), expected_revision } })))
+      if (!a) return false
       adopt(a)
       // what was typed while it was saving is kept, as an unsaved change
       return true
@@ -209,9 +237,9 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
         body: [t(live ? 'automations.publish.bodyLive' : 'automations.publish.body'), sends(flow.value) ? t('automations.publish.fees') : ''].filter(Boolean).join(' '),
         confirmLabel: t('automations.publish.action'),
       })
-      if (!ok || !(dirty.value ? await put() : await unmoved())) return
-      const now = (await call(useApi().POST('/automations/{automation}/publish', path()))).data
-      if (now.id !== id.value) return
+      if (!ok || (dirty.value && !(await put()))) return
+      const now = await send((expected_revision) => call(useApi().POST('/automations/{automation}/publish', { ...path(), body: { expected_revision } })), put)
+      if (!now) return
       // what was edited while it was being published stays, as an unsaved change
       adopt(now)
       if (!dirty.value) past.value = future.value = []
@@ -224,10 +252,21 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
     }
   }
   async function rename(body: { name: string; description: string | null }) {
-    show((await call(useApi().PATCH('/automations/{automation}', { ...path(), body }))).data)
+    const was = automation.value
+    const rename = (expected_revision: string | undefined) => call(useApi().PATCH('/automations/{automation}', { ...path(), body: { ...body, expected_revision } }))
+    try {
+      show((await rename(was?.revision)).data)
+    } catch (e) {
+      const current = automationNow(e)
+      if (!current || !was || current.id !== id.value) throw e
+      show(current)
+      // someone changed the flow only: the name is still the one this person saw. A new name is shown first.
+      if (current.name !== was.name || current.description !== was.description) throw e
+      show((await rename(current.revision)).data)
+    }
   }
 
-  return { automation, error, loading, flow, stats, selected, step, checked, past, future, busy, failure, editable, dirty, issues, issuesOf, load, show, undo, redo, setFlow, setStep, setTrigger, add, remove, move, save, publish, rename }
+  return { automation, error, loading, flow, stats, selected, step, checked, past, future, busy, failure, editable, dirty, issues, issuesOf, load, show, undo, redo, setFlow, setStep, setTrigger, add, remove, move, save, publish, rename, conflict, decide }
 }
 
 export type AutomationEditor = ReturnType<typeof useAutomationEditor>

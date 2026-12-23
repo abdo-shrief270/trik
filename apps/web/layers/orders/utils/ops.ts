@@ -3,6 +3,7 @@
  * shipping timeline and delivery updates (#113, #114) and the order card's next step (#105). Tested in
  * tests/unit/ops.spec.ts. Money is in minor units.
  */
+import { minorUnitsToInput } from '../../ui/utils/money'
 import { addressForm, parsePounds, validateDraft, type AddressForm, type DraftErrors, type DraftItem } from './orders'
 
 // ---------- errors ----------
@@ -88,32 +89,27 @@ export function keyedAttempts(make?: () => string) {
 // ---------- items ----------
 
 /** 125050 → "1250.50", 125000 → "1250": what an amount field shows for minor units. */
-export function minorToText(minor: number | null | undefined): string {
-  if (typeof minor !== 'number' || !Number.isFinite(minor) || minor < 0) return ''
-  const whole = Math.floor(minor / 100)
-  const rest = Math.round(minor % 100)
-  return rest ? `${whole}.${String(rest).padStart(2, '0')}` : String(whole)
-}
+export const minorToText = (minor: number | null | undefined, currency = 'EGP'): string => minorUnitsToInput(minor, currency)
 
 export interface ItemLike { title?: string | null; variant?: string | null; sku?: string | null; quantity?: number | null; unit_price?: number | { amount?: number | null } | null }
 
 const priceOf = (v: ItemLike['unit_price']): number | null => (typeof v === 'number' ? v : v && typeof v === 'object' && typeof v.amount === 'number' ? v.amount : null)
 
 /** Items from the API (an order's, or a change request's proposal) → the editor's rows. */
-export function draftItems(items: readonly ItemLike[] | null | undefined): DraftItem[] {
-  return (items ?? []).map((i) => ({ title: i.title ?? '', variant: i.variant ?? '', quantity: String(i.quantity ?? 1), price: minorToText(priceOf(i.unit_price)) }))
+export function draftItems(items: readonly ItemLike[] | null | undefined, currency = 'EGP'): DraftItem[] {
+  return (items ?? []).map((i) => ({ title: i.title ?? '', variant: i.variant ?? '', quantity: String(i.quantity ?? 1), price: minorToText(priceOf(i.unit_price), currency) }))
 }
 
 export const emptyItem = (): DraftItem => ({ title: '', variant: '', quantity: '1', price: '' })
 
 /** The editor's rows → the API's items (call after `validateItems` passed). */
-export function itemsBody(items: readonly DraftItem[]) {
-  return items.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, quantity: Number(i.quantity), unit_price: parsePounds(i.price) ?? 0 }))
+export function itemsBody(items: readonly DraftItem[], currency = 'EGP') {
+  return items.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, quantity: Number(i.quantity), unit_price: parsePounds(i.price, currency) ?? 0 }))
 }
 
 /** The item, shipping and discount mistakes of a form (the same rules as a new order, without the phone). */
-export function validateItems(items: DraftItem[], shipping = '', discount = ''): DraftErrors {
-  const e = validateDraft({ phone: '00000000', items, shipping, discount })
+export function validateItems(items: DraftItem[], shipping = '', discount = '', currency = 'EGP'): DraftErrors {
+  const e = validateDraft({ phone: '00000000', items, shipping, discount }, currency)
   delete e.phone
   return e
 }
@@ -153,9 +149,9 @@ export function itemsOf(box: unknown): ItemLike[] | null {
 }
 
 /** What the items editor starts with: the customer's proposal when Trik has one, else the order's items. */
-export function changeDraft(change: ChangeLike | null | undefined, orderItems: readonly ItemLike[] | null | undefined): { items: DraftItem[]; fromProposal: boolean } {
+export function changeDraft(change: ChangeLike | null | undefined, orderItems: readonly ItemLike[] | null | undefined, currency = 'EGP'): { items: DraftItem[]; fromProposal: boolean } {
   const proposed = itemsOf(change?.proposed)
-  const items = draftItems(proposed ?? orderItems)
+  const items = draftItems(proposed ?? orderItems, currency)
   return { items: items.length ? items : [emptyItem()], fromProposal: !!proposed }
 }
 
@@ -163,11 +159,11 @@ export function changeDraft(change: ChangeLike | null | undefined, orderItems: r
  * The body of "approve". Items go only when they were edited or the request has no proposal of its own (the API
  * applies its proposal without a body; an items change without one needs them: 422 items-required).
  */
-export function approveBody(o: { items: DraftItem[]; touched: boolean; fromProposal: boolean; kind: string | null | undefined; shipping: string; discount: string; notify: boolean }) {
+export function approveBody(o: { items: DraftItem[]; touched: boolean; fromProposal: boolean; kind: string | null | undefined; shipping: string; discount: string; notify: boolean }, currency = 'EGP') {
   const body: { items?: ReturnType<typeof itemsBody>; shipping?: number; discount?: number; notify: boolean } = { notify: o.notify }
-  if (o.touched || (!o.fromProposal && o.kind === 'items')) body.items = itemsBody(o.items)
-  const shipping = o.shipping.trim() ? parsePounds(o.shipping) : null
-  const discount = o.discount.trim() ? parsePounds(o.discount) : null
+  if (o.touched || (!o.fromProposal && o.kind === 'items')) body.items = itemsBody(o.items, currency)
+  const shipping = o.shipping.trim() ? parsePounds(o.shipping, currency) : null
+  const discount = o.discount.trim() ? parsePounds(o.discount, currency) : null
   if (shipping !== null) body.shipping = shipping
   if (discount !== null) body.discount = discount
   return body
