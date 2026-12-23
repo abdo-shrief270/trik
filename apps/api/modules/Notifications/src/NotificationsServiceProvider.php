@@ -8,6 +8,7 @@ use App\Support\Events\IntegrationEvent;
 use App\Support\Modules\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
+use Modules\Inbox\Application\Events\AssignedCustomersWrote;
 use Modules\Inbox\Application\Events\ConversationAssigned;
 use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\Inbox\Application\Events\MentionsCreated;
@@ -44,6 +45,7 @@ final class NotificationsServiceProvider extends ModuleServiceProvider
         Event::listen(OrderNeedsCall::class, [Listeners::class, 'orderNeedsCall']);
         Event::listen(OrderDepositPaid::class, [Listeners::class, 'depositPaid']);
         Event::listen(CustomersWrote::class, [Listeners::class, 'customersWrote']);
+        Event::listen(AssignedCustomersWrote::class, [Listeners::class, 'assignedCustomersWrote']);
         Event::listen(TemplatesApproved::class, [Listeners::class, 'templatesApproved']);
         Event::listen(IntegrationEvent::class, [Listeners::class, 'integrationEvent']);
     }

@@ -109,7 +109,7 @@ final class ManageOrder
             $this->events->publish($confirmed);
         }
         if ($delivery !== null) {
-            $this->events->publish(new OrderDeliveryChanged($order->workspace_id, $order->id, $delivery, $channel));
+            $this->events->publish(new OrderDeliveryChanged($order->workspace_id, $order->id, $delivery, $channel, $actorId));
         }
         $this->notifier->changed($order);
 
@@ -127,13 +127,13 @@ final class ManageOrder
     }
 
     /** Confirmation needs a person (no reply, a change requested…): the order joins "needs a call". */
-    public function markNeedsCall(string $orderId, string $reason): void
+    public function markNeedsCall(string $orderId, string $reason, ?string $actorId = null): void
     {
         $order = Order::query()->findOrFail($orderId);
 
         if ($order->status->isPendingConfirmation() && $order->needs_call_at === null) {
-            $this->save($order, ['needs_call_at' => now(), 'needs_call_reason' => $reason], 'needs_call', null, ['reason' => $reason]);
-            $event = new OrderNeedsCall($order->workspace_id, $order->id, $reason);
+            $this->save($order, ['needs_call_at' => now(), 'needs_call_reason' => $reason], 'needs_call', $actorId, ['reason' => $reason]);
+            $event = new OrderNeedsCall($order->workspace_id, $order->id, $reason, $actorId);
             DB::afterCommit(fn () => $this->events->publish($event)); // often inside the engine's transaction
         }
     }

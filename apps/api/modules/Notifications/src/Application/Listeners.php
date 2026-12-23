@@ -9,6 +9,7 @@ use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use Modules\Campaigns\Application\CampaignDirectory;
 use Modules\Inbox\Application\ConversationReader;
+use Modules\Inbox\Application\Events\AssignedCustomersWrote;
 use Modules\Inbox\Application\Events\ConversationAssigned;
 use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\Inbox\Application\Events\MentionsCreated;
@@ -28,7 +29,7 @@ use Modules\WhatsApp\Application\Events\TemplatesApproved;
  *  - delivery_failed: Orders' OrderDeliveryChanged to a failed attempt, to the order's owner (after commit);
  *  - order_refused: the same event to "returned"; order_needs_call: Orders' OrderNeedsCall; deposit_paid: Orders'
  *    OrderDepositPaid: to the order's owner, or without one to whoever has the customer's conversation (after commit);
- *  - customer_replied: Inbox's CustomersWrote, to each conversation's assignee, on the queue (the webhook path);
+ *  - customer_replied: Inbox's CustomersWrote (WhatsApp) and AssignedCustomersWrote (the other channels), to each conversation's assignee, on the queue (the webhook path);
  *  - template_approved: WhatsApp's TemplatesApproved, to whoever made the template (after commit);
  *  - campaign_finished: a campaign completed or failed (the `campaign.*` integration event), to whoever made it.
  */
@@ -54,7 +55,7 @@ final class Listeners
     public function deliveryChanged(OrderDeliveryChanged $e): void
     {
         if ($e->status === DeliveryStatus::Returned) {
-            $this->aboutOrder(NotificationEvent::ORDER_REFUSED, $e->workspaceId, $e->orderId, null, []);
+            $this->aboutOrder(NotificationEvent::ORDER_REFUSED, $e->workspaceId, $e->orderId, $e->actorId, []);
 
             return;
         }
@@ -70,7 +71,7 @@ final class Listeners
 
     public function orderNeedsCall(OrderNeedsCall $e): void
     {
-        $this->aboutOrder(NotificationEvent::ORDER_NEEDS_CALL, $e->workspaceId, $e->orderId, null, ['reason' => $e->reason]);
+        $this->aboutOrder(NotificationEvent::ORDER_NEEDS_CALL, $e->workspaceId, $e->orderId, $e->actorId, ['reason' => $e->reason]);
     }
 
     public function depositPaid(OrderDepositPaid $e): void
@@ -87,8 +88,20 @@ final class Listeners
                 $assignees[$c->conversationId] = $c->assigneeId;
             }
         }
-        if ($assignees !== [] && Features::enabled('notifications', $e->workspaceId)) {
-            $this->safely($e->workspaceId, function () use ($assignees): int {
+        $this->customerReplied($e->workspaceId, $assignees);
+    }
+
+    /** The same for Messenger, Instagram and the website chat. */
+    public function assignedCustomersWrote(AssignedCustomersWrote $e): void
+    {
+        $this->customerReplied($e->workspaceId, $e->assignees);
+    }
+
+    /** @param array<string, string> $assignees conversation id => the teammate it belongs to */
+    private function customerReplied(string $workspaceId, array $assignees): void
+    {
+        if ($assignees !== [] && Features::enabled('notifications', $workspaceId)) {
+            $this->safely($workspaceId, function () use ($assignees): int {
                 NotifyCustomerReplies::dispatch($assignees);
 
                 return 0;

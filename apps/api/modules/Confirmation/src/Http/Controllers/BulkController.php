@@ -55,7 +55,7 @@ final class BulkController
                 $result = match ($data['action']) {
                     'confirm' => $this->move($manage, $orderId, OrderStatus::Confirmed, $actor, null),
                     'cancel' => $this->move($manage, $orderId, OrderStatus::Cancelled, $actor, $data['reason'] ?? null, $code),
-                    'call' => $engine->callNow($orderId),
+                    'call' => $engine->callNow($orderId, $actor),
                     default => $engine->remindNow($orderId),
                 };
                 $results[] = ['order_id' => $orderId, 'result' => $result];

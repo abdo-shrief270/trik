@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 use App\Support\Authorization\PermissionGate;
 use App\Support\Realtime\Realtime;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\Confirmation\Application\ConfirmationEngine;
+use Modules\Inbox\Application\ChannelActivity;
+use Modules\Inbox\Application\RecordChannelActivity;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Notifications\Application\NotificationFeed;
 use Modules\Notifications\Infrastructure\Models\Notification;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\DeliveryStatus;
+use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Application\TemplateManager;
@@ -183,6 +188,49 @@ it('tells the order\'s owner, or who has the customer\'s chat, about its deposit
     inWs($this->ws, fn () => Order::query()->whereKey($mine->id)->update(['owner_id' => $this->supervisor['user']->id]));
     inWs($this->ws, fn () => app(ManageOrder::class)->depositPaid($mine->id, 100, $this->supervisor['user']->id));
     expect($events($this->supervisor))->toHaveCount(2);
+});
+
+it('never tells people about the call they asked for or the refusal they entered themselves', function (): void {
+    config(['trik.features.call_queue' => 'all']);
+    $order = inWs($this->ws, fn () => app(RecordOrder::class)->handle(powerupOrder('NF-9')));
+    inWs($this->ws, fn () => Order::query()->whereKey($order->id)->update(['owner_id' => $this->agent['user']->id]));
+    $told = fn (string $event): int => inWs($this->ws, fn () => Notification::query()->where('user_id', $this->agent['user']->id)->where('event', $event)->count());
+
+    inWs($this->ws, fn () => app(ConfirmationEngine::class)->callNow($order->id, $this->agent['user']->id));
+    expect($told('order_needs_call'))->toBe(0);
+    inWs($this->ws, function () use ($order): void {
+        app(ManageOrder::class)->clearNeedsCall($order->id);
+        app(ManageOrder::class)->markNeedsCall($order->id, 'team_request', $this->supervisor['user']->id); // someone else asked
+    });
+    expect($told('order_needs_call'))->toBe(1);
+
+    foreach ([OrderStatus::Confirmed, OrderStatus::Shipped, OrderStatus::Returned] as $to) {
+        inWs($this->ws, fn () => app(ManageOrder::class)->moveById($order->id, $to, $this->agent['user']->id, 'agent'));
+    }
+    expect($told('order_refused'))->toBe(0);
+});
+
+it('tells the assignee about a reply on Messenger, Instagram and the website chat too', function (): void {
+    [$identity, $conversation] = inWs($this->ws, function (): array {
+        [$account, $identity] = [(string) Str::uuid7(), (string) Str::uuid7()];
+        DB::table('channels_accounts')->insert(['id' => $account, 'workspace_id' => $this->ws, 'kind' => 'messenger', 'external_id' => '1001', 'name' => 'Page', 'settings' => '{}', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('channels_identities')->insert(['id' => $identity, 'workspace_id' => $this->ws, 'account_id' => $account, 'channel' => 'messenger', 'external_id' => 'p1', 'name' => 'P', 'created_at' => now(), 'updated_at' => now()]);
+
+        return [$identity, Conversation::factory()->create(['contact_id' => null, 'identity_id' => $identity, 'channel' => 'messenger'])->id];
+    });
+    $log = fn (string $direction) => inWs($this->ws, fn () => app(RecordChannelActivity::class)->record($this->ws, [new ChannelActivity($identity, 'messenger', $direction, now()->toDateTimeImmutable(), 'text', 'hi', false, $direction === 'out' ? $this->agent['user']->id : null)]));
+    $told = fn (): int => inWs($this->ws, fn () => Notification::query()->where('event', 'customer_replied')->count());
+    $log('in');
+    expect($told())->toBe(0); // nobody's conversation
+
+    inWs($this->ws, fn () => Conversation::query()->whereKey($conversation)->update(['assignee_id' => $this->agent['user']->id]));
+    $log('out');
+    expect($told())->toBe(0); // the team wrote, not the customer
+    $log('in');
+    $log('in');
+    expect($told())->toBe(1);
+    inboxAs($this->agent['headers'])->getJson('/v1/notifications?kind=assignment')->assertOk()->assertJsonPath('data.0.event', 'customer_replied')
+        ->assertJsonPath('data.0.target', ['type' => 'conversation', 'id' => $conversation]);
 });
 
 it('tells the assignee once that their customer replied, until they read it', function (): void {
