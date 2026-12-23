@@ -12,7 +12,7 @@ describe('the features page (S30)', () => {
     const l = featureLists(details, (id) => id !== 'outbox')
     expect(l.on.map((r) => r.id)).toEqual(['campaigns', 'inbox'])
     expect(l.soon.map((r) => r.id)).toEqual(['crm', 'gulf'])
-    expect(l.locked.map((g) => [g.plan, g.rows.map((r) => r.id)])).toEqual([['Pro', ['profit']], ['Growth', ['branches']]])
+    expect(l.locked.map((g) => [g.plan, g.rows.map((r) => r.id)])).toEqual([['pro', ['profit']], ['growth', ['branches']]])
   })
   it('hides a feature from everyone but owners', () => {
     expect(hiddenFromMe(details.campaigns, 'agent')).toBe(true)

@@ -56,7 +56,7 @@ export function useFeatures() {
   const optIn = (feature: string) => !away(feature) && optInEnabled(data.value?.features, feature)
   /** How the feature shows for this seller: `on`, `locked` (in a bigger plan), `coming_soon` or `hidden`. */
   const view = (feature: string): FeatureView => away(feature) ? 'hidden' : featureView(data.value?.features, data.value?.details ?? {}, feature, CORE_FEATURES)
-  /** What the API said beyond on/off (the plan that includes it, since when it is new), or undefined on today's contract. */
+  /** What the API said beyond on/off (the plan that includes it and its names, since when it is new), or undefined on today's contract. */
   const detail = (feature: string): FeatureDetail | undefined => data.value?.details[feature]
   /** Turned on in the last 14 days and not opened by this person yet. */
   const isNew = (feature: string) => featureIsNew(detail(feature))

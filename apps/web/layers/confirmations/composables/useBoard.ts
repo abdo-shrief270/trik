@@ -1,18 +1,21 @@
 import type { CancelReasonCode } from '../../orders/utils/orders'
 import type { components } from '~/types/api'
 import { attemptKeys } from '../../orders/utils/ops'
-import { BULK_MAX, boardQuery, eligibleFor, inChunks, summarizeBulk, withoutOrder, type BoardFilters, type BulkResult, type Stage } from '../utils/board'
+import { BULK_MAX, boardQuery, eligibleFor, inChunks, summarizeBulk, withoutOrder, type BandLimits, type BoardFilters, type BulkAction, type BulkResult, type Stage } from '../utils/board'
+import type { Ladder } from '../utils/ladder'
 
-export type BoardOrder = components['schemas']['Order'] & { waiting_seconds?: number }
+export type BoardOrder = components['schemas']['Order'] & { waiting_seconds?: number; ladder?: Ladder | null }
 export type Counts = Partial<Record<Stage, number>>
 
 /**
  * The confirmation board for the current filters: one stage, paged, plus the counts of every stage.
  * Refreshes every 20 s while the tab is visible; a selection survives refreshes (minus orders that left).
+ * `bands`: the seller's own risk bands (High and medium together need them).
  */
-export function useBoard(filters: Ref<BoardFilters>) {
+export function useBoard(filters: Ref<BoardFilters>, bands: () => BandLimits | null = () => null) {
   const session = useSessionStore()
   const { timeZone } = useWorkspaceSettings()
+  const query = computed(() => boardQuery(filters.value, timeZone.value, bands()))
   const rows = ref<BoardOrder[]>([])
   const counts = ref<Counts>({})
   const next = ref<string | null>(null)
@@ -26,7 +29,7 @@ export function useBoard(filters: Ref<BoardFilters>) {
 
   async function page(cursor?: string) {
     const res = await call(useApi().GET('/orders/board', {
-      params: { ...inWorkspace(), query: { ...boardQuery(filters.value, timeZone.value), per_page: 50, ...(cursor ? { cursor } : {}) } },
+      params: { ...inWorkspace(), query: { ...query.value, per_page: 50, ...(cursor ? { cursor } : {}) } },
     }))
     return { data: ((res.data ?? []) as BoardOrder[]).filter((o) => !leaving.has(o.id)), counts: (res.counts ?? {}) as Counts, next: res.meta?.next_cursor ?? null }
   }
@@ -101,7 +104,7 @@ export function useBoard(filters: Ref<BoardFilters>) {
    * limit). What it was not asked for stays ticked. If a later batch fails, what went through is reported with the
    * error beside it (`stopped`), and the orders it did not reach stay ticked.
    */
-  async function bulk(action: 'confirm' | 'cancel' | 'remind', reason?: string, reasonCode?: CancelReasonCode, only?: readonly string[]) {
+  async function bulk(action: BulkAction, reason?: string, reasonCode?: CancelReasonCode, only?: readonly string[]) {
     if (!eligibleFor(action, filters.value.stage)) return null
     const from = filters.value.stage
     const workspace = session.workspaceId
@@ -126,7 +129,7 @@ export function useBoard(filters: Ref<BoardFilters>) {
     // which orders the action went through for: the page plays the confirm signature on those
     return { ...summarizeBulk(results), confirmed: results.filter((r) => r.result === 'ok').map((r) => r.order_id ?? ''), stopped }
   }
-  async function send(action: 'confirm' | 'cancel' | 'remind', ids: string[], reason?: string, reasonCode?: CancelReasonCode): Promise<BulkResult[]> {
+  async function send(action: BulkAction, ids: string[], reason?: string, reasonCode?: CancelReasonCode): Promise<BulkResult[]> {
     const payload = { action, order_ids: ids, ...(reason ? { reason } : {}), ...(reasonCode ? { reason_code: reasonCode } : {}) }
     try {
       const res = await call(useApi().POST('/confirmation/bulk', { params: { header: { ...inWorkspace().header, 'Idempotency-Key': bulkKeys.keyFor(payload) } }, body: payload }))
@@ -178,7 +181,7 @@ export function useBoard(filters: Ref<BoardFilters>) {
 
   // Filters typed into inputs settle before reloading.
   let debounce: ReturnType<typeof setTimeout> | undefined
-  watch(() => JSON.stringify(boardQuery(filters.value, timeZone.value)), () => {
+  watch(() => JSON.stringify(query.value), () => {
     clearTimeout(debounce)
     debounce = setTimeout(reload, 300)
   })
@@ -195,7 +198,7 @@ export function useBoard(filters: Ref<BoardFilters>) {
     clearTimeout(debounce)
   })
 
-  return { rows, counts, loading, error, selected, allSelected, hasMore: computed(() => !!next.value), reload, loadMore, refresh, toggle, toggleAll, bulk, single }
+  return { rows, query, counts, loading, error, selected, allSelected, hasMore: computed(() => !!next.value), reload, loadMore, refresh, toggle, toggleAll, bulk, single }
 }
 
 /** Egypt's governorates (public endpoint), named in the current language. */

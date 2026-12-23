@@ -33,6 +33,8 @@ export function useApprovedTemplates(number: () => string | null | undefined) {
     templates,
     loading: computed(() => status.value === 'pending'),
     failed: computed(() => !!data.value?.failed),
+    /** The list is this number's and complete: only then may a page say that a template is missing from it. */
+    known: computed(() => status.value === 'success' && !!numberId.value && !data.value?.failed && can('whatsapp.templates.view')),
     /** Options for a select: the names (once each) in a language, and the saved name even when it isn't approved (any more). */
     options: (current: string | null | undefined, none: string, language?: string) => {
       const names = [...new Set(templates.value.filter((tpl) => !language || tpl.language === language).map((tpl) => tpl.name ?? '').filter(Boolean))]

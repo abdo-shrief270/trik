@@ -7,18 +7,21 @@
  * answer goes through a parser here; a field that is not as expected is dropped, never shown.
  *
  *   POST /webchat/{key}/session   { visitor_token? }         → { data: WebchatSession }
- *   GET  /webchat/{key}/messages  ?after={message id}        → { data: WebchatMessage[] }   (oldest first, 50)
+ *   GET  /webchat/{key}/messages  ?after={message id}        → { data: WebchatMessage[], meta: { seen_up_to } }   (oldest first, 50)
  *   POST /webchat/{key}/messages  { text, name?, website }   → { data: WebchatMessage }
  *   POST /webchat/{key}/handoff   { language? }              → { data: { url, expires_at } }
  *
  * The visitor's token travels in `X-Visitor-Token`. No cookies, no session.
  */
 import type { ApiProblem } from '../../../app/utils/problem'
+import { pictureUrl } from './attachments'
 
 export type WebchatLang = 'ar' | 'en'
 export type WebchatTheme = 'light' | 'dark'
 
 export interface WebchatSession {
+  /** Whose chat it is: the shop's name, and its logo when it set one (an https picture on its own site). */
+  shop: { name: string | null; logo: string | null }
   visitor_token: string
   expires_at: string | null
   greeting: Record<WebchatLang, string | null>
@@ -32,6 +35,8 @@ export interface WebchatMessage {
   id: string
   from: 'visitor' | 'business'
   text: string | null
+  /** The first name of who answered; null for the visitor's own and automatic messages. */
+  agent: string | null
   created_at: string
 }
 
@@ -91,7 +96,9 @@ export function asWebchatSession(body: unknown): WebchatSession | null {
   const rt = isObject(d.realtime) && typeof d.realtime.token === 'string' && d.realtime.token !== '' && typeof d.realtime.channel === 'string' && d.realtime.channel.startsWith('webchat:')
     ? { token: d.realtime.token, channel: d.realtime.channel }
     : null
+  const shop = isObject(d.shop) ? d.shop : {}
   return {
+    shop: { name: text(shop.name)?.trim() ?? null, logo: pictureUrl(text(shop.logo_url)) },
     visitor_token: d.visitor_token,
     expires_at: typeof d.expires_at === 'string' ? d.expires_at : null,
     greeting: { ar: text(greeting.ar), en: text(greeting.en) },
@@ -105,7 +112,27 @@ export function asWebchatMessage(value: unknown): WebchatMessage | null {
   if (!isObject(m) || typeof m.id !== 'string' || m.id === '') return null
   if (m.from !== 'visitor' && m.from !== 'business') return null
   if (typeof m.created_at !== 'string' || Number.isNaN(Date.parse(m.created_at))) return null
-  return { id: m.id, from: m.from, text: typeof m.text === 'string' ? m.text : null, created_at: m.created_at }
+  return { id: m.id, from: m.from, text: typeof m.text === 'string' ? m.text : null, agent: m.from === 'business' ? text(m.agent)?.trim() ?? null : null, created_at: m.created_at }
+}
+
+/** The newest of the visitor's messages the team has seen, from the messages' answer (`meta.seen_up_to`) or a live `messages.seen`. */
+export function asWebchatSeen(body: unknown): string | null {
+  if (!isObject(body)) return null
+  if (body.type === 'messages.seen') return text(body.seen_up_to)
+  return isObject(body.meta) ? text(body.meta.seen_up_to) : null
+}
+
+/** Which message says "Seen": the newest one of the visitor's up to the one the team has seen (every earlier one is seen too). */
+export function webchatSeenId(messages: readonly WebchatMessage[], seenUpTo: string | null): string | null {
+  const seen = seenUpTo ? messages.find((m) => m.id === seenUpTo) : undefined
+  return seen ? messages.filter((m) => m.from === 'visitor' && byTime(m, seen) <= 0).at(-1)?.id ?? null : null
+}
+
+/** What the team has seen never goes back: an older answer that arrives late changes nothing. */
+export function newerWebchatSeen(messages: readonly WebchatMessage[], now: string | null, next: string | null): string | null {
+  if (!next || next === now) return now
+  const [a, b] = [messages.find((m) => m.id === now), messages.find((m) => m.id === next)]
+  return a && b && byTime(b, a) < 0 ? now : next
 }
 
 export function asWebchatMessages(body: unknown): WebchatMessage[] {
@@ -191,7 +218,7 @@ export function mergeWebchatMessages(current: readonly WebchatMessage[], incomin
   let changed = false
   for (const m of incoming) {
     const old = map.get(m.id)
-    if (!old || old.text !== m.text || old.created_at !== m.created_at || old.from !== m.from) {
+    if (!old || old.text !== m.text || old.agent !== m.agent || old.created_at !== m.created_at || old.from !== m.from) {
       map.set(m.id, m)
       changed = true
     }

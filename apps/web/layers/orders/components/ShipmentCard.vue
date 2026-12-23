@@ -97,7 +97,7 @@ const dot = { done: 'border-success bg-success text-white', current: 'border-ind
           </span>
           <span class="min-w-0 flex-1">
             <span class="block text-body" :class="step.state === 'upcoming' ? 'text-muted' : 'font-semibold'">{{ t(`ops.delivery.${step.id}`) }}<span class="sr-only"> · {{ t(`ops.shipment.stepState.${step.state}`) }}</span></span>
-            <time v-if="step.at" class="block text-caption text-muted" :datetime="step.at">{{ when(step.at) }}</time>
+            <time v-if="step.at" class="block text-caption text-muted" :datetime="step.at">{{ sentenceStart(when(step.at)) }}</time>
           </span>
         </li>
       </ol>
@@ -115,7 +115,7 @@ const dot = { done: 'border-success bg-success text-white', current: 'border-ind
               <UiBadge :tone="m.tone">{{ t(m.statusKey) }}</UiBadge>
               <UiBadge v-if="m.rating" :tone="ratingTone(m.rating)">{{ t(`ops.shipment.rating.${m.rating}`) }}</UiBadge>
             </div>
-            <p class="text-caption text-muted"><time v-if="m.at" :datetime="m.at">{{ when(m.at) }}</time><template v-if="m.reasonKey"><template v-if="m.at"> · </template>{{ t(m.reasonKey) }}</template></p>
+            <p class="text-caption text-muted"><time v-if="m.at" :datetime="m.at">{{ sentenceStart(when(m.at)) }}</time><template v-if="m.reasonKey"><template v-if="m.at"> · </template>{{ t(m.reasonKey) }}</template></p>
           </li>
         </ul>
       </div>

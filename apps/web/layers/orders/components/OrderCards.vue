@@ -4,7 +4,7 @@ import { paymentKind } from '../utils/orders'
 
 /** The orders list on a phone (W5-M): who and how much, where and when, then the status, how it is paid and the courier. */
 type Order = components['schemas']['Order']
-defineProps<{ rows: Order[]; city: (o: Order) => string; hasMore: boolean; loadingMore: boolean; /** Rows carry a checkbox (while orders are being handed to couriers). */ selecting?: boolean }>()
+defineProps<{ rows: Order[]; city: (o: Order) => string; /** This person sees each order's net profit. */ profit?: boolean; total?: number | null; hasMore: boolean; loadingMore: boolean; /** Rows carry a checkbox (while orders are being handed to couriers). */ selecting?: boolean }>()
 const selected = defineModel<string[]>('selected', { default: () => [] })
 const toggle = (id: string) => (selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id])
 const emit = defineEmits<{ loadMore: [] }>()
@@ -22,7 +22,10 @@ const when = useWhen()
             <span class="flex min-w-0 gap-1.5 font-medium"><bdi class="min-w-0 truncate" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi><bdi dir="ltr" class="shrink-0 font-semibold text-indigo">#{{ orderNo(o.number) }}</bdi></span>
             <bdi class="shrink-0 font-semibold">{{ formatMoney(o.total, locale) }}</bdi>
           </span>
-          <span class="block truncate text-caption text-muted"><bdi>{{ city(o) }}</bdi><template v-if="city(o)"> · </template>{{ when(o.placed_at) }}</span>
+          <span class="flex items-baseline justify-between gap-3 text-caption text-muted">
+            <span class="min-w-0 truncate"><bdi>{{ city(o) }}</bdi><template v-if="city(o)"> · </template>{{ city(o) ? when(o.placed_at) : when.cell(o.placed_at) }}</span>
+            <NetProfit v-if="profit && o.net_profit" class="shrink-0" :profit="o.net_profit" worded />
+          </span>
           <span class="mt-1.5 flex items-center justify-between gap-2">
             <span class="flex min-w-0 flex-wrap items-center gap-1">
               <OrderStatusChip :status="o.status" />
@@ -31,11 +34,11 @@ const when = useWhen()
               <UiChip v-if="o.change_request?.status === 'pending'" tone="info">{{ t('ops.change.badge') }}</UiChip>
               <DeliveryChip :status="o.delivery?.status" :order-status="o.status" />
             </span>
-            <span class="shrink-0 text-caption text-muted"><bdi>{{ o.delivery?.courier || '—' }}</bdi></span>
+            <span v-if="o.delivery?.courier" class="shrink-0 text-caption text-muted"><bdi>{{ o.delivery.courier }}</bdi></span>
           </span>
         </NuxtLink>
       </li>
     </ul>
-    <div class="px-gutter py-2.5"><UiPagination :loaded="rows.length" :has-more="hasMore" :loading="loadingMore" @load-more="emit('loadMore')" /></div>
+    <div class="px-gutter py-2.5"><UiPagination :loaded="rows.length" :total="total" :has-more="hasMore" :loading="loadingMore" @load-more="emit('loadMore')" /></div>
   </div>
 </template>

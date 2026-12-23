@@ -239,7 +239,7 @@ const emptyKey = computed(() => (search.value.state === 'ready' && search.value.
         <template #cell-orders="{ row: c }">{{ num(c.value.orders) }}</template>
         <template #cell-delivered="{ row: c }"><span :class="c.value.delivery_success_rate === null ? 'text-muted' : ''">{{ pct(c.value.delivery_success_rate) }}</span></template>
         <template #cell-refused="{ row: c }"><span :class="c.value.refusal_rate === null ? 'text-muted' : REFUSAL[refusalTone(c.value.refusal_rate)]">{{ pct(c.value.refusal_rate) }}</span></template>
-        <template #cell-created_at="{ row: c }"><span class="text-muted">{{ when(c.created_at) || '—' }}</span></template>
+        <template #cell-created_at="{ row: c }"><span class="text-muted">{{ when.cell(c.created_at) || '—' }}</span></template>
 
         <template #error>
           <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="list.reload()" />

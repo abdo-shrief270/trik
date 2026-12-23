@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
+import { callReasons, toggleBand, withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
 
 describe('boardQuery', () => {
   it('sends only what is set, amounts in minor units', () => {
     expect(boardQuery(emptyFilters())).toEqual({ stage: 'new' })
-    expect(boardQuery({ ...emptyFilters('needs_call'), owner: 'me', governorate: 'C', minRisk: 60, minTotal: '500', maxTotal: '3,500', from: '2026-11-01', to: '2026-11-28' })).toEqual({
-      stage: 'needs_call', owner: 'me', governorate: 'C', min_risk: 60, min_total: 50000, max_total: 350000, placed_from: '2026-11-01T00:00:00.000Z', placed_to: '2026-11-28T23:59:59.999Z',
+    expect(boardQuery({ ...emptyFilters('needs_call'), owner: 'me', governorate: 'C', risk: ['high'], minTotal: '500', maxTotal: '3,500', from: '2026-11-01', to: '2026-11-28' })).toEqual({
+      stage: 'needs_call', owner: 'me', governorate: 'C', risk: 'high', min_total: 50000, max_total: 350000, placed_from: '2026-11-01T00:00:00.000Z', placed_to: '2026-11-28T23:59:59.999Z',
     })
   })
 
@@ -23,6 +23,22 @@ describe('boardQuery', () => {
 describe('the days of a filter are the shop\'s days', () => {
   it('sends the whole of today, not midnight to midnight (which finds nothing)', () => {
     expect(boardQuery({ ...emptyFilters(), from: '2026-12-23', to: '2026-12-23' }, 'Africa/Cairo')).toEqual({ stage: 'new', placed_from: '2026-12-22T22:00:00.000Z', placed_to: '2026-12-23T21:59:59.999Z' })
+  })
+})
+
+describe('risk bands', () => {
+  const ask = (risk: ('high' | 'medium' | 'low')[], bands?: { high_from: number; medium_from: number }) => boardQuery({ ...emptyFilters(), risk }, 'UTC', bands)
+  it('one is the API\'s band, high and medium together are everything from the seller\'s medium up', () => {
+    expect(ask(['low'])).toEqual({ stage: 'new', risk: 'low' })
+    expect(ask(['high', 'medium'], { high_from: 75, medium_from: 55 })).toEqual({ stage: 'new', min_risk: 55 })
+    expect(ask([])).toEqual({ stage: 'new' })
+    expect(activeFilters({ ...emptyFilters(), risk: ['high', 'medium'] })).toBe(1)
+  })
+  it('low stands alone: the API cannot ask for it with another', () => {
+    expect(toggleBand(['high'], ['high', 'medium'])).toEqual(['high', 'medium'])
+    expect(toggleBand(['high', 'medium'], ['high', 'medium', 'low'])).toEqual(['low'])
+    expect(toggleBand(['low'], ['low', 'high'])).toEqual(['high'])
+    expect(toggleBand(['high'], [])).toEqual([])
   })
 })
 
@@ -49,6 +65,8 @@ describe('bulk', () => {
     expect(eligibleFor('confirm', 'confirmed')).toBe(false)
     expect(eligibleFor('cancel', 'confirmed')).toBe(true)
     expect(eligibleFor('remind', 'cancelled')).toBe(false)
+    expect([eligibleFor('call', 'new'), eligibleFor('call', 'awaiting_customer'), eligibleFor('call', 'needs_call'), eligibleFor('call', 'confirmed')]).toEqual([true, true, false, false])
+    expect(summarizeBulk([{ result: 'queued' }]).done).toBe(1)
   })
 })
 
@@ -112,5 +130,12 @@ describe('bulk requests', () => {
     expect(batches.map((b) => b.length)).toEqual([100, 100, 30])
     expect(batches.flat()).toEqual(ids)
     expect(inChunks([], BULK_MAX)).toEqual([])
+  })
+})
+
+describe('the call queue\'s reasons', () => {
+  it('counts each, known ones first, and everything unknown under one "other"', () => {
+    expect(callReasons({ mystery: 2, no_reply: 5, strange: 1, risk_call: 0 })).toEqual([{ key: 'no_reply', codes: ['no_reply'], count: 5 }, { key: 'other', codes: ['mystery', 'strange'], count: 3 }])
+    expect(callReasons(null)).toEqual([])
   })
 })

@@ -234,7 +234,7 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
           <UiIcon :name="a.channel === 'call' ? 'call' : 'inbox'" :size="14" class="text-muted" />
           <span class="font-medium">{{ stepName(a) }}</span>
           <span v-if="outcomeName(a)" class="text-muted">· {{ outcomeName(a) }}</span>
-          <span class="ms-auto text-caption text-muted">{{ when(a.created_at) }}</span>
+          <span class="ms-auto text-caption text-muted">{{ when.cell(a.created_at) }}</span>
         </li>
       </ol>
     </div>

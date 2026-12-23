@@ -3,7 +3,9 @@ import type { Team } from '~/composables/useTeams'
 import type { Conversation } from '../composables/useInbox'
 import type { BulkBody, InboxTag } from '../composables/useInboxTools'
 import { WINDOW_FROM, heldRows, scrollToRow, windowRange } from '../utils/list'
-import { narrowingCount, type InboxChannel, type InboxQueue, type InboxViewState } from '../utils/tools'
+import { isOrderFilter } from '../utils/orders'
+import type { InboxCounts } from '../composables/useInboxCounts'
+import { INBOX_CHANNELS, narrowingCount, type InboxChannel, type InboxQueue, type InboxViewState } from '../utils/tools'
 
 type NumberMark = { label?: string | null; display_phone_number?: string | null; external_id?: string; color?: string | null; test?: boolean }
 
@@ -43,6 +45,10 @@ const props = defineProps<{
   tags: InboxTag[]
   teams: Team[]
   channels: InboxChannel[]
+  /** The order filters this person may use, with their counts (empty: they can't see orders). */
+  orders: { id: string; label: string; count?: number }[]
+  /** The side panel's numbers (null before the first answer). */
+  counts?: InboxCounts | null
   timeZone: string
   /** Unread mentions (the Mentions queue's count). */
   mentionCount: number
@@ -84,8 +90,31 @@ const desk = useMediaQuery(FRAME_QUERY.desk)
 
 const narrowing = computed(() => narrowingCount(props.state))
 const title = computed(() => (props.state.assignee && props.state.queue === 'open' ? props.nameOf(props.state.assignee) ?? t('inbox.filters.open') : t(`inbox.filters.${props.state.queue}`)))
-const queues = computed(() => (['mine', 'unassigned', 'open', 'mentions', 'snoozed', 'closed'] as InboxQueue[]).map((id) => ({ id, label: t(`inbox.filters.${id}`), count: (id === 'mentions' ? props.mentionCount : id === 'mine' ? session.workspace?.badges?.assigned_to_me : 0) || undefined })))
-const queueChip = computed({ get: () => props.state.queue as string, set: (v: string | string[] | undefined) => typeof v === 'string' && v !== props.state.queue && emit('change', { queue: v as InboxQueue }) })
+const countOf = (id: InboxQueue) => (id === 'closed' ? 0 : props.counts?.queues[id] ?? (id === 'mentions' ? props.mentionCount : id === 'mine' ? session.workspace?.badges?.assigned_to_me ?? 0 : 0))
+// A phone's chips: the queues, and the two order groups that lose money first (W1-M); every other one is in the filters.
+const quick = computed(() => props.orders.filter((o) => o.id === 'high_risk' || o.id === 'awaiting_deposit'))
+const queues = computed(() => {
+  const queue = (id: InboxQueue) => ({ id: id as string, label: t(`inbox.filters.${id}`), count: countOf(id) || undefined })
+  return [queue('mine'), queue('unassigned'), ...quick.value.map((o) => ({ ...o, id: `order:${o.id}`, count: o.count || undefined })), queue('open'), queue('mentions'), queue('snoozed'), queue('closed')]
+})
+const queueChip = computed({
+  get: () => (props.state.queue === 'open' && quick.value.some((o) => o.id === props.state.order) ? `order:${props.state.order}` : props.state.queue as string),
+  set: (v: string | string[] | undefined) => {
+    if (typeof v !== 'string' || v === queueChip.value) return
+    const order = v.startsWith('order:') ? v.slice(6) : null
+    if (order) emit('change', { queue: 'open', order: isOrderFilter(order) ? order : null, assignee: null })
+    else emit('change', { queue: v as InboxQueue, ...(queueChip.value.startsWith('order:') ? { order: null } : {}) })
+  },
+})
+/** The number beside the title: the queue's own, while nothing narrows it. */
+const titleCount = computed(() => (props.state.queue === 'closed' || narrowing.value || !props.counts ? null : countOf(props.state.queue)))
+
+// The chips under the search (W1): the channel, the customer's order, the sort. Each opens its choices.
+const channelNow = computed(() => (props.state.channel ?? []).map((c) => t(`inbox.channel.${c}`)).join(locale.value === 'ar' ? '، ' : ', '))
+const channelChoices = computed(() => INBOX_CHANNELS.filter((c) => c === 'whatsapp' || props.channels.includes(c)))
+const orderNow = computed(() => props.orders.find((o) => o.id === props.state.order)?.label)
+/** What is shown removable above the rows: the chips say the rest. */
+const others = computed(() => props.applied.filter((a) => !['channel', 'order', 'sort'].includes(a.id)))
 
 // ---- nothing moves under a mouse pointer
 const held = ref<Conversation[] | null>(null)
@@ -210,7 +239,7 @@ defineExpose({ move, focusSearch })
           <input type="checkbox" class="size-4 accent-indigo" :checked="allPicked" :indeterminate="picked.length > 0 && !allPicked" :aria-label="t('inbox.bulk.selectAll')" data-select-all @change="toggleAll">
         </label>
         <component :is="headingTag" tabindex="-1" data-view-focus="list" class="min-w-0 truncate text-title font-semibold outline-none">{{ title }}</component>
-        <span v-if="state.queue === 'mentions' && mentionCount" class="text-caption text-muted tabular-nums">{{ formatNumber(mentionCount, locale) }}</span>
+        <span v-if="titleCount !== null" class="text-caption text-muted tabular-nums" data-queue-count>{{ formatNumber(titleCount, locale) }}</span>
         <span class="ms-auto flex items-center gap-0.5">
           <UiButton v-if="canReply" icon="checkCircle" variant="ghost" size="sm" data-select-toggle :aria-pressed="selecting" :label="t('inbox.bulk.select')" @click="selecting = !selecting" />
           <UiButton variant="ghost" size="sm" class="relative" aria-haspopup="dialog" :aria-expanded="filtersOpen" data-inbox-filters :aria-label="narrowing ? t('shell.filters.on', { n: formatNumber(narrowing, locale) }) : t('shell.filters.button')" @click="filtersOpen = !filtersOpen">
@@ -219,7 +248,33 @@ defineExpose({ move, focusSearch })
         </span>
       </div>
       <UiSearchField v-model="search" data-inbox-search class="mt-1.5" :debounce="350" :label="t('inbox.search.label')" :placeholder="t('inbox.search.placeholder')" :hint="searchHint" @search="emit('search', $event)" />
-      <UiFilterChips v-if="applied.length" class="mt-2" removable clearable wrap :label="t('inbox.views.applied')" :chips="applied" @remove="emit('drop', $event)" @clear="emit('clearFilters')" />
+      <div class="mt-2 flex flex-wrap gap-1.5" data-list-chips>
+        <UiMenu v-if="channelChoices.length > 1" :label="t('inbox.narrow.channel')" width="w-52">
+          <template #trigger="{ toggle, attrs }"><UiFilterChip :label="channelNow || t('inbox.channel.all')" :active="!!channelNow" v-bind="attrs" @click="toggle" @clear="emit('change', { channel: [] })" /></template>
+          <template #default="{ close }">
+            <UiMenuItem :checked="!channelNow" @click="emit('change', { channel: [] }); close()">{{ t('inbox.channel.all') }}</UiMenuItem>
+            <UiMenuItem v-for="c in channelChoices" :key="c" :checked="state.channel?.length === 1 && state.channel[0] === c" @click="emit('change', { channel: [c] }); close()">
+              <template #icon><ChannelIcon :channel="c" :size="15" /></template>{{ t(`inbox.channel.${c}`) }}
+            </UiMenuItem>
+          </template>
+        </UiMenu>
+        <UiMenu v-if="orders.length" :label="t('inbox.byOrder.filter')" width="w-60" data-order-filter>
+          <template #trigger="{ toggle, attrs }"><UiFilterChip :label="orderNow ?? t('inbox.byOrder.label')" :active="!!orderNow" v-bind="attrs" @click="toggle" @clear="emit('change', { order: null })" /></template>
+          <template #default="{ close }">
+            <UiMenuItem :checked="!state.order" @click="emit('change', { order: null }); close()">{{ t('inbox.byOrder.all') }}</UiMenuItem>
+            <UiMenuItem v-for="o in orders" :key="o.id" :checked="state.order === o.id" @click="emit('change', { order: isOrderFilter(o.id) ? o.id : null }); close()">
+              {{ o.label }}<template v-if="o.count !== undefined && state.order !== o.id" #end><span class="text-caption text-muted tabular-nums">{{ formatNumber(o.count, locale) }}</span></template>
+            </UiMenuItem>
+          </template>
+        </UiMenu>
+        <UiMenu :label="t('inbox.sort.label')" width="w-52" data-sort>
+          <template #trigger="{ toggle, attrs }"><UiFilterChip :label="t(`inbox.sort.${state.sort ?? 'newest'}`)" :active="!!state.sort" :clearable="false" v-bind="attrs" @click="toggle" /></template>
+          <template #default="{ close }">
+            <UiMenuItem v-for="s in (['newest', 'oldest_waiting'] as const)" :key="s" :checked="(state.sort ?? 'newest') === s" @click="emit('change', { sort: s === 'newest' ? null : s }); close()">{{ t(`inbox.sort.${s}`) }}</UiMenuItem>
+          </template>
+        </UiMenu>
+      </div>
+      <UiFilterChips v-if="others.length" class="mt-2" removable clearable wrap :label="t('inbox.views.applied')" :chips="others" @remove="emit('drop', $event)" @clear="emit('clearFilters')" />
       <slot name="filters" />
     </header>
 
@@ -251,6 +306,9 @@ defineExpose({ move, focusSearch })
       <template v-else-if="!loaded">
         <UiEmptyState v-if="searched" compact variant="filtered" :title="t('inbox.search.none')" :body="t('inbox.search.noneApi')">
           <UiButton variant="secondary" size="sm" @click="emit('clearSearch')">{{ t('inbox.search.clear') }}</UiButton>
+        </UiEmptyState>
+        <UiEmptyState v-else-if="state.sort && narrowing === 1" variant="done" :title="t('inbox.sort.empty.title')" :body="t('inbox.sort.empty.body')">
+          <UiButton variant="secondary" size="sm" @click="emit('change', { sort: null })">{{ t('inbox.sort.newest') }}</UiButton>
         </UiEmptyState>
         <UiEmptyState v-else-if="narrowing" variant="filtered" :title="t('inbox.views.emptyFiltered.title')" :body="t('inbox.views.emptyFiltered.body')">
           <UiButton variant="secondary" size="sm" @click="emit('clearFilters')">{{ t('ui.filters.clear') }}</UiButton>

@@ -103,6 +103,20 @@ async function act(page, job) {
     if (await search.isVisible().catch(() => false)) await search.fill('منى')
     await page.waitForTimeout(900)
   }
+  // the command bar: Ctrl+K, or its button at the top of More on a phone
+  if (job.name === 'command-search') {
+    const button = page.locator('main [data-command-open]:visible').first()
+    if (await button.count()) await button.click()
+    else await page.keyboard.press('Control+k')
+    await page.waitForTimeout(400)
+    await page.keyboard.type('منى')
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'orders-search') {
+    const search = page.locator('main input[type=search]:visible').first()
+    if (await search.isVisible().catch(() => false)) await search.fill('1048')
+    await page.waitForTimeout(900)
+  }
   if (job.name === 'inbox-bulk') {
     await click('main [data-select-toggle]')
     const boxes = page.locator('main input[data-select]')

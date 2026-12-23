@@ -6,6 +6,7 @@ import UiMenu from '../../layers/ui/components/UiMenu.vue'
 import UiMenuItem from '../../layers/ui/components/UiMenuItem.vue'
 import UiMultiSelect from '../../layers/ui/components/UiMultiSelect.vue'
 import UiProblemState from '../../layers/ui/components/UiProblemState.vue'
+import UiTable from '../../layers/ui/components/UiTable.vue'
 import UiStat from '../../layers/ui/components/UiStat.vue'
 import UiThemePicker from '../../layers/ui/components/UiThemePicker.vue'
 import { useDialog } from '../../layers/ui/composables/useDialog'
@@ -24,6 +25,34 @@ describe('useDialog', () => {
     ready.value = true
     await settle()
     expect((w.element.ownerDocument.querySelector('dialog') as HTMLDialogElement).open).toBe(true)
+    w.unmount()
+  })
+  it('content that arrives after it opened takes the keyboard, and never from someone already on a control', async () => {
+    const late = ref(0)
+    const Panel = { setup() { const { dialog } = useDialog(ref(true)); return () => h('dialog', { ref: dialog }, late.value ? Array.from({ length: late.value }, (_, i) => h('button', { key: -i }, `b${i}`)).reverse() : 'Loading') } }
+    const w = await mountSuspended(Panel, { attachTo: document.body })
+    await settle()
+    late.value = 1
+    await settle()
+    await new Promise((r) => setTimeout(r))
+    expect(document.activeElement?.textContent).toBe('b0')
+    late.value = 2
+    await settle()
+    await new Promise((r) => setTimeout(r))
+    expect(document.activeElement?.textContent).toBe('b0')
+    w.unmount()
+  })
+})
+
+describe('UiTable', () => {
+  const columns = [{ id: 'name', label: 'Name' }, { id: 'fee', label: 'Fee', numeric: true }]
+  const slots = { 'total-fee': () => 'EGP 90' } as never
+  it('prints a row of sums under the rows, and none without rows', async () => {
+    const w = await mountSuspended(UiTable, { props: { caption: 'x', columns, rows: [{ id: '1', name: 'a', fee: 90 }], totalLabel: 'Sum' } as never, slots })
+    expect(w.find('[data-total]').text()).toContain('Sum')
+    expect(w.find('[data-total]').text()).toContain('EGP 90')
+    await w.setProps({ rows: [] } as never)
+    expect(w.find('[data-total]').exists()).toBe(false)
     w.unmount()
   })
 })

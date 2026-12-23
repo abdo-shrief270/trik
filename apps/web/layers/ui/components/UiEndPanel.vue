@@ -31,7 +31,7 @@ function close() {
     <header class="flex shrink-0 items-start gap-2.5 px-3.5 pt-3.5 pb-2.5">
       <slot name="avatar" />
       <div class="min-w-0 flex-1">
-        <component :is="`h${level}`" class="truncate text-body font-semibold">{{ title }}</component>
+        <component :is="`h${level}`" class="truncate text-body font-semibold"><bdi>{{ title }}</bdi></component>
         <p v-if="subtitle || $slots.subtitle" class="truncate text-caption text-muted"><slot name="subtitle">{{ subtitle }}</slot></p>
       </div>
       <div class="flex shrink-0 items-center gap-0.5">

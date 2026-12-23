@@ -118,6 +118,11 @@ function switchTo(id: string) {
 // ---- setup: the kit's checklist; the next step opens with its one action, a step someone else must unblock says who ----
 const { steps, status: setupStatus, complete, doneCount } = useSetup()
 const showAll = ref(false)
+// Who can connect a number or a store is led there by the guided setup (W50 to W52), at the step's own place in it; everyone
+// else goes to the settings page the step names.
+const guided = computed(() => can('whatsapp.numbers.manage') || can('commerce.stores.manage'))
+const GUIDED: Partial<Record<(typeof steps.value)[number]['id'], string>> = { whatsapp: 'whatsapp', store: 'store', confirmation: 'rules' }
+const stepTo = (s: (typeof steps.value)[number]) => (guided.value && GUIDED[s.id] ? `/setup?step=${GUIDED[s.id]}` : s.to)
 const checklist = computed<ChecklistItem[]>(() => steps.value.map((s) => {
   const waiting = setupStatus.value === 'pending' && s.state === 'unknown'
   const note = s.state === 'noAccess' || s.state === 'needsEmail' || s.state === 'soon' || s.state === 'pending' ? t(`home.state.${s.state}`) : s.optional && s.state !== 'done' ? t('home.optional') : undefined
@@ -128,7 +133,7 @@ const checklist = computed<ChecklistItem[]>(() => steps.value.map((s) => {
     state: s.state === 'done' ? 'done' : s.state === 'pending' ? 'pending' : s.state === 'todo' ? 'todo' : 'blocked',
     meta: waiting ? t('ui.loading') : note,
     actionLabel: s.state === 'todo' ? t(`home.steps.${s.id}.action`) : undefined,
-    to: s.to,
+    to: stepTo(s),
   }
 }))
 const loadError = computed(() => work.data.value?.failed ?? null)
@@ -171,6 +176,7 @@ const loadError = computed(() => work.data.value?.failed ?? null)
       <!-- Setup comes first until the workspace can confirm orders -->
       <UiCard v-if="!complete" :aria-label="t('home.setupTitle')">
         <UiChecklist :title="t('home.setupTitle')" :steps="checklist" />
+        <UiButton v-if="guided" class="mt-4" size="sm" variant="secondary" to="/setup" data-guided-setup><UiIcon name="rules" :size="14" />{{ t('home.setupGuided') }}</UiButton>
         <p class="mt-4 text-caption text-muted">
           {{ t('home.setupSub') }}
           <a :href="helpUrl('getting-started', locale)" target="_blank" rel="noopener" class="font-medium text-indigo hover:underline">{{ t('shell.help.start') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>

@@ -44,8 +44,26 @@ describe('notifications: a row', () => {
     expect(notifyRoute(n('1'), all)).toEqual({ path: '/orders/o1' })
     expect(notifyRoute(n('1'), { can: () => false, enabled: () => true })).toBeNull()
     expect(notifyRoute(n('1', { target: null }), all)).toBeNull()
-    expect(notifyAction(n('1'), { path: '/orders/o1' })?.key).toBe('notify.action.openOrder')
-    expect(notifyAction(n('1', { event: 'assigned' }), null)).toBeNull()
+    expect(notifyAction(n('1'), { path: '/orders/o1' }, all)?.key).toBe('notify.action.openOrder')
+    expect(notifyAction(n('1', { event: 'assigned' }), null, all)).toBeNull()
+    expect(notifyRoute(n('1', { event: 'template_approved', target: { type: 'template', id: 't1' } }), all)).toEqual({ path: '/settings/whatsapp', query: { tab: 'templates', template: 't1' } })
+  })
+  it('offers what the drawing offers, to who may do it', () => {
+    const route = { path: '/orders/o1' }
+    expect(notifyAction(n('1', { event: 'deposit_paid' }), route, all)).toEqual({ key: 'notify.action.confirm', confirm: 'o1' })
+    expect(notifyAction(n('1', { event: 'deposit_paid', read: true }), route, all)).toEqual({ key: 'notify.action.openOrder', to: route })
+    expect(notifyAction(n('1', { event: 'deposit_paid' }), route, { can: () => false })?.key).toBe('notify.action.openOrder')
+    expect(notifyAction(n('1'), route, { ...all, rescues: true })).toEqual({ key: 'notify.action.rescue', to: { path: '/orders/returns' } })
+    expect(notifyAction(n('1', { event: 'customer_replied', target: { type: 'conversation', id: 'c' } }), { path: '/inbox' }, all)).toBeNull()
+  })
+  it('has words for the new events, and leaves out what the API does not say', () => {
+    const says = (event: string, data = {}) => describeNotification(n('1', { event: event as never, data }), (v) => v, (m) => `EGP ${m.amount / 100}`)
+    expect(says('deposit_paid', { customer_name: 'Mona', order_number: '#1050', amount: 15000, currency: 'EGP' })).toMatchObject({ tone: 'success', detail: [{ key: 'notify.detail.paidOn', params: { customer: 'Mona', amount: 'EGP 150', order: '#1050' } }] })
+    expect(says('deposit_paid', { order_number: '#1050' }).detail).toEqual([{ text: '#1050' }])
+    expect(says('order_refused')).toMatchObject({ icon: 'alert', tone: 'danger', detail: [] })
+    expect(says('template_approved', { template_name: 'order_reminder_ar' }).detail).toEqual([{ text: 'order_reminder_ar' }])
+    expect(says('order_needs_call', { reason: 'no_reply' }).detail).toEqual([{ key: 'board.callReason.no_reply' }])
+    expect(says('order_needs_call', { reason: 'mystery' }).detail).toEqual([])
   })
   it('borrows the note\'s words from the mentions feed', () => {
     const row = fromMention(mention, new Map([['u1', 'Karim']]))

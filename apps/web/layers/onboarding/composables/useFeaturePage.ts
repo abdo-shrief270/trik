@@ -20,6 +20,7 @@ export function useFeaturePage(feature: MaybeRefOrGetter<string>) {
   })
   /** The plan the API names for a locked feature (a key or a name), or null on today's contract. */
   const planRef = computed(() => detail(toValue(feature))?.plan ?? null)
+  const planNames = computed(() => detail(toValue(feature))?.planNames ?? null)
   const canUpgrade = computed(() => enabled('billing') && can('billing.subscription.manage'))
 
   const { data: offer } = useAsyncData(
@@ -38,7 +39,7 @@ export function useFeaturePage(feature: MaybeRefOrGetter<string>) {
   const plan = computed(() => findPlan(offer.value, planRef.value))
   const current = computed<PlanLike | null>(() => sub.value?.plan ?? null)
   /** The plan's name as the seller reads it: from the offer when it is listed, else what the feature list said. */
-  const planName = computed(() => (plan.value ? planLabel(plan.value, locale.value) : planRef.value))
+  const planName = computed(() => (plan.value ? planLabel(plan.value, locale.value) : planRef.value ? planLabel({ name: planNames.value?.en ?? planNames.value?.ar ?? planRef.value, names: planNames.value }, locale.value) : null))
   const limits = computed(() => (plan.value ? planLimits(plan.value, current.value?.key === plan.value.key ? null : current.value) : []))
 
   // "Ask Laila to upgrade" (M9: name the owner). Only for a member who may see the team; otherwise "the owner".

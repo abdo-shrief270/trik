@@ -7,12 +7,12 @@ export interface RowChip {
   label: string
   tone?: ChipTone
   icon?: IconName
-  kind?: 'number' | 'tag' | 'due'
+  kind?: 'number' | 'tag' | 'due' | 'order'
 }
 
 /** Space between two chips, and what "+12" needs at the end of the line (px). */
 export const CHIP_GAP = 4
-export const CHIP_MORE = 30
+export const CHIP_MORE = 24
 
 /**
  * How many of the chips fit whole on one line, in order: when not all of them do, "+n" takes the end of the line.

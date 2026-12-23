@@ -15,6 +15,13 @@ const { enabled, view, isNew } = useFeatures()
 
 const items = computed(() => shellNav(can, enabled, (f) => ({ view: view(f), isNew: isNew(f) })).more)
 const agent = useAgentStatus()
+const command = useCommandBar()
+/** The sheet goes first: a dialog under another one would keep the keyboard. */
+async function openCommand() {
+  emit('picked')
+  await nextTick()
+  command.open.value = true
+}
 const section = computed(() => shellSection(route.path))
 // Notifications (X5), or the mentions alone where they are not turned on: the rail's bell, for a phone.
 const { total: news, notificationsOn, mentionsOn } = useNotificationCount()
@@ -27,6 +34,10 @@ const tile = 'flex min-h-11 w-full items-center justify-center gap-2 rounded-con
 
 <template>
   <div>
+    <!-- the command bar's place on a phone: there is no rail and no Ctrl+K -->
+    <button type="button" class="mb-3 flex min-h-11 w-full items-center gap-2.5 rounded-control bg-surface-sunken px-3 text-start text-muted hover:bg-surface-hover" aria-haspopup="dialog" data-command-open @click="openCommand">
+      <UiIcon name="search" :size="18" />{{ t(command.search.value ? 'shell.command.find' : 'shell.command.open') }}
+    </button>
     <section v-if="agent.available.value" :aria-label="t('agentStatus.label')">
       <h3 :class="heading" class="pt-1">{{ t('agentStatus.label') }}</h3>
       <AgentStatusMenu />

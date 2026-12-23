@@ -258,6 +258,10 @@ scrolls inside the page); the layout moves focus to `<main>` when the path chang
   `useOpsError()` (`opsErrorKeys()` → `ops.errors.<code>`), never the server's English text.
 - A term a new seller may not know gets a `UiHelp` right after it, with the matching guide through `helpUrl()`.
 - Counted words ("2 hours", "ساعتين", "7 أيام") use one message per form and `pluralForm(n, locale)`.
+- Dates people read ("today 14:05") come from `useWhen()` in `layers/ui`; `when.cell()` starts with a capital, for a cell.
+- Counts beside filters come from `useLiveCounts()`: one request at a time, asked again after the API's `refresh_after`.
+- A setting that names a WhatsApp template also has a language: use `pickLanguage()` and `missingIn()`
+  (`layers/settings/utils/templateLanguage.ts`). WhatsApp refuses a template in a language it isn't approved in.
 - Before adding a side column, add up the fixed widths (rail 60, side panel 232, a list 340, end panel 320): what is left for the
   content must fit it at 1280 and 1366 px. `useBreakpoint('md' | 'lg' | 'xl' | '2xl')` (`app/composables`) is for the
   few cases where a breakpoint changes *which element* renders (a column or a sheet, which heading is the `h1`);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 import { asEvent } from '../../app/utils/realtime'
-import { laterPages, RESCUE_VIEWS, RETURN_REASONS, RETURN_STATUSES, RETURN_VIEWS, closesSoon, photosOk, rescheduleDays, rescueAction, rescueView, returnActions, returnBody, returnSteps, returnTone } from '../../layers/orders/utils/returns'
+import { laterPages, RESCUE_VIEWS, RETURN_REASONS, RETURN_STATUSES, RETURN_VIEWS, closesSoon, photosOk, rescheduleDays, rescueAction, rescueView, returnActions, returnBody, returnSteps, returnTone, returnFiltersFrom, returnViewCount } from '../../layers/orders/utils/returns'
 
 type Tree = { [k: string]: string | Tree }
 const has = (path: string) => [ar, en].forEach((l) => expect(path.split('.').reduce<unknown>((o, k) => (o as Tree)?.[k], l), path).toBeTypeOf('string'))
@@ -73,5 +73,16 @@ describe('a live update of a list with several pages loaded', () => {
     const fresh = { pages: [{ status: 'sent', data: [r('a', 20)] }, { status: 'scheduled', data: [r('b', 5, 'scheduled')] }], next: { sent: 'page2' } }
     expect(laterPages(before, fresh)).toEqual({ rows: [r('c', 10)], cursors: {} })
     expect(laterPages({ rows: [r('a', 20)], cursors: { sent: 'page2' } }, { pages: [fresh.pages[0]!], next: { sent: 'other' } }).cursors).toEqual({ sent: 'other' })
+  })
+})
+
+describe('the returns list\'s views and filters', () => {
+  it('reads the address and leaves out what it does not know', () => {
+    expect(returnFiltersFrom({ kind: 'exchange', reason: 'size', courier: ' Bosta ' })).toEqual({ kind: 'exchange', reason: 'size', courier: 'Bosta' })
+    expect(returnFiltersFrom({ kind: 'x', reason: ['size'], courier: 'y'.repeat(61) })).toEqual({ kind: null, reason: null, courier: null })
+  })
+  it('counts a view, and says nothing before the counts are here', () => {
+    const counts = { open: 4, status: { requested: 3, approved: 1, refunded: 6 } }
+    expect([returnViewCount('open', counts), returnViewCount('all', counts), returnViewCount('refunded', counts), returnViewCount('rejected', counts), returnViewCount('open', null)]).toEqual([4, 10, 6, 0, null])
   })
 })

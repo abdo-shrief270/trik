@@ -3,6 +3,7 @@ import type { Conversation, Message, Note, Order } from '../composables/useInbox
 import type { InboxTag } from '../composables/useInboxTools'
 import type { Collision } from './ChatComposer.vue'
 import type { MediaFile } from '../utils/attachments'
+import { isEventMark, isPaymentMark, settledPayments, withOrderActivity, type ConversationPayment, type OrderEvent } from '../utils/orders'
 import { groupByDay, isOrderMark, messageView, withOrderMarks } from '../utils/inbox'
 import { PRIORITIES, PRIORITY_STYLE, isNoteMark, untilLabel, withNotes, type Person, type Priority, type SnoozeChoice } from '../utils/tools'
 import { canResendConfirmation, needsDecision, nextStep } from '../../orders/utils/ops'
@@ -13,6 +14,9 @@ const props = defineProps<{
   messages: Message[]
   /** Internal notes of the loaded pages (shown between the messages, by time). */
   notes?: Note[]
+  /** What happened to the customer's orders, and what they were asked to pay, in the same pages (W1). */
+  orderEvents?: OrderEvent[]
+  payments?: ConversationPayment[]
   /** The workspace's tag catalogue, and whether this person may add to it. */
   tags?: InboxTag[]
   canManageTags?: boolean
@@ -95,7 +99,20 @@ watch(() => props.conversation.id, () => {
   confirmed.value = null
 })
 // Messages, and the orders created from this chat where they happened.
-const groups = computed(() => groupByDay(withNotes(withOrderMarks(props.messages, props.orders, props.conversation.id, props.hasOlder), props.notes ?? [])))
+const payments = computed(() => settledPayments(props.payments ?? [], props.orderEvents ?? []))
+/** The payments whose message is on screen, by that message: their card sits under it. */
+const carried = computed(() => {
+  const shown = new Set(props.messages.map((m) => m.id))
+  return new Map(payments.value.filter((p) => p.message_id && shown.has(p.message_id)).map((p) => [p.message_id as string, p]))
+})
+const groups = computed(() => {
+  const marks = withOrderMarks(props.messages, props.orders, props.conversation.id, props.hasOlder)
+  const marked = new Set(marks.filter(isOrderMark).map((m) => m.order.id))
+  return groupByDay(withNotes(withOrderActivity(marks, props.orderEvents ?? [], payments.value, { marked, carried: new Set(carried.value.keys()) }), props.notes ?? []))
+})
+/** The events carry amounts without a currency: the order's own when it is loaded, else the workspace's. */
+const { currency } = useWorkspaceSettings()
+const currencyOf = (orderId: string) => props.orders?.find((o) => o.id === orderId)?.total?.currency ?? currency.value
 const asMessage = (m: unknown) => m as Message
 // Only what arrives while the chat is open moves: a message of the other side, or your own as it leaves (not again
 // when the server's copy takes its place).
@@ -348,6 +365,8 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
                 <UiIcon name="orders" :size="13" />{{ t('ops.chatOrder.mark', { n: orderNo(m.order.number) }) }}
               </NuxtLink>
             </p>
+            <OrderEventLine v-else-if="isEventMark(m)" :event="m.event" :currency="currencyOf(m.event.order_id)" :actor-name="memberName(m.event.actor_id)" />
+            <p v-else-if="isPaymentMark(m)" class="flex justify-center"><PaymentCard :payment="m.payment" /></p>
             <NoteBubble
               v-else-if="isNoteMark(m)"
               :note="asNote(m)"
@@ -358,7 +377,10 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
               :save="editNote ?? (async () => false)"
               @remove="emit('removeNote', $event)"
             />
-            <MessageBubble v-else :message="asMessage(m)" :fresh="arrived(asMessage(m))" :contact-name="name" :contact-id="conversation.contact?.id" :sender-name="asMessage(m).direction === 'out' ? memberName(asMessage(m).sent_by) : null" @retry="emit('retry', $event)" @discard="emit('discard', $event)" />
+            <template v-else>
+              <MessageBubble :message="asMessage(m)" :fresh="arrived(asMessage(m))" :contact-name="name" :contact-id="conversation.contact?.id" :sender-name="asMessage(m).direction === 'out' ? memberName(asMessage(m).sent_by) : null" @retry="emit('retry', $event)" @discard="emit('discard', $event)" />
+              <PaymentCard v-if="carried.has(asMessage(m).id ?? '')" class="mt-1.5 md:ms-9" :payment="carried.get(asMessage(m).id ?? '')!" />
+            </template>
           </li>
         </ul>
       </template>

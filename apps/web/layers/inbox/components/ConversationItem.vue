@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { Conversation } from '../composables/useInbox'
 import type { RowChip } from '../utils/chips'
+import { orderChips } from '../utils/orders'
+import { isCallReason } from '../../confirmations/utils/board'
 import { PRIORITY_STYLE, dueState, highlightParts, snippetParts, untilLabel, waitParts, type Priority } from '../utils/tools'
 
 /**
@@ -27,7 +29,7 @@ const props = defineProps<{
   line?: number
 }>()
 const emit = defineEmits<{ toggle: [shift: boolean] }>()
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 
 const numberLabel = computed(() => (props.number ? props.number.label?.trim() || props.number.display_phone_number || props.number.external_id || '' : ''))
 const numberTint = computed(() => (/^#[0-9a-fA-F]{6}$/.test(props.number?.color ?? '') ? (props.number?.color as string) : null))
@@ -61,12 +63,19 @@ const snoozed = computed(() => (props.conversation.snoozed_until && Date.parse(p
 const phoneHit = computed(() => !!props.highlight && !!props.conversation.contact?.name && /^[+\d\s()-]+$/.test(props.highlight) && !isMaskedPhone(props.conversation.contact?.phone))
 const channel = computed(() => props.conversation.channel ?? 'whatsapp')
 const numberMark = computed(() => (props.number ? { color: numberTint.value, test: props.number.test, named: !!props.number.label } : null))
+const courierName = (code: string) => (te(`ops.shipment.provider.${code}`) ? t(`ops.shipment.provider.${code}`) : code)
+/** The customer's open order (W1): its number, where it stands, and what needs a person. */
+const order = computed<RowChip[]>(() => orderChips(props.conversation.order, {
+  number: orderNo,
+  money: (m) => formatMoney(m, locale.value),
+  callReason: (reason) => (isCallReason(reason) ? `board.callReason.${reason}` : 'inbox.event.needs_call'),
+}).map((c) => ({ id: c.id, tone: c.tone, icon: c.icon, kind: c.text ? 'order' : undefined, label: c.text ?? t(c.key!, c.params?.courier ? { courier: isolate(courierName(c.params.courier)) } : c.params ?? {}) })))
 /** The chips, most important first: only as many as fit whole are shown, then "+2". */
 const chips = computed<RowChip[]>(() => {
   const c = props.conversation
   const blocked = !!c.contact?.blocked
   const out: (RowChip | false | null | undefined)[] = [
-    // the order's chips (its number, status and refusal risk) come first here once the list gives them, as drawn
+    ...order.value,
     due.value && { id: due.value.state, kind: 'due', label: due.value.label, tone: due.value.state === 'overdue' ? 'bad' : 'warn', icon: due.value.state === 'overdue' ? 'alert' : 'clock' },
     blocked && { id: 'blocked', label: t('inbox.row.blocked'), tone: 'bad', icon: 'ban' },
     isUnhappy.value && { id: 'unhappy', label: t('ops.review.unhappyBadge'), tone: 'bad', icon: 'alert' },
@@ -95,7 +104,7 @@ const chips = computed<RowChip[]>(() => {
     </label>
     <NuxtLink
       :to="{ query: { ...query, c: conversation.id, p: undefined, mentions: undefined } }"
-      class="flex min-w-0 flex-1 gap-3 py-3 pe-3.5 outline-none focus-visible:shadow-focus"
+      class="flex min-w-0 flex-1 gap-2.5 py-3 pe-3.5 outline-none focus-visible:shadow-focus"
       :class="selecting ? 'ps-1.5' : 'ps-3.5'"
       :aria-current="active ? 'true' : undefined"
       :data-conversation="conversation.id"
