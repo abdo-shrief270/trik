@@ -6,8 +6,10 @@ namespace Modules\Inbox\Application;
 
 use App\Support\Realtime\Realtime;
 use DateTimeImmutable;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Inbox\Application\Events\AssignedCustomersWrote;
 
 /**
  * Keeps the conversations of Messenger, Instagram and website chat people up to date (WP26): one conversation per
@@ -17,11 +19,11 @@ use Illuminate\Support\Str;
  * after commit. WhatsApp's own upsert (the webhook drain) is untouched.
  *
  * Not for these channels yet: Team's automatic assignment and auto messages (CustomersWrote is WhatsApp's), and
- * automations: they send on WhatsApp.
+ * automations: they send on WhatsApp. AssignedCustomersWrote only tells whose conversation it is (Notifications).
  */
 final class RecordChannelActivity
 {
-    public function __construct(private readonly Realtime $realtime, private readonly BadgeCounts $badges) {}
+    public function __construct(private readonly Realtime $realtime, private readonly BadgeCounts $badges, private readonly Dispatcher $events) {}
 
     /**
      * @param  list<ChannelActivity>  $messages
@@ -122,10 +124,14 @@ final class RecordChannelActivity
 
         $ids = [];
         $events = [];
+        $assignees = []; // conversations with a new customer message, and whose they are
         foreach (DB::select(sprintf($sql, implode(', ', $values)), [$workspaceId, ...$bindings]) as $row) {
             /** @var array<string, mixed> $r */
             $r = (array) $row;
             $ids[(string) $r['identity_id']] = (string) $r['id'];
+            if ($r['assignee_id'] !== null && ($byIdentity[(string) $r['identity_id']]['lastInbound'] ?? null) !== null) {
+                $assignees[(string) $r['id']] = (string) $r['assignee_id'];
+            }
             $events[] = ['channel' => Channels::inbox($workspaceId), 'data' => [
                 'type' => 'conversation.updated',
                 'id' => (string) $r['id'],
@@ -139,9 +145,12 @@ final class RecordChannelActivity
             ]];
         }
 
-        DB::afterCommit(function () use ($events): void {
+        DB::afterCommit(function () use ($events, $assignees, $workspaceId): void {
             $this->realtime->publish($events);
             $this->badges->push();
+            if ($assignees !== []) {
+                $this->events->dispatch(new AssignedCustomersWrote($workspaceId, $assignees));
+            }
         });
 
         return $ids;

@@ -42,7 +42,7 @@ it('lists the open rescues with the order, never the phone, and filters by statu
 
     $res = inboxAs($this->agent['headers'])->getJson('/v1/couriers/rescues')->assertOk()->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.order_id', $this->order->id)->assertJsonPath('data.0.order_number', '#RQ-1')->assertJsonPath('data.0.customer_name', 'Mona')
-        ->assertJsonPath('data.0.status', 'sent');
+        ->assertJsonPath('data.0.status', 'sent')->assertJsonPath('data.0.courier', 'fake');
     expect($res->getContent())->not->toContain('1012345678');
     inboxAs($this->agent['headers'])->getJson('/v1/couriers/rescues?status=expired')->assertOk()->assertJsonCount(0, 'data');
     inboxAs($this->agent['headers'])->getJson('/v1/couriers/rescues?status=sent')->assertOk()->assertJsonCount(1, 'data');

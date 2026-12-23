@@ -190,13 +190,40 @@ async function act(page, job) {
   // billing: the plan confirmation, and HQ's "Grant credit" and "New code" dialogs
   if (job.name === 'settings-billing-plan') await click('main #plans li:last-child button:not([disabled])')
   if (job.name === 'workspace-billing-credit') await click('main [data-billing-action=credit]')
-  if (job.name === 'coupons-new') await click('main header button')
+  if (job.name === 'coupons-new') await click('main [data-new-code]') // on a desktop the form is beside the list already
+  // Trik HQ
+  if (/^(workspaces|features|users|deletions|audit)-panel$/.test(job.name)) await click('main [data-row-key] td')
+  if (job.name === 'releases-panel') await click(job.viewport.width >= 1200 ? 'main table li button[draggable=true]' : 'main section li button')
+  if (job.name === 'releases-schedule') await click('main [data-schedule-release]')
+  if (job.name === 'workspace-features-override') await click('main [data-row-key=campaigns] button')
+  if (job.name === 'workspace-suspend') {
+    if (job.viewport.phone) await click('main [aria-haspopup=menu]')
+    await click('[data-suspend]:visible')
+  }
+  if (job.name === 'feature-change') {
+    // everyone, in steps: what changed, how many workspaces it touches, and the reason it still needs
+    await page.locator('main input[type=radio][value=everyone]').first().check({ force: true })
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'feature-emergency') await click('[data-emergency]:visible')
+  if (job.name === 'plans-features-change') {
+    const boxes = page.locator('main input[type=checkbox]')
+    if ((await boxes.count()) > 1) await boxes.nth(1).click({ force: true })
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'menu') await click(job.viewport.phone ? '[data-test=hq-menu]' : '[data-test=hq-account]')
+  if (job.name === 'search') {
+    await click(job.viewport.phone ? '[data-test=hq-topbar] button:not([data-test=hq-menu])' : '[data-test=hq-search]')
+    const field = page.locator('dialog[open] input').first()
+    if (await field.count()) await field.fill('بيت')
+    await page.waitForTimeout(900)
+  }
   if (job.name === 'plans-edit' || job.name === 'plans-confirm') await click('main [data-row-key] button')
   if (job.name === 'plans-confirm') {
-    const fields = page.locator('dialog[open] form input')
+    const fields = page.locator('form#plan-form input')
     await fields.nth(2).fill('599')
     await fields.last().fill('New prices from January')
-    await click('dialog[open] footer button[type=submit]')
+    await click('button[form=plan-form]')
   }
   if (job.name === 'settings-workspace-search') {
     const search = page.locator('main input[type=search]').first()

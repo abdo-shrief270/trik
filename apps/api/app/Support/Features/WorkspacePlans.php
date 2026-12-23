@@ -29,4 +29,7 @@ interface WorkspacePlans
 
     /** @return list<string> the plans a seller can move to (not hidden, no trial), cheapest first */
     public function offered(): array;
+
+    /** @return array<string, array{ar: string, en: string}> the plans' names as sellers read them, by key */
+    public function names(): array;
 }

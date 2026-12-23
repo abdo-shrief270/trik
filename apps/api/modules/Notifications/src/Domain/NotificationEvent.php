@@ -22,6 +22,12 @@ final class NotificationEvent
 
     public const string DELIVERY_FAILED = 'delivery_failed';
 
+    public const string DEPOSIT_PAID = 'deposit_paid';
+
+    public const string ORDER_REFUSED = 'order_refused';
+
+    public const string TEMPLATE_APPROVED = 'template_approved';
+
     public const string CAMPAIGN_FINISHED = 'campaign_finished';
 
     public const string DAILY_SUMMARY = 'daily_summary';
@@ -33,7 +39,10 @@ final class NotificationEvent
         self::CUSTOMER_REPLIED => 'assignment',
         self::ORDER_NEEDS_CALL => 'order',
         self::DELIVERY_FAILED => 'order',
+        self::DEPOSIT_PAID => 'order',
+        self::ORDER_REFUSED => 'order',
         self::CAMPAIGN_FINISHED => 'system',
+        self::TEMPLATE_APPROVED => 'system',
         self::DAILY_SUMMARY => 'system',
     ];
 
