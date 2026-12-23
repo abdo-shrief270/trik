@@ -42,6 +42,19 @@ function useNotifyAccess() {
   return { notificationsOn, mentionsOn, ready, can, enabled }
 }
 
+/** The one panel beside the rail (the layout mounts it): the bell, and an older "mentions" link, open it. */
+export function useNotificationsPanel() {
+  const open = useState('notify-panel', () => false)
+  const kind = useState<NotifyKind | undefined>('notify-panel-kind', () => undefined)
+  return {
+    open, kind,
+    show(which?: NotifyKind) {
+      kind.value = which
+      open.value = true
+    },
+  }
+}
+
 let counting: Promise<void> | null = null
 
 /**
@@ -176,7 +189,7 @@ export function useNotifications(initial?: NotifyKind) {
     if (!workspace || membersFor === workspace || !can('workspace.members.view')) return
     membersFor = workspace
     try {
-      for (const m of (await call(useApi().GET('/workspace/members', { params: inWorkspace() }))).data ?? []) if (m.name) names.set(m.user_id, m.name)
+      for (const m of (await call(useApi().GET('/workspace/members', { params: inWorkspace() }))).data ?? []) if (m.name && m.user_id) names.set(m.user_id, m.name)
       feeds.mention.items = feeds.mention.items.map((n) => (isMentionRow(n) && !n.actor?.name && n.actor && names.has(n.actor.id) ? { ...n, actor: { ...n.actor, name: names.get(n.actor.id) ?? null } } : n))
     } catch {
       // the row says "A teammate"

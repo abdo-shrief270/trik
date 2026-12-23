@@ -61,7 +61,7 @@ function apply(v: InboxView) {
   <UiSheet v-if="sheet" v-model="open" :title="t('inbox.views.sheetTitle')">
     <InboxFiltersBody v-bind="props" @change="emit('change', $event)" @apply="apply" @remove="emit('remove', $event)" />
     <template #footer>
-      <UiButton variant="ghost" :disabled="!count" data-clear-filters @click="emit('clear')">{{ count ? t('inbox.filter.clearN', { n: formatNumber(count, locale) }) : t('ui.filters.clear') }}</UiButton>
+      <UiButton variant="ghost" :disabled="!count" data-clear-filters @click="emit('clear')">{{ count ? t('inbox.narrow.clearN', { n: formatNumber(count, locale) }) : t('ui.filters.clear') }}</UiButton>
       <UiButton @click="open = false">{{ t('inbox.views.done') }}</UiButton>
     </template>
   </UiSheet>
@@ -83,7 +83,7 @@ function apply(v: InboxView) {
       <InboxFiltersBody v-bind="props" @change="emit('change', $event)" @apply="apply" @remove="emit('remove', $event)" />
     </div>
     <footer class="flex shrink-0 items-center justify-between gap-2 border-t border-line px-3.5 py-2.5">
-      <UiButton variant="ghost" size="sm" :disabled="!count" data-clear-filters @click="emit('clear')">{{ count ? t('inbox.filter.clearN', { n: formatNumber(count, locale) }) : t('ui.filters.clear') }}</UiButton>
+      <UiButton variant="ghost" size="sm" :disabled="!count" data-clear-filters @click="emit('clear')">{{ count ? t('inbox.narrow.clearN', { n: formatNumber(count, locale) }) : t('ui.filters.clear') }}</UiButton>
       <UiButton variant="secondary" size="sm" @click="open = false">{{ t('inbox.views.done') }}</UiButton>
     </footer>
   </div>

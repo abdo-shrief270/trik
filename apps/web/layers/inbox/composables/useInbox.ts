@@ -1,10 +1,11 @@
 import type { components } from '~/types/api'
 import { mergeConversations } from '../utils/inbox'
 import { lastSeenMessageId, mergeNotes, type Priority, type SnoozeChoice, type ViewFilters } from '../utils/tools'
-import type { TemplatePayload } from '../utils/templates'
+import { humanAgentOpen, type TemplatePayload } from '../utils/templates'
+import type { MediaFile } from '../utils/attachments'
 
 export type Conversation = components['schemas']['Conversation']
-export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string; force?: boolean } }
+export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string; force?: boolean; file?: MediaFile | null } }
 export type Order = components['schemas']['Order']
 export type Note = components['schemas']['InboxNote']
 
@@ -203,29 +204,33 @@ export function useConversation(id: Ref<string | null>) {
   }
 
   /**
-   * Sends a text reply. The message shows at once; the Idempotency-Key is kept per message, so a retry after a
-   * network error can never send it twice.
+   * Sends a reply: a text, or an uploaded file with the text as its caption. The message shows at once; the
+   * Idempotency-Key is kept per message, so a retry after a network error can never send it twice.
    */
-  async function send(text: string, key: string = crypto.randomUUID(), force = false): Promise<void> {
+  async function send(text: string, key: string = crypto.randomUUID(), force = false, file: MediaFile | null = null): Promise<void> {
     const cid = id.value
     if (!cid) return
     // The newest message this person has seen: if a teammate (or an automation) answered after it, the API refuses
     // with 409 conversation-changed instead of sending a second answer on top (#63). `force` sends anyway.
     const seen = lastSeenMessageId(messages.value)
     const temp: Message = {
-      id: `local-${key}`, direction: 'out', type: 'text', status: 'queued', created_at: new Date().toISOString(),
-      // The contract leaves `content` open (the Cloud API object); this is the text shape the API stores.
-      content: { type: 'text', text: { body: text } } as unknown as Message['content'], local: { state: 'sending', key, text, force },
+      id: `local-${key}`, direction: 'out', type: file ? file.sent_as : 'text', status: 'queued', created_at: new Date().toISOString(),
+      // The contract leaves `content` open (the Cloud API object); these are the shapes the API stores.
+      content: (file ? { type: file.sent_as, [file.sent_as]: { caption: text || null } } : { type: 'text', text: { body: text } }) as unknown as Message['content'],
+      attachment: file, sent_by: useSessionStore().user?.id ?? null, local: { state: 'sending', key, text, force, file },
     }
+    // Messenger and Instagram, after the 24 hours: a person may still answer for up to 7 days, and says so
+    const w = conversation.value?.window
+    const tag = w && !w.open && humanAgentOpen(w, Date.now()) ? { tag: 'human_agent' as const } : {}
     messages.value = [temp, ...messages.value.filter((m) => m.id !== temp.id)]
     try {
       const res = await call(useApi().POST('/inbox/conversations/{conversation}/messages', {
         params: { ...path(cid), header: { ...inWorkspace().header, 'Idempotency-Key': key } },
-        body: { type: 'text', text, ...(force ? { force: true } : seen && UUID.test(seen) ? { last_seen_message_id: seen } : {}) },
+        body: { ...(file ? { type: 'media' as const, media: { file_id: file.id!, ...(text ? { caption: text } : {}) } } : { type: 'text' as const, text }), ...tag, ...(force ? { force: true } : seen && UUID.test(seen) ? { last_seen_message_id: seen } : {}) },
       }))
       messages.value = messages.value.map((m) => (m.id === temp.id && res.data ? (res.data as Message) : m))
     } catch (e) {
-      messages.value = messages.value.map((m) => (m.id === temp.id ? { ...m, local: { state: 'failed', key, text, force } } : m))
+      messages.value = messages.value.map((m) => (m.id === temp.id ? { ...m, local: { state: 'failed', key, text, force, file } } : m))
       throw e
     }
   }

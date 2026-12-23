@@ -1,8 +1,5 @@
-import type { components } from '~/types/api'
-
-type Tone = NonNullable<components['schemas']['AiComposeRequest']['tone']>
-export type AssistTone = Exclude<Tone, null>
-export const ASSIST_TONES: readonly AssistTone[] = ['friendly', 'formal', 'concise', 'apologetic', 'playful', 'shorter']
+export const ASSIST_TONES = ['friendly', 'formal', 'concise', 'apologetic', 'playful', 'shorter'] as const
+export type AssistTone = (typeof ASSIST_TONES)[number]
 
 export interface Suggestion { text: string; sources: string[] }
 
@@ -26,6 +23,8 @@ export function useReplyAssist(conversation: () => string | null | undefined) {
       const why = typeof e.problem.reason === 'string' ? e.problem.reason : ''
       return ['not-configured', 'provider-error', 'rate-limited', 'refused', 'unsupported'].includes(why) ? why : 'provider-error'
     }
+    if (e instanceof ApiError && e.code === 'ai-budget-reached') return 'budget'
+    if (e instanceof ApiError && e.code === 'ai-channel-unsupported') return 'unsupported'
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return 'off'
     if (e instanceof ApiError && e.status === 429) return 'rate-limited'
     return 'failed'

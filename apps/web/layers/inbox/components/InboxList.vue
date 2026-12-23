@@ -5,6 +5,8 @@ import type { BulkBody, InboxTag } from '../composables/useInboxTools'
 import { WINDOW_FROM, heldRows, scrollToRow, windowRange } from '../utils/list'
 import { narrowingCount, type InboxChannel, type InboxQueue, type InboxViewState } from '../utils/tools'
 
+type NumberMark = { label?: string | null; display_phone_number?: string | null; external_id?: string; color?: string | null; test?: boolean }
+
 /**
  * The conversations column (W1): the queue's name and the filter button, the search, what narrows the list, the bulk
  * bar, then the rows. It is its own component so typing a reply never redraws it.
@@ -35,12 +37,15 @@ const props = defineProps<{
   members: { user_id?: string; name?: string }[]
   nameOf: (id?: string | null) => string | null
   teamNameOf: (id?: string | null) => string | null
-  numberOf: (id?: string | null) => InstanceType<typeof import('./ConversationItem.vue').default>['$props']['number']
+  numberOf: (id?: string | null) => NumberMark | null | undefined
   tags: InboxTag[]
   teams: Team[]
   channels: InboxChannel[]
   timeZone: string
+  /** Unread mentions (the Mentions queue's count). */
   mentionCount: number
+  /** Unread notifications (the phone's bell). */
+  newsCount: number
   canReply: boolean
   canAssignOthers: boolean
   canManageTags: boolean
@@ -143,7 +148,7 @@ async function move(delta: 1 | -1) {
 }
 function focusSearch() {
   const box = scroller.value?.parentElement?.querySelector<HTMLElement>('[data-inbox-search] input')
-  if (!box || !box.offsetParent) return false
+  if (!box || !box.offsetParent) return false as const
   box.focus()
 }
 /** The tick box in the header: everything loaded, or nothing. */
@@ -166,8 +171,8 @@ defineExpose({ move, focusSearch })
         <component :is="headingTag" tabindex="-1" data-view-focus="list" class="font-display text-h1 font-bold outline-none">{{ t('nav.inbox') }}</component>
         <div class="flex items-center gap-1">
           <UiButton v-if="canReply" variant="ghost" icon="checkCircle" data-select-toggle :aria-pressed="selecting" :label="t('inbox.bulk.select')" @click="selecting = !selecting" />
-          <UiButton variant="ghost" class="relative" data-mentions aria-haspopup="dialog" :aria-label="mentionCount ? t('inbox.mentions.buttonUnread', { n: formatNumber(mentionCount, locale) }) : t('inbox.mentions.title')" @click="emit('mentions')">
-            <UiIcon name="bell" :size="20" /><UiBadge v-if="mentionCount" tone="alert" :count="mentionCount" aria-hidden="true" />
+          <UiButton variant="ghost" class="relative" data-mentions aria-haspopup="dialog" :aria-label="newsCount ? `${t('notify.title')}, ${t('shell.unreadCount', { n: formatNumber(newsCount, locale) })}` : t('notify.title')" @click="emit('mentions')">
+            <UiIcon name="bell" :size="20" /><UiBadge v-if="newsCount" tone="alert" :count="newsCount" aria-hidden="true" />
           </UiButton>
           <UiButton variant="ghost" class="relative" aria-haspopup="dialog" data-inbox-filters :aria-label="narrowing ? t('shell.filters.on', { n: formatNumber(narrowing, locale) }) : t('shell.filters.button')" @click="filtersOpen = true">
             <UiIcon name="filter" :size="20" /><UiBadge v-if="narrowing" tone="indigo" :count="narrowing" aria-hidden="true" />

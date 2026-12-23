@@ -7,7 +7,7 @@ import { messageView } from '../utils/inbox'
  * (the customer, a teammate, or Trik for an automatic message); what the shop sent is tinted. On a phone (W1B-M)
  * the shop's messages sit at the start and the customer's at the end, with the time inside the bubble.
  */
-const props = defineProps<{ message: Message; senderName?: string | null; contactName: string; contactId?: string | null }>()
+const props = withDefaults(defineProps<{ message: Message; senderName?: string | null; contactName?: string; contactId?: string | null }>(), { senderName: null, contactName: '', contactId: null })
 const emit = defineEmits<{ retry: [Message]; discard: [Message] }>()
 const { t, locale } = useI18n()
 
@@ -29,8 +29,8 @@ const statusLabel = computed(() => (failed.value ? t('inbox.status.failed') : se
       <UiAvatar v-else :id="out ? message.sent_by ?? undefined : contactId ?? undefined" :name="who" size="xs" />
     </span>
     <div class="max-w-[min(34rem,86%)] min-w-0 md:max-w-[min(36rem,80%)]">
-      <p class="mb-1 flex flex-wrap items-baseline gap-x-1.5 text-caption text-muted max-md:hidden" :title="automatic ? t('inbox.automaticHint') : undefined" :data-automatic="automatic || undefined">
-        <span class="font-semibold text-ink" dir="auto">{{ who }}</span>
+      <p class="mb-1 flex flex-wrap items-baseline gap-x-1.5 text-caption text-muted max-md:hidden" :title="automatic ? t('inbox.automaticHint') : undefined">
+        <span class="font-semibold text-ink" dir="auto" :data-automatic="automatic || undefined">{{ who }}</span>
         <span>· <time :datetime="message.created_at" dir="ltr">{{ time }}</time></span>
         <span v-if="view.kind === 'template'">· {{ t('inbox.kind.template') }}</span>
         <span v-if="out && !sending" :class="failed ? 'font-medium text-danger' : ''">· {{ statusLabel }}</span>
@@ -48,7 +48,8 @@ const statusLabel = computed(() => (failed.value ? t('inbox.status.failed') : se
         <p v-if="view.kind === 'template' && view.template" class="mb-0.5 flex items-center gap-1.5 text-caption font-medium text-indigo">
           <UiIcon name="rules" :size="13" /><span dir="ltr">{{ view.template }}</span>
         </p>
-        <p v-if="view.kind !== 'text' && view.kind !== 'buttons' && view.kind !== 'template' && view.kind !== 'reply'" class="flex items-center gap-2 text-muted">
+        <MessageAttachment v-if="message.attachment" :file="message.attachment" />
+        <p v-else-if="view.kind !== 'text' && view.kind !== 'buttons' && view.kind !== 'template' && view.kind !== 'reply'" class="flex items-center gap-2 text-muted">
           <UiIcon :name="view.kind === 'location' ? 'globe' : 'clip'" :size="15" />{{ t(`inbox.kind.${view.kind}`) }}
         </p>
         <p v-if="view.kind === 'reply'" class="mb-0.5 text-caption font-medium text-indigo">{{ t('inbox.kind.reply') }}</p>

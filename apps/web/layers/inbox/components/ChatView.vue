@@ -2,7 +2,8 @@
 import type { Conversation, Message, Note, Order } from '../composables/useInbox'
 import type { InboxTag } from '../composables/useInboxTools'
 import type { Collision } from './ChatComposer.vue'
-import { groupByDay, isOrderMark, messageView, orderTone, withOrderMarks } from '../utils/inbox'
+import type { MediaFile } from '../utils/attachments'
+import { groupByDay, isOrderMark, messageView, withOrderMarks } from '../utils/inbox'
 import { PRIORITIES, PRIORITY_STYLE, isNoteMark, untilLabel, withNotes, type Person, type Priority, type SnoozeChoice } from '../utils/tools'
 import { canResendConfirmation, needsDecision, nextStep } from '../../orders/utils/ops'
 import { customerLanguage, type TemplatePayload } from '../utils/templates'
@@ -37,7 +38,7 @@ const props = defineProps<{
   headingTag?: 'h1' | 'h2'
 }>()
 const emit = defineEmits<{
-  send: [string]
+  send: [text: string, file: MediaFile | null]
   retry: [Message]
   discard: [Message]
   older: []
@@ -49,7 +50,7 @@ const emit = defineEmits<{
   unsnooze: []
   removeNote: [Note]
   typing: [boolean]
-  sendAnyway: [string]
+  sendAnyway: [text: string, file: MediaFile | null]
   review: []
   windowClosed: []
   tagsCreated: []
@@ -121,6 +122,13 @@ const language = computed(() => {
   const text = last ? messageView(last.type ?? '', last.content as Record<string, unknown> | null).text : null
   return customerLanguage(text, props.conversation.contact?.phone, locale.value)
 })
+// What a template's first values start from: the customer's name and their open order's number.
+const templateValues = computed(() => [props.conversation.contact?.name ?? '', openOrder.value ? orderNo(openOrder.value.number) : ''])
+// A payment link for the open order (feature `payment_links`): sent in the chat, so WhatsApp only.
+const { optIn } = useFeatures()
+const paying = ref(false)
+const payable = computed(() => (openOrder.value && ['new', 'confirming', 'awaiting_deposit', 'confirmed', 'ready_to_ship'].includes(openOrder.value.status) ? openOrder.value : null))
+const canPay = computed(() => canReply.value && channel.value === 'whatsapp' && optIn('payment_links') && props.can('payments.links.create') && !!payable.value)
 const canAssignOthers = computed(() => props.can('inbox.conversations.assign') && props.members.length > 0)
 // The order the bar is about: the open one, else one whose change request waits for a decision.
 const openOrder = computed(() => props.orders?.find((o) => ['new', 'confirming', 'awaiting_deposit'].includes(o.status)) ?? props.orders?.find((o) => needsDecision(o.change_request)) ?? props.orders?.find((o) => o.id === confirmed.value) ?? props.orders?.find((o) => o.delivery?.status === 'failed_attempt' && o.status === 'shipped') ?? null)
@@ -331,16 +339,21 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
       :can-templates="can('whatsapp.templates.view')"
       :can-create-order="canCreateOrder"
       :can-assist="can('ai.assist.use')"
+      :can-payment-link="canPay"
+      :mine="!!session.user?.id && conversation.assignee_id === session.user.id"
+      :template-values="templateValues"
       :language="language"
       :just-closed="justClosed"
       :send-template="sendTemplate"
       @typing="emit('typing', $event)"
-      @send-anyway="emit('sendAnyway', $event)"
+      @send-anyway="(text, file) => emit('sendAnyway', text, file)"
       @review="emit('review')"
       @window-closed="emit('windowClosed')"
-      @send="emit('send', $event)"
+      @send="(text, file) => emit('send', text, file)"
+      @payment-link="paying = true"
       @create-order="emit('createOrder')"
       @take-over="emit('assign', session.user?.id ?? null)"
     />
+    <PaymentLinkDialog v-if="canPay" v-model="paying" :order="payable" />
   </section>
 </template>

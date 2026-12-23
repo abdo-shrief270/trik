@@ -64,10 +64,10 @@ const who = computed({
   },
 })
 const whoChips = computed(() => [
-  { id: 'any', label: t('inbox.filter.anyone') },
-  { id: 'me', label: t('inbox.filter.me') },
+  { id: 'any', label: t('inbox.narrow.anyone') },
+  { id: 'me', label: t('inbox.narrow.me') },
   ...(props.people ?? []).filter((p) => p.id !== session.user?.id).map((p) => ({ id: p.id, label: p.name })),
-  { id: 'none', label: t('inbox.filter.nobody') },
+  { id: 'none', label: t('inbox.narrow.nobody') },
 ])
 
 // Save the current filters under a name, or rename a view: one small form for both.
@@ -109,16 +109,16 @@ const full = computed(() => props.views.length >= 20)
 
     <template v-if="!wide">
       <section>
-        <h3 class="mb-1.5 text-caption font-medium text-muted">{{ t('inbox.filter.status') }}</h3>
-        <UiSegmented v-model="status" block size="sm" :label="t('inbox.filter.status')" :options="[{ value: 'open', label: t('inbox.filters.open') }, { value: 'snoozed', label: t('inbox.filters.snoozed') }, { value: 'closed', label: t('inbox.filters.closed') }]" />
+        <h3 class="mb-1.5 text-caption font-medium text-muted">{{ t('inbox.narrow.status') }}</h3>
+        <UiSegmented v-model="status" block size="sm" :label="t('inbox.narrow.status')" :options="[{ value: 'open', label: t('inbox.filters.open') }, { value: 'snoozed', label: t('inbox.filters.snoozed') }, { value: 'closed', label: t('inbox.filters.closed') }]" />
       </section>
       <section v-if="channelChips.length > 2" data-filter="channel">
-        <h3 class="mb-1.5 text-caption font-medium text-muted">{{ t('inbox.filter.channel') }}</h3>
-        <UiFilterChips v-model="channel" wrap :label="t('inbox.filter.channel')" :chips="channelChips" />
+        <h3 class="mb-1.5 text-caption font-medium text-muted">{{ t('inbox.narrow.channel') }}</h3>
+        <UiFilterChips v-model="channel" wrap :label="t('inbox.narrow.channel')" :chips="channelChips" />
       </section>
       <section data-filter="assignee">
-        <h3 class="mb-1.5 text-caption font-medium text-muted">{{ t('inbox.filter.assignee') }}</h3>
-        <UiFilterChips v-model="who" wrap :label="t('inbox.filter.assignee')" :chips="whoChips" />
+        <h3 class="mb-1.5 text-caption font-medium text-muted">{{ t('inbox.narrow.assignee') }}</h3>
+        <UiFilterChips v-model="who" wrap :label="t('inbox.narrow.assignee')" :chips="whoChips" />
       </section>
     </template>
 

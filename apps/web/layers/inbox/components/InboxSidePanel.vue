@@ -9,16 +9,17 @@ import { INBOX_QUEUES, clearedView, sameFilters, savableFilters, stateFromFilter
  * a link to `/inbox?…`, so it works the same from the comments page; the inbox page reads the view back from the URL.
  * Only what the API can count gets a number (assigned to me, mentions).
  */
-const props = defineProps<{ current?: 'comments' }>()
+const props = defineProps<{ page?: 'comments' }>()
 const { t } = useI18n()
 const route = useRoute()
 const session = useSessionStore()
 const { can } = usePermissions()
 const { enabled, optIn } = useFeatures()
 
-const onInbox = computed(() => route.path === '/inbox' && !props.current)
+const onInbox = computed(() => route.path === '/inbox' && !props.page)
 const state = computed<InboxViewState>(() => (onInbox.value ? viewFromQuery(route.query) : { queue: 'open', tag: null, priority: [], unread: false }))
-const to = (patch: Partial<InboxViewState>) => ({ path: '/inbox', query: viewQuery({ ...state.value, ...patch }) })
+// another queue is another list; narrowing the same one keeps the open chat open
+const to = (patch: Partial<InboxViewState>) => ({ path: '/inbox', query: { ...viewQuery({ ...state.value, ...patch }), ...(onInbox.value && !patch.queue && typeof route.query.c === 'string' ? { c: route.query.c } : {}) } })
 
 const { count: mentionCount, refresh: refreshMentions } = useMentionCount()
 onMounted(refreshMentions)
@@ -45,7 +46,7 @@ const channels = computed<SideItem[]>(() => {
     list.push({ key: 'ch:whatsapp', label: t('inbox.channel.whatsapp'), to: to({ channel: one('whatsapp') ? [] : ['whatsapp'], number: null }), active: onInbox.value && one('whatsapp') })
   }
   for (const c of others.value) list.push({ key: `ch:${c}`, label: t(`inbox.channel.${c}`), to: to({ channel: one(c) ? [] : [c], number: null }), active: onInbox.value && one(c) })
-  if (showComments.value) list.push({ key: 'comments', label: t('inbox.side.comments'), icon: 'note', to: '/inbox/comments', active: props.current === 'comments' })
+  if (showComments.value) list.push({ key: 'comments', label: t('inbox.side.comments'), icon: 'note', to: '/inbox/comments', active: props.page === 'comments' })
   return list
 })
 const channelOf = (key: string): InboxChannel => (key.startsWith('ch:') ? (key.slice(3) as InboxChannel) : 'whatsapp')

@@ -19,9 +19,9 @@ const command = useCommandBar()
 const items = computed(() => shellNav(can, enabled, (f) => ({ view: view(f), isNew: isNew(f) })).rail)
 const section = computed(() => shellSection(route.path))
 const unread = computed(() => session.workspace?.badges?.unread ?? 0)
-// Notes that mention this person (#62): the bell opens the list in the inbox.
-const { count: mentions } = useMentionCount()
-const showMentions = computed(() => items.value.some((i) => i.id === 'inbox' && !i.mark))
+// The bell (W64): what this person was told about; where notifications are not turned on, the notes that mention them (#62).
+const { total: news, notificationsOn, mentionsOn } = useNotificationCount()
+const panel = useNotificationsPanel()
 const n = (value: number) => formatNumber(value, locale.value)
 </script>
 
@@ -50,7 +50,7 @@ const n = (value: number) => formatNumber(value, locale.value)
 
     <template #bottom>
       <UiRailItem icon="search" :label="t('shell.command.open')" keys="Ctrl K" aria-haspopup="dialog" @click="command.open.value = true" />
-      <UiRailItem v-if="showMentions" to="/inbox?mentions=1" icon="bell" :label="t('inbox.mentions.title')" :badge="mentions" :badge-label="t('inbox.mentions.buttonUnread', { n: n(mentions) })" />
+      <UiRailItem v-if="notificationsOn || mentionsOn" icon="bell" :label="t('notify.title')" :badge="news" :badge-label="t('shell.unreadCount', { n: n(news) })" aria-haspopup="dialog" data-notify-bell @click="panel.show()" />
       <li class="list-none"><HelpMenu /></li>
       <UiRailItem to="/settings" icon="settings" :label="t('nav.settings')" :current="section === 'settings'" />
       <li class="list-none"><AccountMenu /></li>
