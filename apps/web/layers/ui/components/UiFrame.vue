@@ -19,7 +19,9 @@
  * - `#side`: the page's primary button, then UiSideGroups. The layout's own head (the workspace switcher; HQ's name
  *   and search) sits above it. `side-label` names the panel, and is the text of the button that opens it when it
  *   is folded away.
- * - `#aside`: the end panel (use UiEndPanel inside). `aside-label` names it.
+ * - `#aside`: the end panel (use UiEndPanel inside). `aside-label` names it. `aside-held`: its form has unsaved changes, so Esc, the
+ *   backdrop and the close button don't fold it away with what was typed; Esc and the backdrop emit `aside-dismiss`
+ *   instead (UiEndPanel emits its own `close`), and the page asks first.
  * - Widths: from `desk` (1200 px) all columns show. Below it the side panel opens from a button at the start of the
  *   top bar, and the end panel from a button at its end: as drawers on a tablet (768 to 1199, the rail stays), as
  *   bottom sheets on a phone (the bottom tabs stay). On a phone the two buttons are icons only (their names stay for a
@@ -29,9 +31,10 @@
  * - The page scrolls inside the frame; the top bar and the panels stay put. `flush` removes the page's own scroller
  *   (a chat, a board that manages its own columns).
  */
-const props = withDefaults(defineProps<{ title?: string; sideLabel?: string; asideLabel?: string; flush?: boolean }>(), {
-  title: undefined, sideLabel: undefined, asideLabel: undefined, flush: false,
+const props = withDefaults(defineProps<{ title?: string; sideLabel?: string; asideLabel?: string; asideHeld?: boolean; flush?: boolean }>(), {
+  title: undefined, sideLabel: undefined, asideLabel: undefined, asideHeld: false, flush: false,
 })
+const emit = defineEmits<{ 'aside-dismiss': [] }>()
 const sideOpen = defineModel<boolean>('sideOpen', { default: false })
 const asideOpen = defineModel<boolean>('asideOpen', { default: false })
 const slots = useSlots()
@@ -65,13 +68,14 @@ const route = useRoute() // the side panel holds links and filters: following on
 watch(() => route.fullPath, () => { sideOpen.value = false })
 
 const side = useDialog(sideOpen)
-const aside = useDialog(asideOpen)
+const aside = useDialog(asideOpen, () => !props.asideHeld)
+const dismissHeld = (outside = true) => { if (props.asideHeld && outside) emit('aside-dismiss') }
 const sideDialog = side.dialog
 const asideDialog = aside.dialog
 const sideName = computed(() => props.sideLabel ?? t('ui.frame.side'))
 const asideName = computed(() => props.asideLabel ?? t('ui.frame.aside'))
 // UiEndPanel's close button also closes the folded end panel
-provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'), close: () => (asideOpen.value = false) })
+provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'), close: () => { if (!props.asideHeld) asideOpen.value = false } })
 </script>
 
 <template>
@@ -138,8 +142,8 @@ provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'
       class="m-0 max-h-none max-w-none bg-transparent p-0 text-ink"
       :class="layout.aside === 'drawer' ? 'ui-drawer-end ms-auto h-dvh w-[min(22.5rem,90vw)]' : 'ui-sheet mt-auto w-full'"
       @close="aside.onClose"
-      @cancel="aside.onCancel"
-      @click="aside.onBackdrop"
+      @cancel="aside.onCancel($event); dismissHeld($event.target === asideDialog)"
+      @click="aside.onBackdrop($event); dismissHeld($event.target === asideDialog)"
     >
       <div class="relative flex flex-col overflow-y-auto bg-surface-page shadow-3" :class="layout.aside === 'drawer' ? 'h-full' : 'max-h-[85dvh] rounded-t-sheet pb-[env(safe-area-inset-bottom)]'">
         <span v-if="layout.aside === 'sheet'" class="mx-auto mt-2 h-1 w-10 shrink-0 rounded-pill bg-line" aria-hidden="true" />

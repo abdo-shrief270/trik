@@ -37,8 +37,8 @@ When an error message shows **Reference:** followed by a code, include that code
 ## Let support look inside your workspace
 
 Support sees only account details (numbers, stores, errors) by default. If we need to see your conversations or orders,
-we ask you, and an owner or admin allows it for a limited time in **Settings** › **Team** ›
-**Let Trik support see this workspace**. See [Team and roles](./team-and-roles.md).
+we ask you, and an owner or admin allows it for a limited time in **Settings** › **Privacy** ›
+**Support access**. See [Team and roles](./team-and-roles.md).
 
 ## What each status means
 

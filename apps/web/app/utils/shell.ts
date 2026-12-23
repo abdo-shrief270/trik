@@ -12,7 +12,9 @@ export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'cont
  * Features the API turns on per workspace (GET /workspace/features, #32). Where one is off its routes answer 404,
  * so the app hides its destinations and pages.
  */
-export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns' | 'automations' | 'billing' | 'reports' | 'crm' | 'chat_commerce'
+export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns' | 'automations' | 'billing' | 'reports' | 'crm'
+  // settings sections of the UI refresh (S11, S12, S18 to S20, S22, S28)
+  | 'instagram' | 'messenger' | 'webchat' | 'payment_links' | 'deposits' | 'ai_agent' | 'ai_assist' | 'chat_commerce' | 'developer_api' | 'profit' | 'couriers'
 
 /** On everywhere unless Trik turns them off: shown while the list is loading, so the shell never starts empty. */
 export const CORE_FEATURES: readonly ShellFeature[] = ['inbox', 'orders']
@@ -237,71 +239,123 @@ export const BANNER_STYLE: Record<BannerKind, { tone: string; icon: IconName; ro
 export interface SettingsNavItem {
   id: string
   to: string
+  icon: IconName
   permission?: string
-  /** Shown only where this feature is on. */
+  /** Shown only where this feature is on (or locked / coming soon, with a mark). */
   feature?: ShellFeature
+  /** Shown where any of these is on (Social channels: Instagram or Messenger). Used instead of `feature`. */
+  anyFeature?: readonly ShellFeature[]
   /** Shown only to someone in the people list of the workspace's organisation. */
   organisation?: boolean
+  /** Set by `settingsNav`: the feature is not on here, but the section is shown and explains itself (M9). */
+  mark?: 'locked' | 'soon' | 'new'
+  /** A section with several parts: any of these permissions opens it. */
+  anyPermission?: readonly string[]
 }
 export interface SettingsNavGroup {
-  id: 'account' | 'workspace' | 'inbox' | 'orders' | 'privacy' | 'organisation'
+  id: 'you' | 'workspace' | 'channels' | 'selling' | 'inbox' | 'control'
   items: SettingsNavItem[]
 }
 
-/** The settings sections, grouped. `/settings` itself is the list of sections on a phone, and the account page from `md`. */
+/**
+ * The settings sections, grouped as approved (S1 to S33). `/settings` itself is the menu on a phone (X4) and leads to
+ * the profile from `md`. Pages below a section (`/settings/whatsapp/templates`) belong to it.
+ */
 export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
-  { id: 'account', items: [{ id: 'account', to: '/settings' }] },
+  {
+    id: 'you',
+    items: [
+      { id: 'profile', to: '/settings/profile', icon: 'user' },
+      { id: 'security', to: '/settings/security', icon: 'lock' },
+    ],
+  },
   {
     id: 'workspace',
     items: [
-      { id: 'workspace', to: '/settings/workspace' },
-      { id: 'team', to: '/settings/team', permission: 'workspace.members.view' },
-      { id: 'audit', to: '/settings/audit', permission: 'workspace.audit.view' },
-      { id: 'whatsapp', to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' },
+      { id: 'workspace', to: '/settings/workspace', icon: 'store' },
+      { id: 'team', to: '/settings/team', icon: 'users', permission: 'workspace.members.view' },
+      // working hours, teams, assignment, automatic messages, response targets and the team panel (#59, #84, #58, #132, #231, #86)
+      { id: 'teamHours', to: '/settings/team-hours', icon: 'clock', permission: 'workspace.teams.view', feature: 'inbox' },
+      { id: 'organisation', to: '/settings/organisation', icon: 'building', organisation: true },
+      { id: 'billing', to: '/settings/billing', icon: 'card', permission: 'billing.subscription.view', feature: 'billing' },
+      { id: 'features', to: '/settings/features', icon: 'flag' },
+    ],
+  },
+  {
+    id: 'channels',
+    items: [
+      { id: 'whatsapp', to: '/settings/whatsapp', icon: 'chat', permission: 'whatsapp.numbers.view' },
+      { id: 'stores', to: '/settings/stores', icon: 'store', permission: 'commerce.stores.view', feature: 'commerce' },
+      { id: 'social', to: '/settings/social', icon: 'users', permission: 'channels.accounts.view', anyFeature: ['instagram', 'messenger'] },
+      // the chat widgets (the `webchat` feature) and the plain WhatsApp button, which every workspace has
+      { id: 'widget', to: '/settings/website-chat', icon: 'chat', permission: 'channels.links.view' },
       // tracked chat links, their QR codes and the website button (#139, #243)
-      { id: 'chatLinks', to: '/settings/chat-links', permission: 'channels.links.view' },
-      { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view', feature: 'commerce' },
-      { id: 'billing', to: '/settings/billing', permission: 'billing.subscription.view', feature: 'billing' },
-      // what WhatsApp costs, the monthly budget and its alerts (#133, #136); the digest and scheduled reports (#226, #227)
-      { id: 'messageCosts', to: '/settings/message-costs', permission: 'analytics.reports.view', feature: 'reports' },
-      { id: 'reportEmails', to: '/settings/report-emails', permission: 'analytics.reports.view', feature: 'reports' },
-      // the workspace's own fields on a customer's profile (#73)
-      { id: 'customFields', to: '/settings/custom-fields', permission: 'contacts.attributes.manage' },
+      { id: 'chatLinks', to: '/settings/chat-links', icon: 'link', permission: 'channels.links.view' },
+    ],
+  },
+  {
+    id: 'selling',
+    items: [
+      { id: 'confirmation', to: '/confirmations/settings', icon: 'confirm', permission: 'confirmation.settings.view' },
+      { id: 'risk', to: '/settings/risk', icon: 'alert', permission: 'risk.settings.view', feature: 'risk' },
+      { id: 'shipping', to: '/settings/shipping', icon: 'truck', permission: 'couriers.settings.view' },
+      { id: 'payments', to: '/settings/payments', icon: 'card', permission: 'payments.accounts.view', anyFeature: ['payment_links', 'deposits'] },
+      { id: 'ai', to: '/settings/ai', icon: 'bolt', permission: 'ai.settings.view', anyFeature: ['ai_agent', 'ai_assist'] },
+      { id: 'selling', to: '/settings/selling', icon: 'orders', permission: 'selling.settings.view', feature: 'chat_commerce' },
+      // what WhatsApp costs, the monthly budget and its alerts (#133, #136)
+      { id: 'messageCosts', to: '/settings/message-costs', icon: 'coin', permission: 'analytics.reports.view', anyFeature: ['reports', 'profit'] },
     ],
   },
   {
     // the inbox's own settings (#64, #68): everyone who replies keeps quick replies; tags need their permission
     id: 'inbox',
     items: [
-      // working hours, teams, assignment, automatic messages, response targets and the team panel (#59, #84, #58, #132, #231, #86)
-      { id: 'teamHours', to: '/settings/team-hours', permission: 'workspace.teams.view', feature: 'inbox' },
-      { id: 'quickReplies', to: '/settings/quick-replies', permission: 'inbox.conversations.reply', feature: 'inbox' },
-      { id: 'tags', to: '/settings/tags', permission: 'inbox.tags.manage', feature: 'inbox' },
+      { id: 'quickReplies', to: '/settings/quick-replies', icon: 'bolt', permission: 'inbox.conversations.reply', feature: 'inbox' },
+      { id: 'tags', to: '/settings/tags', icon: 'tag', permission: 'inbox.tags.manage', feature: 'inbox' },
+      // the workspace's own fields on a customer's profile (#73)
+      { id: 'customFields', to: '/settings/custom-fields', icon: 'users', permission: 'contacts.attributes.manage' },
     ],
   },
   {
-    id: 'orders',
+    id: 'control',
     items: [
-      { id: 'confirmation', to: '/confirmations/settings', permission: 'confirmation.settings.view' },
-      { id: 'risk', to: '/settings/risk', permission: 'risk.settings.view', feature: 'risk' },
-      { id: 'shipping', to: '/settings/shipping', permission: 'couriers.settings.view' },
+      // the digest and scheduled reports (#226, #227)
+      { id: 'reportEmails', to: '/settings/report-emails', icon: 'results', permission: 'analytics.reports.view', feature: 'reports' },
+      { id: 'privacy', to: '/settings/privacy', icon: 'shield', anyPermission: ['compliance.requests.view', 'compliance.retention.view', 'workspace.members.manage'] },
+      { id: 'developers', to: '/settings/developers', icon: 'settings', permission: 'developer.api.manage', feature: 'developer_api' },
+      { id: 'audit', to: '/settings/audit', icon: 'history', permission: 'workspace.audit.view' },
     ],
   },
-  { id: 'privacy', items: [{ id: 'privacy', to: '/settings/privacy', permission: 'compliance.requests.view' }] },
-  { id: 'organisation', items: [{ id: 'organisation', to: '/settings/organisation', organisation: true }] },
 ]
 
 /**
- * The groups this member may open (a group with nothing left is dropped). A section behind a feature shows only
- * where the feature is on; the organisation page only to someone in that organisation.
+ * The groups this member may open (a group with nothing left is dropped). A section behind a feature shows where
+ * the feature is on, or (with `view`, from useFeatures) locked or coming soon, with a mark: its page explains
+ * itself. The organisation page only shows to someone in that organisation.
  */
 export function settingsNav(
   can: (permission: string) => boolean,
   enabled: (feature: ShellFeature) => boolean = () => true,
   inOrganisation = false,
+  view?: (feature: ShellFeature) => { view: FeatureView; isNew?: boolean },
 ): SettingsNavGroup[] {
-  const shown = (i: SettingsNavItem) => (!i.permission || can(i.permission)) && (!i.feature || enabled(i.feature)) && (!i.organisation || inOrganisation)
-  return SETTINGS_NAV.map((g) => ({ ...g, items: g.items.filter(shown) })).filter((g) => g.items.length > 0)
+  const features = (i: SettingsNavItem) => i.anyFeature ?? (i.feature ? [i.feature] : [])
+  const state = (i: SettingsNavItem): SettingsNavItem['mark'] | 'on' | 'hidden' => {
+    const fs = features(i)
+    if (!fs.length) return 'on'
+    const on = fs.filter((f) => enabled(f))
+    if (on.length) return view && on.every((f) => view(f).isNew) ? 'new' : 'on'
+    const views = fs.map((f) => view?.(f).view ?? 'hidden')
+    return views.includes('locked') ? 'locked' : views.includes('coming_soon') ? 'soon' : 'hidden'
+  }
+  return SETTINGS_NAV.map((g) => ({
+    ...g,
+    items: g.items.flatMap((i): SettingsNavItem[] => {
+      if ((i.permission && !can(i.permission)) || (i.anyPermission && !i.anyPermission.some(can)) || (i.organisation && !inOrganisation)) return []
+      const s = state(i)
+      return s === 'hidden' ? [] : s === 'on' ? [i] : [{ ...i, mark: s }]
+    }),
+  })).filter((g) => g.items.length > 0)
 }
 
 /**
@@ -315,9 +369,10 @@ export function switcherOrder<W extends { id?: string }>(organizations: readonly
   return [...inOrgs, ...workspaces.filter((w) => !seen.has(w.id))]
 }
 
-/** The settings section a path shows (`account` for /settings). */
+/** The settings section a path shows (`profile` for /settings). */
 export function settingsSection(path: string): string | null {
   const items = SETTINGS_NAV.flatMap((g) => g.items)
   const hit = items.filter((i) => path === i.to || path.startsWith(`${i.to}/`)).sort((a, b) => b.to.length - a.to.length)[0]
-  return hit?.id ?? null
+  // the problems page (W53) belongs to WhatsApp, beside its own page and not below it
+  return hit?.id ?? (path === '/settings' ? 'profile' : path === '/settings/whatsapp-problems' ? 'whatsapp' : null)
 }

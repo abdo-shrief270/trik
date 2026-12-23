@@ -40,7 +40,7 @@ The language is yours, not the workspace's: each person in the team picks their 
 
 - On a computer: the account button at the bottom of the side menu › **العربية** or **English**.
 - On a phone: **More** › **العربية** or **English**.
-- Or **Settings** › **Account** › **Language**.
+- Or **Settings** › **Profile** › **Language**.
 
 The page switches at once, and the choice is saved to your account: Trik opens in that language on your other
 devices, and the emails Trik sends you (password reset, invitations, support replies) use it too. When you create an

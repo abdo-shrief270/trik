@@ -33,7 +33,7 @@ describe('the language after sign-in (#89)', () => {
   })
 
   it('every language switch goes through useLanguage(), and sign-up sends the language', () => {
-    for (const f of ['app/components/AccountMenu.vue', 'app/components/AppMore.vue', 'app/components/AppCommandBar.vue', 'app/components/SiteHeader.vue', 'layers/settings/pages/settings/index.vue']) {
+    for (const f of ['app/components/AccountMenu.vue', 'app/components/AppMore.vue', 'app/components/AppCommandBar.vue', 'app/components/SiteHeader.vue', 'layers/settings/pages/settings/profile.vue']) {
       expect(app(f), f).toContain('useLanguage()')
       expect(app(f), f).not.toMatch(/\bsetLocale\(/)
     }

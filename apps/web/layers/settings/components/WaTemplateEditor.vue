@@ -22,6 +22,7 @@ import {
   variableCount,
   type ButtonType,
   type EditorDraft,
+  type EditorSide,
   type ManagedTemplate,
   type TemplateIssue,
 } from '../utils/whatsappTemplates'
@@ -33,7 +34,7 @@ import {
  * saved with mistakes, sending for approval cannot.
  */
 const props = defineProps<{ template: ManagedTemplate | null; numbers: WaNumber[]; numberId: string }>()
-const emit = defineEmits<{ saved: [template: ManagedTemplate, submitted: boolean]; cancel: [] }>()
+const emit = defineEmits<{ saved: [template: ManagedTemplate, submitted: boolean]; cancel: []; remove: [template: ManagedTemplate]; side: [EditorSide] }>()
 const { t, te, locale } = useI18n()
 
 const existing = computed(() => props.template)
@@ -54,6 +55,21 @@ const fieldError = (field: string) => {
   return i ? issueText(i) : undefined
 }
 const preview = computed(() => previewTemplate(draft))
+const texts = (list: TemplateIssue[]) => [...new Set(list.map(issueText))]
+watchEffect(() => emit('side', { preview: preview.value, errors: texts(check.value.errors), warnings: texts(check.value.warnings) }))
+// what was typed and not saved is never lost silently
+const written = ref(JSON.stringify(draft))
+const dirty = computed(() => JSON.stringify(draft) !== written.value)
+// opened by a link before the numbers arrived: a new template gets its number then
+watch(() => props.numbers.length, () => {
+  if (draft.number_id || existing.value) return
+  const clean = !dirty.value
+  draft.number_id = props.numberId || props.numbers[0]?.id || ''
+  if (clean) written.value = JSON.stringify(draft)
+})
+useUnsavedGuard(() => dirty.value && !done)
+let done = false
+defineExpose({ dirty })
 const bodyLength = computed(() => [...draft.body].length)
 
 // literal {{n}} can't sit in the copy (vue-i18n reads braces): built here
@@ -106,6 +122,7 @@ async function save(submit: boolean) {
           body: sentBefore.value ? { category: body.category, header: body.header, body: body.body, examples: body.examples, footer: body.footer, buttons: body.buttons, submit } : body,
         }))
       : await call(useApi().POST('/whatsapp/templates', { params: inWorkspaceOnce(), body }))
+    done = true
     emit('saved', data, submit)
   } catch (e) {
     if (e instanceof ApiError && e.code === 'template-invalid') served.value = problemsFrom(e.problem.extra).errors
@@ -123,28 +140,27 @@ async function save(submit: boolean) {
   <section aria-labelledby="wa-editor-title" data-template-editor>
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
-        <button type="button" class="mb-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-indigo hover:underline" @click="emit('cancel')">
+        <button type="button" class="mb-1 inline-flex min-h-11 items-center gap-1.5 text-caption text-indigo hover:underline desk:hidden" @click="emit('cancel')">
           <UiIcon name="arrowStart" :size="16" />{{ t('whatsapp.manager.back') }}
         </button>
-        <h3 id="wa-editor-title" class="flex flex-wrap items-center gap-2 text-title font-bold">
+        <h3 id="wa-editor-title" class="flex flex-wrap items-center gap-2 text-title font-semibold">
           {{ t(existing ? (sentBefore ? 'whatsapp.manager.editSent' : 'whatsapp.manager.editDraft') : 'whatsapp.templates.newTitle') }}
-          <UiBadge v-if="existing" :tone="templateStatusTone(existing.status)">{{ t(`whatsapp.manager.status.${statusKey(existing.status)}`) }}</UiBadge>
-          <UiBadge v-if="onTest" tone="info">{{ t('whatsapp.list.test') }}</UiBadge>
+          <UiChip v-if="existing" :tone="CHIP[templateStatusTone(existing.status)] ?? 'mute'">{{ t(`whatsapp.manager.status.${statusKey(existing.status)}`) }}</UiChip>
+          <UiChip v-if="onTest" tone="info">{{ t('whatsapp.list.test') }}</UiChip>
         </h3>
       </div>
     </header>
 
     <UiAlert v-if="existing?.status === 'rejected' && (existing.rejection?.reason || suggestionText(existing, locale))" class="mt-4" tone="danger" :title="t('whatsapp.manager.rejected.title')">
-      <span v-if="existing.rejection?.reason" class="block">{{ t('whatsapp.manager.rejected.reason') }} <span dir="ltr" class="font-mono text-sm">{{ existing.rejection.reason }}</span></span>
+      <span v-if="existing.rejection?.reason" class="block">{{ t('whatsapp.manager.rejected.reason') }} <span dir="ltr" class="font-mono text-caption">{{ existing.rejection.reason }}</span></span>
       <span class="block" dir="auto">{{ suggestionText(existing, locale) }}</span>
     </UiAlert>
     <UiAlert v-else-if="sentBefore" class="mt-4" tone="info">{{ t('whatsapp.manager.sentNote') }}</UiAlert>
     <UiAlert v-if="onTest" class="mt-4" tone="info">{{ t('whatsapp.manager.testNote') }}</UiAlert>
 
-    <div class="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
-      <form id="wa-template-editor" class="min-w-0 space-y-6" novalidate @submit.prevent="save(true)">
-        <div v-if="shownErrors.length || formError" ref="summary" tabindex="-1" role="alert" class="rounded-xl bg-danger-bg px-4 py-3 text-body text-danger outline-none" data-editor-errors>
-          <p class="font-bold">{{ formError || t(tried === 'draft' ? 'whatsapp.manager.errors.draft' : 'whatsapp.manager.errors.fix') }}</p>
+    <form id="wa-template-editor" class="mt-4 min-w-0 space-y-5" novalidate @submit.prevent="save(true)">
+        <div v-if="shownErrors.length || formError" ref="summary" tabindex="-1" role="alert" class="rounded-control bg-danger-bg px-4 py-3 text-body text-danger outline-none" data-editor-errors>
+          <p class="font-semibold">{{ formError || t(tried === 'draft' ? 'whatsapp.manager.errors.draft' : 'whatsapp.manager.errors.fix') }}</p>
           <ul v-if="shownErrors.length" class="mt-1 list-disc space-y-0.5 ps-5">
             <li v-for="(e, i) in shownErrors" :key="i">{{ issueText(e) }}</li>
           </ul>
@@ -178,7 +194,7 @@ async function save(submit: boolean) {
             <span class="text-caption" :class="bodyLength > LIMITS.body ? 'font-semibold text-danger' : 'text-muted'" dir="ltr">{{ formatNumber(bodyLength, locale) }} / {{ formatNumber(LIMITS.body, locale) }}</span>
           </div>
           <div v-if="draft.examples.length">
-            <p class="text-sm font-medium">{{ t('whatsapp.manager.examples') }}</p>
+            <p class="text-caption font-medium">{{ t('whatsapp.manager.examples') }}</p>
             <p class="text-caption text-muted">{{ t('whatsapp.manager.examplesHint') }}</p>
             <div class="mt-2 grid gap-3 sm:grid-cols-2">
               <UiInput v-for="(_, i) in draft.examples" :key="i" v-model="draft.examples[i]" dir="auto" :label="t('whatsapp.templates.example', { v: v(i + 1) })" :error="tried === 'submit' && !draft.examples[i]?.trim() ? t('forms.required') : undefined" />
@@ -188,9 +204,9 @@ async function save(submit: boolean) {
         </fieldset>
 
         <fieldset>
-          <legend class="text-sm font-bold">{{ t('whatsapp.manager.sections.buttons') }}</legend>
+          <legend class="text-caption font-semibold">{{ t('whatsapp.manager.sections.buttons') }}</legend>
           <p class="mt-0.5 text-caption text-muted">{{ t('whatsapp.manager.buttons.hint') }}</p>
-          <p v-if="fieldError('buttons') && issueFor(shownErrors, 'buttons')?.code === 'too-many-buttons'" class="mt-1 text-sm text-danger">{{ t('whatsapp.manager.issues.too-many-buttons') }}</p>
+          <p v-if="fieldError('buttons') && issueFor(shownErrors, 'buttons')?.code === 'too-many-buttons'" class="mt-1 text-caption text-danger">{{ t('whatsapp.manager.issues.too-many-buttons') }}</p>
           <ul v-if="draft.buttons.length" class="mt-3 space-y-3">
             <li v-for="(b, i) in draft.buttons" :key="i" class="rounded-control border border-line p-3" data-editor-button>
               <div class="grid gap-3 sm:grid-cols-2">
@@ -211,24 +227,11 @@ async function save(submit: boolean) {
         </fieldset>
       </form>
 
-      <aside class="min-w-0 lg:sticky lg:top-6" :aria-label="t('whatsapp.manager.preview.title')">
-        <h4 class="text-sm font-bold">{{ t('whatsapp.manager.preview.title') }}</h4>
-        <p class="mb-2 text-caption text-muted">{{ t('whatsapp.manager.preview.sub') }}</p>
-        <WaTemplatePreview :preview="preview" />
-        <div v-if="check.warnings.length" class="mt-3 rounded-xl bg-warning-bg px-3 py-2.5 text-caption text-warning" data-editor-warnings>
-          <p class="font-bold">{{ t('whatsapp.manager.warnings') }}</p>
-          <ul class="mt-1 list-disc space-y-0.5 ps-4">
-            <li v-for="(w, i) in check.warnings" :key="i">{{ issueText(w) }}</li>
-          </ul>
-        </div>
-        <p v-else-if="!check.errors.length" class="mt-3 flex items-center gap-1.5 text-caption font-semibold text-success"><UiIcon name="check" :size="14" />{{ t('whatsapp.manager.ready') }}</p>
-      </aside>
-    </div>
-
-    <footer class="mt-6 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+    <footer class="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
       <UiButton type="submit" form="wa-template-editor" :loading="saving === 'submit'" :disabled="saving === 'draft'" data-submit-template>{{ t(sentBefore ? 'whatsapp.manager.resubmit' : 'whatsapp.templates.submit') }}</UiButton>
       <UiButton v-if="!sentBefore" variant="secondary" :loading="saving === 'draft'" :disabled="saving === 'submit'" data-save-draft @click="save(false)">{{ t('whatsapp.manager.saveDraft') }}</UiButton>
       <UiButton variant="ghost" :disabled="!!saving" @click="emit('cancel')">{{ t('ui.cancel') }}</UiButton>
+      <UiButton v-if="existing" class="ms-auto" variant="danger-quiet" :disabled="!!saving" @click="emit('remove', existing)"><UiIcon name="trash" :size="16" />{{ t('whatsapp.manager.delete') }}</UiButton>
     </footer>
   </section>
 </template>
