@@ -340,5 +340,19 @@ return [
         'instagram' => env('FEATURE_INSTAGRAM', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         'messenger' => env('FEATURE_MESSENGER', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         'webchat' => env('FEATURE_WEBCHAT', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // The UI refresh's seller APIs (API-SELLER.md): the notifications feed (W64) and the command bar (M5). Off in
+        // production until the new screens ship; on elsewhere.
+        'notifications' => env('FEATURE_NOTIFICATIONS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'command_bar' => env('FEATURE_COMMAND_BAR', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+    ],
+
+    // The notifications feed (W64): how long notifications are kept
+    'notifications' => [
+        'keep_days' => (int) env('NOTIFICATIONS_KEEP_DAYS', 30),
+    ],
+
+    // The command bar (M5): searches a person may run a minute in a workspace
+    'search' => [
+        'per_minute' => (int) env('SEARCH_PER_MINUTE', 90),
     ],
 ];

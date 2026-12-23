@@ -34,6 +34,9 @@ use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
  * @property Carbon|null $locale_set_at when it was set (sign-up, a choice, or the browser once: BrowserLocale)
  * @property 'gregorian'|'hijri'|null $calendar how the apps show dates to them (#296); null = the workspace's
  * @property string|null $last_workspace_id the workspace they last opened (#290), the switcher's server fallback
+ * @property string|null $pending_email a new email waiting for its link (S1)
+ * @property string|null $pending_email_token the SHA-256 of that link's token
+ * @property Carbon|null $pending_email_expires_at
  */
 final class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
 {
@@ -53,9 +56,15 @@ final class User extends Authenticatable implements HasLocalePreference, MustVer
 
     public const array CALENDARS = ['gregorian', 'hijri'];
 
+    /**
+     * No email change waiting (S1): what every password change, sign-out by support or new email sets, so a link asked
+     * for by someone who had the password stops working once the account is taken back.
+     */
+    public const array NO_PENDING_EMAIL = ['pending_email' => null, 'pending_email_token' => null, 'pending_email_expires_at' => null];
+
     protected $fillable = ['name', 'email', 'password', 'locale'];
 
-    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step'];
+    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step', 'pending_email_token'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -69,6 +78,7 @@ final class User extends Authenticatable implements HasLocalePreference, MustVer
             'two_factor_last_step' => 'integer',
             'suspended_at' => 'datetime',
             'locale_set_at' => 'datetime',
+            'pending_email_expires_at' => 'datetime',
         ];
     }
 

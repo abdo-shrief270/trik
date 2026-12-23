@@ -86,6 +86,47 @@ final class ConversationReader
     }
 
     /**
+     * The customer of each conversation, in one query (the notifications feed names them when it is read); unknown ids
+     * are left out.
+     *
+     * @param  list<string>  $conversationIds
+     * @return array<string, string> conversation id => contact id
+     */
+    public function contactsOf(array $conversationIds): array
+    {
+        if ($conversationIds === []) {
+            return [];
+        }
+        $out = [];
+        foreach (Conversation::query()->whereIn('id', array_values(array_unique($conversationIds)))->whereNotNull('contact_id')->get(['id', 'contact_id']) as $c) {
+            $out[$c->id] = (string) $c->contact_id;
+        }
+
+        return $out;
+    }
+
+    /**
+     * The tags on each customer's conversations (W10: the customers list shows them), in one query; customers without
+     * tags are left out.
+     *
+     * @param  list<string>  $contactIds
+     * @return array<string, list<string>> contact id => tag ids
+     */
+    public function tagIdsForContacts(array $contactIds): array
+    {
+        if ($contactIds === []) {
+            return [];
+        }
+        $out = [];
+        foreach (DB::table('inbox_conversation_tags as t')->join('inbox_conversations as c', 'c.id', '=', 't.conversation_id')
+            ->whereIn('c.contact_id', array_values(array_unique($contactIds)))->orderBy('t.tag_id')->distinct()->get(['c.contact_id', 't.tag_id']) as $r) {
+            $out[(string) $r->contact_id][] = (string) $r->tag_id;
+        }
+
+        return $out;
+    }
+
+    /**
      * A contact's conversation milestones for the contact timeline (#77): opened (first message) and, while it is
      * closed, closed. One query; the conversation is the event's id.
      *

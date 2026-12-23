@@ -57,7 +57,9 @@
             "Modules\\Team\\": "modules/Team/src/",
             "Modules\\Media\\": "modules/Media/src/",
             "Modules\\Selling\\": "modules/Selling/src/",
-            "Modules\\Profit\\": "modules/Profit/src/"
+            "Modules\\Profit\\": "modules/Profit/src/",
+            "Modules\\Search\\": "modules/Search/src/",
+            "Modules\\Notifications\\": "modules/Notifications/src/"
         }
     },
     "autoload-dev": {
@@ -89,7 +91,9 @@
             "Modules\\Team\\Tests\\": "modules/Team/tests/",
             "Modules\\Media\\Tests\\": "modules/Media/tests/",
             "Modules\\Selling\\Tests\\": "modules/Selling/tests/",
-            "Modules\\Profit\\Tests\\": "modules/Profit/tests/"
+            "Modules\\Profit\\Tests\\": "modules/Profit/tests/",
+            "Modules\\Search\\Tests\\": "modules/Search/tests/",
+            "Modules\\Notifications\\Tests\\": "modules/Notifications/tests/"
         }
     },
     "scripts": {

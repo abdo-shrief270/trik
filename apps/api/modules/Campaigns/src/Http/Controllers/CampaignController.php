@@ -17,6 +17,7 @@ use Modules\Campaigns\Application\SendCampaign;
 use Modules\Campaigns\Domain\CampaignStatus;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
 use Modules\Channels\Application\TrackedLinks;
+use Modules\WhatsApp\Application\BroadcastFailures;
 use Modules\WhatsApp\Application\OutgoingMessages;
 
 /** Campaigns (#123): drafts, the audience preview, send or schedule, cancel, and the results. */
@@ -55,6 +56,16 @@ final class CampaignController
     public function show(string $campaign, CampaignPresenter $presenter): JsonResponse
     {
         return response()->json(['data' => $presenter->one(Campaign::query()->findOrFail($campaign))]);
+    }
+
+    /** Why the campaign's failed messages failed, by cause (W32), biggest first; `meta.failed` is their total. */
+    public function failures(string $campaign, BroadcastFailures $failures): JsonResponse
+    {
+        $found = Campaign::query()->findOrFail($campaign);
+        // sends are written when it starts, never before it was created (partition pruning)
+        $causes = $failures->of($found->id, ($found->created_at ?? now())->copy()->subDay());
+
+        return response()->json(['data' => $causes, 'meta' => ['failed' => array_sum(array_column($causes, 'count'))]]);
     }
 
     public function update(Request $request, string $campaign, Campaigns $campaigns, CampaignPresenter $presenter): JsonResponse

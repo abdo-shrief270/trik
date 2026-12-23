@@ -8,6 +8,8 @@ use App\Support\Sharding\Catalog;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Support\Carbon;
+use Modules\Identity\Application\Events\EmailChanged;
+use Modules\Identity\Application\Events\PasswordChanged;
 use Modules\Platform\Infrastructure\Models\AuditEvent;
 
 /**
@@ -45,6 +47,18 @@ final class SecurityChanges
             return;
         }
         $this->audit->record(self::PASSWORD_RESET, 'system', ['user', $id], staffUserId: null, request: ['via' => 'password_reset']);
+    }
+
+    /** The person changed their own password while signed in (S2): recorded as a password change, `via` says how. */
+    public function passwordChanged(PasswordChanged $event): void
+    {
+        $this->audit->record(self::PASSWORD_RESET, 'system', ['user', $event->userId], staffUserId: null, request: ['via' => 'password_change']);
+    }
+
+    /** The person confirmed a new email themselves (S1), as opposed to support changing it (AccountActions). */
+    public function emailChanged(EmailChanged $event): void
+    {
+        $this->audit->record('user.email_changed', 'system', ['user', $event->userId], staffUserId: null, request: ['via' => 'self_service']);
     }
 
     /**

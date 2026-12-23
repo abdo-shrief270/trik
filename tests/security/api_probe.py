@@ -3031,6 +3031,106 @@ for method, path, body in [("GET", f"/v1/inbox/conversations/{WC_CONV}/messages"
     r = pcall(method, path, CH_OUT["token"], CH_OUT["ws"], body, headers=IDEM())
     check(f"IDOR {method} a website chat conversation of another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
 
+# ---------------- the UI refresh's seller APIs (API-SELLER.md): notifications, command bar, account, new order, customers,
+# campaign failures, consent summary, automations list, rescues, the payment page
+UI_OUT = signup("ui-outsider")
+UI_AG, UI_MK = member(A["ws"], "agent"), member(A["ws"], "marketer")
+UI_CUSTOM = member(A["ws"], "custom")
+# notifications (W64): one of A's owner's, written directly; nobody else reads or marks it
+UI_NOTE = str(uuid.uuid4())
+data_sql(f"insert into notifications_items (id, workspace_id, user_id, kind, event, data, created_at) values ('{UI_NOTE}', '{A['ws']}', '{A['id']}', 'system', 'campaign_finished', '{{}}', now())")
+r = pcall("GET", "/v1/notifications", A["token"], A["ws"])
+check("a person reads their own notifications", r.status_code == 200 and UI_NOTE in r.text, f"{r.status_code} {r.text[:120]}")
+r = pcall("GET", "/v1/notifications", UI_AG["token"], A["ws"])
+check("a teammate never sees another person's notifications", r.status_code == 200 and UI_NOTE not in r.text, f"{r.status_code} {r.text[:120]}")
+r = pcall("GET", "/v1/notifications", UI_OUT["token"], A["ws"])
+check("a non-member cannot read a workspace's notifications", r.status_code in (403, 404), r.status_code)
+for who, ws in [(UI_AG, A["ws"]), (UI_OUT, UI_OUT["ws"])]:
+    r = pcall("POST", "/v1/notifications/read", who["token"], ws, {"ids": [UI_NOTE], "user_id": A["id"]})
+    st = data_sql(f"select read_at is null from notifications_items where id = '{UI_NOTE}'")
+    check("marking someone else's notification read (forged id and user) changes nothing", r.status_code == 200 and r.json()["data"]["marked"] == 0 and st == "t", f"{r.status_code} {st} {r.text[:120]}")
+r = pcall("PUT", "/v1/notifications/preferences", UI_AG["token"], A["ws"], {"events": {"mentioned": {"in_app": False}}, "user_id": A["id"], "workspace_id": UI_OUT["ws"]})
+row = data_sql(f"select count(*) from notifications_preferences where user_id = '{A['id']}'")
+check("notification choices are the caller's own, forged user and workspace ignored", r.status_code in (200, 422) and row == "0", f"{r.status_code} {row} {r.text[:120]}")
+# add a customer (W10): permission, phones, forged fields
+r = pcall("POST", "/v1/contacts", A["token"], A["ws"], {"phone": "01055500077", "name": "UI probe", "workspace_id": UI_OUT["ws"], "blocked_at": "2020-01-01", "id": str(uuid.uuid4())}, IDEM())
+UI_CONTACT = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || (blocked_at is null)::text from contacts_contacts where id = '{UI_CONTACT}'")
+check("adding a customer ignores forged workspace, id and block", r.status_code == 201 and row == f"{A['ws']}/true", f"{r.status_code} {row} {r.text[:160]}")
+r = pcall("POST", "/v1/contacts", UI_MK["token"], A["ws"], {"phone": "01055500078"}, IDEM())
+check("a marketer cannot add customers", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/contacts", UI_OUT["token"], A["ws"], {"phone": "01055500079"}, IDEM())
+check("a non-member cannot add customers to another workspace", r.status_code in (403, 404), r.status_code)
+r = pcall("POST", "/v1/contacts", UI_OUT["token"], UI_OUT["ws"], {"phone": "01055500077"}, IDEM())
+check("another workspace's customer number is new in yours (no cross-workspace oracle)", r.status_code == 201, f"{r.status_code} {r.text[:120]}")
+r = pcall("GET", f"/v1/contacts?tag={uuid.uuid4()}", UI_OUT["token"], A["ws"])
+check("cannot filter another workspace's customers by tag", r.status_code in (403, 404), r.status_code)
+# the command bar (M5): only your workspace, only what you may see
+r = pcall("GET", "/v1/search?q=UI%20probe", A["token"], A["ws"])
+check("the command bar finds your own customer", r.status_code == 200 and UI_CONTACT in r.text, f"{r.status_code} {r.text[:160]}")
+r = pcall("GET", "/v1/search?q=UI%20probe", UI_OUT["token"], UI_OUT["ws"])
+check("the command bar never finds another workspace's customers", r.status_code == 200 and UI_CONTACT not in r.text, f"{r.status_code} {r.text[:160]}")
+r = pcall("GET", "/v1/search?q=UI%20probe", UI_OUT["token"], A["ws"])
+check("a non-member cannot search a workspace", r.status_code in (403, 404), r.status_code)
+r = pcall("GET", "/v1/search?q=0105550", UI_MK["token"], A["ws"])
+check("someone who sees masked phones cannot search by phone prefix", r.status_code == 200 and UI_CONTACT not in r.text, f"{r.status_code} {r.text[:160]}")
+r = pcall("GET", "/v1/search?q=UI%20probe", UI_CUSTOM["token"], A["ws"])
+check("the command bar shows nothing a role without permissions may not see", r.status_code == 200 and r.json()["data"] == {"customers": None, "orders": None, "conversations": None}, f"{r.status_code} {r.text[:160]}")
+r = pcall("GET", "/v1/search?q=' or 1=1 --", A["token"], A["ws"])
+check("the command bar treats input as text", r.status_code == 200 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:120]}")
+# risk estimate (W7), consent summary (W33), campaign failures (W32), automations summary (W41), rescues (W9)
+for method, path, body, roles in [
+    ("POST", "/v1/risk/estimate", {"phone": "01055500077", "total": 1000}, [(UI_MK, 403), (UI_CUSTOM, 403), (UI_AG, 200)]),
+    ("GET", "/v1/contacts/consent/summary", None, [(UI_CUSTOM, 403), (UI_MK, 200)]),
+    ("GET", f"/v1/campaigns/{uuid.uuid4()}/failures", None, [(UI_CUSTOM, 403), (UI_AG, 403)]),
+    ("GET", "/v1/automations/summary", None, [(UI_AG, 403), (UI_CUSTOM, 403), (UI_MK, 200)]),
+    ("GET", "/v1/couriers/rescues", None, [(UI_CUSTOM, 403), (UI_AG, 200)]),
+]:
+    for who, expected in roles:
+        r = pcall(method, path, who["token"], A["ws"], body)
+        check(f"{method} {path.split('?')[0][:40]} answers {expected} for a {who is UI_AG and 'agent' or who is UI_MK and 'marketer' or 'role without permissions'}", r.status_code == expected, f"{r.status_code} {r.text[:120]}")
+    r = pcall(method, path, UI_OUT["token"], A["ws"], body)
+    check(f"a non-member cannot {method} {path[:40]} in another workspace", r.status_code in (403, 404), r.status_code)
+sql(f"insert into workspaces_roles (id, workspace_id, name, permissions, created_at, updated_at) values ('{(UI_ROLE := str(uuid.uuid4()))}', '{A['ws']}', 'UI order taker', '[\"orders.orders.create\"]', now(), now())")
+sql(f"update workspaces_members set custom_role_id = '{UI_ROLE}' where user_id = '{UI_CUSTOM['id']}' and workspace_id = '{A['ws']}'")
+r = pcall("POST", "/v1/risk/estimate", UI_CUSTOM["token"], A["ws"], {"phone": "01055500077", "total": 1000})
+check("a role that sees masked phones cannot probe numbers with the risk estimate", r.status_code == 403 and r.json().get("code") == "pii-required", f"{r.status_code} {r.text[:120]}")
+r = pcall("GET", "/v1/contacts/consent/summary", A["token"], A["ws"])
+check("the consent summary stays inside the workspace", r.status_code == 200 and "UI probe" not in pcall("GET", "/v1/contacts/consent/summary", UI_OUT["token"], UI_OUT["ws"]).text, r.status_code)
+# the payment page (A14): the token only, nothing personal
+r = pcall("GET", f"/v1/orders/{PY_ORDER}/payment-links", A["token"], A["ws"])
+UI_TOKEN = next((l["url"].rsplit("/", 1)[-1] for l in r.json().get("data", []) if l.get("url")), None) if r.status_code == 200 else None
+if UI_TOKEN:
+    r = requests.get(BASE + f"/v1/pay/{UI_TOKEN}", timeout=60)
+    check("the payment page shows a link by its token, with nothing personal", r.status_code == 200 and "1055500031" not in r.text and "street" not in r.text.lower() and "no-store" in r.headers.get("Cache-Control", ""), f"{r.status_code} {r.text[:160]}")
+for forged in ["A" * 40, "A" * 39, "A" * 41, "' or 1=1 --" + "A" * 29]:
+    r = requests.get(BASE + "/v1/pay/" + requests.utils.quote(forged, safe=""), timeout=60)
+    check(f"a made-up payment page token shows nothing ({forged[:10]}…)", r.status_code == 404 and "sqlstate" not in r.text.lower(), r.status_code)
+# your own account (S1, S2): a throwaway person
+UI_ME, UI_OTHER = signup("ui-account"), signup("ui-account-other")
+r = pcall("POST", "/v1/auth/password", UI_ME["token"], body={"current_password": "wrong-pass-1", "password": "Probe-pass-456", "password_confirmation": "Probe-pass-456"})
+check("changing the password needs the current one", r.status_code == 422, r.status_code)
+r = pcall("POST", "/v1/auth/email/change", UI_ME["token"], body={"current_password": "Probe-pass-123", "email": UI_OTHER["email"]})
+r2 = pcall("POST", "/v1/auth/email/change", UI_ME["token"], body={"current_password": "Probe-pass-123", "email": "new-" + UI_ME["email"]})
+row = sql(f"select count(*) from users where email = '{UI_OTHER['email']}'")
+check("asking for another account's email answers like a free one (no enumeration) and takes nothing", r.status_code == r2.status_code == 202
+      and set(r.json()["data"]) == set(r2.json()["data"]) and row == "1", f"{r.status_code} {r2.status_code} {row}")
+r = pcall("POST", "/v1/auth/email/change", UI_ME["token"], body={"current_password": "Probe-pass-123", "email": '"[x](https://evil.example)"@probe.test'})
+check("an address that would print as a link in an email is refused", r.status_code == 422, r.status_code)
+r = pcall("POST", "/v1/auth/email/change", UI_ME["token"], body={"current_password": "wrong-pass-1", "email": "new-" + UI_ME["email"]})
+check("changing the email needs the password", r.status_code == 422, r.status_code)
+for forged in ["A" * 48, "x", "' or 1=1 --"]:
+    r = pcall("POST", "/v1/auth/email/confirm", body={"token": forged})
+    check(f"a forged email-change link changes nothing ({forged[:8]}…)", r.status_code == 422, r.status_code)
+r = pcall("PATCH", "/v1/auth/me", UI_ME["token"], body={"name": "UI Me", "email": "evil@probe.test", "email_verified_at": None})
+row = sql(f"select email from users where id = '{UI_ME['id']}'")
+check("PATCH /auth/me changes the name, never the email", r.status_code == 200 and row == UI_ME["email"], f"{r.status_code} {row}")
+r = pcall("POST", "/v1/auth/sessions/sign-out-others", UI_ME["token"])
+r2 = pcall("GET", "/v1/auth/me", UI_OTHER["token"])
+check("signing out other devices never signs out another person", r.status_code == 200 and r2.status_code == 200, f"{r.status_code} {r2.status_code}")
+r = pcall("GET", "/v1/auth/me", UI_ME["token"])
+check("signing out other devices keeps this one", r.status_code == 200 and "pending_email_token" not in r.text, r.status_code)
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))

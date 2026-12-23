@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Modules\Contacts\Application\ContactDirectory;
 use Modules\Contacts\Application\ContactFlags;
 use Modules\Contacts\Application\ContactListFilters;
 use Modules\Contacts\Application\ContactProfile;
@@ -24,6 +25,8 @@ use Modules\Contacts\Infrastructure\Models\Contact;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\CustomerValue;
 use Modules\Orders\Application\CustomerValues;
+use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 final class ContactController
 {
@@ -49,13 +52,14 @@ final class ContactController
         $rows = array_values(array_map(fn (object $row): array => (array) $row, $page->items()));
         $ids = array_map(fn (array $r): string => (string) $r['id'], $rows);
         $threads = $conversations->forContacts($ids);
+        $tags = $conversations->tagIdsForContacts($ids);
         // the value summary and the flags of the whole page: one aggregate over its customers' orders (#555)
         $value = $values->forContacts($ids);
         $flagged = $flags->forRows($rows, $value);
 
         $reveal = PersonalDataMask::reveals(); // #85: masked without contacts.pii.view
 
-        return CursorPage::response($page, function (object $row) use ($threads, $reveal, $value, $flagged): array {
+        return CursorPage::response($page, function (object $row) use ($threads, $tags, $reveal, $value, $flagged): array {
             $c = (array) $row;
             $id = (string) $c['id'];
 
@@ -66,11 +70,47 @@ final class ContactController
                 'email' => isset($c['email']) ? PersonalDataMask::email((string) $c['email'], $reveal) : null,
                 'blocked' => isset($c['blocked_at']),
                 'conversation_id' => $threads[$id][0]['id'] ?? null,
+                'tag_ids' => $tags[$id] ?? [],
                 'value' => ContactProfile::summary($value[$id] ?? new CustomerValue),
                 'flags' => $flagged[$id] ?? [],
                 'created_at' => isset($c['created_at']) ? Carbon::parse((string) $c['created_at'])->utc()->toIso8601String() : null,
             ];
         });
+    }
+
+    /**
+     * Add a customer by hand (W10, W7): the phone (any common spelling, the workspace's country by default) and
+     * optionally name, email and language. Typing a phone that is already a customer answers 409 `contact-exists` with
+     * its id, so the screen opens it instead; that needs `contacts.pii.view` (403 `pii-required` without it), as a
+     * phone search does: otherwise this would tell someone who sees masked phones which numbers are customers.
+     */
+    public function store(Request $request, ContactDirectory $directory, ManageContact $manage, ContactProfile $profile): JsonResponse
+    {
+        PersonalDataMask::guardPhoneSearch();
+        /** @var array{phone: string, name?: string|null, email?: string|null, language?: string|null} $data */
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:32'],
+            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'email' => ['sometimes', 'nullable', 'string', 'email:rfc', 'max:254'],
+            'language' => ['sometimes', 'nullable', Rule::in(ContactLanguage::CODES)],
+        ]);
+        try {
+            $phone = PhoneNumber::fromString($data['phone'], WorkspaceLocale::localCallingCode())->digits;
+        } catch (\InvalidArgumentException) {
+            throw Problem::invalid(['phone' => ['That is not a valid phone number. Use the international form: +201012345678.']]);
+        }
+        $existing = $directory->idForPhone($phone);
+        if ($existing !== null) {
+            throw Problem::make(409, 'contact-exists', 'This phone number is already a customer.', ['contact_id' => $existing]);
+        }
+        $id = $directory->resolve([$phone => null])[$phone];
+        unset($data['phone']);
+        if (isset($data['email'])) {
+            $data['email'] = mb_strtolower($data['email']);
+        }
+        $contact = $data === [] ? self::find($id) : $manage->update($id, $data, self::userId($request));
+
+        return self::profile($contact, $profile)->setStatusCode(201);
     }
 
     /** The unified profile (#73). */

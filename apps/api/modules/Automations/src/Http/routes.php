@@ -10,6 +10,7 @@ use Modules\Automations\Http\Controllers\AutomationController;
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:automations'])->prefix('automations')->name('automations.')->group(function (): void {
     Route::get('/', [AutomationController::class, 'index'])->middleware('can:automations.automations.view')->name('index');
     Route::post('/', [AutomationController::class, 'store'])->middleware('can:automations.automations.manage')->name('store');
+    Route::get('summary', [AutomationController::class, 'summary'])->middleware('can:automations.automations.view')->name('summary');
     Route::get('recipes', [AutomationController::class, 'recipes'])->middleware('can:automations.automations.view')->name('recipes');
     Route::post('recipes/{key}/install', [AutomationController::class, 'install'])->where('key', '[a-z0-9_]{1,64}')
         ->middleware('can:automations.automations.manage')->name('recipes.install');
