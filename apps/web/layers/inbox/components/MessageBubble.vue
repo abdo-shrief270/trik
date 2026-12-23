@@ -2,7 +2,12 @@
 import type { Message } from '../composables/useInbox'
 import { messageView } from '../utils/inbox'
 
-const props = defineProps<{ message: Message; senderName?: string | null }>()
+/**
+ * One message in the chat (W1). From 768 px every message starts at the reading edge with who and when above it
+ * (the customer, a teammate, or Trik for an automatic message); what the shop sent is tinted. On a phone (W1B-M)
+ * the shop's messages sit at the start and the customer's at the end, with the time inside the bubble.
+ */
+const props = defineProps<{ message: Message; senderName?: string | null; contactName: string; contactId?: string | null }>()
 const emit = defineEmits<{ retry: [Message]; discard: [Message] }>()
 const { t, locale } = useI18n()
 
@@ -11,52 +16,58 @@ const view = computed(() => messageView(props.message.type ?? 'text', props.mess
 const time = computed(() => clockTime(props.message.created_at, locale.value))
 const failed = computed(() => props.message.status === 'failed' || props.message.local?.state === 'failed')
 const sending = computed(() => props.message.local?.state === 'sending')
-// WhatsApp-style ticks for what we sent: one (sent), two (delivered), two in indigo (read).
-const ticks = computed(() => ({ queued: 0, sent: 1, delivered: 2, read: 2 })[props.message.status as string] ?? 0)
+const automatic = computed(() => out.value && !!props.message.automatic)
+const who = computed(() => (out.value ? (automatic.value ? t('inbox.automatic') : props.senderName ?? t('inbox.teammate')) : props.contactName))
 const statusLabel = computed(() => (failed.value ? t('inbox.status.failed') : sending.value ? t('inbox.status.sending') : t(`inbox.status.${props.message.status ?? 'queued'}`)))
 </script>
 
 <template>
-  <div class="flex" :class="out ? 'justify-end' : 'justify-start'">
-    <div class="max-w-[min(34rem,85%)]">
-      <!-- a welcome or away message Trik sent on its own (#132, #553): nobody typed it -->
-      <p v-if="out && message.automatic" class="mb-1 text-end text-xs text-muted" :title="t('inbox.automaticHint')" data-automatic>{{ t('inbox.automatic') }}</p>
-      <p v-else-if="out && senderName" class="mb-1 text-end text-xs text-muted">{{ senderName }}</p>
+  <div class="flex gap-2.5" :class="[out ? 'max-md:justify-start' : 'max-md:justify-end', message.local?.state === 'sending' ? '' : 'ui-rise']">
+    <!-- who: an avatar from 768 px (a bolt for what Trik sent by itself) -->
+    <span class="max-md:hidden" aria-hidden="true">
+      <span v-if="automatic" class="grid size-[26px] place-items-center rounded-pill bg-indigo-soft text-indigo-strong"><UiIcon name="bolt" :size="14" /></span>
+      <UiAvatar v-else :id="out ? message.sent_by ?? undefined : contactId ?? undefined" :name="who" size="xs" />
+    </span>
+    <div class="max-w-[min(34rem,86%)] min-w-0 md:max-w-[min(36rem,80%)]">
+      <p class="mb-1 flex flex-wrap items-baseline gap-x-1.5 text-caption text-muted max-md:hidden" :title="automatic ? t('inbox.automaticHint') : undefined" :data-automatic="automatic || undefined">
+        <span class="font-semibold text-ink" dir="auto">{{ who }}</span>
+        <span>· <time :datetime="message.created_at" dir="ltr">{{ time }}</time></span>
+        <span v-if="view.kind === 'template'">· {{ t('inbox.kind.template') }}</span>
+        <span v-if="out && !sending" :class="failed ? 'font-medium text-danger' : ''">· {{ statusLabel }}</span>
+        <UiSpinner v-if="sending" :size="12" />
+      </p>
       <div
-        class="rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed"
+        class="rounded-card border px-3 py-2 leading-relaxed"
         :class="[
-          out ? 'rounded-ee-md bg-indigo-soft' : 'rounded-es-md border border-line bg-white',
-          failed ? 'ring-2 ring-danger/40' : '',
+          out ? 'border-indigo/20 bg-surface-selected' : 'border-line bg-surface',
+          failed ? 'border-danger' : '',
           sending ? 'opacity-70' : '',
         ]"
       >
-        <p v-if="view.kind === 'template'" class="mb-1 flex items-center gap-1.5 text-xs font-semibold text-indigo-strong">
-          <UiIcon name="rules" :size="14" />{{ t('inbox.kind.template') }}<span v-if="view.template" dir="ltr">· {{ view.template }}</span>
+        <p v-if="automatic" class="mb-0.5 text-caption font-semibold text-indigo md:hidden">{{ t('inbox.automatic') }}</p>
+        <p v-if="view.kind === 'template' && view.template" class="mb-0.5 flex items-center gap-1.5 text-caption font-medium text-indigo">
+          <UiIcon name="rules" :size="13" /><span dir="ltr">{{ view.template }}</span>
         </p>
         <p v-if="view.kind !== 'text' && view.kind !== 'buttons' && view.kind !== 'template' && view.kind !== 'reply'" class="flex items-center gap-2 text-muted">
-          <UiIcon :name="view.kind === 'location' ? 'globe' : 'link'" :size="16" />{{ t(`inbox.kind.${view.kind}`) }}
+          <UiIcon :name="view.kind === 'location' ? 'globe' : 'clip'" :size="15" />{{ t(`inbox.kind.${view.kind}`) }}
         </p>
-        <p v-if="view.kind === 'reply'" class="mb-1 text-xs font-semibold text-indigo-strong">{{ t('inbox.kind.reply') }}</p>
+        <p v-if="view.kind === 'reply'" class="mb-0.5 text-caption font-medium text-indigo">{{ t('inbox.kind.reply') }}</p>
         <p v-if="view.text || view.caption" class="break-words whitespace-pre-wrap" dir="auto">{{ view.text ?? view.caption }}</p>
-        <div v-if="view.buttons.length" class="mt-2.5 flex flex-wrap gap-1.5">
-          <span v-for="b in view.buttons" :key="b" class="rounded-lg border border-indigo/25 bg-white px-3 py-1 text-sm font-semibold text-indigo-strong">{{ b }}</span>
+        <div v-if="view.buttons.length" class="mt-2 flex flex-wrap gap-1.5">
+          <span v-for="b in view.buttons" :key="b" class="rounded-control border border-outline bg-surface px-2.5 py-0.5 text-caption font-medium" dir="auto">{{ b }}</span>
         </div>
-        <p class="mt-1 flex items-center justify-end gap-1.5 text-xs text-muted" dir="ltr">
-          <time :datetime="message.created_at">{{ time }}</time>
+        <p class="mt-0.5 flex items-center gap-1.5 text-caption text-muted md:hidden">
+          <time :datetime="message.created_at" dir="ltr">{{ time }}</time>
           <template v-if="out">
-            <UiSpinner v-if="sending" class="!size-3" />
-            <UiIcon v-else-if="failed" name="alert" :size="14" class="text-danger" />
-            <span v-else-if="ticks" class="inline-flex" :class="message.status === 'read' ? 'text-indigo' : ''" aria-hidden="true">
-              <UiIcon name="check" :size="14" /><UiIcon v-if="ticks > 1" name="check" :size="14" class="-ms-2.5" />
-            </span>
-            <span class="sr-only">{{ statusLabel }}</span>
+            <UiSpinner v-if="sending" :size="12" />
+            <span v-else :class="failed ? 'font-medium text-danger' : ''">· {{ statusLabel }}</span>
           </template>
         </p>
       </div>
-      <p v-if="failed" class="mt-1.5 flex items-center justify-end gap-3 text-sm text-danger">
-        {{ t('inbox.notSent') }}
-        <button v-if="message.local" type="button" class="font-semibold underline" @click="emit('retry', message)">{{ t('inbox.retry') }}</button>
-        <button v-if="message.local" type="button" class="text-muted underline" @click="emit('discard', message)">{{ t('inbox.discard') }}</button>
+      <p v-if="failed" class="mt-1 flex flex-wrap items-center gap-x-3 text-caption text-danger">
+        <span class="inline-flex items-center gap-1"><UiIcon name="alert" :size="13" />{{ t('inbox.notSent') }}</span>
+        <button v-if="message.local" type="button" class="relative font-semibold underline hit-44" @click="emit('retry', message)">{{ t('inbox.retry') }}</button>
+        <button v-if="message.local" type="button" class="relative text-muted underline hit-44" @click="emit('discard', message)">{{ t('inbox.discard') }}</button>
       </p>
     </div>
   </div>

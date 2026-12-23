@@ -45,26 +45,31 @@ async function submit() {
 </script>
 
 <template>
-  <article class="rounded-card border border-warning/25 bg-warning-bg px-4 py-2.5" :aria-label="t('inbox.notes.by', { name: authorName })">
-    <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-warning">
-      <span class="inline-flex items-center gap-1 font-semibold"><UiIcon name="eyeOff" :size="14" />{{ t('inbox.notes.label') }}</span>
-      <span class="font-medium" dir="auto">{{ authorName }}</span>
-      <time :datetime="note.created_at" dir="ltr">{{ clockTime(note.created_at, locale) }}</time>
-      <span v-if="note.edited_at">· {{ t('inbox.notes.edited') }}</span>
-    </p>
-    <form v-if="editing" class="mt-2" @submit.prevent="submit" @keydown.esc.stop="editing = false">
-      <UiTextarea ref="box" v-model="draft" :label="t('inbox.notes.editLabel')" hide-label :rows="3" :maxlength="4000" dir="auto" />
-      <div class="mt-2 flex justify-end gap-2">
-        <UiButton variant="ghost" size="sm" :disabled="busy" @click="editing = false">{{ t('ui.cancel') }}</UiButton>
-        <UiButton type="submit" size="sm" :loading="busy" :disabled="!draft.trim() || draft.length > 4000">{{ t('inbox.notes.saveEdit') }}</UiButton>
-      </div>
-    </form>
-    <template v-else>
-      <p class="mt-1 text-body leading-relaxed break-words whitespace-pre-wrap text-ink" dir="auto"><template v-for="(p, i) in parts" :key="i"><span v-if="p.mention" class="rounded bg-surface px-1 font-semibold text-warning">{{ p.text }}</span><template v-else>{{ p.text }}</template></template></p>
-      <p v-if="mine || canDeleteAny" class="mt-1 flex justify-end gap-4 text-sm">
-        <button v-if="mine" type="button" class="relative font-semibold text-warning underline hit-44" @click="edit">{{ t('inbox.notes.edit') }}</button>
-        <button type="button" class="relative text-muted underline hit-44" @click="emit('remove', note)">{{ t('inbox.notes.delete') }}</button>
+  <article class="flex gap-2.5" :aria-label="t('inbox.notes.by', { name: authorName })">
+    <span class="max-md:hidden" aria-hidden="true"><UiAvatar :id="note.author_id" :name="authorName" size="xs" /></span>
+    <div class="min-w-0 flex-1 md:max-w-[min(36rem,80%)]">
+      <p class="mb-1 flex flex-wrap items-baseline gap-x-1.5 text-caption text-muted">
+        <span class="font-semibold text-ink" dir="auto">{{ authorName }}</span>
+        <span class="inline-flex items-center gap-1 font-medium text-warning"><UiIcon name="eyeOff" :size="12" class="self-center" />{{ t('inbox.notes.label') }}</span>
+        <span>· <time :datetime="note.created_at" dir="ltr">{{ clockTime(note.created_at, locale) }}</time></span>
+        <span v-if="note.edited_at">· {{ t('inbox.notes.edited') }}</span>
       </p>
-    </template>
+      <div class="rounded-card border border-warning/30 bg-warning-bg px-3 py-2">
+        <form v-if="editing" @submit.prevent="submit" @keydown.esc.stop="editing = false">
+          <UiTextarea ref="box" v-model="draft" :label="t('inbox.notes.editLabel')" hide-label :rows="3" :maxlength="4000" dir="auto" />
+          <div class="mt-2 flex justify-end gap-2">
+            <UiButton variant="ghost" size="sm" :disabled="busy" @click="editing = false">{{ t('ui.cancel') }}</UiButton>
+            <UiButton type="submit" size="sm" :loading="busy" :disabled="!draft.trim() || draft.length > 4000">{{ t('inbox.notes.saveEdit') }}</UiButton>
+          </div>
+        </form>
+        <template v-else>
+          <p class="leading-relaxed break-words whitespace-pre-wrap text-ink" dir="auto"><template v-for="(p, i) in parts" :key="i"><span v-if="p.mention" class="font-semibold text-indigo">{{ p.text }}</span><template v-else>{{ p.text }}</template></template></p>
+          <p v-if="mine || canDeleteAny" class="mt-0.5 flex justify-end gap-4 text-caption">
+            <button v-if="mine" type="button" class="relative font-semibold text-warning underline hit-44" @click="edit">{{ t('inbox.notes.edit') }}</button>
+            <button type="button" class="relative text-muted underline hit-44" @click="emit('remove', note)">{{ t('inbox.notes.delete') }}</button>
+          </p>
+        </template>
+      </div>
+    </div>
   </article>
 </template>
