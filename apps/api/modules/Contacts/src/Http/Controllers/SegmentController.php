@@ -10,8 +10,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\RateLimiter;
+use Modules\Contacts\Application\ContactListFilters;
 use Modules\Contacts\Application\CrmPresenter;
 use Modules\Contacts\Application\Segments;
+use Modules\Contacts\Domain\SegmentDefinition;
 use Modules\Contacts\Infrastructure\Models\Segment;
 
 /** Dynamic segments (#75, #124): saved filters, a live count, their members, and an unsaved preview. */
@@ -26,6 +28,16 @@ final class SegmentController
 
     public function store(Request $request, Segments $segments): JsonResponse
     {
+        // W10 "save as segment": the customers list's own filters, turned into the same definition server-side
+        if (! $request->has('definition') && is_array($request->input('filters'))) {
+            $rules = ['filters' => ['array:blocked,tier,flag,tag,consent'], 'filters.blocked' => ['sometimes', 'boolean']];
+            foreach (['tier', 'flag', 'tag', 'consent', 'consent.marketing', 'consent.utility'] as $key) {
+                $rules['filters.'.$key] = ContactListFilters::rules()[$key];
+            }
+            /** @var array<string, mixed> $filters */
+            $filters = $request->validate($rules)['filters'] ?? [];
+            $request->merge(['definition' => SegmentDefinition::fromListFilters($filters)]);
+        }
         $data = $request->validate(self::rules(true));
         $this->throttle($request); // saving counts it: the same budget as a preview
         $segment = $segments->create($data, self::userId($request));
