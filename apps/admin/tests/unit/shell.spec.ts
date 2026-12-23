@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NAV, chartScale, navGroups, navKeyFor, permissionGroups } from '../../app/utils/shell'
@@ -7,19 +7,23 @@ import en from '../../i18n/locales/en.json'
 
 const app = join(import.meta.dirname, '../../app')
 const read = (file: string) => readFileSync(join(app, file), 'utf8')
+/** The page's one h1: UiFrame writes it from `title`, or the page writes its own in the title slot. */
+const H1 = /<h1|<UiFrame[^>]* :title=/g
 const at = (messages: unknown, key: string) => key.split('.').reduce<unknown>((node, k) => (node as Record<string, unknown> | undefined)?.[k], messages)
 
 describe('navigation', () => {
   it('shows a staff member only what their permissions allow, and drops an empty group', () => {
     const support = navGroups((p) => ['platform.desk.view', 'platform.users.view'].includes(p))
-    expect(support.map((g) => g.id)).toEqual(['support'])
-    expect(support[0]!.items.map((i) => i.key)).toEqual(['overview', 'desk', 'users'])
+    expect(support.map((g) => g.id)).toEqual(['customers'])
+    expect(support[0]!.items.map((i) => i.key)).toEqual(['overview', 'users', 'desk'])
     // no permission at all: the overview only
     expect(navGroups(() => false).flatMap((g) => g.items.map((i) => i.to))).toEqual(['/'])
-    // everything: three groups, every destination once
+    // everything: four groups, every destination once
     const all = navGroups(() => true)
-    expect(all.map((g) => g.id)).toEqual(['support', 'platform', 'governance'])
-    expect(all.flatMap((g) => g.items).length).toBe(14)
+    expect(all.map((g) => g.id)).toEqual(['customers', 'system', 'money', 'company'])
+    const paths = all.flatMap((g) => g.items.map((i) => i.to))
+    expect(paths.length).toBe(16)
+    expect(new Set(paths).size).toBe(16)
   })
 
   it('gates every item but the overview behind a platform permission', () => {
@@ -104,25 +108,25 @@ describe('chart scale', () => {
 
 describe('the shell and its first pages (WP4a)', () => {
   const pages = ['pages/index.vue', 'pages/workspaces/index.vue', 'pages/workspaces/[id].vue', 'pages/users/index.vue', 'pages/users/[id].vue', 'pages/desk/index.vue', 'pages/desk/[id].vue']
-  const parts = ['layouts/default.vue', 'components/HqNav.vue', 'components/HqBarChart.vue', 'components/OpsAlertSummary.vue', 'components/NotesPanel.vue', 'components/WorkspaceTimeline.vue', 'components/WorkspaceDiagnostics.vue']
+  const parts = ['layouts/default.vue', 'components/HqNav.vue', 'components/HqBarChart.vue', 'components/OpsAlertSummary.vue', 'components/NotesPanel.vue', 'components/WorkspaceTimeline.vue', 'components/WsChannels.vue', 'components/DeskQueue.vue']
 
   it('announces nothing by hand: no role="alert", role="status" or aria-live (the kit components own the live regions)', () => {
     for (const file of [...pages, ...parts]) expect(read(file), file).not.toMatch(/role="(alert|status)"|aria-live/)
   })
 
-  it('frames every page with the kit (UiPage, UiPageHeader) and no fixed gutters', () => {
+  it('frames every page with the kit (UiFrame, one h1) and no fixed gutters', () => {
     for (const file of pages) {
       const source = read(file)
-      expect(source, file).toContain('<UiPage')
-      expect(source, file).toContain('<UiPageHeader')
+      expect(source, file).toContain('<UiFrame')
+      expect(source.match(H1), file).toHaveLength(1)
       expect(source, file).not.toMatch(/px-8 py-10|text-\[1[35]px\]/)
     }
   })
 
   it('gives every list its loading, empty and error states', () => {
-    for (const file of ['pages/workspaces/index.vue', 'pages/users/index.vue', 'pages/desk/index.vue']) {
+    for (const file of ['pages/workspaces/index.vue', 'pages/users/index.vue', 'components/DeskQueue.vue']) {
       const source = read(file)
-      expect(source, file).toMatch(/<UiTable[\s\S]*:loading="loading"[\s\S]*:error="failed"/)
+      expect(source, file).toMatch(file.startsWith('pages') ? /<UiTable[\s\S]*:loading="loading"[\s\S]*:error="failed"/ : /v-if="failed"[\s\S]*<UiSkeletonRows v-else-if="loading/)
       expect(source, file).toContain('<UiEmptyState')
       expect(source, file).toMatch(/<UiErrorState[^>]*@retry/)
     }
@@ -148,29 +152,28 @@ describe('the remaining pages (WP4b)', () => {
     expect(read('components/HqAnnounce.vue')).toContain('role="status"')
   })
 
-  it('frames every page with the kit (UiPage, UiPageHeader), with no fixed gutters, raw controls or off-token sizes', () => {
+  it('frames every page with the kit (UiFrame, one h1), with no fixed gutters, raw controls or off-token sizes', () => {
     for (const file of framed) {
       const source = read(file)
-      expect(source, file).toContain('<UiPage')
-      expect(source, file).toContain('<UiPageHeader')
+      expect(source, file).toContain('<UiFrame')
     }
     for (const file of all) {
       const source = read(file)
       expect(source, file).not.toMatch(/px-8 py-10|text-\[1[35]px\]|min-w-\[\d/)
       expect(source, file).not.toMatch(/<select|<input|<textarea|<table/)
       expect(source, file).not.toMatch(/bg-white|window\.confirm|[^.\w]confirm\(t\(/)
-      expect(source.match(/<h1|<UiPageHeader/g), file).toHaveLength(1)
+      expect(source.match(H1), file).toHaveLength(1)
     }
   })
 
   it('gives every list its loading, empty and error states', () => {
-    for (const file of ['pages/audit.vue', 'pages/staff.vue', 'pages/health.vue']) {
+    for (const file of ['pages/audit.vue', 'pages/staff.vue', 'components/FailedJobs.vue', 'pages/announcements.vue', 'pages/deletions/index.vue']) {
       const source = read(file)
       expect(source, file).toMatch(/<UiTable[\s\S]*:loading="[\s\S]*:error="/)
       expect(source, file).toContain('<UiEmptyState')
       expect(source, file).toMatch(/<UiErrorState[^>]*@retry/)
     }
-    for (const file of ['pages/operations.vue', 'pages/status.vue', 'pages/announcements.vue', 'pages/lab.vue', 'pages/deletions/index.vue']) {
+    for (const file of ['pages/operations.vue', 'pages/status.vue', 'pages/health.vue', 'pages/lab.vue']) {
       const source = read(file)
       expect(source, file).toMatch(/<UiErrorState[^>]*@retry/)
       expect(source, file).toContain('<UiEmptyState')
@@ -179,16 +182,17 @@ describe('the remaining pages (WP4b)', () => {
   })
 
   it('stacks every table on a phone, so no HQ page scrolls sideways', () => {
-    for (const file of ['pages/health.vue', 'pages/operations.vue', 'pages/audit.vue', 'pages/staff.vue']) {
-      for (const table of read(file).match(/<UiTable[^>]*>/g) ?? []) expect(table, file).toMatch(/\sstack[\s>]/)
-    }
+    const files = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.vue'))
+    const tables = files.flatMap((f) => (read(f).match(/<UiTable\s(?:"[^"]*"|[^">])*>/g) ?? []).map((table) => ({ f, table })))
+    expect(tables.length).toBeGreaterThan(30)
+    for (const { f, table } of tables) expect(table, f).toMatch(/\sstack[\s>]/)
   })
 
   it('asks before deleting a lab environment with the kit dialog, and says the result in a toast', () => {
     const lab = read('pages/lab.vue')
     expect(lab).toMatch(/await confirm\(\{ title: t\('lab\.delete'\), .*tone: 'danger' \}\)/)
     expect(lab).toContain("toast.error(")
-    for (const file of ['pages/status.vue', 'pages/announcements.vue', 'pages/deletions/index.vue', 'pages/health.vue']) expect(read(file), file).toContain('useToast().success(')
+    for (const file of ['pages/status.vue', 'components/IncidentForm.vue', 'components/AnnouncementForm.vue', 'pages/deletions/index.vue', 'components/FailedJobs.vue']) expect(read(file), file).toContain('useToast().success(')
   })
 
   it('names the navigation without a heading: nothing comes before the page h1', () => {
@@ -199,7 +203,7 @@ describe('the remaining pages (WP4b)', () => {
   })
 
   it('keeps the desk counts fresh after more pages are loaded, without dropping the rows', () => {
-    const desk = read('pages/desk/index.vue')
+    const desk = read('components/DeskQueue.vue')
     expect(desk).toMatch(/if \(items\.value\.length > 50\) refreshCounts\(\)\s+else load\(undefined, true\)/)
     const refresh = desk.slice(desk.indexOf('async function refreshCounts'), desk.indexOf('function refresh()'))
     expect(refresh).toContain('counts.value = res.meta.counts')
@@ -208,7 +212,7 @@ describe('the remaining pages (WP4b)', () => {
 
   it('has every key the pages use under states.*, in both languages', () => {
     const used = new Set<string>()
-    for (const file of [...all, 'pages/desk/index.vue']) for (const m of read(file).matchAll(/t\('(states\.[\w.]+)'/g)) used.add(m[1]!)
+    for (const file of [...all, 'components/DeskQueue.vue', 'pages/index.vue', 'pages/workspaces/index.vue', 'pages/users/index.vue']) for (const m of read(file).matchAll(/t\('(states\.[\w.]+)'/g)) used.add(m[1]!)
     expect(used.size).toBeGreaterThan(30)
     for (const messages of [en, ar]) for (const key of used) expect(typeof at(messages, key), key).toBe('string')
   })
