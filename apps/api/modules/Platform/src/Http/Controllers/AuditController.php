@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Http\Controllers;
 
+use App\Support\Csv\CsvWriter;
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
@@ -55,16 +56,16 @@ final class AuditController
     }
 
     /**
-     * The same filters as CSV (ui-refresh H19): at most EXPORT_ROWS rows of at most EXPORT_DAYS days (the last 30 when
-     * no `from` is given), newest first. Columns are facts only: the network (a.b.*.*), never a full IP, a user agent or
-     * the raw data. Cells that a spreadsheet would read as a formula are prefixed with a quote. The export itself is
+     * The same filters as CSV (ui-refresh H19): at most EXPORT_ROWS rows of at most EXPORT_DAYS days (the 30 before
+     * `to` when no `from` is given), newest first. Columns are facts only: the network (a.b.*.*), never a full IP, a user agent or
+     * the raw data. Written with CsvWriter (a cell a spreadsheet would read as a formula gets a quote). The export itself is
      * audited (`audit.exported`, with the filters) before the first row is sent.
      */
     public function export(Request $request, PlatformAudit $audit, StaffContext $staff): StreamedResponse
     {
         $filters = $this->filters($request);
-        $from = isset($filters['from']) ? Carbon::parse($filters['from']) : now()->subDays(30);
-        $to = isset($filters['to']) ? Carbon::parse($filters['to']) : now();
+        $to = isset($filters['to']) ? Carbon::parse($filters['to'])->utc() : now();
+        $from = isset($filters['from']) ? Carbon::parse($filters['from'])->utc() : $to->copy()->subDays(30);
         if ($from->diffInDays($to) > self::EXPORT_DAYS) {
             throw Problem::invalid(['from' => ['An export covers at most '.self::EXPORT_DAYS.' days.']]);
         }
@@ -78,17 +79,17 @@ final class AuditController
             if ($out === false) {
                 return;
             }
-            fputcsv($out, ['at', 'actor', 'staff_user_id', 'action', 'target_type', 'target_id', 'workspace_id', 'organization_id', 'reason', 'step_up', 'network', 'summary'], escape: '');
+            CsvWriter::row($out, ['at', 'actor', 'staff_user_id', 'action', 'target_type', 'target_id', 'workspace_id', 'organization_id', 'reason', 'step_up', 'network', 'summary']);
             foreach ($query->cursor() as $e) {
                 /** @var AuditEvent $e */
                 $summary = PlatformAudit::dataSummary($e->data) ?? [];
                 $ip = $e->request['ip'] ?? null;
-                fputcsv($out, array_map(self::cell(...), [
+                CsvWriter::row($out, [
                     $e->at->utc()->toIso8601String(), $e->actor, $e->staff_user_id, $e->action, $e->target_type, $e->target_id,
                     $e->workspace_id, $e->organization_id, $e->reason, ($e->request['step_up'] ?? false) === true ? 'yes' : 'no',
                     is_string($ip) && $ip !== '' ? UserDirectory::network($ip) : null,
                     implode('; ', array_map(fn (string $k, string $v): string => "{$k}={$v}", array_keys($summary), $summary)),
-                ]), escape: '');
+                ]);
             }
             fclose($out);
         }, 'trik-hq-audit-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-store']);
@@ -125,16 +126,9 @@ final class AuditController
             ->when($filters['target_id'] ?? null, fn ($q, $v) => $q->where('target_id', $v))
             ->when(filter_var($filters['step_up'] ?? false, FILTER_VALIDATE_BOOLEAN), fn ($q) => $q->whereRaw("(request->>'step_up') = 'true'"))
             ->when(filter_var($filters['actions_only'] ?? false, FILTER_VALIDATE_BOOLEAN), fn ($q) => $q->where('action', '<>', 'request'))
-            ->when($filters['from'] ?? null, fn ($q, $v) => $q->where('at', '>=', Carbon::parse((string) $v)))
-            ->when($filters['to'] ?? null, fn ($q, $v) => $q->where('at', '<', Carbon::parse((string) $v)));
-    }
-
-    /** A CSV cell: text a spreadsheet would run as a formula (=, +, -, @, tab, carriage return) gets a leading quote. */
-    public static function cell(mixed $v): string
-    {
-        $text = $v === null ? '' : (is_scalar($v) ? (string) $v : '');
-
-        return $text !== '' && in_array($text[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'".$text : $text;
+            // in UTC: a bound date is written without its offset, so 12:00+02:00 would otherwise mean 12:00 UTC
+            ->when($filters['from'] ?? null, fn ($q, $v) => $q->where('at', '>=', Carbon::parse((string) $v)->utc()))
+            ->when($filters['to'] ?? null, fn ($q, $v) => $q->where('at', '<', Carbon::parse((string) $v)->utc()));
     }
 
     /** One user's security changes (#515), for `platform.users.audit`: only rows targeting this user, no request or raw data. */

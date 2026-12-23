@@ -40,8 +40,8 @@ final class WhatsNewController
             'title_en' => ['required', 'string', 'min:3', 'max:120'],
             'body_ar' => ['required', 'string', 'min:3', 'max:500'],
             'body_en' => ['required', 'string', 'min:3', 'max:500'],
-            // a path inside the web app ("Show me"), never another site
-            'link' => ['sometimes', 'nullable', 'string', 'max:200', 'regex:#^/[a-z0-9/_-]*$#'],
+            // a path inside the web app ("Show me"), never another site (`//host` neither)
+            'link' => ['sometimes', 'nullable', 'string', 'max:200', 'regex:#^/(?!/)[a-z0-9/_-]*$#D'],
             'published_at' => ['sometimes', 'nullable', 'date'],
             'reason' => ['required', 'string', 'min:3', 'max:500'],
         ]);

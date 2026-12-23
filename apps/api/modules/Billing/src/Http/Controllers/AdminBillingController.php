@@ -70,8 +70,10 @@ final class AdminBillingController
         return response()->json(['data' => $billing->show($workspace)]);
     }
 
-    /** The plan catalogue, hidden plans too (owner staff: platform.plans.manage). */
-    /** Every plan, with its subscriptions by status and monthly revenue per currency (ui-refresh H15). */
+    /**
+     * The plan catalogue, hidden plans too (owner staff: platform.plans.manage), each with its subscriptions by status
+     * and monthly revenue per currency (ui-refresh H15).
+     */
     public function plans(PlanEditor $editor, BillingStats $stats): JsonResponse
     {
         $figures = $stats->plans();

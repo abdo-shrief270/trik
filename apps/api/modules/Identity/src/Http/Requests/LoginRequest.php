@@ -58,9 +58,10 @@ final class LoginRequest extends FormRequest
 
         if ($user === null || ! $valid) {
             RateLimiter::hit($key, self::DECAY_SECONDS);
-            RateLimiter::hit($accountKey, self::ACCOUNT_DECAY_SECONDS);
-            // the lock starts now: mirror it on the account so Trik HQ can list locked accounts (ui-refresh H6)
-            if ($user !== null && RateLimiter::attempts($accountKey) === self::MAX_ATTEMPTS_PER_ACCOUNT) {
+            $failures = RateLimiter::hit($accountKey, self::ACCOUNT_DECAY_SECONDS);
+            // the lock starts now: mirror it on the account so Trik HQ can list locked accounts (ui-refresh H6). By the
+            // count this very hit returned: with failures in parallel, exactly one of them is the last allowed one.
+            if ($user !== null && $failures === self::MAX_ATTEMPTS_PER_ACCOUNT) {
                 User::query()->whereKey($user->id)->update(['sign_in_locked_until' => now()->addSeconds(max(1, RateLimiter::availableIn($accountKey)))]);
             }
 

@@ -61,7 +61,7 @@ final class WhatsNew
     public function publish(array $in, string $reason): array
     {
         $id = (string) Str::uuid7();
-        $at = isset($in['published_at']) ? Carbon::parse($in['published_at']) : now();
+        $at = isset($in['published_at']) ? Carbon::parse($in['published_at'])->utc() : now(); // UTC: a bound date is written without its offset
         Catalog::transaction(function () use ($id, $in, $at, $reason): void {
             Catalog::table('platform_whats_new')->insert([
                 'id' => $id, 'kind' => $in['kind'], 'version' => $in['version'] ?? null,

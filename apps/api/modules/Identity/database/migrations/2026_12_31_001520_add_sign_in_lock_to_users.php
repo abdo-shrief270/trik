@@ -15,6 +15,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement("set local lock_timeout = '5s'"); // never queue the live release behind a waiting lock
         DB::statement('alter table users add column if not exists sign_in_locked_until timestamptz');
         DB::statement('create index if not exists users_sign_in_locked_idx on users (sign_in_locked_until) where sign_in_locked_until is not null');
     }

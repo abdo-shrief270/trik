@@ -20,6 +20,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement("set local lock_timeout = '5s'"); // never queue the live release behind a waiting lock
         DB::statement(<<<'SQL'
             create table platform_whats_new (
                 id uuid primary key,

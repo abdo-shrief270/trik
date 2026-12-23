@@ -279,9 +279,10 @@ final class StatusPage
         if ($start->isFuture()) {
             return ['duration_seconds' => null, 'ongoing' => false];
         }
+        // signed: maintenance closed before its planned start lasted 0 seconds
         $end = $r->resolved_at !== null ? Carbon::parse((string) $r->resolved_at) : now();
 
-        return ['duration_seconds' => max(0, (int) $start->diffInSeconds($end, true)), 'ongoing' => $r->resolved_at === null];
+        return ['duration_seconds' => max(0, (int) $start->diffInSeconds($end)), 'ongoing' => $r->resolved_at === null];
     }
 
     /** @return array<string, mixed> */
