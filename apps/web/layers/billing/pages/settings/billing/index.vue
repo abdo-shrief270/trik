@@ -25,7 +25,7 @@ async function changed() {
 // Back from a checkout: only the API knows whether it was paid (never the address)
 const route = useRoute()
 const router = useRouter()
-const { state: checkout, slow, payment, check } = useCheckoutReturn(() => void changed())
+const { state: checkout, slow, stopped, payment, check } = useCheckoutReturn(() => void changed())
 
 // ---- one invoice in the end panel (?invoice=…, so emails can link to it)
 const openId = computed(() => (typeof route.query.invoice === 'string' ? route.query.invoice : null))
@@ -69,7 +69,7 @@ const orgBilling = computed(() => mayOrganisationBilling(session.organizations.f
 <template>
   <SettingsFrame v-model:aside-open="panel" :subtitle="t('billing.sub')" feature="billing" permission="billing.subscription.view" panel :aside-label="t('billing.invoices.one')" :dirty="canManage && sub ? overageDirty : undefined" :saving="busy === 'overage'" @save="saveOverage" @discard="overage.reset()">
     <div role="status" class="empty:hidden" data-checkout>
-      <UiAlert v-if="checkout === 'checking'" tone="info" :title="t('billing.returned.checkingTitle')">{{ t(slow ? 'billing.returned.slowBody' : 'billing.returned.checkingBody') }}<template v-if="slow" #action><UiButton size="sm" variant="secondary" @click="check">{{ t('billing.returned.again') }}</UiButton></template></UiAlert>
+      <UiAlert v-if="checkout === 'checking'" tone="info" :title="t('billing.returned.checkingTitle')">{{ t(stopped ? 'billing.returned.stoppedBody' : slow ? 'billing.returned.slowBody' : 'billing.returned.checkingBody') }}<template v-if="slow" #action><UiButton size="sm" variant="secondary" @click="check">{{ t('billing.returned.again') }}</UiButton></template></UiAlert>
       <UiAlert v-else-if="checkout === 'paid'" tone="success" :title="t('billing.returned.paidTitle')">{{ payment ? t('billing.returned.paidAmount', { amount: money(payment.amount, locale, payment.currency) }) : '' }} {{ t('billing.returned.paidBody') }}</UiAlert>
       <UiAlert v-else-if="checkout === 'failed'" tone="warning" :title="t('billing.returned.failedTitle')">{{ t('billing.returned.failedBody') }}</UiAlert>
       <UiAlert v-else-if="checkout === 'unknown'" tone="warning" :title="t('billing.returned.unknownTitle')">{{ t('billing.returned.unknownBody') }}</UiAlert>

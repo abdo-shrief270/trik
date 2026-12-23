@@ -5521,6 +5521,7 @@
       "checkingTitle": "Checking your payment",
       "checkingBody": "The payment company tells us in a few seconds. You can stay on this page.",
       "slowBody": "The payment company hasn't answered yet. We keep checking; if you did pay, there is no need to pay again.",
+      "stoppedBody": "The payment company still hasn't answered, so we stopped checking. If you did pay, there is no need to pay again: check now, or come back to this page later.",
       "again": "Check now",
       "paidAmount": "We received {amount}.",
       "unknownTitle": "We can't find this payment",

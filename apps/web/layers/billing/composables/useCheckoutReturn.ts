@@ -1,5 +1,5 @@
 import type { components } from '~/types/api'
-import { checkoutAskDelay } from '../utils/billing'
+import { CHECKOUT_ASKS, checkoutAskDelay } from '../utils/billing'
 
 type Payment = components['schemas']['BillingPayment']
 const PAYMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -7,7 +7,7 @@ const PAYMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /**
  * Back from a checkout (`/settings/billing?payment=<id>`): was it really paid? Only GET /billing/payments/{payment} says,
  * from the gateway's signed event; nothing else in the address counts. A pending payment is asked for again, further and
- * further apart, until it is decided. `state`:
+ * further apart, until it is decided or about ten minutes went by (`stopped`: `check()` starts again). `state`:
  *
  * - `checking`: no answer yet; `slow` once that has taken a while;
  * - `paid`, `failed`: decided (`paid` calls `onPaid`);
@@ -21,6 +21,7 @@ export function useCheckoutReturn(onPaid: () => void) {
   const payment = ref<Payment | null>(null)
   const state = ref<'checking' | 'paid' | 'failed' | 'unknown' | null>(null)
   const slow = ref(false)
+  const stopped = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
   let turn = 0
 
@@ -46,16 +47,17 @@ export function useCheckoutReturn(onPaid: () => void) {
       if (e instanceof ApiError && e.problem.retryAfter !== undefined) wait = Math.max(wait, e.problem.retryAfter * 1000)
     }
     slow.value = tries >= 6
+    if (tries + 1 >= CHECKOUT_ASKS) return void (stopped.value = true)
     timer = setTimeout(() => void ask(tries + 1), wait)
   }
   /** From the start: the person asked for it, or the page opened. */
   function check() {
     state.value = id.value ? 'checking' : null
-    slow.value = false
+    slow.value = stopped.value = false
     payment.value = null
     void ask()
   }
   onMounted(() => { watch([id, () => session.workspaceId], check, { immediate: true }) })
   onScopeDispose(() => { turn++; clearTimeout(timer) })
-  return { state, slow, payment, check }
+  return { state, slow, stopped, payment, check }
 }
