@@ -25,6 +25,9 @@ final class DailyDigestNotice extends Notification implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [10, 60, 300];
 
+    /** The weekly digest (ui-refresh A12): numbers from `from` to `day`. A plain property, so notices queued before it still read. */
+    public bool $weekly = false;
+
     /** @param array<string, mixed> $numbers */
     public function __construct(
         public readonly string $workspace,
@@ -58,11 +61,12 @@ final class DailyDigestNotice extends Notification implements ShouldQueue
         $usd = '$'.number_format($cost / 1_000_000, 2);
         $egp = number_format(LocalEstimate::egp($cost)['amount_minor'] / 100, 2);
         $day = is_string($n['day'] ?? null) ? $n['day'] : '';
+        $from = is_string($n['from'] ?? null) ? $n['from'] : $day;
         $unsubscribe = rtrim((string) config('app.frontend_url'), '/').'/unsubscribe?'.$this->unsubscribeQuery;
         $oneClick = rtrim((string) config('app.url'), '/').'/v1/analytics/digest/unsubscribe?'.$this->unsubscribeQuery;
 
         return (new MailMessage)
-            ->subject("{$ws} · ملخص يوم {$day} / Daily summary {$day}")
+            ->subject($this->weekly ? "{$ws} · ملخص الأسبوع {$from} – {$day} / Weekly summary {$from} – {$day}" : "{$ws} · ملخص يوم {$day} / Daily summary {$day}")
             ->greeting('صباح الخير،')
             ->line("الطلبات: {$int($o['placed'] ?? 0)} جديدة، {$int($o['confirmed'] ?? 0)} اتأكدت، {$int($o['cancelled'] ?? 0)} اتلغت (نسبة التأكيد {$rate}).")
             ->line("المحادثات: {$int($c['started'] ?? 0)} جديدة؛ دلوقتي {$int($now['unread_conversations'] ?? 0)} مش مقروءة و{$int($now['overdue_conversations'] ?? 0)} متأخرة.")
@@ -72,7 +76,7 @@ final class DailyDigestNotice extends Notification implements ShouldQueue
             ->line("Conversations: {$int($c['started'] ?? 0)} new; now {$int($now['unread_conversations'] ?? 0)} unread and {$int($now['overdue_conversations'] ?? 0)} overdue.")
             ->line("Confirmed revenue: {$money($revenue['confirmed_minor'] ?? 0)}. Message costs: {$usd} (about EGP {$egp}, an estimate).")
             ->action('التقارير · Reports', $this->url)
-            ->line("لإيقاف الملخص اليومي / To stop the daily summary: {$unsubscribe}")
+            ->line($this->weekly ? "لإيقاف الملخص الأسبوعي / To stop the weekly summary: {$unsubscribe}" : "لإيقاف الملخص اليومي / To stop the daily summary: {$unsubscribe}")
             ->withSymfonyMessage(function (Email $message) use ($oneClick): void {
                 $message->getHeaders()->addTextHeader('List-Unsubscribe', '<'.$oneClick.'>');
                 $message->getHeaders()->addTextHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
