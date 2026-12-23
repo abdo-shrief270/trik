@@ -455,6 +455,9 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - **Google access tokens are encrypted in the cache.**
 
 ### Fixed
+- **Trik HQ lists load more** (found in the review of the ui-refresh HQ APIs): "Load more" on the workspaces, users and
+  desk lists answered 400 `invalid-cursor`, because the cursor names the ordering columns with their alias
+  (`w.created_at`) and the check looked for the bare name. Each list now has a test that reads every page.
 - Rotating a store API key at the 10-key limit no longer answers `key-limit`: a replaced key in its last 24 hours
   doesn't count (keys and replaced keys together stay under 20).
 - **Profit and ads review follow-ups (#584):** ad spend is no longer counted twice when a campaign-level CSV and an

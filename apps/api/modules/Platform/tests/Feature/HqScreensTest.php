@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Modules\Identity\Application\AccountAdministration;
 use Modules\Identity\Infrastructure\Models\User;
+use Modules\Platform\Application\PlatformAudit;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Domain\Provider;
@@ -67,6 +68,24 @@ describe('workspaces list (H2)', function (): void {
         paAs($this->admin)->getJson('/v1/admin/workspaces?plan=DROP%20TABLE')->assertUnprocessable();
     });
 
+    it('loads more: workspaces and users page by page, with a filter too, each row once', function (): void {
+        foreach (['Kenz Kids', 'Nile Shoes', 'Roots Coffee'] as $name) {
+            hqSubscription(ownerWithWorkspace($name)['workspace'], 'active');
+        }
+        foreach (['/v1/admin/workspaces?', '/v1/admin/workspaces?state=active&', '/v1/admin/users?', '/v1/admin/users?filter=no_two_factor&'] as $path) {
+            $all = paAs($this->admin)->getJson("{$path}per_page=100")->assertOk()->json('data.*.id');
+            $paged = [];
+            $cursor = null;
+            do {
+                $page = paAs($this->admin)->getJson("{$path}per_page=2".($cursor !== null ? '&cursor='.urlencode($cursor) : ''))->assertOk();
+                $paged = [...$paged, ...$page->json('data.*.id')];
+                $cursor = $page->json('meta.next_cursor');
+            } while ($cursor !== null && count($paged) < 50);
+            expect($paged)->toBe($all)->and(count($paged))->toBeGreaterThan(2);
+        }
+        paAs($this->admin)->getJson('/v1/admin/workspaces?cursor=bm9wZQ')->assertStatus(400);
+    });
+
     it('finds them on their own shard (ADR 0015)', function (): void {
         useSecondShard();
         $before = config('shards.placement');
@@ -120,7 +139,15 @@ describe('workspace tabs (H26 to H29)', function (): void {
         expect(paAs($this->admin)->getJson("/v1/admin/workspaces/{$this->ws}/audit?who=staff")->json('data.*.source'))->each->toBe('staff')
             ->and(paAs($this->admin)->getJson("/v1/admin/workspaces/{$this->ws}/audit?who=team")->json('data.*.source'))->each->toBe('team')
             ->and(paAs($this->admin)->getJson("/v1/admin/workspaces/{$this->ws}/audit?action=flags.changed")->json('data.*.action'))->toBe(['flags.changed']);
-        paAs($this->admin)->getJson("/v1/admin/workspaces/{$this->ws}/audit?per_page=1")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('meta.next_cursor', fn ($c) => is_string($c));
+        // page by page through both logs: every event once, in the same order
+        $paged = [];
+        $cursor = null;
+        do {
+            $page = paAs($this->admin)->getJson("/v1/admin/workspaces/{$this->ws}/audit?per_page=1".($cursor !== null ? '&cursor='.urlencode($cursor) : ''))->assertOk();
+            $paged = [...$paged, ...$page->json('data.*.id')];
+            $cursor = $page->json('meta.next_cursor');
+        } while ($cursor !== null && count($paged) < 50);
+        expect($paged)->toBe($all->json('data.*.id'))->and(count($paged))->toBeGreaterThan(1);
         paAs($this->admin)->getJson('/v1/admin/workspaces/'.Str::uuid().'/audit')->assertNotFound();
     });
 
@@ -222,10 +249,27 @@ describe('audit (H19)', function (): void {
             ->and(Catalog::table('platform_audit_events')->where('action', 'audit.exported')->count())->toBe(1);
 
         paAs($this->admin)->get('/v1/admin/audit/export?from='.urlencode(now()->subDays(100)->toIso8601String()))->assertUnprocessable();
+        // a formula after leading blanks is still a formula to a spreadsheet
+        app(PlatformAudit::class)->record('note.test', 'probe@trik.example', reason: "\u{00A0} =1+1");
+        expect(paAs($this->admin)->get('/v1/admin/audit/export?action=note.test')->streamedContent())->toContain("'\u{00A0} =1+1");
+
         $support = paSignIn(paUser(PlatformRole::Support));
         paAs($support)->get('/v1/admin/audit/export')->assertForbidden();
         $this->travel(11)->minutes();
         paAs($this->admin)->get('/v1/admin/audit/export')->assertStatus(401);
+    });
+
+    it('reads a window with an offset as that moment, and exports the 30 days before `to` when only `to` is given', function (): void {
+        foreach (['window.before' => now()->subMinutes(90), 'window.inside' => now()->subMinutes(30), 'window.old' => now()->subDays(50)] as $action => $at) {
+            $this->travelTo($at, fn () => app(PlatformAudit::class)->record($action, 'probe@trik.example'));
+        }
+        $from = urlencode(now()->subHour()->setTimezone('+02:00')->toIso8601String()); // an hour ago, written with an offset
+        expect(paAs($this->admin)->getJson("/v1/admin/audit?actions_only=1&per_page=100&from={$from}")->assertOk()->json('data.*.action'))
+            ->toContain('window.inside')->not->toContain('window.before');
+
+        $to = urlencode(now()->subDays(40)->toIso8601String());
+        expect(paAs($this->admin)->get("/v1/admin/audit/export?to={$to}")->assertOk()->streamedContent())
+            ->toContain('window.old')->not->toContain('window.inside');
     });
 });
 
@@ -296,5 +340,18 @@ describe('status page history (C9 to C11)', function (): void {
         test()->flushHeaders()->getJson('/v1/status/incidents/not-a-uuid')->assertNotFound();
         expect(paAs($again)->getJson('/v1/admin/status/incidents?kind=maintenance')->json('data'))->toBe([])
             ->and(paAs($again)->getJson('/v1/admin/status/incidents?kind=incident')->json('data.0.duration_seconds'))->toBeGreaterThanOrEqual(1790);
+    });
+
+    it('counts no time for maintenance closed before its planned start', function (): void {
+        $m = paAs($this->admin)->postJson('/v1/admin/status/incidents', [
+            'kind' => 'maintenance', 'status' => 'scheduled', 'impact' => 'minor', 'components' => ['api'],
+            'title_ar' => 'صيانة مخططة', 'title_en' => 'Planned maintenance', 'body_ar' => 'تحديث قاعدة البيانات', 'body_en' => 'A database upgrade',
+            'scheduled_start' => now()->addMinutes(20)->toIso8601String(), 'scheduled_end' => now()->addMinutes(50)->toIso8601String(),
+        ])->assertCreated()->json('data');
+        expect($m)->toMatchArray(['duration_seconds' => null, 'ongoing' => false]);
+        paAs($this->admin)->postJson("/v1/admin/status/incidents/{$m['id']}/updates", ['status' => 'completed', 'body_ar' => 'اتلغت', 'body_en' => 'Cancelled'])->assertOk();
+        $this->travel(25)->minutes();
+        app('auth')->forgetGuards();
+        test()->flushHeaders()->getJson("/v1/status/incidents/{$m['id']}")->assertOk()->assertJsonPath('data.duration_seconds', 0)->assertJsonPath('data.ongoing', false);
     });
 });

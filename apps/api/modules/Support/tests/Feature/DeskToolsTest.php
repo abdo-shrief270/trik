@@ -40,6 +40,13 @@ it('measures how long the seller waited for the first reply', function (): void 
     expect(paAs($this->agent)->getJson('/v1/admin/desk/tickets?view=all')->json('data.0.first_reply_seconds'))->toBeGreaterThanOrEqual(1019);
 });
 
+it('loads more tickets, each once', function (): void {
+    $ids = [dtTicket($this->seller)['id'], dtTicket($this->seller)['id'], dtTicket($this->seller)['id']];
+    $first = paAs($this->agent)->getJson('/v1/admin/desk/tickets?view=all&per_page=2')->assertOk();
+    $second = paAs($this->agent)->getJson('/v1/admin/desk/tickets?view=all&per_page=2&cursor='.urlencode((string) $first->json('meta.next_cursor')))->assertOk();
+    expect([...$first->json('data.*.id'), ...$second->json('data.*.id')])->toHaveCount(3)->toEqualCanonicalizing($ids);
+});
+
 it('keeps saved replies: support adds and edits them, leads remove them, audited without the text', function (): void {
     $r = paAs($this->agent)->postJson('/v1/admin/desk/saved-replies', ['title' => 'Quality drop', 'body' => 'WhatsApp lowered the quality of your number…', 'language' => 'en'])
         ->assertCreated()->json('data');

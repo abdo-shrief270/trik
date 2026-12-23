@@ -29,7 +29,7 @@ final class DeskController
             'q' => ['sometimes', 'string', 'max:100'],
         ]);
         $page = $desk->queue($q['view'] ?? 'open', $q['status'] ?? null, $q['priority'] ?? null, $q['q'] ?? null,
-            CursorPage::perPage($request), CursorPage::cursor($request, ['updated_at' => 'datetime', 'id' => 'uuid']));
+            CursorPage::perPage($request), CursorPage::cursor($request, ['t.updated_at' => 'datetime', 't.id' => 'uuid']));
 
         $res = CursorPage::response($page, fn (stdClass $t): array => $desk->row($t));
         $body = (array) $res->getData(true);

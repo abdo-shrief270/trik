@@ -41,7 +41,7 @@ final class AccountsController
         ]);
 
         $page = $directory->search($data['q'] ?? null, (bool) ($data['include_lab'] ?? false), CursorPage::perPage($request),
-            CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']), $data['plan'] ?? null, $data['state'] ?? null, (bool) ($data['needs_look'] ?? false));
+            CursorPage::cursor($request, ['w.created_at' => 'datetime', 'w.id' => 'uuid']), $data['plan'] ?? null, $data['state'] ?? null, (bool) ($data['needs_look'] ?? false));
         $rows = array_values($page->items());
         $metrics = $directory->metrics($rows);
         $signals = $directory->signals($rows);
@@ -91,7 +91,7 @@ final class AccountsController
         ]);
         $this->requireWorkspace($workspace, $directory);
         $page = $audit->page($workspace, $in['who'] ?? 'all', $in['action'] ?? null, isset($in['days']) ? (int) $in['days'] : null,
-            CursorPage::perPage($request), CursorPage::cursor($request, ['at' => 'datetime', 'id' => 'uuid']));
+            CursorPage::perPage($request), CursorPage::cursor($request, ['e.at' => 'datetime', 'e.id' => 'uuid']));
 
         return CursorPage::response($page, WorkspaceAudit::present(...));
     }
@@ -185,7 +185,7 @@ final class AccountsController
             'filter' => ['sometimes', 'nullable', Rule::in(UserDirectory::FILTERS)],
         ]);
 
-        $page = $directory->search($data['q'] ?? null, CursorPage::perPage($request), CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']), $data['filter'] ?? null);
+        $page = $directory->search($data['q'] ?? null, CursorPage::perPage($request), CursorPage::cursor($request, ['u.created_at' => 'datetime', 'u.id' => 'uuid']), $data['filter'] ?? null);
 
         return CursorPage::response($page, fn (stdClass $row): array => $directory->present($row));
     }

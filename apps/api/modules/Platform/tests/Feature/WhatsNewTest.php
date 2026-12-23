@@ -57,9 +57,16 @@ it('shows sellers the published entries with an unread count until they open the
         ->and(Catalog::table('platform_audit_events')->whereIn('action', ['whats_new.published', 'whats_new.withdrawn'])->count())->toBe(3);
 });
 
+it('publishes at the moment written, whatever its offset', function (): void {
+    $at = now()->addHour()->startOfSecond();
+    paAs($this->admin)->postJson('/v1/admin/whats-new', wnEntry(['published_at' => $at->copy()->setTimezone('+03:00')->toIso8601String()]))
+        ->assertCreated()->assertJsonPath('data.published_at', $at->copy()->utc()->toIso8601String());
+});
+
 it('needs the permission, a fresh code, a reason and a link inside the app', function (): void {
     paAs($this->admin)->postJson('/v1/admin/whats-new', wnEntry(['link' => 'https://evil.example/x']))->assertUnprocessable();
     paAs($this->admin)->postJson('/v1/admin/whats-new', wnEntry(['link' => '//evil.example']))->assertUnprocessable();
+    paAs($this->admin)->postJson('/v1/admin/whats-new', wnEntry(['link' => '//localhost/x']))->assertUnprocessable(); // another host, without a dot
     paAs($this->admin)->postJson('/v1/admin/whats-new', wnEntry(['reason' => null]))->assertUnprocessable();
     paAs($this->admin)->postJson('/v1/admin/whats-new', wnEntry(['kind' => 'breaking']))->assertUnprocessable();
     $support = paSignIn(paUser(PlatformRole::Support));
