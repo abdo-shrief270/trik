@@ -266,6 +266,10 @@ several files.
 
 Choose **Request export** again.
 
+### "This file holds phone numbers or emails your role can't see. Request your own export."
+
+A colleague who may see phone numbers made that file. Request an export yourself: yours has the numbers masked.
+
 ### A customer still gets my replies after I blocked them
 
 Blocking stops automatic messages only. A reply a team member writes by hand is still sent.

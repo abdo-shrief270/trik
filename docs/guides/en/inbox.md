@@ -67,7 +67,7 @@ A queue with its filters and search can be kept as a view, yours alone (up to 20
 3. Next time, pick the view under **Saved views** in the side panel, or in **Filters**. The two buttons next to a view
    in **Filters** rename and delete it.
 
-The channel filter and the sort are not kept in a saved view.
+A saved view keeps the sort. The channel filter is not kept.
 
 On a computer: **J** and **K** move through the list, **Enter** opens a conversation, **R** goes to the reply box,
 **M** to a note, **E** closes the conversation, **S** snoozes it, **T** opens its tags, **P** its priority, **X** ticks

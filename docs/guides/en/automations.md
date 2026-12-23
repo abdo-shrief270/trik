@@ -97,6 +97,11 @@ Use **Send a WhatsApp template** instead of **Send a message**.
 An automation can do only what the person who publishes it may do. Ask an owner or an admin to publish it. If that
 person's role changes later, someone who has the permission must publish it again.
 
+### Someone else saved the automation while I was editing
+
+Trik asks before it replaces anything. **Keep mine** replaces their version with yours. **Take theirs** shows their version,
+and your changes on the page are lost.
+
 ## Related guides
 
 - [Message templates and the 24-hour window](./message-templates.md)

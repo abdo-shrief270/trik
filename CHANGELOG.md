@@ -37,6 +37,9 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
     nothing loaded from outside. `SITE_URL` and `HQ_URL` (optional) are what they link to.
   - **Joined to the new APIs** (#622): order chips, filters and events in the inbox, live counts, search, exports, net profit
     per order.
+  - **Last wiring** (#625): nobody saves over somebody else's change to an automation, a chat's owner or a feature; the billing
+    page says a payment is received only once the gateway has said so; a shop with `customer_pages` chooses the courier's
+    tracking page or Trik's; the tracking page shows what is left to pay the courier; saved inbox views keep their sort.
 - **User guides**: 20 new guides for the new pages, and every older one checked against the new screens; a runbook for
   releasing a feature (`docs/runbooks/feature-rollout.md`).
 - **UI refresh, API round 3** (backend; API-ROUND3.md): loose ends before the release.
@@ -122,7 +125,9 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 - Text typed in one chat is kept when you open another (#613).
 - Payment emails show what was charged or is due, not the total before credit; the "email changed by support" notice is in
   the person's language; the webhook email links to the right page (#620).
-- Trik HQ: the timeline shows words instead of codes; dates are always Cairo time (#618).
+- Trik HQ: the timeline shows words instead of codes; dates are always Cairo time (#618). Granting credit or trial days again
+  after a lost answer counts once (#625).
+- Amounts in KWD, BHD, OMR and JOD show and save with three decimals on every screen (#625).
 
 ### Fixed (reports, exports, messages and Trik HQ, API round 3)
 - **Customer export:** a file with phones and emails in clear can only be downloaded by people who may see them (403

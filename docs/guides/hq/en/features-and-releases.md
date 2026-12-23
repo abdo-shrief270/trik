@@ -153,7 +153,9 @@ That changes what paying customers have. Do it on **Plans and features**, which 
 
 ### "The numbers changed while you were writing. Look at them again, then save."
 
-Workspaces or rules changed meanwhile. Your changes are still there. Check the new numbers and save again.
+Workspaces or rules changed meanwhile. Your changes are still there. Check the new numbers and save again. When
+someone else changed the same feature, nothing is saved: Trik shows how it is now, and pressing the button again saves on
+top of that.
 
 ### A release didn't happen at its time
 

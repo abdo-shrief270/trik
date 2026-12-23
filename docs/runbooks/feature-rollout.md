@@ -142,7 +142,7 @@ Run the guard first: [`v1.8.0.md`](../releases/v1.8.0.md#5-rolling-back).
 | You picked a shop and it still doesn't have it | The feature is on the server's setting or off; something it needs is off there; or the shop has an override off | The workspace's **Features** tab says which |
 | "Something it needs is off…" when you save | The need covers fewer shops than your change | Tick **Turn on what it needs in the same change** |
 | "Some customers would lose a feature their plan includes" | You took a plan out | Do it on **Plans and features** |
-| Someone else changed the feature meanwhile | Two people on one feature | Look at the new state, then save again |
+| Someone else changed the feature meanwhile | Two people on one feature. Nothing was saved | Read how it is now, then press the button again |
 | On, but its page answers with an error | The server part is missing (a key, a scanner, a gateway) | Turn it off for that shop, finish the step in the release notes |
 | Deposit payment links stay off | The code refuses them in production until a real gateway exists | Nothing to do in HQ |
 

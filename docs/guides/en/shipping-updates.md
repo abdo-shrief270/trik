@@ -29,6 +29,9 @@ Inside the 24-hour window Trik writes a normal message. Outside it WhatsApp allo
 ([Message templates and the 24-hour window](./message-templates.md)). In a template, the first variable is the
 customer name, the second the order number, the third the tracking link (not for delivered and returned).
 
+If your workspace has Trik's customer pages, **Tracking link in the messages** lets you choose where that link goes:
+**The courier's page**, or **Trik's page** with the order's steps, the courier and what is left to pay.
+
 ## Offer a new day when a delivery fails
 
 This part shows if your plan has couriers. On the same page, under **When a delivery fails**:

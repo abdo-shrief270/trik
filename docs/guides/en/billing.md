@@ -193,6 +193,11 @@ included orders**, or upgrade. Orders that were held back are on the board for y
 The workspace is limited: the trial ended, a payment is overdue or the plan was cancelled. Choose **Open Billing** in
 the message and choose a plan or pay the invoice.
 
+### "Checking your payment"
+
+You came back from the payment page and the payment company hasn't confirmed yet. It usually takes a few seconds. If you
+did pay, don't pay again: choose **Check now**, or come back to the page later.
+
 ## Related guides
 
 - [Campaigns and consent](./campaigns.md)

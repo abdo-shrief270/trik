@@ -233,7 +233,7 @@ cutover first (Ansible refuses `--tags app` until then), then the tombstone key,
 and encrypted sessions.
 
 **v1.8.0 is next** (from `next/ui`, through `main`; notes and the owner's steps in `docs/releases/v1.8.0.md`): the UI refresh of
-every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #623). New flags, `none` in
+every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #625). New flags, `none` in
 production: `notifications`, `command_bar`, `order_exports`, `customer_pages`. From this release features are released in
 **HQ › Features**, not with `FEATURE_*` settings: `docs/runbooks/feature-rollout.md`. Not done: real payment gateways and
 couriers (#149, #202), showing the website chat inside a shop's site (the edge forbids framing the app), the APP_KEY
