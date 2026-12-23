@@ -190,6 +190,11 @@ it('lets only people who may see phones and emails download a file that holds th
     inboxAs($masked['headers'])->getJson("/v1/contacts/exports/{$id}/download")->assertForbidden();
     inboxAs($this->h)->get("/v1/contacts/exports/{$id}/download")->assertOk();
 
+    // nor what a colleague searched for: a phone, an email
+    exportContacts($this->h, ['phone' => '01012345678'])->assertStatus(202);
+    expect(json_encode(inboxAs($this->h)->getJson('/v1/contacts/exports')->assertOk()->json('data.*.filters')))->toContain('1012345678')
+        ->and(inboxAs($masked['headers'])->getJson('/v1/contacts/exports')->assertOk()->getContent())->not->toContain('1012345678');
+
     $own = exportContacts($masked['headers'])->assertStatus(202)->json('data.id');
     inboxAs($masked['headers'])->get("/v1/contacts/exports/{$own}/download")->assertOk();
 });
@@ -221,6 +226,13 @@ it('leaves no export file behind: a lost build, an erased customer, a deleted wo
     inWs($this->ws, fn () => app(ContactsPersonalData::class)->redact(new DataSubject(['201055566677'])));
     expect($status($ready))->toBe('expired');
     Storage::disk('local')->assertMissing("contact-exports/{$this->ws}/{$ready}.csv");
+
+    // the row was read just before the build stored its file: the file goes too
+    $late = $build();
+    inWs($this->ws, fn () => ContactExport::query()->whereKey($late)->update(['status' => 'running', 'path' => null]));
+    inWs($this->ws, fn () => app(ContactExports::class)->forgetFiles());
+    expect($status($late))->toBe('expired');
+    Storage::disk('local')->assertMissing("contact-exports/{$this->ws}/{$late}.csv");
 
     $orphan = 'contact-exports/'.Str::uuid().'/'.Str::uuid().'.csv';
     Storage::disk('local')->put($orphan, 'x');

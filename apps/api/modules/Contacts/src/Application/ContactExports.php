@@ -166,7 +166,7 @@ final class ContactExports
         if ($export === null) {
             return;
         }
-        $export->forceFill(['status' => 'failed', 'path' => null, 'error' => mb_substr($error, 0, 255)])->save();
+        $export->forceFill(['status' => 'failed', 'path' => null, 'error' => mb_substr($error, 0, 255), 'filters' => (object) []])->save();
         Storage::disk($export->disk)->delete(self::path($export));
     }
 
@@ -229,12 +229,22 @@ final class ContactExports
             'status' => $e->status,
             'rows' => $e->rows,
             'size' => $e->size,
-            'filters' => (object) array_diff_key($e->filters, ['ids' => true]), // a name search shows as its text
+            // a name search shows as its text; what a colleague searched for may be a phone or an email
+            'filters' => (object) array_diff_key($e->filters, ['ids' => true, ...self::hiddenFilters($e->filters)]),
             'error' => $e->status === 'failed' ? 'export-failed' : null,
             'created_at' => $e->created_at?->utc()->toIso8601String(),
             'ready_at' => $e->ready_at?->utc()->toIso8601String(),
             'expires_at' => $e->expires_at?->utc()->toIso8601String(),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, true> the searches a person who sees phones and emails masked doesn't see either
+     */
+    private static function hiddenFilters(array $filters): array
+    {
+        return PersonalDataMask::reveals() ? [] : ['phone' => true, ...(preg_match('/\p{Nd}{4}|@/u', (string) ($filters['q'] ?? '')) === 1 ? ['q' => true] : [])];
     }
 
     private static function path(ContactExport $export): string
@@ -247,10 +257,8 @@ final class ContactExports
     {
         $n = 0;
         foreach ($exports->get() as $export) {
-            if ($export->path !== null) {
-                Storage::disk($export->disk)->delete($export->path);
-            }
             $export->forceFill(['status' => 'expired', 'path' => null, 'filters' => (object) []])->save(); // a search may be a name or a phone
+            Storage::disk($export->disk)->delete(self::path($export)); // by its name: a build finishing meanwhile wrote it after the row was read
             $n++;
         }
 
