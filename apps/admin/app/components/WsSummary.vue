@@ -90,7 +90,7 @@ const features = computed(() => [...props.ws.features].sort((a, b) => Number(b.s
         <p v-else-if="!sub" class="text-muted">{{ t('billing.none') }}</p>
         <HqFacts v-else>
           <HqFact :label="t('billing.plan')"><bdi>{{ w.plan(sub.plan.key) }}</bdi> · {{ t(`billing.interval.${sub.interval}`) }}</HqFact>
-          <HqFact :label="t('billing.billedIn')" :value="billing.billing_currency?.currency ?? sub.currency" />
+          <HqFact :label="t('billing.billedIn')" :value="currencyLabel(billing.billing_currency?.currency ?? sub.currency, locale)" />
           <HqFact :label="t('workspace.status')"><UiChip :tone="chipOf(subscriptionTone(sub.status))">{{ t(`billing.status.${sub.status}`) }}</UiChip></HqFact>
           <HqFact :label="t(sub.trial ? 'billing.trialEnds' : 'billing.termEnds')" :value="day(sub.trial?.ends_at ?? sub.term_ends_at)" />
         </HqFacts>

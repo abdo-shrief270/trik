@@ -61,7 +61,7 @@ function grantCredit() {
   dialog.value = {
     title: t('billing.actions.grantCredit'),
     description: t('billing.actions.grantCreditHint'),
-    fields: { value: { label: t('billing.actions.amount'), hint: t('billing.actions.amountHint'), suffix: currency.value, inputmode: 'decimal', valid: (v) => parseCredit(v) !== null, invalid: t('billing.actions.amountInvalid') } },
+    fields: { value: { label: t('billing.actions.amount'), hint: t('billing.actions.amountHint'), suffix: currencyLabel(currency.value, locale.value), inputmode: 'decimal', valid: (v) => parseCredit(v) !== null, invalid: t('billing.actions.amountInvalid') } },
     run: async ({ reason, value }) => {
       // whole piastres, parsed from the text: never a float
       const amount = parseCredit(value ?? '')
@@ -91,11 +91,14 @@ const mayCurrency = computed(() => session.can('platform.billing.currency'))
 const money = computed(() => data.value?.billing_currency ?? null)
 const check = computed(() => data.value?.country_check ?? null)
 const country = (code?: string | null) => { if (!code) return t('billing.unknownCountry'); try { return new Intl.DisplayNames([intlLocale(locale.value)], { type: 'region' }).of(code) ?? code } catch { return code } }
-const currencyOptions = computed(() => [{ value: '', label: t('billing.byCountry', { currency: money.value?.country_currency ?? '' }) }, ...CURRENCIES.map((c) => ({ value: c, label: c }))])
+/** what is due, a sum per currency: a workspace whose currency changed can owe in two */
+const dueText = computed(() => Object.entries(openInvoices.value.reduce<Record<string, number>>((all, x) => ({ ...all, [x.currency]: (all[x.currency] ?? 0) + x.amount_due }), {})).map(([c, v]) => egp(v, c)).join(' + '))
+const coin = (c?: string | null) => (c ? currencyLabel(c, locale.value) : '')
+const currencyOptions = computed(() => [{ value: '', label: t('billing.byCountry', { currency: coin(money.value?.country_currency) }) }, ...CURRENCIES.map((c) => ({ value: c, label: coin(c) }))])
 function setCurrency(to: string) {
   if (to === (money.value?.override ?? '')) return
   dialog.value = {
-    title: to ? t('billing.currencyTitle', { currency: to }) : t('billing.currencyClear'),
+    title: to ? t('billing.currencyTitle', { currency: coin(to) }) : t('billing.currencyClear'),
     description: t('billing.currencyRule'),
     fields: {},
     run: async ({ reason }) => {
@@ -134,7 +137,7 @@ const creditColumns = computed<HqColumn[]>(() => [
   <WsTab>
     <template #bar>
       <HqStrip v-if="check?.mismatch" tone="warning">
-        <strong class="font-semibold">{{ t('billing.mismatch') }}</strong> · {{ t('billing.mismatchBody', { country: country(check.declared), currency: money?.currency ?? currency, numbers: [...new Set(check.numbers.map((x) => country(x.country)))].join(t('states.listSep')) }) }}
+        <strong class="font-semibold">{{ t('billing.mismatch') }}</strong> · {{ t('billing.mismatchBody', { country: country(check.declared), currency: coin(money?.currency ?? currency), numbers: [...new Set(check.numbers.map((x) => country(x.country)))].join(t('states.listSep')) }) }}
       </HqStrip>
     </template>
     <UiErrorState v-if="failed && !data" compact :message="t('billing.failed')" :retrying="loading" @retry="load" />
@@ -164,7 +167,7 @@ const creditColumns = computed<HqColumn[]>(() => [
         </template>
       </HqCard>
 
-      <HqCard :title="t('billing.invoices')" :sub="openInvoices.length ? t('billing.openLine', { n: n(openInvoices.length), amount: egp(openInvoices.reduce((s, x) => s + x.amount_due, 0), openInvoices[0]!.currency) }) : undefined" flush>
+      <HqCard :title="t('billing.invoices')" :sub="openInvoices.length ? t('billing.openLine', { n: n(openInvoices.length), amount: dueText }) : undefined" flush>
         <UiEmptyState v-if="!data.invoices.length" compact icon="orders" :title="t('billing.noInvoices')" />
         <div v-else class="min-w-0">
           <HqTable :caption="t('billing.invoices')" :columns="invoiceColumns" :rows="data.invoices" class="md:rounded-none md:border-0">
@@ -213,7 +216,7 @@ const creditColumns = computed<HqColumn[]>(() => [
         <UiSelect v-if="mayCurrency" :model-value="money.override ?? ''" :label="t('billing.billIn')" :options="currencyOptions" @update:model-value="setCurrency" />
         <p class="mt-2 mb-1 text-caption text-muted">{{ t('billing.currencyRule') }}</p>
         <HqFacts>
-          <HqFact :label="t('billing.billedIn')" :value="money.currency" />
+          <HqFact :label="t('billing.billedIn')" :value="coin(money.currency)" />
           <HqFact :label="t('billing.why')" :value="t(`billing.currencySource.${money.source}`)" />
           <HqFact :label="t('billing.workspaceCountry')" :value="country(money.country)" />
           <HqFact v-for="(x, i) in check?.numbers ?? []" :key="i" :label="t('billing.numberCountry')"><UiChip v-if="x.country !== check!.declared" tone="warn">{{ country(x.country) }}</UiChip><template v-else>{{ country(x.country) }}</template></HqFact>

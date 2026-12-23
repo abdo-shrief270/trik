@@ -42,8 +42,8 @@ const revenue = (r?: Record<string, number> | null) => Object.entries(r ?? {}).f
 const priceIn = (p: Listed, c: OtherCurrency) => { const x = p.prices?.[c]; return x ? hqMoney(x.monthly_price, locale.value, c) : '–' }
 const columns = computed<HqColumn[]>(() => [
   { id: 'plan', label: t('plans.columns.plan'), primary: true },
-  { id: 'price', label: 'EGP' },
-  ...OTHER_CURRENCIES.map((c) => ({ id: `price-${c}`, label: c })),
+  { id: 'price', label: currencyLabel('EGP', locale.value) },
+  ...OTHER_CURRENCIES.map((c) => ({ id: `price-${c}`, label: currencyLabel(c, locale.value) })),
   { id: 'bundle', label: t('plans.columns.bundle') },
   { id: 'people', label: t('plans.columns.people') },
   { id: 'broadcast', label: t('plans.columns.broadcast'), numeric: true },
@@ -171,19 +171,19 @@ const annualNow = computed(() => { const m = parseMinorUnits(form.monthly_price 
         <form v-if="!pending" id="plan-form" class="grid gap-4 sm:grid-cols-2 desk:grid-cols-4" novalidate @submit.prevent="review">
           <UiInput v-model="form.name_ar" :label="t('plans.fields.name_ar')" :error="err('name_ar')" dir="rtl" maxlength="60" />
           <UiInput v-model="form.name_en" :label="t('plans.fields.name_en')" :error="err('name_en')" dir="ltr" maxlength="60" />
-          <UiInput v-model="form.monthly_price" :label="t('plans.fields.monthly_price')" suffix="EGP" inputmode="decimal" :error="err('monthly_price')" dir="ltr" />
+          <UiInput v-model="form.monthly_price" :label="t('plans.fields.monthly_price')" :suffix="currencyLabel('EGP', locale)" inputmode="decimal" :error="err('monthly_price')" dir="ltr" />
           <UiInput v-model="form.annual_discount_percent" :label="t('plans.fields.annual_discount_percent')" suffix="%" inputmode="numeric" :error="err('annual_discount_percent')" dir="ltr" />
           <p v-if="annualNow !== null" class="text-caption text-muted sm:col-span-2">{{ t('plans.annualNow', { price: money(annualNow) }) }}</p>
           <fieldset class="grid gap-3 sm:col-span-2 desk:row-span-3">
             <legend class="mb-1.5 font-medium">{{ t('plans.other') }}</legend>
             <div v-for="c in OTHER_CURRENCIES" :key="c" class="grid grid-cols-2 gap-3">
-              <UiInput v-model="prices[c].monthly" :label="t('plans.monthlyIn', { currency: c })" :suffix="c" inputmode="decimal" dir="ltr" :error="badPrices.includes(c) ? t('plans.invalid.price') : undefined" />
-              <UiInput v-model="prices[c].overage" :label="t('plans.overageIn', { currency: c })" :suffix="c" inputmode="decimal" dir="ltr" />
+              <UiInput v-model="prices[c].monthly" :label="t('plans.monthlyIn', { currency: currencyLabel(c, locale) })" :suffix="currencyLabel(c, locale)" inputmode="decimal" dir="ltr" :error="badPrices.includes(c) ? t('plans.invalid.price') : undefined" />
+              <UiInput v-model="prices[c].overage" :label="t('plans.overageIn', { currency: currencyLabel(c, locale) })" :suffix="currencyLabel(c, locale)" inputmode="decimal" dir="ltr" />
             </div>
             <p class="text-caption text-muted">{{ t('plans.otherHint') }}</p>
           </fieldset>
           <UiInput v-model="form.included_orders" :label="t('plans.fields.included_orders')" inputmode="numeric" :error="err('included_orders')" dir="ltr" />
-          <UiInput v-model="form.overage_price" :label="t('plans.fields.overage_price')" suffix="EGP" inputmode="decimal" :error="err('overage_price')" dir="ltr" />
+          <UiInput v-model="form.overage_price" :label="t('plans.fields.overage_price')" :suffix="currencyLabel('EGP', locale)" inputmode="decimal" :error="err('overage_price')" dir="ltr" />
           <UiInput v-model="form.seats" :label="t('plans.fields.seats')" inputmode="numeric" :error="err('seats')" dir="ltr" />
           <UiInput v-model="form.numbers" :label="t('plans.fields.numbers')" inputmode="numeric" :error="err('numbers')" dir="ltr" />
           <UiInput v-model="form.daily_broadcast_limit" :label="t('plans.fields.daily_broadcast_limit')" :hint="t('plans.broadcastHint')" inputmode="numeric" :error="err('daily_broadcast_limit')" dir="ltr" />
@@ -205,7 +205,7 @@ const annualNow = computed(() => { const m = parseMinorUnits(form.monthly_price 
               </dd>
             </div>
             <div v-for="p in priceDiff" :key="p.currency" class="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5">
-              <dt class="text-muted">{{ t('plans.priceIn', { currency: p.currency }) }}</dt>
+              <dt class="text-muted">{{ t('plans.priceIn', { currency: currencyLabel(p.currency, locale) }) }}</dt>
               <dd class="flex flex-wrap items-baseline gap-2"><bdi class="text-muted line-through">{{ p.before }}</bdi><UiIcon name="arrowEnd" :size="14" /><bdi class="font-semibold">{{ p.after }}</bdi></dd>
             </div>
             <div v-if="yearly" class="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5">

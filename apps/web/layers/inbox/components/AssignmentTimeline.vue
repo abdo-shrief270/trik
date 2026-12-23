@@ -76,49 +76,48 @@ const actor = (e: AssignmentEvent) => (e.source === 'auto' ? t('inbox.assignment
 </script>
 
 <template>
-  <section class="border-b border-line p-4 md:p-5" :aria-label="t('inbox.assignments.title')" data-assignment>
-    <h3 class="text-sm font-semibold text-muted">{{ t('inbox.assignments.title') }}</h3>
-    <dl class="mt-3 space-y-2 text-body">
+  <UiEndPanelSection :title="t('inbox.assignments.title')" data-assignment>
+    <template #end>
+      <button type="button" class="relative inline-flex items-center gap-1 font-medium text-indigo hit-44 hover:underline" :aria-expanded="open" :aria-label="t(open ? 'inbox.assignments.hide' : 'inbox.assignments.show')" :title="t(open ? 'inbox.assignments.hide' : 'inbox.assignments.show')" data-assignment-toggle @click="toggle">
+        <UiIcon name="history" :size="14" /><UiIcon :name="open ? 'chevronUp' : 'chevronDown'" :size="12" />
+      </button>
+    </template>
+    <dl class="space-y-1">
       <div class="flex items-baseline justify-between gap-3">
         <dt class="text-muted">{{ t('inbox.assignments.assignee') }}</dt>
-        <dd class="min-w-0 text-end">
-          <span class="font-medium">{{ person(assigneeId) ?? t('inbox.unassigned') }}</span>
-          <span v-if="assigneeId && source === 'auto'" class="ms-1.5 rounded-md bg-ink/[.06] px-1.5 py-0.5 text-xs text-muted">{{ t('inbox.assignments.auto') }}</span>
+        <dd class="flex min-w-0 items-center gap-1.5">
+          <bdi class="truncate font-medium">{{ person(assigneeId) ?? t('inbox.unassigned') }}</bdi>
+          <UiChip v-if="assigneeId && source === 'auto'" tone="mute">{{ t('inbox.assignments.auto') }}</UiChip>
         </dd>
       </div>
       <div v-if="teams.length && !canMove" class="flex items-baseline justify-between gap-3">
         <dt class="text-muted">{{ t('inbox.team.label') }}</dt>
-        <dd class="min-w-0 truncate text-end font-medium" dir="auto">{{ teamName(teamId) ?? t('inbox.team.none') }}</dd>
+        <dd class="min-w-0 truncate font-medium" dir="auto">{{ teamName(teamId) ?? t('inbox.team.none') }}</dd>
       </div>
     </dl>
     <UiSelect
       v-if="teams.length && canMove"
       v-model="team"
-      class="mt-3"
-      :label="t('inbox.team.move')"
-      :hint="t('inbox.team.moveHint')"
+      class="mt-2"
+      :label="t('inbox.team.label')"
       :options="[{ value: 'none', label: t('inbox.team.none') }, ...teams.map((x) => ({ value: x.id, label: x.name }))]"
+      :title="t('inbox.team.moveHint')"
       data-team-select
     />
-
-    <button type="button" class="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-indigo hover:underline" :aria-expanded="open" data-assignment-toggle @click="toggle">
-      <UiIcon name="clock" :size="16" />{{ t(open ? 'inbox.assignments.hide' : 'inbox.assignments.show') }}
-    </button>
-    <div v-if="open" class="mt-1">
+    <div v-if="open" class="mt-2.5 border-t border-line-soft pt-2.5">
       <UiSkeleton v-if="loading && !events" class="h-16 w-full" />
-      <p v-else-if="failed && !events" class="text-sm text-muted">{{ t('inbox.assignments.failed') }} <button type="button" class="font-semibold text-indigo underline" @click="load()">{{ t('inbox.retry') }}</button></p>
-      <p v-else-if="events && !events.length" class="text-sm text-muted">{{ t('inbox.assignments.empty') }}</p>
-      <ol v-else-if="events" class="space-y-3 border-s border-line ps-4">
-        <li v-for="e in events" :key="e.id" class="relative text-sm">
-          <span class="absolute -start-[1.3rem] top-1.5 size-2 rounded-chip" :class="e.source === 'auto' ? 'bg-muted' : 'bg-indigo'" aria-hidden="true" />
-          <p><span class="font-semibold">{{ actor(e) }}</span> · {{ line(e) }}</p>
-          <p class="text-xs text-muted">
-            <time :datetime="e.at">{{ formatDateTime(e.at, locale) }}</time>
-            <template v-if="e.reason"> · {{ t(`inbox.assignments.reason.${e.reason}`) }}</template>
-          </p>
+      <p v-else-if="failed && !events" class="text-caption text-muted">{{ t('inbox.assignments.failed') }} <button type="button" class="relative font-medium text-indigo hit-44 hover:underline" @click="load()">{{ t('inbox.retry') }}</button></p>
+      <p v-else-if="events && !events.length" class="text-caption text-muted">{{ t('inbox.assignments.empty') }}</p>
+      <ol v-else-if="events" class="space-y-2.5">
+        <li v-for="e in events" :key="e.id" class="flex gap-2 text-caption">
+          <span class="mt-1.5 size-1.5 shrink-0 rounded-pill" :class="e.source === 'auto' ? 'bg-muted' : 'bg-indigo'" aria-hidden="true" />
+          <div class="min-w-0">
+            <p><bdi class="font-semibold">{{ actor(e) }}</bdi> · {{ line(e) }}</p>
+            <p class="text-muted"><time :datetime="e.at">{{ formatDateTime(e.at, locale) }}</time><template v-if="e.reason"> · {{ t(`inbox.assignments.reason.${e.reason}`) }}</template></p>
+          </div>
         </li>
       </ol>
       <UiButton v-if="events && next" variant="ghost" size="sm" class="mt-2" :loading="loading" @click="load(true)">{{ t('inbox.assignments.more') }}</UiButton>
     </div>
-  </section>
+  </UiEndPanelSection>
 </template>

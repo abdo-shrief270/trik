@@ -1,6 +1,6 @@
 // What the visual checks open: every page of the three apps, plus the states that only show with the right data.
 // A page is [name, url]; the screenshot is <app>/<name>[.<variant>]-<ar|en>-<1440|390>.png.
-import { FIRST_ID, WA_STATE, waTemplateId } from './mock.mjs'
+import { FIRST_ID, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
 
 const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
@@ -44,7 +44,17 @@ export const WEB = [
   ['reports', '/reports'], ['reports-funnel', '/reports/funnel'], ['reports-agents', '/reports/agents'], ['reports-campaigns', '/reports/campaigns'], ['reports-campaign', `/reports/campaigns/${ORDER}`],
   ['reports-costs', '/reports/costs'], ['reports-costs-custom', '/reports/costs'], ['settings-message-costs', '/settings/message-costs'], ['settings-report-emails', '/settings/report-emails'], ['settings-report-emails-new', '/settings/report-emails'],
   ['campaign-review', `/campaigns/new?id=${ORDER}`],
+  // the inbox redrawn (W1, W16, W18, W19, W62–W64, X2, X3, X5, A15): the suggested reply, a payment link, blocking,
+  // the merge dialog, comments and their rules, duplicates, notifications (the panel and the page), the website chat
+  ['inbox-template', `/inbox?c=${CONVERSATION}`], ['inbox-tools', `/inbox?c=${CONVERSATION}`], ['inbox-assist', `/inbox?c=${CONVERSATION}`], ['inbox-payment', `/inbox?c=${CONVERSATION}`], ['inbox-block', `/inbox?c=${CONVERSATION}&p=customer`], ['inbox-merge', `/inbox?c=${CONVERSATION}&p=customer`],
+  ['comments', '/inbox/comments'], ['comment', `/inbox/comments?c=${CONVERSATION}`], ['comment-rule-new', `/inbox/comments?c=${CONVERSATION}`],
+  ['duplicates', '/contacts/duplicates'], ['notifications', '/notifications'], ['notifications-panel', '/inbox'], ['widget', `/widget/${WIDGET_KEY}`],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
+  // automations (W40 to W42): the list with the recipes, the builder with a step open, its phone sheet, runs, a test and versions
+  ['automations', '/automations'], ['automations-recipes', '/automations?recipes=all'], ['automation', `/automations/${ORDER}`], ['automation-step', `/automations/${ORDER}`], ['automation-add', `/automations/${ORDER}`],
+  // the guided setup (W50 to W52) and every way connecting WhatsApp can stop (W53)
+  ['setup', '/setup'], ['setup-whatsapp', '/setup?step=whatsapp'], ['setup-store', '/setup?step=store'], ['setup-payments', '/setup?step=payments'], ['setup-rules', '/setup?step=rules'], ['whatsapp-problems', '/settings/whatsapp-problems?code=number-registered-elsewhere'],
+  ['automation-runs', `/automations/${ORDER}/runs`], ['automation-run', `/automations/${ORDER}/runs`],
 ]
 
 /** Signed out. */
@@ -71,22 +81,24 @@ export const WEB_STATES = {
   // phones masked (#85: no search, no copy), team settings read-only; and a blocked customer (profile and inbox panel)
   masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours'],
   blocked: ['contact', 'inbox-customer'],
-  empty: ['settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
-  firstrun: ['home'],
+  notifyoff: ['notifications'],
+  gone: ['widget'],
+  empty: ['comments', 'duplicates', 'notifications', 'settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support', 'automations', 'automation-runs', 'campaign-consent'],
+  firstrun: ['home', 'setup', 'setup-store'],
   // reports: an agent sees only their own numbers; the month's budget nearly spent with the hard stop on (the meter,
   // the settings, and a campaign the budget refuses before it is sent)
   agentown: ['reports-agents', 'home'],
   budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
-  error: ['reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
-  loading: ['reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
-  closed: ['inbox-chat'],
+  error: ['comments', 'duplicates', 'notifications', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'campaigns', 'automations', 'automation'],
+  loading: ['comments', 'reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'campaigns', 'campaign', 'automations', 'automation'],
+  closed: ['inbox-chat', 'inbox-template'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
   // a campaign over the daily limit: part 1 sent, the rest waiting for tomorrow (#554)
   parts: ['campaign', 'campaigns'],
   // WhatsApp: the screen as it was (Connect WhatsApp not turned on), one number, and the provider return while it
   // connects, refused (the number is on WhatsApp elsewhere), over the plan, and connected (the test-message step)
-  walegacy: ['settings-whatsapp'],
+  walegacy: ['settings-whatsapp', 'whatsapp-problems'],
   wasingle: ['settings-whatsapp', 'inbox', 'settings-whatsapp-connect'],
   waconnecting: ['settings-whatsapp-return'],
   wafailed: ['settings-whatsapp-return'],
@@ -94,6 +106,11 @@ export const WEB_STATES = {
   waconnected: ['settings-whatsapp-return'],
   shipped: ['order'],
   book: ['order'],
+  // growth: the shared feature pages. Campaigns in a bigger plan, for an owner (W60) and for a member; Campaigns announced (M9)
+  featurelocked: ['campaigns'],
+  featuremember: ['campaigns'],
+  featuresoon: ['campaigns'],
+  featurenew: ['automations'],
 }
 
 const HQ_WS = `/workspaces/${ORDER}`
@@ -122,6 +139,7 @@ export const LANDING = [
   ['how-it-works', '/how-it-works'], ['pricing', '/pricing'], ['privacy', '/privacy'], ['terms', '/terms'],
   // The Help Center, built from docs/guides: the list, a guide with tables and a guide with anchors the app links to.
   ['help', '/help'], ['help-confirmation-board', '/help/confirmation-board'], ['help-message-templates', '/help/message-templates'],
+  ['not-found', '/404.html'],
 ]
 
 /**
@@ -139,11 +157,12 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
+  web: ['home', 'inbox', 'inbox-chat', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems'],
   admin: [
     'overview', 'desk', 'desk-ticket', 'workspaces', 'workspace', 'workspace-billing', 'workspace-members', 'workspace-channels', 'workspace-features', 'workspace-support', 'workspace-audit', 'workspace-timeline', 'features', 'feature', 'feature-change', 'releases', 'plans-features', 'plans', 'coupons',
     'users', 'user', 'health', 'operations', 'announcements', 'status', 'deletions', 'audit', 'lab', 'staff', 'sign-in',
   ],
+  landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }
 export const TABLET = { width: 1024, height: 768, phone: false }
 
@@ -178,7 +197,7 @@ export function jobsFor(app) {
         add('sign-in', '/sign-in', 'signedout')
         for (const [state, names] of Object.entries(ADMIN_STATES)) for (const n of names) add(n, ADMIN.find((p) => p[0] === n)[1], state, state)
       } else {
-        for (const [n, u] of LANDING) add(n, locale === 'en' ? `/en${u === '/' ? '' : u}` : u, 'data')
+        for (const [n, u] of LANDING) if (n !== 'not-found' || locale === 'ar') add(n, locale === 'en' ? `/en${u === '/' ? '' : u}` : u, 'data')
       }
     }
   }

@@ -17,7 +17,7 @@ const toast = useToast()
 
 // A page of a feature that is off in this workspace (#32): say so instead of showing a screen whose every request
 // answers 404. Only once the list has loaded; settings sections say it inside their own frame.
-const { enabled, view: featureViewOf, detail: featureDetail, loaded: featuresLoaded } = useFeatures()
+const { enabled, view: featureViewOf, loaded: featuresLoaded } = useFeatures()
 const pageFeature = computed(() => featureForPath(route.path))
 // How the page's feature shows for this seller (M9): `on`, or why not (hidden, locked, coming soon).
 const pageView = computed(() => (pageFeature.value && featuresLoaded.value ? featureViewOf(pageFeature.value) : 'on'))
@@ -30,7 +30,6 @@ watch(() => [route.path, featuresLoaded.value, session.workspaceId] as const, ([
   if (!before || before[0] !== path || viewAtOpen.value === null) viewAtOpen.value = pageView.value
 }, { immediate: true })
 const turnedOff = computed(() => turnedOffInUse(viewAtOpen.value, pageView.value))
-const canUpgrade = computed(() => can('billing.subscription.manage') && enabled('billing'))
 
 // UiFrame asks the layout for the head of its side panel, and tells it when a frame (with a side panel) is here.
 const frames = ref(0)
@@ -99,14 +98,11 @@ const unhappy = useUnhappyReviews()
 // Inbox tools: a note mentions this person (the bell's count, and a toast with "Open"); a conversation they snoozed
 // is back. Both arrive on the person's own channel for every workspace: only the open one speaks up.
 const { can, loaded: permsLoaded } = usePermissions()
-const { count: mentions, refresh: refreshMentions } = useMentionCount()
-const mentionsOn = computed(() => permsLoaded.value && can('inbox.conversations.view') && enabled('inbox'))
-watch([mentionsOn, () => session.workspaceId], ([on]) => (on ? void refreshMentions() : (mentions.value = 0)), { immediate: true })
-const mentionsSoon = settle(() => mentionsOn.value && refreshMentions())
+// The bell's counts (W64) stay fresh here, for the rail, the More page and the panel; the panel itself is mounted once below.
+useNotificationLive()
+const news = useNotificationsPanel()
 onRealtime((e) => {
-  if (e.type === 'resync') mentionsSoon()
   if (e.type === 'mention.created' && e.workspace_id === session.workspaceId) {
-    mentionsSoon()
     toast.info(t('inbox.mentions.toast'), { action: { label: t('inbox.mentions.open'), onClick: () => void navigateTo({ path: '/inbox', query: { c: e.conversation_id } }) } })
   }
   if (e.type === 'conversation.snooze_ended' && e.workspace_id === session.workspaceId) {
@@ -125,7 +121,6 @@ let timer: ReturnType<typeof setInterval> | undefined
 function poll() {
   if (document.visibilityState !== 'visible' || realtimeConnected.value) return
   session.load().catch(() => {})
-  if (mentionsOn.value) void refreshMentions()
 }
 onMounted(() => (timer = setInterval(poll, 60_000)))
 onBeforeUnmount(() => clearInterval(timer))
@@ -144,33 +139,8 @@ onBeforeUnmount(() => clearInterval(timer))
       <!-- [&>*]:min-w-0: a page is never wider than the space beside the rail (wide content scrolls inside the page) -->
       <main id="main" ref="main" tabindex="-1" class="flex min-h-0 flex-1 overflow-y-auto outline-none [&>*]:min-w-0">
         <!-- A page of a feature that is not on here is never an error page: it says what is true and what to do. -->
-        <UiPage v-if="turnedOff" width="form">
-          <UiAlert tone="warning" :title="t('shell.feature.turnedOff.title')" live="polite">
-            {{ t('shell.feature.turnedOff.body') }}
-            <template #action><UiButton to="/" variant="secondary" size="sm">{{ t('shell.featureOff.home') }}</UiButton></template>
-          </UiAlert>
-        </UiPage>
-        <UiPage v-else-if="pageView === 'locked'" width="form">
-          <UiCard>
-            <UiProblemState kind="locked" :title="featureDetail(pageFeature!)?.plan ? t('shell.feature.locked.titlePlan', { plan: featureDetail(pageFeature!)!.plan }) : undefined" :body="canUpgrade ? t('shell.feature.locked.bodyOwner') : t('shell.feature.locked.bodyMember')">
-              <UiButton v-if="canUpgrade" to="/settings/billing" size="sm">{{ t('shell.feature.locked.upgrade') }}</UiButton>
-              <UiButton to="/" variant="secondary" size="sm">{{ t('shell.featureOff.home') }}</UiButton>
-            </UiProblemState>
-          </UiCard>
-        </UiPage>
-        <UiPage v-else-if="pageView === 'coming_soon'" width="form">
-          <UiCard>
-            <UiProblemState kind="soon"><UiButton to="/" variant="secondary" size="sm">{{ t('shell.featureOff.home') }}</UiButton></UiProblemState>
-          </UiCard>
-        </UiPage>
-        <UiPage v-else-if="pageView === 'hidden'" width="form">
-          <UiCard>
-            <UiProblemState kind="feature-off" :title="t('shell.featureOff.title')" :body="t('shell.featureOff.body')">
-              <UiButton to="/support" variant="secondary" size="sm">{{ t('ui.error.support') }}</UiButton>
-              <UiButton to="/" variant="ghost" size="sm">{{ t('shell.featureOff.home') }}</UiButton>
-            </UiProblemState>
-          </UiCard>
-        </UiPage>
+        <!-- The pages themselves (the locked page W60, coming soon, hidden, turned off: M9) are FeatureStatePage, in layers/onboarding. -->
+        <FeatureStatePage v-if="pageFeature && (turnedOff || pageView !== 'on')" :feature="pageFeature" :view="pageView" :turned-off="turnedOff" />
         <slot v-else />
       </main>
     </div>
@@ -179,6 +149,7 @@ onBeforeUnmount(() => clearInterval(timer))
     <AppMoreSheet v-model="more" />
     <ShortcutsSheet />
     <AppCommandBar />
+    <NotificationsDrawer v-model="news.open.value" :initial-kind="news.kind.value" />
     <UiToaster />
   </div>
 </template>

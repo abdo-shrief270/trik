@@ -1726,7 +1726,7 @@
       "day": "Day"
     },
     "error": {
-      "overview": "We couldn't load the numbers. Your access is listed below.",
+      "overview": "We couldn't load the numbers. The rest of HQ still works.",
       "list": "We couldn't load this list. Check your connection and try again.",
       "more": "We couldn't load more. Try again.",
       "workspace": "We couldn't load this workspace.",

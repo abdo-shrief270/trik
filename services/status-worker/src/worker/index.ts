@@ -84,7 +84,9 @@ async function route(url: URL, env: Env): Promise<Response> {
   const rest = lang === 'en' ? path.slice(3) || '/' : path
   const known = rest === '/' || rest === '/history' || /^\/incidents\/[0-9a-f-]{36}$/i.test(rest)
   const template = await (await env.ASSETS.fetch(new Request(new URL('/index.html', url)))).text()
-  return withHeaders(new Response(page(template, await summary(env.DB, now), lang), {
+  // the home page carries its 90 days too, so the bars are there before (and without) JavaScript
+  const html = page(template, await summary(env.DB, now), lang, { route: known ? rest : null, history: rest === '/' ? await history(env.DB, now) : null, now })
+  return withHeaders(new Response(html, {
     status: known ? 200 : 404,
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   }), true)

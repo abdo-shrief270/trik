@@ -34,11 +34,11 @@ async function loadUses() {
   try { uses.value = (await adminCall(() => api.GET('/admin/billing/coupons/uses', { params: { query: { limit: 20 } } }))).data as Use[] } catch { usesFailed.value = true }
 }
 // the plans a code can be limited to (the public catalogue)
-const plans = ref<{ key: string; name: string }[]>([])
+const plans = ref<{ key: string; name: string; names?: { ar: string; en: string } }[]>([])
 onMounted(() => {
   void load()
   void loadUses()
-  adminCall(() => api.GET('/billing/plans')).then((res) => { plans.value = res.data.map((p) => ({ key: p.key, name: p.name })) }).catch(() => {})
+  adminCall(() => api.GET('/billing/plans')).then((res) => { plans.value = res.data.map((p) => ({ key: p.key, name: p.name, names: p.names })) }).catch(() => {})
 })
 
 const { when, num: n } = useWhen()
