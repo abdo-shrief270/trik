@@ -61,13 +61,13 @@ const panel = ref(false)
       </template>
     </UiPageHeader>
 
-    <div class="grid gap-4 lg:grid-cols-2">
+    <div class="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
       <UiCard :title="L('تأكيد طلب (التوقيع)', 'Confirming an order (the signature)')" :description="L('العلامة التالتة بتترسم، الشريحة بتبقى ليموني، والصف بيمشي.', 'The third tick draws, the chip turns lime, the row leaves.')" flush>
         <template #actions><UiChip tone="out"><UiNumber :value="waiting" still /></UiChip><UiButton size="sm" variant="secondary" @click="arrive">{{ L('طلب جديد وصل', 'A new order arrives') }}</UiButton><UiButton size="sm" variant="ghost" @click="shuffle">{{ L('رتّب تاني', 'Reorder') }}</UiButton></template>
         <UiListMotion tag="ul" :keys="queue.map((r) => r.id)">
-          <li v-for="row in queue" :key="row.id" class="flex items-center gap-3 border-b border-line-soft bg-surface px-4 py-2.5" @pointerenter="trikd.hold(true)" @pointerleave="trikd.hold(false)">
+          <li v-for="row in queue" :key="row.id" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft bg-surface px-4 py-2.5" @pointerenter="trikd.hold(true)" @pointerleave="trikd.hold(false)">
             <UiChip tone="out" dir="ltr">#{{ row.number }}</UiChip>
-            <span class="min-w-0 flex-1 truncate font-medium">{{ row.customer }}</span>
+            <span class="min-w-24 flex-1 truncate font-medium">{{ row.customer }}</span>
             <UiTrikChip :playing="playing === row.id" before-tone="warn"><template #before>{{ L('مستني التأكيد', 'Awaiting confirmation') }}</template></UiTrikChip>
             <UiButton v-if="playing === row.id" size="sm" variant="secondary" @click="undo">{{ L('تراجع', 'Undo') }}</UiButton>
             <UiButton v-else size="sm" @click="confirm(row.id)">{{ L('أكّد', 'Confirm') }}</UiButton>
@@ -100,7 +100,7 @@ const panel = ref(false)
     </div>
 
     <UiCard class="mt-4" :title="L('العلامة والطرد بالـ3D', 'The 3D mark and parcel')" :description="L('بتتحمّل بعد ما الصفحة تبقى جاهزة، ولما تبان بس. من غير WebGL أو مع تقليل الحركة: الرسمة المسطحة بنفس المقاس.', 'Loads after the page is usable, and only when visible. Without WebGL or with reduced motion: the flat drawing, same size.')">
-      <div class="flex flex-wrap items-end gap-8">
+      <div class="flex flex-wrap items-end gap-x-8 gap-y-4">
         <figure class="flex flex-col items-center gap-2"><UiTrik3D scene="mark" :size="160" /><figcaption class="text-caption text-muted">mark · 160</figcaption></figure>
         <figure class="flex flex-col items-center gap-2"><UiTrik3D scene="success" :size="120" /><figcaption class="text-caption text-muted">success · 120</figcaption></figure>
         <figure class="flex flex-col items-center gap-2"><UiTrik3D scene="parcel" :size="104" /><figcaption class="text-caption text-muted">parcel · 104</figcaption></figure>

@@ -296,11 +296,21 @@ function reload() {
         <UiCard flush><UiErrorState :message="L('حصلت مشكلة عندنا. جرّب تاني كمان دقيقة.', 'Something went wrong on our side. Try again in a minute.')" request-id="req_01JF8K2M4T" /></UiCard>
       </div>
 
+      <UiCard flush :title="L('شريط الاختيار', 'Bulk bar')">
+        <UiBulkBar :count="3" :total="23">
+          <UiButton size="sm"><UiIcon name="check" :size="14" />{{ L('أكّد 1', 'Confirm 1') }}</UiButton>
+          <UiButton size="sm" variant="secondary">{{ L('ضيف لقايمة الاتصال', 'Add to call queue') }}</UiButton>
+          <UiButton size="sm" variant="danger-quiet">{{ L('الغي الطلبات', 'Cancel orders') }}</UiButton>
+          <template #note>{{ L('طلب #1050 بس اللي ينفع يتأكد دلوقتي. #1048 فيه تغيير محتاج قرار.', 'Only #1050 can be confirmed now. #1048 has a change to decide.') }}</template>
+        </UiBulkBar>
+      </UiCard>
+
       <div class="grid gap-4 lg:grid-cols-2">
         <UiCard :title="L('الخط الزمني', 'Timeline')"><UiTimeline :label="L('تاريخ الطلب', 'Order history')" :items="timeline" /></UiCard>
         <UiCard :title="L('هياكل التحميل', 'Skeletons')">
           <template #actions><UiSegmented v-model="skeleton" size="sm" :label="L('الشكل', 'Shape')" :options="[{ value: 'list', label: 'list' }, { value: 'table', label: 'table' }, { value: 'cards', label: 'cards' }, { value: 'lines', label: 'lines' }, { value: 'chat', label: 'chat' }]" /></template>
           <UiSkeletonRows :shape="skeleton" :rows="4" />
+          <div class="mt-3 flex items-center gap-3" aria-hidden="true"><UiSkeleton class="size-8 rounded-pill" /><UiSkeleton class="h-4 w-40" /><UiSkeleton class="h-7 w-20 rounded-control" /></div>
         </UiCard>
       </div>
 
