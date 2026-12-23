@@ -12,9 +12,16 @@ export interface Summary {
 }
 export interface History { days: string[]; components: Record<Component, { uptime: number | null; days: (DayCounts | null)[] }> }
 
-function parse(path: string): { lang: Lang; route: string } {
+/** Where one thing the page reads stands: asked for, here, not there (404), or it couldn't be read. */
+export type Loaded = 'loading' | 'ready' | 'missing' | 'failed'
+
+export function parse(path: string): { lang: Lang; route: string } {
   const lang: Lang = path === '/en' || path.startsWith('/en/') ? 'en' : 'ar'
   return { lang, route: (lang === 'en' ? path.slice(3) : path).replace(/\/+$/, '') || '/' }
+}
+
+export function incidentId(route: string): string | null {
+  return /^\/incidents\/([0-9a-f-]{36})$/i.exec(route)?.[1] ?? null
 }
 
 export const store = reactive({
@@ -23,7 +30,12 @@ export const store = reactive({
   history: null as History | null,
   incidents: null as Incident[] | null,
   incident: null as Incident | null,
+  /** What each of them is doing; "failed" only while there is nothing to show instead. */
+  loaded: { summary: 'loading' as Loaded, incidents: 'loading' as Loaded, incident: 'loading' as Loaded },
+  /** The last refresh didn't get through (what is on screen is the last good copy). */
   failed: false,
+  /** The clock the page's "ago" and "so far" are counted from: it moves with every refresh. */
+  now: Date.now(),
 })
 
 export const t = (key: string, params?: Record<string, string | number>) => translate(store.lang, key, params)
@@ -45,33 +57,93 @@ addEventListener('popstate', () => {
   void load()
 })
 
-async function get<T>(path: string): Promise<T | null> {
-  const res = await fetch(path, { headers: { Accept: 'application/json' } })
-  return res.ok ? ((await res.json()) as T) : null
-}
+type Got<T> = { is: 'ready'; data: T } | { is: 'missing' } | { is: 'failed' }
 
-/** Loads what the current route needs; the summary every minute while the tab is visible. */
-export async function load(): Promise<void> {
+async function get<T>(path: string): Promise<Got<T>> {
   try {
-    const route = store.route
-    const jobs: Promise<unknown>[] = [get<Summary>('/api/summary.json').then((s) => s && (store.summary = s))]
-    if (route === '/') jobs.push(get<History>('/api/history.json').then((h) => (store.history = h)))
-    if (route === '/history') jobs.push(get<Incident[]>('/api/incidents.json').then((i) => (store.incidents = i)))
-    const m = /^\/incidents\/([0-9a-f-]{36})$/i.exec(route)
-    if (m) jobs.push(get<Incident>(`/api/incidents/${m[1]}.json`).then((i) => (store.incident = i)))
-    await Promise.all(jobs)
-    store.failed = false
+    const res = await fetch(path, { headers: { Accept: 'application/json' } })
+    if (res.status === 404) return { is: 'missing' }
+    return res.ok ? { is: 'ready', data: (await res.json()) as T } : { is: 'failed' }
   } catch {
-    store.failed = true
+    return { is: 'failed' }
   }
 }
 
-/** The prerendered summary the Worker put in the page (so the first view needs no request). */
-export function boot(): void {
-  const el = document.getElementById('boot')
-  if (el?.textContent) {
-    try {
-      store.summary = JSON.parse(el.textContent) as Summary
-    } catch { /* the page loads it anyway */ }
+let lastLoad = 0
+
+/**
+ * Loads what the current route needs; the summary every minute while the tab is visible. A refresh that fails keeps
+ * the last good copy on screen (`failed` says so); only a first load with nothing to show is "failed".
+ */
+export async function load(): Promise<void> {
+  lastLoad = Date.now()
+  const route = store.route
+  const id = incidentId(route)
+  let ok = true
+  const keep = (got: Got<unknown>, had: boolean): Loaded => {
+    if (got.is === 'failed') ok = false
+    return got.is === 'failed' && had ? 'ready' : got.is
   }
+
+  if (id && store.incident?.id !== id) {
+    store.incident = null // never the previous incident under the new address
+    store.loaded.incident = 'loading'
+  }
+  if (!store.summary) store.loaded.summary = 'loading'
+  if (route === '/history' && !store.incidents) store.loaded.incidents = 'loading'
+
+  const jobs: Promise<void>[] = [get<Summary>('/api/summary.json').then((got) => {
+    if (got.is === 'ready') store.summary = got.data
+    store.loaded.summary = keep(got, store.summary !== null)
+  })]
+  if (route === '/') {
+    jobs.push(get<History>('/api/history.json').then((got) => {
+      if (got.is === 'ready') store.history = got.data
+      keep(got, true) // the bars are extra: the page stands without them
+    }))
+  }
+  if (route === '/history') {
+    jobs.push(get<Incident[]>('/api/incidents.json').then((got) => {
+      if (got.is === 'ready') store.incidents = got.data
+      store.loaded.incidents = keep(got, store.incidents !== null)
+    }))
+  }
+  if (id) {
+    jobs.push(get<Incident>(`/api/incidents/${id}.json`).then((got) => {
+      if (incidentId(store.route) !== id) return // the reader moved on while it loaded
+      if (got.is === 'ready') store.incident = got.data
+      else if (got.is === 'missing') store.incident = null
+      store.loaded.incident = keep(got, store.incident !== null)
+    }))
+  }
+  await Promise.all(jobs)
+  store.failed = !ok
+  store.now = Date.now()
+}
+
+/** Every minute while the tab is visible, and at once when the reader comes back to a tab that sat hidden. */
+export function keepFresh(): void {
+  setInterval(() => {
+    if (document.visibilityState === 'visible') void load()
+  }, 60_000)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - lastLoad > 60_000) void load()
+  })
+}
+
+function bootJson<T>(id: string): T | null {
+  const el = document.getElementById(id)
+  if (!el?.textContent) return null
+  try {
+    return JSON.parse(el.textContent) as T
+  } catch {
+    return null // the page loads it anyway
+  }
+}
+
+/** The summary (and the 90 days) the Worker put in the page, so the first view needs no request and nothing jumps. */
+export function boot(): void {
+  store.summary = bootJson<Summary>('boot')
+  store.history = bootJson<History>('boot-history')
+  if (store.summary) store.loaded.summary = 'ready'
 }
