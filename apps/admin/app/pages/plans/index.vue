@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { annualPrice, planChanges, planDiff, planErrorKey, planFieldText, planForm, type AdminPlan, type PlanBody, type PlanField, type PlanForm } from '~/utils/plans'
+import type { AdminPlan, OtherCurrency, PlanBody, PlanField, PlanForm, PriceBody, PriceForm } from '~/utils/plans'
 
 /**
  * Plans and prices (owner staff, `platform.plans.manage`): the catalogue sellers choose from, and an edit drawer. A
@@ -9,15 +9,19 @@ import { annualPrice, planChanges, planDiff, planErrorKey, planFieldText, planFo
 const { t, locale } = useI18n()
 const api = useAdminApi()
 const toast = useToast()
-useHead({ title: () => `${t('nav.plans')} · Trik admin` })
+useHead({ title: () => `${t('nav.plans')} · Trik HQ` })
 
-const plans = ref<AdminPlan[]>([])
+type Listed = AdminPlan & { subscriptions?: { trialing?: number; active?: number; past_due?: number }; monthly_revenue?: Record<string, number> }
+const plans = ref<Listed[]>([])
+const totals = ref<{ workspaces: number; monthly_revenue: Record<string, number> } | null>(null)
 const loading = ref(true)
 const failed = ref(false)
 async function load() {
   loading.value = true
   try {
-    plans.value = (await adminCall(() => api.GET('/admin/billing/plans'))).data
+    const res = await adminCall(() => api.GET('/admin/billing/plans'))
+    plans.value = res.data
+    totals.value = res.meta ?? null
     failed.value = false
   } catch {
     failed.value = true
@@ -30,12 +34,18 @@ onMounted(load)
 const n = (v: number) => formatNumber(v, locale.value)
 const money = (v: number) => hqMoney(v, locale.value)
 const name = (p: AdminPlan) => (locale.value === 'ar' ? p.names.ar : p.names.en)
+const people = (p: Listed) => (p.subscriptions?.trialing ?? 0) + (p.subscriptions?.active ?? 0) + (p.subscriptions?.past_due ?? 0)
+const revenue = (r?: Record<string, number> | null) => Object.entries(r ?? {}).filter(([, v]) => v > 0).map(([c, v]) => hqMoney(v, locale.value, c)).join(t('states.listSep'))
+const priceIn = (p: Listed, c: OtherCurrency) => { const x = p.prices?.[c]; return x ? hqMoney(x.monthly_price, locale.value, c) : '–' }
 const columns = computed<HqColumn[]>(() => [
   { id: 'plan', label: t('plans.columns.plan'), primary: true },
-  { id: 'price', label: t('plans.columns.price') },
+  { id: 'price', label: 'EGP' },
+  ...OTHER_CURRENCIES.map((c) => ({ id: `price-${c}`, label: c })),
   { id: 'bundle', label: t('plans.columns.bundle') },
   { id: 'people', label: t('plans.columns.people') },
   { id: 'broadcast', label: t('plans.columns.broadcast'), numeric: true },
+  { id: 'workspaces', label: t('nav.workspaces'), numeric: true },
+  { id: 'state', label: t('workspaces.state') },
   { id: 'actions', label: t('states.actions'), hideLabel: true, align: 'end' },
 ])
 
@@ -44,7 +54,9 @@ const editing = ref<AdminPlan | null>(null)
 const open = computed({ get: () => editing.value !== null, set: (v: boolean) => { if (!v) editing.value = null } })
 const form = reactive<PlanForm>({} as PlanForm)
 const invalid = ref<(PlanField | 'reason')[]>([])
-const pending = ref<{ body: PlanBody; changed: PlanField[] } | null>(null)
+const prices = ref<PriceForm>(priceForm(null))
+const badPrices = ref<OtherCurrency[]>([])
+const pending = ref<{ body: PlanBody & { prices?: PriceBody }; changed: PlanField[] } | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
 const unchanged = ref(false)
@@ -52,6 +64,8 @@ const err = (f: PlanField | 'reason') => (invalid.value.includes(f) ? t(`plans.i
 
 function edit(p: AdminPlan) {
   Object.assign(form, planForm(p))
+  prices.value = priceForm(p.prices)
+  badPrices.value = []
   invalid.value = []
   pending.value = null
   error.value = null
@@ -62,12 +76,20 @@ function review() {
   if (!editing.value) return
   const built = planChanges(editing.value, form)
   error.value = null
-  if (!built.ok) return void (invalid.value = built.fields)
-  invalid.value = []
-  unchanged.value = built.changed.length === 0
-  if (!unchanged.value) pending.value = { body: built.body, changed: built.changed }
+  const other = priceChanges(editing.value.prices, prices.value)
+  badPrices.value = other.invalid
+  invalid.value = built.ok ? [] : built.fields
+  if (!built.ok || other.invalid.length) return
+  const priced = Object.keys(other.body).length > 0
+  unchanged.value = built.changed.length === 0 && !priced
+  if (!unchanged.value) pending.value = { body: { ...built.body, ...(priced ? { prices: other.body } : {}) }, changed: built.changed }
 }
 const diff = computed(() => (editing.value && pending.value ? planDiff(editing.value, pending.value.body, pending.value.changed) : []))
+const priceDiff = computed(() => Object.entries(pending.value?.body.prices ?? {}).map(([c, v]) => {
+  const b = editing.value?.prices?.[c]
+  const text = (x?: { monthly_price: number; overage_price: number } | null) => (x ? `${hqMoney(x.monthly_price, locale.value, c)} + ${hqMoney(x.overage_price, locale.value, c)}` : t('plans.notSold'))
+  return { currency: c, before: text(b), after: text(v) }
+}))
 const fieldText = (f: PlanField, v: string | number | boolean) => planFieldText(f, v, locale.value, t('plans.onSale'), t('plans.hidden'))
 // the yearly price after the change, when the price or the discount changes
 const yearly = computed(() => {
@@ -84,7 +106,7 @@ async function save() {
   error.value = null
   try {
     const saved = (await adminCall(() => api.PATCH('/admin/billing/plans/{plan}', { params: { path: { plan: p.key } }, body: pending.value!.body }))).data
-    plans.value = plans.value.map((x) => (x.key === saved.key ? saved : x))
+    plans.value = plans.value.map((x) => (x.key === saved.key ? { ...x, ...saved } : x))
     editing.value = null
     toast.success(t('plans.saved', { plan: name(saved) }))
   } catch (e) {
@@ -98,36 +120,36 @@ async function save() {
     busy.value = false
   }
 }
+const annualNow = computed(() => { const m = parseMinorUnits(form.monthly_price ?? '', PLAN_BOUNDS.monthly_price[1]); const d = Number(form.annual_discount_percent); return m !== null && d >= 0 && d <= 100 ? annualPrice(m, d) : null })
 </script>
 
 <template>
-  <UiPage>
-    <UiPageHeader :title="t('nav.plans')" :subtitle="t('plans.sub')" />
-    <UiAlert tone="info" class="mb-4">{{ t('plans.rule') }}</UiAlert>
-
-    <UiTable :caption="t('nav.plans')" :columns="columns" :rows="plans" row-key="key" stack :loading="loading && !plans.length" :error="failed && !plans.length" :skeleton-rows="3">
-      <template #cell-plan="{ row }">
-        <span class="font-semibold"><bdi>{{ name(row) }}</bdi></span>
-        <UiBadge v-if="!row.active" tone="neutral" class="ms-2">{{ t('plans.hidden') }}</UiBadge>
-        <span class="block text-caption font-normal text-muted"><bdi dir="ltr" class="font-mono">{{ row.key }}</bdi> · {{ t('plans.version', { v: n(row.version) }) }}</span>
-      </template>
-      <template #cell-price="{ row }">
-        <bdi class="font-semibold">{{ money(row.monthly_price) }}</bdi> {{ t('plans.perMonth') }}
-        <span class="block text-caption text-muted">{{ t('plans.yearly', { price: money(row.annual_price), pct: n(row.annual_discount_percent) }) }}</span>
-      </template>
-      <template #cell-bundle="{ row }">
-        {{ t('plans.orders', { n: n(row.included_orders) }) }}
-        <span class="block text-caption text-muted">{{ t('plans.overage', { price: money(row.overage_price) }) }}</span>
-      </template>
-      <template #cell-people="{ row }">{{ t('plans.seatsNumbers', { seats: n(row.seats), numbers: n(row.numbers) }) }}</template>
-      <template #cell-broadcast="{ row }"><bdi>{{ n(row.daily_broadcast_limit) }}</bdi></template>
-      <template #cell-actions="{ row }">
-        <UiButton size="sm" variant="ghost" :aria-label="`${t('plans.edit')} · ${name(row)}`" @click="edit(row)">{{ t('plans.edit') }}</UiButton>
-      </template>
-      <template #empty><UiEmptyState icon="tag" :title="t('plans.empty')" /></template>
-      <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load" /></template>
-    </UiTable>
-
+  <UiFrame :title="t('nav.plans')">
+    <template #topbar><HqSub>{{ t('plans.sub') }}</HqSub><UiButton class="ms-auto" size="sm" variant="secondary" to="/plans/features">{{ t('pf.title') }}</UiButton></template>
+    <HqStrip tone="neutral" icon="clock">{{ t('plans.rule') }}</HqStrip>
+    <div class="flex flex-col gap-4 px-gutter py-5">
+      <HqCard :title="t('plans.listTitle')" :sub="totals ? [t('plans.totals', { n: n(totals.workspaces) }), ...(revenue(totals.monthly_revenue) ? [t('plans.revenue', { amount: revenue(totals.monthly_revenue) })] : [])].join(' · ') : undefined" flush>
+        <div class="max-md:p-3">
+          <UiTable :caption="t('nav.plans')" :columns="columns" :rows="plans" row-key="key" stack :stack-below="1000" :current="editing?.key" :loading="loading && !plans.length" :error="failed && !plans.length" :skeleton-rows="3" class="md:rounded-none md:border-0">
+            <template #cell-plan="{ row }">
+              <span class="font-semibold"><bdi>{{ name(row) }}</bdi></span>
+              <span class="block text-caption font-normal text-muted"><bdi dir="ltr" class="font-mono">{{ row.key }}</bdi> · {{ t('plans.version', { v: n(row.version) }) }}</span>
+            </template>
+            <template #cell-price="{ row }"><bdi class="font-semibold whitespace-nowrap">{{ money(row.monthly_price) }}</bdi><span class="block text-caption text-muted">{{ t('plans.yearly', { price: money(row.annual_price), pct: n(row.annual_discount_percent) }) }}</span></template>
+            <template v-for="c in OTHER_CURRENCIES" :key="c" #[`cell-price-${c}`]="{ row }"><bdi class="whitespace-nowrap">{{ priceIn(row, c) }}</bdi></template>
+            <template #cell-bundle="{ row }">{{ n(row.included_orders) }}<span class="block text-caption text-muted">{{ t('plans.overage', { price: money(row.overage_price) }) }}</span></template>
+            <template #cell-people="{ row }">{{ t('plans.seatsNumbers', { seats: n(row.seats), numbers: n(row.numbers) }) }}</template>
+            <template #cell-broadcast="{ row }"><bdi>{{ n(row.daily_broadcast_limit) }}</bdi></template>
+            <template #cell-workspaces="{ row }">{{ n(people(row)) }}<bdi v-if="revenue(row.monthly_revenue)" class="block text-caption text-muted">{{ revenue(row.monthly_revenue) }}</bdi></template>
+            <template #cell-state="{ row }"><UiChip :tone="row.active ? 'ok' : 'mute'">{{ t(row.active ? 'plans.onSaleShort' : 'plans.hidden') }}</UiChip></template>
+            <template #cell-actions="{ row }"><UiButton size="sm" variant="secondary" :aria-label="`${t('plans.edit')} · ${name(row)}`" @click="edit(row)">{{ t('plans.edit') }}</UiButton></template>
+            <template #empty><UiEmptyState icon="tag" :title="t('plans.empty')" /></template>
+            <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load" /></template>
+          </UiTable>
+        </div>
+        <template #footer>{{ t('plans.currencies') }}</template>
+      </HqCard>
+    </div>
     <UiSheet v-model="open" :title="editing ? t('plans.editTitle', { plan: name(editing) }) : ''">
       <div v-if="editing" class="grid gap-4">
         <UiAlert tone="info">{{ t('plans.rule') }}</UiAlert>
@@ -137,6 +159,15 @@ async function save() {
           <UiInput v-model="form.name_en" :label="t('plans.fields.name_en')" :error="err('name_en')" dir="ltr" maxlength="60" />
           <UiInput v-model="form.monthly_price" :label="t('plans.fields.monthly_price')" suffix="EGP" inputmode="decimal" :error="err('monthly_price')" dir="ltr" />
           <UiInput v-model="form.annual_discount_percent" :label="t('plans.fields.annual_discount_percent')" suffix="%" inputmode="numeric" :error="err('annual_discount_percent')" dir="ltr" />
+          <p v-if="annualNow !== null" class="text-caption text-muted sm:col-span-2">{{ t('plans.annualNow', { price: money(annualNow) }) }}</p>
+          <fieldset class="grid gap-3 sm:col-span-2">
+            <legend class="mb-1.5 font-medium">{{ t('plans.other') }}</legend>
+            <div v-for="c in OTHER_CURRENCIES" :key="c" class="grid grid-cols-2 gap-3">
+              <UiInput v-model="prices[c].monthly" :label="t('plans.monthlyIn', { currency: c })" :suffix="c" inputmode="decimal" dir="ltr" :error="badPrices.includes(c) ? t('plans.invalid.price') : undefined" />
+              <UiInput v-model="prices[c].overage" :label="t('plans.overageIn', { currency: c })" :suffix="c" inputmode="decimal" dir="ltr" />
+            </div>
+            <p class="text-caption text-muted">{{ t('plans.otherHint') }}</p>
+          </fieldset>
           <UiInput v-model="form.included_orders" :label="t('plans.fields.included_orders')" inputmode="numeric" :error="err('included_orders')" dir="ltr" />
           <UiInput v-model="form.overage_price" :label="t('plans.fields.overage_price')" suffix="EGP" inputmode="decimal" :error="err('overage_price')" dir="ltr" />
           <UiInput v-model="form.seats" :label="t('plans.fields.seats')" inputmode="numeric" :error="err('seats')" dir="ltr" />
@@ -149,21 +180,25 @@ async function save() {
         </form>
 
         <section v-else :aria-label="t('plans.confirmTitle')">
-          <h3 class="text-sm font-semibold">{{ t('plans.confirmTitle') }}</h3>
+          <h3 class="font-semibold">{{ t('plans.confirmTitle') }}</h3>
           <dl class="mt-2 divide-y divide-line rounded-card border border-line">
             <div v-for="d in diff" :key="d.field" class="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5">
               <dt class="text-muted">{{ t(`plans.fields.${d.field}`) }}</dt>
               <dd class="flex flex-wrap items-baseline gap-2">
                 <bdi class="text-muted line-through">{{ fieldText(d.field, d.before) }}</bdi>
-                <UiIcon name="arrowStart" :size="14" class="rotate-180" />
+                <UiIcon name="arrowEnd" :size="14" />
                 <bdi class="font-semibold">{{ fieldText(d.field, d.after) }}</bdi>
               </dd>
+            </div>
+            <div v-for="p in priceDiff" :key="p.currency" class="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5">
+              <dt class="text-muted">{{ t('plans.priceIn', { currency: p.currency }) }}</dt>
+              <dd class="flex flex-wrap items-baseline gap-2"><bdi class="text-muted line-through">{{ p.before }}</bdi><UiIcon name="arrowEnd" :size="14" /><bdi class="font-semibold">{{ p.after }}</bdi></dd>
             </div>
             <div v-if="yearly" class="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5">
               <dt class="text-muted">{{ t('plans.yearlyPrice') }}</dt>
               <dd class="flex flex-wrap items-baseline gap-2">
                 <bdi class="text-muted line-through">{{ money(yearly.before) }}</bdi>
-                <UiIcon name="arrowStart" :size="14" class="rotate-180" />
+                <UiIcon name="arrowEnd" :size="14" />
                 <bdi class="font-semibold">{{ money(yearly.after) }}</bdi>
               </dd>
             </div>
@@ -184,5 +219,5 @@ async function save() {
         </template>
       </template>
     </UiSheet>
-  </UiPage>
+  </UiFrame>
 </template>

@@ -1,0 +1,179 @@
+<script setup lang="ts">
+import type { LimitName, MatrixPlan } from '~/components/PlanMatrix.vue'
+import type { FeatureEffect } from '~/utils/features'
+
+/**
+ * Plans and features (H23): which plans include each feature sold by plan, and the plans' limits. Before saving it says
+ * what current customers gain and lose; a plan that loses a feature asks what those customers keep. Ticks are one
+ * change; each plan's limits are their own (a new version of that plan), saved right after.
+ */
+const LIMITS = ['included_orders', 'seats', 'numbers', 'daily_broadcast_limit'] as const
+type Matrix = { plans: { key?: string; name?: string; name_ar?: string; workspaces?: number; limits?: Partial<Record<LimitName, number>> | null }[]; features: { feature?: string; plans?: string[]; needs?: string[] }[]; everyone: string[]; not_sold: string[] }
+const { t } = useI18n()
+const session = useAdminSession()
+const api = useAdminApi()
+const w = useFeatureWords()
+const desk = useDesk()
+useHead({ title: () => `${t('pf.title')} · Trik HQ` })
+
+const data = ref<Matrix | null>(null)
+const ticks = ref<Record<string, string[]>>({})
+const limits = ref<Record<string, Record<LimitName, string>>>({})
+const loading = ref(true)
+const failed = ref(false)
+const plans = computed<MatrixPlan[]>(() => (data.value?.plans ?? []).map((p) => ({ key: p.key!, workspaces: p.workspaces ?? 0, limits: p.limits ? { included_orders: p.limits.included_orders ?? 0, seats: p.limits.seats ?? 0, numbers: p.limits.numbers ?? 0, daily_broadcast_limit: p.limits.daily_broadcast_limit ?? 0 } : null })))
+const rows = computed(() => (data.value?.features ?? []).map((f) => ({ feature: f.feature!, plans: f.plans ?? [], needs: f.needs ?? [] })))
+function show(m: Matrix) {
+  data.value = m
+  w.setPlans(m.plans)
+  reset()
+}
+function reset() {
+  ticks.value = Object.fromEntries(rows.value.map((r) => [r.feature, [...r.plans]]))
+  limits.value = Object.fromEntries(plans.value.filter((p) => p.limits).map((p) => [p.key, Object.fromEntries(LIMITS.map((n) => [n, String(p.limits![n])])) as Record<LimitName, string>]))
+}
+async function load() {
+  loading.value = true
+  try {
+    show((await adminCall(() => api.GET('/admin/features/plans'))).data)
+    failed.value = false
+  } catch {
+    failed.value = true
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+const mayChange = computed(() => session.can('platform.plans.manage'))
+
+const filters = reactive({ q: '', area: '' })
+const areas = computed(() => groupByArea(rows.value).map((g) => ({ value: g.id, label: t(`ff.areas.${g.id}`) })))
+const shown = computed(() => {
+  const q = filters.q.trim().toLocaleLowerCase()
+  return rows.value.filter((r) => (!q || r.feature.includes(q) || w.name(r.feature).toLocaleLowerCase().includes(q)) && (!filters.area || featureArea(r.feature) === filters.area))
+})
+
+function tick(feature: string, plan: string, on: boolean) {
+  const now = ticks.value[feature] ?? []
+  ticks.value = { ...ticks.value, [feature]: on ? [...now, plan] : now.filter((p) => p !== plan) }
+}
+function limit(plan: string, name: LimitName, value: string) {
+  limits.value = { ...limits.value, [plan]: { ...limits.value[plan]!, [name]: value } }
+}
+const changes = computed(() => matrixChanges(rows.value, ticks.value))
+const read = (v: string) => { const s = toWesternDigits(v).replace(/[\s,٬]/g, ''); return /^\d{1,9}$/.test(s) ? Number(s) : null }
+const limitChanges = computed(() => plans.value.flatMap((p) => LIMITS.flatMap((name) => {
+  if (!p.limits) return []
+  const to = read(limits.value[p.key]?.[name] ?? '')
+  return to === p.limits[name] ? [] : [{ plan: p.key, name, from: p.limits[name], to, workspaces: p.workspaces }]
+})))
+const outOfRange = (name: LimitName, v: number | null) => v === null || v < PLAN_BOUNDS[name][0] || v > PLAN_BOUNDS[name][1]
+const invalid = computed(() => limitChanges.value.filter((c) => outOfRange(c.name, c.to)).map((c) => `${c.plan}.${c.name}`))
+const total = computed(() => changes.value.length + limitChanges.value.length)
+const losing = computed(() => changes.value.some((c) => !c.included))
+
+const keep = ref('renewal')
+const keeps = computed(() => (['renewal', 'forever', 'lock'] as const).map((k) => ({ value: k, label: t(`pf.keep.${k}`) })))
+const effect = ref<FeatureEffect | null>(null)
+const previewing = ref(false)
+const previewFailed = ref(false)
+let run = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(() => JSON.stringify([changes.value, losing.value ? keep.value : '']), () => {
+  clearTimeout(timer)
+  const mine = ++run
+  previewFailed.value = false
+  if (!changes.value.length || !mayChange.value) { effect.value = null; previewing.value = false; return }
+  previewing.value = true
+  timer = setTimeout(async () => {
+    try {
+      const res = await adminCall(() => api.POST('/admin/features/plans/preview', { body: { changes: changes.value, ...(losing.value ? { keep: keep.value as 'renewal' } : {}) } }))
+      if (mine === run) effect.value = res.data
+    } catch {
+      if (mine === run) { effect.value = null; previewFailed.value = true }
+    } finally {
+      if (mine === run) previewing.value = false
+    }
+  }, 400)
+})
+onBeforeUnmount(() => clearTimeout(timer))
+
+const reason = ref('')
+const saving = ref(false)
+const error = ref<string | null>(null)
+const canSave = computed(() => total.value > 0 && !invalid.value.length && reason.value.trim().length >= 3)
+const words = (e: unknown) => (e instanceof ApiError ? w.explain(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic') : t('errors.generic'))
+async function save() {
+  if (!canSave.value || saving.value) return
+  saving.value = true
+  error.value = null
+  const why = reason.value.trim()
+  const byPlan = new Map<string, Partial<Record<LimitName, number>>>()
+  for (const c of limitChanges.value) byPlan.set(c.plan, { ...byPlan.get(c.plan), [c.name]: c.to! })
+  let saved = 0
+  try {
+    if (changes.value.length) {
+      await adminCall(() => api.PUT('/admin/features/plans', { body: { changes: changes.value, reason: why, ...(losing.value ? { keep: keep.value as 'renewal' } : {}) } }))
+      saved++
+    }
+    for (const [plan, body] of byPlan) {
+      await adminCall(() => api.PATCH('/admin/billing/plans/{plan}', { params: { path: { plan } }, body: { ...body, reason: why } }))
+      saved++
+    }
+    reason.value = ''
+    useToast().success(t('pf.saved'))
+    await load()
+  } catch (e) {
+    error.value = saved ? t('pf.partly', { why: words(e) }) : words(e)
+    // what was saved is saved: show it, and keep only what is still to do
+    if (saved) {
+      const [keptTicks, keptLimits] = [ticks.value, limits.value]
+      await load()
+      ticks.value = keptTicks
+      limits.value = keptLimits
+    }
+  } finally {
+    saving.value = false
+  }
+}
+const names = (keys: string[]) => keys.map(w.name).join(t('states.listSep'))
+</script>
+
+<template>
+  <UiFrame :title="t('pf.title')">
+    <template #topbar><HqSub>{{ t('pf.sub') }}</HqSub><UiButton v-if="mayChange" class="ms-auto" size="sm" variant="secondary" to="/plans">{{ t('pf.prices') }}</UiButton></template>
+    <HqFilterBar :label="t('ff.filters')">
+      <UiSearchField v-model="filters.q" class="w-full md:w-72" :label="t('ff.search')" :placeholder="t('ff.search')" />
+      <HqFilter v-model="filters.area" :label="t('ff.area')" :options="areas" />
+      <template v-if="total" #end><UiChip tone="warn">{{ t(total === 1 ? 'pf.unsavedOne' : 'pf.unsaved', { n: w.num(total) }) }}</UiChip></template>
+    </HqFilterBar>
+
+    <UiErrorState v-if="failed && !data" :message="t('states.error.list')" :retrying="loading" @retry="load" />
+    <div v-else-if="!data" aria-busy="true"><span class="sr-only">{{ t('ui.loading') }}</span><UiSkeletonRows shape="table" :rows="10" :columns="5" /></div>
+    <template v-else>
+      <div class="flex flex-col gap-4 px-gutter py-5">
+        <UiAlert v-if="!mayChange">{{ t('pf.readOnly') }}</UiAlert>
+        <UiAlert v-if="!rows.length">{{ t('pf.noneByPlan') }}</UiAlert>
+        <PlanMatrix :plans="plans" :rows="shown" :ticks="ticks" :limits="limits" :invalid="invalid" :may-change="mayChange" @tick="tick" @limit="limit" />
+        <p class="text-caption text-muted">{{ t('pf.hint') }}</p>
+        <div class="grid gap-4 md:grid-cols-2">
+          <HqCard :title="t('pf.everyone')"><p class="text-caption text-muted">{{ t('pf.everyoneBody', { n: w.num(data.everyone.length) }) }}</p><p v-if="data.everyone.length" class="mt-1.5">{{ names(data.everyone) }}</p></HqCard>
+          <HqCard :title="t('pf.notSold')"><p class="text-caption text-muted">{{ t('pf.notSoldBody', { n: w.num(data.not_sold.length) }) }}</p>
+            <ul v-if="data.not_sold.length" class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1"><li v-for="k in data.not_sold" :key="k"><NuxtLink :to="`/features/${k}`" class="text-indigo hover:underline">{{ w.name(k) }}</NuxtLink></li></ul></HqCard>
+        </div>
+        <PlanMatrixSave
+          v-if="!desk && mayChange" v-model:reason="reason" v-model:keep="keep" :changes="changes" :limit-changes="limitChanges" :losing="losing" :keeps="keeps" :effect="effect" :previewing="previewing" :preview-failed="previewFailed"
+          :saving="saving" :can-save="canSave" :error="error" :total="total" @save="save" @discard="reset"
+        />
+      </div>
+    </template>
+    <template v-if="desk && data && mayChange" #aside>
+      <div class="flex flex-col gap-3 p-3.5">
+        <PlanMatrixSave
+          v-model:reason="reason" v-model:keep="keep" :changes="changes" :limit-changes="limitChanges" :losing="losing" :keeps="keeps" :effect="effect" :previewing="previewing" :preview-failed="previewFailed"
+          :saving="saving" :can-save="canSave" :error="error" :total="total" @save="save" @discard="reset"
+        />
+      </div>
+    </template>
+  </UiFrame>
+</template>
