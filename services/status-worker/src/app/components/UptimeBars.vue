@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { dayLabel, percent } from '../../shared/i18n'
 import { type DayCounts, dayState, uptime } from '../../shared/status'
+import { uptimeWords } from '../../shared/view'
 import { store, t } from '../state'
 
 /**
@@ -17,15 +18,15 @@ const bars = computed(() => props.days.map((day, i) => {
   const label = dayLabel(day, store.lang)
   return { day, state, tip: u === null ? t('dayTip', { day: label, state: t('state.none') }) : t('dayTipUptime', { day: label, state: t(`state.${state}`), uptime: t('uptime', { n: percent(u) }) }) }
 }))
-const total = computed(() => percent(props.total))
+const words = computed(() => uptimeWords(props.total, props.counts, store.lang))
 </script>
 
 <template>
   <div class="bars-wrap">
-    <div class="bars" role="img" :aria-label="`${name}: ${t('uptimeOver', { n: total, days: days.length })}`"><i v-for="b in bars" :key="b.day" :class="`b b-${b.state}`" :title="b.tip" /></div>
+    <div class="bars" role="img" :aria-label="`${name}: ${words.over}`"><i v-for="b in bars" :key="b.day" :class="`b b-${b.state}`" :title="b.tip" /></div>
     <div class="small muted bars-l" aria-hidden="true">
       <span><span class="d90">{{ t('daysAgo', { n: days.length }) }}</span><span class="d30">{{ t('daysAgo', { n: Math.min(30, days.length) }) }}</span></span>
-      <span><span class="d90">{{ t('uptime', { n: total }) }}</span><span class="d30">{{ t('uptimeOver', { n: total, days: days.length }) }}</span></span>
+      <span><span class="d90">{{ words.short }}</span><span class="d30">{{ words.over }}</span></span>
       <span>{{ t('today') }}</span>
     </div>
   </div>

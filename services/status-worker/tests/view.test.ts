@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { deviceTheme } from '../src/build/deviceTheme'
 import { ago, cairoTime, duration, isolate, percent, tally } from '../src/shared/i18n'
 import type { Incident } from '../src/shared/status'
-import { aboutRows, byMonth, counts, edge, isStale, spanLabel, statusLabel, windowLine } from '../src/shared/view'
+import { aboutRows, byMonth, counts, edge, isStale, spanLabel, clockSkew, statusLabel, uptimeWords, windowLine } from '../src/shared/view'
 
 const NOW = Date.parse('2026-12-23T08:42:00Z')
 const make = (over: Partial<Incident>): Incident => ({
@@ -63,6 +63,20 @@ describe('words and numbers', () => {
   it('never rounds uptime up to 100', () => {
     expect(percent(0.99999)).toBe('99.99')
     expect(percent(null)).toBe('–')
+  })
+  it('says how many days the uptime was worked out from, not always 90', () => {
+    const day = { operational: 1440, maintenance: 0, degraded: 0, outage: 0 }
+    const nine = [...Array(81).fill(null), ...Array(9).fill(day)]
+    expect(uptimeWords(1, nine, 'en')).toEqual({ short: '100.00% uptime', over: '100.00% uptime in 9 days' })
+    expect(uptimeWords(1, nine, 'ar').over).toBe('100.00% وقت تشغيل في 9 أيام')
+    expect(uptimeWords(0.9991, Array(90).fill(day), 'ar').over).toBe('99.91% وقت تشغيل في 90 يوم')
+    expect(uptimeWords(null, Array(90).fill(null), 'en')).toEqual({ short: 'No data', over: 'No data' })
+  })
+  it('corrects a device clock that is an hour off, and ignores the age of a cached answer', () => {
+    const now = Date.parse('2026-12-23T09:42:00Z')
+    expect(clockSkew('Wed, 23 Dec 2026 08:42:00 GMT', now)).toBe(-3_600_000)
+    expect(clockSkew('Wed, 23 Dec 2026 09:40:30 GMT', now)).toBe(0)
+    expect(clockSkew(null, now)).toBe(0)
   })
   it('isolates Latin names in Arabic, once', () => {
     const once = isolate('مزامنة Shopify وEasyOrders')

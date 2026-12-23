@@ -1,7 +1,7 @@
-import { ago, type Lang, percent, shown, translate } from '../shared/i18n'
+import { ago, type Lang, shown, translate } from '../shared/i18n'
 import { type IconName, ICONS, MARK } from '../shared/icons'
 import { type Component, dayState, type Incident } from '../shared/status'
-import { affectsLine, edge, isStale, kindLabel, kindTone, split, statusLabel, statusTone, updatesOf, windowLine } from '../shared/view'
+import { affectsLine, edge, isStale, kindLabel, kindTone, split, statusLabel, statusTone, updatesOf, uptimeWords, windowLine } from '../shared/view'
 import type { History, Summary } from './store'
 
 /** HTML-escapes text that came from anywhere (incident titles are staff-written, but never trusted as HTML). */
@@ -61,14 +61,14 @@ function bars(h: History, c: Component, name: string, lang: Lang): string {
   const t = (k: string, p?: Record<string, string | number>) => escapeHtml(translate(lang, k, p))
   const one = h.components[c]
   if (!one) return ''
-  const total = percent(one.uptime)
+  const words = uptimeWords(one.uptime, one.days, lang)
   const days = h.days.length
   return [
-    `<div class="bars-wrap"><div class="bars" role="img" aria-label="${escapeHtml(name)}: ${t('uptimeOver', { n: total, days })}">`,
+    `<div class="bars-wrap"><div class="bars" role="img" aria-label="${escapeHtml(name)}: ${escapeHtml(words.over)}">`,
     h.days.map((_, n) => `<i class="b b-${dayState(one.days[n] ?? null) ?? 'none'}"></i>`).join(''),
     '</div><div class="small muted bars-l" aria-hidden="true">',
     `<span><span class="d90">${t('daysAgo', { n: days })}</span><span class="d30">${t('daysAgo', { n: Math.min(30, days) })}</span></span>`,
-    `<span><span class="d90">${t('uptime', { n: total })}</span><span class="d30">${t('uptimeOver', { n: total, days })}</span></span>`,
+    `<span><span class="d90">${escapeHtml(words.short)}</span><span class="d30">${escapeHtml(words.over)}</span></span>`,
     `<span>${t('today')}</span></div></div>`,
   ].join('')
 }

@@ -1,5 +1,5 @@
-import { ago, cairoMonth, cairoTime, cairoWindow, duration, has, type Lang, list, shown, tally, translate } from './i18n'
-import type { Component, Incident } from './status'
+import { ago, cairoMonth, cairoTime, cairoWindow, dayCount, duration, has, type Lang, list, percent, shown, tally, translate } from './i18n'
+import type { Component, DayCounts, Incident } from './status'
 
 /**
  * What the page shows about an incident, worked out once for the Vue page and the Worker's prerender, so both say
@@ -122,6 +122,16 @@ export function aboutRows(i: Incident, lang: Lang, now: number): { key: string; 
   return rows.filter((r) => r.value)
 }
 
+/**
+ * A system's uptime in words. `over` names the days it was worked out from: the ones with checks, so a page that has
+ * run for nine days says nine, not ninety. "No data" before the first check.
+ */
+export function uptimeWords(total: number | null, days: (DayCounts | null)[], lang: Lang): { short: string; over: string } {
+  if (total === null) return { short: translate(lang, 'noData'), over: translate(lang, 'noData') }
+  const n = percent(total)
+  return { short: translate(lang, 'uptime', { n }), over: translate(lang, 'uptimeOver', { n, days: dayCount(days.filter(Boolean).length, lang) }) }
+}
+
 export type Filter = 'all' | 'incident' | 'maintenance'
 
 export function counts(incidents: Incident[]): Record<Filter, number> {
@@ -152,6 +162,16 @@ export function byMonth(incidents: Incident[], lang: Lang, filter: Filter = 'all
 /** The home page's two lists: what is open (or planned) now, and what was resolved lately. */
 export function split(incidents: Incident[]): { open: Incident[]; past: Incident[] } {
   return { open: incidents.filter((i) => !i.resolved_at), past: incidents.filter((i) => i.resolved_at) }
+}
+
+/**
+ * How far this device's clock is off, from the answer's own Date (set at Cloudflare's edge). Phones an hour off are
+ * common (summer time): without this, such a phone reads "checked 1 hour ago: checks are late" on a healthy page.
+ * Under two minutes it is only a cached answer's age.
+ */
+export function clockSkew(date: string | null, local: number): number {
+  const ms = Date.parse(date ?? '')
+  return Number.isNaN(ms) || Math.abs(ms - local) <= 120_000 ? 0 : ms - local
 }
 
 /** The checks stopped: what the Worker said, or five minutes without one (a page left open while it can't refresh). */

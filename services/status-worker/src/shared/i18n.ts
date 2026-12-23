@@ -29,7 +29,7 @@ const ar = {
   systems: 'الأنظمة',
   legend: 'معنى الألوان',
   uptime: '{n}% وقت تشغيل',
-  uptimeOver: '{n}% وقت تشغيل في {days} يوم',
+  uptimeOver: '{n}% وقت تشغيل في {days}',
   daysAgo: 'من {n} يوم',
   today: 'النهارده',
   noData: 'مفيش بيانات',
@@ -115,7 +115,7 @@ const en: typeof ar = {
   systems: 'Systems',
   legend: 'What the colours mean',
   uptime: '{n}% uptime',
-  uptimeOver: '{n}% uptime in {days} days',
+  uptimeOver: '{n}% uptime in {days}',
   daysAgo: '{n} days ago',
   today: 'Today',
   noData: 'No data',
@@ -297,6 +297,11 @@ export function arCount(n: number, forms: readonly [string, string, string]): st
 function count(n: number, unit: Unit, lang: Lang, long: boolean): string {
   if (lang === 'ar') return arCount(n, AR_UNITS[unit])
   return long ? `${n} ${unit}${n === 1 ? '' : 's'}` : `${n} ${EN_SHORT[unit]}`
+}
+
+/** "1 day", "90 days" / "يومين", "9 أيام", "90 يوم". */
+export function dayCount(n: number, lang: Lang): string {
+  return count(n, 'day', lang, true)
 }
 
 /** "8 minutes ago" / "من 8 دقايق". A time that hasn't come yet (a clock a little off) reads "just now". */

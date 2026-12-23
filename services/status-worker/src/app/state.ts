@@ -1,6 +1,7 @@
 import { computed, reactive } from 'vue'
 import { type Lang, translate } from '../shared/i18n'
 import type { Component, DayCounts, Incident, State } from '../shared/status'
+import { clockSkew } from '../shared/view'
 
 /** The page's state: the language, the route, and what the API last said. A tiny router: no vue-router (size). */
 export interface Summary {
@@ -59,9 +60,12 @@ addEventListener('popstate', () => {
 
 type Got<T> = { is: 'ready'; data: T } | { is: 'missing' } | { is: 'failed' }
 
+let skew = 0 // how far this device's clock is off (clockSkew)
+
 async function get<T>(path: string): Promise<Got<T>> {
   try {
     const res = await fetch(path, { headers: { Accept: 'application/json' } })
+    skew = clockSkew(res.headers.get('date'), Date.now())
     if (res.status === 404) return { is: 'missing' }
     return res.ok ? { is: 'ready', data: (await res.json()) as T } : { is: 'failed' }
   } catch {
@@ -118,7 +122,7 @@ export async function load(): Promise<void> {
   }
   await Promise.all(jobs)
   store.failed = !ok
-  store.now = Date.now()
+  store.now = Date.now() + skew
 }
 
 /** Every minute while the tab is visible, and at once when the reader comes back to a tab that sat hidden. */
