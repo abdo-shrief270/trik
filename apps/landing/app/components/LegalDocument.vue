@@ -69,7 +69,7 @@ const current = useCurrentSection(article, 'section[id]', anchor(0))
 
         <article ref="article" class="prose min-w-0">
           <section v-for="(s, i) in sections" :id="anchor(i)" :key="i" class="scroll-mt-24 border-t border-line py-8 first:border-t-0 first:pt-0">
-            <h2 class="font-display text-[21px] leading-snug font-bold lg:text-[24px]"><span class="me-2.5 font-normal text-muted">{{ i + 1 }}</span>{{ s.title }}</h2>
+            <h2 class="font-display text-[21px] leading-snug font-bold lg:text-[24px]"><bdi class="me-2.5 inline-block font-normal text-muted">{{ i + 1 }}</bdi>{{ s.title }}</h2>
             <p v-for="(p, j) in s.paragraphs" :key="`p${j}`">{{ p }}</p>
             <ul v-if="s.items.length">
               <li v-for="(item, j) in s.items" :key="`i${j}`">{{ item }}</li>

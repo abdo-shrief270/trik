@@ -47,8 +47,8 @@ browser (`utils/help.ts`: Arabic letters, diacritics and digits are compared in 
 - **The road:** `RoadSection` loads GSAP + ScrollTrigger on demand, only on wide screens with motion allowed, so no
   other page or phone downloads it.
 - **The 3D mark:** `TrikMark3D` (hero and closing band). The flat drawing is in the HTML at its final size; `three` is
-  its own chunk, loaded when the page is idle and the mark is visible. It stays flat with reduced motion, Save-Data, no
-  WebGL or a small device.
+  its own chunk, loaded when the page is idle and the mark is visible. It stays flat on phones, with reduced
+  motion, Save-Data, no WebGL or a small device.
 - **Demos:** `HeroChat`, `BoardDemo`, `visual/*` run on timers that pause off-screen and in background tabs,
   and show their final state when motion is reduced.
 - **Budget:** decorative glows are static (an animated blur cost ~1.7 s of main thread on a GPU-less device). Check with the long-task numbers in

@@ -29,7 +29,7 @@ export interface MarkHandle {
 const DEG = Math.PI / 180
 
 /** Everything made here is tracked, so dispose() frees all of it. */
-export function mountMark3D(canvas: HTMLCanvasElement, options: { palette: MarkPalette; width: number; height: number; still?: boolean }): MarkHandle {
+export function mountMark3D(canvas: HTMLCanvasElement, options: { palette: MarkPalette; width: number; height: number }): MarkHandle {
   const geometries: BufferGeometry[] = []
   const materials: Material[] = []
   const lambert = (color: string) => { const m = new MeshLambertMaterial({ color }); materials.push(m); return m }
@@ -102,19 +102,19 @@ export function mountMark3D(canvas: HTMLCanvasElement, options: { palette: MarkP
     // lean toward the pointer (at most 6° and 10°), easing in
     lean.x += (lean.tx - lean.x) * 0.12
     lean.y += (lean.ty - lean.y) * 0.12
-    const turn = options.still ? 0 : Math.sin(t * 0.5) * 6 * DEG // a slow turn, there and back
+    const turn = Math.sin(t * 0.5) * 6 * DEG // a slow turn, there and back
     body.rotation.x = base.x + lean.x * 6 * DEG
     body.rotation.y = base.y + turn + lean.y * 10 * DEG
     // floats 5 px over 4 seconds; the shadow tightens as it rises
-    const lift = options.still ? 0 : (Math.sin((t * Math.PI) / 2) + 1) / 2
+    const lift = (Math.sin((t * Math.PI) / 2) + 1) / 2
     body.position.y = lift * 0.1
     ground.scale.x = 1 - lift * 0.1
     renderer.render(scene, camera)
-    if (running && !options.still) frame = requestAnimationFrame(draw)
+    if (running) frame = requestAnimationFrame(draw)
   }
 
   return {
-    pointer(x, y) { lean.tx = Math.max(-1, Math.min(1, y)); lean.ty = Math.max(-1, Math.min(1, x)); if (options.still && running) draw(performance.now()) },
+    pointer(x, y) { lean.tx = Math.max(-1, Math.min(1, y)); lean.ty = Math.max(-1, Math.min(1, x)) },
     start() {
       if (running) return
       running = true

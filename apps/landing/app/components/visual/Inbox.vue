@@ -51,7 +51,7 @@ watch([inView, reduced], ([v, r]) => (v && !r ? resume() : pause()), { immediate
           </div>
           <div class="flex items-center justify-between gap-2">
             <span :key="c.snippet" class="rise truncate text-caption text-muted">{{ snippets[c.snippet] }}</span>
-            <span v-if="c.unread" :key="c.unread" class="rise grid h-4.5 min-w-4.5 flex-none place-items-center rounded-full bg-indigo px-1 text-[11px] font-bold text-white" dir="ltr">{{ c.unread }}</span>
+            <span v-if="c.unread && !pins" :key="c.unread" class="rise grid h-4.5 min-w-4.5 flex-none place-items-center rounded-full bg-indigo px-1 text-[11px] font-bold text-white" dir="ltr">{{ c.unread }}</span>
           </div>
           <div class="mt-1.5 flex items-center gap-1.5">
             <span class="chip chip-out" dir="ltr">#{{ c.id }}</span>

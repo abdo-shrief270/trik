@@ -10,6 +10,7 @@ import type { MarkHandle, MarkPalette } from '~/utils/mark3d'
  * - WebGL loads after the page is usable (an idle moment), only once the drawing is visible, from its own chunk
  *   (`three` is never in the first bundle). It turns slowly and leans toward a mouse pointer, stops while it is off
  *   screen or the tab is hidden, caps the pixel ratio at 2, and frees everything on unmount.
+ * - `still` is the flat drawing only: phones, where starting WebGL costs close to a second of main thread.
  * - The flat drawing stays with reduced motion, Save-Data, no WebGL, a small device, or when loading fails.
  *
  * Decorative (aria-hidden). Not mirrored in Arabic. `size` is the width; the drawing is 4:3.
@@ -45,7 +46,7 @@ const epoch = ref(0) // a WebGL canvas cannot be used again once its context was
 function allowed() {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }
   const env = { reduced: reduced.value, saveData: nav.connection?.saveData === true, webgl: true, deviceMemory: nav.deviceMemory, cores: nav.hardwareConcurrency, size: props.size }
-  if (props.outline || !allow3D(env)) return false
+  if (props.outline || props.still || !allow3D(env)) return false
   try {
     const probe = document.createElement('canvas')
     const gl = probe.getContext('webgl2')
@@ -66,7 +67,7 @@ async function load() {
   try {
     const { mountMark3D } = await import('~/utils/mark3d')
     if (cancelled || !canvas.value) return
-    handle = mountMark3D(canvas.value, { palette: palette(), width: props.size, height: height.value, still: props.still })
+    handle = mountMark3D(canvas.value, { palette: palette(), width: props.size, height: height.value })
     handle.start()
     live.value = true
     sync()
@@ -152,6 +153,6 @@ onBeforeUnmount(() => {
       </g>
     </svg>
     <!-- webglcontextlost: the browser took the context back: the flat drawing again -->
-    <canvas v-if="!outline" :key="epoch" ref="canvas" class="pointer-events-none absolute inset-0 size-full transition-opacity duration-base" :class="live ? '' : 'opacity-0'" :width="size" :height="height" @webglcontextlost="$event.target === canvas && unload()" />
+    <canvas v-if="!outline && !still" :key="epoch" ref="canvas" class="pointer-events-none absolute inset-0 size-full transition-opacity duration-base" :class="live ? '' : 'opacity-0'" :width="size" :height="height" @webglcontextlost="$event.target === canvas && unload()" />
   </span>
 </template>
