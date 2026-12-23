@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Http\Controllers;
 
+use App\Support\Features\Features;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +18,7 @@ use Modules\Orders\Domain\OrderStatus;
 use Modules\Workspaces\Application\AuditLog;
 
 /**
- * Bulk actions on the board (#107): confirm, cancel or remind up to 100 orders at once.
+ * Bulk actions on the board (#107, W3): confirm, cancel, remind, or put in the call queue, up to 100 orders at once.
  * Each order is handled on its own (one failure never stops the rest) and reported back;
  * the action is written to the workspace audit log and to each order's timeline.
  */
@@ -28,12 +29,15 @@ final class BulkController
     public function store(Request $request, OrderReader $orders, ManageOrder $manage, ConfirmationEngine $engine, AuditLog $audit, TenantContext $tenant): JsonResponse
     {
         $data = $request->validate([
-            'action' => ['required', 'in:confirm,cancel,remind'],
+            'action' => ['required', 'in:confirm,cancel,remind,call'],
             'order_ids' => ['required', 'array', 'min:1', 'max:'.self::MAX],
             'order_ids.*' => ['uuid', 'distinct'],
             'reason' => ['nullable', 'string', 'max:500'],
             'reason_code' => ['nullable', Rule::in(CancelReason::values())],
         ]);
+        if ($data['action'] === 'call' && ! Features::enabled('call_queue', $tenant->require())) {
+            throw Problem::invalid(['action' => ['The call queue is not on for this workspace.']]);
+        }
         $code = CancelReason::tryFrom((string) ($data['reason_code'] ?? ''));
 
         $id = $request->user()?->getAuthIdentifier();
@@ -51,6 +55,7 @@ final class BulkController
                 $result = match ($data['action']) {
                     'confirm' => $this->move($manage, $orderId, OrderStatus::Confirmed, $actor, null),
                     'cancel' => $this->move($manage, $orderId, OrderStatus::Cancelled, $actor, $data['reason'] ?? null, $code),
+                    'call' => $engine->callNow($orderId),
                     default => $engine->remindNow($orderId),
                 };
                 $results[] = ['order_id' => $orderId, 'result' => $result];
@@ -59,7 +64,7 @@ final class BulkController
             }
         }
 
-        $done = array_values(array_filter($results, fn (array $r): bool => in_array($r['result'], ['ok', 'sent', 'started'], true)));
+        $done = array_values(array_filter($results, fn (array $r): bool => in_array($r['result'], ['ok', 'sent', 'started', 'queued'], true)));
         $audit->workspace($tenant->require(), 'orders.bulk_'.$data['action'], $actor, null, [
             'requested' => count($data['order_ids']),
             'succeeded' => count($done),

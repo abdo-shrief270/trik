@@ -46,6 +46,9 @@ use Throwable;
  */
 final class ConfirmationEngine
 {
+    /** Why an order needs a call when a person asked for it (not an unanswered message). */
+    public const string TEAM_REQUEST = 'team_request';
+
     public function __construct(
         private readonly OrderReader $orders,
         private readonly ManageOrder $manage,
@@ -379,6 +382,30 @@ final class ConfirmationEngine
             $this->sendTemplate($run, $order, $settings, first: $run->status === RunStatus::Pending);
 
             return $run->status === RunStatus::Sent ? 'sent' : 'skipped';
+        });
+    }
+
+    /**
+     * The team puts an order in the call queue (bulk "add to call queue" on the board): its reminders stop and a person
+     * calls, as after an unanswered ladder. `skipped` when it no longer waits for confirmation or has a call already.
+     *
+     * @return 'queued'|'skipped'
+     */
+    public function callNow(string $orderId): string
+    {
+        return DB::transaction(function () use ($orderId): string {
+            $run = ConfirmationRun::query()->where('order_id', $orderId)->lockForUpdate()->first();
+            $order = $this->orders->find($orderId);
+            if ($order === null || ! $order->status->isPendingConfirmation() || app(CallQueue::class)->isOpen($orderId)) {
+                return 'skipped';
+            }
+            if ($run !== null && $run->status->isOpen()) {
+                $this->escalate($run, $order, self::TEAM_REQUEST);
+            } else {
+                $this->needsPerson($order, self::TEAM_REQUEST);
+            }
+
+            return 'queued';
         });
     }
 
