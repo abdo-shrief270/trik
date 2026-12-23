@@ -13,7 +13,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 ### Added
 - **UI refresh, API round 3** (backend; API-ROUND3.md): loose ends before the release.
   - **New sign-in email** (E12): when an account signs in from a device it didn't use in the last 90 days (no location; never
-    for signing up or the first sign-in after it; one email a device; only hashes kept, erased with the account), and a notice
+    for signing up or the first sign-in after it; one email a device, five a day; only hashes kept, erased with the account), and a notice
     when two-step sign-in is turned on or off. `SIGN_IN_NOTICES`, off in production until set.
   - Customers get **Trik's own pages**: payment and deposit messages link to `/pay/<token>`, shipping updates (`tracking_link`)
     and automations (`{{order.tracking_page}}`) can link to `/track/<token>`. Flag `customer_pages`, `none` in production; the
@@ -540,6 +540,10 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - The courier scorecard counts the shop's own days and never adds two currencies; the confirmation report uses the shop's time
   zone; the confirmation board's bare dates are whole days of the shop (the last day was left out).
 - Confirmation, courier and selling settings refuse a template in a language it isn't approved in, when Trik knows.
+- Reports and date filters: the day that starts at 01:00 (Cairo, the last Friday of April) counted an hour of the next day, and
+  the confirmation report missed orders of a day's last second.
+- Three-digit currencies (KWD, BHD, OMR…): payment, deposit, confirmation and upsell messages, and imported courier
+  settlements, had amounts ten times off.
 - A delivery rescue leaves "needs you" once a person gave the courier the day or the address; a custom role's description can
   be cleared; a customer's reply that also asks for a call tells a person once; the status page's cache ignores query
   parameters.
