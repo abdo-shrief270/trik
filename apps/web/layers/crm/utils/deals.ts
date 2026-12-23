@@ -1,6 +1,7 @@
 /** The deals pipeline (W14; #270, #271): what the board and the list decide without the network. Tested in tests/unit/deals.spec.ts. */
 import type { components } from '~/types/api'
 import { calendarDayLabel } from '../../ui/utils/daterange'
+import { intlLocale } from '../../ui/utils/format'
 
 export type Deal = components['schemas']['Deal']
 export type Stage = components['schemas']['PipelineStage']
@@ -36,7 +37,9 @@ export function daysInStage(deal: Pick<Deal, 'stage_entered_at'>, now: number = 
 export const closeIsLate = (deal: Pick<Deal, 'status' | 'expected_close_on'>, today: string): boolean => deal.status === 'open' && !!deal.expected_close_on && deal.expected_close_on < today
 
 /** The day a deal should close, for a card or a row: the year only when it is not this one (`today`: YYYY-MM-DD). */
-export const closeDay = (day: string, locale: string, today: string): string => calendarDayLabel(day, locale, day.slice(0, 4) === today.slice(0, 4) ? 'short' : 'medium')
+export const closeDay = (day: string, locale: string, today: string): string => (day.slice(0, 4) === today.slice(0, 4)
+  ? calendarDayLabel(day, locale, 'short')
+  : new Intl.DateTimeFormat(intlLocale(locale), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`)))
 
 // ---- pipeline settings ----------------------------------------------------------------------------------------------------
 

@@ -33,6 +33,7 @@ describe('the pipeline', () => {
   it('says the year of a closing day only when it is another one', () => {
     expect(closeDay('2026-12-30', 'en', '2026-12-23')).not.toContain('2026')
     expect(closeDay('2027-01-02', 'en', '2026-12-23')).toContain('2027')
+    expect(closeDay('2027-01-02', 'ar', '2026-12-23')).toContain('يناير') // never 2027/01/02
   })
   it('checks the names of stages and reasons', () => {
     expect(nameProblems([{ key: 'a', text: ' New ' }, { key: 'b', text: 'new' }, { key: 'c', text: ' ' }, { key: 'd', text: 'x'.repeat(61) }], 60)).toEqual({ b: 'repeated', c: 'required', d: 'tooLong' })
