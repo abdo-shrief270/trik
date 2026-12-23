@@ -5865,5 +5865,78 @@
     "action": {
       "openOrder": "Open order"
     }
+  },
+  "webchat": {
+    "pageTitle": "Chat",
+    "title": "Chat with us",
+    "minimise": "Minimise chat",
+    "close": "Close chat",
+    "log": "Messages",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "you": "You",
+    "shop": "The shop",
+    "sending": "Sending…",
+    "notSent": "Not sent",
+    "reason": {
+      "network": "Check your connection.",
+      "limited": "Too many messages at once.",
+      "links": "Too many links.",
+      "too-long": "The message is too long.",
+      "refused": "The chat did not accept it."
+    },
+    "retry": "Try again",
+    "edit": "Edit",
+    "unsupported": "This message can't be shown here.",
+    "renewed": "A new chat has started. The shop sees what you write next as a new conversation.",
+    "empty": "Write your question and the shop replies here.",
+    "field": "Message",
+    "placeholder": "Write a message",
+    "send": "Send",
+    "left": "{n} characters left",
+    "tooLong": "Too long: {max} characters at most. Remove {over}.",
+    "tooManyLinks": "{max} links at most in one message.",
+    "offline": "You are offline. Reconnect to send.",
+    "limited": "Too many messages. Try again in {n} sec.",
+    "limitedShort": "Too many messages. Wait a moment, then try again.",
+    "newReply": "New reply from the shop: {text}",
+    "whatsapp": {
+      "title": "Leaving the site?",
+      "body": "Carry on in WhatsApp and keep this chat.",
+      "action": "Continue",
+      "open": "Open WhatsApp",
+      "ready": "Your link is ready. Send the message that opens in WhatsApp to carry on.",
+      "unavailable": "This chat can't continue in WhatsApp right now.",
+      "limited": "You asked several times. Try again later.",
+      "network": "The link did not arrive. Check your connection and try again."
+    },
+    "state": {
+      "unavailable": {
+        "title": "This chat is not available",
+        "body": "The shop may have turned its chat off."
+      },
+      "blocked": {
+        "title": "This chat is not available on this website",
+        "body": "The shop has not turned its chat on for this page."
+      },
+      "unreachable": {
+        "title": "This chat is not available right now",
+        "body": "The shop's chat did not answer. Try again in a moment."
+      },
+      "offline": {
+        "title": "You are offline",
+        "body": "The chat opens by itself when your connection is back."
+      },
+      "busy": {
+        "title": "The chat is busy",
+        "body": "Too many tries from this connection. It opens again by itself in a moment."
+      },
+      "error": {
+        "title": "The chat did not open",
+        "body": "Something went wrong on our side. Try again in a moment."
+      }
+    },
+    "by": "Chat by",
+    "privacy": "Privacy"
   }
 }
