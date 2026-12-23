@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import { savedRefusals } from '../utils/charts'
+import { MIN_SAMPLE, savedRefusals } from '../utils/charts'
 import { shareOf } from '../utils/reports'
 import { change, duration, pct, type Metric } from '../utils/results'
 
@@ -32,9 +32,10 @@ const recent = computed(() => [...(data.value?.daily ?? [])].reverse().slice(0, 
 const today = computed(() => todayIn(data.value?.timezone ?? 'Africa/Cairo'))
 
 const tiles = computed(() => METRICS.map((m) => {
-  const c = change(data.value?.change?.[m.id], m.id, locale.value)
   const [n, total] = m.of(counts(data.value?.after))
   const [wasN, wasTotal] = m.of(counts(data.value?.baseline))
+  // one refusal of three orders is not "33 points worse"
+  const c = change(total >= MIN_SAMPLE && wasTotal >= MIN_SAMPLE ? data.value?.change?.[m.id] : null, m.id, locale.value)
   return {
     id: m.id,
     after: pct(rate(data.value?.after, m.id), locale.value),
@@ -178,7 +179,7 @@ async function downloadWeekly() {
               <h2 class="text-caption text-muted">{{ t(`results.metric.${tile.id}`) }}</h2>
               <p class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <bdi class="font-display text-kpi font-bold tabular-nums">{{ tile.after }}</bdi>
-                <span class="rounded-chip px-1.5 text-xs/5 font-medium" :class="{ success: 'bg-success-bg', danger: 'bg-danger-bg', neutral: 'bg-surface-sunken' }[tile.change.tone]"><ReportDelta :delta="{ text: t('results.points', { n: tile.change.text.replace(/^[+−]/, '') }), sign: tile.change.sign, tone: tile.change.tone === 'success' ? 'good' : tile.change.tone === 'danger' ? 'bad' : 'flat' }" /></span>
+                <span v-if="tile.change.text !== '—'" class="rounded-chip px-1.5 text-xs/5 font-medium" :class="{ success: 'bg-success-bg', danger: 'bg-danger-bg', neutral: 'bg-surface-sunken' }[tile.change.tone]"><ReportDelta :delta="{ text: t('results.points', { n: tile.change.text.replace(/^[+−]/, '') }), sign: tile.change.sign, tone: tile.change.tone === 'success' ? 'good' : tile.change.tone === 'danger' ? 'bad' : 'flat' }" /></span>
                 <span class="text-caption text-muted">{{ t('results.wasRate', { v: tile.before }) }}</span>
               </p>
               <p class="mt-1.5 text-caption text-muted">{{ tile.of }}<span class="block">{{ tile.was }}</span></p>

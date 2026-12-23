@@ -47,8 +47,8 @@ const span = (r: { from: string; to: string }) => (r.from === r.to ? day(r.from,
 const days = computed(() => span(range.value))
 const counted = computed(() => props.zone ?? timeZone.value)
 const zoneText = computed(() => t('reports.range.zone', { zone: te(`reports.zones.${counted.value}`) ? t(`reports.zones.${counted.value}`) : counted.value.split('/').pop()!.replaceAll('_', ' '), offset: zoneOffsetLabel(counted.value) }))
-// which days a change is against, and that a day that isn't over is not compared with a whole one
-const against = computed(() => (props.ranged && props.comparable && before.value ? t(whole.value?.to === range.value.to ? 'reports.compare.with' : 'reports.compare.withoutToday', { days: span(before.value) }) : ''))
+// which days a change is against; where amounts are compared (profit), that today isn't in them
+const against = computed(() => (props.ranged && props.comparable && before.value ? t(props.report !== 'profit' || whole.value?.to === range.value.to ? 'reports.compare.with' : 'reports.compare.withoutToday', { days: span(before.value) }) : ''))
 const exportable = computed(() => !!props.exportAs && can('analytics.reports.view'))
 </script>
 

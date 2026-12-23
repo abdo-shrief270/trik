@@ -129,7 +129,8 @@ const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !=
       const r = pilot.data.value?.data
       if (!r) return { ...base, loading: pilot.pending.value }
       if (!r.after || !r.baseline) return { ...base, value: t('results.empty.title') }
-      const change = r.change?.refusal
+      const door = (c: Record<string, unknown>) => Number(c.delivered ?? 0) + Number(c.refused ?? 0)
+      const change = [r.after, r.baseline].every((x) => door((x.counts ?? {}) as Record<string, unknown>) >= MIN_SAMPLE) ? r.change?.refusal : null
       return { ...base, value: t('reports.line.refused', { p: pct(r.after.rates?.refusal) }), note: t('results.wasRate', { v: pct(r.baseline.rates?.refusal) }), delta: change == null ? null : { text: t('reports.line.sinceTrik', { n: num(Math.abs(change), 1) }), sign: Math.sign(change) as 1 | -1 | 0, tone: change < 0 ? 'good' : change > 0 ? 'bad' : 'flat' } }
     }
   }

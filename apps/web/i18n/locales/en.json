@@ -6755,6 +6755,7 @@
         "none": "No file chosen",
         "pick": "Choose a file first.",
         "fromFile": "As the file says",
+        "currencyHint": "Used when the file doesn't name one, in a column or in the header (\"Amount spent (USD)\").",
         "tooLarge": "The file is too large: 4 MB and 20,000 rows at most.",
         "unreadable": "We couldn't read this file. Save it as CSV with a header row, then try again.",
         "wins": "The same day and ad replace earlier rows. Days a connected account already covers keep the account's numbers.",
