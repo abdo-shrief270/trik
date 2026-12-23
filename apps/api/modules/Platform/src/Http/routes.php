@@ -7,6 +7,7 @@ use Modules\Platform\Http\Controllers\AccountsController;
 use Modules\Platform\Http\Controllers\AnnouncementsController;
 use Modules\Platform\Http\Controllers\AuditController;
 use Modules\Platform\Http\Controllers\DeletionsController;
+use Modules\Platform\Http\Controllers\FeaturesController;
 use Modules\Platform\Http\Controllers\HealthController;
 use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\LimitsController;
@@ -43,8 +44,29 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('workspaces/{workspace}/diagnostics', [AccountsController::class, 'diagnostics'])->middleware('can:platform.diagnostics.view')->name('workspaces.diagnostics');
         // the workspace's API keys and webhooks (#286): prefixes, scopes, usage, webhook hosts; never a secret
         Route::get('workspaces/{workspace}/developer', [AccountsController::class, 'developer'])->middleware('can:platform.diagnostics.view')->name('workspaces.developer');
+        Route::get('workspaces/{workspace}/features', [AccountsController::class, 'features'])->middleware('can:platform.workspaces.view')->name('workspaces.features.index');
         Route::put('workspaces/{workspace}/features/{feature}', [AccountsController::class, 'setFeature'])
             ->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('workspaces.features.update');
+        // feature flags v2 (FLAGS.md): who gets each feature, app-wide. Reads for anyone who may view workspaces; changes
+        // need platform.flags.manage, a reason and a fresh code (a pick too, like an override); the plan matrix is the owner's (plans)
+        Route::get('features', [FeaturesController::class, 'index'])->middleware('can:platform.workspaces.view')->name('features.index');
+        Route::get('features/releases', [FeaturesController::class, 'releases'])->middleware('can:platform.workspaces.view')->name('features.releases');
+        Route::post('features/releases/pause', [FeaturesController::class, 'pauseReleases'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->name('features.releases.pause');
+        Route::post('features/releases/resume', [FeaturesController::class, 'resumeReleases'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->name('features.releases.resume');
+        Route::get('features/plans', [FeaturesController::class, 'plans'])->middleware('can:platform.workspaces.view')->name('features.plans');
+        Route::post('features/plans/preview', [FeaturesController::class, 'previewPlans'])->middleware('can:platform.plans.manage')->name('features.plans.preview');
+        Route::put('features/plans', [FeaturesController::class, 'updatePlans'])->middleware(['can:platform.plans.manage', 'platform.step-up'])->name('features.plans.update');
+        Route::get('features/{feature}', [FeaturesController::class, 'show'])->middleware('can:platform.workspaces.view')->where('feature', '[a-z_]{1,40}')->name('features.show');
+        Route::post('features/{feature}/preview', [FeaturesController::class, 'preview'])->middleware('can:platform.flags.manage')->where('feature', '[a-z_]{1,40}')->name('features.preview');
+        Route::patch('features/{feature}', [FeaturesController::class, 'update'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('features.update');
+        Route::put('features/{feature}/picks/{workspace}', [FeaturesController::class, 'pick'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('features.picks.store');
+        Route::delete('features/{feature}/picks/{workspace}', [FeaturesController::class, 'unpick'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('features.picks.destroy');
+        foreach (['pause', 'resume', 'rollback', 'emergency-off', 'emergency-lift'] as $action) {
+            Route::post("features/{feature}/{$action}", [FeaturesController::class, 'action'])->defaults('action', $action)
+                ->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name("features.{$action}");
+        }
+        Route::patch('features/{feature}/changes/{change}', [FeaturesController::class, 'reschedule'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('features.changes.update');
+        Route::delete('features/{feature}/changes/{change}', [FeaturesController::class, 'cancel'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('features.changes.destroy');
         // control (#423, #424): a reason, a fresh code, audited
         // (one literal route per action: routes are keyed by method and path, so "{action}" twice would overwrite)
         foreach (['suspend', 'reactivate'] as $action) {

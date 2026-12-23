@@ -146,3 +146,23 @@ read with (Addresses, before the customer's phone) and the currency Trik bills t
     HQ (409 `workspace-deletion-pending`), checked when asking and again when accepting; the target organization's
     workspace limit (403 `workspace-limit`).
 
+
+## Feature views (feature flags v2)
+
+`GET /v1/workspace/features` keeps `features` (every feature and a boolean, the same answer as the `feature:` gate) and
+adds `items` (`Application\FeatureViews`): each feature a seller may know about, with `view` (`on`, `locked` in a bigger
+plan with the cheapest such `plan`, `coming_soon` with `expected_at`), `badge` (`beta`, `pilot`), `until` (an override's
+end), `new_since` (turned on in the last 14 days) and this person's marks. A feature that is off and hidden, stopped for
+everyone, turned off for the workspace by staff, or without a rule in HQ is simply absent. Never the rule, the percent,
+the reason or other customers.
+
+| Route | Who | What |
+|---|---|---|
+| `POST /workspace/features/{f}/seen` | any member | The New dot goes for this person |
+| `POST /workspace/features/{f}/notify` | any member, a coming-soon feature | One email (`FeatureNoticeMail` `ready`), once, when it turns on for the shop (`platform:features-tick`) |
+| `POST /workspace/features/{f}/upgrade-request` | members who aren't owners, a locked feature; verified email, Idempotency-Key | An email to the owners (`upgrade`), at most once a week per person and feature (`sent` false otherwise) |
+| `PUT /workspace/features/{f}/team-visibility` | `workspace.workspace.update` | Display only: the screens hide it for everyone but owners. Never the inbox, orders, customers or confirmation reminders (`FeatureNames::ALWAYS_SHOWN`). Audited as `workspace.feature_hidden` / `workspace.feature_shown` |
+
+Marks live in `workspaces_feature_marks` (catalog, row-level security). The scheduler finds waiting "tell me" marks
+through the definer function `workspaces_feature_waiting()` (ids and feature keys), then works inside each workspace;
+someone who left the team, or is suspended, isn't told.

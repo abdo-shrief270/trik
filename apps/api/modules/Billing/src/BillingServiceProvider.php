@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Billing;
 
 use App\Support\Billing\BillingGate;
+use App\Support\Features\WorkspacePlans;
 use App\Support\Modules\ModuleServiceProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Modules\Billing\Application\AccessCache;
 use Modules\Billing\Application\BillingCurrencies;
 use Modules\Billing\Application\DecidedOrders;
+use Modules\Billing\Application\FeaturePlans;
 use Modules\Billing\Application\UsageListener;
 use Modules\Billing\Infrastructure\Console\CurrencyFollowCountryCommand;
 use Modules\Billing\Infrastructure\Console\CycleCommand;
@@ -35,6 +37,8 @@ final class BillingServiceProvider extends ModuleServiceProvider
     protected function registerModule(): void
     {
         $this->app->bind(BillingGate::class, AccessCache::class);
+        // the plan each workspace is on, for features sold by plan (feature flags v2)
+        $this->app->bind(WorkspacePlans::class, FeaturePlans::class);
         // the decisions written in this request or job (a hint for UsageListener::afterConfirmationStart; Octane-safe)
         $this->app->scoped(DecidedOrders::class);
     }

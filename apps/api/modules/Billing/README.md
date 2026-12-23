@@ -290,6 +290,7 @@ dunning, export expiry. Each step is idempotent (invoice idempotency keys per pe
 | `Application\Vat` | the VAT rate of an invoice and of a currency's listed prices (`rate($currency)`) |
 | `Application\CountryRuleBackfill` | moves unpaid, unlocked subscriptions to the country rule (the migration, `billing:currency-follow-country`) |
 | `Application\PlanEditor` | Trik HQ's plan list and edit (audited) |
+| `Application\FeaturePlans` | `App\Support\Features\WorkspacePlans` for feature flags v2: the plan of a workspace (`trial` while trialing; running subscriptions only) through the definer functions `billing_feature_plan()` / `billing_feature_plans()`; `AccessCache::invalidate()` also invalidates the workspace's feature state |
 | `Application\Contracts\PaymentGateway` | a payment provider |
 
 ## Events
