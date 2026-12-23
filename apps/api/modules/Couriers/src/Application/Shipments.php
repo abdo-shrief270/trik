@@ -116,6 +116,8 @@ final class Shipments
                 'area' => self::area($order),
                 'cod_amount' => $order->isCod() ? $order->codAmount : 0,
                 'created_by' => $actorId,
+                // the scorecard counts delivery days from here: days a failed booking waited are not the courier's
+                'created_at' => now(),
             ])->save();
 
             return [$shipment, $order];
@@ -193,7 +195,8 @@ final class Shipments
     public function bookReturnPickup(string $orderId, ?string $accountId, ?string $actorId): Shipment
     {
         $order = $this->orders->find($orderId) ?? throw Problem::notFound();
-        $delivery = Shipment::query()->where('order_id', $orderId)->where('kind', 'delivery')->first();
+        // the courier that delivered it (a booking that never went through says nothing about who did)
+        $delivery = Shipment::query()->where('order_id', $orderId)->where('kind', 'delivery')->where('booking_state', Shipment::BOOKED)->first();
         [$provider, $account, $model] = $this->accounts->resolve($accountId ?? $delivery?->account_id, $accountId === null && $delivery !== null && $delivery->account_id === null ? $delivery->provider : null);
         if (! in_array(CourierCapability::ReturnPickup, $provider->capabilities(), true)) {
             throw Problem::conflict('courier-unsupported', 'This courier can\'t pick up returns through Trik. Book the pickup with the courier and record it.');

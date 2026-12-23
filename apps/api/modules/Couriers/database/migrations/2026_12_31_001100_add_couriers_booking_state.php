@@ -13,12 +13,15 @@ use Illuminate\Support\Facades\DB;
  *
  * Additive and safe while the previous release serves: existing rows (and rows the previous release writes) get the
  * default `booked`; the previous release never sees a `booking` row except during the deploy itself. couriers_shipments
- * is small (the courier connectors are behind the `couriers` flag): the check constraint's scan is cheap.
+ * is small (the courier connectors are behind the `couriers` flag): the check constraint's scan is cheap. The wait for the
+ * ACCESS EXCLUSIVE lock is capped (lock_timeout): behind a long transaction the migration fails instead of queueing every
+ * reader behind it; run it again.
  */
 return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement("set local lock_timeout = '5s'");
         DB::statement(<<<'SQL'
             alter table couriers_shipments
                 add column if not exists booking_state varchar(16) not null default 'booked' check (booking_state in ('booking', 'booked', 'failed')),

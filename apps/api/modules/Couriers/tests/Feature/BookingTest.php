@@ -124,3 +124,21 @@ it('leaves a failed or pending booking out of the scorecard and the labels', fun
         ->assertOk()->assertJsonCount(0, 'data');
     inboxAs($this->owner['headers'])->postJson('/v1/couriers/labels', ['order_ids' => [$order->id]])->assertUnprocessable()->assertJsonPath('code', 'not-shipped');
 });
+
+it('counts the delivery days from the booking that went through, not from a failed one before it', function (): void {
+    $account = cpConnect($this->owner['headers']);
+    $order = cpOrder($this->ws, 'BK-4');
+    inWs($this->ws, fn () => Account::query()->findOrFail($account->json('data.id'))->forceFill(['credentials' => ['api_key' => 'fail-on-purpose']])->save());
+    cpBook($this->owner['headers'], $order->id)->assertStatus(502);
+
+    // three days later the courier answers, and delivers the day after
+    $this->travel(3)->days();
+    inWs($this->ws, fn () => Account::query()->findOrFail($account->json('data.id'))->forceFill(['credentials' => ['api_key' => 'fake-key-123']])->save());
+    $tracking = cpBook($this->owner['headers'], $order->id)->assertCreated()->json('data.tracking_number');
+    $this->travel(1)->days();
+    cpWebhook($account->json('data.id'), $account->json('data.webhook_secret'), [cpEvent($tracking, 'DELIVERED')])->assertOk();
+
+    $days = inWs($this->ws, fn () => DB::table('couriers_shipments')->where('order_id', $order->id)
+        ->selectRaw('extract(epoch from delivered_at - created_at) / 86400.0 as days')->value('days'));
+    expect((float) $days)->toBeGreaterThan(0.9)->toBeLessThan(1.1);
+});

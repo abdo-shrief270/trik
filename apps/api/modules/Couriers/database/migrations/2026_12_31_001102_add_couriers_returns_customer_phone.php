@@ -10,11 +10,13 @@ use Illuminate\Support\Facades\DB;
  * that names a phone finds that customer's return photos and notes even after the order itself was anonymised. Additive
  * and nullable (the previous release inserts without it; CouriersPersonalData fills those from the order when it runs);
  * existing rows are filled from their order (couriers_returns is small: returns are behind the `couriers` flag).
+ * The wait for the table's lock is capped (lock_timeout).
  */
 return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement("set local lock_timeout = '5s'");
         DB::statement('alter table couriers_returns add column if not exists customer_phone varchar(32)');
         DB::statement(<<<'SQL'
             update couriers_returns r set customer_phone = o.customer_phone
