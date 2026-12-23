@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The visual checks: screenshots of every page of the seller app, Trik HQ and the landing site, in Arabic and
 // English, at 1440 and 390 px, from static builds with the API mocked from the contract (invented data only).
-// The run FAILS when a page scrolls sideways, cuts content off at the edge, has a control without a name or a
-// field without a label. How to run it and read the result: docs/frontend/visual-checks.md.
+// The run FAILS when a page does not come up (never mounts, is empty, crashed), scrolls sideways, cuts content off at
+// the edge, has a control without a name or a field without a label. How to run it and read the result: docs/frontend/visual-checks.md.
 //
 //   pnpm visual                       all three apps (builds them first)
 //   pnpm visual web --no-build        one app, reusing its last `pnpm generate`
@@ -14,7 +14,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
-import { audit, failures } from './audit.mjs'
+import { audit, crash, failures, mounted } from './audit.mjs'
 import { FIRST_ID, mockApi, uuid, WA_STATE, WORKSPACES } from './mock.mjs'
 import { jobsFor, KNOWN_FAILURES } from './pages.mjs'
 
@@ -22,6 +22,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const APPS_DIR = path.resolve(HERE, '../../..')
 const APPS = ['web', 'admin', 'landing']
 const PARALLEL = 4
+// How long an app may take to mount after `load`: seconds of slack for a busy machine, then the shot fails.
+const MOUNT_TIMEOUT = 30_000
 
 // ---------- arguments ----------
 const args = process.argv.slice(2)
@@ -303,6 +305,13 @@ async function shoot(browser, base, job) {
   let result
   try {
     await page.goto(base + job.url, { waitUntil: 'load', timeout: 30_000 })
+    // `load` says the files arrived, not that the app is on screen: the pause below starts only when it is
+    const alive = await page.waitForFunction(mounted, null, { timeout: MOUNT_TIMEOUT }).then(() => true, () => false)
+    if (!alive) {
+      fs.mkdirSync(path.join(OUT, app), { recursive: true })
+      await page.screenshot({ path: path.join(OUT, file), fullPage: true })
+      throw new Error(`the app did not mount in ${MOUNT_TIMEOUT / 1000} s`)
+    }
     await page.waitForTimeout(state === 'loading' ? 1500 : 1800)
     if (app === 'landing') {
       // Scroll through once so everything revealed on scroll is in the picture.
@@ -319,11 +328,10 @@ async function shoot(browser, base, job) {
     fs.mkdirSync(path.join(OUT, app), { recursive: true })
     await page.screenshot({ path: path.join(OUT, file), fullPage: true })
     result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid' }
-    // a page that crashed shows Nuxt's own error page, which passes every layout check
-    const crashed = await page.evaluate(() => (/^\s*(404|500)\s*$/.test(document.querySelector('h1')?.textContent ?? '') ? document.body.innerText.replace(/\s+/g, ' ').slice(0, 160) : ''))
+    const crashed = await page.evaluate(crash)
     if (crashed) result.failed = `the app crashed: ${crashed}`
   } catch (e) {
-    result = { failed: String(e).slice(0, 200) }
+    result = { failed: String(e).replace(/^Error: /, '').slice(0, 200) }
   }
   await context.close()
   return { app, file, state, ...result, errors: [...new Set(errors)].slice(0, 4) }

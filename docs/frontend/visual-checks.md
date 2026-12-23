@@ -38,7 +38,9 @@ Each app needs its dependencies installed (`pnpm install` in `apps/web`, `apps/a
 | A control has no name | A visible link, button, tab, menu item or switch with no text, `aria-label`, `aria-labelledby`, `title` or image `alt` |
 | A field has no label | A visible input, select or textarea with no `<label>`, `aria-label`, `aria-labelledby` or `title`. A placeholder is not a label |
 | A failed submit loses the keyboard | For the forms submitted with mistakes (`*.invalid-*`): focus must be on the first invalid field, with exactly one alert on the page |
-| The page did not load | Navigation error or timeout, or the page crashed and shows Nuxt's own 404 / 500 page (it passes every layout check) |
+| The page did not load | Navigation error or timeout |
+| The app never appeared | Every picture waits until Vue has mounted the app, the document has its language and there is text on the page; after 30 s without that the shot fails (and still keeps its picture). The same when the page is empty at the moment of the picture. A blank document has nothing to cut off and no unnamed control, so it used to pass, on a busy machine |
+| The page crashed | Nuxt swapped the page for its error page: its own 404 / 500, or the app's `error.vue` (the landing). It passes every layout check too |
 
 A failure we already know about and have planned can be listed in `KNOWN_FAILURES` (`pages.mjs`) with its reason:
 it is still reported, but not counted. The list is empty today: keep it that way where you can, and delete an entry
