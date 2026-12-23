@@ -8,7 +8,7 @@ import type { TimelineItem } from '../../ui/components/UiTimeline.vue'
  * `#note` under it. A long history shows its latest entries; the rest is one tap away.
  */
 const props = withDefaults(defineProps<{ orderId: string; refreshKey?: number; level?: 2 | 3; names?: Record<string, string> }>(), { refreshKey: 0, level: 3, names: () => ({}) })
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const session = useSessionStore()
 const SHORT = 8
 
@@ -25,13 +25,8 @@ const { data, status } = useAsyncData(
   { watch: [() => props.orderId, () => props.refreshKey] },
 )
 
-// "10:44" today; "Tue · 10:44" before (shortTime is already the time for today).
-const when = (iso?: string | null) => {
-  if (!iso) return ''
-  const short = shortTime(iso, locale.value)
-  const clock = clockTime(iso, locale.value)
-  return short === clock ? clock : `${short} · ${clock}`
-}
+const whenAt = useWhen()
+const when = (iso?: string | null) => whenAt(iso, true)
 // A status or outcome this build has no words for reads "Other", never a raw code.
 const runStatus = (s?: string | null) => ((RUN_STATUSES as readonly string[]).includes(s ?? '') ? t(`board.run.statusName.${s}`) : t('board.run.other'))
 const runOutcome = (s?: string | null) => ((RUN_OUTCOMES as readonly string[]).includes(s ?? '') ? t(`board.run.outcomeName.${s}`) : t('board.run.other'))

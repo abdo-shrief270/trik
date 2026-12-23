@@ -110,7 +110,8 @@ async function reject() {
 }
 
 const busy = computed(() => requests.approve.busy.value || requests.reject.busy.value)
-const when = (iso?: string | null) => formatDateTime(iso, locale.value)
+const whenAt = useWhen()
+const when = (iso?: string | null) => whenAt(iso, true)
 const statusName = (s: unknown) => t(`ops.change.status.${changeStatus(s) ?? 'other'}`)
 </script>
 

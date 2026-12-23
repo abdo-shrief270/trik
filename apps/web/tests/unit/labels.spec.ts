@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { QUIET_MODULES, code128, code128Values } from '../../layers/orders/utils/barcode'
-import { labelIds, labelOf } from '../../layers/orders/utils/labels'
+import { fitMm, labelIds, labelOf } from '../../layers/orders/utils/labels'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
@@ -38,6 +38,10 @@ describe('Code 128', () => {
   })
   it('refuses what it cannot encode instead of printing a wrong code', () => {
     for (const bad of ['', 'رقم', 'a\nb', 'x'.repeat(49)]) expect(code128(bad)).toBeNull()
+    // encodable, but its bars would be under two dots of a thermal printer (checked with a decoder at 203 dpi)
+    expect(code128('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD')).toBeNull()
+    expect(code128('A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5')).not.toBeNull()
+    expect(code128('00340434292135100186')!.width).toBeLessThan(200)
   })
 })
 
@@ -46,6 +50,12 @@ describe('labels', () => {
     expect(labelIds(`${id(1)},${id(2)},${id(1)},nope,../x`)).toEqual([id(1), id(2)])
     expect(labelIds(undefined)).toEqual([])
     expect(labelIds(Array.from({ length: 150 }, (_, i) => id(i)))).toHaveLength(100)
+  })
+  it('sets a long amount smaller instead of running it into the next cell', () => {
+    expect(fitMm('EGP 850', 36, 6.6)).toBe(6.6)
+    expect(fitMm('EGP 1,048.50', 36, 6.6)).toBe(4.84)
+    expect(fitMm('EGP 125,048.50', 36, 6.6) * 14 * 0.62).toBeLessThanOrEqual(36.1)
+    expect(fitMm('', 36, 6.6)).toBe(6.6)
   })
   it('prints what the courier needs', () => {
     const words = { building: 'Building', floor: 'Floor', apartment: 'Apartment' }

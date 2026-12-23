@@ -9,6 +9,12 @@ export function labelIds(query: unknown): string[] {
   return [...new Set(ids)].slice(0, LABEL_MAX)
 }
 
+/**
+ * The font size (mm) at which one bold line of `text` fits `width` mm, at most `base`: an amount or a number that ran
+ * into the next cell would be read wrong at the door. A glyph of the label's fonts is about 0.62 of its size wide.
+ */
+export const fitMm = (text: string, width: number, base: number): number => Math.round(Math.min(base, width / (Math.max(1, text.length) * 0.62)) * 100) / 100
+
 export interface LabelOrder {
   id: string
   number?: string

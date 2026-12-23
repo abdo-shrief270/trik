@@ -92,3 +92,25 @@ export function rescheduleDays(today: string): { min: string; max: string } {
   const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
   return { min: day(1), max: day(14) }
 }
+
+export interface PagedRow { id: string; created_at?: string; status?: string }
+type Cursors = Record<string, string>
+
+/**
+ * A quiet refresh asks for each status's first page only: what was loaded after it stays, with the place to go on
+ * from. A row that belongs in a first page and is not in it has left the list. Pure; tested in returns.spec.ts.
+ */
+export function laterPages<T extends PagedRow>(before: { rows: readonly T[]; cursors: Cursors }, fresh: { pages: readonly { status: string; data: readonly T[] }[]; next: Cursors }): { rows: T[]; cursors: Cursors } {
+  const rows: T[] = []
+  const cursors: Cursors = {}
+  for (const { status, data } of fresh.pages) {
+    const more = fresh.next[status]
+    if (!more) continue // this status fits in its first page
+    const end = data.map((x) => x.created_at ?? '').sort()[0] ?? ''
+    const later = before.rows.filter((x) => (fresh.pages.length === 1 || x.status === status) && (x.created_at ?? '') < end)
+    rows.push(...later)
+    const next = later.length ? before.cursors[status] : more
+    if (next) cursors[status] = next
+  }
+  return { rows, cursors }
+}

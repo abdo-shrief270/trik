@@ -9,7 +9,7 @@ const { t, locale } = useI18n()
 const session = useSessionStore()
 const { can } = usePermissions()
 
-const { data: order, status } = useAsyncData(
+const { data: order, status, refresh } = useAsyncData(
   () => `call-order:${props.orderId}:${props.refreshKey ?? 0}`,
   async () => {
     try {
@@ -20,6 +20,9 @@ const { data: order, status } = useAsyncData(
   },
   { watch: [() => props.orderId, () => props.refreshKey, () => session.workspaceId] },
 )
+// The customer may answer on WhatsApp while they are on the phone: what is on screen is the order as it is now.
+const soon = settle(() => refresh())
+onRealtime((e) => ((e.type === 'order.updated' && e.id === props.orderId) || (e.type === 'change_request.updated' && e.order_id === props.orderId) || e.type === 'resync') && soon())
 const waiting = useDelayedLoading(() => status.value === 'pending' && !order.value)
 const money = (m?: { amount: number; currency: string }) => formatMoney(m, locale.value)
 const addressLine = computed(() => {
@@ -54,7 +57,7 @@ const addressLine = computed(() => {
       </UiEndPanelSection>
 
       <OrderRisk :order-id="order.id" class="rounded-card border border-line bg-surface px-3 py-2.5 empty:hidden" />
-      <OrderPowerups :order="order" compact />
+      <OrderPowerups :order="order" compact @changed="refresh()" />
 
       <UiEndPanelSection :title="t('board.panel.address')">
         <template #end><AddressConfidence :address="order.address" brief /></template>

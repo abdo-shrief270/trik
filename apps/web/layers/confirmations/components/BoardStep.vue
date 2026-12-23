@@ -29,7 +29,7 @@ const confidence = computed(() => (props.order.next_action === 'fix_address' ? a
     <template v-if="!playing">
       <UiChip v-if="order.change_request?.status === 'pending'" tone="info">{{ t('ops.change.badge') }}</UiChip>
       <OrderFlags :order="order" />
-      <DeliveryChip :status="order.delivery?.status" />
+      <DeliveryChip :status="order.delivery?.status" :order-status="order.status" />
       <UiChip v-if="confidence" tone="mute">{{ t('orders.confidence.short', { n: confidence.score }) }}</UiChip>
     </template>
   </span>

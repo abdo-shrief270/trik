@@ -58,13 +58,31 @@ export function useHomeWork() {
     { watch: [() => session.workspaceId, ready, seesOrders, seesRescues, seesInbox] },
   )
 
-  const soon = settle(() => refresh(), 1500)
+  // A busy shop changes an order every second, and one refresh is five requests out of the member's 120 a minute: a
+  // change shows within two seconds, a stream of them at most every 15, and nothing is asked while the tab is hidden.
+  let last = 0
+  let due: ReturnType<typeof setTimeout> | undefined
+  let missed = false
+  function ask() {
+    due = undefined
+    if (document.visibilityState !== 'visible') return void (missed = true)
+    missed = false
+    last = Date.now()
+    void refresh()
+  }
+  const soon = () => { due ??= setTimeout(ask, Math.max(1500, last + 15_000 - Date.now())) }
+  const seen = () => { if (missed && document.visibilityState === 'visible') soon() }
+  onMounted(() => document.addEventListener('visibilitychange', seen))
   onRealtime((e) => (e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'change_request.updated' || e.type === 'resync') && soon())
   let timer: ReturnType<typeof setInterval> | undefined
   onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !realtimeConnected.value && void refresh(), 60_000)))
-  onBeforeUnmount(() => clearInterval(timer))
+  onBeforeUnmount(() => { clearInterval(timer); clearTimeout(due); document.removeEventListener('visibilitychange', seen) })
 
-  const items = computed(() => (data.value ? doNext(data.value) : []))
+  // A rescue an agent finished here stays "needs an agent" in the API: it is done for this person
+  const settled = useSettledRescues()
+  const rescues = computed(() => (data.value?.rescues ?? []).filter((r) => !settled.value[r.id]))
+  const rescueCount = computed(() => (data.value?.rescueCount == null ? null : rescues.value.length))
+  const items = computed(() => (data.value ? doNext({ ...data.value, rescues: rescues.value }) : []))
   const loading = computed(() => !data.value && (status.value === 'pending' || status.value === 'idle' || !ready.value))
-  return { data, items, loading, refresh, seesOrders, seesRescues, seesInbox }
+  return { data, items, rescueCount, loading, refresh, seesOrders, seesRescues, seesInbox }
 }

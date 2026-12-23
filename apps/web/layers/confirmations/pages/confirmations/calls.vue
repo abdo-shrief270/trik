@@ -15,6 +15,7 @@ type Outcome = 'no_answer' | 'wrong_number' | 'call_back' | 'confirmed' | 'cance
 
 const { t, te, locale } = useI18n()
 const toast = useToast()
+const confirm = useConfirm()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
 const { optIn, pending: featuresPending } = useFeatures()
@@ -65,6 +66,8 @@ const reasonItems = computed<SideItem[]>(() => {
   }))
 })
 watch(reasonItems, (items) => { if (reason.value && !items.some((i) => i.key === reason.value)) reason.value = null })
+// The queue shows its first page: past that, "50+" rather than a number that is only a part.
+const queueCount = computed(() => `${formatNumber(queue.value.length, locale.value)}${data.value.more ? '+' : ''}`)
 const queue = computed(() => data.value.calls.filter((c) => c.id !== current.value?.id && (!reason.value || reasonOf(c) === reason.value)))
 const scopeItems = computed<SideItem[]>(() => [
   { key: 'due', label: t('calls.scope.due'), icon: 'call', count: data.value.due, active: scope.value === 'due' },
@@ -127,6 +130,14 @@ const note = ref('')
 const askCallback = ref(false)
 const callbackField = ref<HTMLInputElement | null>(null)
 const panelKey = ref(0)
+// What was typed belongs to that call: never to the next customer's.
+let typedFor: string | undefined
+watch(() => current.value?.id, (id) => {
+  if (!id || id === typedFor) return // a refresh that failed for a moment keeps the words
+  typedFor = id
+  note.value = callbackAt.value = ''
+  askCallback.value = false
+}, { immediate: true })
 async function outcome(c: Call, o: Outcome) {
   if (busy.value) return
   if (o === 'call_back' && !callbackAt.value) {
@@ -155,7 +166,13 @@ function onDigit(e: KeyboardEvent) {
   const n = /^(?:Digit|Numpad)([1-6])$/.exec(e.code)?.[1]
   if (!n || !current.value || isTypingTarget(e.target as HTMLElement | null) || document.querySelector('dialog[open]')) return
   e.preventDefault()
-  void outcome(current.value, OUTCOMES[Number(n) - 1]!)
+  void byKey(current.value, OUTCOMES[Number(n) - 1]!, n)
+}
+/** A slip of one key must not cancel someone's order (there is no undo): those two ask first. */
+async function byKey(c: Call, o: Outcome, key: string) {
+  if (busy.value) return
+  if ((o === 'cancelled' || o === 'refused') && !(await confirm({ title: t('calls.cancelAsk.title', { name: isolate(name(c)) }), body: t('calls.cancelAsk.body', { key }), confirmLabel: t('calls.cancelAsk.yes'), cancelLabel: t('calls.cancelAsk.keep'), tone: 'danger' }))) return
+  if (current.value?.id === c.id) await outcome(c, o)
 }
 onMounted(() => window.addEventListener('keydown', onDigit))
 onBeforeUnmount(() => window.removeEventListener('keydown', onDigit))
@@ -199,11 +216,11 @@ const asideOpen = ref(false)
     <UiProblemState v-else-if="blocked?.team" kind="permission" centered class="m-gutter" :title="t('calls.off.title')" :body="blocked.text" />
     <UiErrorState v-else-if="blocked" class="m-gutter" :message="blocked.text" :retrying="status === 'pending'" support-to="/support" @retry="refresh()" />
 
-    <div v-else class="relative flex min-h-0 flex-1 flex-col overflow-y-auto lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:overflow-hidden">
+    <div v-else class="relative flex min-h-0 flex-1 flex-col overflow-y-auto lg:grid lg:grid-cols-[18.75rem_minmax(0,1fr)] lg:overflow-hidden">
       <!-- The queue -->
       <section class="flex min-w-0 flex-col border-line max-lg:order-last max-lg:shrink-0 max-lg:border-t lg:min-h-0 lg:border-e" :aria-label="t('calls.queue')">
         <header class="flex min-h-11 shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-2">
-          <h2 class="font-semibold">{{ current ? t('calls.nextCalls') : t(`calls.scope.${scope}`) }} <span class="font-normal text-muted tabular-nums">{{ formatNumber(queue.length, locale) }}</span></h2>
+          <h2 class="font-semibold">{{ current ? t('calls.nextCalls') : t(`calls.scope.${scope}`) }} <span class="font-normal text-muted tabular-nums">{{ queueCount }}</span></h2>
           <span class="text-caption text-muted">{{ t('calls.order1') }}</span>
         </header>
         <div class="relative min-h-0 flex-1 lg:overflow-y-auto">
@@ -235,7 +252,7 @@ const asideOpen = ref(false)
                 <p v-if="isMaskedPhone(current.order?.phone)" class="text-caption text-muted">{{ t('calls.masked') }}</p>
               </div>
               <UiButton v-if="!isMaskedPhone(current.order?.phone)" icon="copy" :label="t('calls.copy')" variant="secondary" @click="copyNumber(current)" />
-              <UiButton class="max-md:hidden" :loading="busy === 'dial'" @click="dial(current)"><UiIcon name="call" :size="16" />{{ t('calls.dial') }}</UiButton>
+              <UiButton class="max-md:hidden" :loading="busy === 'dial'" :disabled="!!busy" @click="dial(current)"><UiIcon name="call" :size="16" />{{ t('calls.dial') }}</UiButton>
             </div>
 
             <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -247,14 +264,14 @@ const asideOpen = ref(false)
             </p>
             <p v-if="current.last_outcome && te(`calls.last.${current.last_outcome}`)" class="text-caption text-muted">{{ t(`calls.last.${current.last_outcome}`) }}</p>
 
-            <section :aria-labelledby="'how'">
+            <section class="@container" aria-labelledby="how">
               <h3 id="how" class="font-semibold">{{ t('calls.how') }} <span class="text-caption font-normal text-muted">{{ t('calls.howHint') }}</span></h3>
-              <div class="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-3">
+              <div class="mt-2 grid grid-cols-2 gap-2 @md:grid-cols-3">
                 <button
                   v-for="(o, n) in OUTCOMES"
                   :key="o"
                   type="button"
-                  class="ui-press flex min-h-11 items-center justify-between gap-2 rounded-control border bg-surface px-3 text-start font-medium transition-colors duration-fast hover:bg-surface-hover disabled:opacity-55"
+                  class="ui-press flex min-h-11 items-center justify-between gap-1.5 rounded-control border bg-surface px-3 text-start font-medium @md:px-2.5 @md:whitespace-nowrap transition-colors duration-fast hover:bg-surface-hover disabled:opacity-55"
                   :class="o === 'confirmed' ? 'border-indigo text-indigo' : o === 'refused' || o === 'cancelled' ? 'border-outline text-danger' : 'border-outline text-ink'"
                   :disabled="!!busy"
                   :aria-busy="busy === `outcome:${o}` || undefined"
@@ -279,7 +296,7 @@ const asideOpen = ref(false)
           </div>
 
           <UiBottomBar :label="t('calls.current')" phone-only>
-            <UiButton size="lg" :loading="busy === 'dial'" @click="dial(current)"><UiIcon name="call" :size="18" />{{ t('calls.dialName', { name: isolate(name(current)) }) }}</UiButton>
+            <UiButton size="lg" :loading="busy === 'dial'" :disabled="!!busy" @click="dial(current)"><UiIcon name="call" :size="18" />{{ t('calls.dialName', { name: isolate(name(current)) }) }}</UiButton>
           </UiBottomBar>
         </template>
 

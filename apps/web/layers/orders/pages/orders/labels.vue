@@ -35,6 +35,7 @@ const listed = (list: Label[]) => list.slice(0, 5).map((l) => `#${orderNo(l.numb
 const print = () => window.print()
 const downloading = ref(false)
 async function download() {
+  if (downloading.value) return
   downloading.value = true
   try {
     const file = await call(useApi().POST('/couriers/labels', { params: inWorkspace(), body: { order_ids: labels.value.map((l) => l.id), format: 'pdf' }, parseAs: 'blob' }))
@@ -77,6 +78,8 @@ async function download() {
     <div v-else class="label-sheet relative flex flex-wrap gap-5 overflow-x-auto p-3 md:justify-center md:p-5">
       <CourierLabel v-for="(l, i) in labels" :key="l.id" :label="l" :index="i + 1" :total="labels.length" :shop="session.workspace?.name ?? ''" :shop-phone="numbers[0]?.display_phone_number ?? null" :governorate="governorates.nameOf(l.governorate)" :date="date" />
     </div>
+    <!-- this page has no layout: without its own toaster a failed download would say nothing -->
+    <UiToaster class="print:hidden" />
   </main>
 </template>
 

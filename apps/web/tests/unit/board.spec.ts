@@ -1,22 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned } from '../../layers/confirmations/utils/board'
+import { withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
 
 describe('boardQuery', () => {
   it('sends only what is set, amounts in minor units', () => {
     expect(boardQuery(emptyFilters())).toEqual({ stage: 'new' })
     expect(boardQuery({ ...emptyFilters('needs_call'), owner: 'me', governorate: 'C', minRisk: 60, minTotal: '500', maxTotal: '3,500', from: '2026-11-01', to: '2026-11-28' })).toEqual({
-      stage: 'needs_call', owner: 'me', governorate: 'C', min_risk: 60, min_total: 50000, max_total: 350000, placed_from: '2026-11-01', placed_to: '2026-11-28',
+      stage: 'needs_call', owner: 'me', governorate: 'C', min_risk: 60, min_total: 50000, max_total: 350000, placed_from: '2026-11-01T00:00:00.000Z', placed_to: '2026-11-28T23:59:59.999Z',
     })
   })
 
   it('drops impossible or malformed values instead of sending them', () => {
-    expect(boardQuery({ ...emptyFilters(), minTotal: '1000', maxTotal: '10', from: '2026-11-28', to: '2026-11-01', governorate: "C' or 1=1" })).toEqual({ stage: 'new', min_total: 100000, placed_from: '2026-11-28' })
+    expect(boardQuery({ ...emptyFilters(), minTotal: '1000', maxTotal: '10', from: '2026-11-28', to: '2026-11-01', governorate: "C' or 1=1" })).toEqual({ stage: 'new', min_total: 100000, placed_from: '2026-11-28T00:00:00.000Z' })
     expect(boardQuery({ ...emptyFilters(), minTotal: 'abc', from: '28/11/2026' })).toEqual({ stage: 'new' })
   })
 
   it('counts ranges once', () => {
     expect(activeFilters({ ...emptyFilters(), owner: 'me', minTotal: '1', maxTotal: '2', from: '2026-11-01', to: '2026-11-02' })).toBe(3)
     expect(activeFilters(emptyFilters())).toBe(0)
+  })
+})
+
+describe('the days of a filter are the shop\'s days', () => {
+  it('sends the whole of today, not midnight to midnight (which finds nothing)', () => {
+    expect(boardQuery({ ...emptyFilters(), from: '2026-12-23', to: '2026-12-23' }, 'Africa/Cairo')).toEqual({ stage: 'new', placed_from: '2026-12-22T22:00:00.000Z', placed_to: '2026-12-23T21:59:59.999Z' })
   })
 })
 
@@ -96,5 +102,15 @@ describe('confirming from the board (W8, M6)', () => {
     expect(eventLook('delivery_status', { status: 'failed_attempt' })).toEqual({ icon: 'truck', tone: 'danger' })
     expect(eventLook('status_changed', { to: 'confirmed' })).toEqual({ icon: 'check', tone: 'success' })
     expect(eventLook('something_new')).toEqual({ icon: 'edit', tone: 'neutral' })
+  })
+})
+
+describe('bulk requests', () => {
+  it('go out a hundred orders at a time, none left out', () => {
+    const ids = Array.from({ length: 230 }, (_, i) => String(i))
+    const batches = inChunks(ids, BULK_MAX)
+    expect(batches.map((b) => b.length)).toEqual([100, 100, 30])
+    expect(batches.flat()).toEqual(ids)
+    expect(inChunks([], BULK_MAX)).toEqual([])
   })
 })

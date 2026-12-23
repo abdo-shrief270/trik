@@ -5,7 +5,8 @@ type Handoff = components['schemas']['CourierHandoff']
 /**
  * Hand confirmed orders to couriers in one go (#195): the API books each on its suggested courier (else the default
  * account) in the background, so the handoff is polled until it is done. `ship(ids)` resolves with the result, or
- * null when it could not start (the error is in `error`).
+ * null when it could not start (the error is in `error`). An answer lost while polling changes nothing: the bookings
+ * go on, and the last progress seen is the result.
  */
 export function useHandoff() {
   const running = ref(false)
@@ -26,8 +27,12 @@ export function useHandoff() {
       // each order is booked by its own job: ask again until all are through (about a minute at most)
       for (let tries = 0; handoff?.id && handoff.status !== 'done' && tries < 40 && !stopped; tries++) {
         await new Promise((r) => setTimeout(r, tries < 5 ? 1000 : 2000))
-        handoff = (await call(useApi().GET('/couriers/handoffs/{handoff}', { params: { ...inWorkspace(), path: { handoff: handoff.id } } }))).data ?? handoff
-        progress.value = handoff
+        try {
+          handoff = (await call(useApi().GET('/couriers/handoffs/{handoff}', { params: { ...inWorkspace(), path: { handoff: handoff.id } } }))).data ?? handoff
+          progress.value = handoff
+        } catch (e) {
+          if (!isTransient(e)) break
+        }
       }
       return handoff
     } catch (e) {

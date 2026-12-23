@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import { ORDER_STATUSES, hasLabel, isOrderStatus, itemsSummary, paymentKind, needsCourier } from '../../utils/orders'
+import { HANDOFF_MAX, ORDER_STATUSES, handoffErrors, hasLabel, isOrderStatus, itemsSummary, mergeFirstPage, paymentKind, needsCourier, withBookings } from '../../utils/orders'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
 import { phoneFromQuery, phoneSearch } from '../../../contacts/utils/contacts'
@@ -10,6 +10,7 @@ type Order = components['schemas']['Order']
 // All orders, newest first (W5). Filters live in the URL (?status=, ?fix=1, ?phone= for a customer's number, #91).
 // Ticked orders can be handed to couriers in one go and their labels printed (#195), where couriers are on.
 const { t, locale } = useI18n()
+const when = useWhen()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
@@ -45,6 +46,7 @@ const next = ref<string | null>(null)
 const loading = ref(false)
 const error = ref<ApiError | null>(null)
 const selected = ref<string[]>([])
+let turn = 0 // which list is on screen: an answer for a filter the person has already left is dropped
 
 async function page(cursor?: string) {
   const res = await call(useApi().GET('/orders', {
@@ -53,6 +55,7 @@ async function page(cursor?: string) {
   return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
 }
 async function reload() {
+  const mine = ++turn
   rows.value = []
   next.value = null
   selected.value = []
@@ -60,35 +63,37 @@ async function reload() {
   error.value = null
   try {
     const r = await page()
+    if (mine !== turn) return
     rows.value = r.data
     next.value = r.next
   } catch (e) {
-    error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+    if (mine === turn) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
   } finally {
-    loading.value = false
+    if (mine === turn) loading.value = false
   }
 }
 async function loadMore() {
   if (!next.value || loading.value) return
+  const mine = turn
   loading.value = true
   try {
     const r = await page(next.value)
+    if (mine !== turn) return
     rows.value = [...rows.value, ...r.data.filter((o) => !rows.value.some((x) => x.id === o.id))]
     next.value = r.next
   } catch (e) {
-    toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
+    if (mine === turn) toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
   } finally {
-    loading.value = false
+    if (mine === turn) loading.value = false
   }
 }
-/** The first page again, quietly (after a handoff, or when orders change elsewhere): rows already loaded keep their place. */
+/** The first page again, quietly (after a handoff, or when orders change elsewhere): rows already loaded, and ticked ones, keep their place. */
 async function refreshQuietly() {
   if (loading.value) return
+  const mine = turn
   try {
     const r = await page()
-    const fresh = new Map(r.data.map((o) => [o.id, o]))
-    const known = new Set(rows.value.map((o) => o.id))
-    rows.value = [...r.data.filter((o) => !known.has(o.id)), ...rows.value.map((o) => fresh.get(o.id) ?? o)]
+    if (mine === turn) rows.value = mergeFirstPage(rows.value, r.data, !!r.next, (id) => selected.value.includes(id))
   } catch {
     // the list on screen stays
   }
@@ -116,17 +121,22 @@ const canShip = computed(() => view('couriers') === 'on' && can('couriers.shipme
 const canReturns = computed(() => view('couriers') !== 'hidden')
 const handoff = useHandoff()
 const picked = computed(() => rows.value.filter((o) => selected.value.includes(o.id)))
-const shippable = computed(() => picked.value.filter(needsCourier))
-const printable = computed(() => picked.value.filter(hasLabel))
-const explainOps = useOpsError()
+// one handoff and one page of labels take 100: the buttons say how many go now, the others stay ticked
+const shippable = computed(() => picked.value.filter(needsCourier).slice(0, HANDOFF_MAX))
+const printable = computed(() => picked.value.filter(hasLabel).slice(0, HANDOFF_MAX))
+const explainOps = useReturnError()
+const whyFailed = (results: Parameters<typeof handoffErrors>[0]) => handoffErrors(results).slice(0, 2).map((code) => explainOps(new ApiError({ status: code === 'not-found' ? 404 : 409, code })).replace(/[.。]$/, '')).join(locale.value === 'ar' ? '، ' : '; ')
 async function shipPicked() {
   const ids = shippable.value.map((o) => o.id)
+  const workspace = session.workspaceId
   const result = await handoff.ship(ids)
+  if (session.workspaceId !== workspace) return
   if (!result) return void toast.error(explainOps(handoff.error.value))
+  rows.value = withBookings(rows.value, result.results)
   const booked = result.results?.filter((r) => r.status === 'booked' || r.status === 'existing').length ?? result.booked ?? 0
   const failed = result.failed ?? 0
   if (result.status !== 'done') toast.info(t('orders.ship.running', { n: ids.length }))
-  else if (failed) toast.error(t('orders.ship.some', { booked, failed }))
+  else if (failed) toast.error(t('orders.ship.some', { booked, failed, why: whyFailed(result.results) }))
   else toast.success(t('orders.ship.done', { n: booked }, booked))
   await refreshQuietly()
 }
@@ -152,7 +162,7 @@ const columns = computed<TableColumn[]>(() => [
   { id: 'customer', label: t('board.col.customer') },
   { id: 'city', label: t('orders.city') },
   { id: 'amount', label: t('orders.total'), numeric: true },
-  { id: 'payment', label: t('create.payment') },
+  { id: 'payment', label: t('create.payment'), class: 'whitespace-nowrap' },
   { id: 'status', label: t('orders.statusCol') },
   { id: 'courier', label: t('orders.courier') },
 ])
@@ -225,7 +235,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
         <template #cell-order="{ row: o }">
           <bdi dir="ltr">#{{ orderNo(o.number) }}</bdi>
         </template>
-        <template #cell-placed="{ row: o }"><span class="text-muted">{{ shortTime(o.placed_at, locale) }}</span><span class="block text-caption text-muted">{{ t(`board.source.${o.source ?? 'chat'}`) }}</span></template>
+        <template #cell-placed="{ row: o }"><span class="text-muted">{{ when(o.placed_at) }}</span><span class="block text-caption text-muted">{{ t(`board.source.${o.source ?? 'chat'}`) }}</span></template>
         <template #cell-customer="{ row: o }">
           <span class="flex items-center gap-2 stacked:justify-end">
             <UiAvatar :id="o.contact_id" :name="o.customer?.name || '?'" size="xs" class="stacked:hidden" />
@@ -243,7 +253,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
             <OrderStatusChip :status="o.status" />
             <UiChip v-if="o.address?.needs_fix || o.next_action === 'fix_address'" tone="warn" icon="alert">{{ t('orders.needsFix') }}</UiChip>
             <UiChip v-if="o.change_request?.status === 'pending'" tone="info">{{ t('ops.change.badge') }}</UiChip>
-            <DeliveryChip :status="o.delivery?.status" />
+            <DeliveryChip :status="o.delivery?.status" :order-status="o.status" />
           </span>
         </template>
         <template #cell-courier="{ row: o }"><bdi :class="o.delivery?.courier ? '' : 'text-muted'">{{ o.delivery?.courier || '—' }}</bdi></template>

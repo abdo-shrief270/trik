@@ -10,7 +10,7 @@ import type { DateRange } from '../../../ui/utils/daterange'
 // The confirmation board (W3, W8): the queue and filters in the side panel, orders with bulk actions, and the open
 // order in the end panel. The stage lives in the URL (?stage=). Confirming plays the signature (M6): the request
 // goes out at the press, the row keeps its Trik'd chip for a moment, then leaves.
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
@@ -41,7 +41,12 @@ const trikd = useTrikdRows((id) => {
   if (hadFocus) void nextTick(() => focusRow(indexAfterRemoval(at, rows.value.length)))
 })
 const rows = computed(() => withPinned(board.rows.value, pinned))
-const counts = computed(() => countsWithPinned(board.counts.value, filters.value.stage, pinned.size))
+// a single confirm moves the counts at the press; a bulk one's rows are still in the list, and counted, until it is done
+const counts = computed(() => countsWithPinned(board.counts.value, filters.value.stage, [...pinned.keys()].filter((id) => !board.rows.value.some((o) => o.id === id)).length))
+// Another list (stage, filters, workspace): a row that was still showing its chip belongs to the old one.
+watch(() => [JSON.stringify(filters.value), session.workspaceId], () => { trikd.clear(); pinned.clear() })
+// A row that is on its way out can't be ticked: "select all, cancel" must not reach an order confirmed a second ago.
+const pick = (ids: Iterable<string>) => { board.selected.value = new Set([...ids].filter((id) => !pinned.has(id))) }
 const firstConfirm = useFirstConfirm()
 
 // ---- the side panel ----
@@ -144,7 +149,11 @@ async function panelChanged(o: BoardOrder) {
   }
 }
 // The same when it changes elsewhere (the customer wrote what to change, a teammate decided it).
-onRealtime((e) => e.type === 'change_request.updated' && panel.value?.id === e.order_id && void panelChanged(panel.value))
+onRealtime((e) => {
+  const o = panel.value
+  if (o && ((e.type === 'change_request.updated' && e.order_id === o.id) || (e.type === 'order.updated' && e.id === o.id))) panelSoon()
+})
+const panelSoon = settle(() => panel.value && panelChanged(panel.value), 500)
 watch(() => session.workspaceId, closePanel)
 
 // "Resend confirmation" (#105): the confirmation message again, now.
@@ -173,10 +182,18 @@ function explain(e: unknown) {
 async function confirmOne(o: BoardOrder) {
   if (trikd.isPlaying(o.id) || confirmBlock(o)) return
   const index = board.rows.value.findIndex((x) => x.id === o.id)
+  // The button goes away with the press: the row itself keeps the keyboard until it leaves (not its number, which a
+  // second Enter would open).
+  if (focusedId() === o.id) void nextTick(() => {
+    const row = rowOf(o.id)
+    if (!row || row.contains(document.activeElement)) return
+    row.tabIndex = -1
+    row.focus({ preventScroll: true })
+  })
   if (index >= 0 && filters.value.stage !== 'confirmed') pinned.set(o.id, { row: o, index })
   trikd.play(o.id)
   try {
-    await board.single(o, 'confirm')
+    if (!(await board.single(o, 'confirm'))) return
     if (panel.value?.id === o.id) panel.value = { ...panel.value, status: 'confirmed', stage: 'confirmed', next_action: null }
     void firstConfirm.celebrate()
   } catch (e) {
@@ -210,7 +227,10 @@ const bulkNote = computed(() => {
   return `${s.ok.length ? t('board.bulk.note.only', { orders: numbers(s.ok) }, s.ok.length) : t('board.bulk.note.none')} ${parts.join(' ')}`
 })
 
+/** Why the API refused an order, in the person's words: never its code. */
+const whyNot = (code: string) => (te(`inbox.errors.${code}`) ? t(`inbox.errors.${code}`) : t(problemMessageKey({ status: 409, code } as ApiProblem)))
 async function runBulk(action: 'confirm' | 'cancel' | 'remind', reason?: string, code?: CancelReasonCode) {
+  if (busyBulk.value) return
   busyBulk.value = action
   // Bulk confirm: the rows play the chip together (at most 8; the rest leave at once).
   const playing = action === 'confirm' && filters.value.stage !== 'confirmed' ? split.value.ok.slice(0, 8) : []
@@ -225,9 +245,11 @@ async function runBulk(action: 'confirm' | 'cancel' | 'remind', reason?: string,
     for (const o of playing) if (!s.confirmed.includes(o.id)) { trikd.fail(o.id); pinned.delete(o.id) }
     const lines = [t(`board.bulk.done.${action}`, { n: s.done })]
     if (s.skipped) lines.push(t('board.bulk.skipped', { n: s.skipped }))
-    for (const [code, n] of Object.entries(s.errors)) lines.push(t('board.bulk.failed', { n, reason: t(`inbox.errors.${code}`, code) }))
+    for (const [code, n] of Object.entries(s.errors)) lines.push(t('board.bulk.failed', { n, reason: whyNot(code) }))
     if (s.notFound) lines.push(t('board.bulk.gone', { n: s.notFound }))
-    if (Object.keys(s.errors).length) toast.error(lines.join(' · '))
+    if (s.stopped) lines.push(t('board.bulk.stopped', { reason: explain(s.stopped) }))
+    if (s.confirmed.length && action === 'confirm') void firstConfirm.celebrate()
+    if (s.stopped || Object.keys(s.errors).length) toast.error(lines.join(' · '))
     else toast.success(lines.join(' · '))
   } catch (e) {
     stop()
@@ -253,7 +275,7 @@ async function doCancel() {
   if (!target) return
   panelBusy.value = 'cancel'
   try {
-    await board.single(target, 'cancel', reason, code)
+    if (!(await board.single(target, 'cancel', reason, code))) return
     toast.success(t('order.cancelledDone', { n: orderNo(target.number) }))
     if (panel.value?.id === target.id) closePanel()
   } catch (e) {
@@ -288,7 +310,7 @@ useShortcuts({
   },
   x: () => {
     const o = focused()
-    if (!o || !canConfirm.value) return false
+    if (!o || !canConfirm.value || pinned.has(o.id)) return false
     board.toggle(o.id)
   },
   '/': () => {
@@ -383,7 +405,7 @@ useShortcuts({
           :has-more="board.hasMore.value"
           :loading-more="board.loading.value && board.rows.value.length > 0"
           :total="counts[filters.stage] ?? null"
-          @toggle="board.toggle($event)"
+          @toggle="(id) => !pinned.has(id) && board.toggle(id)"
           @open="show"
           @confirm="confirmOne"
           @cancel="cancelTarget = $event"
@@ -408,7 +430,7 @@ useShortcuts({
           :has-more="board.hasMore.value"
           :loading-more="board.loading.value && board.rows.value.length > 0"
           :total="counts[filters.stage] ?? null"
-          @update:selected="board.selected.value = $event"
+          @update:selected="pick"
           @open="show"
           @confirm="confirmOne"
           @load-more="board.loadMore()"

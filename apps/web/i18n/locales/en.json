@@ -454,7 +454,8 @@
       "mentions": "Mentions",
       "orders": "Orders",
       "issues": "Delivery issue",
-      "brands": "Workspaces"
+      "brands": "Workspaces",
+      "lists": "All lists"
     },
     "period": {
       "label": "Period",
@@ -1299,7 +1300,8 @@
         "held": "{orders} is held. | {orders} are held.",
         "address": "{orders} needs its address fixed. | {orders} need their addresses fixed.",
         "deposit": "{orders} waits for its deposit. | {orders} wait for their deposits."
-      }
+      },
+      "stopped": "The rest were not sent: {reason} They stay ticked."
     },
     "reason": "Reason (optional)",
     "reasonHint": "Kept on the order for your team.",
@@ -1659,11 +1661,17 @@
       "n": "Hand {n} to couriers",
       "labels": "Print labels ({n})",
       "running": "Booking {n} orders. They keep going in the background.",
-      "some": "{booked} booked, {failed} not booked. Open those orders to see why.",
+      "some": "{booked} booked, {failed} not booked: {why}. They stay ticked.",
       "done": "One shipment booked. | {n} shipments booked.",
       "none": "No confirmed order is waiting for a courier.",
       "progress": "{done} of {total} done",
       "onlyReady": "{n} of the {total} selected can be shipped now: confirmed, and not booked yet."
+    },
+    "when": {
+      "today": "today {time}",
+      "tomorrow": "tomorrow {time}",
+      "yesterday": "yesterday {time}",
+      "on": "{day} {time}"
     }
   },
   "create": {
@@ -5902,7 +5910,13 @@
     "callbackNeeded": "Pick when to call back first.",
     "callbackHint": "Used with \"Call back later\".",
     "notePlaceholder": "Anything the team should know",
-    "dialName": "Call {name}"
+    "dialName": "Call {name}",
+    "cancelAsk": {
+      "title": "Cancel {name}'s order?",
+      "body": "You pressed {key}. This cancels the order and cannot be undone.",
+      "yes": "Yes, cancel it",
+      "keep": "Keep the order"
+    }
   },
   "powerups": {
     "title": "Confirmation extras",
@@ -6300,7 +6314,9 @@
       "return-not-approved": "Approve the return first.",
       "courier-unsupported": "This courier can't do that through Trik. Arrange it with them directly.",
       "courier-unavailable": "The courier isn't answering right now. Try again in a minute.",
-      "not-shipped": "This order has no shipment on its way."
+      "not-shipped": "This order has no shipment on its way.",
+      "secret-unreadable": "The courier account's keys can't be read any more. Enter them again in Settings.",
+      "shipment-booking": "This order is already being booked with the courier. Give it a minute."
     }
   },
   "labels": {

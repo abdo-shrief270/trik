@@ -69,7 +69,13 @@ export interface Barcode {
   width: number
 }
 
-/** The bars of a Code 128 symbol for `text`, or null when it cannot be encoded. */
+/**
+ * The widest symbol a 100 mm label can carry: beyond it a bar is thinner than two dots of a 203 dpi thermal printer
+ * and no scanner reads it. About 30 mixed characters, or 60 digits.
+ */
+export const MAX_MODULES = 390
+
+/** The bars of a Code 128 symbol for `text`, or null when it cannot be encoded, or would be too fine to scan. */
 export function code128(text: string): Barcode | null {
   const values = code128Values(text)
   if (!values) return null
@@ -83,5 +89,6 @@ export function code128(text: string): Barcode | null {
       x += w
     }
   }
-  return { bars, width: x + QUIET_MODULES }
+  const width = x + QUIET_MODULES
+  return width > MAX_MODULES ? null : { bars, width }
 }

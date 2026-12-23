@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BoardOrder } from '../composables/useBoard'
 import { confirmBlock, waiting, type Stage } from '../utils/board'
+import { canCancel, canResendConfirmation } from '../../orders/utils/ops'
 
 /**
  * The board on a phone (W3-M): one row per order with its checkbox, amount, how long it has waited, its chips and
@@ -70,8 +71,8 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
                 <template #default="{ close }">
                   <UiMenuItem icon="orders" :to="`/orders/${o.id}`">{{ t('orders.openPage') }}</UiMenuItem>
                   <UiMenuItem v-if="o.conversation_id" icon="chat" :to="{ path: '/inbox', query: { c: o.conversation_id } }">{{ t('board.openChat') }}</UiMenuItem>
-                  <UiMenuItem v-if="canConfirm && actionable" icon="send" @click="close(); emit('resend', o)">{{ t('ops.next.resend') }}</UiMenuItem>
-                  <template v-if="canConfirm && stage !== 'cancelled'">
+                  <UiMenuItem v-if="canConfirm && canResendConfirmation(o)" icon="send" @click="close(); emit('resend', o)">{{ t('ops.next.resend') }}</UiMenuItem>
+                  <template v-if="canConfirm && canCancel(o)">
                     <UiMenuDivider />
                     <UiMenuItem icon="x" tone="danger" @click="close(); emit('cancel', o)">{{ t('order.cancel') }}</UiMenuItem>
                   </template>

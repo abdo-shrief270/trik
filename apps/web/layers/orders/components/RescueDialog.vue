@@ -17,6 +17,7 @@ const mode = computed(() => (props.rescue ? rescueAction(props.rescue) : null))
 const days = computed(() => rescheduleDays(todayIn(timeZone.value)))
 const date = ref('')
 const failure = ref('')
+const settled = useSettledRescues()
 const saving = ref(false)
 watch(() => props.rescue?.id, () => {
   const asked = props.rescue?.chosen_date ?? ''
@@ -35,6 +36,7 @@ async function send() {
     if (mode.value === 'fix_address') await call(useApi().POST('/orders/{order}/shipment/address', { params }))
     else await call(useApi().POST('/orders/{order}/shipment/reschedule', { params, body: { date: date.value } }))
     toast.success(t(mode.value === 'fix_address' ? 'returns.rescue.address.done' : 'returns.rescue.dialog.done'))
+    settled.value = { ...settled.value, [props.rescue.id]: mode.value === 'fix_address' ? 'address_updated' : 'rescheduled' }
     emit('done')
     emit('close')
   } catch (e) {

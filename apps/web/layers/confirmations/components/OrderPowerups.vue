@@ -13,6 +13,7 @@ type Attempt = components['schemas']['ConfirmationAttempt']
 const props = defineProps<{ order: Order; compact?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t, te, locale } = useI18n()
+const when = useWhen()
 const toast = useToast()
 const session = useSessionStore()
 const { can } = usePermissions()
@@ -181,7 +182,7 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
           <UiBadge :tone="deposit.status === 'paid' ? 'success' : deposit.status === 'requested' ? 'warning' : 'neutral'">{{ t(`powerups.deposit.status.${deposit.status}`) }}</UiBadge>
           <span class="text-caption text-muted">{{ t(`powerups.deposit.method.${deposit.method}`) }}</span>
         </p>
-        <p v-if="deposit.status === 'requested' && deposit.expires_at" class="mt-1 text-caption text-muted">{{ t('powerups.deposit.expires', { at: shortTime(deposit.expires_at, locale) + ' · ' + clockTime(deposit.expires_at, locale) }) }}</p>
+        <p v-if="deposit.status === 'requested' && deposit.expires_at" class="mt-1 text-caption text-muted">{{ t('powerups.deposit.expires', { at: when(deposit.expires_at) }) }}</p>
         <p v-if="deposit.gateway === 'fake'" class="mt-1 text-caption text-warning">{{ t('powerups.deposit.fake') }}</p>
         <p v-if="deposit.link_url" class="mt-1 truncate text-caption" dir="ltr"><a :href="deposit.link_url" target="_blank" rel="noopener" class="text-indigo underline">{{ deposit.link_url }}</a></p>
         <p v-if="deposit.received_via" class="mt-1 text-caption text-muted">{{ t('powerups.deposit.receivedVia', { via: t(`powerups.deposit.via.${deposit.received_via}`) }) }}</p>
@@ -233,7 +234,7 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
           <UiIcon :name="a.channel === 'call' ? 'call' : 'inbox'" :size="14" class="text-muted" />
           <span class="font-medium">{{ stepName(a) }}</span>
           <span v-if="outcomeName(a)" class="text-muted">· {{ outcomeName(a) }}</span>
-          <span class="ms-auto text-caption text-muted">{{ a.created_at ? clockTime(a.created_at, locale) : '' }}</span>
+          <span class="ms-auto text-caption text-muted">{{ when(a.created_at) }}</span>
         </li>
       </ol>
     </div>

@@ -123,6 +123,42 @@ export function hasLabel(o: { delivery?: { tracking_number?: string | null } | n
   return !!o.delivery?.tracking_number
 }
 
+/** The most orders one handoff (and one page of labels) takes. */
+export const HANDOFF_MAX = 100
+
+interface HandoffResult { order_id: string; status: string; tracking_number?: string; provider?: string; error?: string }
+/**
+ * The orders after a handoff, as its results say: a booked one has its tracking number at once, so it can't be handed
+ * over again and its label can be printed. (Filtered by status, the list itself no longer returns it.)
+ */
+export function withBookings<T extends { id: string; delivery?: { courier?: string | null; tracking_number?: string | null } | null }>(rows: readonly T[], results: readonly HandoffResult[] | null | undefined): T[] {
+  const booked = new Map((results ?? []).filter((r) => (r.status === 'booked' || r.status === 'existing') && r.tracking_number).map((r) => [r.order_id, r]))
+  if (!booked.size) return [...rows]
+  return rows.map((o) => {
+    const r = booked.get(o.id)
+    return r && !o.delivery?.tracking_number ? { ...o, delivery: { ...o.delivery, courier: o.delivery?.courier ?? r.provider ?? null, tracking_number: r.tracking_number! } } as T : o
+  })
+}
+
+/** Why some orders of a handoff were not booked: each problem code once, the most common first. */
+export function handoffErrors(results: readonly HandoffResult[] | null | undefined): string[] {
+  const n = new Map<string, number>()
+  for (const r of results ?? []) if (r.status === 'failed') n.set(r.error ?? 'error', (n.get(r.error ?? 'error') ?? 0) + 1)
+  return [...n].sort((a, b) => b[1] - a[1]).map(([code]) => code)
+}
+
+/**
+ * A quiet refresh of a list that is sorted newest first: the fresh first page over what is loaded. A row that belongs
+ * in that page and is not there any more has left the list (its status changed under a status filter), unless `keep`.
+ */
+export function mergeFirstPage<T extends { id: string; placed_at?: string }>(rows: readonly T[], page: readonly T[], more: boolean, keep: (id: string) => boolean): T[] {
+  const fresh = new Map(page.map((o) => [o.id, o]))
+  const known = new Set(rows.map((o) => o.id))
+  const end = more ? Date.parse(page.at(-1)?.placed_at ?? '') : -Infinity
+  const stays = (o: T) => fresh.has(o.id) || keep(o.id) || !(Date.parse(o.placed_at ?? '') > end)
+  return [...page.filter((o) => !known.has(o.id)), ...rows.filter(stays).map((o) => fresh.get(o.id) ?? o)]
+}
+
 export interface PickedVariant { title?: string; sku?: string | null; price?: number | null; stock?: number | null }
 export interface PickedProduct { title: string; sku?: string | null; price: number | null; stock: number | null; variants: PickedVariant[] }
 

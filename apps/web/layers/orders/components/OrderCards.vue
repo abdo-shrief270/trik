@@ -9,6 +9,7 @@ const selected = defineModel<string[]>('selected', { default: () => [] })
 const toggle = (id: string) => (selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id])
 const emit = defineEmits<{ loadMore: [] }>()
 const { t, locale } = useI18n()
+const when = useWhen()
 </script>
 
 <template>
@@ -21,14 +22,14 @@ const { t, locale } = useI18n()
             <span class="flex min-w-0 gap-1.5 font-medium"><bdi class="min-w-0 truncate" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi><bdi dir="ltr" class="shrink-0 font-semibold text-indigo">#{{ orderNo(o.number) }}</bdi></span>
             <bdi class="shrink-0 font-semibold">{{ formatMoney(o.total, locale) }}</bdi>
           </span>
-          <span class="block truncate text-caption text-muted"><bdi>{{ city(o) }}</bdi><template v-if="city(o)"> · </template>{{ shortTime(o.placed_at, locale) }}</span>
+          <span class="block truncate text-caption text-muted"><bdi>{{ city(o) }}</bdi><template v-if="city(o)"> · </template>{{ when(o.placed_at) }}</span>
           <span class="mt-1.5 flex items-center justify-between gap-2">
             <span class="flex min-w-0 flex-wrap items-center gap-1">
               <OrderStatusChip :status="o.status" />
               <UiChip tone="mute">{{ t(`orders.pay.${paymentKind(o)}`) }}</UiChip>
               <UiChip v-if="o.address?.needs_fix || o.next_action === 'fix_address'" tone="warn" icon="alert">{{ t('orders.needsFix') }}</UiChip>
               <UiChip v-if="o.change_request?.status === 'pending'" tone="info">{{ t('ops.change.badge') }}</UiChip>
-              <DeliveryChip :status="o.delivery?.status" />
+              <DeliveryChip :status="o.delivery?.status" :order-status="o.status" />
             </span>
             <span class="shrink-0 text-caption text-muted"><bdi>{{ o.delivery?.courier || '—' }}</bdi></span>
           </span>

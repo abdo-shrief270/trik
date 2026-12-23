@@ -54,7 +54,18 @@ const callsHint = computed(() => {
 
 // ---- do next: confirming plays the signature here (M6), then the row leaves ----
 const pinned = reactive(new Map<string, { row: NextItem; index: number }>())
-const trikd = useTrikdRows((id) => pinned.delete(id))
+const next = ref<HTMLElement | null>(null)
+const rowOf = (id: string) => next.value?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(id)}"]`) ?? null
+const trikd = useTrikdRows((id) => {
+  const at = items.value.findIndex((i) => i.id === id)
+  const hadFocus = !!rowOf(id)?.contains(document.activeElement)
+  pinned.delete(id)
+  // The row leaves: the keyboard goes to the row that takes its place, or to the list's title when it was the last.
+  if (hadFocus) void nextTick(() => {
+    const row = items.value[Math.min(at, items.value.length - 1)]
+    ;(row ? rowOf(row.id)?.querySelector<HTMLElement>('a, button') : next.value?.querySelector<HTMLElement>('h2'))?.focus()
+  })
+})
 const firstConfirm = useFirstConfirm()
 const confirmed = reactive(new Set<string>())
 const items = computed(() => withPinned(work.items.value.filter((i) => !confirmed.has(i.id)), pinned))
@@ -62,6 +73,8 @@ async function confirm(item: NextItem) {
   if (!item.orderId || trikd.isPlaying(item.id)) return
   pinned.set(item.id, { row: item, index: items.value.findIndex((i) => i.id === item.id) })
   confirmed.add(item.id)
+  // the button goes away with the press: keep the keyboard in the row until it leaves
+  if (rowOf(item.id)?.contains(document.activeElement)) void nextTick(() => rowOf(item.id)?.focus({ preventScroll: true }))
   trikd.play(item.id)
   try {
     await call(useApi().POST('/orders/{order}/confirm', { params: { ...inWorkspace(), path: { order: item.orderId } } }))
@@ -79,6 +92,7 @@ watch(() => session.workspaceId, () => { trikd.clear(); pinned.clear(); confirme
 
 // ---- the side panel ----
 const sideOpen = ref(false)
+const tablet = useMediaQuery(FRAME_QUERY.tablet)
 const board = (stage: string) => ({ path: '/confirmations', query: { stage } })
 const waitingItems = computed<SideItem[]>(() => [
   { key: 'all', label: t('home.side.everything'), icon: 'home', to: '/', active: true },
@@ -92,7 +106,7 @@ const orderItems = computed<SideItem[]>(() => [
   { key: 'awaiting', label: t('home.kpi.awaiting'), icon: 'confirm', to: board('awaiting_customer'), count: counts.value?.awaiting_customer },
   { key: 'calls', label: t('board.stage.needs_call'), icon: 'call', to: board('needs_call'), count: counts.value?.needs_call, tone: counts.value?.needs_call ? 'danger' : 'default' },
   { key: 'fix', label: t('orders.needsFix'), icon: 'alert', to: { path: '/orders', query: { fix: '1' } } },
-  ...(work.seesRescues.value ? [{ key: 'rescue', label: t('home.side.issues'), icon: 'truck' as const, to: '/orders/returns', count: work.data.value?.rescueCount }] : []),
+  ...(work.seesRescues.value ? [{ key: 'rescue', label: t('home.side.issues'), icon: 'truck' as const, to: '/orders/returns', count: work.rescueCount.value }] : []),
 ])
 // Where work is waiting, when there is more than one workspace: the unread chats of each, one tap to switch.
 const brandItems = computed<SideItem[]>(() => session.workspaces.map((w) => ({ key: w.id!, label: w.name ?? '', icon: 'store', count: w.badges?.unread ?? 0, active: w.id === session.workspaceId })))
@@ -121,7 +135,7 @@ const loadError = computed(() => work.data.value?.failed ?? null)
 </script>
 
 <template>
-  <UiFrame v-model:side-open="sideOpen" :title="greeting" :side-label="t('nav.home')">
+  <UiFrame v-model:side-open="sideOpen" :title="tablet ? greeting : undefined" :side-label="t('home.side.lists')">
     <template #side>
       <UiButton v-if="work.seesOrders.value && can('orders.orders.create')" block to="/orders/new"><UiIcon name="plus" :size="16" />{{ t('orders.new') }}</UiButton>
       <UiSideGroup class="!mt-3.5" :title="t('home.side.waiting')" :items="waitingItems" collapsible />
@@ -129,7 +143,7 @@ const loadError = computed(() => work.data.value?.failed ?? null)
       <UiSideGroup v-if="session.workspaces.length > 1" :title="t('home.side.brands')" :items="brandItems" collapsible @select="switchTo" />
     </template>
 
-    <template #topbar>
+    <template v-if="tablet" #topbar>
       <span class="text-caption text-muted">{{ date }}</span>
       <UiMenu v-if="canReport" class="ms-auto" :label="t('home.period.label')" placement="end" width="w-44">
         <template #trigger="{ toggle, attrs }">
@@ -139,7 +153,21 @@ const loadError = computed(() => work.data.value?.failed ?? null)
       </UiMenu>
     </template>
 
-    <div class="flex flex-col gap-5 px-gutter py-4 md:py-5">
+    <!-- on a phone (W2-M) the page draws its own head: the workspace, the bell and Help, the greeting under them -->
+    <AppTopBar v-if="!tablet" class="sticky top-0 z-sticky" />
+    <div class="flex flex-col gap-5 px-gutter py-4 max-md:gap-3 max-md:pt-2 md:py-5">
+      <header v-if="!tablet">
+        <h1 class="font-display text-kpi font-bold">{{ greeting }}</h1>
+        <div class="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
+          <p class="text-caption text-muted">{{ date }}</p>
+      <UiMenu v-if="canReport" class="ms-auto" :label="t('home.period.label')" placement="end" width="w-44">
+            <template #trigger="{ toggle, attrs }">
+              <UiButton size="sm" variant="secondary" v-bind="attrs" @click="toggle"><UiIcon name="clock" :size="14" />{{ t(`home.period.${period}`) }}<UiIcon name="chevronDown" :size="14" /></UiButton>
+            </template>
+            <template #default="{ close }"><UiMenuItem v-for="p in PERIODS" :key="p" :checked="period === p" @click="period = p; close()">{{ t(`home.period.${p}`) }}</UiMenuItem></template>
+          </UiMenu>
+        </div>
+      </header>
       <!-- Setup comes first until the workspace can confirm orders -->
       <UiCard v-if="!complete" :aria-label="t('home.setupTitle')">
         <UiChecklist :title="t('home.setupTitle')" :steps="checklist" />
@@ -163,9 +191,9 @@ const loadError = computed(() => work.data.value?.failed ?? null)
 
       <div class="grid items-start gap-5 desk:grid-cols-[minmax(0,1fr)_18.75rem]">
         <div class="flex min-w-0 flex-col gap-5">
-          <section class="overflow-hidden rounded-card border border-line bg-surface" aria-labelledby="do-next" :aria-busy="work.loading.value || undefined">
+          <section ref="next" class="overflow-hidden rounded-card border border-line bg-surface" aria-labelledby="do-next" :aria-busy="work.loading.value || undefined">
             <header class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-line px-4 py-3">
-              <h2 id="do-next" class="text-title font-semibold">{{ t('home.next.title') }}</h2>
+              <h2 id="do-next" tabindex="-1" class="text-title font-semibold outline-none">{{ t('home.next.title') }}</h2>
               <p class="text-caption text-muted max-md:order-last max-md:basis-full">{{ t('home.next.sub') }}</p>
               <NuxtLink v-if="work.seesOrders.value" to="/confirmations" class="relative ms-auto text-caption font-medium text-indigo hit-44 hover:underline">{{ t('home.next.all') }}</NuxtLink>
             </header>
@@ -183,6 +211,10 @@ const loadError = computed(() => work.data.value?.failed ?? null)
               @confirm="confirm"
               @hold="(id, on) => trikd.hold(id, on)"
             />
+            <!-- the phone's way into the side panel's lists: address to fix, delivery issues, the other workspaces -->
+            <button v-if="!tablet" type="button" class="flex min-h-11 w-full items-center gap-2 border-t border-line px-4 py-2 text-start font-medium text-indigo" aria-haspopup="dialog" :aria-expanded="sideOpen" @click="sideOpen = true">
+              <UiIcon name="menu" :size="16" />{{ t('home.side.lists') }}
+            </button>
           </section>
           <ResultsCard />
         </div>

@@ -3,7 +3,8 @@ import { returnTone } from '../utils/returns'
 
 /** An order's returns and exchanges (#197), each a link to its place in the returns list. Nothing where couriers are off, or there are none. */
 const props = defineProps<{ orderId: string; refreshKey: number }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const when = useWhen()
 const session = useSessionStore()
 const { view } = useFeatures()
 const on = computed(() => view('couriers') === 'on')
@@ -28,7 +29,7 @@ const { data } = useAsyncData(
       <li v-for="r in data" :key="r.id">
         <NuxtLink :to="{ path: '/orders/returns', query: { r: r.id } }" class="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 hover:text-indigo">
           <span class="font-medium">{{ t(`returns.kind.${r.kind}`) }}</span>
-          <span class="text-caption text-muted">{{ t(`returns.reason.${r.reason_code}`) }} · {{ shortTime(r.created_at, locale) }}</span>
+          <span class="text-caption text-muted">{{ t(`returns.reason.${r.reason_code}`) }} · {{ when(r.created_at) }}</span>
           <UiChip class="ms-auto" :tone="returnTone(r.status)">{{ t(`returns.status.${r.status}`) }}</UiChip>
         </NuxtLink>
       </li>

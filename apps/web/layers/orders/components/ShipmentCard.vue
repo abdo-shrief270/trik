@@ -57,7 +57,8 @@ async function book() {
   }
 }
 
-const when = (iso?: string | null) => formatDateTime(iso, locale.value)
+const whenAt = useWhen()
+const when = (iso?: string | null) => whenAt(iso, true)
 const dot = { done: 'border-success bg-success text-white', current: 'border-indigo bg-indigo text-white', upcoming: 'border-line-strong bg-surface text-muted', problem: 'border-danger bg-danger text-white' } as const
 </script>
 

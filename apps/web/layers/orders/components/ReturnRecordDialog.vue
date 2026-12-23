@@ -38,9 +38,13 @@ watch(open, (on) => {
   photosError.value = itemsError.value = false
   failure.value = ''
   phone.value = ''
+  allItems()
   if (!props.order) void find()
 })
-watch(order, (o) => { quantities.value = (o?.items ?? []).map((i) => i.quantity ?? 1) }, { immediate: true })
+// Everything comes back until someone says otherwise. By the order's id: a live update of the same order (a new object)
+// must not tick again what was unticked.
+const allItems = () => { quantities.value = (order.value?.items ?? []).map((i) => i.quantity ?? 1) }
+watch(() => order.value?.id, allItems, { immediate: true })
 
 // ---- picking the order ----
 const phone = ref('')

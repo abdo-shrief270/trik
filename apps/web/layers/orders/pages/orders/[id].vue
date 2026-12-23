@@ -48,14 +48,8 @@ const loadRequestId = computed(() => {
   const e: unknown = error.value?.cause ?? error.value
   return e instanceof ApiError ? e.problem.requestId : undefined
 })
-// "22:43" today, "Tue · 22:43" before (shortTime is already the time for today).
-const placedAt = computed(() => {
-  const iso = order.value?.placed_at
-  if (!iso) return ''
-  const short = shortTime(iso, locale.value)
-  const clock = clockTime(iso, locale.value)
-  return short === clock ? clock : `${short} · ${clock}`
-})
+const when = useWhen()
+const placedAt = computed(() => when(order.value?.placed_at, true))
 const canUpdate = computed(() => can('orders.orders.update'))
 const canConfirm = computed(() => can('orders.orders.confirm'))
 const isOpen = computed(() => !!order.value && ['new', 'confirming', 'awaiting_deposit'].includes(order.value.status))
@@ -151,10 +145,17 @@ const reasonCode = ref<CancelReasonCode | ''>('')
 const trikd = useTrikd({ stay: true })
 const firstConfirm = useFirstConfirm()
 watch(id, () => trikd.undo())
+// The chip belongs to a confirmed order: when it moves on (shipped, cancelled by a teammate) its real status shows.
+watch(() => order.value?.status, (s) => { if (s && s !== 'confirmed' && busy.value !== 'confirm') trikd.undo() })
+const title = ref<HTMLElement | null>(null)
 async function act(action: 'confirm' | 'cancel') {
   if (!order.value || busy.value) return
   busy.value = action
-  if (action === 'confirm') trikd.play()
+  if (action === 'confirm') {
+    trikd.play()
+    // the pressed button goes away: the keyboard goes to the order's number, not to the top of the page
+    void nextTick(() => { if (!document.activeElement || document.activeElement === document.body) title.value?.focus({ preventScroll: true }) })
+  }
   cancelOpen.value = false
   try {
     const p = { ...inWorkspace(), path: { order: order.value.id } }
@@ -169,6 +170,7 @@ async function act(action: 'confirm' | 'cancel') {
   } catch (e) {
     trikd.fail()
     toast.error(explain(e))
+    void opsChanged() // it may have moved on, or gone through with the answer lost: show how it stands
   } finally {
     busy.value = null
     reason.value = ''
@@ -189,6 +191,8 @@ const tel = computed(() => {
   return p && !isMaskedPhone(p) ? `tel:+${p.replace(/\D/g, '')}` : null
 })
 const canAct = computed(() => canConfirm.value && isOpen.value)
+// Held, or waiting for its deposit: the API refuses a confirm, and the card below has the way out (release, record, waive).
+const block = computed(() => (order.value?.hold ? 'held' : order.value?.deposit?.status === 'requested' ? 'deposit' : null))
 const needsFix = computed(() => !!order.value?.address?.needs_fix || order.value?.next_action === 'fix_address')
 const risk = computed(() => order.value?.risk_score ?? null)
 const playing = computed(() => trikd.phase.value !== 'idle')
@@ -208,7 +212,7 @@ const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
     <template #topbar>
       <NuxtLink to="/orders" class="relative inline-flex items-center gap-1 text-muted hit-44 hover:text-ink"><UiIcon name="arrowStart" :size="14" />{{ t('nav.orders') }}</NuxtLink>
       <span class="text-muted" aria-hidden="true">/</span>
-      <h1 v-if="order" class="font-display text-h1 font-bold"><bdi dir="ltr">#{{ orderNo(order.number) }}</bdi></h1>
+      <h1 v-if="order" ref="title" tabindex="-1" class="font-display text-h1 font-bold outline-none"><bdi dir="ltr">#{{ orderNo(order.number) }}</bdi></h1>
       <h1 v-else class="sr-only">{{ t(status === 'pending' ? 'orders.loadingOne' : 'orders.notFound') }}</h1>
       <template v-if="order">
         <span class="flex flex-wrap items-center gap-1.5 max-md:hidden">
@@ -234,8 +238,8 @@ const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
             </template>
           </UiMenu>
           <template v-if="canAct && !playing">
-            <UiButton v-if="!needsFix" class="max-md:hidden" size="sm" :variant="step === 'review_change' ? 'secondary' : 'primary'" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="14" />{{ t('order.confirm') }}</UiButton>
-            <UiButton v-else-if="canUpdate && !editing" class="max-md:hidden" size="sm" @click="startEdit">{{ t('orders.fixAddress') }}</UiButton>
+            <UiButton v-if="!needsFix && !block" class="max-md:hidden" size="sm" :variant="step === 'review_change' ? 'secondary' : 'primary'" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="14" />{{ t('order.confirm') }}</UiButton>
+            <UiButton v-else-if="needsFix && canUpdate && !editing" class="max-md:hidden" size="sm" @click="startEdit">{{ t('orders.fixAddress') }}</UiButton>
           </template>
         </div>
       </template>
@@ -268,6 +272,7 @@ const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
           {{ t('order.next.review_change') }}
           <template #action><UiButton size="sm" variant="secondary" @click="changeCard?.[0]?.scrollIntoView({ block: 'start' }); changeCard?.[0]?.focus()">{{ t('ops.change.review') }}</UiButton></template>
         </UiAlert>
+        <UiAlert v-else-if="canAct && block" :tone="block === 'held' ? 'warning' : 'info'" :icon="block === 'held' ? undefined : 'clock'">{{ t(`board.panel.blocked.${block}`) }}</UiAlert>
         <UiAlert v-else-if="step === 'resend_deposit_link'" tone="info" icon="clock">{{ t('order.next.resend_deposit_link') }}</UiAlert>
 
         <div class="grid items-start gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] desk:grid-cols-[minmax(0,1fr)_23.75rem]">
@@ -317,12 +322,12 @@ const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
         </div>
       </div>
 
-      <UiBottomBar v-if="chat || tel || (canAct && !playing)" :label="t('order.page.actions')" phone-only>
+      <UiBottomBar v-if="chat || tel || (canAct && !playing && !block)" :label="t('order.page.actions')" phone-only>
         <UiButton v-if="chat" class="!flex-none" size="lg" variant="secondary" icon="chat" :label="t('board.openChat')" :to="chat" />
         <UiButton v-if="tel" class="!flex-none" size="lg" variant="secondary" icon="call" :label="t('order.page.call')" :to="tel" />
         <template v-if="canAct && !playing">
-          <UiButton v-if="!needsFix" size="lg" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="18" />{{ t('order.confirm') }}</UiButton>
-          <UiButton v-else-if="canUpdate && !editing" size="lg" @click="startEdit">{{ t('orders.fixAddress') }}</UiButton>
+          <UiButton v-if="!needsFix && !block" size="lg" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="18" />{{ t('order.confirm') }}</UiButton>
+          <UiButton v-else-if="needsFix && canUpdate && !editing" size="lg" @click="startEdit">{{ t('orders.fixAddress') }}</UiButton>
         </template>
       </UiBottomBar>
 

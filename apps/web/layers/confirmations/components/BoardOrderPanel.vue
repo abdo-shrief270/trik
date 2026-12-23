@@ -11,13 +11,14 @@ import { canResendConfirmation } from '../../orders/utils/ops'
 const props = defineProps<{ order: BoardOrder; canConfirm: boolean; canUpdate: boolean; canReply: boolean; canBook: boolean; busy: 'cancel' | 'resend' | null; playing: boolean; governorate: (code?: string | null) => string | null }>()
 const emit = defineEmits<{ close: []; confirm: [BoardOrder]; cancel: [BoardOrder]; resend: [BoardOrder]; changed: [BoardOrder] }>()
 const { t, locale } = useI18n()
+const when = useWhen()
 const asked = ref(0)
 const pending = computed(() => ['new', 'confirming', 'awaiting_deposit'].includes(props.order.status))
 const block = computed(() => confirmBlock(props.order))
 const shippable = computed(() => !!props.order.delivery?.status || !!props.order.delivery?.tracking_number || ['confirmed', 'ready_to_ship', 'shipped', 'delivered', 'returned'].includes(props.order.status))
 const needsFix = computed(() => props.order.next_action === 'fix_address' || !!props.order.address?.needs_fix)
 const title = computed(() => [t('order.title', { n: `#${orderNo(props.order.number)}` }), props.order.customer?.name].filter(Boolean).join(' · '))
-const placed = computed(() => (props.order.placed_at ? shortTime(props.order.placed_at, locale.value) : ''))
+const placed = computed(() => when(props.order.placed_at))
 const addressLine = computed(() => {
   const a = props.order.address
   if (!a) return ''

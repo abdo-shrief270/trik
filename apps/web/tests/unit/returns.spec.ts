@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 import { asEvent } from '../../app/utils/realtime'
-import { RESCUE_VIEWS, RETURN_REASONS, RETURN_STATUSES, RETURN_VIEWS, closesSoon, photosOk, rescheduleDays, rescueAction, rescueView, returnActions, returnBody, returnSteps, returnTone } from '../../layers/orders/utils/returns'
+import { laterPages, RESCUE_VIEWS, RETURN_REASONS, RETURN_STATUSES, RETURN_VIEWS, closesSoon, photosOk, rescheduleDays, rescueAction, rescueView, returnActions, returnBody, returnSteps, returnTone } from '../../layers/orders/utils/returns'
 
 type Tree = { [k: string]: string | Tree }
 const has = (path: string) => [ar, en].forEach((l) => expect(path.split('.').reduce<unknown>((o, k) => (o as Tree)?.[k], l), path).toBeTypeOf('string'))
@@ -59,5 +59,19 @@ describe('delivery rescue', () => {
     expect(closesSoon('2026-12-23T16:00:00Z', now)).toBe(true)
     expect(closesSoon('2026-12-24T16:00:00Z', now)).toBe(false)
     expect(closesSoon(null, now)).toBe(false)
+  })
+})
+
+describe('a live update of a list with several pages loaded', () => {
+  const r = (id: string, day: number, status = 'sent') => ({ id, status, created_at: `2026-12-${String(day).padStart(2, '0')}T00:00:00Z` })
+  it('keeps the later pages and the place to go on from, and drops what left the first page', () => {
+    const before = { rows: [r('a', 20), r('gone', 19), r('b', 18), r('c', 10)], cursors: { sent: 'page3' } }
+    expect(laterPages(before, { pages: [{ status: 'sent', data: [r('a', 20), r('b', 18)] }], next: { sent: 'page2' } })).toEqual({ rows: [r('c', 10)], cursors: { sent: 'page3' } })
+  })
+  it('judges each status by its own page', () => {
+    const before = { rows: [r('a', 20), r('b', 5, 'scheduled'), r('c', 10)], cursors: {} }
+    const fresh = { pages: [{ status: 'sent', data: [r('a', 20)] }, { status: 'scheduled', data: [r('b', 5, 'scheduled')] }], next: { sent: 'page2' } }
+    expect(laterPages(before, fresh)).toEqual({ rows: [r('c', 10)], cursors: {} })
+    expect(laterPages({ rows: [r('a', 20)], cursors: { sent: 'page2' } }, { pages: [fresh.pages[0]!], next: { sent: 'other' } }).cursors).toEqual({ sent: 'other' })
   })
 })

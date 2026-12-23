@@ -1,4 +1,5 @@
 import { waitParts } from '../../orders/utils/home'
+import { dayBounds } from '../../ui/utils/format'
 
 /** Pure helpers for the confirmation board (tested in tests/unit/board.spec.ts). */
 
@@ -42,8 +43,12 @@ export interface BoardQuery {
   placed_to?: string
 }
 
-/** GET /orders/board query for the filters (only what's set). */
-export function boardQuery(f: BoardFilters): BoardQuery {
+/**
+ * GET /orders/board query for the filters (only what's set). The two days are the shop's: with `timeZone` they go out
+ * as the first and last instant of those days there. A bare date is midnight UTC to the API, on both ends: "today"
+ * would find nothing, and the last day of any range would be left out.
+ */
+export function boardQuery(f: BoardFilters, timeZone = 'UTC'): BoardQuery {
   const q: BoardQuery = { stage: f.stage }
   if (f.owner) q.owner = f.owner
   // The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it.
@@ -53,8 +58,10 @@ export function boardQuery(f: BoardFilters): BoardQuery {
   const max = pounds(f.maxTotal)
   if (min !== undefined) q.min_total = min
   if (max !== undefined && (min === undefined || max >= min)) q.max_total = max
-  if (isDate(f.from)) q.placed_from = f.from
-  if (isDate(f.to) && (!isDate(f.from) || f.to >= f.from)) q.placed_to = f.to
+  const from = isDate(f.from) ? dayBounds(f.from, timeZone)?.from : undefined
+  const to = isDate(f.to) && (!isDate(f.from) || f.to >= f.from) ? dayBounds(f.to, timeZone)?.to : undefined
+  if (from) q.placed_from = from
+  if (to) q.placed_to = to
   return q
 }
 
@@ -77,6 +84,10 @@ export function waiting(seconds: number | null | undefined): { parts: { n: numbe
 }
 
 export interface BulkResult { order_id?: string; result?: string; code?: string }
+
+/** The most orders one bulk request takes (POST /confirmation/bulk). */
+export const BULK_MAX = 100
+export const inChunks = <T>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, n) => list.slice(n * size, (n + 1) * size))
 
 /** One line per outcome for the toast after a bulk action: done, skipped, failed (by reason). */
 export function summarizeBulk(results: BulkResult[]): { done: number; skipped: number; notFound: number; errors: Record<string, number> } {
@@ -256,7 +267,10 @@ export function withPinned<T extends { id: string }>(rows: readonly T[], pinned:
   return out
 }
 
-/** The stage counts as the page shows them while rows are pinned: the count moves when the row leaves, not at the press. */
+/**
+ * The stage counts as the page shows them while rows are pinned: the count moves when the row leaves, not at the press.
+ * `pinned`: the pinned rows that the counts have already moved (a bulk action's rows are still counted until the refresh).
+ */
 export function countsWithPinned(counts: Partial<Record<Stage, number>>, stage: Stage, pinned: number): Partial<Record<Stage, number>> {
   if (!pinned || stage === 'confirmed') return counts
   return { ...counts, [stage]: (counts[stage] ?? 0) + pinned, confirmed: Math.max(0, (counts.confirmed ?? 0) - pinned) }

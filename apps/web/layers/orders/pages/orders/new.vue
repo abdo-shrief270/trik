@@ -80,8 +80,13 @@ async function submit() {
   }
 }
 
-// A known customer's name fills an empty box, never one that was typed.
-const known = (c: { name?: string | null } | null) => { if (c?.name && !name.value.trim()) name.value = c.name }
+// A known customer's name fills an empty box, never one that was typed, and leaves with the number that brought it.
+let filled = ''
+function known(c: { name?: string | null } | null) {
+  if (filled && name.value === filled) name.value = ''
+  filled = ''
+  if (c?.name && !name.value.trim()) name.value = filled = c.name
+}
 const canPick = computed(() => view('chat_commerce') === 'on' && can('commerce.catalog.view'))
 const picking = ref(false)
 function pick(item: DraftItem) {

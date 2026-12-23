@@ -12,6 +12,7 @@ import { isCallReason } from '../../confirmations/utils/board'
 const props = defineProps<{ items: NextItem[]; playing: string[]; canConfirm: boolean; canUpdate: boolean; canReply: boolean; callQueue: boolean }>()
 const emit = defineEmits<{ confirm: [NextItem]; hold: [string, boolean] }>()
 const { t, locale } = useI18n()
+const when = useWhen()
 
 const TONE: Record<NextItem['kind'], ChipTone> = { rescue: 'bad', review_change: 'info', deposit_paid: 'ok', call: 'mute', fix_address: 'warn', held: 'bad', confirm: 'out', deposit_due: 'warn', reply: 'mute' }
 const waited = (s?: number) => waitParts(s).map((p) => t(`board.unit.${p.unit}`, { n: p.n })).join(' ')
@@ -20,7 +21,7 @@ const amount = (i: NextItem) => formatMoney(i.deposit, locale.value)
 function detail(i: NextItem): string {
   const parts: string[] = []
   if (i.kind === 'reply') parts.push(i.preview ?? '')
-  else if (i.kind === 'rescue') parts.push(i.closesAt ? t('home.next.detail.rescueCloses', { at: formatDateTime(i.closesAt, locale.value) }) : t('home.next.detail.rescue'))
+  else if (i.kind === 'rescue') parts.push(i.closesAt ? t('home.next.detail.rescueCloses', { at: when(i.closesAt) }) : t('home.next.detail.rescue'))
   else if (i.kind === 'call') parts.push(isCallReason(i.reason) ? t(`board.callReason.${i.reason}`) : '')
   else parts.push(t(`home.next.detail.${i.kind}`, { amount: amount(i) }))
   if (i.total && i.kind !== 'deposit_paid') parts.push(formatMoney(i.total, locale.value))
@@ -50,7 +51,7 @@ const label = (i: NextItem) => t('home.next.actFor', { action: t(`home.next.act.
 
 <template>
   <UiListMotion tag="ul" :keys="items.map((i) => i.id)" class="divide-y divide-line-soft">
-    <li v-for="i in items" :key="i.id" :data-row-key="i.id" class="flex items-center gap-3 bg-surface px-4 py-3" @pointerenter="emit('hold', i.id, true)" @pointerleave="emit('hold', i.id, false)">
+    <li v-for="i in items" :key="i.id" :data-row-key="i.id" tabindex="-1" class="flex items-center gap-3 bg-surface px-4 py-3" @pointerenter="emit('hold', i.id, true)" @pointerleave="emit('hold', i.id, false)">
       <UiAvatar :id="i.contactId ?? i.id" :name="name(i) || '?'" size="sm" />
       <div class="min-w-0 flex-1">
         <p class="flex flex-wrap items-center gap-x-2 gap-y-1">

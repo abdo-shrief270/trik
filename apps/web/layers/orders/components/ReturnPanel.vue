@@ -12,6 +12,7 @@ type Return = components['schemas']['ReturnRequest']
 const props = defineProps<{ item: Return; order: Order | null | undefined; canManage: boolean }>()
 const emit = defineEmits<{ close: []; changed: [Return | null] }>()
 const { t, locale } = useI18n()
+const when = useWhen()
 const toast = useToast()
 const confirm = useConfirm()
 const explain = useReturnError()
@@ -83,7 +84,7 @@ const stepAt = (id: string) => ({ requested: props.item.created_at, decision: pr
         <p class="mt-2.5 mb-1.5 text-caption text-muted">{{ t('returns.panel.photos') }}</p>
         <ReturnPhotos :return-id="item.id" :photos="item.photos" />
       </template>
-      <p class="mt-2 text-caption text-muted">{{ [order?.delivered_at ? t('returns.panel.delivered', { at: formatDate(order.delivered_at, locale) }) : '', t('returns.panel.asked', { at: formatDateTime(item.created_at, locale) })].filter(Boolean).join(' · ') }}</p>
+      <p class="mt-2 text-caption text-muted">{{ [order?.delivered_at ? t('returns.panel.delivered', { at: when(order.delivered_at) }) : '', t('returns.panel.asked', { at: when(item.created_at) })].filter(Boolean).join(' · ') }}</p>
     </UiEndPanelSection>
 
     <UiEndPanelSection v-if="actions.length" :title="t('returns.panel.decide')">
@@ -100,7 +101,7 @@ const stepAt = (id: string) => ({ requested: props.item.created_at, decision: pr
           <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-pill border" :class="stepDot[s.state]" aria-hidden="true"><UiIcon v-if="s.state === 'done' || s.state === 'stopped'" :name="s.state === 'done' ? 'check' : 'x'" :size="10" /></span>
           <span>
             <span class="block" :class="s.state === 'current' ? 'font-semibold' : s.state === 'next' ? 'text-muted' : ''">{{ t(`returns.step.${s.id}`) }}<span class="sr-only"> · {{ t(`returns.stepState.${s.state}`) }}</span></span>
-            <span v-if="stepAt(s.id)" class="block text-caption text-muted">{{ formatDateTime(stepAt(s.id), locale) }}</span>
+            <span v-if="stepAt(s.id)" class="block text-caption text-muted">{{ when(stepAt(s.id), true) }}</span>
             <span v-if="s.id === 'pickup' && item.pickup" class="block text-caption text-muted"><bdi>{{ [item.pickup.provider, item.pickup.tracking_number].filter(Boolean).join(' · ') }}</bdi></span>
           </span>
         </li>

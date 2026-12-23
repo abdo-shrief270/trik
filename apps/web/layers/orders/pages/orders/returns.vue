@@ -14,6 +14,7 @@ type Rescue = components['schemas']['DeliveryRescue'] & { order_id: string; orde
 type Return = components['schemas']['ReturnRequest']
 
 const { t, te, locale } = useI18n()
+const when = useWhen()
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
@@ -32,8 +33,16 @@ const rescueTab = ref<RescueView>('needs_agent')
 const rescues = useStatusPages<Rescue>(() => ({ statuses: RESCUE_STATUSES[rescueTab.value], on: on.value }), (status, cursor) =>
   call(useApi().GET('/couriers/rescues', { params: { ...inWorkspace(), query: { status: status as 'needs_agent', per_page: 20, ...(cursor ? { cursor } : {}) } } })) as Promise<{ data?: Rescue[]; meta?: { next_cursor?: string | null } }>)
 // Known only for the list on screen, and only when all of it is loaded: a count is never a part of the truth.
-const rescueCount = computed(() => (rescues.loaded.value && !rescues.error.value && !rescues.hasMore.value ? rescues.rows.value.length : null))
+const settled = useSettledRescues()
+const rescueRows = computed(() => rescues.rows.value.filter((r) => r.status !== 'needs_agent' || !settled.value[r.id]))
+const rescueCount = computed(() => (rescues.loaded.value && !rescues.error.value && !rescues.hasMore.value ? rescueRows.value.length : null))
 const acting = ref<Rescue | null>(null)
+const rescueTitle = ref<HTMLElement | null>(null)
+/** The row (and its button) leaves with the action: the keyboard goes to the list's title, not to the top of the page. */
+function rescued() {
+  void rescues.reload(true)
+  setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) rescueTitle.value?.focus() }, 300)
+}
 
 // ---- returns and exchanges ----
 const status = computed({
@@ -150,13 +159,13 @@ watch(() => session.workspaceId, () => { acting.value = null; single.value = nul
 
       <!-- Delivery rescue -->
       <section v-if="!phone || tab === 'rescue'" class="min-w-0" aria-labelledby="rescue-title">
-        <div class="mb-2 flex flex-wrap items-baseline gap-x-2"><h2 id="rescue-title" class="text-title font-semibold">{{ t('returns.rescue.title') }}</h2><p class="text-caption text-muted">{{ phone ? t('returns.rescue.sub') : t(`returns.rescue.view.${rescueTab}`) }}</p></div>
+        <div class="mb-2 flex flex-wrap items-baseline gap-x-2"><h2 id="rescue-title" ref="rescueTitle" tabindex="-1" class="text-title font-semibold outline-none">{{ t('returns.rescue.title') }}</h2><p class="text-caption text-muted">{{ phone ? t('returns.rescue.sub') : t(`returns.rescue.view.${rescueTab}`) }}</p></div>
         <UiFilterChips v-if="phone" v-model="rescueChip" class="mb-3" :label="t('returns.rescue.title')" :chips="RESCUE_VIEWS.map((v) => ({ id: v, label: t(`returns.rescue.view.${v}`), count: v === rescueTab ? rescueCount ?? undefined : undefined }))" />
         <UiTable
-          :caption="t('returns.rescue.title')" :columns="rescueColumns" :rows="rescues.rows.value" stack :stack-below="720" :skeleton-rows="3"
+          :caption="t('returns.rescue.title')" :columns="rescueColumns" :rows="rescueRows" stack :stack-below="720" :skeleton-rows="3"
           :row-label="(r) => t('board.rowLabel', { n: orderNo(r.order_number ?? '') })"
-          :loading="rescues.loading.value && !rescues.rows.value.length" :error="!!rescues.error.value && !rescues.rows.value.length"
-          :loaded="rescues.rows.value.length" :has-more="rescues.hasMore.value" :loading-more="rescues.loading.value && rescues.rows.value.length > 0" @load-more="rescues.more()"
+          :loading="rescues.loading.value && !rescueRows.length" :error="!!rescues.error.value && !rescues.rows.value.length"
+          :loaded="rescueRows.length" :has-more="rescues.hasMore.value" :loading-more="rescues.loading.value && rescues.rows.value.length > 0" @load-more="rescues.more()"
         >
           <template #cell-order="{ row: r }">
             <NuxtLink :to="`/orders/${r.order_id}`" class="relative font-semibold text-indigo hit-44 hover:underline"><bdi dir="ltr">#{{ orderNo(r.order_number ?? '') }}</bdi></NuxtLink>
@@ -164,8 +173,8 @@ watch(() => session.workspaceId, () => { acting.value = null; single.value = nul
           </template>
           <template #cell-customer="{ row: r }"><bdi class="font-medium">{{ r.customer_name || '—' }}</bdi></template>
           <template #cell-what="{ row: r }"><span>{{ t(`returns.rescue.status.${r.status}`) }}</span><span v-if="why(r)" class="block text-caption text-muted">{{ why(r) }}</span></template>
-          <template #cell-answer="{ row: r }"><span :class="r.answer ? '' : 'text-muted'">{{ answer(r) }}</span><span v-if="r.answered_at" class="block text-caption text-muted">{{ shortTime(r.answered_at, locale) }}</span></template>
-          <template #cell-closes="{ row: r }"><UiChip v-if="r.expires_at && rescueTab !== 'rescued'" :tone="closesSoon(r.expires_at) ? 'bad' : 'warn'">{{ formatDateTime(r.expires_at, locale) }}</UiChip><span v-else class="text-muted">—</span></template>
+          <template #cell-answer="{ row: r }"><span :class="r.answer ? '' : 'text-muted'">{{ answer(r) }}</span><span v-if="r.answered_at" class="block text-caption text-muted">{{ when(r.answered_at) }}</span></template>
+          <template #cell-closes="{ row: r }"><UiChip v-if="r.expires_at && rescueTab !== 'rescued'" :tone="closesSoon(r.expires_at) ? 'bad' : 'warn'">{{ when(r.expires_at) }}</UiChip><span v-else class="text-muted">—</span></template>
           <template #cell-action="{ row: r }">
             <UiButton v-if="rescueAction(r) && canShip" size="sm" variant="secondary" class="stacked:w-full" @click="acting = r">{{ t(rescueAction(r) === 'fix_address' ? 'returns.rescue.fixAddress' : 'returns.rescue.reschedule') }}</UiButton>
             <UiButton v-else size="sm" variant="secondary" class="stacked:w-full" :to="`/orders/${r.order_id}`">{{ t('returns.rescue.openOrder') }}</UiButton>
@@ -202,7 +211,7 @@ watch(() => session.workspaceId, () => { acting.value = null; single.value = nul
         </UiTable>
       </section>
 
-      <RescueDialog :rescue="acting" @close="acting = null" @done="rescues.reload(true)" />
+      <RescueDialog :rescue="acting" @close="acting = null" @done="rescued" />
       <ReturnRecordDialog v-model="recording" @recorded="(r) => { returns.reload(true); if (r) show(r) }" />
     </div>
 

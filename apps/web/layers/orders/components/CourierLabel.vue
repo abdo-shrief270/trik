@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import type { Label } from '../utils/labels'
+import { fitMm, type Label } from '../utils/labels'
 
 /**
  * One courier label (C6), 100 × 150 mm: always black on white, whatever the theme, and the same size on screen and on
  * paper. The words around the values are in both languages: the courier's people read either.
  */
-defineProps<{ label: Label; index: number; total: number; shop: string; shopPhone: string | null; governorate: string | null; date: string }>()
+const props = defineProps<{ label: Label; index: number; total: number; shop: string; shopPhone: string | null; governorate: string | null; date: string }>()
 const { t } = useI18n()
+const money = computed(() => formatMoney(props.label.cod ? props.label.amount : { amount: 0, currency: props.label.amount?.currency ?? 'EGP' }, 'en'))
+const number = computed(() => `#${orderNo(props.label.number)}`)
+const size = (text: string, width: number, base: number) => ({ fontSize: `${fitMm(text, width, base)}mm` })
+/** A very long address is set smaller, so its end (the landmark, the apartment) is not cut off. */
+const long = computed(() => props.label.lines.join('').length + props.label.name.length > 260)
 </script>
 
 <template>
@@ -18,7 +23,7 @@ const { t } = useI18n()
     </div>
     <div class="row code">
       <div class="bars"><LabelBarcode :value="label.tracking!" :label="t('labels.barcode', { n: label.tracking })" /></div>
-      <p class="tracking" dir="ltr">{{ label.tracking }}</p>
+      <p class="tracking" dir="ltr" :style="size(label.tracking ?? '', 88, 5)">{{ label.tracking }}</p>
     </div>
     <div class="row place"><strong><bdi>{{ label.area || governorate }}</bdi></strong> <span v-if="label.area && governorate"><bdi>{{ governorate }}</bdi></span></div>
     <dl class="row to">
@@ -26,11 +31,11 @@ const { t } = useI18n()
       <dd class="name"><bdi>{{ label.name || '—' }}</bdi></dd>
       <dd class="phone"><bdi dir="ltr">{{ formatPhone(label.phone) }}</bdi></dd>
       <dt>العنوان · Address</dt>
-      <dd v-for="(line, i) in label.lines" :key="i" class="line" dir="auto">{{ line }}</dd>
+      <dd v-for="(line, i) in label.lines" :key="i" class="line" :class="{ long }" dir="auto">{{ line }}</dd>
     </dl>
     <dl class="cells">
-      <div class="cell wide"><dt>المطلوب تحصيله · COD</dt><dd class="money"><bdi dir="ltr">{{ formatMoney(label.cod ? label.amount : { amount: 0, currency: label.amount?.currency ?? 'EGP' }, 'en') }}</bdi></dd></div>
-      <div class="cell"><dt>رقم الطلب · Order</dt><dd><bdi dir="ltr">#{{ orderNo(label.number) }}</bdi></dd></div>
+      <div class="cell wide"><dt>المطلوب تحصيله · COD</dt><dd class="money" :style="size(money, 36, 6.6)"><bdi dir="ltr">{{ money }}</bdi></dd></div>
+      <div class="cell"><dt>رقم الطلب · Order</dt><dd class="number" :style="size(number, 22, 5.2)"><bdi dir="ltr">{{ number }}</bdi></dd></div>
       <div class="cell"><dt>القطع · Pieces</dt><dd><bdi>{{ label.pieces }}</bdi></dd></div>
     </dl>
     <p class="foot"><span><strong><bdi>{{ shop }}</bdi></strong><template v-if="shopPhone"> · <bdi dir="ltr">{{ formatPhone(shopPhone) }}</bdi></template></span><span dir="ltr">{{ date }}</span></p>
@@ -55,11 +60,12 @@ dt { font-size: 2.9mm; font-weight: 500; }
 .name { font-size: 4.6mm; font-weight: 600; }
 .phone { margin-block-end: 1.5mm; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 4mm; font-weight: 700; text-align: start; }
 .line { font-size: 4mm; font-weight: 500; overflow-wrap: anywhere; }
+.long { font-size: 3.2mm; }
 .cells { display: flex; border-block-end: 1px solid black; }
 .cell { flex: 1; min-width: 0; padding: 2mm 3mm; font-size: 5.2mm; font-weight: 700; }
 .cell + .cell { border-inline-start: 1px solid black; }
 .wide { flex: 1.5; }
-.money { font-size: 6.6mm; white-space: nowrap; }
+.money, .number { white-space: nowrap; }
 .cell dd { text-align: start; }
 .foot { display: flex; justify-content: space-between; gap: 3mm; padding: 1.5mm 3mm; font-size: 3mm; white-space: nowrap; overflow: hidden; }
 </style>
