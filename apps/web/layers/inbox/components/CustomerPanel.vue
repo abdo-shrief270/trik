@@ -83,6 +83,16 @@ const stats = computed(() => {
   return { total: props.orders.length, delivered: props.orders.filter((o) => o.status === 'delivered').length, refused: props.orders.filter((o) => o.status === 'returned').length }
 })
 const since = computed(() => (profile.value?.first_seen_at ? t('inbox.customerSince', { when: new Intl.DateTimeFormat(intlLocale(locale.value), { month: 'short', year: 'numeric' }).format(new Date(profile.value.first_seen_at)) }) : ''))
+/** What they paid, how often they refuse, and their last order (#74), in one line. */
+const worth = computed(() => {
+  const v = profile.value?.value
+  if (!v) return ''
+  return [
+    v.values.delivered !== null && v.currency ? `${t('customers.value.lifetime')} ${isolate(formatMoney({ amount: v.values.delivered, currency: v.currency }, locale.value))}` : '',
+    v.refusal_rate !== null ? `${t('customers.value.refusal')} ${isolate(formatPercent(v.refusal_rate, locale.value, 0))}` : '',
+    v.last_order_at ? t('customers.value.lastOrder', { when: formatDate(v.last_order_at, locale.value, 'short') }) : '',
+  ].filter(Boolean).join(' · ')
+})
 const phone = computed(() => props.conversation.contact?.phone ?? '')
 const callable = computed(() => !!phone.value && !isMaskedPhone(phone.value))
 
@@ -122,15 +132,12 @@ const tagIds = computed(() => (props.conversation.tags ?? []).map((x) => x.id))
     <div class="flex flex-1 flex-col gap-2.5 p-3">
       <!-- who they are -->
       <section class="rounded-card border border-line bg-surface p-3" :aria-label="t('inbox.customer')" data-customer-summary>
+        <!-- the name shares its line with the buttons; the lines under it have the whole width -->
         <div class="flex items-center gap-2.5">
           <UiAvatar :id="contactId ?? undefined" :name="name" size="lg" />
-          <div class="min-w-0 flex-1">
-            <p class="truncate font-semibold"><bdi>{{ name }}</bdi></p>
-            <p v-if="since" class="text-caption text-muted">{{ since }}</p>
-            <p v-if="phone" class="truncate text-caption text-muted rtl:text-end" dir="ltr">{{ formatPhone(phone) }}</p>
-          </div>
-          <NuxtLink v-if="profile" :to="`/contacts/${profile.id}`" class="relative self-start text-caption font-medium text-indigo hit-44 hover:underline">{{ t('inbox.profileLink') }}</NuxtLink>
-          <UiMenu v-if="profile && (mayFlag || mayBlock || merge.allowed.value)" class="self-start" :label="t('inbox.customerActions')" placement="end" width="w-56">
+          <p class="min-w-0 flex-1 truncate font-semibold"><bdi>{{ name }}</bdi></p>
+          <NuxtLink v-if="profile" :to="`/contacts/${profile.id}`" class="relative shrink-0 text-caption font-medium text-indigo hit-44 hover:underline">{{ t('inbox.profileLink') }}</NuxtLink>
+          <UiMenu v-if="profile && (mayFlag || mayBlock || merge.allowed.value)" class="-me-1.5 shrink-0" :label="t('inbox.customerActions')" placement="end" width="w-56">
             <template #trigger="{ toggle, attrs }"><UiButton icon="more" variant="ghost" size="sm" :label="t('inbox.customerActions')" data-customer-menu v-bind="attrs" @click="toggle" /></template>
             <template #default="{ close }">
               <UiMenuItem v-if="mayFlag" icon="flag" data-flag @click="close(false); flagging = true">{{ t(teamFlag(profile) ? 'customers.flag.remove' : 'customers.flag.action') }}</UiMenuItem>
@@ -139,13 +146,17 @@ const tagIds = computed(() => (props.conversation.tags ?? []).map((x) => x.id))
             </template>
           </UiMenu>
         </div>
+        <div v-if="since || phone" class="mt-1.5 flex flex-wrap justify-between gap-x-3 text-caption text-muted">
+          <p v-if="since" class="whitespace-nowrap">{{ since }}</p>
+          <bdi v-if="phone" dir="ltr" class="whitespace-nowrap tabular-nums">{{ formatPhone(phone) }}</bdi>
+        </div>
         <UiAlert v-if="profile?.blocked" tone="danger" icon="ban" class="mt-2.5" :title="t('customers.blocked.title')">
           {{ t('customers.blocked.panel') }}
           <span v-if="profile.blocked.reason" class="mt-1 block" dir="auto">{{ t('customers.blocked.reason', { reason: profile.blocked.reason }) }}</span>
         </UiAlert>
         <UiAlert v-if="isUnhappy" tone="danger" class="mt-2.5" :title="t('ops.review.unhappyTitle')">{{ t('ops.review.unhappyBody') }}</UiAlert>
-        <div v-if="profile && (profile.value?.tier === 'vip' || profile.flags.length)" class="mt-2.5 flex flex-wrap gap-1.5">
-          <ContactTierBadge v-if="profile.value?.tier === 'vip'" :tier="profile.value.tier" />
+        <div v-if="profile && (profile.value || profile.flags.length)" class="mt-2.5 flex flex-wrap gap-1.5">
+          <ContactTierBadge v-if="profile.value" :tier="profile.value.tier" />
           <ContactFlagList v-if="profile.flags.length" :flags="profile.flags" compact />
         </div>
         <UiSkeleton v-if="state === 'loading' && contactId" class="mt-2.5 h-13 w-full" />
@@ -154,6 +165,7 @@ const tagIds = computed(() => (props.conversation.tags ?? []).map((x) => x.id))
             <dt class="text-caption" :class="s.id === 'refused' && s.n ? '' : 'text-muted'">{{ t(`inbox.stats.${s.id}`) }}</dt><dd class="font-semibold tabular-nums">{{ formatNumber(s.n, locale) }}</dd>
           </div>
         </dl>
+        <p v-if="worth" class="mt-2 text-caption text-muted" data-customer-worth>{{ worth }}</p>
         <ConversationSourceChip v-if="conversation.id" :conversation-id="conversation.id" />
         <div v-if="page" class="mt-2.5 flex gap-2">
           <UiButton v-if="profile" class="flex-1" size="lg" variant="secondary" :to="`/contacts/${profile.id}`"><UiIcon name="user" :size="16" />{{ t('customers.panel.profile') }}</UiButton>

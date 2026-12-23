@@ -26,6 +26,8 @@ const props = defineProps<{
   loading: boolean
   error: ApiError | null
   hasMore: boolean
+  /** The next page did not arrive (the rows stay; the button asks again). */
+  moreFailed?: boolean
   /** The API's answer for what is in the search box is on screen. */
   searched: boolean
   searchHint?: string
@@ -63,7 +65,8 @@ const emit = defineEmits<{
   clearSearch: []
   reload: []
   more: []
-  toggle: [id: string, shift: boolean]
+  /** `ids`: the rows as they are on screen (for Shift+click). */
+  toggle: [id: string, shift: boolean, ids: string[]]
   all: []
   bulk: [Omit<BulkBody, 'conversation_ids'>]
   tagsCreated: []
@@ -75,12 +78,13 @@ const selecting = defineModel<boolean>('selecting', { default: false })
 const filtersOpen = defineModel<boolean>('filtersOpen', { default: false })
 const { t, locale } = useI18n()
 const route = useRoute()
+const session = useSessionStore()
 const md = useBreakpoint('md')
 const desk = useMediaQuery(FRAME_QUERY.desk)
 
 const narrowing = computed(() => narrowingCount(props.state))
 const title = computed(() => (props.state.assignee && props.state.queue === 'open' ? props.nameOf(props.state.assignee) ?? t('inbox.filters.open') : t(`inbox.filters.${props.state.queue}`)))
-const queues = computed(() => (['mine', 'unassigned', 'open', 'mentions', 'snoozed', 'closed'] as InboxQueue[]).map((id) => ({ id, label: t(`inbox.filters.${id}`), count: id === 'mentions' ? props.mentionCount || undefined : undefined })))
+const queues = computed(() => (['mine', 'unassigned', 'open', 'mentions', 'snoozed', 'closed'] as InboxQueue[]).map((id) => ({ id, label: t(`inbox.filters.${id}`), count: (id === 'mentions' ? props.mentionCount : id === 'mine' ? session.workspace?.badges?.assigned_to_me : 0) || undefined })))
 const queueChip = computed({ get: () => props.state.queue as string, set: (v: string | string[] | undefined) => typeof v === 'string' && v !== props.state.queue && emit('change', { queue: v as InboxQueue }) })
 
 // ---- nothing moves under a mouse pointer
@@ -88,23 +92,26 @@ const held = ref<Conversation[] | null>(null)
 const view = computed(() => (held.value ? heldRows(held.value, props.items) : { rows: props.items, waiting: 0 }))
 const rows = computed(() => view.value.rows)
 function hold(e: PointerEvent) {
-  if (e.pointerType === 'mouse' && !held.value) held.value = props.items
+  if (e.pointerType === 'mouse' && !held.value && props.items.length) held.value = props.items
 }
 function release() {
   held.value = null
 }
 // another queue, filter or search: a different list, not an update of this one
-watch(() => [JSON.stringify(props.state), props.highlight], release)
+// (the same when the list starts over: another workspace, "Try again")
+watch(() => [JSON.stringify(props.state), props.highlight, props.loaded === 0], release)
 
 // ---- only the rows near the viewport are drawn in a long list
 const scroller = ref<HTMLElement | null>(null)
 const top = ref(0)
 const height = ref(600)
 const rowHeight = ref(92)
+const width = ref(0)
 function measure() {
   const el = scroller.value
   if (!el) return
   height.value = el.clientHeight
+  width.value = el.clientWidth
   const row = el.querySelector<HTMLElement>('[data-conversation-row]')
   if (row?.offsetHeight) rowHeight.value = row.offsetHeight
 }
@@ -125,14 +132,22 @@ function onScroll() {
   const el = scroller.value
   if (!el) return
   top.value = el.scrollTop
-  if (props.hasMore && !props.loading && el.scrollHeight - el.scrollTop - el.clientHeight < rowHeight.value * 6) emit('more')
+  if (props.hasMore && !props.loading && !props.moreFailed && el.scrollHeight - el.scrollTop - el.clientHeight < rowHeight.value * 6) emit('more')
 }
+
+/** Where the keyboard was: its row is not always in the page (scrolled out of a long list, or the list just became one). */
+let cursor: string | null = null
+function onFocusIn(e: FocusEvent) {
+  cursor = (e.target as HTMLElement | null)?.dataset?.conversation ?? cursor
+}
+watch(() => props.selected, (id) => (cursor = id ?? cursor))
 
 /** Keyboard J / K: focus the next or previous conversation, drawing it first when it is outside the window. */
 async function move(delta: 1 | -1) {
   const list = rows.value
   if (!list.length) return false
-  const focused = (document.activeElement as HTMLElement | null)?.dataset?.conversation
+  const active = document.activeElement as HTMLElement | null
+  const focused = active?.dataset?.conversation ?? (!active || active === document.body ? cursor : null)
   let at = list.findIndex((c) => c.id === focused)
   if (at === -1) at = list.findIndex((c) => c.id === props.selected)
   const index = moveIndex(at, list.length, delta)
@@ -230,7 +245,7 @@ defineExpose({ move, focusSearch })
       {{ t('inbox.list.waiting', { n: formatNumber(view.waiting, locale) }, view.waiting) }}
     </button>
 
-    <div ref="scroller" class="relative min-h-0 flex-1 overflow-y-auto border-t border-line" @scroll.passive="onScroll" @pointerenter="hold" @pointerleave="release">
+    <div ref="scroller" class="relative min-h-0 flex-1 overflow-y-auto border-t border-line" @scroll.passive="onScroll" @focusin="onFocusIn" @pointerenter="hold" @pointerleave="release">
       <UiSkeletonRows v-if="loading && !loaded" shape="list" :rows="7" />
       <UiErrorState v-else-if="error" compact :message="explain(error)" :request-id="error.problem.requestId" :retrying="loading" @retry="emit('reload')" />
       <template v-else-if="!loaded">
@@ -272,7 +287,8 @@ defineExpose({ move, focusSearch })
               :selected="picked.includes(c.id as string)"
               :time-zone="timeZone"
               :query="route.query"
-              @toggle="emit('toggle', c.id as string, $event)"
+              :line="width"
+              @toggle="emit('toggle', c.id as string, $event, rows.map((r) => r.id as string))"
             />
           </li>
         </ul>
@@ -289,11 +305,13 @@ defineExpose({ move, focusSearch })
               :selected="picked.includes(c.id as string)"
               :time-zone="timeZone"
               :query="route.query"
-              @toggle="emit('toggle', c.id as string, $event)"
+              :line="width"
+              @toggle="emit('toggle', c.id as string, $event, rows.map((r) => r.id as string))"
             />
           </li>
         </UiListMotion>
         <div class="px-3.5 py-3">
+          <p v-if="moreFailed" role="status" class="mb-2 text-caption text-danger">{{ t('inbox.list.moreFailed') }}</p>
           <UiPagination :loaded="loaded" :has-more="hasMore" :loading="loading" @load-more="emit('more')" />
         </div>
       </template>

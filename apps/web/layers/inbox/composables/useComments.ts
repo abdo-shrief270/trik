@@ -175,6 +175,7 @@ export function useCommentRules(enabled: () => boolean = () => true) {
   const loading = ref(false)
   const loaded = ref(false)
   const error = ref<ApiError | null>(null)
+  let run = 0
   const path = (rule: string) => ({ ...inWorkspace(), path: { rule } })
 
   async function load() {
@@ -184,17 +185,25 @@ export function useCommentRules(enabled: () => boolean = () => true) {
       return
     }
     loading.value = true
+    const mine = ++run
     try {
-      rules.value = sortRules((await call(useApi().GET('/channels/comment-rules', { params: inWorkspace() }))).data ?? [])
+      const data = sortRules((await call(useApi().GET('/channels/comment-rules', { params: inWorkspace() }))).data ?? [])
+      if (mine !== run) return // another workspace's rules by now
+      rules.value = data
       error.value = null
       loaded.value = true
     } catch (e) {
-      error.value = asError(e)
+      if (mine === run) error.value = asError(e)
     } finally {
-      loading.value = false
+      if (mine === run) loading.value = false
     }
   }
-  watch([() => useSessionStore().workspaceId, enabled], load, { immediate: true })
+  watch([() => useSessionStore().workspaceId, enabled], () => {
+    run++
+    rules.value = []
+    loading.value = false
+    void load()
+  }, { immediate: true })
 
   const put = (r: CommentRule | undefined) => {
     if (r) rules.value = sortRules([...rules.value.filter((x) => x.id !== r.id), r])

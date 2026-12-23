@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { Conversation } from '../composables/useInbox'
+import type { RowChip } from '../utils/chips'
 import { PRIORITY_STYLE, dueState, highlightParts, snippetParts, untilLabel, waitParts, type Priority } from '../utils/tools'
 
 /**
  * One conversation in the list (W1): who, the channel, when, the last message, then one line of chips. Every row has
- * the same height (the chips never wrap), which is what lets a long list draw only the rows on screen.
+ * the same height (the chips never wrap; what does not fit is counted), which is what lets a long list draw only the rows on screen.
  */
 const props = defineProps<{
   conversation: Conversation
@@ -22,6 +23,8 @@ const props = defineProps<{
   timeZone?: string
   /** The inbox's view in the URL, so opening a row keeps it. */
   query: Record<string, unknown>
+  /** The list's width: the chips are measured again when it changes. */
+  line?: number
 }>()
 const emit = defineEmits<{ toggle: [shift: boolean] }>()
 const { t, locale } = useI18n()
@@ -57,7 +60,27 @@ const snoozed = computed(() => (props.conversation.snoozed_until && Date.parse(p
 // A search by phone number: the number is what matched, so show it beside a named customer too.
 const phoneHit = computed(() => !!props.highlight && !!props.conversation.contact?.name && /^[+\d\s()-]+$/.test(props.highlight) && !isMaskedPhone(props.conversation.contact?.phone))
 const channel = computed(() => props.conversation.channel ?? 'whatsapp')
-const flagged = computed(() => (props.conversation.contact?.flags?.length ?? 0) > 0)
+const numberMark = computed(() => (props.number ? { color: numberTint.value, test: props.number.test, named: !!props.number.label } : null))
+/** The chips, most important first: only as many as fit whole are shown, then "+2". */
+const chips = computed<RowChip[]>(() => {
+  const c = props.conversation
+  const blocked = !!c.contact?.blocked
+  const out: (RowChip | false | null | undefined)[] = [
+    // the order's chips (its number, status and refusal risk) come first here once the list gives them, as drawn
+    due.value && { id: due.value.state, kind: 'due', label: due.value.label, tone: due.value.state === 'overdue' ? 'bad' : 'warn', icon: due.value.state === 'overdue' ? 'alert' : 'clock' },
+    blocked && { id: 'blocked', label: t('inbox.row.blocked'), tone: 'bad', icon: 'ban' },
+    isUnhappy.value && { id: 'unhappy', label: t('ops.review.unhappyBadge'), tone: 'bad', icon: 'alert' },
+    !!c.window && !c.window.open && c.status !== 'closed' && { id: 'window', label: t('inbox.windowClosedShort'), tone: 'warn', icon: 'clock' },
+    !blocked && (c.contact?.flags?.length ?? 0) > 0 && { id: 'flag', label: t('inbox.row.flagged'), tone: 'warn', icon: 'flag' },
+    c.status === 'closed' && { id: 'closed', label: t('inbox.closed'), tone: 'mute' },
+    !!snoozed.value && { id: 'snoozed', label: `${t('inbox.snooze.until')} ${isolate(snoozed.value)}`, tone: 'mute', icon: 'clock' },
+    !!props.assigneeName && { id: 'assignee', label: props.assigneeName, tone: 'mute', icon: 'user' },
+    !!numberLabel.value && { id: 'number', kind: 'number', label: numberLabel.value },
+    !!props.teamName && { id: 'team', label: props.teamName, tone: 'mute', icon: 'building' },
+    ...tags.value.map((x) => ({ id: `tag:${x.id}`, kind: 'tag' as const, label: x.name })),
+  ]
+  return out.filter((x): x is RowChip => !!x)
+})
 </script>
 
 <template>
@@ -83,7 +106,7 @@ const flagged = computed(() => (props.conversation.contact?.flags?.length ?? 0) 
           <span class="flex min-w-0 items-center gap-1.5">
             <span v-if="unread" class="size-2 shrink-0 rounded-pill bg-indigo" aria-hidden="true" />
             <UiIcon v-if="priority === 'urgent' || priority === 'high'" :name="PRIORITY_STYLE[priority].icon" :size="14" class="shrink-0" :class="PRIORITY_STYLE[priority].text" :label="t(`inbox.priority.${priority}`)" />
-            <span class="truncate" :class="unread ? 'font-bold' : 'font-semibold'" :dir="conversation.contact?.name ? 'auto' : 'ltr'"><template v-for="(p, i) in highlightParts(name, highlight)" :key="i"><mark v-if="p.hit" class="rounded-sm bg-warning-bg text-inherit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
+            <span class="truncate" :class="unread ? 'font-bold' : 'font-semibold'" :dir="conversation.contact?.name || conversation.identity?.name ? 'auto' : 'ltr'"><template v-for="(p, i) in highlightParts(name, highlight)" :key="i"><mark v-if="p.hit" class="rounded-sm bg-warning-bg text-inherit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
             <ChannelIcon :channel="channel" :label="t(`inbox.channel.${channel}`)" />
             <span v-if="phoneHit" class="shrink-0 text-caption text-muted" dir="ltr">{{ formatPhone(conversation.contact?.phone) }}</span>
           </span>
@@ -94,23 +117,7 @@ const flagged = computed(() => (props.conversation.contact?.flags?.length ?? 0) 
           <span v-else class="truncate text-caption" :class="unread ? 'text-ink' : 'text-muted'" dir="auto"><template v-for="(p, i) in highlightParts(preview, highlight)" :key="i"><mark v-if="p.hit" class="rounded-sm bg-warning-bg text-inherit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
           <UiBadge v-if="unread" tone="indigo" :count="unread" />
         </span>
-        <!-- one line of chips, never wrapping: what does not fit is cut, the row keeps its height -->
-        <span class="mt-1.5 flex h-5 items-center gap-1 overflow-hidden">
-          <UiChip v-if="conversation.contact?.blocked" tone="bad" icon="ban">{{ t('inbox.row.blocked') }}</UiChip>
-          <UiChip v-if="isUnhappy" tone="bad" icon="alert">{{ t('ops.review.unhappyBadge') }}</UiChip>
-          <UiChip v-if="due" :tone="due.state === 'overdue' ? 'bad' : 'warn'" :icon="due.state === 'overdue' ? 'alert' : 'clock'" :data-due="due.state">{{ due.label }}</UiChip>
-          <UiChip v-if="flagged && !conversation.contact?.blocked" tone="warn" icon="flag">{{ t('inbox.row.flagged') }}</UiChip>
-          <UiChip v-if="conversation.status === 'closed'" tone="mute">{{ t('inbox.closed') }}</UiChip>
-          <UiChip v-if="snoozed" tone="mute" icon="clock">{{ t('inbox.snooze.until') }} <span dir="ltr">{{ snoozed }}</span></UiChip>
-          <UiChip v-if="conversation.window && !conversation.window.open && conversation.status !== 'closed'" tone="warn" icon="clock">{{ t('inbox.windowClosedShort') }}</UiChip>
-          <UiChip v-if="assigneeName" tone="mute" icon="user">{{ assigneeName }}</UiChip>
-          <UiChip v-if="teamName" tone="mute" icon="building"><span class="max-w-24 truncate" dir="auto">{{ teamName }}</span></UiChip>
-          <UiChip v-if="number && numberLabel" tone="out" :title="t('inbox.number.on', { name: numberLabel })" data-number-marker>
-            <span class="size-2 shrink-0 rounded-pill" :class="numberTint ? '' : 'bg-muted'" :style="numberTint ? { backgroundColor: numberTint } : undefined" aria-hidden="true" /><span class="sr-only">{{ t('inbox.number.label') }}:</span><span class="max-w-24 truncate" :dir="number.label ? 'auto' : 'ltr'">{{ numberLabel }}</span><span v-if="number.test">· {{ t('whatsapp.list.test') }}</span>
-          </UiChip>
-          <InboxTagChip v-for="tag in tags.slice(0, 2)" :key="tag.id" :tag="tag" class="!max-w-28 shrink-0" />
-          <span v-if="tags.length > 2" class="shrink-0 text-caption text-muted" dir="ltr">+{{ tags.length - 2 }}</span>
-        </span>
+        <ConversationChips :chips="chips" :tags="tags" :line="line ?? 0" :number="numberMark" />
         <span class="sr-only">{{ unread ? t('shell.unreadCount', { n: unread }) : '' }}</span>
       </span>
     </NuxtLink>

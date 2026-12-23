@@ -2,9 +2,11 @@
 import type { Message, Note, Order } from '../../composables/useInbox'
 import { useConversation, useConversationList } from '../../composables/useInbox'
 import { useInboxPeople } from '../../composables/useInboxPeople'
+import { useInboxSearch } from '../../composables/useInboxSearch'
 import { bulkAct, useInboxTags, usePresence, useSavedViews, type BulkBody, type InboxView } from '../../composables/useInboxTools'
 import { attachErrorKey, type MediaFile } from '../../utils/attachments'
 import type { Collision } from '../../components/ChatComposer.vue'
+import { quietFocus } from '../../utils/focus'
 import { leaveByGoingBack, matchesConversation, messageView } from '../../utils/inbox'
 import { BULK_MAX, bulkSummary, clearedView, mentionIds, sameFilters, savableFilters, searchTerm, selectRange, stateFromFilters, untilLabel, viewFilters, viewFromQuery, viewQuery, type InboxChannel, type InboxViewState, type Priority, type SnoozeChoice } from '../../utils/tools'
 import type { TemplatePayload } from '../../utils/templates'
@@ -12,8 +14,8 @@ import { resendConfirmation, useOpsError } from '../../../orders/composables/use
 
 /**
  * The shared inbox (W1, W18, W19, X2, X3): views · conversations · chat · the customer and their order. State lives
- * in the URL (`viewQuery()`: ?f= queue and what narrows it, ?q= search, ?c= conversation, ?p=customer | order), so
- * Back, a shared link and the side panel all land on the same view.
+ * in the URL (`viewQuery()`: ?f= queue and what narrows it, ?v= a saved view, ?c= conversation, ?p=customer | order),
+ * so Back, a shared link and the side panel all land on the same view. What is searched for is never in it.
  *
  * From 1200 px all four columns show. Below it the views and the customer fold into drawers; on a phone one thing
  * shows at a time: the list, the chat, then the customer or a new order.
@@ -30,7 +32,7 @@ const state = computed<InboxViewState>(() => viewFromQuery(route.query))
 const queue = computed(() => state.value.queue)
 function setState(patch: Partial<InboxViewState>) {
   const next = { ...state.value, ...patch }
-  const keep = next.queue === state.value.queue ? { c: route.query.c, p: route.query.p, q: route.query.q } : {}
+  const keep = next.queue === state.value.queue ? { c: route.query.c, p: route.query.p, v: route.query.v } : {}
   void router.replace({ query: { ...viewQuery(next), ...keep } })
 }
 const selected = computed(() => (typeof route.query.c === 'string' ? route.query.c : null))
@@ -38,23 +40,33 @@ const selected = computed(() => (typeof route.query.c === 'string' ? route.query
 // Search: what is typed narrows the loaded rows at once; once typing pauses (and it is 2 characters or more) the API
 // searches names, phones and the last 180 days of messages.
 const search = ref('')
-const asked = ref<string | null>(null)
+const asked = useInboxSearch()
+asked.value = null
 const term = computed(() => searchTerm(search.value))
-function onSearch(value: string) {
-  asked.value = searchTerm(value)?.q ?? null
-  if ((asked.value ?? undefined) !== (route.query.q ?? undefined)) void router.replace({ query: { ...route.query, q: asked.value ?? undefined } })
-}
-// a search in the address (a saved view, a reload, Back): into the box, unless it is what was just typed
-watch(() => route.query.q, (q) => {
-  const text = typeof q === 'string' ? q : ''
-  if (text === (asked.value ?? '')) return
+function setSearch(text: string) {
   search.value = text
   asked.value = searchTerm(text)?.q ?? null
-}, { immediate: true })
-function clearSearch() {
-  search.value = ''
+}
+function onSearch(value: string) {
+  asked.value = searchTerm(value)?.q ?? null
+  // another search is not the saved view any more
+  if (route.query.v && asked.value !== (viewSearch.value ?? null)) void router.replace({ query: { ...route.query, v: undefined } })
+}
+const clearSearch = () => {
+  setSearch('')
   onSearch('')
 }
+// A saved view in the address (?v=, from the side panel, a reload or Back): its search goes into the box, and leaves
+// it with the view, unless something else was typed since.
+const saved = useSavedViews()
+const viewSearch = computed(() => {
+  const view = typeof route.query.v === 'string' ? saved.views.value.find((v) => v.id === route.query.v) : null
+  return view ? searchTerm(stateFromFilters(view.filters).q)?.q ?? null : undefined
+})
+watch(() => [route.query.v, viewSearch.value] as const, ([view, q], before) => {
+  if (q !== undefined && (view !== before?.[0] || before?.[1] === undefined)) setSearch(q ?? '')
+  else if (!view && before?.[1] && asked.value === before[1]) setSearch('')
+}, { immediate: true })
 const filters = computed(() => viewFilters(state.value, asked.value))
 const list = useConversationList(filters)
 /** The API's answer for what is in the box is on screen (else the loaded rows are narrowed locally meanwhile). */
@@ -69,9 +81,7 @@ const searchHint = computed(() => {
   return t(term.value.kind === 'text' && !term.value.messages ? 'inbox.search.namesOnly' : 'inbox.search.scope')
 })
 watch(queue, () => {
-  if (route.query.q) return
-  search.value = ''
-  asked.value = null
+  if (!route.query.v) setSearch('')
 })
 const chat = useConversation(selected)
 
@@ -112,11 +122,11 @@ const numberLabel = (id: string) => {
 const { optIn } = useFeatures()
 const channels = computed<InboxChannel[]>(() => (['instagram', 'messenger', 'webchat'] as const).filter((c) => optIn(c)))
 const showComments = computed(() => can('channels.comments.view') && (optIn('instagram') || optIn('messenger')))
-const saved = useSavedViews()
 const activeView = computed(() => saved.views.value.find((v) => sameFilters(v.filters ?? {}, savableFilters(filters.value)))?.id ?? null)
 function applyView(v: InboxView) {
   const { state: next, q } = stateFromFilters(v.filters)
-  void router.replace({ query: { ...viewQuery({ ...clearedView(next), ...next }), q: q || undefined } })
+  setSearch(q)
+  void router.replace({ query: { ...viewQuery({ ...clearedView(next), ...next }), v: v.id } })
 }
 const viewError = (e: unknown) => (e instanceof ApiError && (e.code === 'view-exists' || e.code === 'too-many-views') ? t(`inbox.views.errors.${e.code}`) : explain(e))
 async function saveView(name: string) {
@@ -180,10 +190,18 @@ watch(selected, () => (collision.value = null))
 const presence = usePresence(selected)
 
 async function send(text: string, file: MediaFile | null = null, key: string = crypto.randomUUID(), force = false) {
+  const to = selected.value
+  const name = chat.conversation.value?.contact?.name
   try {
     await chat.send(text, key, force, file)
     void list.refresh()
   } catch (e) {
+    // Another customer's chat is open by now: nothing of this message may show there. It waits in its own chat as
+    // "Not sent", with "Try again".
+    if (selected.value !== to) {
+      toast.error(name ? t('inbox.notSentTo', { name: isolate(name) }) : explain(e))
+      return
+    }
     if (e instanceof ApiError && e.code === 'conversation-changed') {
       // not sent: the text goes back to the box, under the reply that got there first
       chat.discard(`local-${key}`)
@@ -198,8 +216,7 @@ async function send(text: string, file: MediaFile | null = null, key: string = c
       return
     }
     if (e instanceof ApiError && e.code === 'window-closed') {
-      // the text can't go out any more: drop it and offer a template
-      chat.discard(`local-${key}`)
+      // the text can't go out now: it stays as "Not sent" (they may write again), and the templates take its place
       justClosed.value = selected.value
       chat.markWindowClosed()
       return
@@ -300,8 +317,8 @@ async function unsnooze() {
 const selecting = ref(false)
 const picked = ref<string[]>([])
 let anchor: string | null = null
-function toggleRow(id: string, shift: boolean) {
-  const ids = shown.value.map((c) => c.id as string)
+/** `ids`: the rows as they are on screen, so Shift+click never ticks one that is still waiting to be shown. */
+function toggleRow(id: string, shift: boolean, ids: string[] = shown.value.map((c) => c.id as string)) {
   if (shift && anchor && picked.value.includes(anchor)) picked.value = [...new Set([...picked.value, ...selectRange(ids, anchor, id)])].slice(0, BULK_MAX)
   else picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id].slice(0, BULK_MAX)
   anchor = id
@@ -422,6 +439,13 @@ function openCreate() {
   if (!canCreateOrder.value) return false
   if (view.value !== 'order') void router.push({ query: { ...route.query, p: 'order' } })
 }
+// Another workspace: none of these ids (chat, tag, team, number, view) exist there. Never a chat of the last one.
+watch(() => session.workspaceId, (id, was) => {
+  if (!id || !was) return
+  setSearch('')
+  stopSelecting()
+  void router.replace({ query: { f: queue.value } })
+})
 
 // Leaving a view that was opened from the one before it (list → chat → customer) steps back in history, so the
 // browser's Back button is not left with a second copy of the same view; a view opened from a link is replaced.
@@ -469,11 +493,20 @@ function focusView(v: View) {
   const el = v === 'list'
     ? (lastOpen.value && root.value?.querySelector<HTMLElement>(`[data-conversation="${CSS.escape(lastOpen.value)}"]`)) || root.value?.querySelector<HTMLElement>('[data-view-focus="list"]')
     : root.value?.querySelector<HTMLElement>(`[data-view-focus="${v}"]`)
-  el?.focus()
+  quietFocus(el)
 }
 watch(view, (v, was) => !md.value && v !== was && nextTick(() => focusView(v)))
 // The chat arrives after its outline: the outline's back button had focus and is gone.
 watch(() => chat.conversation.value?.id, (id) => id && !md.value && nextTick(() => (document.activeElement === document.body || !document.activeElement) && focusView(view.value)))
+// The new order is a column beside the chat, or a drawer on a tablet: the keyboard goes there with it (once it is
+// open), and back to the reply.
+watch(ordering, (on) => {
+  if (!md.value) return
+  requestAnimationFrame(() => {
+    if (on) quietFocus(document.querySelector<HTMLElement>('[data-order-form] [data-order-title]'))
+    else if (!document.activeElement || document.activeElement === document.body) chatView.value?.focusComposer()
+  })
+})
 async function noteFromPanel() {
   closePanel()
   await nextTick()
@@ -556,6 +589,7 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
         :loaded="list.items.value.length"
         :loading="list.loading.value"
         :error="list.error.value"
+        :more-failed="list.moreFailed.value"
         :has-more="list.hasMore.value"
         :searched="searched"
         :search-hint="searchHint"

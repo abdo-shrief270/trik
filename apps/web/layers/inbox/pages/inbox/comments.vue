@@ -82,12 +82,18 @@ function explain(e: unknown): string {
 }
 async function send(mode: ReplyMode, text: string): Promise<boolean> {
   notice.value = null
+  const at = selected.value
   try {
     if (!(await open.reply(mode, text))) return false
     toast.success(t(mode === 'public' ? 'comments.sentPublic' : 'comments.sentPrivate'))
     void list.refresh()
     return true
   } catch (e) {
+    // the notice belongs to the comment it is about: with another one open it is a toast
+    if (selected.value !== at) {
+      toast.error(explain(e))
+      return false
+    }
     notice.value = { tone: e instanceof ApiError && e.status < 500 && e.status !== 0 ? 'warning' : 'danger', text: explain(e) }
     if (e instanceof ApiError && staleAfter(e.code)) void open.load(true)
     return false

@@ -24,7 +24,7 @@ function later() {
 </script>
 
 <template>
-  <CustomerToolDialog v-model="open" size="lg" :title="t('customerSafety.merge.dialogTitle', { name })">
+  <CustomerToolDialog v-model="open" size="lg" :title="t('customerSafety.merge.dialogTitle', { name: isolate(name) })">
     <UiSkeleton v-if="loading" class="h-40 w-full" />
     <UiErrorState v-else-if="error" compact :message="explain(error)" :request-id="error.problem.requestId" @retry="reload" />
     <UiEmptyState v-else-if="!pair" compact icon="users" :title="t('customerSafety.merge.dialogNone')" />

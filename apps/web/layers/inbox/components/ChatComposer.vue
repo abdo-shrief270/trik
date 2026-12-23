@@ -3,7 +3,7 @@ import type { Conversation } from '../composables/useInbox'
 import { useQuickReplies, type QuickReply } from '../composables/useInboxTools'
 import { windowLeft } from '../utils/inbox'
 import { humanAgentOpen, replyOpen, textLimit, windowOpen, type TemplatePayload } from '../utils/templates'
-import { replyDrafts } from '../utils/drafts'
+import { giveBack, replyDrafts } from '../utils/drafts'
 import { ATTACH_ACCEPT, CAPTION_MAX, type MediaFile } from '../utils/attachments'
 import { applyMention, applyQuickReply, filterPeople, filterQuickReplies, mentionIds, mentionQuery, slashQuery, type Person } from '../utils/tools'
 
@@ -11,6 +11,9 @@ import { applyMention, applyQuickReply, filterPeople, filterQuickReplies, mentio
  * The reply box (W1, W18, W19): "Reply" or an internal note, with quick replies (/), mentions (@), a file, the
  * suggested reply, a payment link and a new order in one row of tools. Once the 24-hour window has closed on
  * WhatsApp the approved templates take its place. What is typed is kept per conversation while the page is open.
+ *
+ * On a phone (W1B-M) it is one row: "+" (every tool, the note, what a reply costs), the box and Send. A line above it
+ * shows only when it matters: someone else is typing, the window is about to close or has closed, a note is written.
  */
 export interface Collision { text: string; by: string | null; preview: string | null; file?: MediaFile | null }
 
@@ -83,6 +86,8 @@ const open = computed(() => replyOpen(channel.value, props.conversation.window, 
 /** Messenger and Instagram after the 24 hours: still possible, as a person. */
 const asAgent = computed(() => open.value && !windowOpen(props.conversation.window, now.value) && humanAgentOpen(props.conversation.window, now.value))
 const left = computed(() => windowLeft(props.conversation.window?.closes_at, now.value))
+/** Two hours or less: worth a line of its own on a phone. */
+const closingSoon = computed(() => open.value && !!left.value && left.value.hours < 2)
 const disabled = computed(() => !props.canReply || !open.value)
 
 // A file (feature `media`, WhatsApp only): uploaded when it is picked; the text goes with it as its caption.
@@ -104,8 +109,11 @@ const ready = computed(() => !disabled.value && !tooLong.value && !attachment.up
 // The suggested reply (feature `ai_assist`): the assistant reads WhatsApp chats only.
 const assist = useReplyAssist(() => props.conversation.id)
 const canSuggest = computed(() => !!props.canAssist && optIn('ai_assist') && channel.value === 'whatsapp')
+let suggested = ''
 function useSuggestion(value: string) {
-  text.value = value
+  // in place of the suggestion before it; what the person typed themselves stays, above it
+  text.value = text.value.trim() === suggested ? value : giveBack(text.value.trimEnd(), value)
+  suggested = value.trim()
   assist.close()
   nextTick(() => {
     resize()
@@ -113,14 +121,14 @@ function useSuggestion(value: string) {
   })
 }
 
+/** What goes out: one message, or the file first and then its words when they cannot be its caption. */
+const parts = (value: string, file: MediaFile | null): [string, MediaFile | null][] => (file && value && !captioned.value ? [['', file], [value, null]] : [[value, file]])
+
 function submit() {
   const value = text.value.trim()
   if (!ready.value) return
   const file = attachment.file.value
-  if (file && value && !captioned.value) {
-    emit('send', '', file)
-    emit('send', value, null)
-  } else emit('send', value, file)
+  for (const [words, media] of parts(value, file)) emit('send', words, media)
   text.value = ''
   attachment.clear()
   missing.value = []
@@ -279,7 +287,8 @@ function resize() {
   for (const el of [box.value, noteBox.value]) {
     if (!el) continue
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+    // an empty box keeps its rows: a long placeholder does not make it taller
+    if (el.value) el.style.height = `${Math.min(el.scrollHeight, 200)}px`
   }
 }
 
@@ -295,13 +304,16 @@ watch(open, (isOpen, was) => {
 const draftKey = (id: string | undefined) => `${session.user?.id}:${id}`
 function keepDraft(id: string | undefined) {
   if (!id) return
-  if (text.value.trim() || noteText.value.trim()) replyDrafts.set(draftKey(id), { text: text.value, note: noteText.value })
+  const file = attachment.file.value
+  if (text.value.trim() || noteText.value.trim() || file) replyDrafts.set(draftKey(id), { text: text.value, note: noteText.value, file })
   else replyDrafts.delete(draftKey(id))
 }
 function restoreDraft(id: string | undefined) {
   const kept = id ? replyDrafts.get(draftKey(id)) : undefined
   text.value = kept?.text ?? ''
   noteText.value = kept?.note ?? ''
+  attachment.clear()
+  if (kept?.file) attachment.restore(kept.file)
 }
 restoreDraft(props.conversation.id)
 onMounted(resize)
@@ -309,7 +321,6 @@ onBeforeUnmount(() => keepDraft(props.conversation.id))
 watch(() => props.conversation.id, (id, before) => {
   keepDraft(before)
   restoreDraft(id)
-  attachment.clear()
   picked.value = []
   missing.value = []
   mode.value = 'reply'
@@ -326,7 +337,8 @@ watch(mode, () => {
 watch(() => props.collision, (c) => {
   if (!c) return
   mode.value = 'reply'
-  if (!text.value.trim()) text.value = c.text
+  // before what was typed since, never lost
+  text.value = giveBack(c.text, text.value)
   if (c.file && !attachment.active.value) attachment.restore(c.file)
   nextTick(resize)
 })
@@ -335,10 +347,11 @@ function sendAnyway() {
   const value = text.value.trim()
   if (!ready.value) return
   const file = attachment.file.value
+  const out = parts(value, file)
   text.value = ''
   attachment.clear()
   stopTyping()
-  emit('sendAnyway', value, file)
+  for (const [words, media] of out) emit('sendAnyway', words, media)
   nextTick(resize)
 }
 
@@ -351,6 +364,14 @@ async function sendFromSheet(template: TemplatePayload, key: string) {
   sheet.value = false
 }
 
+// Phones: "+" holds every tool. It closes first, so the box (or a file picker, a dialog) can take over.
+const more = ref(false)
+watch([md, () => props.conversation.id], () => (more.value = false))
+async function use(tool: () => unknown) {
+  more.value = false
+  await nextTick()
+  tool()
+}
 const names = (list: string[]) => list.join(locale.value === 'ar' ? '، ' : ', ')
 async function focusNote() {
   if (!props.canNote) return false
@@ -358,6 +379,15 @@ async function focusNote() {
   await nextTick()
   noteBox.value?.focus()
 }
+/** The rows of the "+" sheet: the same tools, checks and feature flags as the row from 768 px. */
+const phoneTools = computed(() => [
+  ...(open.value ? [{ id: 'quick', icon: 'note' as const, label: t('inbox.tools.quick'), run: openQuick, attrs: { 'data-quick': '' } }] : []),
+  ...(open.value && canAttach.value ? [{ id: 'attach', icon: 'clip' as const, label: t('inbox.tools.attach'), run: () => picking.value?.click(), disabled: attachment.uploading.value, attrs: { 'data-attach': '' } }] : []),
+  ...(open.value && canSuggest.value ? [{ id: 'suggest', icon: 'sparkle' as const, label: t('inbox.tools.suggest'), run: () => assist.suggest(), attrs: { 'data-suggest': '' } }] : []),
+  ...(props.canPaymentLink && open.value ? [{ id: 'payment', icon: 'card' as const, label: t('inbox.tools.payment'), run: () => emit('paymentLink'), attrs: { 'data-payment': '' } }] : []),
+  ...(props.canCreateOrder ? [{ id: 'order', icon: 'orders' as const, label: t('ops.chatOrder.action'), run: () => emit('createOrder'), attrs: { 'data-create-order': '' } }] : []),
+  ...(props.canNote ? [{ id: 'note', icon: 'eyeOff' as const, label: t('inbox.noteTab'), hint: t('inbox.notes.teamOnly'), run: focusNote, attrs: { 'data-mode': 'note' } }] : []),
+] as { id: string; icon: IconName; label: string; hint?: string; disabled?: boolean; run: () => unknown; attrs: Record<string, string> }[])
 defineExpose({
   focus: async () => {
     if (props.canReply) mode.value = 'reply'
@@ -376,13 +406,13 @@ defineExpose({
       <p class="min-w-0 flex-1"><span class="font-semibold">{{ t(presence.typing.length > 1 ? 'inbox.presence.typingMany' : 'inbox.presence.typing', { names: names(presence.typing) }) }}</span><span v-if="canReply && !mine">{{ ` ${t('inbox.typingWait')}` }}</span></p>
       <button v-if="canReply && !mine" type="button" class="relative shrink-0 font-medium text-indigo hit-44 hover:underline" data-take-over @click="emit('takeOver')">{{ t('inbox.takeOver') }}</button>
     </div>
-    <p v-else-if="presence?.viewing.length" class="mb-1.5 flex items-center gap-1.5 text-caption text-muted" data-presence="viewing">
+    <p v-else-if="md && presence?.viewing.length" class="mb-1.5 flex items-center gap-1.5 text-caption text-muted" data-presence="viewing">
       <UiIcon name="eye" :size="14" />{{ t(presence.viewing.length > 1 ? 'inbox.presence.viewingMany' : 'inbox.presence.viewing', { names: names(presence.viewing) }) }}
     </p>
 
     <SuggestedReply v-if="canSuggest && assist.open.value && !noting && canReply && open" :assist="assist" @use="useSuggestion" />
 
-    <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-caption">
+    <div v-if="md" class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-caption">
       <span class="flex items-center gap-1">
         <span v-if="canNote && canReply" role="group" :aria-label="t('inbox.notes.modeLabel')" class="flex gap-4" data-mode-toggle>
           <button v-for="m in modes" :key="m.value" type="button" :aria-pressed="mode === m.value" class="relative border-b-2 pb-0.5 text-body hit-44" :class="mode === m.value ? 'border-indigo font-semibold text-indigo' : 'border-transparent text-muted hover:text-ink'" :data-mode="m.value" @click="mode = m.value">{{ m.label }}</button>
@@ -398,6 +428,13 @@ defineExpose({
         <UiHelp :title="t('help.window.title')" :text="t('help.window.body')" :href="helpUrl('message-window', locale)" side="top" />
       </span>
     </div>
+
+    <!-- a phone: a note says so in its own bar, with the way back to the customer; else only a window about to close -->
+    <div v-else-if="noting" class="mb-1.5 flex items-center justify-between gap-3 text-caption" data-note-bar>
+      <p class="flex min-w-0 items-center gap-1.5 text-warning"><UiIcon name="eyeOff" :size="14" class="shrink-0" /><span class="truncate"><span class="font-semibold">{{ t('inbox.noteTab') }}</span> · {{ t('inbox.notes.teamOnly') }}</span></p>
+      <button v-if="canReply" type="button" class="relative shrink-0 font-medium text-indigo hit-44" data-mode="reply" @click="mode = 'reply'">{{ t('inbox.notes.backToReply') }}</button>
+    </div>
+    <p v-else-if="closingSoon && left" class="mb-1.5 flex items-center gap-1.5 text-caption text-warning" data-closing-soon><UiIcon name="clock" :size="14" />{{ t('inbox.windowLeft', { h: left.hours, m: String(left.minutes).padStart(2, '0') }) }}</p>
 
     <!-- A note for the team: amber, never lime, and it says who sees it -->
     <form v-if="noting" class="relative rounded-card border border-warning/40 bg-warning-bg focus-within:border-warning" @submit.prevent="submitNote">
@@ -437,9 +474,10 @@ defineExpose({
 
     <p v-else-if="!canReply" class="rounded-card bg-surface-sunken px-3 py-2.5 text-muted">{{ t('inbox.readOnly') }}</p>
     <!-- Messenger, Instagram and the website chat have no templates: say when the chat reopens -->
-    <p v-else-if="!open && channel !== 'whatsapp'" class="flex items-start gap-2 rounded-card bg-warning-bg px-3 py-2.5 text-warning" data-channel-closed>
-      <UiIcon name="info" :size="16" class="mt-0.5 shrink-0" />{{ t('inbox.humanAgent.closed', { channel: t(`inbox.channel.${channel}`) }) }}
-    </p>
+    <div v-else-if="!open && channel !== 'whatsapp'" class="flex items-center gap-2" data-channel-closed>
+      <UiButton v-if="!md && (canNote || canCreateOrder)" size="lg" variant="ghost" icon="plus" class="-ms-1.5" aria-haspopup="dialog" :label="t('inbox.tools.more')" data-more-tools @click="more = true" />
+      <p class="flex min-w-0 flex-1 items-start gap-2 rounded-card bg-warning-bg px-3 py-2.5 text-warning"><UiIcon name="info" :size="16" class="mt-0.5 shrink-0" />{{ t('inbox.humanAgent.closed', { channel: t(`inbox.channel.${channel}`) }) }}</p>
+    </div>
     <template v-else-if="!open">
       <TemplatePicker
         v-if="md"
@@ -454,7 +492,10 @@ defineExpose({
         <p :role="justClosed ? 'alert' : undefined" class="flex items-start gap-2 rounded-card bg-warning-bg px-3 py-2.5 text-caption text-warning">
           <UiIcon name="lock" :size="16" class="mt-0.5 shrink-0" />{{ t(justClosed ? 'inbox.templates.justClosed' : 'inbox.windowClosedBrief') }}
         </p>
-        <UiButton block class="mt-2.5" aria-haspopup="dialog" data-open-templates @click="sheet = true">{{ t('inbox.templates.open') }}</UiButton>
+        <div class="mt-2.5 flex gap-2">
+          <UiButton v-if="canNote || canCreateOrder" size="lg" variant="secondary" icon="plus" aria-haspopup="dialog" :label="t('inbox.tools.more')" data-more-tools @click="more = true" />
+          <UiButton size="lg" class="flex-1" aria-haspopup="dialog" data-open-templates @click="sheet = true">{{ t('inbox.templates.open') }}</UiButton>
+        </div>
         <UiSheet v-model="sheet" :title="t('inbox.templates.sheetTitle')">
           <TemplatePicker
             sheet
@@ -507,7 +548,8 @@ defineExpose({
           <span class="min-w-0 flex-1"><bdi class="block truncate font-medium">{{ attachment.name.value }}</bdi><span role="status" :class="attachment.error.value ? 'text-danger' : 'text-muted'">{{ attachment.error.value || t(attachment.uploading.value ? 'inbox.attach.uploading' : captioned ? 'inbox.attach.caption' : 'inbox.attach.ready') }}</span></span>
           <UiButton icon="x" variant="ghost" size="sm" :label="t('inbox.attach.remove')" @click="attachment.clear()" />
         </div>
-        <div class="flex items-end gap-2">
+        <div class="flex items-end gap-2 max-md:gap-1.5">
+          <UiButton v-if="!md" size="lg" variant="ghost" icon="plus" class="-ms-1.5" aria-haspopup="dialog" :label="t('inbox.tools.more')" data-more-tools @click="more = true" />
           <label for="reply" class="sr-only">{{ t('inbox.replyLabel') }}</label>
           <textarea
             id="reply"
@@ -521,7 +563,7 @@ defineExpose({
             :placeholder="t('inbox.placeholder')"
             :aria-invalid="tooLong || undefined"
             :title="t('inbox.enterHint')"
-            class="block max-h-[200px] min-w-0 flex-1 resize-none bg-transparent px-3 pt-2.5 leading-relaxed outline-none placeholder:text-muted max-md:min-h-11 max-md:rounded-3xl max-md:border max-md:border-line-strong max-md:pb-2 max-md:text-base max-md:focus:border-indigo"
+            class="block max-h-[200px] min-w-0 flex-1 resize-none bg-transparent px-3 pt-2.5 leading-relaxed outline-none placeholder:text-muted max-md:min-h-11 max-md:rounded-3xl max-md:border max-md:border-line-strong max-md:pt-2 max-md:pb-2 max-md:text-base max-md:focus:border-indigo max-md:placeholder:overflow-hidden max-md:placeholder:text-body max-md:placeholder:text-ellipsis max-md:placeholder:whitespace-nowrap"
             @input="onInput"
             @click="track"
             @keyup.left="track"
@@ -535,19 +577,37 @@ defineExpose({
           <UiIcon name="alert" :size="14" class="mt-0.5 shrink-0" />
           <span>{{ t('inbox.quick.missing', { list: names(missing.map((v) => t(`inbox.quick.vars.${v}`, v))) }) }}</span>
         </p>
-        <div class="flex items-center gap-1 pt-1.5 max-md:-mb-1 md:border-t md:border-line-soft md:px-2 md:py-1.5" role="group" :aria-label="t('inbox.tools.label')">
-          <UiButton icon="note" variant="ghost" :size="md ? 'sm' : 'md'" :label="t('inbox.tools.quick')" data-quick @mousedown.prevent @click="openQuick" />
-          <template v-if="canAttach">
-            <input ref="picking" type="file" class="hidden" tabindex="-1" aria-hidden="true" :accept="ATTACH_ACCEPT" @change="onFile">
-            <UiButton icon="clip" variant="ghost" :size="md ? 'sm' : 'md'" :label="t('inbox.tools.attach')" :disabled="attachment.uploading.value" data-attach @click="picking?.click()" />
-          </template>
-          <UiButton v-if="canSuggest" icon="sparkle" variant="ghost" :size="md ? 'sm' : 'md'" :label="t('inbox.tools.suggest')" :aria-pressed="assist.open.value" data-suggest @click="assist.open.value ? assist.close() : assist.suggest()" />
-          <UiButton v-if="canPaymentLink" variant="ghost" :size="md ? 'sm' : 'md'" :aria-label="t('inbox.tools.payment')" :title="t('inbox.tools.payment')" aria-haspopup="dialog" data-payment @click="emit('paymentLink')"><UiIcon name="card" :size="md ? 14 : 16" /><span class="max-desk:hidden">{{ t('inbox.tools.payment') }}</span></UiButton>
-          <UiButton v-if="canCreateOrder" variant="ghost" :size="md ? 'sm' : 'md'" data-create-order @click="emit('createOrder')"><UiIcon name="orders" :size="md ? 14 : 16" />{{ t('inbox.tools.order') }}</UiButton>
+        <input v-if="canAttach" ref="picking" type="file" class="hidden" tabindex="-1" aria-hidden="true" :accept="ATTACH_ACCEPT" @change="onFile">
+        <p v-if="!md && text.length > max - 400" class="pt-1 text-end text-caption tabular-nums" :class="tooLong ? 'font-semibold text-danger' : 'text-muted'" dir="ltr">{{ text.length }} / {{ max }}</p>
+        <div v-if="md" class="flex items-center gap-1 border-t border-line-soft px-2 py-1.5" role="group" :aria-label="t('inbox.tools.label')">
+          <UiButton icon="note" variant="ghost" size="sm" :label="t('inbox.tools.quick')" data-quick @mousedown.prevent @click="openQuick" />
+          <UiButton v-if="canAttach" icon="clip" variant="ghost" size="sm" :label="t('inbox.tools.attach')" :disabled="attachment.uploading.value" data-attach @click="picking?.click()" />
+          <UiButton v-if="canSuggest" icon="sparkle" variant="ghost" size="sm" :label="t('inbox.tools.suggest')" :aria-pressed="assist.open.value" data-suggest @click="assist.open.value ? assist.close() : assist.suggest()" />
+          <UiButton v-if="canPaymentLink" variant="ghost" size="sm" :aria-label="t('inbox.tools.payment')" :title="t('inbox.tools.payment')" aria-haspopup="dialog" data-payment @click="emit('paymentLink')"><UiIcon name="card" :size="14" /><span class="max-desk:hidden">{{ t('inbox.tools.payment') }}</span></UiButton>
+          <UiButton v-if="canCreateOrder" variant="ghost" size="sm" data-create-order @click="emit('createOrder')"><UiIcon name="orders" :size="14" />{{ t('inbox.tools.order') }}</UiButton>
           <span v-if="text.length > max - 400" class="ms-auto text-caption tabular-nums" :class="tooLong ? 'font-semibold text-danger' : 'text-muted'" dir="ltr">{{ text.length }} / {{ max }}</span>
-          <UiButton v-if="md" type="submit" size="sm" :class="text.length > max - 400 ? '' : 'ms-auto'" :disabled="!ready" data-send>{{ t('inbox.send') }}</UiButton>
+          <UiButton type="submit" size="sm" :class="text.length > max - 400 ? '' : 'ms-auto'" :disabled="!ready" data-send>{{ t('inbox.send') }}</UiButton>
         </div>
       </form>
     </template>
+
+    <!-- a phone: everything the one row has no place for -->
+    <UiSheet v-if="!md && canReply" v-model="more" :title="t('inbox.tools.label')">
+      <div class="-mx-2 -my-1" data-tools-sheet>
+        <p v-if="presence?.viewing.length" class="flex items-center gap-2.5 px-2.5 py-1.5 text-caption text-muted"><UiIcon name="eye" :size="16" />{{ t(presence.viewing.length > 1 ? 'inbox.presence.viewingMany' : 'inbox.presence.viewing', { names: names(presence.viewing) }) }}</p>
+        <ul>
+          <li v-for="tool in phoneTools" :key="tool.id">
+            <button type="button" class="flex min-h-12 w-full items-center gap-3 rounded-control px-2.5 text-start hover:bg-surface-hover" :disabled="tool.disabled" v-bind="tool.attrs" @click="use(tool.run)">
+              <UiIcon :name="tool.icon" :size="20" class="shrink-0" :class="tool.id === 'note' ? 'text-warning' : 'text-muted'" /><span class="min-w-0 flex-1">{{ tool.label }}<span v-if="tool.hint" class="block text-caption text-muted">{{ tool.hint }}</span></span>
+            </button>
+          </li>
+        </ul>
+        <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line px-2.5 pt-3 pb-1 text-caption text-muted">
+          <template v-if="open && left"><UiIcon name="clock" :size="14" />{{ t('inbox.windowLeft', { h: left.hours, m: String(left.minutes).padStart(2, '0') }) }}</template>
+          <FreeReplyChip v-if="channel === 'whatsapp'" compact :window="conversation.window" :now="now" :number-id="open ? conversation.number_id : undefined" />
+          <UiHelp :title="t('help.window.title')" :text="t('help.window.body')" :href="helpUrl('message-window', locale)" side="top" />
+        </div>
+      </div>
+    </UiSheet>
   </div>
 </template>

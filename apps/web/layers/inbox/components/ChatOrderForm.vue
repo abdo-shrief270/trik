@@ -137,7 +137,7 @@ const riskWords = computed(() => (risk.value ? t('inbox.orderForm.riskAbout', { 
     <header class="sticky top-0 z-sticky flex shrink-0 items-center gap-2 border-b border-line bg-surface-page px-3 py-2.5" :class="page ? 'bg-surface' : ''">
       <UiButton v-if="page" icon="arrowStart" variant="ghost" data-view-focus="order" :label="t('inbox.orderForm.back')" @click="emit('close')" />
       <div class="min-w-0 flex-1">
-        <component :is="page ? 'h1' : 'h2'" class="truncate text-title font-semibold">{{ t('ops.chatOrder.title') }}</component>
+        <component :is="page ? 'h1' : 'h2'" tabindex="-1" data-order-title class="truncate text-title font-semibold outline-none">{{ t('ops.chatOrder.title') }}</component>
         <p v-if="page" class="truncate text-caption text-muted"><bdi>{{ name || formatPhone(phone) }}</bdi></p>
       </div>
       <UiHelp :title="t('ops.chatOrder.title')" :text="t('help.chatOrder.body')" :href="helpUrl('order-from-chat', locale)" />

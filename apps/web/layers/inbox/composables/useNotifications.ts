@@ -56,6 +56,7 @@ export function useNotificationsPanel() {
 }
 
 let counting: Promise<void> | null = null
+let countingFor: string | null = null
 
 /**
  * Unread counts, one state for the bell, the tabs and the phone page.
@@ -71,8 +72,11 @@ export function useNotificationCount() {
 
   /** Asks the server. One request at a time, however many callers; a failure keeps the last numbers. */
   function refresh(): Promise<void> {
-    counting ??= (async () => {
-      const workspace = ws()
+    const workspace = ws()
+    // another workspace's request is not this one's answer
+    if (counting && countingFor === workspace) return counting
+    countingFor = workspace
+    const mine: Promise<void> = (async () => {
       try {
         if (!workspace) return
         await Promise.all([
@@ -84,10 +88,11 @@ export function useNotificationCount() {
           mentionsOn.value ? refreshMentions() : Promise.resolve(),
         ])
       } finally {
-        counting = null
+        if (countingFor === workspace) counting = null
       }
     })()
-    return counting
+    counting = mine
+    return mine
   }
 
   // another workspace's numbers are never shown
@@ -121,9 +126,11 @@ export function useNotificationLive(changed?: () => void) {
   })
 
   let timer: ReturnType<typeof setTimeout> | undefined
+  let over = false
   function schedule() {
     clearTimeout(timer)
-    if (!import.meta.client) return
+    // closed while a poll was on its way: it does not start the next one
+    if (!import.meta.client || over) return
     timer = setTimeout(async () => {
       if (active.value && document.visibilityState === 'visible') {
         const before = signature()
@@ -142,6 +149,7 @@ export function useNotificationLive(changed?: () => void) {
     document.addEventListener('visibilitychange', onVisible)
   })
   onScopeDispose(() => {
+    over = true
     clearTimeout(timer)
     if (import.meta.client) document.removeEventListener('visibilitychange', onVisible)
   })
@@ -292,7 +300,9 @@ export function useNotifications(initial?: NotifyKind) {
   function snapshot() {
     const lists = Object.fromEntries(Object.entries(feeds).map(([k, f]) => [k, { items: f.items, incoming: f.incoming }])) as Record<NotifyTab, Pick<Feed, 'items' | 'incoming'>>
     const counts = { unread: unread.value, mentions: mentions.value }
+    const workspace = ws()
     return () => {
+      if (ws() !== workspace) return
       for (const [k, v] of Object.entries(lists)) Object.assign(feeds[k as NotifyTab], v)
       unread.value = counts.unread
       mentions.value = counts.mentions
