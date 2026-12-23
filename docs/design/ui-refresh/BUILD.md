@@ -7,7 +7,7 @@ The whole UI is one phase on one integration branch, **`next/ui`**. Every UI pul
 
 | Branch | Base | Builds |
 |---|---|---|
-| `feat/ui-foundation` | `next/ui` | tokens (light and dark), fonts, the kit, shell, `UiFrame`, phone tabs, motion, 3D, states (M1 to M8), `useFeatures()` |
+| `feat/ui-foundation` | `next/ui` | tokens (light and dark), fonts, the kit, shell, `UiFrame`, phone tabs, motion, 3D, states (M1 to M8), X1, `useFeatures()` |
 | `feat/feature-flags-v2` | `main` | backend: `FLAGS.md` |
 | `feat/ui-api-seller` | `main` | backend: `API-SELLER.md` |
 | `feat/ui-api-hq` | `main` | backend: `API-HQ.md` |
@@ -16,14 +16,14 @@ The whole UI is one phase on one integration branch, **`next/ui`**. Every UI pul
 
 | Branch | Screens | Owns (only this builder edits it) |
 |---|---|---|
-| `feat/ui-inbox` | W1, W16, W18, W19, W62 to W64, A15 | layer `inbox` |
+| `feat/ui-inbox` | W1, W16, W18, W19, W62 to W64, X2, X3, X5, A15 | layer `inbox` |
 | `feat/ui-orders` | W2 to W9, C6 | layers `confirmations`, `orders`, the home page |
 | `feat/ui-customers` | W10 to W15, W17 | layer `contacts`, new layers `crm`, `products` |
 | `feat/ui-reports` | W20 to W29, W34, W35 | layer `analytics`, new layer `team` |
 | `feat/ui-growth` | W30 to W33, W40 to W42, W50 to W53, W60, W61, M9 | layers `campaigns`, `automations`, `onboarding` |
-| `feat/ui-settings` | S1 to S33, W65 | layers `settings`, `billing` |
+| `feat/ui-settings` | S1 to S33, W65, X4 | layers `settings`, `billing` |
 | `feat/ui-access` | A1 to A7, A9 to A14, A16, C1 to C5, C7, C8 | layer `auth`, support and public pages |
-| `feat/ui-hq` | H1 to H29, A8 | `apps/admin/**` |
+| `feat/ui-hq` | H1 to H29, A8, X6 | `apps/admin/**` |
 | `feat/ui-landing` | L1 to L16, C9 to C11 | `apps/landing/**`, the status page |
 | `feat/ui-emails` | E1 to E16 | email templates in `apps/api` |
 
