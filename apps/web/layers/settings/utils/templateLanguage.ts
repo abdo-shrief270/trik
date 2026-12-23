@@ -3,6 +3,8 @@
  * settings send every template with one language: these rules keep the two together. Tested in
  * tests/unit/templateLanguage.spec.ts.
  */
+import { ApiError } from '../../../app/utils/problem'
+
 export interface NamedTemplate { name?: string; language?: string }
 
 /** The languages a name is approved in (`templates` holds approved ones only), once each. */
@@ -29,4 +31,21 @@ export interface SentUpdates {
 export function updatesOutOfLanguage(f: SentUpdates, templates: readonly NamedTemplate[], rescues = true): string[] {
   const rows: [string, { enabled: boolean; template: string }][] = [...Object.entries(f.updates), ...(rescues ? [['rescue', f.rescue] as [string, SentUpdates['rescue']]] : []), ['review', f.review]]
   return rows.filter(([, r]) => r.enabled && missingIn(templates, r.template, f.language)).map(([id]) => id)
+}
+
+/** Of those, the ones an edit made or left wrong itself: what was wrong before doesn't stop another change from being saved. */
+export function changedOutOfLanguage(f: SentUpdates, saved: SentUpdates, templates: readonly NamedTemplate[], rescues = true): string[] {
+  const row = (s: SentUpdates, id: string) => (id === 'rescue' ? s.rescue : id === 'review' ? s.review : s.updates[id])
+  return updatesOutOfLanguage(f, templates, rescues).filter((id) => f.language !== saved.language || row(f, id)?.template !== row(saved, id)?.template || row(f, id)?.enabled !== row(saved, id)?.enabled)
+}
+
+/** A template the API refused because WhatsApp hasn't approved it in the language it would be sent in. */
+export interface RefusedTemplate { field: string; name: string; language: string; approved: string[] }
+/** Which ones, by their field in the request (422 `template-language-not-approved`); empty for any other failure. */
+export function refusedTemplates(e: unknown): RefusedTemplate[] {
+  if (!(e instanceof ApiError) || e.code !== 'template-language-not-approved') return []
+  const list = Array.isArray(e.problem.extra?.templates) ? (e.problem.extra.templates as Record<string, unknown>[]) : []
+  return list.filter((x) => x && typeof x.field === 'string').map((x) => ({
+    field: String(x.field), name: String(x.name ?? ''), language: String(x.language ?? ''), approved: Array.isArray(x.approved_languages) ? x.approved_languages.map(String) : [],
+  }))
 }

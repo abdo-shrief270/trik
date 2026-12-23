@@ -32,8 +32,8 @@ const loadProblem = computed(() => { const e: unknown = updates.error.value?.cau
 const form = useSettingsDraft(() => (updates.data.value ? { ...updates.data.value } : null))
 const { loaded: numbersLoaded, numbers } = useWhatsAppNumbers()
 const { templates, known } = useApprovedTemplates(() => form.draft.value?.numberId)
-/** Edited messages with a template that isn't approved in their language: said at the field, and not saved. */
-const outOfLanguage = computed(() => known.value && form.dirty.value && !!form.draft.value && updatesOutOfLanguage(form.draft.value, templates.value, enabled('couriers')).length > 0)
+/** A message this edit left with a template that isn't approved in its language: said at the field, and not saved. One that was wrong before stops nothing else. */
+const outOfLanguage = computed(() => known.value && !!form.draft.value && !!form.base.value && changedOutOfLanguage(form.draft.value, form.base.value as typeof form.draft.value, templates.value, enabled('couriers')).length > 0)
 
 // ---- rates, with the weight a product without one gets
 const rates = ref<ShippingRate[]>([])
@@ -138,7 +138,10 @@ async function accountRemoved(id: string) {
 // ---- save
 const errors = ref<CourierErrors>({})
 const tried = ref(false)
-watch(form.draft, (f) => { if (tried.value && f) errors.value = validateCourierForm(f) }, { deep: true })
+/** Templates the API refused in their language, by message (`delivered`, `rescue`, `review`). */
+const refused = ref<Record<string, string>>({})
+const refusedTexts = useRefusedTemplates()
+watch(form.draft, (f) => { refused.value = {}; if (tried.value && f) errors.value = validateCourierForm(f) }, { deep: true })
 const changes = computed(() => (form.base.value && form.draft.value ? countNested({ ...form.base.value } as Record<string, unknown>, { ...form.draft.value } as Record<string, unknown>) : 0) + (weightDirty.value ? 1 : 0))
 async function save() {
   tried.value = true
@@ -155,13 +158,21 @@ async function save() {
       weight.value = savedWeight.value = String(res.data.default_weight_grams)
     }
     tried.value = false
-  }, t('shippingPage.saved'))
+  }, t('shippingPage.saved'), (e) => {
+    const texts = refusedTexts(e)
+    if (!texts) return undefined
+    // `updates.delivered.template_name`, `rescue.template_name`
+    refused.value = Object.fromEntries(Object.entries(texts).map(([field, text]) => [field.split('.').at(-2) ?? field, text]))
+    void nextTick(() => focusFirstInvalid(document))
+    return t('rulesPage.fix')
+  })
 }
 function discard() {
   form.reset()
   weight.value = savedWeight.value
   tried.value = false
   errors.value = {}
+  refused.value = {}
 }
 const sections = computed(() => [
   ...(show.value.rates ? [{ id: 'rates', label: t('shippingPage.tabs.rates'), count: rates.value.length || null }] : []),
@@ -208,7 +219,7 @@ const settlementFacts = computed(() => {
         {{ t('shipping.noNumber.body') }}
         <template #action><UiButton to="/settings/whatsapp" size="sm" variant="secondary">{{ t('settingsNav.whatsapp') }}</UiButton></template>
       </UiAlert>
-      <ShippingUpdates v-model="form.draft.value" :read-only="!manage.updates" :errors="errors" />
+      <ShippingUpdates v-model="form.draft.value" :read-only="!manage.updates" :errors="errors" :refused="refused" />
     </template>
 
     <SettingsCard v-if="show.couriers" id="couriers" :title="t('shippingPage.accounts.title')" :description="t('shippingPage.accounts.sub')">
