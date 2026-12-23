@@ -159,9 +159,14 @@ final class PaymentLinks
                 : Problem::unprocessable('refund-refused', 'The gateway refused the refund: '.$e->getMessage());
         }
 
-        return DB::transaction(function () use ($id, $amount, $reference, $actorId): PaymentLink {
+        $before = $link->refunded_amount;
+
+        return DB::transaction(function () use ($id, $amount, $before, $reference, $actorId): PaymentLink {
             $link = $this->lock($id);
-            $refunded = min((int) $link->paid_amount, $link->refunded_amount + $amount);
+            // Totals, never sums: refunds of a link run one at a time, so after this one the total is what was refunded
+            // before it plus this amount. The gateway's own (cumulative) webhook for it may already have landed while the
+            // gateway answered (Paymob calls back during the request): the larger total counts, once.
+            $refunded = min((int) $link->paid_amount, max($link->refunded_amount, $before + $amount));
             $link->forceFill(['refunded_amount' => $refunded, 'status' => $refunded >= (int) $link->paid_amount ? 'refunded' : 'paid'])->save();
             OrderTimeline::add($link->order_id, 'payment_refunded', $actorId, ['link_id' => $link->id, 'amount' => $amount, 'reference' => $reference]);
             $this->audit->workspace($link->workspace_id, 'payments.link_refunded', $actorId, null, ['link_id' => $link->id, 'amount' => $amount, 'reference' => $reference]);
@@ -319,10 +324,16 @@ final class PaymentLinks
         if (! in_array($link->status, ['paid', 'refunded'], true)) {
             return 'ignored';
         }
-        // a refund made through Trik comes back as a webhook too: the larger of the two counts, never both
-        $refunded = min((int) $link->paid_amount, max($link->refunded_amount, $event->amount ?? (int) $link->paid_amount));
+        // A gateway reports the TOTAL refunded so far (Paymob's refunded_amount_cents is cumulative; no amount means all of
+        // it), never this refund alone. The larger total counts: a repeated or late callback, an older total arriving
+        // after a newer one, and the webhook for a refund made through Trik all leave it as it is (never added twice).
+        $before = $link->refunded_amount;
+        $refunded = min((int) $link->paid_amount, max($before, $event->amount ?? (int) $link->paid_amount));
+        if ($refunded <= $before) {
+            return 'ignored'; // already counted
+        }
         $link->forceFill(['refunded_amount' => $refunded, 'status' => $refunded >= (int) $link->paid_amount ? 'refunded' : 'paid'])->save();
-        OrderTimeline::add($link->order_id, 'payment_refunded', null, ['link_id' => $link->id, 'amount' => $refunded, 'via' => 'gateway']);
+        OrderTimeline::add($link->order_id, 'payment_refunded', null, ['link_id' => $link->id, 'amount' => $refunded - $before, 'total' => $refunded, 'via' => 'gateway']);
 
         return 'refunded';
     }

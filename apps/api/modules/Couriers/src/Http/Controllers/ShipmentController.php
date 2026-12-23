@@ -63,7 +63,9 @@ final class ShipmentController
         $found = $orders->find($order) ?? throw Problem::notFound();
         if ($request->query('format') === 'html') {
             [$shipment] = $shipments->forOrder($found->id);
-            $shipment ?? throw Problem::unprocessable('not-shipped', 'This order has no shipment yet.', ['order_ids' => [$found->id]]);
+            if ($shipment === null || ! $shipment->isBooked()) {
+                throw Problem::unprocessable('not-shipped', 'This order has no shipment yet.', ['order_ids' => [$found->id]]);
+            }
 
             return LabelPage::render([$shipments->labelFields($shipment, $found)]);
         }
@@ -80,7 +82,7 @@ final class ShipmentController
         if (($data['format'] ?? 'pdf') === 'html') {
             $found = $orders->many($ids);
             $fields = [];
-            foreach (Shipment::query()->whereIn('order_id', $ids)->where('kind', 'delivery')->get() as $s) {
+            foreach (Shipment::query()->whereIn('order_id', $ids)->where('kind', 'delivery')->where('booking_state', Shipment::BOOKED)->get() as $s) {
                 $fields[] = $shipments->labelFields($s, $found[$s->order_id] ?? null);
             }
 

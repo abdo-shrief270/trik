@@ -182,6 +182,18 @@ not stored (a retry with that key runs again) and one warning per scope and wind
 Routes that require the key (WhatsApp and inbox sends, orders, bulk confirmation, invitations…) answer 429
 `idempotency-budget-exceeded` (with `Retry-After`) instead, before the write runs, so a retry never sends twice.
 
+**Queue `retry_after` (`REDIS_QUEUE_RETRY_AFTER`, default 3,660 s).** A job a worker has reserved is handed to another
+worker after this many seconds, whether or not the first one is still running it. It must stay above the longest job
+`$timeout` (today 3,600 s for the Shopify backfill import, 1,800 s for the data and contact exports, 900 s for imports and
+rescoring): below it, a long job is started a second time beside itself (the exports twice, a backfill twice, a media
+download stored twice). The old default (90 s) did exactly that for every job over a minute and a half. The price of a
+long value: a job whose worker was killed (out of memory, or longer than the stop's grace) is retried only after it. A
+release gives `worker` and `lab-worker` two minutes to finish the job in hand (`stop_grace_period` in `compose.yml`;
+Docker's default is 10 s), so a deploy can wait up to that long; a job longer than that (an export, a backfill) is cut
+and retried after `retry_after`. Set it with the Ansible var `redis_queue_retry_after` (rendered into `app.env`);
+`QueueRetryAfterTest` fails CI when a job's timeout reaches the default, the example or the Ansible default. Raising a
+job's timeout above it means raising this first (or giving that job its own queue connection).
+
 Users (`templates/redis-users.conf.j2`, rendered by Ansible into `redis/<role>-users.conf`, hashes only; no password on a
 command line or in `docker inspect`): `default` is the app (no admin commands: CONFIG, DEBUG, ACL, SHUTDOWN, BGSAVE,
 CLIENT LIST…, none of the other dangerous ones the app never sends: FLUSHALL, KEYS, SWAPDB, MIGRATE, RESTORE, SORT; FLUSHDB

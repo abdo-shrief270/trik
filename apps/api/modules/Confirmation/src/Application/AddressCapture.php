@@ -6,8 +6,12 @@ namespace Modules\Confirmation\Application;
 
 use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
+use Illuminate\Database\DeadlockException;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Modules\Addresses\Application\AddressNormaliser;
 use Modules\Addresses\Application\CustomerAddressReader;
 use Modules\Addresses\Domain\Address;
@@ -46,6 +50,12 @@ final class AddressCapture
     /** The address, then one follow-up. */
     public const MAX_REPLIES = 2;
 
+    /** Tries at an order's request lock: 0, then 50, 100, 200 and 400 ms later (0.75 s in all), then 409. */
+    public const LOCK_ATTEMPTS = 5;
+
+    /** SQLSTATEs of a lost race: serialization failure, deadlock, lock timeout. */
+    private const CONTENDED = ['40001', '40P01', '55P03'];
+
     public function __construct(
         private readonly OrderReader $orders,
         private readonly ManageOrder $manage,
@@ -65,49 +75,66 @@ final class AddressCapture
      */
     public function requestByAgent(string $orderId, ?string $actorId, ?callable $beforeTemplate = null): array
     {
-        return DB::transaction(function () use ($orderId, $actorId, $beforeTemplate): array {
-            $order = $this->orders->find($orderId) ?? throw Problem::notFound();
-            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['address-request:'.$orderId]);
-
-            if (($open = $this->open($orderId)) !== null) {
-                return [$open, false];
-            }
-            if (! $order->status->isPendingConfirmation()) {
-                throw Problem::conflict('order-not-pending', 'Only an order waiting for confirmation can be asked for its address.');
-            }
-
-            $settings = ConfirmationSettings::current();
-            $window = $this->conversations->windowForContact($order->contactId);
-            $run = ConfirmationRun::query()->where('order_id', $orderId)->first();
-            $numberId = $this->activeNumber($window['number_id'], $run?->number_id, $settings->number_id);
-            if ($numberId === null) {
-                throw Problem::conflict('no-number', 'Connect a WhatsApp number first.');
-            }
-
-            // the window is per business number: a session message only from the number the customer wrote to
-            if ($window['open'] && $numberId === $window['number_id']) {
-                $channel = 'session';
-                $message = new TextMessage($this->askText($order, $settings));
-            } elseif ($settings->address_template_name !== null) {
-                if ($beforeTemplate !== null) {
-                    $beforeTemplate();
-                }
-                $channel = 'template';
-                $message = new TemplateMessage($settings->address_template_name, $settings->template_language, [['type' => 'body', 'parameters' => [
-                    ['type' => 'text', 'text' => self::name($order)],
-                    ['type' => 'text', 'text' => OutgoingMessages::cleanTemplateText($order->number)],
-                ]]]);
-            } else {
-                throw Problem::conflict('window-closed', 'The customer last wrote more than 24 hours ago. Set an address template in the confirmation settings to ask them now.');
-            }
-
-            return [$this->create($order, $numberId, $channel, $message, 'agent', $actorId, null, $settings), true];
-        });
+        try {
+            return DB::transaction(fn (): array => $this->askByAgent($orderId, $actorId, $beforeTemplate));
+        } catch (QueryException|DeadlockException $e) {
+            // a race the database broke (rare): the same answer as a busy lock, never a 500; nothing was written
+            throw self::contended($e) ? self::busy() : $e;
+        }
     }
 
-    /** The customer tapped Confirm on an order whose address needs a fix (inside the engine's transaction). */
+    /**
+     * @param  (callable(): void)|null  $beforeTemplate
+     * @return array{0: AddressRequest, 1: bool}
+     */
+    private function askByAgent(string $orderId, ?string $actorId, ?callable $beforeTemplate): array
+    {
+        $order = $this->orders->find($orderId) ?? throw Problem::notFound();
+        $this->lockOrder($orderId);
+
+        if (($open = $this->open($orderId)) !== null) {
+            return [$open, false];
+        }
+        if (! $order->status->isPendingConfirmation()) {
+            throw Problem::conflict('order-not-pending', 'Only an order waiting for confirmation can be asked for its address.');
+        }
+
+        $settings = ConfirmationSettings::current();
+        $window = $this->conversations->windowForContact($order->contactId);
+        $run = ConfirmationRun::query()->where('order_id', $orderId)->first();
+        $numberId = $this->activeNumber($window['number_id'], $run?->number_id, $settings->number_id);
+        if ($numberId === null) {
+            throw Problem::conflict('no-number', 'Connect a WhatsApp number first.');
+        }
+
+        // the window is per business number: a session message only from the number the customer wrote to
+        if ($window['open'] && $numberId === $window['number_id']) {
+            $channel = 'session';
+            $message = new TextMessage($this->askText($order, $settings));
+        } elseif ($settings->address_template_name !== null) {
+            if ($beforeTemplate !== null) {
+                $beforeTemplate();
+            }
+            $channel = 'template';
+            $message = new TemplateMessage($settings->address_template_name, $settings->template_language, [['type' => 'body', 'parameters' => [
+                ['type' => 'text', 'text' => self::name($order)],
+                ['type' => 'text', 'text' => OutgoingMessages::cleanTemplateText($order->number)],
+            ]]]);
+        } else {
+            throw Problem::conflict('window-closed', 'The customer last wrote more than 24 hours ago. Set an address template in the confirmation settings to ask them now.');
+        }
+
+        return $this->createOnce($order, $numberId, $channel, $message, 'agent', $actorId, null, $settings);
+    }
+
+    /**
+     * The customer tapped Confirm on an order whose address needs a fix (inside the engine's transaction). Takes the
+     * order's request lock like an agent's ask, so the two never both send; 409 `address-request-busy` (a Problem: the
+     * engine hands the run to a person) when the lock stays taken, never a failed transaction.
+     */
     public function requestFromConfirmation(ConfirmationRun $run, OrderSnapshot $order, string $trigger = 'confirmation'): AddressRequest
     {
+        $this->lockOrder($order->id);
         if (($open = $this->open($order->id)) !== null) {
             return $open;
         }
@@ -115,7 +142,7 @@ final class AddressCapture
         $numberId = $this->activeNumber($run->number_id, null, $settings->number_id)
             ?? throw Problem::conflict('no-number', 'Connect a WhatsApp number first.');
 
-        return $this->create($order, $numberId, 'session', new TextMessage($this->askText($order, $settings)), $trigger, null, $run->id, $settings);
+        return $this->createOnce($order, $numberId, 'session', new TextMessage($this->askText($order, $settings)), $trigger, null, $run->id, $settings)[0];
     }
 
     /**
@@ -252,6 +279,56 @@ final class AddressCapture
     public function latest(string $orderId): ?AddressRequest
     {
         return AddressRequest::query()->where('order_id', $orderId)->orderByDesc('created_at')->orderByDesc('id')->first();
+    }
+
+    /**
+     * One address request per order at most (#108; a partial unique index): taken under the order's lock, so this
+     * order's other paths wait; anything else that inserts one at the same moment loses only this savepoint, and its
+     * request is returned instead (an enclosing transaction, the engine's, carries on).
+     *
+     * @return array{0: AddressRequest, 1: bool} the request, and whether it was created now
+     */
+    private function createOnce(OrderSnapshot $order, string $numberId, string $channel, OutgoingMessage $message, string $trigger, ?string $actorId, ?string $runId, ConfirmationSettings $settings): array
+    {
+        try {
+            return [DB::transaction(fn (): AddressRequest => $this->create($order, $numberId, $channel, $message, $trigger, $actorId, $runId, $settings)), true];
+        } catch (UniqueConstraintViolationException) {
+            return [$this->open($order->id) ?? throw self::busy(), false];
+        }
+    }
+
+    /**
+     * Serialises the address requests of one order (an agent asking while the customer taps Confirm or Change). A
+     * bounded wait, never an unbounded one: `pg_try_advisory_xact_lock` with short back-offs (LOCK_ATTEMPTS), then 409
+     * `address-request-busy`. The lock is released with the transaction.
+     */
+    private function lockOrder(string $orderId): void
+    {
+        for ($attempt = 1; ; $attempt++) {
+            $row = DB::selectOne('select pg_try_advisory_xact_lock(hashtextextended(?, 0)) as locked', ['address-request:'.$orderId]);
+            if ($row !== null && (bool) $row->locked) {
+                return;
+            }
+            if ($attempt >= self::LOCK_ATTEMPTS) {
+                throw self::busy();
+            }
+            Sleep::for(50 * 2 ** ($attempt - 1))->milliseconds();
+        }
+    }
+
+    private static function busy(): Problem
+    {
+        return Problem::conflict('address-request-busy', 'Another address request for this order is being sent right now. Try again in a moment.');
+    }
+
+    private static function contended(QueryException|DeadlockException $e): bool
+    {
+        if ($e instanceof DeadlockException) {
+            return true;
+        }
+        $state = $e->errorInfo[0] ?? $e->getCode();
+
+        return in_array(is_scalar($state) ? (string) $state : '', self::CONTENDED, true);
     }
 
     private function create(OrderSnapshot $order, string $numberId, string $channel, OutgoingMessage $message, string $trigger, ?string $actorId, ?string $runId, ConfirmationSettings $settings): AddressRequest
