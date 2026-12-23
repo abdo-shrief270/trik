@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Channels\Application;
 
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Channels\Domain\Channel;
@@ -137,6 +138,17 @@ final class Identities
             ->orderByRaw('last_inbound_at desc nulls last, id desc')->limit($limit)->pluck('id')->all();
 
         return array_values(array_map('strval', $ids));
+    }
+
+    /**
+     * The people linked to these customers, as a subquery (the inbox's order filter).
+     *
+     * @param  Builder  $contactIds  a query selecting the contact ids
+     */
+    public function linkedTo(Builder $contactIds): Builder
+    {
+        return DB::table('channels_identities')->select('id')->where('workspace_id', $this->tenant->require())
+            ->whereNotNull('contact_id')->whereIn('contact_id', $contactIds);
     }
 
     /** The customer a person is linked to (#81: linked by someone on the team, never automatically), or null. */

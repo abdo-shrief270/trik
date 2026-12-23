@@ -18,11 +18,11 @@ final class MetaWebhook
     /**
      * @param  array<mixed>  $entry
      * @param  list<string>  $accountIds
-     * @return array{messages: list<InboundMessage>, receipts: list<Receipt>, comments: list<InboundComment>}
+     * @return array{messages: list<InboundMessage>, receipts: list<Receipt>, comments: list<InboundComment>, posts: list<InboundPost>}
      */
     public static function parse(string $kind, array $entry, array $accountIds): array
     {
-        $out = ['messages' => [], 'receipts' => [], 'comments' => []];
+        $out = ['messages' => [], 'receipts' => [], 'comments' => [], 'posts' => []];
 
         foreach (self::list($entry['messaging'] ?? []) as $event) {
             $sender = self::id($event['sender'] ?? null);
@@ -71,6 +71,10 @@ final class MetaWebhook
             };
             if ($comment !== null && ! in_array($comment->authorId, $accountIds, true)) {
                 $out['comments'][] = $comment;
+            }
+            $post = ($change['field'] ?? null) === 'feed' && $kind === 'messenger' ? self::pagePost($value, $accountIds) : null;
+            if ($post !== null) {
+                $out['posts'][] = $post;
             }
         }
 
@@ -139,6 +143,35 @@ final class MetaWebhook
 
         return new InboundComment($id, $post, $parent === $post ? null : $parent, self::id($v['from'] ?? null), self::str($v['from']['name'] ?? null, 120),
             self::str($v['message'] ?? null, self::MAX_TEXT) ?? '', self::int($v['created_time'] ?? null) ?? time());
+    }
+
+    /**
+     * What a Page's `feed` change says about one of its own posts (W16): a new or edited post carries its text and
+     * picture, a comment the post's address. A visitor's post on the Page is not the business's: skipped.
+     *
+     * @param  array<mixed>  $v
+     * @param  list<string>  $accountIds
+     */
+    private static function pagePost(array $v, array $accountIds): ?InboundPost
+    {
+        $id = self::str($v['post_id'] ?? null, 100);
+        if ($id === null) {
+            return null;
+        }
+        if (($v['item'] ?? null) === 'comment') {
+            $permalink = self::url($v['post']['permalink_url'] ?? null);
+
+            return $permalink === null ? null : new InboundPost($id, null, null, $permalink, null);
+        }
+        if (! in_array($v['item'] ?? null, ['status', 'post', 'photo', 'video', 'share'], true) || ! in_array($v['verb'] ?? null, ['add', 'edit', 'edited'], true)
+            || ! in_array(self::id($v['from'] ?? null), $accountIds, true)) {
+            return null;
+        }
+        // `link` is the photo itself on a photo post, a web page on the others; albums list their photos
+        $photos = is_array($v['photos'] ?? null) ? array_values($v['photos']) : [];
+
+        return new InboundPost($id, self::str($v['message'] ?? null, 2000), self::url($v['item'] === 'photo' ? ($v['link'] ?? null) : ($photos[0] ?? null)),
+            self::url($v['permalink_url'] ?? null), self::int($v['created_time'] ?? null));
     }
 
     /** @param array<mixed> $v an Instagram `comments` change */

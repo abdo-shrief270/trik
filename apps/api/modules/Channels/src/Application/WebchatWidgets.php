@@ -40,6 +40,8 @@ final class WebchatWidgets
             'greeting' => ['sometimes', 'array:ar,en'],
             'greeting.ar' => ['sometimes', 'nullable', 'string', 'max:200'],
             'greeting.en' => ['sometimes', 'nullable', 'string', 'max:200'],
+            // the shop's logo in the widget (A15): a picture on the seller's own site or store
+            'logo_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
             'enabled' => ['sometimes', 'boolean'],
         ];
     }
@@ -107,6 +109,9 @@ final class WebchatWidgets
         if (array_key_exists('greeting', $data)) {
             $g = (array) $data['greeting'];
             $settings['greeting'] = ['ar' => self::text($g['ar'] ?? null), 'en' => self::text($g['en'] ?? null)];
+        }
+        if (array_key_exists('logo_url', $data)) {
+            $settings['logo_url'] = self::text($data['logo_url']);
         }
         if (array_key_exists('enabled', $data)) {
             $settings['enabled'] = (bool) $data['enabled'];
