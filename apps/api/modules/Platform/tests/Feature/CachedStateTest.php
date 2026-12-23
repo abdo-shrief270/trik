@@ -346,7 +346,8 @@ describe('features', function (): void {
         config(['trik.features.risk' => 'none']);
         actAsStaff($this->staff);
         $fired = changeMidRead(
-            fn (string $sql): bool => str_starts_with($sql, 'select') && str_contains($sql, 'from "workspace_features"'),
+            // the workspace's feature state is one statement (feature flags v2): its read of workspace_features
+            fn (string $sql): bool => str_starts_with(ltrim($sql), 'select') && str_contains($sql, 'from workspace_features f'),
             fn () => app(WorkspaceFeatures::class)->set($ws, 'risk', true, 'pilot week 1'),
         );
 
@@ -359,7 +360,7 @@ describe('features', function (): void {
         $ws = $this->seller['workspace'];
         config(['trik.features.risk' => 'none']);
         $fired = changeMidRead(
-            fn (string $sql): bool => str_starts_with($sql, 'select') && str_contains($sql, '"sandbox" from "workspaces"'),
+            fn (string $sql): bool => str_starts_with(ltrim($sql), 'select') && str_contains($sql, 'from workspaces w where w.id'),
             function () use ($ws): void {
                 Catalog::table('workspaces')->where('id', $ws)->update(['sandbox' => true]);
                 Features::forget($ws); // the old name still invalidates

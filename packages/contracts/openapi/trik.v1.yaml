@@ -5865,7 +5865,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.flags.manage
-      description: 'An override for this workspace over config `trik.features.*`: `true` on, `false` off, `null` back to the default. Takes effect at once (the cache is cleared). Needs a reason and a fresh authenticator code (`step-up-required`). Audited as `flags.changed` with before and after. Returns the workspace''s flags. #422.'
+      description: 'An override for this workspace over config `trik.features.*`: `true` on, `false` off, `null` back to the rules. An optional `ends_at`. Only an emergency off beats an override. Takes effect at once (the cache is cleared). Needs a reason and a fresh authenticator code (`step-up-required`). Audited as `flags.changed` with before and after. Returns the workspace''s flags. #422.'
       parameters:
       - in: path
         name: workspace
@@ -5894,6 +5894,12 @@ paths:
                   type: string
                   minLength: 3
                   maxLength: 500
+                ends_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                  description: 'Optional end of an override (in the future): it stops counting then (evaluated when read); the scheduler removes it and audits `flags.override_expired`.'
               required:
               - enabled
               - reason
@@ -11847,7 +11853,7 @@ paths:
       - Workspaces
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
-      description: 'For every member. Load it with GET /workspace/permissions when entering a workspace and hide what is off: those routes answer 404 (`feature:` gate). Same rules as the gate: an override set in Trik HQ wins, then System Lab workspaces have everything, then the server''s default. Cached on the server per workspace; a change in HQ shows at once.'
+      description: 'For every member. Load it with GET /workspace/permissions when entering a workspace and hide what is off: those routes answer 404 (`feature:` gate). Same rules as the gate: an override set in Trik HQ wins, then System Lab workspaces have everything, then the server''s default. Cached on the server per workspace; a change in HQ shows at once. `items` (feature flags v2) lists each feature a seller may know about and what the screens show: `view` (`on`, `locked`: in a bigger plan, `coming_soon`), the plan that includes it, the release label (`beta`, `pilot`), `new_since` (turned on in the last 14 days), and this person''s marks. A hidden feature is simply absent; never the rule, the percent, the reason or other customers. Owners may hide a feature from their team (`hidden_for_team`, display only).'
       responses:
         '200':
           description: Features
@@ -11875,6 +11881,10 @@ paths:
                           risk: false
                           campaigns: false
                           billing: false
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/WorkspaceFeatureItem'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -31767,6 +31777,1434 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/workspaces/{workspace}/features:
+    get:
+      operationId: adminWorkspaceFeaturesList
+      summary: A workspace's features and why
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: 'Every feature of the workspace: on or off, the rule that decided it and its detail, the override (reason, end) if any. Feature flags v2 (H25).'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The workspace's flags
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminFeatureFlag'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features:
+    get:
+      operationId: adminFeatures
+      summary: Features
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: Every feature with its rule now (state, plans, percent, stage, what sellers without it see, pause, emergency off, next change), its needs, and how many non-lab workspaces have it (the resolver itself over every workspace). Feature flags v2 (H21).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      features:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminFeature'
+                      workspaces:
+                        type: integer
+                        description: Non-lab workspaces.
+                      releases_paused_at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                    required:
+                    - features
+                    - workspaces
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/releases:
+    get:
+      operationId: adminFeatureReleases
+      summary: The release calendar
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: Every change between `from` (default 14 days ago) and `to` (default 8 weeks later; at most 120 days, `range-too-long`), done, scheduled, held or cancelled, and the features stopped for everyone (H24).
+      parameters:
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      from:
+                        type: string
+                        format: date-time
+                      to:
+                        type: string
+                        format: date-time
+                      releases_paused_at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      releases:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminFeatureChange'
+                      stopped:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            feature:
+                              type: string
+                            at:
+                              type: string
+                              format: date-time
+                    required:
+                    - releases
+                    - stopped
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/releases/pause:
+    post:
+      operationId: adminFeatureReleasesPause
+      summary: Pause all releases
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: No change made ahead of its time applies until releases are resumed (changes made now still apply). 409 `releases-paused` when already paused. Needs a reason and a fresh authenticator code (`step-up-required`). Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      from:
+                        type: string
+                        format: date-time
+                      to:
+                        type: string
+                        format: date-time
+                      releases_paused_at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      releases:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminFeatureChange'
+                      stopped:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            feature:
+                              type: string
+                            at:
+                              type: string
+                              format: date-time
+                    required:
+                    - releases
+                    - stopped
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/releases/resume:
+    post:
+      operationId: adminFeatureReleasesResume
+      summary: Resume releases
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: Waiting changes move later by the length of the pause (a feature paused on its own moves when it is resumed). 409 `releases-not-paused`. Needs a reason and a fresh authenticator code (`step-up-required`). Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      from:
+                        type: string
+                        format: date-time
+                      to:
+                        type: string
+                        format: date-time
+                      releases_paused_at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      releases:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminFeatureChange'
+                      stopped:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            feature:
+                              type: string
+                            at:
+                              type: string
+                              format: date-time
+                    required:
+                    - releases
+                    - stopped
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/plans:
+    get:
+      operationId: adminFeaturePlans
+      summary: Plans and features
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: 'The plan matrix: the plans (with their workspaces and existing limits: orders, seats, numbers, daily broadcast limit; limits are edited on PATCH /admin/billing/plans/{plan}) and, for each feature sold by plan, the plans that include it; features on for everyone and features not sold by plan apart (H23).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      plans:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            name:
+                              type: string
+                            name_ar:
+                              type: string
+                            workspaces:
+                              type: integer
+                            active:
+                              type: boolean
+                            limits:
+                              type:
+                              - object
+                              - 'null'
+                              properties:
+                                included_orders:
+                                  type: integer
+                                seats:
+                                  type: integer
+                                numbers:
+                                  type: integer
+                                daily_broadcast_limit:
+                                  type: integer
+                      features:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            feature:
+                              type: string
+                            plans:
+                              type: array
+                              items:
+                                type: string
+                            percent:
+                              type: integer
+                            needs:
+                              type: array
+                              items:
+                                type: string
+                      everyone:
+                        type: array
+                        items:
+                          type: string
+                      not_sold:
+                        type: array
+                        items:
+                          type: string
+                      result:
+                        $ref: '#/components/schemas/AdminFeatureEffect'
+                    required:
+                    - plans
+                    - features
+                    - everyone
+                    - not_sold
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      operationId: adminFeaturePlansUpdate
+      summary: Change which plans include features
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.plans.manage
+      description: 'Ticks and unticks plans per feature sold by plan (422 `feature-not-by-plan`, `unknown-plan`). Taking a feature out of a plan never cuts the workspaces that have it mid-period without a choice (`keep`). Adding a feature to a plan without what it needs answers 409 `feature-needs` (with `needs`): tick both in one change. Owner only (platform.plans.manage), a reason and a fresh authenticator code. Audited as `features.plans_changed` with the preview.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                changes:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    properties:
+                      feature:
+                        type: string
+                      plan:
+                        type: string
+                      included:
+                        type: boolean
+                    required:
+                    - feature
+                    - plan
+                    - included
+                keep:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - renewal
+                  - forever
+                  - lock
+                  - null
+                  description: 'When a plan loses a feature its workspaces have: `renewal` keeps it until their term ends, `forever` for good (as overrides on their workspaces), `lock` locks it when saved. Required then (422 `choice-required`, with `losing` per feature).'
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - changes
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      plans:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            name:
+                              type: string
+                            name_ar:
+                              type: string
+                            workspaces:
+                              type: integer
+                            active:
+                              type: boolean
+                            limits:
+                              type:
+                              - object
+                              - 'null'
+                              properties:
+                                included_orders:
+                                  type: integer
+                                seats:
+                                  type: integer
+                                numbers:
+                                  type: integer
+                                daily_broadcast_limit:
+                                  type: integer
+                      features:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            feature:
+                              type: string
+                            plans:
+                              type: array
+                              items:
+                                type: string
+                            percent:
+                              type: integer
+                            needs:
+                              type: array
+                              items:
+                                type: string
+                      everyone:
+                        type: array
+                        items:
+                          type: string
+                      not_sold:
+                        type: array
+                        items:
+                          type: string
+                      result:
+                        $ref: '#/components/schemas/AdminFeatureEffect'
+                    required:
+                    - plans
+                    - features
+                    - everyone
+                    - not_sold
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/plans/preview:
+    post:
+      operationId: adminFeaturePlansPreview
+      summary: Preview a plan matrix change
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.plans.manage
+      description: What a plan matrix change does to current customers (turns on and off per feature, how many keep a feature), without saving. A missing `keep` previews `lock`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                changes:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    properties:
+                      feature:
+                        type: string
+                      plan:
+                        type: string
+                      included:
+                        type: boolean
+                    required:
+                    - feature
+                    - plan
+                    - included
+                keep:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - renewal
+                  - forever
+                  - lock
+                  - null
+                  description: 'When a plan loses a feature its workspaces have: `renewal` keeps it until their term ends, `forever` for good (as overrides on their workspaces), `lock` locks it when saved. Required then (422 `choice-required`, with `losing` per feature).'
+              required:
+              - changes
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeatureEffect'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/{feature}:
+    get:
+      operationId: adminFeature
+      summary: One feature
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: 'The feature with the result and why: workspaces per deciding rule, its changes (done, scheduled, held, cancelled), picked customers, needs and needed-by, and its last 50 audit entries (H22).'
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      operationId: adminFeatureUpdate
+      summary: Change who gets a feature
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: 'A change now, at a date (`at`) or in steps (`steps`), and its labels (stage, what sellers without it see, expected date). Dates are evaluated when read: a release happens at its minute even if the scheduler is down. A change a need would keep off answers 409 `feature-needs` (with `needs`) unless `with_needs`, which widens each need in the same change. Taking a plan out of a feature sold by plan while workspaces on it have the feature answers 422 `choice-required`: use PUT /admin/features/plans, which asks what they keep. A percent is only lowered now, never at a later date (422 `steps-out-of-order`). App-wide: a reason and a fresh authenticator code. Audited as `features.changed` with the preview. Returns the feature and `result`.'
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/AdminFeatureChangeInput'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/{feature}/preview:
+    post:
+      operationId: adminFeaturePreview
+      summary: Preview a change
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: How many workspaces a change turns on and off (per feature it touches) once it has fully applied (`turns_off` also counts those who would lose it on the way, between steps), and the needs that would keep it off, without saving. Same body as PATCH; `reason` optional.
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminFeatureChangeInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeatureEffect'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/{feature}/picks/{workspace}:
+    put:
+      operationId: adminFeaturePick
+      summary: Pick a customer
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: The workspace gets the feature whatever its plan, outside the percent steps (its own override still wins, and so does an emergency off). A reason and a fresh authenticator code (`step-up-required`), like an override; audited as `features.picked`.
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      operationId: adminFeatureUnpick
+      summary: Remove a picked customer
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: 404 `not-picked` when it isn't one. A reason and a fresh authenticator code (`step-up-required`); audited as `features.unpicked`.
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/{feature}/pause:
+    post:
+      operationId: adminFeaturePause
+      summary: Pause a rollout
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: Changes made ahead of their time wait (409 `feature-paused` when already paused). A reason and a fresh authenticator code (`step-up-required`); audited.
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/{feature}/resume:
+    post:
+      operationId: adminFeatureResume
+      summary: Resume a rollout
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: Waiting changes move later by the length of the pause, so steps keep their spacing (409 `feature-not-paused`). A reason and a fresh authenticator code (`step-up-required`); audited.
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/{feature}/rollback:
+    post:
+      operationId: adminFeatureRollback
+      summary: Roll back to a lower percent
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: '`percent` (0–99) now, and the feature is paused so the next step waits (409 `nothing-to-roll-back`). A reason and a fresh authenticator code (`step-up-required`); audited.'
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+                percent:
+                  type: integer
+                  minimum: 0
+                  maximum: 99
+              required:
+              - reason
+              - percent
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/{feature}/emergency-off:
+    post:
+      operationId: adminFeatureEmergencyOff
+      summary: Stop for everyone
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: 'Emergency off: the feature is off for the whole app, System Lab and overrides included, until lifted (409 `feature-stopped`). Nothing is deleted; each module keeps its waiting work. A reason and a fresh authenticator code (`step-up-required`); audited.'
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/{feature}/emergency-lift:
+    post:
+      operationId: adminFeatureEmergencyLift
+      summary: Lift an emergency off
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: The feature follows its rule again (409 `feature-not-stopped`). A reason and a fresh authenticator code (`step-up-required`); audited.
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/features/{feature}/changes/{change}:
+    patch:
+      operationId: adminFeatureReschedule
+      summary: Reschedule a change
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: Move a change that hasn't happened yet (or is waiting for a resume) to `at` (404 `unknown-change`, 409 `change-applied`, 422 `steps-out-of-order` past a step with a higher percent or before one with a lower). A reason and a fresh authenticator code; audited as `features.rescheduled` with from and to.
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      - in: path
+        name: change
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                at:
+                  type: string
+                  format: date-time
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - at
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      operationId: adminFeatureCancelChange
+      summary: Cancel a change
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: Cancel a change that hasn't happened yet (404 `unknown-change`, 409 `change-applied`). A reason and a fresh authenticator code; audited as `features.cancelled`.
+      parameters:
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      - in: path
+        name: change
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Why: kept in the audit log.'
+              required:
+              - reason
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminFeature'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /workspace/features/{feature}/seen:
+    post:
+      operationId: workspaceFeatureSeen
+      summary: Seen a new feature
+      tags:
+      - Workspaces
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      description: 'For every member: the New dot goes for this person. 404 `unknown-feature` for a feature they don''t see.'
+      responses:
+        '204':
+          description: Recorded
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /workspace/features/{feature}/notify:
+    post:
+      operationId: workspaceFeatureNotify
+      summary: Tell me when it is ready
+      tags:
+      - Workspaces
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      description: 'For every member, on a feature that is coming soon (409 `feature-not-coming`): one email, once, when it turns on for this shop.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      notify:
+                        type: boolean
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /workspace/features/{feature}/upgrade-request:
+    post:
+      operationId: workspaceFeatureUpgradeRequest
+      summary: Ask the owner to upgrade
+      tags:
+      - Workspaces
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      description: 'For members who are not owners (409 `owner-can-upgrade`), on a feature in a bigger plan (409 `feature-not-locked`): emails the owners, at most once a week per person and feature (`sent` false otherwise). Verified email and an Idempotency-Key.'
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      sent:
+                        type: boolean
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: See the codes in the description.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /workspace/features/{feature}/team-visibility:
+    put:
+      operationId: workspaceFeatureTeamVisibility
+      summary: Hide a feature from the team
+      tags:
+      - Workspaces
+      x-permission: workspace.workspace.update
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      description: 'Display only: the screens hide it for everyone but owners; nothing stops and nothing is deleted. Not the inbox, orders, customers or confirmation reminders (422 `feature-always-shown`). Audited in the workspace log.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hidden:
+                  type: boolean
+              required:
+              - hidden
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      features:
+                        type: object
+                        additionalProperties:
+                          type: boolean
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/WorkspaceFeatureItem'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /notifications:
     get:
       operationId: listNotifications
@@ -37200,6 +38638,20 @@ components:
           type:
           - string
           - 'null'
+        rule:
+          type: string
+          description: 'The rule that decided it (feature flags v2): `emergency`, `override`, `lab`, `default` (config), `off`, `picked`, `not_picked`, `plan`, `not_in_plan`, `everyone`, `rollout_waiting` (outside the current percent step) or `needs` (a feature it needs is off).'
+        detail:
+          type:
+          - string
+          - 'null'
+          description: 'With `needs`: the feature that is off; with `plan` / `not_in_plan`: the plan; with `rollout_waiting`: the percent.'
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'When the override stops counting (null: no end).'
       required:
       - feature
       - enabled
@@ -53831,6 +55283,390 @@ components:
             format: date-time
           - type: 'null'
           description: When the first payment locked it; null during the trial (a country change still moves it).
+    FeatureRuleState:
+      type: string
+      enum:
+      - default
+      - 'off'
+      - picked
+      - plans
+      - everyone
+      description: 'Who gets the feature: `default` follows config `trik.features.*` (today''s behaviour), `off` nobody, `picked` only picked customers, `plans` the plans ticked plus picked customers, `everyone` every workspace; `plans` and `everyone` in percent steps.'
+    AdminFeatureChange:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        feature:
+          type: string
+        at:
+          type: string
+          format: date-time
+        scheduled:
+          type: boolean
+          description: 'Made ahead of its time: held while the feature or all releases are paused.'
+        state:
+          oneOf:
+          - $ref: '#/components/schemas/FeatureRuleState'
+          - type: 'null'
+        plans:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+        percent:
+          type:
+          - integer
+          - 'null'
+        status:
+          type: string
+          enum:
+          - done
+          - scheduled
+          - held
+          - cancelled
+        stage:
+          type:
+          - string
+          - 'null'
+        reason:
+          type: string
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - at
+      - scheduled
+      - status
+      - reason
+    AdminFeature:
+      type: object
+      description: 'A feature as staff see it: its rule now (dates folded in), and how many non-lab workspaces have it.'
+      properties:
+        feature:
+          type: string
+        managed:
+          type: boolean
+          description: 'false: no rule yet; the feature follows overrides, the lab and config, exactly as before v2.'
+        state:
+          $ref: '#/components/schemas/FeatureRuleState'
+        config:
+          type: string
+          enum:
+          - all
+          - none
+          - list
+          description: What config trik.features.* says (used while state is `default`).
+        plans:
+          type: array
+          items:
+            type: string
+        percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        stage:
+          type:
+          - string
+          - 'null'
+          enum:
+          - internal
+          - pilot
+          - beta
+          - live
+          - null
+        seller_view:
+          type: string
+          enum:
+          - hidden
+          - locked
+          - coming_soon
+          description: What sellers without it see.
+        expected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        paused_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        emergency_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Stopped for the whole app since then.
+        next_change:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: string
+            at:
+              type: string
+              format: date-time
+            held:
+              type: boolean
+        needs:
+          type: array
+          items:
+            type: string
+        needed_by:
+          type: array
+          items:
+            type: string
+        'on':
+          type: integer
+          description: Non-lab workspaces that have it now.
+        workspaces:
+          type: integer
+        by_rule:
+          type: object
+          additionalProperties:
+            type: integer
+          description: 'One feature only: workspaces per deciding rule.'
+        paused_reason:
+          type:
+          - string
+          - 'null'
+        emergency_reason:
+          type:
+          - string
+          - 'null'
+        needs_detail:
+          type: array
+          items:
+            type: object
+        needed_by_detail:
+          type: array
+          items:
+            type: object
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminFeatureChange'
+        picks:
+          type: array
+          items:
+            type: object
+            properties:
+              workspace_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              lab:
+                type: boolean
+              reason:
+                type: string
+              added_at:
+                type: string
+                format: date-time
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              at:
+                type: string
+                format: date-time
+              actor:
+                type: string
+              action:
+                type: string
+              reason:
+                type:
+                - string
+                - 'null'
+              workspace_id:
+                type:
+                - string
+                - 'null'
+        result:
+          $ref: '#/components/schemas/AdminFeatureEffect'
+      required:
+      - feature
+      - managed
+      - state
+      - plans
+      - percent
+      - seller_view
+      - needs
+      - needed_by
+    AdminFeatureEffect:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: 'Previews: the moment the change has fully applied (its last step).'
+        changes:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              turns_on:
+                type: integer
+              turns_off:
+                type: integer
+          description: Per feature it changes (the feature itself, the features that need it), how many workspaces it turns on and off.
+        needs:
+          type: array
+          items:
+            type: object
+            properties:
+              feature:
+                type: string
+              workspaces:
+                type: integer
+          description: Needs that would keep it off, and for how many workspaces.
+        widens:
+          type: array
+          items:
+            type: string
+        kept:
+          type: integer
+          description: 'Plan matrix: workspaces that keep a feature their plan loses.'
+    AdminFeatureChangeInput:
+      type: object
+      properties:
+        state:
+          $ref: '#/components/schemas/FeatureRuleState'
+        plans:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+          description: 'Plan keys (and `trial`); unknown keys: 422 `unknown-plan`.'
+        percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'When: omitted or null for now. Not in the past (`date-in-past`).'
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            properties:
+              percent:
+                type: integer
+                minimum: 1
+                maximum: 100
+              at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+            required:
+            - percent
+          description: 'In steps: each a higher percent and a later time (`steps-out-of-order`); the first carries state and plans. Not with percent or at.'
+        stage:
+          type:
+          - string
+          - 'null'
+          enum:
+          - internal
+          - pilot
+          - beta
+          - live
+          - null
+        seller_view:
+          type: string
+          enum:
+          - hidden
+          - locked
+          - coming_soon
+        expected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        with_needs:
+          type: boolean
+          description: Widen the features it needs in the same change instead of answering 409 `feature-needs`.
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+          description: 'Why: kept in the audit log.'
+    WorkspaceFeatureItem:
+      type: object
+      properties:
+        feature:
+          type: string
+        view:
+          type: string
+          enum:
+          - 'on'
+          - locked
+          - coming_soon
+        badge:
+          type:
+          - string
+          - 'null'
+          enum:
+          - beta
+          - pilot
+          - null
+        plan:
+          type:
+          - string
+          - 'null'
+          description: 'Locked: the cheapest plan that includes it.'
+        expected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'Coming soon: the expected date (dates can move).'
+        until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: On for this shop until then.
+        new_since:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        seen:
+          type: boolean
+        notify:
+          type: boolean
+          description: This person asked to be told when it is ready.
+        upgrade_requested:
+          type: boolean
+        hidden_for_team:
+          type: boolean
+        can_hide:
+          type: boolean
+      required:
+      - feature
+      - view
+      - seen
+      - notify
+      - upgrade_requested
+      - hidden_for_team
+      - can_hide
     Notification:
       title: Notification
       type: object
