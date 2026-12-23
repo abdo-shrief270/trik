@@ -2,9 +2,10 @@
 /**
  * The form that creates an account (A2), and with `invitation` the one that joins a team (A6): then the email is the
  * invited one, read only, and no workspace is created. One password field: the eye shows what was typed.
+ * `done` runs once the person is signed in. A prop and not an event: signing in changes the page around the form, and an
+ * event of a form that has just left the page is dropped. `busy` (v-model) is true until then.
  */
-const props = defineProps<{ invitation?: { token: string; email: string } }>()
-const emit = defineEmits<{ done: [] }>()
+const props = defineProps<{ invitation?: { token: string; email: string }; done: () => unknown }>()
 const { t, locale } = useI18n()
 const session = useSessionStore()
 const { privacy, terms } = useSiteLinks()
@@ -13,7 +14,7 @@ const form = reactive({ name: '', workspace_name: '', email: props.invitation?.e
 type Field = keyof typeof form
 const errors = reactive<Partial<Record<Field, string>>>({})
 const failure = ref('')
-const busy = ref(false)
+const busy = defineModel<boolean>('busy', { default: false })
 const rulesId = useId()
 // One sentence for the whole form, shown and announced once per submit; each field keeps its own message.
 const summary = ref('')
@@ -44,7 +45,7 @@ async function submit() {
       locale: isAppLocale(locale.value) ? locale.value : undefined,
       ...(props.invitation ? { invitation: props.invitation.token } : { workspace_name: form.workspace_name.trim() }),
     })
-    emit('done')
+    await props.done()
   } catch (e) {
     if (e instanceof ApiError && e.problem.errors) {
       for (const k of Object.keys(form) as Field[]) {

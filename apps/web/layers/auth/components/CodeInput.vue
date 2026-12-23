@@ -14,8 +14,10 @@ const current = computed(() => Math.min(model.value.length, CODE_LENGTH - 1))
 
 function onInput(e: Event) {
   const field = e.target as HTMLInputElement
-  model.value = codeDigits(field.value)
-  field.value = model.value // what was not a digit leaves the field too, also when the model did not change
+  const digits = codeDigits(field.value)
+  model.value = digits
+  // what was not a digit leaves the field too, also when the model did not change (`model` itself reads the old code until the parent has drawn)
+  field.value = digits
 }
 // The boxes have no caret to place: what is typed always goes at the end.
 function toEnd() {

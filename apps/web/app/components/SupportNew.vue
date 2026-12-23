@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A new request to Trik support. The app adds where you were and the last problem's code (shown here, so nothing is
- * sent unseen): never customer data. What is typed is kept in memory while the tab is open, so folding the panel or
+ * sent unseen): never customer data. What is typed is kept in memory while the tab is open, for this person only, so folding the panel or
  * following a guide loses nothing.
  */
 const props = defineProps<{ from: string | null }>()
@@ -10,7 +10,7 @@ const router = useRouter()
 const toast = useToast()
 const session = useSessionStore()
 const version = useRuntimeConfig().public.appVersion as string
-const draft = useState('support-draft', () => ({ subject: '', body: '' }))
+const draft = useState(`support-draft:${session.user?.id}`, () => ({ subject: '', body: '' }))
 const errors = reactive<{ subject?: string; body?: string }>({})
 const failure = ref('')
 const busy = ref(false)

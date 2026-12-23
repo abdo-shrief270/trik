@@ -22,11 +22,14 @@ const { data: invitation, error, status, refresh } = useAsyncData(
 const problem = computed(() => apiProblem(error.value))
 const missing = computed(() => problem.value.status === 404)
 
+// while the account is being made the form stays: the person becomes signed in halfway through
+const creating = ref(false)
+const user = computed(() => (creating.value ? null : session.user))
 const mine = computed(
   () =>
-    !!session.user &&
+    !!user.value &&
     !!invitation.value &&
-    (session.user.email ?? '').toLowerCase() === invitation.value.email.toLowerCase(),
+    (user.value.email ?? '').toLowerCase() === invitation.value.email.toLowerCase(),
 )
 // the link was used by this address: it's their workspace now
 const alreadyIn = computed(() => mine.value && invitation.value?.status === 'accepted')
@@ -115,13 +118,13 @@ async function switchAccount() {
 
       <UiButton v-else-if="mine" size="lg" block class="mt-5" :loading="joining" @click="join">{{ t('invite.accept', { workspace: invitation.workspace.name }) }}</UiButton>
 
-      <template v-else-if="session.user">
-        <UiAlert tone="warning" class="mt-4">{{ t('invite.otherAccount', { invited: invitation.email, current: session.user.email }) }}</UiAlert>
+      <template v-else-if="user">
+        <UiAlert tone="warning" class="mt-4">{{ t('invite.otherAccount', { invited: invitation.email, current: user.email }) }}</UiAlert>
         <UiButton variant="secondary" size="lg" block class="mt-4" @click="switchAccount">{{ t('invite.switchAccount') }}</UiButton>
       </template>
 
       <template v-else>
-        <SignUpForm :invitation="{ token, email: invitation.email }" @done="navigateTo('/')" />
+        <SignUpForm v-model:busy="creating" :invitation="{ token, email: invitation.email }" :done="() => navigateTo('/')" />
         <p class="mt-4 text-center"><NuxtLink :to="{ path: '/sign-in', query: { next: here, email: invitation.email } }" class="relative font-semibold text-indigo hit-44 hover:underline">{{ t('invite.haveAccount') }}</NuxtLink></p>
       </template>
       <p v-if="pending && !alreadyIn" class="mt-4 text-center text-caption text-muted">{{ t('invite.until', { date: formatDate(invitation.expires_at, locale, 'long') }) }}</p>
