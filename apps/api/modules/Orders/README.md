@@ -168,7 +168,9 @@ per-row form. `OrdersMergeStep` moves a merged customer's orders (and the folded
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/orders?status=&contact_id=&needs_address_fix=1&phone=` | `orders.orders.view` |
+| GET | `/orders?status=&contact_id=&needs_address_fix=1&phone=&payment=&courier=&source=&placed_from=&placed_to=&profit=&q=` | `orders.orders.view` (`profit`: also `profit.finance.read`) |
+| GET | `/orders/counts` (the same filters) | `orders.orders.view` |
+| GET / POST | `/orders/exports` (Idempotency-Key), GET `/orders/exports/{id}/download` (flag `order_exports`) | `orders.orders.export` |
 | POST | `/orders` (create from chat, Idempotency-Key required) | `orders.orders.create` |
 | GET / PATCH | `/orders/{id}` | `orders.orders.view` / `orders.orders.update` |
 | POST | `/orders/{id}/confirm`, `/orders/{id}/cancel` | `orders.orders.confirm` |
@@ -179,7 +181,30 @@ per-row form. `OrdersMergeStep` moves a merged customer's orders (and the folded
 | GET / POST | `/orders/{id}/shipment` (Couriers module) | `orders.orders.view` / `couriers.shipments.create` |
 | GET / POST | `/inbox/conversations/{id}/order-draft`, `/inbox/conversations/{id}/orders` (Idempotency-Key) | `orders.orders.create` |
 
-Agents have all four.
+Agents have all but the export (owners and admins).
+
+## The list, its counts and exports (W3, W5)
+
+- **Filters** (`OrderListFilters`): payment (`deposit`: asked or paid; a waived one is plain `cod`), courier, source, whole
+  days in the workspace's time zone, profit sign, and `q`: number, tracking number, customer name, or phone prefix for
+  people who see phones. Keyset pages on `(placed_at, id)`.
+- **Net profit** comes from the Profit module through `App\Support\Profit\OrderProfits` (Profit depends on Orders, so
+  Orders asks through the contract); absent for people who may not see it, null until computed.
+- **Counts** (`OrderCounts`): every facet under all the other filters, from one grouped query, cached 10 seconds.
+- **Exports** (`OrderExports`, table `orders_exports`): the contacts export's rules: built in the queue in id order, 5 a day
+  (429 `export-limit`), kept 72 hours (`orders:expire-exports`, hourly), formulas quoted, audited, a sign-in link by email.
+  The requester's permissions are checked again when the file is built. The filters (they may hold a name or a phone) go
+  with the file, and an erasure or redaction deletes every export of the workspace at once.
+- **Board**: `risk=high|medium|low` relative to the seller's limit (`App\Support\Risk\RiskThreshold`; `medium` is the 20
+  points under it), and each row's `ladder` (Confirmation, through `App\Support\Orders\ConfirmationLadders`).
+- **Measured** at 100,000 orders in the workspace: the list and most filters 3–7 ms, `profit=loss` 45 ms, a name search
+  14 ms, the counts about 135 ms uncached.
+- **No undo of a confirmation.** Confirming at once queues the store's write-back, writes `order.confirmed.v1` to the outbox,
+  sends the seller's webhooks and the customer's thanks, may send a prepaid offer or an upsell, starts automations, and
+  counts the order in the plan's usage. Within 60 seconds nothing guarantees that none of these has left, so there is no
+  undo; it would need every one of them held back for the minute first.
+
+Events: `OrderNeedsCall` and `OrderDepositPaid` (after commit; Notifications listens).
 
 ## Not yet
 

@@ -13,6 +13,8 @@ use Modules\Addresses\Domain\NormalisedAddress;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderConfirmed;
 use Modules\Orders\Application\Events\OrderDeliveryChanged;
+use Modules\Orders\Application\Events\OrderDepositPaid;
+use Modules\Orders\Application\Events\OrderNeedsCall;
 use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderStatus;
@@ -131,6 +133,8 @@ final class ManageOrder
 
         if ($order->status->isPendingConfirmation() && $order->needs_call_at === null) {
             $this->save($order, ['needs_call_at' => now(), 'needs_call_reason' => $reason], 'needs_call', null, ['reason' => $reason]);
+            $event = new OrderNeedsCall($order->workspace_id, $order->id, $reason);
+            DB::afterCommit(fn () => $this->events->publish($event)); // often inside the engine's transaction
         }
     }
 
@@ -199,6 +203,8 @@ final class ManageOrder
         $cod = $order->payment_method === 'cod' ? max(0, $order->total - $paid) : $order->cod_amount;
         $this->save($order, ['deposit_status' => 'paid', 'deposit_paid' => $paid, 'cod_amount' => $cod], 'deposit_paid', $actorId,
             ['amount' => $paid, 'cod_amount' => $cod, 'store_synced' => false]); // the store keeps its own amount until write-back
+        $event = new OrderDepositPaid($order->workspace_id, $order->id, $paid, $order->currency, $actorId);
+        DB::afterCommit(fn () => $this->events->publish($event));
         if ($order->status !== OrderStatus::AwaitingDeposit || $order->held_at !== null || $order->address_needs_fix) {
             return false;
         }

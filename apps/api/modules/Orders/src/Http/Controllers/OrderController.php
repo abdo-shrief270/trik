@@ -8,8 +8,7 @@ use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
-use App\Support\Http\QueryFlag;
-use App\Support\Privacy\PersonalDataMask;
+use App\Support\Profit\OrderProfits;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,8 +18,10 @@ use Modules\Addresses\Application\AddressRules;
 use Modules\Addresses\Domain\Address;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderCounts;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Application\OrderListFilters;
 use Modules\Orders\Application\OrderPresenter;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\CancelReason;
@@ -28,42 +29,44 @@ use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderEvent;
-use Modules\WhatsApp\Domain\PhoneNumber;
-use Modules\Workspaces\Application\WorkspaceLocale;
 
 final class OrderController
 {
-    /** Filters: status, contact_id, needs_address_fix (true/false or 1/0), branch_id (#291). Newest first. */
-    public function index(Request $request, OrderPresenter $presenter): JsonResponse
+    /**
+     * The orders list, newest first, with the filters of OrderListFilters. Each row has its net profit where the reader
+     * may see it (one query for the page).
+     */
+    public function index(Request $request, OrderPresenter $presenter, OrderListFilters $filters, OrderProfits $profits): JsonResponse
     {
-        $request->validate([
-            'status' => ['sometimes', Rule::enum(OrderStatus::class)],
-            'contact_id' => ['sometimes', 'uuid'],
-            'needs_address_fix' => QueryFlag::rules(),
-            'phone' => ['sometimes', 'string', 'max:40'],
-            'branch_id' => ['sometimes', 'uuid'],
-        ]);
-        $phone = self::phonePrefix($request);
+        /** @var array<string, mixed> $data */
+        $data = $request->validate(OrderListFilters::rules());
 
-        $page = Order::query()
-            // the start of the customer's stored digits (orders_orders_phone_idx); a whole number matches itself.
-            // A byte-wise range, not `like`: row-level security keeps a non-leakproof `like` out of the index condition
-            // (every order of the workspace would be read), the pattern operators are leakproof. Digits only, so `:`
-            // (the byte after `9`) closes the range.
-            ->when($phone !== null, fn ($q) => $q->whereRaw('customer_phone ~>=~ ? and customer_phone ~<~ ?', [$phone, $phone.':']))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
-            ->when($request->filled('contact_id'), fn ($q) => $q->where('contact_id', $request->string('contact_id')->toString()))
-            ->when($request->filled('branch_id'), fn ($q) => $q->where('branch_id', $request->string('branch_id')->toString()))
-            ->when($request->boolean('needs_address_fix'), fn ($q) => $q->where('address_needs_fix', true))
+        $page = $filters->apply(Order::query(), $filters->normalize($data))
             ->orderByDesc('placed_at')
             ->orderByDesc('id')
             ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['placed_at' => 'datetime', 'id' => 'uuid']));
 
         /** @var list<Order> $orders */
         $orders = array_values($page->items());
-        $shown = array_combine(array_map(fn (Order $o): string => $o->id, $orders), $presenter->many($orders));
+        $ids = array_map(fn (Order $o): string => $o->id, $orders);
+        $shown = array_combine($ids, $presenter->many($orders));
+        if ($profits->visible()) {
+            $net = $profits->forOrders($ids);
+            foreach ($ids as $id) {
+                $shown[$id]['net_profit'] = $net[$id] ?? null; // null: not computed yet
+            }
+        }
 
         return CursorPage::response($page, fn (Order $o): array => $shown[$o->id]);
+    }
+
+    /** How many orders each filter value holds, under the same filters as the list (cached a few seconds). */
+    public function counts(Request $request, OrderListFilters $filters, OrderCounts $counts): JsonResponse
+    {
+        /** @var array<string, mixed> $data */
+        $data = $request->validate(OrderListFilters::rules());
+
+        return response()->json(['data' => $counts->of($filters->normalize($data))]);
     }
 
     /** Create an order from chat (#105): for a contact, or a phone number. */
@@ -194,17 +197,5 @@ final class OrderController
         $id = $request->user()?->getAuthIdentifier();
 
         return is_string($id) ? $id : null;
-    }
-
-    /** `?phone=` as typed (local, +20, 0020, Arabic-Indic digits) → the start of stored digits (#91), or null. */
-    private static function phonePrefix(Request $request): ?string
-    {
-        if (! $request->filled('phone')) {
-            return null;
-        }
-        PersonalDataMask::guardPhoneSearch(); // #85: a prefix search would unmask the number digit by digit
-
-        return PhoneNumber::searchPrefix($request->string('phone')->toString(), WorkspaceLocale::localCallingCode())
-            ?? throw Problem::invalid(['phone' => ['Type at least 4 digits of the phone number.']]);
     }
 }
