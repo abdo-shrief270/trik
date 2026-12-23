@@ -533,6 +533,7 @@ useShortcuts({
 
     <template v-if="panel" #aside>
       <BoardOrderPanel
+        :bands="bands"
         :order="panel"
         :can-confirm="canConfirm"
         :can-update="canUpdate"

@@ -14,6 +14,7 @@ const props = defineProps<{ items: NextItem[]; playing: string[]; canConfirm: bo
 const emit = defineEmits<{ confirm: [NextItem]; hold: [string, boolean] }>()
 const { t, locale } = useI18n()
 const when = useWhen()
+const riskLine = useRiskBands()
 
 const TONE: Record<NextItem['kind'], ChipTone> = { rescue: 'bad', review_change: 'info', deposit_paid: 'ok', call: 'mute', fix_address: 'warn', held: 'bad', confirm: 'out', deposit_due: 'warn', reply: 'mute' }
 const waited = (s?: number) => waitParts(s).map((p) => t(`board.unit.${p.unit}`, { n: p.n })).join(' ')
@@ -59,7 +60,7 @@ const label = (i: NextItem) => t('home.next.actFor', { action: t(`home.next.act.
           <bdi class="max-w-full truncate font-semibold" :dir="i.name ? 'auto' : 'ltr'">{{ name(i) || t('home.next.kind.rescue') }}</bdi>
           <NuxtLink v-if="i.orderId && i.number" :to="`/orders/${i.orderId}`" class="relative hit-44"><UiChip tone="out"><bdi dir="ltr">#{{ orderNo(i.number) }}</bdi></UiChip></NuxtLink>
           <UiTrikChip :playing="playing.includes(i.id)" :before-tone="TONE[i.kind]"><template #before>{{ t(`home.next.kind.${i.kind}`) }}</template></UiTrikChip>
-          <UiChip v-if="riskLevel(i.risk ?? 0) === 'high' && !playing.includes(i.id)" tone="bad">{{ t('calls.risk', { n: i.risk }) }}</UiChip>
+          <UiChip v-if="riskLevel(i.risk ?? 0, riskLine) === 'high' && !playing.includes(i.id)" tone="bad">{{ t('calls.risk', { n: i.risk }) }}</UiChip>
         </p>
         <p class="mt-0.5 line-clamp-2 text-caption text-muted" dir="auto">{{ detail(i) }}</p>
       </div>
