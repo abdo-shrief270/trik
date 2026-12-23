@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Identity\Infrastructure\Notifications;
 
+use App\Support\Mail\MailLinks;
+use App\Support\Mail\MailText;
+use App\Support\Mail\ToPerson;
+use App\Support\Mail\TrikMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -16,6 +20,7 @@ use Illuminate\Notifications\Notification;
 final class ConfirmNewEmail extends Notification implements ShouldQueue
 {
     use Queueable;
+    use ToPerson;
 
     public int $tries = 5;
 
@@ -35,12 +40,14 @@ final class ConfirmNewEmail extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        return (new TrikMail(__('identity::mail.change_email.title')))
             ->subject(__('identity::mail.change_email.subject'))
-            ->greeting(__('identity::mail.hello'))
-            ->line(__('identity::mail.change_email.line'))
-            ->action(__('identity::mail.change_email.action'), $this->url)
-            ->line(__('identity::mail.change_email.expires', ['count' => $this->minutes]))
-            ->line(__('identity::mail.change_email.ignore'));
+            ->hello($this->recipientName)
+            ->say(__('identity::mail.change_email.line'))
+            ->button(__('identity::mail.change_email.action'), $this->url)
+            ->copyLink(__('identity::mail.change_email.expires', ['count' => $this->minutes]), $this->url)
+            ->fine(__('identity::mail.change_email.ignore'))
+            ->footer(__('identity::mail.change_email.why', ['email' => MailText::ltr($this->address($notifiable))]),
+                [__('mail.help') => MailLinks::help(), __('mail.privacy') => MailLinks::privacy()]);
     }
 }

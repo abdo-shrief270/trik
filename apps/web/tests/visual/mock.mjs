@@ -630,9 +630,15 @@ function reportsPack(pathname, method, state, url = '') {
   if (pathname === '/message-costs/rates') return ok(Object.entries(RATES).flatMap(([market, r]) => COST_CATEGORIES.map((category, i) => ({ market, category, currency: 'USD', rate_micros: r[i], effective_from: '2026-10-01', source: 'meta-rate-card-2026-10' }))))
   if (pathname === '/analytics/dashboard') return ok(blank ? { ...DASHBOARD(), now: { open_conversations: 0, unread_conversations: 0, overdue_conversations: 0 }, periods: [ZERO_PERIOD('today', 1), ZERO_PERIOD('7d', 7), ZERO_PERIOD('30d', 30)] } : DASHBOARD())
   if (pathname === '/analytics/funnel') {
-    const by = new URL(url, 'http://x').searchParams.get('by')
-    const groups = blank ? [] : (FUNNEL_GROUPS[by] ?? []).map(([key, share]) => ({ key, stages: scale(share) }))
-    return ok({ ...range, by: by ?? null, stages: blank ? scale(0) : STAGES, rates: { contacted: 0.965, confirmed: 0.821, delivered: 0.87, refused: 0.103 }, groups })
+    const q = new URL(url, 'http://x').searchParams
+    const by = q.get('by')
+    const n = q.get('from') && q.get('to') ? (Date.parse(q.get('to')) - Date.parse(q.get('from'))) / 86_400_000 + 1 : 30
+    const past = q.get('to') && q.get('to') < dayOf(0)
+    const size = Math.min(1, n / 30) * (past ? 0.92 : 1)
+    const worse = (s) => (past ? { ...s, confirmed: Math.round(s.confirmed * 0.95), cancelled: Math.round(s.cancelled * 1.2), refused: Math.round(s.refused * 1.3) } : s)
+    const groups = blank ? [] : (FUNNEL_GROUPS[by] ?? []).map(([key, share], i) => ({ key, stages: worse({ ...scale(share * size), refused: Math.round(97 * share * size * (0.7 + (i % 4) * 0.25)) }) }))
+    const stages = blank ? scale(0) : worse(scale(size))
+    return ok({ ...range, by: by ?? null, stages, rates: { contacted: 0.965, confirmed: past ? 0.785 : 0.821, delivered: 0.87, refused: past ? 0.132 : 0.103 }, groups })
   }
   if (pathname === '/analytics/agents') return ok({ ...range, scope: state === 'agentown' ? 'own' : 'all', agents: blank ? [] : state === 'agentown' ? [{ ...AGENT_ROWS[1], name: 'Abdo Sherif' }] : AGENT_ROWS })
   if (pathname === '/analytics/campaigns') return ok(blank ? [] : CAMPAIGN_RESULTS())
@@ -657,7 +663,88 @@ function reportsPack(pathname, method, state, url = '') {
 }
 
 /** Reports (#140–#145): an owner also sees agent performance and manages the budget. */
-const REPORT_PERMS = ['analytics.performance.view', 'message_costs.budget.manage']
+const REPORT_PERMS = ['analytics.performance.view', 'message_costs.budget.manage', 'profit.finance.read', 'profit.costs.manage', 'profit.ad_spend.manage', 'couriers.scorecard.view', 'couriers.settlements.view',
+  'team.supervision.view', 'team.supervision.manage', 'team.quality.view', 'team.quality.review', 'team.quality.manage', 'team.targets.view', 'team.targets.manage', 'team.commission.view_all']
+
+// ---------- profit, ads, couriers, the live view, quality and targets (#203, #222–#224, #277–#281) ----------
+const wave = (i, base, swing) => Math.round(base + Math.sin(i * 1.3) * swing + ((i * 37) % 11) * swing * 0.06)
+const PROFIT = (o) => {
+  const n = { orders: 0, delivered: 0, refused: 0, cancelled: 0, open: 0, estimated_orders: 0, units: 0, revenue: 0, product_cost: 0, shipping_cost: 0, return_cost: 0, cod_fee: 0, payment_fee: 0, message_cost: 0, ad_cost: 0, unallocated_cost: 0, ...o }
+  const profit = n.revenue - n.product_cost - n.shipping_cost - n.return_cost - n.cod_fee - n.payment_fee - n.message_cost - n.ad_cost
+  return { ...n, profit, margin: n.revenue ? profit / n.revenue : null }
+}
+const COURIER_ROWS = [['bosta', 642, 23, 578, 41, 2.2, 1.2, 3, 56_644_000, 3_980_400], ['mylerz', 429, 20, 364, 45, 2.6, 1.4, 6, 34_944_000, 2_359_500]]
+const PLACES = [['C', 280, 0.967, 1.6, 161, 0.903, 2.2], ['GZ', 130, 0.944, 1.9, 78, 0.878, 2.6], ['ALX', 70, 0.896, 2.8, 95, 0.945, 2.1], ['DK', 62, 0.9, 2.9, 36, 0.8, 3.8], ['GH', 45, 0.86, 3.1, 32, 0.76, 4], ['ASN', 3, 1, 5, 2, 0.5, 6]]
+const courierRow = (provider, governorate, area, shipments, rate, d) => { const delivered = Math.round(shipments * rate); return { provider, governorate, area, shipments, in_transit: 0, delivered, refused: shipments - delivered, delivery_rate: delivered / shipments, refusal_rate: 1 - delivered / shipments, avg_days_to_deliver: d, avg_attempts: 1.3, avg_settlement_days: provider === 'bosta' ? 3 : 6, cod_collected: delivered * 96_000, fees: shipments * 5900, score: rate } }
+const ADS = [['لينين دريس بيج: فيديو', 'كولكشن الشتا', 'meta', 'ad', 640, 212, 171, 21_375_000, 4_680_000, true], ['Black Friday 20% off everything, for a very long ad name that keeps going until it has to be cut somewhere', 'Black Friday', 'meta', 'ad', 520, 168, 126, 13_860_000, 3_890_000, true], ['Pleated skirt try-on', 'TikTok Spark', 'tiktok', 'ad', 230, 58, 39, 4_290_000, 2_140_000, false], ['طقم إيشارب حرير هدية', 'هدايا', 'meta', 'ad', 96, 22, 13, 780_000, 990_000, true], ['وصل جديد: بوست إنستجرام', null, 'meta', 'post', 84, 31, 25, 3_000_000, 0, true]]
+  .map(([headline, campaign_name, platform, source_type, conversations, orders, delivered_orders, delivered_revenue, spend, spend_complete], i) => ({ ad_id: `12020${i}`, platform, source_type, headline, source_url: 'https://example.test/ad', ad_name: null, campaign_id: campaign_name && `c${i}`, campaign_name, conversations, orders, delivered_orders, delivered_revenue, spend, spend_complete, impressions: 48_000 - i * 7000, clicks: 1310 - i * 180, roas: spend ? delivered_revenue / spend : null, cost_per_delivered: spend ? Math.round(spend / delivered_orders) : null }))
+const LISTS = [{ id: uuid('checklist', 0), name: 'محادثة تأكيد أوردر', archived: false, created_at: ago(900), items: [['greet', 'سلّم على العميل باسمه', 1], ['items', 'أكّد المنتجات والمقاس والإجمالي', 3], ['address', 'أكّد العنوان ويوم التوصيل', 3], ['deposit', 'طلب العربون في الطلب الخطر', 2], ['next', 'قفل بالخطوة الجاية', 1]].map(([key, label, weight]) => ({ key, label, weight })) }, { id: uuid('checklist', 1), name: 'Sales chat', archived: true, created_at: ago(2000), items: [{ key: 'a', label: 'Offered a matching item', weight: 1 }] }]
+const REVIEWS = [[1, 92, 'واضحة في العربون. اقفلي بالخطوة الجاية.', 2], [3, 58, 'العميلة استنت 40 دقيقة عشان تعرف المخزون.', 30], [2, 75, null, 34], [1, 100, null, 60]].map(([who, score, comment, h], i) => ({ id: uuid('review', i), checklist_id: LISTS[0].id, agent_id: member(who), conversation_id: i === 2 ? null : FIRST_ID, reviewer_id: member(0), answers: { greet: true, items: true, address: score > 60, deposit: null, next: score > 95 }, score, comment, created_at: ago(h) }))
+const target = (i, month, [c, d, v], [tc, td, tv], amount) => ({ user_id: member(i), name: NAMES[i], month, currency: 'EGP', results: { confirmed_orders: c, confirmed_value: v * 2, delivered_orders: d, delivered_value: v }, targets: { confirmed_orders: tc, delivered_orders: td, delivered_value: tv }, progress: { confirmed_orders: tc ? c / tc : null, delivered_orders: td ? d / td : null, delivered_value: tv ? v / tv : null }, commission: { per_delivered: 500, rate_bp: 100, amount } })
+const NOTES = [{ id: uuid('note', 0), agent_id: member(2), author_id: uuid('user', 1), conversation_id: null, body: 'ردود بالليل بتتأخر. اتفقنا: تسلّم المحادثات قبل ما تبعد.', created_at: ago(170) }]
+function insightsPack(pathname, method, state, url) {
+  if (!/^\/(addresses\/governorates$|profit\/(ad-|fx)|analytics\/(profit|ads|confirmation|pilot)|couriers\/scorecard|team\/(supervision|quality|targets|activity|me\/))/.test(pathname)) return null
+  const blank = state === 'empty' || state === 'firstrun'
+  const q = new URL(url, 'http://x').searchParams
+  const ok = (data, meta, status = 200) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
+  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['GH', 'الغربية', 'Gharbia'], ['SHR', 'الشرقية', 'Sharqia'], ['ASN', 'أسوان', 'Aswan'], ['AST', 'أسيوط', 'Asyut']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+  const range = { from: q.get('from') ?? dayOf(29), to: q.get('to') ?? dayOf(0), timezone: 'Africa/Cairo' }
+  const count = Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / 86_400_000) + 1)
+  // the period before is a little worse, so a change shows
+  const past = range.to < dayOf(0) ? 0.86 : 1
+  const days = Array.from({ length: count }, (_, i) => new Date(Date.parse(range.from) + i * 86_400_000).toISOString().slice(0, 10))
+  if (pathname === '/analytics/profit') {
+    const by = q.get('by') ?? 'day'
+    const day = (i, key) => ({ key, label: null, ...PROFIT({ orders: wave(i, 42 * past, 6), delivered: wave(i, 31 * past, 5), refused: 3, cancelled: 5, open: 1, units: 50, revenue: wave(i, 2_700_000 * past, 380_000), product_cost: wave(i, 1_130_000, 90_000), shipping_cost: 205_000, return_cost: 26_000, cod_fee: 31_000, payment_fee: 4_000, message_cost: 9_000, ad_cost: i === 4 ? 1_400_000 : 494_000 }) })
+    const list = blank ? [] : days.map((d, i) => day(i, d))
+    const sum = PROFIT(Object.fromEntries(['orders', 'delivered', 'refused', 'cancelled', 'open', 'units', 'revenue', 'product_cost', 'shipping_cost', 'return_cost', 'cod_fee', 'payment_fee', 'message_cost', 'ad_cost'].map((k) => [k, list.reduce((n, d) => n + d[k], 0)])))
+    const products = [['فستان كتان لف', 212, 9_800_000, 0], ['كارديجان تريكو واسع', 164, 7_900_000, 900_000], ['جيبة ميدي بليسيه', 141, 5_500_000, 700_000], ['Wide-leg trousers, high waist, petrol blue, sizes S to XXL', 98, 3_600_000, 500_000], ['إيشارب حرير', 203, 2_100_000, 1_300_000], ['حزام جلد', 40, 700_000, 0]].map(([label, delivered, revenue, ad_cost], i) => ({ key: `SKU-${i}`, label, ...PROFIT({ orders: delivered + 30, delivered, revenue, product_cost: Math.round(revenue * 0.48), ad_cost }) }))
+    return ok({ ...range, by, currency: 'EGP', totals: { ...sum, estimated_orders: blank ? 0 : 12 }, groups: by === 'product' ? (blank ? [] : products) : list, refreshed_at: ago(0.2) })
+  }
+  if (pathname === '/analytics/ads') return ok({ ...range, currency: 'EGP', ads: blank ? [] : ADS })
+  if (pathname === '/analytics/confirmation') {
+    const daily = days.map((date, i) => { const placed = wave(i, 42 * past, 6); const cancelled = 4 + (i % 4); const open = i > count - 4 ? 4 + (i % 5) : 0; return { date, placed, cancelled, confirmed: placed - cancelled - open, median_minutes: 4 } })
+    const t = (k) => (blank ? 0 : daily.reduce((n, d) => n + d[k], 0))
+    const totals = { placed: t('placed'), confirmed: t('confirmed'), cancelled: t('cancelled'), open: t('placed') - t('confirmed') - t('cancelled') }
+    const part = (x, list) => list.map(([k, share]) => [k, Math.round(x * share)])
+    return ok({ ...range, totals, confirmation_rate: blank ? null : totals.confirmed / (totals.confirmed + totals.cancelled), cancellation_rate: null, time_to_confirm: { median_minutes: blank ? null : 4, p90_minutes: blank ? null : 130, within_hour_share: blank ? null : 0.81 },
+      by_channel: blank ? {} : Object.fromEntries(part(totals.confirmed, [['whatsapp', 0.71], ['agent', 0.17], ['call', 0.09], ['sms', 0.03]])), cancellation_reasons: blank ? [] : part(totals.cancelled, [['customer_cancelled', 0.39], ['unreachable', 0.3], ['duplicate', 0.14], ['wrong_address', 0.1], ['out_of_stock', 0.07]]).map(([code, n]) => ({ code, count: n })), daily: blank ? [] : daily })
+  }
+  if (pathname === '/analytics/pilot') {
+    if (blank) return ok({ live_at: null, live_at_source: null, baseline_days: 90, timezone: 'Africa/Cairo', baseline: null, after: null, change: null, daily: [] })
+    const daily = Array.from({ length: 40 }, (_, i) => { const n = 39 - i; const placed = wave(i, 42, 5); const refused = n < 3 ? 0 : 2 + (i % 3); const delivered = n < 3 ? 0 : placed - 10; return { date: dayOf(n), placed, open: n < 2 ? 6 : 0, confirmed: placed - 6, cancelled: 6, shipped: placed - 8, delivered, refused, timed: 20, median_confirm_minutes: 4, rates: { confirmation: 0.87, cancellation: 0.13, refusal: n < 3 ? null : refused / (delivered + refused) } } })
+    return ok({ live_at: ago(24 * 25), live_at_source: 'first_confirmation', baseline_days: 30, timezone: 'Africa/Cairo', baseline: { from: ago(24 * 55), to: ago(24 * 25), counts: { placed: 1196, open: 0, confirmed: 861, cancelled: 335, shipped: 861, delivered: 704, refused: 157, timed: 0, median_confirm_minutes: 340 }, rates: { confirmation: 0.72, cancellation: 0.28, refusal: 0.182 } },
+      after: { from: ago(24 * 25), to: ago(0), counts: { placed: 1090, open: 23, confirmed: 946, cancelled: 121, shipped: 915, delivered: 792, refused: 68, timed: 900, median_confirm_minutes: 4 }, rates: { confirmation: 0.887, cancellation: 0.113, refusal: 0.079 } }, change: { confirmation: 16.7, cancellation: -16.7, refusal: -10.3 }, daily })
+  }
+  if (pathname === '/couriers/scorecard') {
+    const suggestions = { decided: 1071, overridden: 59, override_rate: 0.055 }
+    const meta = { from: range.from, to: range.to, suggestions }
+    if (blank) return ok([], { ...meta, suggestions: { decided: 0, overridden: 0, override_rate: null } })
+    if (q.get('group') === 'courier') return ok(COURIER_ROWS.map(([provider, shipments, in_transit, delivered, refused, d, a, s, cod_collected, fees]) => ({ provider, governorate: null, area: null, shipments, in_transit, delivered: Math.round(delivered * (past === 1 ? 1 : 0.97)), refused, delivery_rate: delivered / (delivered + refused) - (past === 1 ? 0 : 0.018), refusal_rate: refused / (delivered + refused), avg_days_to_deliver: d, avg_attempts: a, avg_settlement_days: s, cod_collected, fees, score: 1 })), meta)
+    const area = q.get('group') === 'area'
+    return ok(PLACES.flatMap(([g, bn, br, bd, mn, mr, md]) => [courierRow('bosta', g, area ? 'المعادي' : null, bn, br, bd), courierRow('mylerz', g, area ? 'المعادي' : null, mn, mr, md)]), meta)
+  }
+  if (pathname === '/profit/ad-accounts' && method === 'GET') return ok(blank ? [] : [['meta', '1000000001', 'Beit El Otn Ads', 'EGP', 'active', null], ['tiktok', '7000000000000000001', 'Beit El Otn', 'USD', 'error', 'token-invalid']].map(([platform, external_id, name, currency, status, last_error], i) => ({ id: uuid('adacc', i), platform, external_id, name, currency, status, has_refresh_token: false, token_expires_at: null, last_synced_at: ago(i ? 80 : 0.2), last_error, last_error_at: last_error && ago(76), created_at: ago(900) })))
+  if (pathname === '/profit/ad-spend') return ok(blank ? [] : [['meta', 1, 'EGP', 164_000, 164_000, 'api', true], ['meta', 1, 'EGP', 109_000, 109_000, 'api', true], ['tiktok', 1, 'USD', 1420, 71_000, 'csv', true], ['tiktok', 2, 'USD', 1380, null, 'csv', true], ['tiktok', 2, 'USD', 1380, null, 'api', false]].map(([platform, n, currency, spend, spend_converted, source, counted], i) => ({ id: uuid('spend', i), platform, day: dayOf(n), campaign_id: 'c1', campaign_name: 'كولكشن الشتا', adset_id: 's1', adset_name: 'Women 25–44 Cairo', ad_id: `a${i}`, ad_name: ADS[i % 4].headline, account_id: null, currency, spend, spend_converted, impressions: 48_200 - i * 5000, clicks: 1310 - i * 200, source, counted })), { next_cursor: null, per_page: 20 })
+  if (pathname === '/profit/fx-rates' && method === 'GET') return ok(blank ? [] : [{ currency: 'USD', effective_from: dayOf(1), rate: '50.25', rate_micros: 50_250_000 }], { currency: 'EGP' })
+  if (pathname === '/team/supervision/live') {
+    if (blank) return ok({ agents: [], queue: { unassigned: 0, oldest_waiting_since: null, by_team: [] } })
+    return ok({ agents: AGENTS.map((a, i) => ({ user_id: a.user_id, name: a.name, role: a.role, status: a.status, last_seen_at: a.last_seen_at, on_shift: a.on_shift, open_conversations: a.open_conversations, effective_capacity: a.effective_capacity, awaiting_reply: [2, 4, 3, 0, 0, 0][i], oldest_awaiting_since: [ago(0.1), ago(2.6), ago(3.1), null, null, null][i] })), queue: { unassigned: 3, oldest_waiting_since: ago(0.24), by_team: [{ team_id: TEAMS[0].id, unassigned: 2 }, { team_id: null, unassigned: 1 }] } })
+  }
+  if (pathname === '/team/activity' || pathname === '/team/me/activity') return ok(blank ? [] : [6, 5, 4, 3, 1, 0].map((n) => ({ user_id: member(2), name: NAMES[2], day: dayOf(n), first_seen_at: `${dayOf(n)}T07:04:00Z`, last_seen_at: `${dayOf(n)}T14:20:00Z`, active_minutes: n ? 300 + n * 25 : 125 })))
+  if (/\/notes$|\/coaching-notes$/.test(pathname)) return method === 'GET' ? ok(blank ? [] : NOTES, { next_before: null }) : ok(NOTES[0], null, 201)
+  if (pathname === '/team/quality/checklists') return ok(blank ? [] : LISTS)
+  if (pathname === '/team/quality/reviews' || pathname === '/team/me/quality-reviews') return ok(blank ? [] : REVIEWS, { next_before: null })
+  if (pathname === '/team/quality/scores') {
+    if (blank) return ok([])
+    if (q.get('interval') === 'month' && count < 40) return ok([[1, 6, 92], [3, 5, 64], [2, 5, 78]].map(([i, reviews, average]) => ({ agent_id: member(i), period: range.from, reviews, average })))
+    return ok([1, 2, 3].flatMap((m) => Array.from({ length: 12 }, (_, i) => ({ agent_id: member(m), period: dayOf((11 - i) * 7), reviews: 2, average: [0, 86 + i * 0.5, 80 - (i % 3), 76 - i][m] }))))
+  }
+  const month = q.get('month') ?? dayOf(0).slice(0, 7)
+  if (pathname === '/team/targets') return ok(blank ? [] : [target(1, month, [78, 61, 7_420_000], [100, 80, 10_000_000], 104_700), target(2, month, [60, 47, 5_590_000], [90, 70, 8_500_000], 79_400), target(3, month, [27, 19, 2_160_000], [60, null, 6_000_000], 31_100)], { scope: 'all' })
+  if (pathname === '/team/me/targets') return ok(target(1, month, [78, 61, 7_420_000], [100, 80, 10_000_000], 104_700))
+  return null
+}
 
 // the settings sections of the UI refresh (S11, S12, S17 to S20, S22, S27, S28): an owner sees and changes all of them
 const SETTINGS_REFRESH_PERMS = ['channels.accounts.view', 'channels.accounts.manage', 'channels.comments.view', 'channels.comments.rules', 'payments.accounts.view', 'payments.accounts.manage', 'ai.settings.view', 'ai.settings.manage', 'ai.answers.review', 'selling.settings.view', 'selling.settings.manage', 'developer.api.manage', 'profit.finance.read', 'profit.costs.manage', 'profit.ad_spend.manage', 'couriers.accounts.view', 'couriers.accounts.manage', 'couriers.scorecard.view', 'couriers.settlements.view', 'couriers.settlements.manage', 'selling.carts.manage', 'compliance.retention.view', 'compliance.retention.manage', 'workspace.branches.view', 'workspace.branches.manage', 'commerce.catalog.view', 'commerce.catalog.manage']
@@ -757,18 +844,18 @@ function sellerHandlers(state, locale = 'ar') {
     }),
     // `masked`: someone who sees phones masked (#85) and reads the team settings without changing them
     // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
-    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...SETTINGS_REFRESH_PERMS, ...INBOX_PERMS, ...ORDER_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs)\./.test(p)) } }),
+    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...SETTINGS_REFRESH_PERMS, ...INBOX_PERMS, ...ORDER_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs|profit|couriers\.scorecard|team\.(supervision|quality|targets|commission))\b/.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
       confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true,
       // orders and home: the catalogue picker
-      chat_commerce: true, retention: true, ad_spend: true,
+      chat_commerce: true, retention: true,
       // the inbox (UI refresh): files, payment links, suggestions, other channels with comments, duplicates, profit, couriers, notifications
       media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, command_bar: true, order_exports: true, notifications: state !== 'notifyoff', contacts: true },
       // feature flags v2: what Settings › Features lists
       items: [['campaigns', { can_hide: true }], ['automations', { can_hide: true, new_since: ago(40), seen: false }], ['risk_actions', { can_hide: true }], ['deposits', { can_hide: true, badge: 'beta' }], ['call_queue', { can_hide: true, hidden_for_team: true }], ['reports', { can_hide: true }], ['ai_agent', { can_hide: true, badge: 'pilot', until: ago(-600) }], ['inbox', {}], ['orders', {}],
-        ['commerce_woocommerce', { view: 'coming_soon', expected_at: ago(-700) }], ['gulf', { view: 'coming_soon', notify: true }], ['supervision', { view: 'locked', plan: 'pro' }], ['branches', { view: 'locked', plan: 'pro' }]]
+        ['commerce_woocommerce', { view: 'coming_soon', expected_at: ago(-700) }], ['gulf', { view: 'coming_soon', notify: true }], ['interactive_messages', { view: 'locked', plan: 'pro' }], ['branches', { view: 'locked', plan: 'pro' }]]
         .filter(([f]) => state !== 'featureoff' || f !== 'campaigns')
         .map(([feature, extra]) => ({ feature, view: 'on', badge: null, plan: null, expected_at: null, until: null, new_since: null, seen: true, notify: false, upgrade_requested: false, hidden_for_team: false, can_hide: false, ...extra })) } }),
     // No real-time server here: the app falls back to polling.
@@ -1616,6 +1703,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
 
     const round2 = app === 'web' ? roundTwo(pathname, req.method(), state, req.url()) : null
     if (round2) return json(round2.status, round2.body)
+    const insights = app === 'web' ? insightsPack(pathname, req.method(), state, req.url()) : null
+    if (insights) return json(insights.status, insights.body)
     // the products page has its own catalogue (customerScreens)
     const orders = app === 'web' && !(pathname.startsWith('/catalog') && new URL(page.url()).pathname === '/products') ? ordersPack(pathname, req.method(), state, req.url()) : null
     if (orders?.png) return route.fulfill({ status: 200, contentType: 'image/png', body: orders.png })

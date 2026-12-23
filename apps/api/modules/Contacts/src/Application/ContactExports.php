@@ -20,6 +20,7 @@ use Modules\Contacts\Application\Jobs\BuildContactExport;
 use Modules\Contacts\Infrastructure\Models\Contact;
 use Modules\Contacts\Infrastructure\Models\ContactExport;
 use Modules\Contacts\Infrastructure\Notifications\ContactExportReady;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use RuntimeException;
 use Throwable;
 
@@ -178,13 +179,15 @@ final class ContactExports
 
     private function notify(ContactExport $export): void
     {
-        $email = Catalog::table('users')->where('id', $export->requested_by)->value('email');
-        if (! is_string($email) || $email === '') {
+        $user = Catalog::table('users')->where('id', $export->requested_by)->first(['email', 'name', 'locale']);
+        if ($user === null || (string) $user->email === '') {
             return;
         }
         $name = (string) Catalog::table('workspaces')->where('id', $export->workspace_id)->value('name');
         $url = rtrim((string) config('app.frontend_url'), '/').'/contacts?export='.$export->id;
-        $expires = $export->expires_at !== null ? $export->expires_at->utc()->toDayDateTimeString().' UTC' : '';
-        Notification::route('mail', $email)->notify(new ContactExportReady($name, $url, $expires, (int) $export->rows));
+        $notice = new ContactExportReady($name, $url, (string) $export->expires_at?->utc()->toIso8601String(), (int) $export->rows);
+        $notice->askedAt = (string) $export->created_at?->utc()->toIso8601String();
+        $notice->timezone = app(WorkspaceLocale::class)->timezone($export->workspace_id);
+        Notification::route('mail', (string) $user->email)->notify($notice->to((string) $user->name, (string) $user->locale));
     }
 }

@@ -45,6 +45,7 @@ final class BillingServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'billing');
         Event::listen(OrderChanged::class, [UsageListener::class, 'orderChanged']);
         // once every module has booted, so after the confirmation engine's listener (the same synchronous dispatch): a new
         // order its billing gate didn't decide was not sent for confirmation, and the overage cap counts it (#147 polish)

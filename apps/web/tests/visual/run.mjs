@@ -291,13 +291,13 @@ async function act(page, job) {
   }
   if (job.name === 'settings-custom-fields-new') await click('main [data-add-field]')
   // reports: the custom dates of a report, the schedule dialog, and a campaign walked to its review step (the cost estimate)
-  if (job.name === 'reports-costs-custom') {
-    const select = page.locator('main select').first()
-    if (await select.isVisible().catch(() => false)) {
-      await select.selectOption('custom')
-      await page.waitForTimeout(500)
-    }
+  if (job.name === 'reports-costs-custom') await click('main header button[aria-haspopup=dialog]')
+  if (job.name === 'reports-ads-connect') {
+    if (job.viewport.phone || job.viewport.width >= 1200) await click('main section[aria-label] button.w-full')
   }
+  if (job.name === 'reports-live-agent') await click('main [data-report] button[aria-expanded=false]')
+  if (job.name === 'reports-quality-review') await click('main [data-review]')
+  if (job.name === 'reports-quality-target') await click('main [data-set-target]')
   if (job.name === 'settings-report-emails-new') await click('main [data-add-schedule]')
   if (job.name === 'campaign-review') {
     // a draft without a template: pick the first one, let it save itself, and on a phone walk the steps to the review

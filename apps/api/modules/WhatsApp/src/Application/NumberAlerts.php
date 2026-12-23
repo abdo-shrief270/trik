@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\Notification;
 use Modules\WhatsApp\Infrastructure\Models\NumberAlert;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Infrastructure\Notifications\NumberAlertNotice;
+use Modules\Workspaces\Application\MailRecipients;
 use Modules\Workspaces\Application\WorkspaceDirectory;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
@@ -23,7 +25,11 @@ final class NumberAlerts
 {
     public const array KINDS = ['tier_limit_near', 'quality_dropped', 'number_flagged', 'number_restricted', 'name_declined'];
 
-    public function __construct(private readonly WorkspaceDirectory $workspaces) {}
+    public function __construct(
+        private readonly WorkspaceDirectory $workspaces,
+        private readonly WorkspaceLocale $locale,
+        private readonly MailRecipients $recipients,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public function raise(WhatsAppNumber $number, string $kind, array $data = []): NumberAlert
@@ -43,8 +49,16 @@ final class NumberAlerts
         // the workspace's name and owners come from the module that owns them, not its tables
         $name = (string) $this->workspaces->name($workspaceId);
         $url = rtrim((string) config('app.frontend_url'), '/').'/settings/whatsapp?number='.$number->id;
-        foreach ($this->workspaces->ownerEmails($workspaceId) as $email) {
-            Notification::route('mail', $email)->notify(new NumberAlertNotice($kind, $name, (string) $label, $url, $data));
+        // app(): the daily limit's service is only needed here, and it reads the number's stored tier
+        $limit = app(DailyBroadcastLimit::class)->tierLimit($number->id);
+        $timezone = $this->locale->timezone($workspaceId);
+        foreach ($this->recipients->of($workspaceId, $this->workspaces->ownerEmails($workspaceId)) as $to) {
+            $notice = new NumberAlertNotice($kind, $name, (string) $label, $url, $data);
+            $notice->phone = (string) $number->display_phone_number;
+            $notice->limit = $limit;
+            $notice->at = now()->toIso8601String();
+            $notice->timezone = $timezone;
+            Notification::route('mail', $to->email)->notify($notice->to($to->name, $to->locale));
         }
 
         return $alert;

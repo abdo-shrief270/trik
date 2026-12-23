@@ -55,6 +55,7 @@ final class ContactsServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'contacts');
         // its part of a customer merge (#273)
         app(ContactMergeSteps::class)->register('contacts', ContactsMergeStep::class);
         app(PersonalDataRegistry::class)->register(ContactsPersonalData::class);

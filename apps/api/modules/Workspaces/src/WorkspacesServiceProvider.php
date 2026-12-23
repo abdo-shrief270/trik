@@ -28,6 +28,7 @@ final class WorkspacesServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'workspaces');
         $this->app->make(Router::class)->aliasMiddleware('organization', ResolveOrganization::class);
 
         // organization.* abilities are answered from the organization role, never workspace grants
