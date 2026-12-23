@@ -1441,6 +1441,13 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("GET", "/v1/admin/announcements"), ("POST", "/v1/admin/announcements"), ("POST", f"/v1/admin/announcements/{uuid.uuid4()}/end"),
                 ("GET", "/v1/admin/maintenance"), ("PUT", "/v1/admin/maintenance"), ("GET", "/v1/admin/failed-jobs"), ("POST", "/v1/admin/failed-jobs/retry"),
                 ("POST", "/v1/admin/failed-jobs/forget"), ("POST", f"/v1/admin/workspaces/{A['ws']}/webhooks/replay"),
+                # feature flags v2
+                ("GET", "/v1/admin/features"), ("GET", "/v1/admin/features/gulf"), ("PATCH", "/v1/admin/features/gulf"),
+                ("POST", "/v1/admin/features/gulf/preview"), ("PUT", f"/v1/admin/features/gulf/picks/{A['ws']}"),
+                ("DELETE", f"/v1/admin/features/gulf/picks/{A['ws']}"), ("POST", "/v1/admin/features/gulf/emergency-off"),
+                ("POST", "/v1/admin/features/gulf/pause"), ("PATCH", f"/v1/admin/features/gulf/changes/{uuid.uuid4()}"),
+                ("GET", "/v1/admin/features/releases"), ("POST", "/v1/admin/features/releases/pause"), ("GET", "/v1/admin/features/plans"),
+                ("PUT", "/v1/admin/features/plans"), ("GET", f"/v1/admin/workspaces/{A['ws']}/features"),
                 # the refreshed HQ screens (ui-refresh API-HQ)
                 ("GET", f"/v1/admin/workspaces/{A['ws']}/audit"), ("GET", f"/v1/admin/workspaces/{A['ws']}/support-access"),
                 ("POST", f"/v1/admin/users/{A['id']}/unlock"), ("GET", "/v1/admin/audit/export"), ("GET", "/v1/admin/staff/roles"),
@@ -1793,6 +1800,54 @@ if args.redis:
     check("account actions and limit changes need a fresh step-up code", removed == 1 and set(statuses.values()) == {401}, (removed, statuses))
 else:
     print("SKIP the step-up probes (no --redis)")
+
+# ---------------- feature flags v2: HQ decides who gets a feature; sellers see only what the screens show
+FF_CHANGE = {"state": "picked", "seller_view": "coming_soon", "reason": "api probe"}
+r = patient("GET", "/v1/admin/features", HQ_SUPPORT["admin"])
+check("support may read the feature list", r.status_code == 200 and any(f["feature"] == "gulf" for f in r.json()["data"]["features"]), f"{r.status_code} {r.text[:120]}")
+for m, path, body in [("PATCH", "/v1/admin/features/gulf", FF_CHANGE), ("POST", "/v1/admin/features/gulf/preview", FF_CHANGE),
+                      ("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", REASON), ("POST", "/v1/admin/features/gulf/emergency-off", REASON),
+                      ("POST", "/v1/admin/features/releases/pause", REASON)]:
+    for who, u in (("support", HQ_SUPPORT), ("finance", HQ_FINANCE)):
+        r = patient(m, path, u["admin"], body=body)
+        check(f"{who} cannot change features: {m} {path}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", "/v1/admin/features/plans", HQ_ADMIN["admin"], body={"changes": [{"feature": "gulf", "plan": "pro", "included": True}], "keep": "lock", **REASON})
+check("only the owner changes which plans include a feature", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+if args.redis:
+    for m, path, body in [("PATCH", "/v1/admin/features/gulf", FF_CHANGE), ("POST", "/v1/admin/features/gulf/emergency-off", REASON),
+                          ("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", REASON), ("DELETE", f"/v1/admin/features/gulf/picks/{C['ws']}", REASON),
+                          ("POST", "/v1/admin/features/releases/pause", REASON)]:
+        r = patient(m, path, HQ_ADMIN["admin"], body=body)
+        check(f"a feature change or a pick needs a fresh step-up code: {m} {path}", r.status_code == 401 and "step-up-required" in r.text, f"{r.status_code} {r.text[:120]}")
+for forged in [{"state": "sideways", **REASON}, {"percent": 500, **REASON}, {"state": "plans", "plans": ["platinum"], **REASON},
+               {"steps": [{"percent": 50}, {"percent": 20}], **REASON}, {"state": "everyone", "reason": "x"}, {"seller_view": "<script>", **REASON}]:
+    r = patient("POST", "/v1/admin/features/gulf/preview", HQ_ADMIN["admin"], body=forged)
+    check(f"a forged feature change is refused ({list(forged)[0]}: {str(list(forged.values())[0])[:20]})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", f"/v1/admin/features/gulf/picks/{uuid.uuid4()}", HQ_OWNER["admin"], body=REASON)
+check("picking an unknown workspace is a 404", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_OWNER["admin"], body={})
+check("picking a customer needs a reason", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_OWNER["admin"], body=REASON)
+check("staff pick a customer for a feature, audited", r.status_code == 200
+      and sql(f"select count(*) from platform_audit_events where action = 'features.picked' and target_id = 'gulf' and workspace_id = '{C['ws']}'") == "1", f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/admin/features/teleport", HQ_ADMIN["admin"])
+check("an unknown feature is a 404 in HQ", r.status_code == 404, r.status_code)
+# the seller's side: no rule, percent, reason or other customer; marks stay in their own workspace
+r = call("GET", "/v1/workspace/features", C["token"], C["ws"])
+items = (r.json().get("data") or {}).get("items") if r.status_code == 200 else None
+check("sellers see what the screens show and nothing of HQ's", isinstance(items, list) and not any(k in json.dumps(items) for k in ('"rule"', '"percent"', '"reason"', '"workspaces"', "api probe")), f"{r.status_code} {r.text[:160]}")
+r = call("PUT", "/v1/workspace/features/branches/team-visibility", B["token"], C["ws"], {"hidden": True})
+check("cannot hide a feature in another workspace", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", "/v1/workspace/features/branches/team-visibility", C["token"], C["ws"], {"hidden": "yes please"})
+check("a forged visibility value is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", "/v1/workspace/features/inbox/team-visibility", C["token"], C["ws"], {"hidden": True})
+check("the inbox can never be hidden from the team", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/workspace/features/teleport/seen", C["token"], C["ws"])
+check("marking an unknown feature seen is a 404", r.status_code == 404, r.status_code)
+r = call("POST", "/v1/workspace/features/branches/seen", B["token"], C["ws"])
+check("cannot mark a feature seen in another workspace", r.status_code == 403, r.status_code)
+r = call("POST", "/v1/workspace/features/branches/upgrade-request", C["token"], C["ws"])
+check("asking the owner to upgrade needs an Idempotency-Key", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
 
 # campaigns behind their flag: a fresh workspace with the feature turned off (at the end: a sign-up counts against the
 # per-IP auth limit, which the two-step sign-in probes above need)

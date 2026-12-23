@@ -130,7 +130,9 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   - In-transaction, set-based listeners are allowed only where documented (e.g. `WhatsApp\MessagesLogged` → inbox).
   - Real time goes through `App\Support\Realtime\Realtime` (Centrifugo, best effort, after commit): `inbox:{workspace}`
     and `user:{id}` channels.
-- **Feature flags:** `feature:<name>` middleware, config `trik.features.*` (`all` | `none` | workspace ids).
+- **Feature flags:** `feature:<name>` middleware, config `trik.features.*` (`all` | `none` | workspace ids). v2: one
+  resolver (`App\Support\Features\Features::decide()`: emergency off, override, lab, the feature's rule from HQ, config)
+  with dates evaluated when read; a feature without a rule behaves exactly as before (Platform README).
 - **Observability (#31):** logs carry `request_id` (Laravel `Context`, also in the jobs a request queues),
   `workspace_id` and `trace_id`, and mask emails, phones and secret-looking keys (`App\Support\Observability`); never
   put personal data in exception messages. Traces (`OTEL_EXPORTER_OTLP_ENDPOINT`) and the Sentry-compatible error

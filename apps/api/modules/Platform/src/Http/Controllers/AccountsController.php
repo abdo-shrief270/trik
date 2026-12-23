@@ -7,6 +7,7 @@ namespace Modules\Platform\Http\Controllers;
 use App\Support\Features\Features;
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -62,12 +63,22 @@ final class AccountsController
         $data = $request->validate([
             'enabled' => ['present', 'nullable', 'boolean'],
             'reason' => ['required', 'string', 'min:3', 'max:500'],
+            'ends_at' => ['sometimes', 'nullable', 'date', 'after:now'],
         ]);
         $this->requireWorkspace($workspace, $directory);
         if (! in_array($feature, Features::known(), true)) {
             throw Problem::notFound('unknown-feature', 'Unknown feature.');
         }
-        $features->set($workspace, $feature, $data['enabled'] === null ? null : (bool) $data['enabled'], $data['reason']);
+        $endsAt = $data['enabled'] !== null && isset($data['ends_at']) ? CarbonImmutable::parse((string) $data['ends_at']) : null;
+        $features->set($workspace, $feature, $data['enabled'] === null ? null : (bool) $data['enabled'], $data['reason'], $endsAt);
+
+        return response()->json(['data' => $features->list($workspace)]);
+    }
+
+    /** Every feature of one workspace: on or off, and the rule that decided it (feature flags v2). */
+    public function features(string $workspace, WorkspaceDirectory $directory, WorkspaceFeatures $features): JsonResponse
+    {
+        $this->requireWorkspace($workspace, $directory);
 
         return response()->json(['data' => $features->list($workspace)]);
     }
