@@ -20,6 +20,7 @@ use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Confirmation\Domain\RunStatus;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationSettings;
+use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderChangeRequests;
 use Modules\Orders\Application\OrderReader;
@@ -166,6 +167,29 @@ final class ConfirmationEngine
             'type' => 'confirmation.escalated', 'order_id' => $order->id, 'contact_id' => $order->contactId, 'reason' => $reason,
         ]]];
         DB::afterCommit(fn () => $this->realtime->publish($message));
+    }
+
+    /**
+     * Paying the deposit confirmed the order (Payments' DepositConfirmedOrder): the shop's "confirmed" reply, as after a
+     * Confirm tap. Payment may come a day after the customer last wrote, so only inside the 24-hour window, from the
+     * number they wrote to; outside it nothing goes out. A message that can't go out never undoes the payment.
+     */
+    public function confirmedByDeposit(string $orderId): void
+    {
+        $text = trim((string) ConfirmationSettings::current()->confirmed_reply);
+        $order = $text === '' ? null : $this->orders->find($orderId);
+        if ($order === null) {
+            return;
+        }
+        $window = app(ConversationReader::class)->windowForContact($order->contactId);
+        if (! $window['open'] || $window['number_id'] === null || ! $this->numbers->isActive($window['number_id'])) {
+            return;
+        }
+        try {
+            $this->send->fromNumber($window['number_id'], PhoneNumber::fromString($order->customerPhone), new TextMessage($text));
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /** Nobody paid the deposit in time (Payments' DepositExpired): a person calls. */

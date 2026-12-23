@@ -17,6 +17,7 @@ use Modules\Confirmation\Application\Listeners;
 use Modules\Confirmation\Infrastructure\Console\TickCommand;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderChangeDecided;
+use Modules\Payments\Application\Events\DepositConfirmedOrder;
 use Modules\Payments\Application\Events\DepositExpired;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
@@ -50,6 +51,7 @@ final class ConfirmationServiceProvider extends ModuleServiceProvider
         Event::listen(OrderChangeDecided::class, [Listeners::class, 'orderChangeDecided']);
         Event::listen(MessageStatusChanged::class, [Listeners::class, 'messageStatusChanged']);
         Event::listen(DepositExpired::class, [Listeners::class, 'depositExpired']);
+        Event::listen(DepositConfirmedOrder::class, [Listeners::class, 'depositConfirmedOrder']);
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'confirmation');
         app(PersonalDataRegistry::class)->register(AddressRequestsPersonalData::class);
 

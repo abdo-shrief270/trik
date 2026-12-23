@@ -68,6 +68,35 @@ it('takes a signed payment from the gateway once, with the right amount only', f
     expect($row->deposit_status)->toBe('paid')->and($row->deposit_paid)->toBe(10000)->and($row->cod_amount)->toBe(85000);
 });
 
+it('tells the customer once that the paid deposit confirmed the order, inside the 24-hour window only', function (bool $wrote, string $reply, int $sent): void {
+    $s = confirmationWorkspace('Deposit Store', ['confirmed_reply' => $reply]);
+    $order = inWs($s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('G-R')));
+    if ($wrote) {
+        deliver($s['number'], customerWrites('201012345678', 'تمام', 'wamid.W1'));
+    }
+    $deposit = askDeposit($s['owner']['headers'], $order->id)->assertCreated()->json('data');
+    $told = fn (): int => inWs($s['ws'], fn (): int => DB::table('whatsapp_messages')->where('direction', 'out')->where('body->text->body', 'Confirmed, thank you')->count());
+
+    foreach ([1, 2] as $delivery) { // the gateway tells twice
+        gatewaySays(['deposit_id' => $deposit['id'], 'status' => 'paid', 'amount' => $deposit['amount'], 'currency' => 'EGP'])->assertOk()->assertJsonPath('changed', $delivery === 1);
+    }
+    expect(inWs($s['ws'], fn () => Order::query()->find($order->id)->status->value))->toBe('confirmed')->and($told())->toBe($sent);
+})->with([
+    'the customer wrote today' => [true, 'Confirmed, thank you', 1],
+    'the window is closed' => [false, 'Confirmed, thank you', 0],
+    'the shop has no such reply' => [true, '', 0],
+]);
+
+it('says nothing when the paid order still waits for something else', function (): void {
+    $s = confirmationWorkspace('Deposit Store', ['confirmed_reply' => 'Confirmed, thank you']);
+    $order = inWs($s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('G-A')));
+    deliver($s['number'], customerWrites('201012345678', 'تمام', 'wamid.W2'));
+    $deposit = askDeposit($s['owner']['headers'], $order->id)->assertCreated()->json('data');
+    inWs($s['ws'], fn () => DB::table('orders_orders')->where('id', $order->id)->update(['address_needs_fix' => true]));
+    gatewaySays(['deposit_id' => $deposit['id'], 'status' => 'paid', 'amount' => $deposit['amount'], 'currency' => 'EGP'])->assertOk()->assertJsonPath('changed', true);
+    expect(inWs($s['ws'], fn (): int => DB::table('whatsapp_messages')->where('body->text->body', 'Confirmed, thank you')->count()))->toBe(0);
+});
+
 it('refuses the fake gateway in production', function (): void {
     $s = confirmationWorkspace('Deposit Store');
     $order = inWs($s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('G-2')));

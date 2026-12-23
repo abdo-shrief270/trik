@@ -12,6 +12,7 @@ use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Contacts\Domain\StopWords;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderChangeDecided;
+use Modules\Payments\Application\Events\DepositConfirmedOrder;
 use Modules\Payments\Application\Events\DepositExpired;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
@@ -79,6 +80,12 @@ final class Listeners
     }
 
     /** Nobody paid a deposit in time (Payments): a person calls (#191, #193). */
+    /** The deposit was all the order waited for: the customer hears it is confirmed. */
+    public function depositConfirmedOrder(DepositConfirmedOrder $event): void
+    {
+        app(TenantContext::class)->run($event->workspaceId, fn () => $this->engine->confirmedByDeposit($event->orderId));
+    }
+
     public function depositExpired(DepositExpired $event): void
     {
         app(TenantContext::class)->run($event->workspaceId, fn () => $this->engine->depositExpired($event->orderId));
