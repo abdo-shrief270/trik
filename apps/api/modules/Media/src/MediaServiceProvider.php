@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\Media;
 
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Media\Application\Contracts\VirusScanner;
+use Modules\Media\Application\MediaPersonalData;
 use Modules\Media\Infrastructure\Console\PruneCommand;
 use Modules\Media\Infrastructure\Scanners\ClamAvScanner;
 use Modules\Media\Infrastructure\Scanners\FakeScanner;
@@ -31,6 +33,8 @@ final class MediaServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        app(PersonalDataRegistry::class)->register(MediaPersonalData::class); // privacy requests (#293)
+
         if ($this->app->runningInConsole()) {
             $this->commands([PruneCommand::class]);
         }
