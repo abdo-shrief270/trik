@@ -5,25 +5,26 @@ declare(strict_types=1);
 namespace Modules\Analytics\Http\Controllers;
 
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Modules\Analytics\Application\PilotReport;
 use Modules\Orders\Application\ConfirmationStats;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The confirmation report (#142): confirmation rate, time to confirm, who confirmed, why orders were cancelled, for
- * COD orders placed between two Cairo days (the last 30 by default, a year at most).
+ * COD orders placed between two days of the shop's own time zone (the last 30 by default, a year at most).
  */
 final class ConfirmationReportController
 {
-    public function show(Request $request, ConfirmationStats $stats): JsonResponse
+    public function show(Request $request, ConfirmationStats $stats, WorkspaceLocale $locale, TenantContext $tenant): JsonResponse
     {
         $in = $request->validate([
             'from' => ['sometimes', 'date_format:Y-m-d'],
             'to' => ['sometimes', 'date_format:Y-m-d'],
         ]);
-        $tz = PilotReport::TIMEZONE;
+        $tz = $locale->timezone($tenant->require());
         $to = isset($in['to']) ? Carbon::createFromFormat('Y-m-d', $in['to'], $tz) : Carbon::now($tz);
         if ($to === null) {
             throw Problem::invalid(['to' => ['Use YYYY-MM-DD.']]);

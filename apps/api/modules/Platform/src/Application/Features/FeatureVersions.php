@@ -32,7 +32,8 @@ final class FeatureVersions
                  from platform_feature_changes c where c.feature = r.feature))::text) as version
             from platform_feature_rules r
             SQL) as $row) {
-            $versions[(string) $row->feature] = (string) $row->version;
+            $r = get_object_vars($row);
+            $versions[(string) $r['feature']] = (string) $r['version'];
         }
 
         return $versions;
@@ -43,7 +44,7 @@ final class FeatureVersions
      *
      * @template T
      *
-     * @param  non-empty-array<string, string|null>  $expected  feature => the version seen, null to skip the check
+     * @param  array<string, string|null>  $expected  feature => the version seen, null to skip the check
      * @param  Closure(): T  $change
      * @return T
      *

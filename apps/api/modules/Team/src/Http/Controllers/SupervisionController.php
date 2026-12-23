@@ -38,9 +38,10 @@ final class SupervisionController
 
     public function reassign(Request $request, string $conversation, Supervision $supervision): JsonResponse
     {
-        $data = $request->validate(['assignee_id' => ['present', 'nullable', 'uuid']]);
+        $data = $request->validate(['assignee_id' => ['present', 'nullable', 'uuid'], 'expected_user_id' => ['sometimes', 'nullable', 'uuid']]);
 
-        return response()->json(['data' => $supervision->reassign($conversation, $data['assignee_id'], self::userId($request))]);
+        return response()->json(['data' => $supervision->reassign($conversation, $data['assignee_id'], self::userId($request),
+            array_key_exists('expected_user_id', $data) ? $data['expected_user_id'] : false)]);
     }
 
     public function notes(Request $request, string $user, Coaching $coaching, TeamPeople $people): JsonResponse

@@ -36,7 +36,7 @@ final class ConversationController
     public function index(Request $request, ConversationPresenter $presenter, ConversationFilters $filters, InboxLimits $limits, TenantContext $tenant, ContactDirectory $contacts, MessageHistory $messages): JsonResponse
     {
         /** @var array<string, mixed> $data */
-        $data = $request->validate([...ConversationFilters::rules(), 'sort' => ['sometimes', Rule::in(['newest', 'oldest_waiting'])]]);
+        $data = $request->validate([...ConversationFilters::rules(), 'sort' => ['sometimes', Rule::in(ConversationFilters::SORTS)]]);
         ConversationFilters::check($data);
         $userId = self::userId($request);
 
@@ -103,6 +103,7 @@ final class ConversationController
         $data = $request->validate([
             'status' => ['sometimes', Rule::enum(ConversationStatus::class)],
             'assignee_id' => ['sometimes', 'nullable', 'uuid'],
+            'expected_user_id' => ['sometimes', 'nullable', 'uuid'], // who the caller saw it with, null for nobody
             'team_id' => ['sometimes', 'nullable', 'uuid'],
             'priority' => ['sometimes', Rule::enum(Priority::class)],
             'tag_ids' => ['sometimes', 'array', 'max:'.ConversationTags::MAX_PER_CONVERSATION],
@@ -112,6 +113,9 @@ final class ConversationController
         $model = DB::transaction(function () use ($data, $conversation, $manage, $request): Conversation {
             $model = Conversation::query()->lockForUpdate()->findOrFail($conversation);
 
+            if (array_key_exists('assignee_id', $data) && array_key_exists('expected_user_id', $data)) {
+                ManageConversation::assertAssignee($model, $data['expected_user_id']);
+            }
             if (array_key_exists('team_id', $data)) {
                 $model = $manage->setTeam($model, $data['team_id'], self::userId($request), Gate::allows('inbox.conversations.assign'));
             }

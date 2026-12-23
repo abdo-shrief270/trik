@@ -74,9 +74,9 @@ final class ContactsPersonalData implements PersonalDataSource
             // (ContactConsents' bulk writes lock the contact's row) is either committed before the tombstones read the
             // ledger, or waits for the erasure and then creates the contact again, opted out; without the lock, one
             // committed between the read and the deletion would be deleted with the ledger and never tombstoned.
-            $found = Contact::withMerged()->whereIn('phone', $phones)->lockForUpdate()->pluck('id')->isNotEmpty();
+            $found = Contact::withMerged()->whereIn('phone', $phones)->lockForUpdate()->pluck('id')->all();
             $this->tombstones->bury($phones);
-            if ($found) {
+            if ($found !== []) {
                 $this->exports->forgetFiles(); // CSV files made before still name the customer
             }
 

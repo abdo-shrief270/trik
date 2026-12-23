@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Analytics\Application;
 
+use Illuminate\Pagination\Cursor;
 use Modules\MessageCosts\Application\CostReport;
 use Modules\Orders\Application\OrderReports;
 use Modules\Profit\Application\AdResults;
@@ -80,6 +81,12 @@ final class Reports
     public function campaigns(ReportRange $range): array
     {
         return $this->campaigns->list($range);
+    }
+
+    /** @return array{rows: list<array<string, mixed>>, next: Cursor|null, previous: Cursor|null} */
+    public function campaignsPage(ReportRange $range, int $perPage, ?Cursor $cursor): array
+    {
+        return $this->campaigns->page($range, $perPage, $cursor);
     }
 
     /** @return array<string, mixed>|null */

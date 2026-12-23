@@ -210,3 +210,12 @@ it('answers setting another agent\'s target without their results or commission 
             ->and($full['commission']['amount'])->toBeInt();
     }
 });
+
+it('clears a custom role\'s description, and leaves it alone when it isn\'t sent', function (): void {
+    $role = as_($this->owner)->postJson('/v1/workspace/roles', ['name' => 'Packers', 'description' => 'They pack', 'permissions' => ['orders.orders.view']])->assertCreated()->json('data.id');
+    $patch = fn (array $body) => as_($this->owner)->patchJson("/v1/workspace/roles/{$role}", $body)->assertOk();
+    $patch(['name' => 'Packing'])->assertJsonPath('data.description', 'They pack');
+    $patch(['description' => null])->assertJsonPath('data.description', null);
+    $patch(['description' => 'Back'])->assertJsonPath('data.description', 'Back');
+    $patch(['description' => ''])->assertJsonPath('data.description', null);
+});

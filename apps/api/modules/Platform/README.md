@@ -163,6 +163,11 @@ Turning a feature off never deletes data: each module keeps its data and its wai
 
 Not built yet: the email to owners 7 days before a plan change locks a feature, "pause by itself if errors pass 2%", per-step health figures, and notices to sellers when a feature turns on for everyone (the UI shows "new since").
 
+**Two staff on one feature.** Every feature has a `version` (`FeatureVersions`: a hash of its rule and changes; `none`
+without a rule). A change, pause, resume, roll back, lift, reschedule or cancel may send `expected_version` (the plan matrix
+`expected_versions`, per feature): 409 `feature-changed` with the feature as it is now (`current`) when it changed since.
+Changes to one feature run one at a time (an advisory lock). Emergency off takes no version and waits for nobody.
+
 ## The refreshed HQ screens (ui-refresh `API-HQ.md`)
 
 What the approved HQ and status screens read and do, on top of the routes above. Same rules: metadata only, never

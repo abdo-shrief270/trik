@@ -126,6 +126,8 @@ Other list filters: `tag`, `priority` (comma list), `snoozed=exclude|only|includ
 `team` and `overdue` (Team), with `status`, `assignee`, `unread`. Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
 for anyone else), up to 20, checked like the list's filters.
 
+A saved view also keeps the list's order (`sort`: `newest` or `oldest_waiting`).
+
 ## Bulk actions (#71)
 
 `POST /conversations/bulk` (Idempotency-Key): `assign`, `close`, `reopen`, `tag`, `untag`, `snooze`, `unsnooze`,
@@ -148,6 +150,9 @@ conversations that changed).
 - `ConversationRouting` is what the Team module uses: lock and assign an open, unassigned conversation (`source auto`),
   release an agent's conversations, open load per agent (the badge counters), set a due time, mark overdue waits
   (`conversation.response_overdue`), response stats.
+
+`expected_user_id` (optional, null for nobody; also on the supervisor's reassign in Team) is who the caller saw the chat
+with: 409 `assignee-changed` (`current.assignee_id`) when someone else has it by now, checked under the row's lock.
 
 ## Merged customers (#236, flag `crm`)
 

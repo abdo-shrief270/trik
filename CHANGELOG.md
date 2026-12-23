@@ -11,6 +11,18 @@ Nothing here is live until the next release is published.
 The deploy checklist is in `docs/releases/v1.8.0.md`.
 
 ### Added
+- **UI refresh, API round 3** (backend; API-ROUND3.md): loose ends before the release.
+  - **New sign-in email** (E12): when an account signs in from a device it didn't use in the last 90 days (no location; never
+    for signing up or the first sign-in after it; one email a device; only hashes kept, erased with the account), and a notice
+    when two-step sign-in is turned on or off. `SIGN_IN_NOTICES`, off in production until set.
+  - Customers get **Trik's own pages**: payment and deposit messages link to `/pay/<token>`, shipping updates (`tracking_link`)
+    and automations (`{{order.tracking_page}}`) can link to `/track/<token>`. Flag `customer_pages`, `none` in production; the
+    gateway's and the courier's addresses stay the fallback. Tracking also answers with `couriers` on, and says what is left
+    to pay the courier.
+  - Feature changes in Trik HQ and automation drafts take the version they were made on (409 with the current state);
+    reassigning a chat takes who the caller saw it with (`expected_user_id`).
+  - `GET /orders/by-ids` (up to 100), `GET /billing/payments/{payment}` (was that checkout really paid), the campaigns
+    report in pages, the order of a saved inbox view.
 - **UI refresh, API round 2** (backend; API-ROUND2.md): what the built screens still missed.
   - Inbox: the customer's open order on each row, filters by what it waits for, the oldest wait first, every side panel
     number in one cached call (`GET /inbox/counts`), order events and payment states between the messages; the post and the
@@ -522,6 +534,15 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - **Google access tokens are encrypted in the cache.**
 
 ### Fixed
+
+- **Customer export:** a file with phones and emails in clear can only be downloaded by people who may see them (403
+  `export-not-visible`), no file stays behind (a lost build, an erased customer, a deleted workspace).
+- The courier scorecard counts the shop's own days and never adds two currencies; the confirmation report uses the shop's time
+  zone; the confirmation board's bare dates are whole days of the shop (the last day was left out).
+- Confirmation, courier and selling settings refuse a template in a language it isn't approved in, when Trik knows.
+- A delivery rescue leaves "needs you" once a person gave the courier the day or the address; a custom role's description can
+  be cleared; a customer's reply that also asks for a call tells a person once; the status page's cache ignores query
+  parameters.
 - **Trik HQ lists load more** (found in the review of the ui-refresh HQ APIs): "Load more" on the workspaces, users and
   desk lists answered 400 `invalid-cursor`, because the cursor names the ordering columns with their alias
   (`w.created_at`) and the check looked for the bare name. Each list now has a test that reads every page.

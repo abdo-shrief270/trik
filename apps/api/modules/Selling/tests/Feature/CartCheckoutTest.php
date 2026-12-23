@@ -17,6 +17,7 @@ use Modules\Selling\Application\SellingPersonalData;
 use Modules\Selling\Infrastructure\Models\Cart;
 use Modules\WhatsApp\Domain\Messages\ButtonsMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
+use Modules\WhatsApp\Domain\Template;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
@@ -321,4 +322,12 @@ it('exports and redacts a customer\'s carts and alerts in privacy requests', fun
     expect(inWs($this->ws, fn () => $source->redact($subject)))->toBe(2);
     expect(inWs($this->ws, fn () => Cart::query()->sole()->address))->toBeNull()
         ->and(inWs($this->ws, fn () => DB::table('selling_stock_alerts')->value('status')))->toBe('cancelled');
+});
+
+it('refuses a stock alert template in a language it isn\'t approved in', function (): void {
+    app(FakeWhatsApp::class)->templates['back_soon'] = new Template('back_soon', 'en', 'APPROVED', 'MARKETING', []);
+    $put = fn (array $body) => inboxAs($this->headers)->putJson('/v1/selling/settings', $body);
+    // without a language of its own it goes out in the settings' language
+    $put(['language' => 'ar', 'back_in_stock_template' => 'back_soon'])->assertUnprocessable()->assertJsonPath('code', 'template-language-not-approved');
+    $put(['back_in_stock_template' => 'back_soon', 'back_in_stock_template_language' => 'en'])->assertOk();
 });

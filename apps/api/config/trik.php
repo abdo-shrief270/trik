@@ -358,6 +358,8 @@ return [
     // The notifications feed (W64): how long notifications are kept
     'notifications' => [
         'keep_days' => (int) env('NOTIFICATIONS_KEEP_DAYS', 30),
+        // "replied" and "needs a call" for the same customer within these minutes tell a person once (0: always both)
+        'same_customer_minutes' => (int) env('NOTIFICATIONS_SAME_CUSTOMER_MINUTES', 5),
     ],
 
     // The command bar (M5): searches a person may run a minute in a workspace

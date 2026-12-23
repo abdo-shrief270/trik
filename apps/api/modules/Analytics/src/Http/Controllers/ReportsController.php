@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Analytics\Http\Controllers;
 
+use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -47,7 +48,11 @@ final class ReportsController
     {
         $in = $this->filters($request);
 
-        return response()->json(['data' => $reports->campaigns($reports->range($tenant->require(), $in['from'] ?? null, $in['to'] ?? null))]);
+        $perPage = $request->filled('per_page') ? CursorPage::perPage($request) : CursorPage::MAX_PER_PAGE;
+        $page = $reports->campaignsPage($reports->range($tenant->require(), $in['from'] ?? null, $in['to'] ?? null), $perPage,
+            CursorPage::cursor($request, ['started_at' => 'datetime', 'id' => 'uuid']));
+
+        return response()->json(['data' => $page['rows'], 'meta' => ['per_page' => $perPage, 'next_cursor' => $page['next']?->encode(), 'prev_cursor' => $page['previous']?->encode()]]);
     }
 
     public function campaign(Request $request, string $campaign, Reports $reports, TenantContext $tenant): JsonResponse

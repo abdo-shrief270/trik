@@ -176,6 +176,40 @@ final class NumberTemplates
         return $template;
     }
 
+    /**
+     * The languages each of these templates is approved in on the number, as far as Trik can tell: the cache, or the
+     * provider when the cache is missing or (older than RECHECK_AFTER_SECONDS) doesn't show one as approved in its language.
+     * A template that isn't there, or a provider that doesn't answer in time, is absent: not known.
+     *
+     * @param  list<array{0: string, 1: string}>  $templates  [name, language]
+     * @return array<string, list<string>> name => languages
+     */
+    public function approvedLanguages(WhatsAppNumber $number, array $templates, int $budgetSeconds): array
+    {
+        if (! $this->providers->for($number->toConnected())->supports(Capability::Templates)) {
+            return [];
+        }
+        $entry = $this->cached($number->id);
+        $known = $entry['templates'] ?? [];
+        $missing = array_filter($templates, fn (array $t): bool => ! self::approved(self::find($known, new TemplateMessage($t[0], $t[1])))) !== [];
+        if ($entry === null || ($missing && now()->getTimestamp() - $entry['at'] >= self::RECHECK_AFTER_SECONDS)) {
+            try {
+                $known = $this->fresh($number, now()->addSeconds($budgetSeconds));
+            } catch (ProviderRequestFailed) {
+                return [];
+            }
+        }
+        $names = array_column($templates, 0);
+        $out = [];
+        foreach ($known as $t) {
+            if (self::approved($t) && in_array($t->name, $names, true)) {
+                $out[$t->name][] = $t->language;
+            }
+        }
+
+        return $out;
+    }
+
     public static function unavailable(): Problem
     {
         return new Problem(503, 'templates-unavailable', 'Service Unavailable', 'We couldn\'t check this number\'s templates with WhatsApp. Try again in a moment.', ['retry_after' => 30], ['Retry-After' => '30']);

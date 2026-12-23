@@ -123,3 +123,10 @@ open link past its time), shop, order number, purpose, amount, discount, the ord
 door (a deposit; from the order's cash to collect), deadline, paid time and amount, and the gateway's own checkout address while open (card details are
 never typed on Trik's pages). Nothing personal. Unknown, malformed, switched off (`payment_links` and `deposit_links`)
 or suspended: the same 404; `Cache-Control: no-store`.
+
+**In messages (flag `customer_pages`).** `PaymentPage::url($link)` is the page's address (`FRONTEND_URL/pay/<token>`), used by
+`LinkMessages` and `DepositMessages` (reminders too). The token is made from the link's id with APP_KEY, so it is never
+stored and a reminder can name the page again (previous keys work after a rotation). The gateway's address (`url`,
+`link_url`) stays the fallback: the flag or payment links off, a closed link, a link an earlier release made (its token
+was random and never kept), or a deposit on the installation's gateway (no payment link). The API's `url` and `link_url`
+stay the gateway's, so links and templates already sent keep working.

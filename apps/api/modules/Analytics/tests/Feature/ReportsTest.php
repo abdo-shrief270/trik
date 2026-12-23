@@ -15,8 +15,11 @@ use Modules\Orders\Application\OrderItemInput;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
+use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Domain\Provider;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** A COD order placed $minutesAgo minutes ago (500.00 EGP), optionally from a phone. */
 function rpOrder(string $ws, int $minutesAgo, OrderSource $source = OrderSource::Shopify, ?string $phone = null): string
@@ -200,4 +203,21 @@ it('keeps reports to the workspace (IDOR), its permission and its feature', func
     }
     config(['trik.features.reports' => 'none']);
     inboxAs($this->owner['headers'])->getJson('/v1/analytics/dashboard')->assertNotFound();
+});
+
+it('pages the campaigns report, and the CSV has every campaign', function (): void {
+    $number = inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-CP', ['api_key' => 'k']))->id;
+    $rows = array_map(fn (int $i): array => ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'name' => "C{$i}", 'number_id' => $number, 'template_name' => 't',
+        'template_language' => 'ar', 'template_category' => 'marketing', 'status' => 'completed', 'started_at' => now()->subDays(2)->subMinutes(intdiv($i, 2))], range(1, 130));
+    inWs($this->ws, fn () => DB::table('campaigns_campaigns')->insert($rows));
+    $h = $this->owner['headers'];
+
+    $first = inboxAs($h)->getJson('/v1/analytics/campaigns')->assertOk()->assertJsonCount(100, 'data')->assertJsonPath('meta.per_page', 100);
+    $next = (string) $first->json('meta.next_cursor');
+    $second = inboxAs($h)->getJson('/v1/analytics/campaigns?cursor='.urlencode($next))->assertOk()->assertJsonCount(30, 'data')->assertJsonPath('meta.next_cursor', null);
+    expect(collect([...$first->json('data'), ...$second->json('data')])->pluck('name')->unique())->toHaveCount(130);
+    inboxAs($h)->getJson('/v1/analytics/campaigns?per_page=10')->assertOk()->assertJsonCount(10, 'data');
+    inboxAs($h)->getJson('/v1/analytics/campaigns?cursor=nope')->assertStatus(400)->assertJsonPath('code', 'invalid-cursor');
+    $csv = inboxAs($h)->get('/v1/analytics/exports/campaigns')->assertOk();
+    expect(substr_count((string) ($csv->baseResponse instanceof StreamedResponse ? $csv->streamedContent() : $csv->getContent()), 'completed'))->toBe(130);
 });

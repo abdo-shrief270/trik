@@ -12,6 +12,7 @@ use App\Support\Profit\OrderProfits;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Modules\Addresses\Application\AddressRules;
@@ -58,6 +59,27 @@ final class OrderController
         }
 
         return CursorPage::response($page, fn (Order $o): array => $shown[$o->id]);
+    }
+
+    /**
+     * Up to 100 orders by id in one request (courier labels): `ids`, comma-separated, answered in the order asked for.
+     * Ids this workspace doesn't have are in `meta.missing`, whoever else may have them.
+     */
+    public function byIds(Request $request, OrderPresenter $presenter): JsonResponse
+    {
+        $raw = $request->validate(['ids' => ['required', 'string', 'max:4000']])['ids'];
+        $ids = array_values(array_unique(array_filter(array_map(fn (string $id): string => strtolower(trim($id)), explode(',', $raw)), fn (string $id): bool => $id !== '')));
+        if ($ids === [] || count($ids) > 100 || array_filter($ids, fn (string $id): bool => ! Str::isUuid($id)) !== []) {
+            throw Problem::invalid(['ids' => ['Send 1 to 100 order ids, separated by commas.']]);
+        }
+        /** @var array<string, Order> $found */
+        $found = Order::query()->whereIn('id', $ids)->get()->keyBy('id')->all();
+        $have = array_values(array_filter($ids, fn (string $id): bool => isset($found[$id])));
+
+        return response()->json([
+            'data' => $presenter->many(array_map(fn (string $id): Order => $found[$id], $have)),
+            'meta' => ['missing' => array_values(array_diff($ids, $have))],
+        ]);
     }
 
     /** How many orders each filter value holds, under the same filters as the list (cached a few seconds). */

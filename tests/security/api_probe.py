@@ -3333,6 +3333,66 @@ sql(f"update users set name = 'Alice Familyname' where id = '{A['id']}'")
 r = visitor("GET", f"/webchat/{WKEY}/messages", token=VT)
 check("a visitor learns who answered by first name only", r.status_code == 200 and any(m["agent"] == "Alice" for m in r.json()["data"]) and "Familyname" not in r.text and A["id"] not in r.text and "seen_up_to" in r.json()["meta"], f"{r.status_code} {r.text[:240]}")
 
+# ---------------- API round 3 (ui-refresh API-ROUND3.md): the customer export's file, orders by id, one payment, versions,
+# reassigning, tracking, the sign-in device
+R3_OUT, R3_AG, R3_AG2 = signup("r3-outsider"), member(A["ws"], "agent"), member(A["ws"], "agent")
+# a customers' file with phones in clear isn't for someone who may export but sees them masked
+R3_XR, R3_XM, R3_EXP = str(uuid.uuid4()), member(A["ws"], "custom"), str(uuid.uuid4())
+sql(f"insert into workspaces_roles (id, workspace_id, name, permissions, created_at, updated_at) values ('{R3_XR}', '{A['ws']}', 'R3 contact exports', '[\"contacts.contacts.view\", \"contacts.contacts.export\"]', now(), now())")
+sql(f"update workspaces_members set custom_role_id = '{R3_XR}' where user_id = '{R3_XM['id']}' and workspace_id = '{A['ws']}'")
+for clear in ("true", "null"):  # null: a file the previous release built
+    data_sql(f"insert into contacts_exports (id, workspace_id, requested_by, status, disk, path, with_pii, expires_at, created_at) values ('{R3_EXP}', '{A['ws']}', '{A['id']}', 'ready', 'local', 'contact-exports/none.csv', {clear}, now() + interval '1 hour', now() - interval '2 days') on conflict (id) do update set with_pii = {clear}")
+    r = pcall("GET", f"/v1/contacts/exports/{R3_EXP}/download", R3_XM["token"], A["ws"])
+    check(f"a customer export with phones in clear is refused to someone who sees them masked ({clear})", r.status_code == 403 and "export-not-visible" in r.text, f"{r.status_code} {r.text[:140]}")
+r = pcall("GET", f"/v1/contacts/exports/{R3_EXP}/download", R3_OUT["token"], R3_OUT["ws"])
+check("IDOR a customer export of another workspace", r.status_code == 404, r.status_code)
+data_sql(f"update contacts_exports set status = 'expired', path = null where id = '{R3_EXP}'")
+# many orders by id: only your own workspace's, permission, input is ids
+r = pcall("GET", f"/v1/orders/by-ids?ids={R2_ORDER}", A["token"], A["ws"])
+check("orders are read by id", r.status_code == 200 and [o["id"] for o in r.json()["data"]] == [R2_ORDER], f"{r.status_code} {r.text[:140]}")
+r = pcall("GET", f"/v1/orders/by-ids?ids={R2_ORDER}", R3_OUT["token"], R3_OUT["ws"])
+check("IDOR orders by id from another workspace: missing, like an id nobody has", r.status_code == 200 and r.json() == {"data": [], "meta": {"missing": [R2_ORDER]}}, f"{r.status_code} {r.text[:140]}")
+for who, ws, expected in [(R3_OUT, A["ws"], (403, 404)), (R2_CU, A["ws"], (403,))]:
+    r = pcall("GET", f"/v1/orders/by-ids?ids={R2_ORDER}", who["token"], ws)
+    check(f"orders by id need a member who may see orders ({expected[0]})", r.status_code in expected, r.status_code)
+for bad in ["", "ids=", "ids=x%27%20or%201%3D1", "ids[]=" + R2_ORDER, "ids=" + ",".join(str(uuid.uuid4()) for _ in range(101))]:
+    r = pcall("GET", f"/v1/orders/by-ids?{bad}", A["token"], A["ws"])
+    check(f"orders by id refuse what isn't 1 to 100 ids ({bad[:16]})", r.status_code == 422 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:120]}")
+# one payment: whether a checkout was paid; owners and admins of its workspace only, never the checkout's address
+R3_PAY = data_sql(f"select id from billing_payments where workspace_id = '{A['ws']}' limit 1")
+if R3_PAY == "":
+    R3_INV, R3_PAY = data_sql(f"select id from billing_invoices where workspace_id = '{A['ws']}' limit 1"), str(uuid.uuid4())
+    data_sql(f"insert into billing_payments (id, workspace_id, invoice_id, gateway, method, status, amount, currency, checkout_url, created_at, updated_at) values ('{R3_PAY}', '{A['ws']}', '{R3_INV}', 'fake', 'checkout', 'pending', 100, 'EGP', 'https://pay.example/secret', now(), now())")
+r = pcall("GET", f"/v1/billing/payments/{R3_PAY}?status=paid", A["token"], A["ws"])
+truth = data_sql(f"select status from billing_payments where id = '{R3_PAY}'")
+check("a payment's state is the gateway's, not the address's", r.status_code == 200 and r.json()["data"]["status"] == truth and "checkout_url" not in r.text and "reference" not in r.text, f"{r.status_code} {truth} {r.text[:160]}")
+for who, ws, expected in [(R3_OUT, R3_OUT["ws"], (404,)), (R3_OUT, A["ws"], (403, 404)), (R3_AG, A["ws"], (403,))]:
+    r = pcall("GET", f"/v1/billing/payments/{R3_PAY}", who["token"], ws)
+    check(f"a payment is read only by its workspace's owners and admins ({'/'.join(map(str, expected))})", r.status_code in expected, r.status_code)
+# a change on an old version changes nothing
+r = pcall("POST", "/v1/automations", A["token"], A["ws"], {"name": "R3", "revision": "forged"})
+R3_AUTO, R3_REV = r.json()["data"]["id"], r.json()["data"]["revision"]
+r = pcall("PATCH", f"/v1/automations/{R3_AUTO}", A["token"], A["ws"], {"name": "R3 b", "expected_revision": R3_REV})
+r2 = pcall("PATCH", f"/v1/automations/{R3_AUTO}", A["token"], A["ws"], {"name": "R3 c", "expected_revision": R3_REV})
+check("an automation is not saved over a newer one", r.status_code == 200 and r2.status_code == 409 and r2.json()["code"] == "automation-changed" and r2.json()["current"]["name"] == "R3 b", f"{r.status_code} {r2.status_code} {r2.text[:160]}")
+r = pcall("PATCH", f"/v1/automations/{R3_AUTO}", R3_OUT["token"], R3_OUT["ws"], {"name": "x", "expected_revision": "nope"})
+check("the version check never shows another workspace's automation", r.status_code == 404 and "R3 b" not in r.text, f"{r.status_code} {r.text[:120]}")
+# reassigning: the check tells who has the chat only to people who may see it
+r = pcall("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"assignee_id": R3_AG["id"]})
+r2 = pcall("PATCH", f"/v1/inbox/conversations/{CON}", R3_AG2["token"], A["ws"], {"assignee_id": R3_AG2["id"], "expected_user_id": None})
+check("a chat somebody picked up meanwhile is not taken from them", r.status_code == 200 and r2.status_code == 409 and r2.json()["current"]["assignee_id"] == R3_AG["id"], f"{r.status_code} {r2.status_code} {r2.text[:140]}")
+r = pcall("PATCH", f"/v1/inbox/conversations/{CON}", R3_AG2["token"], A["ws"], {"assignee_id": R3_AG2["id"], "expected_user_id": R3_AG["id"]})
+check("knowing who has a chat is not the permission to take it", r.status_code == 403, r.status_code)
+r = pcall("PATCH", f"/v1/inbox/conversations/{CON}", R3_OUT["token"], R3_OUT["ws"], {"assignee_id": None, "expected_user_id": None})
+check("IDOR reassigning another workspace's chat", r.status_code == 404 and R3_AG["id"] not in r.text, r.status_code)
+pcall("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"assignee_id": None})
+# what the shop links to is one of two words, never an address
+r = pcall("PUT", "/v1/couriers/settings", A["token"], A["ws"], {"tracking_link": "https://evil.example"})
+check("the tracking link is the courier's or Trik's, never an address", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+# the devices an account signed in from: hashes only, never a name or an address
+rows = sql(f"select count(*) || '/' || count(*) filter (where device_hash ~ '^[0-9a-f]{{64}}$') from identity_sign_in_devices")
+check("sign-in devices are kept as hashes only", rows.split("/")[0] == rows.split("/")[1] and rows != "0/0", rows)
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))

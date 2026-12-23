@@ -169,7 +169,6 @@ final class FeaturesController
     public function updatePlans(Request $request, FeatureRules $rules, FeatureBoard $board, FeatureVersions $versions): JsonResponse
     {
         $data = $this->plansInput($request, true);
-        /** @var non-empty-array<string, string|null> $expected */
         $expected = [];
         foreach ($data['changes'] as $change) {
             $expected[$change['feature']] = $data['expected_versions'][$change['feature']] ?? null;
@@ -179,7 +178,7 @@ final class FeaturesController
         return response()->json(['data' => [...$board->plans(), 'result' => $result]]);
     }
 
-    /** @return array{changes: non-empty-list<array{feature: string, plan: string, included: bool}>, keep?: string|null, reason?: string, expected_versions?: array<string, string>} */
+    /** @return array{changes: list<array{feature: string, plan: string, included: bool}>, keep?: string|null, reason?: string, expected_versions?: array<string, string>} */
     private function plansInput(Request $request, bool $save): array
     {
         $data = $request->validate([
@@ -213,7 +212,7 @@ final class FeaturesController
             'seller_view' => ['sometimes', 'string', ValidationRule::in(Rule::SELLER_VIEWS)],
             'expected_at' => ['sometimes', 'nullable', 'date'],
             'with_needs' => ['sometimes', 'boolean'],
-            'expected_version' => [$save ? 'sometimes' : 'prohibited', 'string', 'max:64'],
+            'expected_version' => ['sometimes', 'string', 'max:64'], // a preview ignores it
             'reason' => [$save ? 'required' : 'sometimes', 'string', 'min:3', 'max:500'],
         ]);
         if (isset($data['steps'])) {
