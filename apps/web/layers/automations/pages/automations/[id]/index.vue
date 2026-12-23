@@ -147,6 +147,7 @@ async function doArchive() {
       </UiBottomBar>
     </div>
 
+    <AutomationConflict />
     <AutomationAddStep v-model="adding" />
     <UiModal v-model="renaming" size="sm" :title="t('automations.rename')" :dismissible="!form.busy">
       <form id="automation-rename" class="flex flex-col gap-3" novalidate @submit.prevent="rename">
