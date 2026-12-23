@@ -4,6 +4,7 @@
  */
 import type { components } from '~/types/api'
 import { problemMessageKey, type ApiProblem } from '../../../app/utils/problem'
+import { zoneOffsetMinutes } from '../../ui/utils/format'
 import { billingRequiredReason } from '../../billing/utils/billing'
 import { cleanValue, isApproved, templateSupport, type TemplateLike, type TemplateSupport } from '../../inbox/utils/templates'
 
@@ -20,6 +21,19 @@ export const isCampaignStatus = (v: unknown): v is CampaignStatus => typeof v ==
 /** The chip colour of a state. "Completed" is green (success on light), never lime. */
 export function campaignTone(status: CampaignStatus): Tone {
   return ({ draft: 'neutral', scheduled: 'info', sending: 'indigo', completed: 'success', cancelled: 'neutral', failed: 'danger' } as const)[status]
+}
+
+/** The same as a UiChip tone (the redrawn screens). */
+export function campaignChip(status: CampaignStatus): 'mute' | 'info' | 'ok' | 'bad' {
+  return ({ draft: 'mute', scheduled: 'info', sending: 'info', completed: 'ok', cancelled: 'mute', failed: 'bad' } as const)[status]
+}
+
+export interface CampaignTotals { campaigns: number; delivered: number; readRate: number | null; costMicros: number }
+/** The period's numbers above the list, from the campaign report (GET /analytics/campaigns: campaigns started in it). */
+export function campaignTotals(rows: readonly { delivered: number; read: number; cost_micros: number }[]): CampaignTotals {
+  const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + f(r), 0)
+  const delivered = sum((r) => r.delivered)
+  return { campaigns: rows.length, delivered, readRate: delivered > 0 ? Math.min(1, sum((r) => r.read) / delivered) : null, costMicros: sum((r) => r.cost_micros) }
 }
 
 /** A draft, a scheduled and a sending campaign can be cancelled; one that ended cannot (409 `campaign-state`). */
@@ -50,10 +64,10 @@ export function campaignTemplates<T extends TemplateLike>(list: readonly T[]): {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The wizard: template → audience → review
+// A new campaign: template → audience → when → review. On a wide screen they are one page; on a phone, a step each.
 // ---------------------------------------------------------------------------------------------------------------
 
-export const WIZARD_STEPS = ['template', 'audience', 'review'] as const
+export const WIZARD_STEPS = ['template', 'audience', 'when', 'review'] as const
 export type WizardStep = (typeof WIZARD_STEPS)[number]
 
 export interface WizardDraft {
@@ -63,11 +77,16 @@ export interface WizardDraft {
   /** How many {{n}} the template's body has, and the value of each (the same for every customer). */
   count: number
   values: string[]
+  /**
+   * A dynamic segment (the `crm` feature); null: everyone who may receive it; undefined: never chosen (left out of the
+   * request); '': "a segment" was picked but not which one, so nothing is saved or sent (never to everyone by mistake).
+   */
+  segmentId?: string | null
 }
 
 export const emptyDraft = (): WizardDraft => ({ name: '', numberId: '', template: null, count: 0, values: [] })
 
-export type DraftProblem = 'name' | 'name-long' | 'number' | 'template' | 'values'
+export type DraftProblem = 'name' | 'name-long' | 'number' | 'template' | 'values' | 'segment'
 
 /** What still stops the first step ("Next" names them instead of failing on the server). */
 export function draftProblems(d: WizardDraft): DraftProblem[] {
@@ -78,6 +97,7 @@ export function draftProblems(d: WizardDraft): DraftProblem[] {
   if (!d.numberId) out.push('number')
   if (!d.template) out.push('template')
   else if (Array.from({ length: d.count }, (_, i) => cleanValue(d.values[i] ?? '')).some((v) => !v)) out.push('values')
+  if (d.segmentId === '') out.push('segment')
   return out
 }
 
@@ -85,6 +105,7 @@ export interface DraftPayload {
   name: string
   number_id: string
   template: { name: string; language: string; components: { type: 'body'; parameters: { type: 'text'; text: string }[] }[] }
+  segment_id?: string | null
 }
 
 /** The body of POST /campaigns and PATCH /campaigns/{id}. Call only when `draftProblems` is empty. */
@@ -94,6 +115,7 @@ export function draftPayload(d: WizardDraft): DraftPayload {
     name: d.name.trim(),
     number_id: d.numberId,
     template: { name: d.template?.name ?? '', language: d.template?.language ?? '', components: d.count > 0 ? [{ type: 'body', parameters }] : [] },
+    ...(d.segmentId === undefined ? {} : { segment_id: d.segmentId }),
   }
 }
 
@@ -104,14 +126,28 @@ export function saveAction(id: string | null, saved: DraftPayload | null, next: 
 }
 
 /** A saved draft back into the form (resuming `/campaigns/new?id=`). Only text body values are read. */
-export function draftFromCampaign(c: Pick<Campaign, 'name' | 'number_id' | 'template'>): WizardDraft {
+export function draftFromCampaign(c: Pick<Campaign, 'name' | 'number_id' | 'template'> & { audience?: { segment_id?: string | null } }): WizardDraft {
   const body = (c.template.components ?? []).find((p) => String(p.type).toLowerCase() === 'body')
   const params = Array.isArray(body?.parameters) ? (body.parameters as Record<string, unknown>[]) : []
   const values = params.map((p) => (typeof p.text === 'string' ? p.text : ''))
-  return { name: c.name, numberId: c.number_id, template: { name: c.template.name, language: c.template.language }, count: values.length, values }
+  return { name: c.name, numberId: c.number_id, template: { name: c.template.name, language: c.template.language }, count: values.length, values, segmentId: c.audience?.segment_id ?? undefined }
 }
 
-/** Which steps can be opened: the audience needs a saved draft, the review needs its preview. */
+/** Is what the API holds still the draft this page saved? Not when another tab or person changed it meanwhile. */
+export function sameDraft(a: DraftPayload, b: DraftPayload): boolean {
+  const flat = (d: DraftPayload) => JSON.stringify([d.name, d.number_id, d.template.name, d.template.language, d.template.components.flatMap((c) => c.parameters.map((p) => p.text)), d.segment_id ?? null])
+  return flat(a) === flat(b)
+}
+
+/** The answer was given to other numbers: more people, a higher cost, another start or more days. Then it is asked again. */
+export function movedSince(asked: CampaignPreview, now: CampaignPreview): boolean {
+  return now.audience_count > asked.audience_count
+    || (now.cost_estimate?.cost_micros ?? 0) > (asked.cost_estimate?.cost_micros ?? 0)
+    || now.deferred_for_quiet_hours !== asked.deferred_for_quiet_hours
+    || (now.split?.parts ?? 0) !== (asked.split?.parts ?? 0)
+}
+
+/** Which steps can be opened: the audience needs a saved draft; the time and the review need its preview. */
 export function canOpenStep(step: WizardStep, state: { saved: boolean; preview: boolean; dirty: boolean }): boolean {
   if (step === 'template') return true
   if (!state.saved || state.dirty) return false
@@ -173,11 +209,20 @@ export function canCancelRemaining(c: Pick<Campaign, 'status' | 'parts'>): boole
 export const MAX_SCHEDULE_DAYS = 30
 export type ScheduleProblem = 'missing' | 'invalid' | 'past' | 'too-far'
 
-/** The instant of a date (`YYYY-MM-DD`) and time (`HH:MM`) picked on this device: in the future, at most 30 days ahead. */
-export function scheduleInstant(date: string, time: string, now: number): { ok: true; iso: string } | { ok: false; reason: ScheduleProblem } {
+/**
+ * The instant of a date (`YYYY-MM-DD`) and time (`HH:MM`): in the future, at most 30 days ahead. On the clock of `timeZone`
+ * (the shop's, like every time these pages show), else of this device.
+ */
+export function scheduleInstant(date: string, time: string, now: number, timeZone?: string): { ok: true; iso: string } | { ok: false; reason: ScheduleProblem } {
   if (!date || !time) return { ok: false, reason: 'missing' }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { ok: false, reason: 'invalid' }
-  const at = new Date(`${date}T${time}:00`).getTime()
+  let at = new Date(`${date}T${time}:00`).getTime()
+  if (timeZone && Number.isFinite(at)) {
+    const wall = Date.parse(`${date}T${time}:00Z`)
+    // twice: the offset at the instant itself, on the days the clocks change
+    at = wall - zoneOffsetMinutes(new Date(wall), timeZone) * 60_000
+    at = wall - zoneOffsetMinutes(new Date(at), timeZone) * 60_000
+  }
   if (!Number.isFinite(at)) return { ok: false, reason: 'invalid' }
   if (at <= now) return { ok: false, reason: 'past' }
   if (at > now + MAX_SCHEDULE_DAYS * 86_400_000) return { ok: false, reason: 'too-far' }
@@ -344,3 +389,20 @@ export const CAMPAIGN_ERROR_KEYS = [
   'attestation-required', 'validation-failed', 'not-found',
   'billing-required-trial-ended', 'billing-required-payment-overdue', 'billing-required-cancelled', 'billing-required-other',
 ] as const
+
+// ---------------------------------------------------------------------------------------------------------------
+// Why messages failed (W32)
+// ---------------------------------------------------------------------------------------------------------------
+
+export const FAILURE_CAUSES = ['not_on_whatsapp', 'marketing_limit', 'opted_out', 'window_closed', 'rate_limit', 'template', 'media', 'account', 'blocked', 'not_sent', 'other'] as const
+
+/** Where a cause can be fixed, and the permission to go there; null: nothing to do on a page (the text says what). */
+export function failureFix(cause: string): { to: string; permission?: string } | null {
+  switch (cause) {
+    case 'template':
+    case 'media': return { to: '/settings/whatsapp?tab=templates', permission: 'whatsapp.templates.view' }
+    case 'account': return { to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' }
+    case 'other': return { to: '/support' }
+    default: return null
+  }
+}
