@@ -16,6 +16,7 @@ use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\CustomerValues;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
+use Modules\Orders\Application\OrderTracking;
 use Modules\Team\Application\WorkingHours;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
@@ -136,6 +137,8 @@ final class RunFacts
                 'order.total' => $order === null ? null : WorkspaceLocale::money($order->total, $order->currency, $language),
                 'order.status' => $order?->status->value,
                 'order.tracking_url' => $order === null ? null : ($order->trackingUrl ?? $order->trackingNumber),
+                // Trik's own tracking page; the courier's address while the pages are off (a template needs a value)
+                'order.tracking_page' => $order === null ? null : (OrderTracking::pageUrl($order->id) ?? $order->trackingUrl ?? $order->trackingNumber),
                 'order.tracking_number' => $order?->trackingNumber,
                 'order.courier' => $order?->courier,
                 'cart.url' => $cart['url'] ?? null,

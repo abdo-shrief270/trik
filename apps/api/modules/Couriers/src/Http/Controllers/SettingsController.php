@@ -28,6 +28,7 @@ final class SettingsController
             'updates' => ['sometimes', 'array:'.implode(',', DeliveryStatus::values())],
             'language' => ['sometimes', 'string', 'max:16', 'regex:/^[a-z]{2,3}(_[A-Z]{2})?$/'],
             'number_id' => ['sometimes', 'nullable', 'uuid'],
+            'tracking_link' => ['sometimes', 'string', 'in:courier,trik'],
             'review' => ['sometimes', 'array:enabled,delay_hours,template_name,link'],
             'review.enabled' => ['sometimes', 'boolean'],
             'review.delay_hours' => ['sometimes', 'integer', 'between:1,168'],
@@ -66,6 +67,7 @@ final class SettingsController
             'updates' => $updates,
             'templates' => array_filter($templates, fn (mixed $t): bool => is_string($t) && $t !== ''),
             'language' => $data['language'] ?? null,
+            'tracking_link' => $data['tracking_link'] ?? null,
         ], fn (mixed $v): bool => $v !== null));
         if (array_key_exists('number_id', $data)) {
             $settings->number_id = $data['number_id'];

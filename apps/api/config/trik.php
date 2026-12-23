@@ -350,6 +350,9 @@ return [
         'command_bar' => env('FEATURE_COMMAND_BAR', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // CSV exports of the orders list and the confirmation board (W3, W5). Off in production until the screens ship.
         'order_exports' => env('FEATURE_ORDER_EXPORTS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Messages to customers carry Trik's own pages (/pay/<token>, /track/<token> on the web app) instead of the
+        // gateway's or the courier's address. Off in production until the pages are live; off: the addresses of before.
+        'customer_pages' => env('FEATURE_CUSTOMER_PAGES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 
     // The notifications feed (W64): how long notifications are kept

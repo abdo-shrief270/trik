@@ -129,6 +129,7 @@ it('makes a link for what the order owes, takes the signed payment once, and the
 });
 
 it('offers prepaid with the seller\'s discount, sends it in chat, and takes the discount off the order (#189)', function (): void {
+    config(['trik.features.customer_pages' => 'none']); // the gateway's address, as before Trik's own page
     payConnect($this->h);
     $order = inWs($this->s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('PP-1')));
     payLink($this->h, $order->id, ['purpose' => 'prepaid'])->assertConflict()->assertJsonPath('code', 'prepaid-off');
