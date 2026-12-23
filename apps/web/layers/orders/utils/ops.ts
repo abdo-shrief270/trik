@@ -179,6 +179,9 @@ export const DELIVERY_STATUSES = ['picked_up', 'in_transit', 'out_for_delivery',
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
 export const isDeliveryStatus = (v: unknown): v is DeliveryStatus => typeof v === 'string' && (DELIVERY_STATUSES as readonly string[]).includes(v)
 
+/** Does the parcel's status add anything to the order's? "Delivered, Delivered" says the same thing twice. */
+export const deliveryAdds = (orderStatus: string | null | undefined, delivery: string | null | undefined): boolean => isDeliveryStatus(delivery) && delivery !== orderStatus
+
 /** Chip tone: on its way is information, delivered is good news, a failed attempt needs attention, a return is a problem. */
 export function deliveryTone(status: unknown): 'info' | 'success' | 'warning' | 'danger' {
   if (status === 'delivered') return 'success'
@@ -273,6 +276,9 @@ export function nextStep(o: StepOrder | null | undefined): NextStep | null {
 
 /** The confirmation message can be sent again while the order waits for the customer's answer. */
 export const canResendConfirmation = (o: StepOrder | null | undefined): boolean => !!o && o.status === 'confirming' && o.next_action === 'confirm'
+
+/** Can the order still be cancelled (the API's own rule: until it is on its way)? */
+export const canCancel = (o: { status?: string } | null | undefined): boolean => ['new', 'confirming', 'awaiting_deposit', 'confirmed', 'ready_to_ship'].includes(o?.status ?? '')
 
 // ---------- an order from a chat (#112) ----------
 

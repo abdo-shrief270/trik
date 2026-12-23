@@ -11,6 +11,8 @@ const { orders, failed, load, allowed } = useCustomerOrders(() => props.contactI
 /** Six columns need the desktop's width: below it the orders are short rows (W11-M). */
 const short = useMediaQuery('(max-width: 74.99rem)', false)
 const id = useId()
+/** "All orders" opens the orders list on this number, which stays out of the address. */
+const orderSearch = useOrderSearch()
 const columns = computed<TableColumn[]>(() => [
   { id: 'number', label: t('customers.orders.order'), primary: true, class: 'whitespace-nowrap' },
   { id: 'placed_at', label: t('customers.orders.placed'), class: 'whitespace-nowrap' },
@@ -38,7 +40,7 @@ function what(o: Order): string {
     <div class="flex items-center gap-2 px-4 py-2.5">
       <h2 :id="id" class="font-semibold">{{ t('customers.orders.section') }}</h2>
       <span v-if="total !== null" class="text-caption text-muted tabular-nums">{{ formatNumber(total, locale) }}</span>
-      <NuxtLink v-if="phone && orders?.length" :to="{ path: '/orders', query: { phone: phone } }" class="relative ms-auto text-caption font-medium text-indigo hit-44 hover:underline">{{ t('customers.orders.all') }}</NuxtLink>
+      <NuxtLink v-if="phone && orders?.length" to="/orders" class="relative ms-auto text-caption font-medium text-indigo hit-44 hover:underline" @click="orderSearch = phone">{{ t('customers.orders.all') }}</NuxtLink>
     </div>
     <p v-if="failed" class="flex items-center justify-between gap-2 border-t border-line px-4 py-3 text-muted">{{ t('customers.orders.failed') }}<UiButton size="sm" variant="secondary" @click="load">{{ t('ui.error.retry') }}</UiButton></p>
     <p v-else-if="orders && !orders.length" class="border-t border-line px-4 py-3 text-muted">{{ t('customers.orders.none') }}</p>
