@@ -23,4 +23,9 @@ final class FakeSmsSender implements SmsSender
     {
         return 'fake';
     }
+
+    public function usable(): bool
+    {
+        return ! app()->isProduction();
+    }
 }

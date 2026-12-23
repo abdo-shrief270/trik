@@ -79,13 +79,13 @@ final class Listeners
         });
     }
 
-    /** Nobody paid a deposit in time (Payments): a person calls (#191, #193). */
     /** The deposit was all the order waited for: the customer hears it is confirmed. */
     public function depositConfirmedOrder(DepositConfirmedOrder $event): void
     {
         app(TenantContext::class)->run($event->workspaceId, fn () => $this->engine->confirmedByDeposit($event->orderId));
     }
 
+    /** Nobody paid a deposit in time (Payments): a person calls (#191, #193). */
     public function depositExpired(DepositExpired $event): void
     {
         app(TenantContext::class)->run($event->workspaceId, fn () => $this->engine->depositExpired($event->orderId));

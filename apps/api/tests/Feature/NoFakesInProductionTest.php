@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use App\Support\Http\Problem;
+use App\Support\Messaging\SmsSender;
 use Modules\Ai\Application\Contracts\LlmProvider;
 use Modules\Ai\Infrastructure\Llm\DisabledLlmProvider;
 use Modules\Billing\Infrastructure\Gateways\FakeGateway;
 use Modules\Commerce\Application\Sheets\SheetsClient;
 use Modules\Commerce\Infrastructure\Sheets\GoogleSheetsClient;
 use Modules\Couriers\Application\CourierProviders;
+use Modules\Media\Application\Contracts\VirusScanner;
+use Modules\Media\Application\Exceptions\ScannerUnavailable;
 use Modules\Payments\Application\PaymentGateways;
 use Modules\Profit\Application\AdSpendSources;
 use Modules\WhatsApp\Application\ProviderRegistry;
@@ -16,7 +19,7 @@ use Modules\WhatsApp\Domain\Provider;
 use Modules\Workspaces\Infrastructure\Models\Workspace;
 
 /*
- * The stand-ins for providers (ads, AI, couriers, payments, sheets, scanning, WhatsApp) make things up: right for tests,
+ * The stand-ins for providers (ads, AI, couriers, payments, sheets, scanning, SMS, WhatsApp) make things up: right for tests,
  * local work and the System Lab, a lie in a seller's shop. In production each one is refused even when a setting asks for
  * it, and the defaults never ask.
  */
@@ -35,7 +38,9 @@ it('refuses every stand-in in production, whatever the settings say', function (
         ->and(array_keys(app(PaymentGateways::class)->enabled()))->not->toContain('fake')
         ->and(FakeGateway::usable())->toBeFalse()
         ->and(app(SheetsClient::class))->toBeInstanceOf(GoogleSheetsClient::class)
-        ->and(app(ProviderRegistry::class)->available())->not->toContain(Provider::Fake);
+        ->and(app(ProviderRegistry::class)->available())->not->toContain(Provider::Fake)
+        ->and(app(SmsSender::class)->usable())->toBeFalse()
+        ->and(fn () => app(VirusScanner::class)->scan(__FILE__))->toThrow(ScannerUnavailable::class);
 });
 
 it('asks for no stand-in by default in production', function (): void {

@@ -96,6 +96,11 @@ it("skips to a person when the customer's number is not on WhatsApp, flags it, a
         {
             return 'test';
         }
+
+        public function usable(): bool
+        {
+            return true;
+        }
     };
     app()->instance(SmsSender::class, $sms);
     inboxAs($this->s['owner']['headers'])->putJson('/v1/confirmation/settings', ['checks' => ['enabled' => true, 'sms_fallback' => true]])->assertOk();
