@@ -5,13 +5,16 @@ declare(strict_types=1);
 use App\Support\Realtime\Realtime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
+use Modules\Selling\Application\Jobs\NotifyBackInStock;
 use Modules\Selling\Application\StockAlerts;
+use Modules\Selling\Application\StockAlertsCarry;
 use Modules\Selling\Domain\ShopperReply;
 use Modules\Selling\Infrastructure\Models\Cart;
 use Modules\Selling\Infrastructure\Models\StockAlert;
@@ -175,4 +178,31 @@ it('keeps back-in-stock alerts for after quiet hours and lets in-stock ones pass
     $this->travel(1)->minutes();
     expect(inWs($this->ws, fn () => app(StockAlerts::class)->notifyDue(1)['notified']))->toBe(0)
         ->and(inWs($this->ws, fn () => app(StockAlerts::class)->notifyDue(1)['notified']))->toBe(1);
+});
+
+it('continues a workspace whose back-in-stock run stopped at the cap on the next five-minute run (review follow-up)', function (): void {
+    config(['selling.stock_alerts_per_run' => 1]);
+    StockAlertsCarry::take();
+    foreach (['Lamp', 'Mug'] as $title) {
+        $p = safeProduct($this->headers, ['title' => $title, 'price' => 1000, 'stock' => 0]);
+        safePost($this->headers, "/v1/inbox/conversations/{$this->conversation}/stock-alerts", ['product_id' => $p, 'customer_asked' => true])->assertCreated();
+        safePost($this->headers, "/v1/catalog/products/{$p}/stock", ['set' => 2])->assertOk();
+    }
+
+    $n = count($this->fake->sent);
+    inWs($this->ws, function (): void {
+        NotifyBackInStock::dispatch($this->ws);
+    });
+    expect(count($this->fake->sent))->toBe($n + 1)
+        ->and(inWs($this->ws, fn () => StockAlert::query()->where('status', 'waiting')->count()))->toBe(1);
+
+    // the next run queues it again, though no product changed since
+    Queue::fake([NotifyBackInStock::class]);
+    $this->artisan('selling:stock-alerts')->assertSuccessful();
+    Queue::assertPushed(NotifyBackInStock::class, fn (NotifyBackInStock $job): bool => $job->workspaceId === $this->ws);
+    expect(StockAlertsCarry::take())->toBe([]);
+
+    // a run below the cap carries nothing
+    config(['selling.stock_alerts_per_run' => 10]);
+    expect(inWs($this->ws, fn () => app(StockAlerts::class)->notifyDue(10)))->toMatchArray(['notified' => 1, 'capped' => false]);
 });

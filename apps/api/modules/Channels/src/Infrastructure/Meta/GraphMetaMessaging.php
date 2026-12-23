@@ -104,7 +104,8 @@ final class GraphMetaMessaging implements MetaMessagingClient
         $edge = $kind === 'instagram' ? 'replies' : 'comments';
         $id = $this->call(fn (PendingRequest $h): Response => $h->asForm()->post($this->url(rawurlencode($commentId).'/'.$edge), $this->auth($pageToken, ['message' => $text])))['id'] ?? null;
 
-        return is_string($id) && $id !== '' ? $id : throw new MetaRequestFailed('Meta did not return the reply.');
+        // a success without the id: the reply may well be on the post
+        return is_string($id) && $id !== '' ? $id : throw new MetaRequestFailed('Meta did not return the reply.', outcomeUnknown: true);
     }
 
     public function hideComment(string $kind, string $pageToken, string $commentId, bool $hidden): void
@@ -142,7 +143,8 @@ final class GraphMetaMessaging implements MetaMessagingClient
             $code === 10 && $sub === 2018278, $sub === 2534022 => new MetaRequestFailed($message, 'window-closed'),
             $code === 551 || $sub === 2018001 || $sub === 2018108 || $sub === 2534014 => new MetaRequestFailed($message, 'recipient-unavailable'),
             in_array($code, [4, 17, 32, 613], true) || $response->status() === 429 => new MetaRequestFailed($message, 'rate-limited', true),
-            $response->serverError() => new MetaRequestFailed($message, 'meta-unavailable', true),
+            // Meta failed after it got the request: it may have carried it out
+            $response->serverError() => new MetaRequestFailed($message, 'meta-unavailable', true, outcomeUnknown: true),
             default => new MetaRequestFailed($message),
         };
     }

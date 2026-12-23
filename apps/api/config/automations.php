@@ -11,6 +11,10 @@ return [
     'max_automations' => (int) env('AUTOMATIONS_MAX', 200),
     'max_active' => (int) env('AUTOMATIONS_MAX_ACTIVE', 50),
 
+    // Messages one run may send (text and template steps that sent). The step past it fails the run
+    // (`message-cap-reached`, audited as automation.message_cap_reached): a loop of sends never floods a customer.
+    'max_messages_per_run' => (int) env('AUTOMATIONS_MAX_MESSAGES_PER_RUN', 10),
+
     // Steps one job takes before it queues itself again (a long chain of instant steps never holds a worker).
     'steps_per_job' => 25,
 

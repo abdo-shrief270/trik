@@ -47,6 +47,24 @@ final class StepRunner
         };
     }
 
+    /**
+     * Looks up a template step's approval ahead of its transaction (Messaging keeps the answer for the step).
+     *
+     * @param  array<string, mixed>  $step
+     */
+    public function prefetch(array $step, RunFacts $facts): void
+    {
+        if (($step['type'] ?? null) === StepType::SendTemplate->value) {
+            $this->messaging->prefetchTemplate($step, $facts);
+        }
+    }
+
+    /** Drops any answer looked up ahead (a new step). */
+    public function forget(): void
+    {
+        $this->messaging->forgetPrefetched();
+    }
+
     /** @param array<string, mixed> $step */
     private function branch(array $step, RunFacts $facts): StepOutcome
     {
