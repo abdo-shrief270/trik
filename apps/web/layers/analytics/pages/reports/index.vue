@@ -1,171 +1,241 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import { barWidth, durationUnit, formatUsd, shareOf } from '../../utils/reports'
+import type { ReportKpi } from '../../components/ReportKpis.vue'
+import type { ReportDeltaText } from '../../composables/useReportText'
+import { previousRange } from '../../../ui/utils/daterange'
+import { adTotals, amountDelta, courierTotals, pointsDelta, relativeDelta } from '../../utils/charts'
+import { courierName } from '../../utils/couriers'
+import { barWidth, formatUsd, shareOf } from '../../utils/reports'
+import { reportTabs, type ReportId } from '../../utils/tabs'
 
 /**
- * The owner's dashboard (#140): how the business is doing today, this week and this month, and what WhatsApp costs.
- * A few numbers that matter, each one a link to the report behind it. Cash-on-delivery orders, by their status now.
+ * The reports overview (W35, #140): how the business is doing today, this week and this month, and one line per report with
+ * its number for those days, each one a link to the report behind it. Cash-on-delivery orders, by their status now.
  */
 type Dashboard = components['schemas']['AnalyticsDashboard']
 type Period = components['schemas']['DashboardPeriod']
 
-const { t, locale } = useI18n()
-const session = useSessionStore()
+const { t, num, pct, money, round, time, day, points, share, amount, delta, count, locale } = useReportText()
 const { can, loaded: permsLoaded } = usePermissions()
-const { enabled } = useFeatures()
+const { enabled, view } = useFeatures()
+const NuxtLink = resolveComponent('NuxtLink') // not in the template: the build leaves the name there as text (a dead link)
 
 // Someone who only sees their own numbers has one report: take them to it.
 watchEffect(() => {
   if (permsLoaded.value && !can('analytics.reports.view') && can('analytics.performance.view')) void navigateTo('/reports/agents', { replace: true })
 })
 
-const period = useState<Period['key']>('report-dashboard-period', () => 'today')
+const period = useState<Period['key']>('report-dashboard-period', () => '7d')
 const source = ref('')
-const { data, status, error, refresh } = useAsyncData(
-  () => `report-dashboard:${session.workspaceId}`,
-  async (): Promise<Dashboard> => (await call(useApi().GET('/analytics/dashboard', { params: { ...inWorkspace(), query: source.value ? { source: source.value } : {} } }))).data,
-  { watch: [() => session.workspaceId, source] },
-)
+const report = useReport<Dashboard>('dashboard', () => useApi().GET('/analytics/dashboard', { params: { ...inWorkspace(), query: source.value ? { source: source.value } : {} } }), [source])
+const { data } = report
 // The stores orders come from, for the filter (only shown when there is more than one).
-const { data: sources } = useAsyncData(
-  () => `report-sources:${session.workspaceId}`,
-  async () => {
-    try {
-      const groups = (await call(useApi().GET('/analytics/funnel', { params: { ...inWorkspace(), query: { by: 'source' } } }))).data.groups
-      return groups.map((g) => g.key).filter((k): k is string => !!k)
-    } catch {
-      return []
-    }
-  },
-  { watch: [() => session.workspaceId], default: () => [] as string[] },
-)
-const sourceOptions = computed(() => [{ value: '', label: t('reports.allSources') }, ...sources.value.map((s) => ({ value: s, label: t(`reports.sources.${s}`, s) }))])
+const bySource = useReportExtra('sources', () => can('analytics.reports.view'), () => useApi().GET('/analytics/funnel', { params: { ...inWorkspace(), query: { by: 'source' } } }))
+const sources = computed(() => (bySource.data.value?.data.groups ?? []).map((g) => g.key).filter((k): k is string => !!k))
+const sourceOptions = computed(() => [{ value: '', label: t('reports.all') }, ...sources.value.map((s) => ({ value: s, label: t(`reports.sources.${s}`, s) }))])
+const periods = computed(() => (['today', '7d', '30d'] as const).map((k) => ({ value: k as string, label: t(`reports.range.${k}`) })))
 
-const loadError = computed(() => {
-  const e: unknown = error.value?.cause ?? error.value
-  return e instanceof ApiError ? e : null
-})
 const cur = computed(() => data.value?.periods.find((p) => p.key === period.value) ?? null)
-const num = (n?: number | null) => formatNumber(n, locale.value)
-const pct = (v?: number | null) => (v == null ? '–' : formatPercent(v, locale.value))
-const money = (minor: number, currency: string) => formatMoney({ amount: minor, currency }, locale.value)
-const time = (seconds?: number | null) => {
-  const d = durationUnit(seconds)
-  return d ? t(`reports.duration.${d.unit}`, { n: formatNumber(d.n, locale.value, { maximumFractionDigits: 1 }) }) : '–'
-}
-const decided = computed(() => (cur.value ? cur.value.orders.confirmed + cur.value.orders.cancelled : 0))
-const atDoor = computed(() => (cur.value ? cur.value.orders.delivered + cur.value.orders.refused : 0))
+const usd = (m?: number | null) => formatUsd(m, locale.value)
+
+// One request per report, for the same days and (but for today, which isn't over) the days before. Each only adds to the page.
+const range = computed(() => (cur.value ? { from: cur.value.from, to: cur.value.to } : null))
+const before = computed(() => (range.value && period.value !== 'today' ? previousRange(range.value) : null))
+const key = computed(() => `${range.value?.from}:${range.value?.to}`)
+const shown = computed(() => new Set(reportTabs(can, view).map((x) => x.id)))
+const on = (id: ReportId, f: string[] = []) => shown.value.has(id) && f.every((x) => view(x) === 'on')
+const q = (r: { from: string; to: string } | null) => ({ ...inWorkspace(), query: { ...r! } })
+const funnel = useReportExtra('o-funnel', () => !!range.value && on('funnel'), () => useApi().GET('/analytics/funnel', { params: q(range.value) }), [key])
+const funnelWas = useReportExtra('o-funnel-was', () => !!before.value && on('funnel'), () => useApi().GET('/analytics/funnel', { params: q(before.value) }), [key])
+const confirmation = useReportExtra('o-confirmation', () => !!range.value && on('confirmation', ['orders']), () => useApi().GET('/analytics/confirmation', { params: q(range.value) }), [key])
+const profit = useReportExtra('o-profit', () => !!range.value && on('profit', ['profit']), () => useApi().GET('/analytics/profit', { params: q(range.value) }), [key])
+const profitWas = useReportExtra('o-profit-was', () => !!before.value && on('profit', ['profit']), () => useApi().GET('/analytics/profit', { params: q(before.value) }), [key])
+const couriers = useReportExtra('o-couriers', () => !!range.value && on('couriers', ['couriers']), () => useApi().GET('/couriers/scorecard', { params: { ...inWorkspace(), query: { ...range.value!, group: 'courier' } } }), [key])
+const couriersWas = useReportExtra('o-couriers-was', () => !!before.value && on('couriers', ['couriers']), () => useApi().GET('/couriers/scorecard', { params: { ...inWorkspace(), query: { ...before.value!, group: 'courier' } } }), [key])
+const campaigns = useReportExtra('o-campaigns', () => !!range.value && on('campaigns'), () => useApi().GET('/analytics/campaigns', { params: q(range.value) }), [key])
+const ads = useReportExtra('o-ads', () => !!range.value && on('ads', ['profit', 'ad_spend']), () => useApi().GET('/analytics/ads', { params: q(range.value) }), [key])
+const adsWas = useReportExtra('o-ads-was', () => !!before.value && on('ads', ['profit', 'ad_spend']), () => useApi().GET('/analytics/ads', { params: q(before.value) }), [key])
+const costs = useReportExtra('o-costs', () => !!range.value && on('costs'), () => useApi().GET('/analytics/costs', { params: q(range.value) }), [key])
+const costsWas = useReportExtra('o-costs-was', () => !!before.value && on('costs'), () => useApi().GET('/analytics/costs', { params: q(before.value) }), [key])
+const pilot = useReportExtra('o-pilot', () => can('analytics.reports.view'), () => useApi().GET('/analytics/pilot', { params: inWorkspace() }))
+
+interface Line { id: ReportId; to: string; title: string; about: string; value: string; note: string; delta: ReportDeltaText | null; spark: number[]; sparkTone: 'indigo' | 'success' | 'warning'; mark?: string; loading: boolean }
+const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !== 'dashboard').map(({ id, to }) => {
+  const base: Line = { id, to, title: t(`reports.tabs.${id}`), about: t(`reports.about.${id}`), value: '–', note: '', delta: null, spark: [], sparkTone: 'indigo', loading: false }
+  const p = cur.value
+  switch (id) {
+    case 'profit': {
+      const r = profit.data.value?.data
+      if (!r) return { ...base, loading: profit.pending.value }
+      return { ...base, value: round(r.totals.profit, r.currency), note: r.totals.margin == null ? '' : t('reports.line.margin', { p: pct(r.totals.margin) }), delta: amount(amountDelta(r.totals.profit, profitWas.data.value?.data.totals.profit), r.currency), spark: r.groups.map((g) => Math.max(0, g.profit)) }
+    }
+    case 'confirmation': {
+      const r = confirmation.data.value?.data
+      if (!r) return { ...base, loading: confirmation.pending.value }
+      const m = r.time_to_confirm.median_minutes
+      return { ...base, value: t('reports.line.confirmed', { p: pct(r.confirmation_rate) }), note: m == null ? '' : t('reports.line.median', { v: time(m * 60) }), delta: points(pointsDelta(r.confirmation_rate, funnelWas.data.value?.data.rates.confirmed)), spark: r.daily.map((d) => d.confirmed), sparkTone: 'success' }
+    }
+    case 'funnel': {
+      const s = funnel.data.value?.data.stages
+      if (!s) return { ...base, loading: funnel.pending.value }
+      return { ...base, value: t('reports.line.funnel', { n: num(s.placed), d: num(s.delivered) }), note: t('reports.line.moving', { n: num(Math.max(0, s.shipped - s.delivered - s.refused)) }), delta: share(relativeDelta(s.placed, funnelWas.data.value?.data.stages.placed)), spark: (confirmation.data.value?.data.daily ?? []).map((d) => d.placed) }
+    }
+    case 'couriers': {
+      const rows = couriers.data.value?.data
+      if (!rows) return { ...base, loading: couriers.pending.value }
+      const all = courierTotals(rows)
+      if (all.rate === null) return { ...base, value: count('parcels', all.shipments) }
+      return { ...base, value: t('reports.line.delivered', { p: pct(all.rate) }), note: [all.days === null ? '' : t('reports.couriers.days', { n: num(all.days, 1) }), ...[...rows].sort((a, b) => b.shipments - a.shipments).slice(0, 2).filter((r) => r.delivery_rate != null).map((r) => `${courierName(r.provider)} ${pct(r.delivery_rate)}`)].filter(Boolean).join(' · '), delta: points(pointsDelta(all.rate, courierTotals(couriersWas.data.value?.data ?? []).rate)) }
+    }
+    case 'agents':
+      return p ? { ...base, value: t('reports.line.firstReply', { v: time(p.conversations.first_response_avg_seconds) }), note: t('reports.line.chats', { n: num(p.conversations.started), late: num(p.conversations.targets_missed) }) } : base
+    case 'campaigns': {
+      const rows = campaigns.data.value?.data
+      if (!rows) return { ...base, loading: campaigns.pending.value }
+      if (!rows.length) return { ...base, value: t('reports.line.noCampaign') }
+      return { ...base, value: t('reports.line.reach', { d: num(rows.reduce((n, r) => n + r.delivered, 0)), r: num(rows.reduce((n, r) => n + r.read, 0)) }), note: rows.length === 1 ? rows[0]!.name : count('campaigns', rows.length) }
+    }
+    case 'ads': {
+      const r = ads.data.value?.data
+      if (!r) return { ...base, loading: ads.pending.value }
+      const all = adTotals(r.ads)
+      const was = adsWas.data.value?.data ? adTotals(adsWas.data.value.data.ads).roas : null
+      return { ...base, value: all.roas === null ? t('reports.ads.noSpend') : t('reports.line.roas', { n: num(all.roas, 2) }), note: t('reports.line.spent', { v: round(all.spend, r.currency), n: num(all.orders) }), delta: delta(amountDelta(all.roas, was), (n) => num(n, 2)) }
+    }
+    case 'costs': {
+      const r = costs.data.value?.data
+      if (!r) return { ...base, loading: costs.pending.value }
+      const d = amountDelta(r.totals.cost_micros, costsWas.data.value?.data.totals.cost_micros, true)
+      const biggest = [...r.by_source].sort((a, b) => b.cost_micros - a.cost_micros)[0]
+      return { ...base, value: usd(r.totals.cost_micros), note: biggest?.cost_micros ? t('reports.line.mostly', { v: usd(biggest.cost_micros), what: t(`costs.source.${biggest.key}`, biggest.key) }) : '', delta: delta(d, usd), spark: r.daily.map((x) => x.cost_micros), sparkTone: 'warning' }
+    }
+    default: {
+      const r = pilot.data.value?.data
+      if (!r) return { ...base, loading: pilot.pending.value }
+      if (!r.after || !r.baseline) return { ...base, value: t('results.empty.title') }
+      const change = r.change?.refusal
+      return { ...base, value: t('reports.line.refused', { p: pct(r.after.rates?.refusal) }), note: t('results.wasRate', { v: pct(r.baseline.rates?.refusal) }), delta: change == null ? null : { text: t('reports.line.sinceTrik', { n: num(Math.abs(change), 1) }), sign: Math.sign(change) as 1 | -1 | 0, tone: change < 0 ? 'good' : change > 0 ? 'bad' : 'flat' } }
+    }
+  }
+}))
+
+const kpis = computed<ReportKpi[]>(() => {
+  const p = cur.value
+  if (!p) return []
+  const was = source.value ? null : funnelWas.data.value?.data
+  const decided = p.orders.confirmed + p.orders.cancelled
+  const atDoor = p.orders.delivered + p.orders.refused
+  return [
+    { id: 'orders', label: t('reports.dash.orders'), value: p.orders.placed, hint: t('reports.dash.ordersHint', { n: num(p.orders.open) }), delta: share(relativeDelta(p.orders.placed, was?.stages.placed)), to: '/reports/funnel' },
+    { id: 'confirmed', label: t('reports.dash.confirmation'), value: pct(p.confirmation_rate), hint: decided ? t('reports.dash.confirmationHint', { c: num(p.orders.confirmed), n: num(decided) }) : t('reports.dash.nothingYet'), delta: points(pointsDelta(p.confirmation_rate, was?.rates.confirmed)), to: enabled('orders') ? '/reports/confirmation' : '/reports/funnel' },
+    { id: 'refused', label: t('reports.dash.refusal'), value: pct(p.refusal_rate), hint: atDoor ? t('reports.dash.refusalHint', { r: num(p.orders.refused), n: num(atDoor) }) : t('reports.dash.nothingYet'), delta: points(pointsDelta(p.refusal_rate, was?.rates.refused, true)), to: '/results' },
+    { id: 'cost', label: t('reports.dash.cost'), value: usd(p.message_costs.cost_micros), hint: t('reports.dash.costHint', { n: num(p.message_costs.messages), free: num(p.message_costs.free) }), to: '/reports/costs' },
+  ]
+})
 const quiet = computed(() => !!data.value && data.value.periods.every((p) => !p.orders.placed && !p.conversations.started && !p.message_costs.messages))
-const delivered = computed(() => shareOf(cur.value?.revenue.delivered_minor ?? 0, cur.value?.revenue.confirmed_minor ?? 0))
-const periods = computed(() => (['today', '7d', '30d'] as const).map((k) => ({ value: k as string, label: t(`reports.period.${k}`) })))
+const collected = computed(() => shareOf(cur.value?.revenue.delivered_minor ?? 0, cur.value?.revenue.confirmed_minor ?? 0))
 const inboxOn = computed(() => enabled('inbox'))
-const NuxtLink = resolveComponent('NuxtLink') // not in the template: the build leaves the name there as text (a dead link)
+const sub = computed(() => {
+  if (!range.value) return t('reports.sub.dashboard')
+  const { from, to } = range.value
+  return `${from === to ? day(from, 'medium') : t('reports.range.span', { from: day(from), to: day(to, 'medium') })} · ${t('reports.sub.overview')}`
+})
+const columns = computed(() => [
+  { id: 'title', label: t('reports.overview.report') },
+  { id: 'value', label: t(`reports.overview.now.${period.value}`) },
+  { id: 'delta', label: before.value ? t('reports.overview.against') : t('reports.overview.change'), hideLabel: !before.value, class: before.value ? '' : 'max-xl:hidden' },
+  { id: 'spark', label: t('reports.overview.days'), hideLabel: true, class: 'max-xl:hidden' },
+  { id: 'open', label: t('reports.overview.open'), hideLabel: true, align: 'end' as const },
+])
 </script>
 
 <template>
-  <ReportsFrame report="dashboard" :ranged="false" :export-extra="{ source: source || undefined }">
+  <ReportsFrame report="dashboard" :ranged="false" :sub="sub" :help-label="t('reports.guide')" export-as="dashboard" :export-extra="{ source: source || undefined }">
     <template #filters>
-      <div class="max-sm:w-full sm:w-[22rem] sm:shrink-0"><UiSegmented v-model="period" block :label="t('reports.periodLabel')" :options="periods" /></div>
-      <UiSelect v-if="sources.length > 1" v-model="source" class="max-sm:w-full sm:w-52" :label="t('reports.source')" hide-label :options="sourceOptions" />
+      <UiSegmented :model-value="period" size="sm" class="shrink-0 max-md:[&>button]:h-9" :label="t('reports.periodLabel')" :options="periods" @update:model-value="(v) => (period = v as Period['key'])" />
+      <ReportChip v-if="sources.length > 1" v-model="source" :label="t('reports.source')" :options="sourceOptions" />
     </template>
 
-    <!-- Loading: the four headline tiles, then the three cards -->
-    <div v-if="status === 'pending' && !data" aria-busy="true">
-      <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <UiStat :label="t('reports.dash.orders')" loading /><UiStat :label="t('reports.dash.confirmation')" loading /><UiStat :label="t('reports.dash.refusal')" loading /><UiStat :label="t('reports.dash.cost')" loading />
+    <ReportBody :report="report">
+      <template #loading>
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4"><UiSkeleton v-for="n in 4" :key="n" class="h-24 w-full !rounded-card" /></div>
+        <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2.9fr)_minmax(0,1fr)]"><UiSkeleton class="h-[30rem] w-full !rounded-card" /><UiSkeleton class="h-72 w-full !rounded-card" /></div>
+      </template>
+      <div v-if="data && cur" class="space-y-4">
+        <UiCard v-if="quiet"><UiEmptyState variant="first-run" icon="results" :title="t('reports.dash.empty.title')" :body="t('reports.dash.empty.body')" :learn-more-href="helpUrl('reports', locale)" :learn-more-label="t('reports.guide')" /></UiCard>
+        <ReportKpis :items="kpis" :label="t(`reports.range.${period}`)" phone="cards" />
+
+        <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,2.9fr)_minmax(17rem,1fr)]">
+          <!-- one line per report -->
+          <section class="min-w-0 md:overflow-hidden md:rounded-card md:border md:border-line md:bg-surface" aria-labelledby="reports-list">
+            <header class="flex flex-wrap items-baseline gap-x-3 py-2.5 md:border-b md:border-line md:px-4">
+              <h2 id="reports-list" class="text-title font-semibold">{{ t('reports.overview.title') }}</h2>
+              <p class="text-caption text-muted">{{ t(source ? 'reports.overview.allStores' : 'reports.overview.sub') }}</p>
+            </header>
+            <ul class="divide-y divide-line-soft border-y border-line-soft md:hidden">
+              <li v-for="l in lines" :key="l.id">
+                <NuxtLink :to="l.to" class="flex items-center gap-3 py-2.5">
+                  <span class="min-w-0 flex-1">
+                    <span class="flex items-baseline justify-between gap-3"><span class="font-semibold">{{ l.title }}</span><ReportDelta v-if="l.delta" :delta="l.delta" class="text-caption" /></span>
+                    <UiSkeleton v-if="l.loading" class="mt-1 h-4 w-32" /><bdi v-else class="block break-words">{{ l.value }}</bdi>
+                    <span v-if="l.note" class="block text-caption text-muted"><bdi>{{ l.note }}</bdi></span>
+                  </span>
+                  <UiIcon name="chevronRight" :size="16" class="shrink-0 text-muted" />
+                </NuxtLink>
+              </li>
+            </ul>
+            <UiTable class="!rounded-none !border-0 max-md:hidden" :caption="t('reports.overview.title')" :columns="columns" :rows="lines" :row-to="(l) => l.to">
+              <template #cell-title="{ row }"><span class="font-semibold">{{ row.title }}</span><span class="block max-w-72 text-caption text-muted">{{ row.about }}</span></template>
+              <template #cell-value="{ row }"><UiSkeleton v-if="row.loading" class="h-4 w-28" /><template v-else><bdi class="block font-semibold">{{ row.value }}</bdi><bdi v-if="row.note" class="block max-w-64 text-caption text-muted">{{ row.note }}</bdi></template></template>
+              <template #cell-delta="{ row }"><ReportDelta v-if="row.delta" :delta="row.delta" /><template v-else>{{ ' ' }}</template></template>
+              <template #cell-spark="{ row }"><ReportSpark v-if="row.spark.length > 2" :values="row.spark" :tone="row.sparkTone" /><template v-else>{{ ' ' }}</template></template>
+              <template #cell-open="{ row }"><UiButton size="sm" variant="secondary" :to="row.to" :aria-label="t('reports.overview.openReport', { report: row.title })">{{ t('reports.overview.open') }}<UiIcon name="chevronRight" :size="14" /></UiButton></template>
+            </UiTable>
+          </section>
+
+          <div class="grid gap-4 md:max-lg:grid-cols-2">
+            <!-- money: what was confirmed, and how much of it has been collected at the door -->
+            <UiCard :title="t('reports.dash.revenue')">
+              <template #help><UiHelp :title="t('reports.dash.revenue')" :text="t('reports.dash.revenueHelp')" :href="helpUrl('reports', locale)" /></template>
+              <dl class="space-y-3">
+                <div v-for="r in [{ id: 'c', label: t('reports.dash.revConfirmed'), v: cur.revenue.confirmed_minor, fill: 'bg-indigo' }, { id: 'd', label: t('reports.dash.revDelivered'), v: cur.revenue.delivered_minor, fill: 'bg-success' }]" :key="r.id">
+                  <div class="flex items-baseline justify-between gap-3"><dt>{{ r.label }}</dt><dd class="font-semibold tabular-nums"><bdi>{{ money(r.v, cur.revenue.currency) }}</bdi></dd></div>
+                  <div class="mt-1.5 h-1.5 overflow-hidden rounded-pill bg-surface-sunken" aria-hidden="true"><div class="h-full rounded-pill" :class="r.fill" :style="{ width: `${barWidth(r.v, cur.revenue.confirmed_minor)}%` }" /></div>
+                </div>
+              </dl>
+              <p class="mt-3 text-caption text-muted">{{ collected === null ? t('reports.dash.revNone') : t('reports.dash.revShare', { p: pct(collected, 0) }) }}</p>
+              <NuxtLink to="/reports/funnel" class="relative mt-2 inline-block text-indigo hit-44 hover:underline">{{ t('reports.dash.toFunnel') }}</NuxtLink>
+            </UiCard>
+
+            <!-- customers waiting: now, and how fast they were answered in the period -->
+            <UiCard :title="t('reports.dash.conversations')">
+              <ReportFacts
+                :items="[
+                  { id: 'first', label: t('reports.dash.firstResponse'), value: time(cur.conversations.first_response_avg_seconds) },
+                  { id: 'new', label: t('reports.dash.started'), value: num(cur.conversations.started) },
+                  { id: 'late', label: t('reports.dash.missed'), value: num(cur.conversations.targets_missed), tone: cur.conversations.targets_missed > 0 ? 'warning' : 'default' },
+                ]"
+              />
+              <p class="mt-3 text-caption font-medium text-muted">{{ t('reports.dash.now') }}</p>
+              <ul class="mt-1.5 grid grid-cols-2 gap-2">
+                <li v-for="w in [{ id: 'unread', n: data.now.unread_conversations, to: '/inbox', hot: false }, { id: 'overdue', n: data.now.overdue_conversations, to: '/inbox?od=1', hot: data.now.overdue_conversations > 0 }]" :key="w.id">
+                  <component :is="inboxOn ? NuxtLink : 'div'" :to="inboxOn ? w.to : undefined" class="block rounded-control px-3 py-2" :class="[w.hot ? 'bg-warning-bg text-warning' : 'bg-surface-sunken', { 'hover:bg-surface-hover': inboxOn && !w.hot }]">
+                    <span class="block text-h2 font-bold tabular-nums">{{ num(w.n) }}</span><span class="text-caption" :class="w.hot ? '' : 'text-muted'">{{ t(`reports.dash.${w.id}`) }}</span>
+                  </component>
+                </li>
+              </ul>
+              <NuxtLink to="/reports/agents" class="relative mt-2.5 inline-block text-indigo hit-44 hover:underline">{{ t('reports.dash.toAgents') }}</NuxtLink>
+            </UiCard>
+
+            <BudgetCard short />
+          </div>
+        </div>
+
+        <footer class="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 text-caption text-muted">
+          <p class="min-w-0 flex-1 basis-80">{{ t('reports.dash.note', { zone: data.timezone, at: formatDateTime(data.generated_at, locale, data.timezone) }) }}</p>
+          <NuxtLink to="/settings/report-emails" class="relative inline-flex items-center gap-1.5 text-indigo hit-44 hover:underline"><UiIcon name="mail" :size="14" />{{ t('reports.overview.email') }}</NuxtLink>
+        </footer>
       </div>
-      <div class="mt-6 grid gap-6 lg:grid-cols-3"><UiSkeleton v-for="n in 3" :key="n" class="h-56 w-full !rounded-card" /></div>
-    </div>
-    <UiErrorState
-      v-else-if="status === 'error'"
-      :message="loadError ? t(problemMessageKey(loadError.problem)) : t('errors.generic')"
-      :request-id="loadError?.problem.requestId"
-      support-to="/support"
-      @retry="refresh()"
-    />
-
-    <template v-else-if="data && cur">
-      <UiCard v-if="quiet" class="mb-6">
-        <UiEmptyState variant="first-run" icon="results" :title="t('reports.dash.empty.title')" :body="t('reports.dash.empty.body')" :learn-more-href="helpUrl('reports', locale)" :learn-more-label="t('reports.guide')" />
-      </UiCard>
-
-      <!-- the headline: four numbers, each a way into its report -->
-      <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" :class="{ 'opacity-60': status === 'pending' }" :aria-label="t(`reports.period.${period}`)">
-        <UiStat :label="t('reports.dash.orders')" :value="num(cur.orders.placed)" :hint="t('reports.dash.ordersHint', { n: num(cur.orders.open) })" to="/reports/funnel" />
-        <UiStat :label="t('reports.dash.confirmation')" :value="pct(cur.confirmation_rate)" :hint="decided ? t('reports.dash.confirmationHint', { c: num(cur.orders.confirmed), n: num(decided) }) : t('reports.dash.nothingYet')" :to="enabled('orders') ? '/reports/confirmation' : '/reports/funnel'" />
-        <UiStat :label="t('reports.dash.refusal')" :value="pct(cur.refusal_rate)" :hint="atDoor ? t('reports.dash.refusalHint', { r: num(cur.orders.refused), n: num(atDoor) }) : t('reports.dash.nothingYet')" to="/results" />
-        <UiStat :label="t('reports.dash.cost')" :value="formatUsd(cur.message_costs.cost_micros, locale)" :hint="t('reports.dash.costHint', { n: num(cur.message_costs.messages), free: num(cur.message_costs.free) })" to="/reports/costs" />
-      </section>
-
-      <div class="mt-6 grid gap-6 lg:grid-cols-3" :class="{ 'opacity-60': status === 'pending' }">
-        <!-- money: what was confirmed, and how much of it has been collected at the door -->
-        <UiCard :title="t('reports.dash.revenue')">
-          <template #help><UiHelp :title="t('reports.dash.revenue')" :text="t('reports.dash.revenueHelp')" :href="helpUrl('reports', locale)" /></template>
-          <dl class="space-y-4 text-sm">
-            <div>
-              <div class="flex items-baseline justify-between gap-3"><dt class="text-muted">{{ t('reports.dash.revConfirmed') }}</dt><dd class="text-title font-bold tabular-nums"><bdi>{{ money(cur.revenue.confirmed_minor, cur.revenue.currency) }}</bdi></dd></div>
-              <div class="mt-1.5 h-2 rounded-chip bg-surface-sunken" aria-hidden="true"><div class="h-2 rounded-chip bg-indigo" :style="{ width: `${cur.revenue.confirmed_minor > 0 ? 100 : 0}%` }" /></div>
-            </div>
-            <div>
-              <div class="flex items-baseline justify-between gap-3"><dt class="text-muted">{{ t('reports.dash.revDelivered') }}</dt><dd class="text-title font-bold tabular-nums"><bdi>{{ money(cur.revenue.delivered_minor, cur.revenue.currency) }}</bdi></dd></div>
-              <div class="mt-1.5 h-2 rounded-chip bg-surface-sunken" aria-hidden="true"><div class="h-2 rounded-chip bg-success" :style="{ width: `${barWidth(cur.revenue.delivered_minor, cur.revenue.confirmed_minor)}%` }" /></div>
-            </div>
-          </dl>
-          <p class="mt-4 text-caption text-muted">{{ delivered === null ? t('reports.dash.revNone') : t('reports.dash.revShare', { p: pct(delivered) }) }}</p>
-          <template #footer><NuxtLink to="/reports/funnel" class="text-sm font-semibold text-indigo hover:underline">{{ t('reports.dash.toFunnel') }}</NuxtLink></template>
-        </UiCard>
-
-        <!-- customers waiting: now, and how fast they were answered in the period -->
-        <UiCard :title="t('reports.dash.conversations')">
-          <dl class="space-y-3 text-sm">
-            <div class="flex items-baseline justify-between gap-3">
-              <dt class="text-muted">{{ t('reports.dash.firstResponse') }}</dt>
-              <dd class="text-title font-bold tabular-nums"><bdi>{{ time(cur.conversations.first_response_avg_seconds) }}</bdi></dd>
-            </div>
-            <div class="flex items-baseline justify-between gap-3"><dt class="text-muted">{{ t('reports.dash.started') }}</dt><dd class="font-semibold tabular-nums">{{ num(cur.conversations.started) }}</dd></div>
-            <div class="flex items-baseline justify-between gap-3"><dt class="text-muted">{{ t('reports.dash.missed') }}</dt><dd class="font-semibold tabular-nums" :class="{ 'text-warning': cur.conversations.targets_missed > 0 }">{{ num(cur.conversations.targets_missed) }}</dd></div>
-          </dl>
-          <p class="mt-4 border-t border-line pt-4 text-caption font-semibold text-muted">{{ t('reports.dash.now') }}</p>
-          <ul class="mt-2 grid grid-cols-2 gap-3 text-sm">
-            <li>
-              <component :is="inboxOn ? NuxtLink : 'div'" :to="inboxOn ? '/inbox' : undefined" class="block rounded-control bg-surface-sunken px-3 py-2.5" :class="{ 'hover:bg-indigo-soft': inboxOn }">
-                <span class="block text-title font-bold tabular-nums">{{ num(data.now.unread_conversations) }}</span><span class="text-muted">{{ t('reports.dash.unread') }}</span>
-              </component>
-            </li>
-            <li>
-              <component :is="inboxOn ? NuxtLink : 'div'" :to="inboxOn ? { path: '/inbox', query: { od: '1' } } : undefined" class="block rounded-control px-3 py-2.5" :class="[data.now.overdue_conversations > 0 ? 'bg-warning-bg' : 'bg-surface-sunken', { 'hover:bg-indigo-soft': inboxOn && !data.now.overdue_conversations }]">
-                <span class="block text-title font-bold tabular-nums" :class="{ 'text-warning': data.now.overdue_conversations > 0 }">{{ num(data.now.overdue_conversations) }}</span><span class="text-muted">{{ t('reports.dash.overdue') }}</span>
-              </component>
-            </li>
-          </ul>
-          <template #footer><NuxtLink to="/reports/agents" class="text-sm font-semibold text-indigo hover:underline">{{ t('reports.dash.toAgents') }}</NuxtLink></template>
-        </UiCard>
-
-        <CostMeter />
-      </div>
-
-      <!-- the older reports live here too -->
-      <section class="mt-8" aria-labelledby="more-reports">
-        <h2 id="more-reports" class="text-sm font-semibold text-muted">{{ t('reports.dash.more') }}</h2>
-        <ul class="mt-3 grid gap-3 sm:grid-cols-2">
-          <li>
-            <NuxtLink to="/results" class="flex items-center gap-3 rounded-card border border-line bg-surface p-4 transition-shadow duration-fast hover:shadow-1">
-              <UiIcon name="results" :size="20" class="shrink-0 text-indigo" />
-              <span class="min-w-0 flex-1"><span class="block font-semibold">{{ t('results.title') }}</span><span class="block text-sm text-muted">{{ t('reports.dash.resultsSub') }}</span></span>
-              <UiIcon name="chevronRight" :size="18" class="shrink-0 text-muted" />
-            </NuxtLink>
-          </li>
-          <li v-if="enabled('orders')">
-            <NuxtLink to="/reports/confirmation" class="flex items-center gap-3 rounded-card border border-line bg-surface p-4 transition-shadow duration-fast hover:shadow-1">
-              <UiIcon name="checkCircle" :size="20" class="shrink-0 text-indigo" />
-              <span class="min-w-0 flex-1"><span class="block font-semibold">{{ t('confirmationReport.title') }}</span><span class="block text-sm text-muted">{{ t('reports.dash.confirmationSub') }}</span></span>
-              <UiIcon name="chevronRight" :size="18" class="shrink-0 text-muted" />
-            </NuxtLink>
-          </li>
-        </ul>
-      </section>
-
-      <p class="mt-6 text-caption text-muted">{{ t('reports.dash.note', { zone: data.timezone, at: formatDateTime(data.generated_at, locale, data.timezone) }) }}</p>
-    </template>
+    </ReportBody>
   </ReportsFrame>
 </template>

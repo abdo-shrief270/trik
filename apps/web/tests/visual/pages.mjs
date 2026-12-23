@@ -42,7 +42,9 @@ export const WEB = [
   // one campaign's, the cost report; the budget and report emails in settings (and the schedule dialog); the review
   // step of a campaign with its cost estimate
   ['reports', '/reports'], ['reports-funnel', '/reports/funnel'], ['reports-agents', '/reports/agents'], ['reports-campaigns', '/reports/campaigns'], ['reports-campaign', `/reports/campaigns/${ORDER}`],
-  ['reports-costs', '/reports/costs'], ['reports-costs-custom', '/reports/costs'], ['settings-message-costs', '/settings/message-costs'], ['settings-report-emails', '/settings/report-emails'], ['settings-report-emails-new', '/settings/report-emails'],
+  ['reports-costs', '/reports/costs'], ['reports-costs-custom', '/reports/costs'], ['reports-profit', '/reports/profit'], ['reports-couriers', '/reports/couriers'], ['reports-ads', '/reports/ads'], ['reports-ads-connect', '/reports/ads'],
+  // the team's live view (one person open), quality and targets (a review open, the target dialog)
+  ['reports-live', '/reports/agents/live'], ['reports-live-agent', '/reports/agents/live'], ['reports-quality', '/reports/agents/quality'], ['reports-quality-review', '/reports/agents/quality'], ['reports-quality-target', '/reports/agents/quality'], ['settings-message-costs', '/settings/message-costs'], ['settings-report-emails', '/settings/report-emails'], ['settings-report-emails-new', '/settings/report-emails'],
   ['campaign-review', `/campaigns/new?id=${ORDER}`],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
@@ -71,14 +73,14 @@ export const WEB_STATES = {
   // phones masked (#85: no search, no copy), team settings read-only; and a blocked customer (profile and inbox panel)
   masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours'],
   blocked: ['contact', 'inbox-customer'],
-  empty: ['settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
+  empty: ['reports-profit', 'reports-couriers', 'reports-ads', 'reports-live', 'reports-quality', 'report-confirmation', 'settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
   firstrun: ['home'],
   // reports: an agent sees only their own numbers; the month's budget nearly spent with the hard stop on (the meter,
   // the settings, and a campaign the budget refuses before it is sent)
-  agentown: ['reports-agents', 'home'],
+  agentown: ['reports-agents', 'reports-quality', 'home'],
   budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
-  error: ['reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
-  loading: ['reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
+  error: ['reports', 'reports-costs', 'reports-profit', 'reports-live', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
+  loading: ['reports', 'reports-agents', 'reports-profit', 'reports-live', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
   closed: ['inbox-chat'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
@@ -126,7 +128,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
+  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'reports-profit', 'report-confirmation', 'reports-funnel', 'reports-couriers', 'reports-agents', 'reports-live-agent', 'reports-quality-review', 'reports-campaigns', 'reports-campaign', 'reports-ads', 'reports-costs', 'results', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
   landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }
