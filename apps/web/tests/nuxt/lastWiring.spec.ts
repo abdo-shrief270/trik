@@ -3,6 +3,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, h, reactive, ref } from 'vue'
 import { useAutomationEditor } from '../../layers/automations/composables/useAutomationEditor'
 import { useCheckoutReturn } from '../../layers/billing/composables/useCheckoutReturn'
+import { CHECKOUT_ASKS } from '../../layers/billing/utils/billing'
 import { useSessionStore } from '../../app/stores/session'
 
 // Two people on one automation, and coming back from a checkout: what is sent, and what is believed.
@@ -99,6 +100,44 @@ describe('two people on one automation', () => {
     expect(api.POST).toHaveBeenCalledTimes(1)
     unmount()
   })
+  it('someone saves again while the question is open: it is asked again, about the newest one', async () => {
+    const { out: ed, unmount } = await open()
+    type(ed, 'mine')
+    api.PATCH.mockResolvedValueOnce(changed(automation('r2', 'theirs'))).mockResolvedValueOnce(changed(automation('r3', 'theirs again'))).mockResolvedValueOnce(ok(automation('r4', 'mine')))
+    const saving = ed.save()
+    for (const r of ['r2', 'r3']) {
+      await vi.waitFor(() => expect(ed.conflict.value?.current.revision).toBe(r))
+      ed.decide('mine')
+    }
+    expect(await saving).toBe(true)
+    expect(bodies().map((b) => [b.expected_revision, b.definition!.steps[0]!.text])).toEqual([['r1', 'mine'], ['r2', 'mine'], ['r3', 'mine']])
+    unmount()
+  })
+  it('keep mine on publish saves mine first: theirs never goes live in its place', async () => {
+    const { out: ed, unmount } = await open()
+    // typed while it is being published, and someone else saved in between
+    api.POST.mockImplementationOnce(async () => { type(ed, 'mine'); return changed(automation('r2', 'theirs')) })
+      .mockResolvedValueOnce(ok(automation('r3', 'mine', { published_version: 1 })))
+    api.PATCH.mockResolvedValueOnce(ok(automation('r3', 'mine')))
+    const publishing = ed.publish()
+    await vi.waitFor(() => expect(ed.conflict.value).not.toBeNull())
+    ed.decide('mine')
+    await publishing
+    expect(bodies()).toMatchObject([{ expected_revision: 'r2', definition: { steps: [{ text: 'mine' }] } }])
+    expect(api.POST.mock.calls.map(([, o]) => o.body.expected_revision)).toEqual(['r1', 'r3'])
+    expect(ed.dirty.value).toBe(false)
+    unmount()
+  })
+  it('an API that knows no revisions is asked as before', async () => {
+    api.GET.mockResolvedValue(ok(automation(undefined as never)))
+    const { out: ed, unmount } = await mount(() => useAutomationEditor(ref('a1'), () => {}))
+    await vi.waitFor(() => expect(ed.automation.value).not.toBeNull())
+    type(ed, 'mine')
+    api.PATCH.mockResolvedValueOnce(ok(automation(undefined as never, 'mine')))
+    expect(await ed.save()).toBe(true)
+    expect(JSON.stringify(bodies()[0])).not.toContain('expected_revision')
+    unmount()
+  })
 })
 
 describe('back from a checkout', () => {
@@ -125,6 +164,25 @@ describe('back from a checkout', () => {
       expect(out.state.value).toBe('paid')
       expect(paid).toHaveBeenCalledTimes(1)
       expect(api.GET).toHaveBeenCalledTimes(3)
+      unmount()
+    } finally { vi.useRealTimers() }
+  })
+  it('a payment that is never decided: the page stops asking, and asks again when told to', async () => {
+    route.query = { payment: id }
+    api.GET.mockResolvedValue(ok(payment('pending')))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { out, unmount } = await mount(() => useCheckoutReturn(() => {}))
+      await vi.advanceTimersByTimeAsync(3_600_000)
+      expect([out.state.value, out.stopped.value]).toEqual(['checking', true])
+      const asked = api.GET.mock.calls.length
+      expect(asked).toBe(CHECKOUT_ASKS)
+      await vi.advanceTimersByTimeAsync(3_600_000)
+      expect(api.GET).toHaveBeenCalledTimes(asked)
+      api.GET.mockResolvedValue(ok(payment('paid')))
+      out.check()
+      await vi.advanceTimersByTimeAsync(0)
+      expect([out.state.value, out.stopped.value]).toEqual(['paid', false])
       unmount()
     } finally { vi.useRealTimers() }
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currencyDigits, dayBounds, formatMoney, minorToMajor } from '../../layers/ui/utils/format'
+import { currencyDigits, dayBounds, formatDate, formatMoney, minorToMajor } from '../../layers/ui/utils/format'
 import { minorUnitsToInput, parseMinorUnits } from '../../layers/ui/utils/money'
 import { draftTotals, itemTotal, parsePounds, pickedItem, validateDraft } from '../../layers/orders/utils/orders'
 import { itemsBody, minorToText } from '../../layers/orders/utils/ops'
@@ -9,6 +9,7 @@ import { discountBody, discountForm, endOfDay, startOfDay, dayOf, type Discount 
 import { costsBody, costsForm, type ProfitSettings } from '../../layers/settings/utils/profitCosts'
 import { depositBody, depositForm } from '../../layers/settings/utils/payments'
 import { fromDefinition, toDefinition } from '../../layers/crm/utils/segments'
+import { activeFilters, boardQuery, emptyFilters } from '../../layers/confirmations/utils/board'
 import { otherCurrencies } from '../../layers/analytics/utils/charts'
 
 const plain = (s: string) => s.replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ')
@@ -64,7 +65,20 @@ describe('forms in a shop that sells in KWD', () => {
   })
 })
 
+describe('the board in a shop that sells in KWD', () => {
+  it('reads an amount with three decimals, and counts it as a filter', () => {
+    const f = { ...emptyFilters(), minTotal: '١٢٫٥٠٠' }
+    expect(boardQuery(f, null, 'KWD').min_total).toBe(12_500)
+    expect(activeFilters(f, 'KWD')).toBe(1)
+    expect(activeFilters(f)).toBe(0) // no such amount in pounds: nothing is filtered
+  })
+})
+
 describe('the shop\'s days', () => {
+  it('a day without a time is that day in every zone', () => {
+    for (const zone of ['America/New_York', 'Africa/Cairo', 'Pacific/Auckland', undefined]) expect(formatDate('2026-12-05', 'en', 'medium', zone)).toBe('5 Dec 2026')
+    expect(formatDate('2026-12-05T01:00:00Z', 'en', 'medium', 'America/New_York')).toBe('4 Dec 2026') // a moment is not
+  })
   const hours = (day: string, zone: string) => { const b = dayBounds(day, zone)!; return (Date.parse(b.to) + 1 - Date.parse(b.from)) / 3_600_000 }
   it('the day Cairo\'s clocks go forward starts at 01:00 and has 23 hours; the day they go back has 25', () => {
     expect(dayBounds('2026-04-24', 'Africa/Cairo')!.from).toBe('2026-04-23T22:00:00.000Z')
