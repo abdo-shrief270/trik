@@ -14,7 +14,7 @@ const failed = computed(() => (loadError.value ? campaignError(loadError.value.p
 </script>
 
 <template>
-  <CampaignSection id="template" :n="1" :title="t('campaigns.wizard.step.template')" :note="t('campaigns.compose.notes.message')" :done="!d.problems.value.length">
+  <CampaignSection id="template" :n="1" :title="t('campaigns.wizard.step.template')" :note="t('campaigns.compose.notes.message')" :done="d.messageReady.value">
     <div class="grid gap-3 md:grid-cols-2">
       <UiInput v-model="draft.name" :label="t('campaigns.wizard.name')" :hint="t('campaigns.wizard.nameHint')" :error="d.fieldError('name')" :maxlength="120" dir="auto" autocomplete="off" required />
       <UiSelect

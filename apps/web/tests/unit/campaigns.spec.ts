@@ -7,7 +7,7 @@ import { idempotencyKeeper } from '../../layers/inbox/utils/templates'
 import {
   CAMPAIGN_ERROR_CODES, CAMPAIGN_ERROR_KEYS, CAMPAIGN_STATUSES, FAILURE_CODES, POLL, campaignError, campaignTemplates, campaignTone, canCancel,
   canOpenStep, draftFromCampaign, draftPayload, draftProblems, emptyDraft, estimate, failureKey, funnel, isCampaignStatus, isFinalPollError, nextPoll,
-  pollDelay, saveAction, scheduleInstant, sendBlockers, splitSummary, partsState, canCancelRemaining, capSourceKey, sendProgress, stepAfter, stepBefore, campaignChip, campaignTotals, FAILURE_CAUSES, failureFix, WIZARD_STEPS,
+  pollDelay, saveAction, scheduleInstant, sendBlockers, splitSummary, partsState, canCancelRemaining, capSourceKey, sendProgress, stepAfter, stepBefore, campaignChip, campaignTotals, movedSince, sameDraft, FAILURE_CAUSES, failureFix, WIZARD_STEPS,
   type BroadcastStats, type WizardDraft,
 } from '../../layers/campaigns/utils/campaigns'
 import { REPORT_ROWS, consentFor, consentStatus, consentTone, importFileProblem, importOutcome, IMPORT_MAX_BYTES } from '../../layers/campaigns/utils/consent'
@@ -134,6 +134,39 @@ describe('wizard state', () => {
     expect(draftPayload({ ...filled(), segmentId: 's1' }).segment_id).toBe('s1')
     expect(draftPayload({ ...filled(), segmentId: null }).segment_id).toBeNull()
     expect(draftFromCampaign({ name: 'Eid', number_id: 'n1', template: { name: 'offer', language: 'ar', category: 'marketing', components: [] }, audience: { segment_id: 's1' } }).segmentId).toBe('s1')
+  })
+
+  it('never saves or sends "a segment" that was not chosen: it would go to everyone', () => {
+    expect(draftProblems({ ...filled(), segmentId: '' })).toEqual(['segment'])
+    expect(draftProblems({ ...filled(), segmentId: null })).toEqual([])
+    both('campaigns.wizard.problem.segment')
+  })
+
+  it('knows a draft changed somewhere else, whatever the order of the API\'s keys', () => {
+    const saved = draftPayload({ ...filled(), segmentId: 's1' })
+    expect(sameDraft(saved, JSON.parse(JSON.stringify(saved)))).toBe(true)
+    expect(sameDraft(draftPayload(filled()), draftPayload({ ...filled(), segmentId: null }))).toBe(true)
+    expect(sameDraft(saved, draftPayload({ ...filled(), segmentId: 's2' }))).toBe(false)
+    expect(sameDraft(saved, { ...saved, template: { ...saved.template, name: 'other' } })).toBe(false)
+  })
+
+  it('asks again when the answer was given to other numbers', () => {
+    const p = (over: object) => ({ audience_count: 100, cost_estimate: { cost_micros: 500 }, deferred_for_quiet_hours: false, split: { parts: 1 }, ...over }) as unknown as Parameters<typeof movedSince>[0]
+    expect(movedSince(p({}), p({}))).toBe(false)
+    expect(movedSince(p({}), p({ audience_count: 99 }))).toBe(false)
+    expect(movedSince(p({}), p({ audience_count: 101 }))).toBe(true)
+    expect(movedSince(p({}), p({ cost_estimate: { cost_micros: 501 } }))).toBe(true)
+    expect(movedSince(p({}), p({ deferred_for_quiet_hours: true }))).toBe(true)
+    expect(movedSince(p({}), p({ split: { parts: 2 } }))).toBe(true)
+  })
+
+  it('reads the picked day and time on the shop\'s clock when it is given', () => {
+    const now = Date.parse('2026-12-14T10:00:00Z')
+    expect(scheduleInstant('2026-12-15', '18:00', now, 'Africa/Cairo')).toEqual({ ok: true, iso: '2026-12-15T16:00:00.000Z' })
+    expect(scheduleInstant('2026-12-15', '18:00', now, 'Asia/Riyadh')).toEqual({ ok: true, iso: '2026-12-15T15:00:00.000Z' })
+    // the day the clocks change in Cairo (last Thursday of October at midnight): 18:00 the next day is UTC+2 again
+    expect(scheduleInstant('2026-10-30', '18:00', Date.parse('2026-10-20T10:00:00Z'), 'Africa/Cairo')).toEqual({ ok: true, iso: '2026-10-30T16:00:00.000Z' })
+    expect(scheduleInstant('2026-12-14', '11:59', now, 'Africa/Cairo')).toEqual({ ok: false, reason: 'past' })
   })
 
   it('adds up the period above the list', () => {

@@ -5,11 +5,12 @@ import { capSourceKey } from '../utils/campaigns'
 const { t, locale } = useI18n()
 const d = useCampaignDraftContext()
 const { preview, mode, date, time, scheduleError, split, eta, schedule } = d
+const { timeZone } = useWorkspaceSettings()
+const whenOf = useWhen()
+const at = (iso: string) => whenOf(iso, true)
 const num = (n: number) => formatNumber(n, locale.value)
-const pad = (n: number) => String(n).padStart(2, '0')
-const ymd = (at: Date) => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
-const minDate = computed(() => ymd(new Date()))
-const maxDate = computed(() => ymd(new Date(Date.now() + 30 * 86_400_000)))
+const minDate = computed(() => todayIn(timeZone.value))
+const maxDate = computed(() => todayIn(timeZone.value, new Date(Date.now() + 30 * 86_400_000)))
 </script>
 
 <template>
@@ -30,14 +31,14 @@ const maxDate = computed(() => ymd(new Date(Date.now() + 30 * 86_400_000)))
     </div>
 
     <template v-if="preview">
-      <UiAlert v-if="mode === 'now' && preview.deferred_for_quiet_hours" tone="warning" class="mt-3" icon="clock" :title="t('campaigns.review.quiet.deferredTitle', { at: formatDateTime(preview.starts_at, locale, preview.quiet_hours.timezone) })" />
+      <UiAlert v-if="mode === 'now' && preview.deferred_for_quiet_hours" tone="warning" class="mt-3" icon="clock" :title="t('campaigns.review.quiet.deferredTitle', { at: at(preview.starts_at) })" />
       <dl class="mt-3">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-line-soft py-2">
           <dt class="text-muted">{{ t('campaigns.review.cap') }}</dt>
           <dd class="min-w-0 md:text-end">
             <span class="font-semibold">{{ t('campaigns.review.capLeft', { left: num(preview.daily_cap.remaining), cap: num(preview.daily_cap.cap) }) }}</span>
             {{ ' ' }}<UiChip :tone="preview.daily_cap.fits ? 'ok' : 'warn'">{{ t(preview.daily_cap.fits ? 'campaigns.review.capFits' : 'campaigns.review.capOver') }}</UiChip>
-            <span class="block text-caption text-muted">{{ t(capSourceKey(preview.daily_cap.source), { plan: preview.daily_cap.plan ?? '' }) }} · {{ t('campaigns.review.capResets', { at: formatDateTime(preview.daily_cap.resets_at, locale, preview.daily_cap.timezone) }) }}</span>
+            <span class="block text-caption text-muted">{{ t(capSourceKey(preview.daily_cap.source), { plan: preview.daily_cap.plan ?? '' }) }} · {{ t('campaigns.review.capResets', { at: at(preview.daily_cap.resets_at) }) }}</span>
           </dd>
         </div>
         <div class="flex items-baseline justify-between gap-4 border-b border-line-soft py-2 last:border-b-0"><dt class="text-muted">{{ t('campaigns.review.takes') }}</dt><dd class="font-semibold">{{ eta }}</dd></div>
@@ -47,7 +48,7 @@ const maxDate = computed(() => ymd(new Date(Date.now() + 30 * 86_400_000)))
         </div>
       </dl>
       <UiAlert v-if="split" tone="info" icon="calendar" class="mt-2" :title="t('campaigns.review.split.title', { parts: num(split.parts) })">
-        {{ t('campaigns.review.split.body', { first: num(split.first), perDay: num(split.perDay), at: formatDateTime(split.lastAt, locale, preview.daily_cap.timezone) }) }}
+        {{ t('campaigns.review.split.body', { first: num(split.first), perDay: num(split.perDay), at: at(split.lastAt) }) }}
       </UiAlert>
     </template>
   </CampaignSection>

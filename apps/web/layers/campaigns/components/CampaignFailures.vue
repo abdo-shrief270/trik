@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { operations } from '~/types/api'
-import { failureFix } from '../utils/campaigns'
+import { FAILURE_CAUSES, failureFix } from '../utils/campaigns'
 
 /**
  * Why messages of a campaign failed, by cause, biggest first (GET /campaigns/{campaign}/failures), each with what can be
@@ -17,7 +17,8 @@ async function load() {
   try {
     const data = (await call(useApi().GET('/campaigns/{campaign}/failures', { params: { ...inWorkspace(), path: { campaign: id } } }))).data
     if (id !== props.campaign) return
-    rows.value = data
+    // a cause this build has no words for reads "other"
+    rows.value = data.map((r) => ((FAILURE_CAUSES as readonly string[]).includes(r.cause) ? r : { ...r, cause: 'other' }))
     broken.value = false
   } catch {
     broken.value = rows.value === null

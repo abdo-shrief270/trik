@@ -7,16 +7,10 @@ const { draft, preview, busy, dirty } = d
 const { segments, available } = useSegments()
 const num = (n: number) => formatNumber(n, locale.value)
 
-const picking = ref(false)
-const kind = computed({
-  get: () => (picking.value || draft.segmentId ? 'segment' : 'all'),
-  set: (k: string) => {
-    picking.value = k === 'segment'
-    // null, not undefined: a draft already saved with a segment has to lose it
-    if (k === 'all' && draft.segmentId) draft.segmentId = null
-  },
-})
-const segment = computed({ get: () => draft.segmentId ?? '', set: (id: string) => (draft.segmentId = id || null) })
+// '' while "a segment" is picked and not which one: nothing is saved or sent until it is, so it never goes to everyone.
+// null, not undefined, for everyone: a draft already saved with a segment has to lose it.
+const kind = computed({ get: () => (typeof draft.segmentId === 'string' ? 'segment' : 'all'), set: (k: string) => (draft.segmentId = k === 'segment' ? draft.segmentId || '' : null) })
+const segment = computed({ get: () => draft.segmentId ?? '', set: (id: string) => (draft.segmentId = id) })
 const chosen = computed(() => segments.value.find((s) => s.id === draft.segmentId) ?? null)
 const options = computed(() => [
   // a draft made with a segment this person can't see (or that was deleted) keeps it, and says so
@@ -31,9 +25,9 @@ const stale = computed(() => busy.value || dirty.value)
   <CampaignSection id="audience" :n="2" :title="t('campaigns.wizard.step.audience')" :note="t('campaigns.compose.notes.audience')" :done="!!preview && !stale && preview.audience_count > 0">
     <div class="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_18.75rem]">
       <div class="min-w-0">
-        <template v-if="(available && segments.length) || draft.segmentId">
+        <template v-if="(available && segments.length) || typeof draft.segmentId === 'string'">
           <UiSegmented v-model="kind" size="sm" :label="t('campaigns.wizard.audience.title')" :options="[{ value: 'all', label: t(`campaigns.who.${purpose}`) }, { value: 'segment', label: t('campaigns.compose.aSegment') }]" />
-          <UiSelect v-if="kind === 'segment'" v-model="segment" class="mt-3" :label="t('campaigns.compose.segment')" :options="options" :placeholder="t('campaigns.compose.segmentPick')" />
+          <UiSelect v-if="kind === 'segment'" v-model="segment" class="mt-3" :label="t('campaigns.compose.segment')" :options="options" :placeholder="t('campaigns.compose.segmentPick')" :error="d.fieldError('segment')" />
         </template>
         <p v-else class="font-medium">{{ t(`campaigns.wizard.audience.who.${purpose}`) }}</p>
         <p class="mt-2 text-caption text-muted">{{ t('campaigns.wizard.audience.frozen') }}</p>

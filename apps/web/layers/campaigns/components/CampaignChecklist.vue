@@ -4,11 +4,11 @@ import { formatUsd } from '../../analytics/utils/reports'
 /** "Before it goes": what is ready and what is not, each with its value from the API. Beside the form on a wide screen. */
 const { t, locale } = useI18n()
 const d = useCampaignDraftContext()
-const { preview, message, startsAt, blockers, problems, dirty } = d
+const { preview, message, startsAt, blockers, messageReady, dirty } = d
 const rows = computed(() => {
   const p = preview.value && !dirty.value ? preview.value : null
   return [
-    { id: 'template', ok: !problems.value.length, value: problems.value.length ? t('campaigns.compose.missing') : t('campaigns.compose.approved') },
+    { id: 'template', ok: messageReady.value, value: t(messageReady.value ? 'campaigns.compose.approved' : 'campaigns.compose.missing') },
     { id: 'customers', ok: !!p && p.audience_count > 0, value: p ? formatNumber(p.audience_count, locale.value) : '—' },
     { id: 'starts', ok: !!startsAt.value, value: startsAt.value || t('campaigns.compose.missing') },
     { id: 'limit', ok: !!p && !blockers.value.includes('broadcast-daily-cap'), value: p ? (p.split && p.split.parts > 1 ? t('campaigns.compose.inParts', { n: formatNumber(p.split.parts, locale.value) }) : t('campaigns.compose.oneDay')) : '—' },

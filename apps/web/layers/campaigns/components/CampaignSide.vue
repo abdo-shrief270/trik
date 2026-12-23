@@ -8,7 +8,7 @@ import { CAMPAIGN_STATUSES } from '../utils/campaigns'
  * `all`, a state, or `consent`.
  */
 const props = defineProps<{ current?: string }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const session = useSessionStore()
 const { can } = usePermissions()
 const { segments } = useSegments()
@@ -47,5 +47,6 @@ const DOT: Record<string, string> = { granted: 'bg-success', revoked: 'bg-danger
         <template #item="{ item }"><span v-if="DOT[item.key]" class="size-2 shrink-0 rounded-pill" :class="DOT[item.key]" aria-hidden="true" /></template>
       </UiSideGroup>
     </div>
+    <a :href="helpUrl('campaigns', locale)" target="_blank" rel="noopener" class="relative mt-3 inline-flex items-center gap-2 px-2 text-caption text-indigo hit-44 hover:underline"><UiIcon name="book" :size="14" />{{ t('campaigns.empty.guide') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>
   </div>
 </template>

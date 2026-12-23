@@ -4,6 +4,7 @@
  */
 import type { components } from '~/types/api'
 import { problemMessageKey, type ApiProblem } from '../../../app/utils/problem'
+import { zoneOffsetMinutes } from '../../ui/utils/format'
 import { billingRequiredReason } from '../../billing/utils/billing'
 import { cleanValue, isApproved, templateSupport, type TemplateLike, type TemplateSupport } from '../../inbox/utils/templates'
 
@@ -76,13 +77,16 @@ export interface WizardDraft {
   /** How many {{n}} the template's body has, and the value of each (the same for every customer). */
   count: number
   values: string[]
-  /** A dynamic segment (the `crm` feature); null: everyone who may receive it; undefined: never chosen (left out of the request). */
+  /**
+   * A dynamic segment (the `crm` feature); null: everyone who may receive it; undefined: never chosen (left out of the
+   * request); '': "a segment" was picked but not which one, so nothing is saved or sent (never to everyone by mistake).
+   */
   segmentId?: string | null
 }
 
 export const emptyDraft = (): WizardDraft => ({ name: '', numberId: '', template: null, count: 0, values: [] })
 
-export type DraftProblem = 'name' | 'name-long' | 'number' | 'template' | 'values'
+export type DraftProblem = 'name' | 'name-long' | 'number' | 'template' | 'values' | 'segment'
 
 /** What still stops the first step ("Next" names them instead of failing on the server). */
 export function draftProblems(d: WizardDraft): DraftProblem[] {
@@ -93,6 +97,7 @@ export function draftProblems(d: WizardDraft): DraftProblem[] {
   if (!d.numberId) out.push('number')
   if (!d.template) out.push('template')
   else if (Array.from({ length: d.count }, (_, i) => cleanValue(d.values[i] ?? '')).some((v) => !v)) out.push('values')
+  if (d.segmentId === '') out.push('segment')
   return out
 }
 
@@ -126,6 +131,20 @@ export function draftFromCampaign(c: Pick<Campaign, 'name' | 'number_id' | 'temp
   const params = Array.isArray(body?.parameters) ? (body.parameters as Record<string, unknown>[]) : []
   const values = params.map((p) => (typeof p.text === 'string' ? p.text : ''))
   return { name: c.name, numberId: c.number_id, template: { name: c.template.name, language: c.template.language }, count: values.length, values, segmentId: c.audience?.segment_id ?? undefined }
+}
+
+/** Is what the API holds still the draft this page saved? Not when another tab or person changed it meanwhile. */
+export function sameDraft(a: DraftPayload, b: DraftPayload): boolean {
+  const flat = (d: DraftPayload) => JSON.stringify([d.name, d.number_id, d.template.name, d.template.language, d.template.components.flatMap((c) => c.parameters.map((p) => p.text)), d.segment_id ?? null])
+  return flat(a) === flat(b)
+}
+
+/** The answer was given to other numbers: more people, a higher cost, another start or more days. Then it is asked again. */
+export function movedSince(asked: CampaignPreview, now: CampaignPreview): boolean {
+  return now.audience_count > asked.audience_count
+    || (now.cost_estimate?.cost_micros ?? 0) > (asked.cost_estimate?.cost_micros ?? 0)
+    || now.deferred_for_quiet_hours !== asked.deferred_for_quiet_hours
+    || (now.split?.parts ?? 0) !== (asked.split?.parts ?? 0)
 }
 
 /** Which steps can be opened: the audience needs a saved draft; the time and the review need its preview. */
@@ -190,11 +209,20 @@ export function canCancelRemaining(c: Pick<Campaign, 'status' | 'parts'>): boole
 export const MAX_SCHEDULE_DAYS = 30
 export type ScheduleProblem = 'missing' | 'invalid' | 'past' | 'too-far'
 
-/** The instant of a date (`YYYY-MM-DD`) and time (`HH:MM`) picked on this device: in the future, at most 30 days ahead. */
-export function scheduleInstant(date: string, time: string, now: number): { ok: true; iso: string } | { ok: false; reason: ScheduleProblem } {
+/**
+ * The instant of a date (`YYYY-MM-DD`) and time (`HH:MM`): in the future, at most 30 days ahead. On the clock of `timeZone`
+ * (the shop's, like every time these pages show), else of this device.
+ */
+export function scheduleInstant(date: string, time: string, now: number, timeZone?: string): { ok: true; iso: string } | { ok: false; reason: ScheduleProblem } {
   if (!date || !time) return { ok: false, reason: 'missing' }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { ok: false, reason: 'invalid' }
-  const at = new Date(`${date}T${time}:00`).getTime()
+  let at = new Date(`${date}T${time}:00`).getTime()
+  if (timeZone && Number.isFinite(at)) {
+    const wall = Date.parse(`${date}T${time}:00Z`)
+    // twice: the offset at the instant itself, on the days the clocks change
+    at = wall - zoneOffsetMinutes(new Date(wall), timeZone) * 60_000
+    at = wall - zoneOffsetMinutes(new Date(at), timeZone) * 60_000
+  }
   if (!Number.isFinite(at)) return { ok: false, reason: 'invalid' }
   if (at <= now) return { ok: false, reason: 'past' }
   if (at > now + MAX_SCHEDULE_DAYS * 86_400_000) return { ok: false, reason: 'too-far' }
