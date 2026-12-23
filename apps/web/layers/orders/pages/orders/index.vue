@@ -350,7 +350,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
           </span>
         </template>
         <template #cell-city="{ row: o }"><bdi class="text-soft">{{ city(o) || '—' }}</bdi></template>
-        <template #cell-amount="{ row: o }"><bdi class="font-medium">{{ formatMoney(o.total, locale) }}</bdi></template>
+        <template #cell-amount="{ row: o }"><bdi class="whitespace-nowrap font-medium">{{ formatMoney(o.total, locale) }}</bdi></template>
         <template #cell-payment="{ row: o }">{{ t(`orders.pay.${paymentKind(o)}`) }}</template>
         <template #cell-status="{ row: o }">
           <span class="inline-flex flex-wrap items-center gap-1 stacked:justify-end">

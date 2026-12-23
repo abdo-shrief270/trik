@@ -9454,6 +9454,18 @@
         "campaign_finished": {
           "title": "حملتي خلصت",
           "hint": "كل الرسايل اتبعتت"
+        },
+        "deposit_paid": {
+          "title": "عربون يتدفع",
+          "hint": "الطلب جاهز يتأكد"
+        },
+        "order_refused": {
+          "title": "أوردر يترفض عند الاستلام",
+          "hint": "شركة الشحن بترجّعه"
+        },
+        "template_approved": {
+          "title": "Meta توافق على قالب",
+          "hint": "تقدر تبعته من دلوقتي"
         }
       }
     },

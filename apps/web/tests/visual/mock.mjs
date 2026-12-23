@@ -826,7 +826,7 @@ const AUDIT_EVENTS = [
 /** Settings and billing (S1 to S33): the answers whose shape matters more than a generated sample. */
 const LOCALE_EN = JSON.parse(fs.readFileSync(new URL('../../i18n/locales/en.json', import.meta.url), 'utf8'))
 const permissionKeys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [`${p}${k}`] : permissionKeys(v, `${p}${k}.`)))
-function settingsScreens(pathname, method) {
+function settingsScreens(pathname, method, state) {
   const ok = (data, meta) => ({ status: method === 'POST' ? 201 : 200, body: meta ? { data, meta } : { data } })
   // three stores, one of each kind that has its own page: Shopify, a Google Sheet that is set up, and a custom store
   if (pathname === '/commerce/stores' && method === 'GET') {
@@ -839,7 +839,7 @@ function settingsScreens(pathname, method) {
   }
   if (pathname === '/notifications/preferences') {
     const row = (event, kind, sound) => ({ event, kind, in_app: true, sound, email: false, push: false })
-    return ok({ events: [row('assigned', 'assignment', true), row('mentioned', 'mention', true), row('customer_replied', 'assignment', false), row('order_needs_call', 'order', false), row('delivery_failed', 'order', false), row('campaign_finished', 'system', false), row('daily_summary', 'system', false)], channels: ['in_app', 'sound', 'email', 'push'], delivered_channels: ['in_app', 'sound'] })
+    return ok({ events: [row('assigned', 'assignment', true), row('mentioned', 'mention', true), row('customer_replied', 'assignment', false), row('order_needs_call', 'order', false), row('delivery_failed', 'order', false), row('deposit_paid', 'order', true), row('order_refused', 'order', false), row('campaign_finished', 'system', false), row('template_approved', 'system', false), row('daily_summary', 'system', false)], channels: ['in_app', 'sound', 'email', 'push'], delivered_channels: ['in_app', 'sound'] })
   }
   if (pathname === '/organization') return ok({ id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', permissions: ['organization.settings.view', 'organization.settings.update', 'organization.workspaces.view', 'organization.workspaces.transfer', 'organization.members.view', 'organization.members.manage', 'organization.workspace_members.manage', 'organization.billing.manage', 'organization.reports.view', 'organization.audit.view'] })
   if (pathname === '/organization/reports/brands') {
@@ -848,7 +848,7 @@ function settingsScreens(pathname, method) {
   }
   if (pathname === '/confirmation/settings') {
     return ok({
-      enabled: true, number_id: null, template_name: 'order_confirmation_ar', template_language: 'ar', reminder_template_name: null, reminder_after_minutes: 120, max_reminders: 1, escalate_after_minutes: 120,
+      enabled: true, number_id: null, template_name: 'order_confirmation_ar', template_language: state === 'wronglanguage' ? 'en' : 'ar', reminder_template_name: state === 'wronglanguage' ? 'order_followup' : null, reminder_after_minutes: 120, max_reminders: 1, escalate_after_minutes: 120,
       confirmed_reply: 'تمام! طلبك اتأكد وهيتشحن خلال يومين.', cancelled_reply: 'تم إلغاء الطلب. لو غيرتي رأيك كلمينا في أي وقت.', change_reply: 'تمام، قوليلي عايزة تغيري إيه؟', address_capture: true, address_template_name: 'order_followup', change_options: true,
       ladder: { quiet_hours: '22:00-09:00', stop_on_reply: true }, risk_actions: { deposit_at: 60, call_at: 80, hold_at: null }, checks: { enabled: true, duplicate_window_hours: 24, duplicate_action: 'call', sms_fallback: false },
       deposits: { mode: 'fixed', value: 20000, methods: ['manual', 'link'], instructions: 'InstaPay: beitelotn@instapay\nابعتي صورة التحويل هنا بعد الدفع.', expiry_hours: 24 },
@@ -1638,7 +1638,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (reports) return json(reports.status, reports.body)
     const growth = app === 'web' ? growthPack(pathname, req.method(), state, page.url(), req.url()) : null
     if (growth) return json(growth.status, growth.body)
-    const screens = app === 'web' ? settingsScreens(pathname, req.method()) : null
+    const screens = app === 'web' ? settingsScreens(pathname, req.method(), state) : null
     // a new workspace: the same screens with nothing in their lists yet
     if (screens && (state === 'empty' || state === 'firstrun') && Array.isArray(screens.body.data) && !/catalog|governorates/.test(pathname)) { screens.body.data = []; if (screens.body.meta && 'next_cursor' in screens.body.meta) screens.body.meta.next_cursor = null }
     if (screens) return json(screens.status, screens.body)

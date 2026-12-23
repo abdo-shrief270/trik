@@ -9454,6 +9454,18 @@
         "campaign_finished": {
           "title": "My campaign finishes",
           "hint": "Every message went out"
+        },
+        "deposit_paid": {
+          "title": "A deposit is paid",
+          "hint": "The order is ready to confirm"
+        },
+        "order_refused": {
+          "title": "An order is refused at the door",
+          "hint": "The courier is bringing it back"
+        },
+        "template_approved": {
+          "title": "Meta approves a template",
+          "hint": "It can be sent from now on"
         }
       }
     },

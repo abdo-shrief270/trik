@@ -12,7 +12,7 @@ const { t, locale } = useI18n()
 const NuxtLink = resolveComponent('NuxtLink')
 
 const isolated = (params: Record<string, string> = {}) => Object.fromEntries(Object.entries(params).map(([k, v]) => [k, isolate(v)]))
-const says = computed(() => describeNotification(props.item, orderNo, (m) => formatMoney(m, locale.value)))
+const says = computed(() => describeNotification(props.item, (n) => `#${orderNo(n)}`, (m) => formatMoney(m, locale.value)))
 const detail = computed(() => says.value.detail.map((p) => ('text' in p ? isolate(p.text) : t(p.key, isolated(p.params)))).join(' · '))
 const action = computed(() => notifyAction(props.item, props.to, props.access))
 const tones: Record<NotifyTone, string> = {

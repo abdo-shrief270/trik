@@ -34,7 +34,7 @@ const when = useWhen()
               <UiChip v-if="o.change_request?.status === 'pending'" tone="info">{{ t('ops.change.badge') }}</UiChip>
               <DeliveryChip :status="o.delivery?.status" :order-status="o.status" />
             </span>
-            <span class="shrink-0 text-caption text-muted"><bdi>{{ o.delivery?.courier || '—' }}</bdi></span>
+            <span v-if="o.delivery?.courier" class="shrink-0 text-caption text-muted"><bdi>{{ o.delivery.courier }}</bdi></span>
           </span>
         </NuxtLink>
       </li>

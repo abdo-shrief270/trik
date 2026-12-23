@@ -286,5 +286,5 @@ export function notifyAction(n: ApiNotification, route: NotifyRoute | null, acce
   if (!route || n.target?.type !== 'order') return null
   if (n.event === 'deposit_paid' && !n.read && access.can('orders.orders.confirm')) return { key: 'notify.action.confirm', confirm: n.target.id }
   if (n.event === 'delivery_failed' && access.rescues) return { key: 'notify.action.rescue', to: { path: '/orders/returns' } }
-  return ['delivery_failed', 'order_needs_call', 'deposit_paid', 'order_refused'].includes(n.event) ? { key: 'notify.action.openOrder', to: route } : null
+  return ['delivery_failed', 'order_needs_call', 'deposit_paid'].includes(n.event) ? { key: 'notify.action.openOrder', to: route } : null
 }
