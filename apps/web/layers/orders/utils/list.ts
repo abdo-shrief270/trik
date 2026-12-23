@@ -38,7 +38,7 @@ export function orderFiltersFrom(q: Record<string, unknown>): OrderFilters {
     payment: known(PAYMENTS, q.pay),
     courier: words(q.courier).filter((c) => [...c].length <= COURIER_LENGTH).slice(0, COURIERS_MAX),
     source: known(SOURCES, q.src),
-    ...(from && to && from > to ? { from: null, to: null } : { from, to }),
+    ...(from && to && from <= to ? { from, to } : { from: null, to: null }), // one end alone has no place on the screen
     profit: q.profit === 'profitable' || q.profit === 'loss' ? q.profit : null,
   }
 }

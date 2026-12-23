@@ -11,6 +11,7 @@ describe('the orders list\'s filters', () => {
   })
   it('leaves out what is malformed', () => {
     expect(orderFiltersFrom({ status: 'nope', pay: 'cod,gold', courier: `x,${'y'.repeat(61)}`, src: ['chat'], from: '2026-12-09', to: '2026-12-01', profit: '1' })).toEqual({ ...noOrderFilters(), payment: ['cod'], courier: ['x'] })
+    expect(orderFiltersFrom({ from: '2026-12-01' })).toEqual(noOrderFilters()) // the date chip shows both days or none
     expect(orderFiltersFrom({ courier: Array.from({ length: 14 }, (_, i) => `c${i}`).join(',') }).courier).toHaveLength(10)
   })
   it('asks the API only for what narrows, and never for a profit this person may not see', () => {
