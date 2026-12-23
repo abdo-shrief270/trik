@@ -47,7 +47,8 @@
     },
     "table": {
       "selectAll": "اختار الكل",
-      "selectRow": "اختار {label}"
+      "selectRow": "اختار {label}",
+      "total": "الإجمالي"
     },
     "copy": "انسخ",
     "copied": "اتنسخ",
@@ -164,6 +165,12 @@
         "orders": "أوردرات",
         "people": "ناس"
       }
+    },
+    "when": {
+      "today": "النهارده {time}",
+      "tomorrow": "بكرة {time}",
+      "yesterday": "امبارح {time}",
+      "on": "{day} {time}"
     }
   },
   "shell": {

@@ -305,14 +305,14 @@ describe('feature states (M9)', () => {
       { key: 'reports', view: 'on', new_since: '2026-12-20T00:00:00Z', seen: false },
       { key: 'broken', view: 'whatever' }, null, 7,
     ] })
-    const rest = { badge: null, until: null, notify: false, upgradeRequested: false, hiddenForTeam: false, canHide: false }
+    const rest = { planNames: null, badge: null, until: null, notify: false, upgradeRequested: false, hiddenForTeam: false, canHide: false }
     expect(list.campaigns).toEqual({ view: 'locked', plan: 'Growth', newSince: null, seen: true, expected: null, ...rest })
     // the contract's own shape (WorkspaceFeatureItem): `items`, `feature`, and the plan's key
     expect(parseFeatureDetails({ features, items: [
-      { feature: 'campaigns', view: 'locked', plan: 'growth', seen: true, notify: false, upgrade_requested: true, hidden_for_team: false, can_hide: false },
+      { feature: 'campaigns', view: 'locked', plan: 'growth', plan_names: { ar: 'النمو', en: 'Growth' }, seen: true, notify: false, upgrade_requested: true, hidden_for_team: false, can_hide: false },
       { feature: 'profit', view: 'on', badge: 'beta', plan: null, until: '2027-01-15T00:00:00Z', seen: false, notify: false, upgrade_requested: false, hidden_for_team: true, can_hide: true },
     ] })).toEqual({
-      campaigns: { view: 'locked', plan: 'Growth', newSince: null, seen: true, expected: null, ...rest, upgradeRequested: true },
+      campaigns: { view: 'locked', plan: 'growth', newSince: null, seen: true, expected: null, ...rest, planNames: { ar: 'النمو', en: 'Growth' }, upgradeRequested: true },
       profit: { view: 'on', plan: null, newSince: null, seen: false, expected: null, ...rest, badge: 'beta', until: '2027-01-15T00:00:00Z', hiddenForTeam: true, canHide: true },
     })
     expect(list.risk).toMatchObject({ view: 'coming_soon', expected: '2027-01-19' })

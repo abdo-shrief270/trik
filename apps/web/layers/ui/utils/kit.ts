@@ -35,6 +35,28 @@ export const CHIP_TONE: Record<ChipTone, string> = {
   trik: 'bg-lime text-on-lime',
 }
 
+export type MenuPlacement = 'start' | 'end' | 'side' | 'side-up' | 'up-start' | 'up-end'
+interface Box { top: number; left: number; width: number; height: number }
+
+/**
+ * Where a menu goes when it is lifted out of a box that would clip it (a table that scrolls): fixed coordinates beside its
+ * trigger, on the side `placement` names, the other way up when there is no room, and always inside the window.
+ */
+export function placeMenu(trigger: Box, panel: { width: number; height: number }, window: { width: number; height: number }, placement: MenuPlacement, rtl: boolean, gap = 6, margin = 8): { top: number; left: number } {
+  const clamp = (v: number, size: number, max: number) => Math.max(margin, Math.min(v, max - size - margin))
+  const [right, bottom] = [trigger.left + trigger.width, trigger.top + trigger.height]
+  if (placement.startsWith('side')) {
+    const left = rtl ? trigger.left - gap - panel.width : right + gap
+    return { left: clamp(left, panel.width, window.width), top: clamp(placement === 'side' ? trigger.top : bottom - panel.height, panel.height, window.height) }
+  }
+  const toStart = !placement.endsWith('end')
+  const left = toStart !== rtl ? trigger.left : right - panel.width
+  const [below, above] = [bottom + gap, trigger.top - gap - panel.height]
+  const fitsBelow = below + panel.height <= window.height - margin
+  const top = placement.startsWith('up') ? (above >= margin || !fitsBelow ? above : below) : fitsBelow || above < margin ? below : above
+  return { left: clamp(left, panel.width, window.width), top: clamp(top, panel.height, window.height) }
+}
+
 /** Text-only tone classes. */
 export const TONE_TEXT: Record<Tone, string> = {
   neutral: 'text-muted',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { whenOf } from '../../layers/orders/utils/when'
+import { sentenceStart, whenOf } from '../../layers/ui/utils/when'
 
 // 23 December 2026 is a Wednesday; Cairo is two hours ahead of UTC.
 const now = new Date('2026-12-23T12:00:00Z')
@@ -19,6 +19,11 @@ describe('when something is, the way people say it', () => {
     expect(at('2026-12-18T10:00:00Z')).toMatchObject({ day: 'weekday', date: 'Fri' })
     expect(at('2026-12-30T10:00:00Z')).toMatchObject({ day: 'date', date: '30 Dec' })
     expect(at('2027-01-04T10:00:00Z')).toMatchObject({ day: 'date', date: '4 Jan 2027' })
+  })
+  it('starts a cell with a capital, in English', () => {
+    expect(sentenceStart('today 21:04')).toBe('Today 21:04')
+    expect(sentenceStart('\u2068yesterday 9:00')).toBe('\u2068Yesterday 9:00')
+    expect([sentenceStart('23 Dec'), sentenceStart('النهارده 21:04'), sentenceStart('')]).toEqual(['23 Dec', 'النهارده 21:04', ''])
   })
   it('prints Western digits in Arabic, and nothing for nothing', () => {
     expect(JSON.stringify(at('2026-12-10T19:04:00Z', 'ar'))).not.toMatch(/[٠-٩]/)
