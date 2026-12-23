@@ -29,7 +29,7 @@ const open = ref<number | null>(0)
           <label for="finder" class="block text-[15.5px] font-medium">{{ t('pricing.finderLabel') }}</label>
           <output for="finder" class="mt-1.5 block text-[20px] font-bold">{{ t('pricing.finderValue', { n: formatNumber(orders) }) }}</output>
           <div class="range-hit">
-            <input id="finder" v-model.number="orders" type="range" :min="MIN" :max="MAX" step="50" class="range" :style="{ '--fill': fill }">
+            <input id="finder" v-model.number="orders" type="range" :min="MIN" :max="MAX" step="50" :aria-valuetext="t('pricing.finderValue', { n: formatNumber(orders) })" class="range" :style="{ '--fill': fill }">
           </div>
           <div class="flex justify-between text-caption text-muted" aria-hidden="true"><span dir="ltr">{{ formatNumber(MIN) }}</span><span dir="ltr">{{ formatNumber(MAX) }}</span></div>
         </div>

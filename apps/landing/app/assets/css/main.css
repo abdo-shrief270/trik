@@ -19,6 +19,8 @@ html[dir="rtl"] body,
 html[dir="rtl"] .font-display { font-family: var(--font-arabic); letter-spacing: 0; }
 html[dir="rtl"] :is(h1, h2, h3) { letter-spacing: 0; }
 
+/* A link into a page stops 88 px down, under the sticky header. That is the only offset: a scroll margin on the target adds
+   to it, and the contents lists (useCurrentSection) would then mark the section before the one that was picked. */
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5.5rem; }
 /* Nothing may widen the page; clip keeps sticky working. */
 html, body { overflow-x: clip; }
@@ -137,6 +139,14 @@ html.lenis, html.lenis body { height: auto; }
   .js [data-reveal] { opacity: 1; transform: none; }
 }
 
+/* On paper: everything is there, also what has not been scrolled to or unfolded yet; the header does not repeat. */
+@media print {
+  .js [data-reveal], .js [data-reveal].is-in { opacity: 1; transform: none; transition: none; }
+  .js .fold[data-open="false"] { grid-template-rows: 1fr; transition: none; }
+  .js .fold[data-open="false"] > div { visibility: visible; }
+  header.sticky { position: static; }
+}
+
 /* Legal text and the guides: long reading, 17 px / 1.7. */
 .prose { font-size: 16px; line-height: 1.7; overflow-wrap: break-word; }
 @media (width >= 48rem) { .prose { font-size: 17px; } }
@@ -150,7 +160,7 @@ html.lenis, html.lenis body { height: auto; }
 .prose strong { font-weight: 600; }
 
 /* A guide's text (/help/<slug>): HTML rendered from docs/guides at build time, so it is styled by element here. */
-.help-prose h2, .help-prose h3 { font-family: var(--font-display); font-weight: 700; scroll-margin-top: 6rem; }
+.help-prose h2, .help-prose h3 { font-family: var(--font-display); font-weight: 700; }
 html[dir="rtl"] .help-prose h2, html[dir="rtl"] .help-prose h3 { font-family: var(--font-arabic); }
 .help-prose h2 { margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--trik-surface-border); font-size: 24px; line-height: 1.25; }
 @media (width >= 48rem) { .help-prose h2 { font-size: 26px; } }

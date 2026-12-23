@@ -34,7 +34,7 @@ const levels = computed(() => [{ k: 'high', n: 4 }, { k: 'medium', n: 8 }, { k: 
         </div>
         <table class="w-full border-collapse">
           <thead><tr class="bg-surface-page text-caption text-muted">
-            <th class="w-10 border-b border-line py-2" /><th class="border-b border-line px-2.5 py-2 text-start font-medium">{{ t('board.order') }}</th><th class="border-b border-line px-2.5 py-2 text-start font-medium">{{ t('board.customer') }}</th><th class="border-b border-line px-2.5 py-2 text-start font-medium">{{ t('board.risk') }}</th>
+            <td class="w-10 border-b border-line py-2" /><th class="border-b border-line px-2.5 py-2 text-start font-medium">{{ t('board.order') }}</th><th class="border-b border-line px-2.5 py-2 text-start font-medium">{{ t('board.customer') }}</th><th class="border-b border-line px-2.5 py-2 text-start font-medium">{{ t('board.risk') }}</th>
             <th class="border-b border-line px-2.5 py-2 text-start font-medium"><span class="flex items-center gap-2">{{ t('mock.board.ladder') }}<VisualPin :n="1" /></span></th><th class="border-b border-line px-2.5 py-2 text-start font-medium">{{ t('mock.board.waiting') }}</th>
           </tr></thead>
           <tbody>

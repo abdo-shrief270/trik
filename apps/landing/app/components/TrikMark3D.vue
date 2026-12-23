@@ -45,7 +45,7 @@ const epoch = ref(0) // a WebGL canvas cannot be used again once its context was
 
 function allowed() {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }
-  const env = { reduced: reduced.value, saveData: nav.connection?.saveData === true, webgl: true, deviceMemory: nav.deviceMemory, cores: nav.hardwareConcurrency, size: props.size }
+  const env = { reduced: reduced.value, saveData: nav.connection?.saveData === true, webgl: true, deviceMemory: nav.deviceMemory, cores: nav.hardwareConcurrency, size: props.size, shortSide: Math.min(screen.width, screen.height) }
   if (props.outline || props.still || !allow3D(env)) return false
   try {
     const probe = document.createElement('canvas')

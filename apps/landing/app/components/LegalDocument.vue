@@ -44,7 +44,7 @@ const current = useCurrentSection(article, 'section[id]', anchor(0))
 
     <section class="wrap py-8 lg:py-14">
       <div class="grid grid-cols-1 gap-7 lg:grid-cols-[260px_minmax(0,760px)] lg:gap-18">
-        <!-- Contents: beside the text on wide screens, a closed fold above it on a phone. -->
+        <!-- Contents: beside the text on wide screens, an open fold above it on a phone. -->
         <nav :aria-label="t('legal.contents')" class="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto">
           <details open class="card group lg:hidden">
             <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 font-semibold [&::-webkit-details-marker]:hidden">
@@ -68,7 +68,7 @@ const current = useCurrentSection(article, 'section[id]', anchor(0))
         </nav>
 
         <article ref="article" class="prose min-w-0">
-          <section v-for="(s, i) in sections" :id="anchor(i)" :key="i" class="scroll-mt-24 border-t border-line py-8 first:border-t-0 first:pt-0">
+          <section v-for="(s, i) in sections" :id="anchor(i)" :key="i" class="border-t border-line py-8 first:border-t-0 first:pt-0">
             <h2 class="font-display text-[21px] leading-snug font-bold lg:text-[24px]"><bdi class="me-2.5 inline-block font-normal text-muted">{{ i + 1 }}</bdi>{{ s.title }}</h2>
             <p v-for="(p, j) in s.paragraphs" :key="`p${j}`">{{ p }}</p>
             <ul v-if="s.items.length">

@@ -10,7 +10,14 @@ const open = ref(false)
 watch(() => route.fullPath, () => (open.value = false))
 const bodyLocked = useScrollLock(import.meta.client ? document.body : null)
 watch(open, (v) => (bodyLocked.value = v))
-onKeyStroke('Escape', () => (open.value = false))
+// the page behind the open menu can't be reached with Tab, and Escape hands the keyboard back to the button
+watch(open, (v) => { for (const el of document.querySelectorAll('main, footer')) el.toggleAttribute('inert', v) }, { flush: 'post' })
+const toggle = useTemplateRef<HTMLButtonElement>('toggle')
+onKeyStroke('Escape', () => {
+  if (!open.value) return
+  open.value = false
+  toggle.value?.focus()
+})
 // the menu is a phone thing: close it when the window grows past it
 const wide = useMediaQuery('(min-width: 768px)')
 watch(wide, (v) => v && (open.value = false))
@@ -60,6 +67,7 @@ const inSection = (to: string) => route.path === to || route.path.startsWith(`${
           <StartButton magnetic :chat="false" />
         </div>
         <button
+          ref="toggle"
           type="button"
           class="-me-2.5 grid size-11 place-items-center rounded-control text-text md:hidden"
           :aria-expanded="open"

@@ -24,9 +24,9 @@ describe('the dark theme that follows the device', () => {
 
 describe('the 3D mark', () => {
   const ok = { reduced: false, saveData: false, webgl: true, deviceMemory: 8, cores: 8, size: 164 }
-  it('stays flat for reduced motion, Save-Data, no WebGL and a small device', () => {
+  it('stays flat for reduced motion, Save-Data, no WebGL, a small device and a phone held sideways', () => {
     expect(allow3D(ok)).toBe(true)
-    for (const no of [{ reduced: true }, { saveData: true }, { webgl: false }, { deviceMemory: 1 }]) expect(allow3D({ ...ok, ...no })).toBe(false)
+    for (const no of [{ reduced: true }, { saveData: true }, { webgl: false }, { deviceMemory: 1 }, { shortSide: 390 }]) expect(allow3D({ ...ok, ...no })).toBe(false)
   })
 })
 

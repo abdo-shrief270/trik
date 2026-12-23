@@ -74,7 +74,7 @@ onMounted(() => {
 
     <section class="wrap py-8 lg:py-14">
       <div class="grid grid-cols-1 gap-7 lg:grid-cols-[240px_minmax(0,760px)] lg:gap-18">
-        <!-- Contents: beside the text and sticky on wide screens, a closed fold above it on a phone. -->
+        <!-- Contents: beside the text and sticky on wide screens, an open fold above it on a phone. -->
         <nav :aria-label="t('help.guide.contents')" class="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto">
           <details open class="card group lg:hidden">
             <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 font-semibold [&::-webkit-details-marker]:hidden">

@@ -35,7 +35,7 @@ watch([inView, reduced], ([v, r]) => (v && !r ? resume() : pause()), { immediate
 
 <template>
   <div ref="root" class="card overflow-hidden text-[14px] leading-normal shadow-2" role="img" :aria-label="t('visual.inbox.label')">
-    <div class="flex items-center gap-1.5 border-b border-line px-3 py-2.5">
+    <div class="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2.5">
       <span class="rounded-control border border-indigo-soft bg-indigo-soft px-2.5 py-0.5 text-[13px] font-medium whitespace-nowrap text-indigo-strong">{{ t('visual.inbox.allCount', { n: 7 }) }}</span>
       <span class="rounded-control border border-outline px-2.5 py-0.5 text-[13px] whitespace-nowrap">{{ t('chat.store') }} · 5</span>
       <span class="rounded-control border border-outline px-2.5 py-0.5 text-[13px] whitespace-nowrap">{{ t('visual.inbox.store2') }} · 2</span>

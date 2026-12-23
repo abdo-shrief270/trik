@@ -37,14 +37,16 @@ const fill = (v: number, min: number, max: number) => `${((v - min) / (max - min
           <output :for="`calc-${s.key}`" class="text-[20px] font-bold">{{ s.show(input[s.key]) }}</output>
         </div>
         <div class="range-hit">
-          <input :id="`calc-${s.key}`" v-model.number="input[s.key]" type="range" :min="s.min" :max="s.max" :step="s.step" class="range" :style="{ '--fill': fill(input[s.key], s.min, s.max) }">
+          <input :id="`calc-${s.key}`" v-model.number="input[s.key]" type="range" :min="s.min" :max="s.max" :step="s.step" :aria-valuetext="s.show(input[s.key])" class="range" :style="{ '--fill': fill(input[s.key], s.min, s.max) }">
         </div>
       </div>
     </div>
 
     <div class="flex flex-col rounded-card border border-indigo-soft bg-surface-selected p-5 md:p-7">
       <p class="text-[15.5px] text-soft">{{ t('calc.lost') }}</p>
-      <p class="mt-1.5 text-[46px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[64px]" aria-live="polite">
+      <!-- the number counts up to its value: a screen reader hears the value, once -->
+      <p class="sr-only" aria-live="polite">{{ money(cost.total) }}</p>
+      <p class="mt-1.5 text-[46px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[64px]" aria-hidden="true">
         <bdi class="inline-flex items-baseline gap-[.2em] rtl:flex-row-reverse">
           <span class="text-[.42em] font-semibold tracking-normal text-muted">{{ t('calc.currency') }}</span>
           <span dir="ltr">{{ formatNumber(total) }}</span>

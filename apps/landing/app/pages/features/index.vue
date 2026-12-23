@@ -26,7 +26,7 @@ const no = (i: number) => String(i + 1).padStart(2, '0')
     </section>
 
     <!-- 01: text, then its card -->
-    <section :id="FEATURE_SLUGS[0]" class="band scroll-mt-18">
+    <section :id="FEATURE_SLUGS[0]" class="band -scroll-mt-3.5">
       <div class="wrap grid grid-cols-1 items-center gap-8 py-12 lg:grid-cols-2 lg:gap-14 lg:py-20">
         <FeatureBlock :slug="FEATURE_SLUGS[0]" :index="0" />
         <div v-reveal="120"><FeatureVisual :slug="FEATURE_SLUGS[0]" /></div>
@@ -35,14 +35,14 @@ const no = (i: number) => String(i + 1).padStart(2, '0')
 
     <!-- 02 and 03 side by side -->
     <div class="wrap grid grid-cols-1 lg:grid-cols-2">
-      <section v-for="i in [1, 2]" :id="FEATURE_SLUGS[i]" :key="i" class="flex scroll-mt-18 flex-col gap-8 py-12 max-lg:border-b max-lg:border-line lg:py-20" :class="i === 1 ? 'lg:border-e lg:border-line lg:pe-10' : 'lg:ps-10'">
+      <section v-for="i in [1, 2]" :id="FEATURE_SLUGS[i]" :key="i" class="flex -scroll-mt-3.5 flex-col gap-8 py-12 max-lg:border-b max-lg:border-line lg:py-20" :class="i === 1 ? 'lg:border-e lg:border-line lg:pe-10' : 'lg:ps-10'">
         <FeatureBlock :slug="FEATURE_SLUGS[i]!" :index="i" class="lg:min-h-[250px]" />
         <div v-reveal="120"><FeatureVisual :slug="FEATURE_SLUGS[i]!" /></div>
       </section>
     </div>
 
     <!-- 04: its card, then text -->
-    <section :id="FEATURE_SLUGS[3]" class="band scroll-mt-18 border-b-0 max-lg:border-t-0">
+    <section :id="FEATURE_SLUGS[3]" class="band -scroll-mt-3.5 border-b-0 max-lg:border-t-0">
       <div class="wrap grid grid-cols-1 items-center gap-8 py-12 lg:grid-cols-[1.15fr_1fr] lg:gap-14 lg:py-20">
         <FeatureBlock :slug="FEATURE_SLUGS[3]" :index="3" class="lg:order-2" />
         <div v-reveal="120"><FeatureVisual :slug="FEATURE_SLUGS[3]" /></div>
