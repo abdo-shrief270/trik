@@ -16,9 +16,11 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
 
 - **Sign-in:** email, password and a code from the authenticator app (`POST /v1/admin/session`). The bearer token lives in **sessionStorage**, so it's gone when the tab closes. Sessions end after 30 idle minutes or 8 hours.
 - **Session end:** any 404 or 401 from `/v1/admin` means the session is over (the admin API hides itself), so the app goes back to sign-in.
-- **Step-up:** a 401 `step-up-required` opens the step-up dialog for a fresh code, then retries the call once (`adminCall` in `app/composables/useAdmin.ts`).
+- **Step-up:** a 401 `step-up-required` opens the step-up dialog for a fresh code, then retries the call once (`adminCall` in `app/composables/useAdmin.ts`). The retry runs the call again, so a call that writes reads nothing live: what it sends is fixed before it (`tests/unit/requests.spec.ts`).
+- **Only `/admin`:** HQ's host serves `/v1/admin/*` and nothing else; its plain 404 for any other path would read as an ended session.
 - **Navigation** shows only what the staff member's `platform.*` permissions allow, in four groups: Customers, System,
-  Money, Company (`app/utils/shell.ts`: `NAV`, `navGroups()`). The API checks every request anyway.
+  Money, Company (`app/utils/shell.ts`: `NAV`, `navGroups()`). A page a role may not open is not
+  drawn and asks for nothing (`pagePermission()`). The API checks every request anyway.
 - **Shell** (`app/layouts/default.vue`, `HqNav`, `HqAccountMenu`): from 1200 px the rail and the menu beside it; on a
   tablet the rail and a drawer; on a phone a dark top bar (menu, search, account) and the drawer. Pages have `UiFrame` as
   their root. Ctrl/⌘ K opens the command bar (workspaces, users, pages, actions). Language, theme, "Your access" and
@@ -30,8 +32,10 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
   announcements, staff, audit log.
 - **Feature flags** (`pages/features`, `pages/releases`, `pages/plans/features`, the workspace's Features tab): the API
   decides, the screens only say what it answered (`app/utils/features.ts`). Every screen shows the result and the rule
-  behind it, a change asks the API how many workspaces it touches before it can be saved, and it needs a reason and a
-  fresh code. **Picked customers have no effect while a feature is on `default`** (the server's setting): the page says so.
+  behind it, and a change needs a reason and a fresh code. `useFeaturePreview` asks the API how many workspaces it
+  touches; nothing is saved without that answer, and right before saving it is asked again: other numbers, or someone
+  else's change to the feature, stop the save and are shown. **Picked customers have no effect while a feature is on
+  `default`** (the server's setting), off or stopped: the page says so.
 - **Time:** every date in HQ is Cairo time, date fields included (`app/utils/time.ts`, `useWhen()`).
 - **Phone:** HQ is fully usable at 390 px and nothing scrolls sideways. Lists use `HqTable`: the kit's `UiTable` with a
   `#phone` slot (`HqRow`) for the compact rows of the drawings. `tests/unit/shell.spec.ts` keeps it that way.
@@ -39,7 +43,8 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
   error state with a retry (`UiTable` + `UiEmptyState` / `UiErrorState`, or a card with them). A background refresh
   that fails keeps what is on screen and adds a quiet note. The result of an action is a toast; a form's own error is
   a `UiAlert` in the form. A confirmation is `useConfirm()` (never `window.confirm`); an action that needs a reason is
-  `ActionDialog` (it shows what the action touches, and asks for the fresh code in the same box).
+  `ActionDialog` (it names who it is done to and what it touches, and asks for the fresh code in the same box). When
+  no answer comes back it says so and has to be opened again: a second press could do it twice.
 - **Live regions:** pages never write `role="alert"` / `role="status"` / `aria-live`. Toasts, `UiErrorState` and
   `UiAlert live` own them, and `HqAnnounce` is the one local live region (Health: one stable sentence per state of
   the watch, so a 30-second poll announces nothing; a stopped watch is said once, not once per region).

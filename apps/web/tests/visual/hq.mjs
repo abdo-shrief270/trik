@@ -14,7 +14,7 @@ const F = (feature, state, on, over = {}) => ({
   feature, managed: state !== 'default', state, config: state === 'default' ? 'none' : 'none', plans: [], percent: 100, stage: null, seller_view: 'hidden', expected_at: null, paused_at: null, emergency_at: null,
   next_change: null, needs: [], needed_by: [], on, workspaces: TOTAL, by_rule: { [on ? 'everyone' : 'off']: on || TOTAL }, ...over,
 })
-const change = (n, over) => ({ id: id(700 + n), feature: 'campaigns', at: day(n), scheduled: true, state: null, plans: [], percent: null, status: 'scheduled', stage: null, reason: 'Wider once the send errors stayed low.', created_by: STAFF[0], created_at: ago(72), ...over })
+const change = (n, over) => ({ id: id(700 + n), feature: 'campaigns', at: day(n), scheduled: true, state: null, plans: [], percent: null, status: 'scheduled', stage: null, reason: 'Wider once the send errors stayed low.', created_by: id(500), created_at: ago(72), ...over })
 const FEATURES = [
   F('inbox', 'everyone', 142, { stage: 'live' }), F('orders', 'everyone', 142, { stage: 'live', needed_by: ['commerce', 'risk'] }), F('contacts', 'everyone', 142, { stage: 'live' }),
   F('billing', 'picked', 9, { stage: 'pilot', next_change: { id: id(706), at: day(6), held: false } }), F('whatsapp_onboarding', 'default', 142, { config: 'all' }), F('media', 'default', 0),
@@ -255,7 +255,7 @@ export function hqBilling(pathname, body) {
   const d = body.data
   if (/^\/admin\/workspaces\/[^/]+\/billing$/.test(pathname)) {
     Object.assign(d, { billing_currency: { currency: 'EGP', source: 'country', country: 'EG', country_currency: 'EGP', override: null, override_at: null, locked_at: null }, country_check: { declared: 'EG', numbers: [{ calling_code: '20', country: 'EG' }, { calling_code: '966', country: 'SA' }], mismatch: true } })
-    Object.assign(d.credit, { currency: 'EGP', balances: { EGP: d.credit.balance }, entries: d.credit.entries.map((e) => ({ ...e, currency: 'EGP' })) })
+    Object.assign(d.credit, { currency: 'EGP', balances: { EGP: d.credit.balance }, entries: d.credit.entries.map((e) => ({ ...e, currency: 'EGP', created_by: e.created_by && id(503) })) })
   }
   if (pathname === '/admin/billing/plans') {
     d.forEach((p, i) => Object.assign(p, { prices: i === 1 ? { SAR: { monthly_price: 14_900, annual_price: 143_040, overage_price: 30 }, USD: { monthly_price: 3900, annual_price: 37_440, overage_price: 8 } } : {}, subscriptions: { trialing: [9, 14, 2][i], active: [51, 17, 16][i], past_due: [4, 2, 0][i], cancelled: 3, expired: 6 }, monthly_revenue: { EGP: [2_744_500, 2_848_100, 6_398_400][i] } }))
