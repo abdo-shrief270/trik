@@ -1,37 +1,23 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
+import { MIN_SAMPLE, savedRefusals } from '../utils/charts'
+import { shareOf } from '../utils/reports'
 import { change, duration, pct, type Metric } from '../utils/results'
-import type { TableColumn } from '../../ui/components/UiTable.vue'
 
 type Results = components['schemas']['PilotResults']
 
-// Before vs after Trik for this seller: what the pilot promises, from the orders' own statuses.
-const { t, locale } = useI18n()
+// Your results (W26): before vs after Trik for this seller, what the pilot promises, from the orders' own statuses.
+const { t, locale, num } = useReportText()
 const toast = useToast()
-const session = useSessionStore()
 const { can } = usePermissions()
-useHead({ title: () => `${t('results.title')} · ${t('brand.name')}` })
+const { view, enabled } = useFeatures()
+const phone = usePhone()
 
-const { data, status, error, refresh } = useAsyncData(
-  () => `results:${session.workspaceId}`,
-  async () => (await call(useApi().GET('/analytics/pilot', { params: inWorkspace() }))).data ?? null,
-  { watch: [() => session.workspaceId] },
-)
-
-const loadError = computed(() => {
-  const e: unknown = error.value?.cause ?? error.value
-  return e instanceof ApiError ? e : null
-})
-
+const report = useReport<Results>('results', () => useApi().GET('/analytics/pilot', { params: inWorkspace() }))
+const data = report.data
 const canManage = computed(() => can('analytics.reports.manage'))
-const { enabled } = useFeatures()
-const inboxOn = computed(() => enabled('inbox'))
-// Where the reports area is on (#140), this page is one of its reports: a way back to the dashboard.
-const { loaded: featuresLoaded } = useFeatures()
-const reportsOn = computed(() => featuresLoaded.value && enabled('reports'))
-const dateFmt = (iso?: string | null, withTime = false) => (withTime ? formatDateTime(iso, locale.value) : formatDate(iso, locale.value))
+const dateFmt = (iso?: string | null) => formatDate(iso, locale.value, 'short', data.value?.timezone)
 const dayFmt = (iso?: string) => (iso ? formatDate(`${iso}T12:00:00`, locale.value, 'short') : '')
-const num = (n?: number | null) => formatNumber(n, locale.value)
 
 const METRICS: { id: Metric; of: (c: Record<string, number>) => [number, number] }[] = [
   { id: 'refusal', of: (c) => [c.refused ?? 0, (c.delivered ?? 0) + (c.refused ?? 0)] },
@@ -43,38 +29,48 @@ const rate = (p: Results['baseline'] | undefined, m: Metric) => (p?.rates as Rec
 const ROWS = ['placed', 'confirmed', 'cancelled', 'shipped', 'delivered', 'refused', 'open'] as const
 const units = computed(() => ({ h: t('results.units.h'), min: t('results.units.min') }))
 const recent = computed(() => [...(data.value?.daily ?? [])].reverse().slice(0, 14))
-const today = new Date().toISOString().slice(0, 10)
+const today = computed(() => todayIn(data.value?.timezone ?? 'Africa/Cairo'))
 
 const tiles = computed(() => METRICS.map((m) => {
-  const c = change(data.value?.change?.[m.id], m.id, locale.value)
   const [n, total] = m.of(counts(data.value?.after))
   const [wasN, wasTotal] = m.of(counts(data.value?.baseline))
+  // one refusal of three orders is not "33 points worse"
+  const c = change(total >= MIN_SAMPLE && wasTotal >= MIN_SAMPLE ? data.value?.change?.[m.id] : null, m.id, locale.value)
   return {
     id: m.id,
     after: pct(rate(data.value?.after, m.id), locale.value),
     before: pct(rate(data.value?.baseline, m.id), locale.value),
     change: c,
-    direction: c.sign > 0 ? ('up' as const) : c.sign < 0 ? ('down' as const) : ('flat' as const),
     of: t(`results.of.${m.id}`, { n: num(n), total: num(total) }),
     was: t('results.wasBefore', { n: num(wasN), total: num(wasTotal) }),
   }
 }))
 
-const countColumns = computed<TableColumn[]>(() => [
-  { id: 'label', label: t('results.status'), hideLabel: true },
+const saved = computed(() => {
+  const door = (c: Record<string, number>) => ({ delivered: c.delivered ?? 0, refused: c.refused ?? 0 })
+  return savedRefusals(door(counts(data.value?.baseline)), door(counts(data.value?.after)))
+})
+/** What each count is a share of: the orders placed, the ones shipped, or the ones that reached the door. */
+const BASE: Partial<Record<(typeof ROWS)[number], { key: string; of: (c: Record<string, number>) => number }>> = {
+  confirmed: { key: 'placed', of: (c) => c.placed ?? 0 }, cancelled: { key: 'placed', of: (c) => c.placed ?? 0 }, shipped: { key: 'placed', of: (c) => c.placed ?? 0 },
+  delivered: { key: 'shipped', of: (c) => c.shipped ?? 0 }, refused: { key: 'door', of: (c) => (c.delivered ?? 0) + (c.refused ?? 0) },
+}
+const countColumns = computed(() => [
+  { id: 'label', label: t('results.status') },
   { id: 'before', label: t('results.before'), numeric: true },
   { id: 'after', label: t('results.after'), numeric: true },
 ])
-const countRows = computed(() => [
-  ...ROWS.map((r) => ({ id: r as string, label: t(`results.row.${r}`), before: num(counts(data.value?.baseline)[r]), after: num(counts(data.value?.after)[r]) })),
-  {
-    id: 'timeToConfirm',
-    label: t('results.row.timeToConfirm'),
-    before: duration(counts(data.value?.baseline).median_confirm_minutes, units.value, locale.value),
-    after: duration(counts(data.value?.after).median_confirm_minutes, units.value, locale.value),
-  },
-])
-const dayColumns = computed<TableColumn[]>(() => [
+const countRows = computed(() => {
+  const [was, now] = [counts(data.value?.baseline), counts(data.value?.after)]
+  return [
+    ...ROWS.map((r) => ({
+      id: r as string, label: t(`results.row.${r}`), base: BASE[r] ? t(`results.share.${BASE[r].key}`) : '', before: num(was[r] ?? 0), after: num(now[r] ?? 0),
+      beforeShare: BASE[r] ? pct(shareOf(was[r] ?? 0, BASE[r].of(was)), locale.value) : '', afterShare: BASE[r] ? pct(shareOf(now[r] ?? 0, BASE[r].of(now)), locale.value) : '',
+    })),
+    { id: 'timeToConfirm', label: t('results.row.timeToConfirm'), base: '', before: duration(was.median_confirm_minutes, units.value, locale.value), after: duration(now.median_confirm_minutes, units.value, locale.value), beforeShare: '', afterShare: '' },
+  ]
+})
+const dayColumns = computed(() => [
   { id: 'date', label: t('results.day'), class: 'whitespace-nowrap' },
   { id: 'placed', label: t('results.row.placed'), numeric: true },
   { id: 'confirmed', label: t('results.row.confirmed'), numeric: true },
@@ -87,18 +83,18 @@ const liveDate = ref('')
 const baselineDays = ref('90')
 const saving = ref(false)
 function startEdit() {
-  liveDate.value = data.value?.live_at ? new Date(data.value.live_at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10)
+  liveDate.value = data.value?.live_at ? todayIn(data.value.timezone, new Date(data.value.live_at)) : today.value
   baselineDays.value = String(data.value?.baseline_days ?? 90)
   editing.value = true
 }
 async function saveLive(useFirst = false) {
   saving.value = true
   try {
-    const res = await call(useApi().PUT('/analytics/pilot', {
+    await call(useApi().PUT('/analytics/pilot', {
       params: inWorkspace(),
-      body: { live_at: useFirst ? null : new Date(`${liveDate.value}T00:00:00`).toISOString(), baseline_days: Number(baselineDays.value) },
+      body: { live_at: useFirst ? null : dayBounds(liveDate.value, data.value?.timezone ?? 'Africa/Cairo')?.from ?? null, baseline_days: Number(baselineDays.value) },
     }))
-    if (res.data) data.value = res.data
+    await report.refresh()
     editing.value = false
     toast.success(t('results.saved'))
   } catch (e) {
@@ -116,7 +112,7 @@ async function downloadWeekly() {
     // call() hands back the body itself: with parseAs 'blob', the file
     const file = await call(useApi().GET('/analytics/pilot/weekly.csv', { params: inWorkspace(), parseAs: 'blob' }))
     const url = URL.createObjectURL(file)
-    const a = Object.assign(document.createElement('a'), { href: url, download: `trik-results-${new Date().toISOString().slice(0, 10)}.csv` })
+    const a = Object.assign(document.createElement('a'), { href: url, download: `trik-results-${today.value}.csv` })
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -130,41 +126,26 @@ async function downloadWeekly() {
 </script>
 
 <template>
-  <UiPage>
-    <UiPageHeader :title="t('results.title')" :subtitle="t('results.sub')" :back-to="reportsOn ? '/reports' : undefined" :back-label="reportsOn ? t('reports.title') : undefined" :help-href="helpUrl('results', locale)">
-      <template #actions>
-        <UiButton variant="ghost" to="/reports/confirmation">{{ t('confirmationReport.title') }}<UiIcon name="chevronRight" :size="16" /></UiButton>
-        <UiButton variant="secondary" :loading="downloading" @click="downloadWeekly"><UiIcon name="arrowDown" :size="16" />{{ t('results.download') }}</UiButton>
-      </template>
-    </UiPageHeader>
-
-    <!-- Loading: the go-live line, the three tiles, the two tables -->
-    <div v-if="status === 'pending' && !data" aria-busy="true">
-      <UiSkeleton class="h-16 w-full !rounded-card" />
-      <div class="mt-6 grid gap-4 md:grid-cols-3"><UiStat v-for="m in METRICS" :key="m.id" :label="t(`results.metric.${m.id}`)" loading /></div>
-      <div class="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]"><UiSkeleton class="h-80 w-full !rounded-card" /><UiSkeleton class="h-80 w-full !rounded-card" /></div>
-    </div>
-    <UiErrorState
-      v-else-if="status === 'error'"
-      :message="loadError ? t(problemMessageKey(loadError.problem)) : t('errors.generic')"
-      :request-id="loadError?.problem.requestId"
-      support-to="/support"
-      @retry="refresh()"
-    />
-
-    <template v-else-if="data">
-      <!-- go-live -->
-      <UiCard :aria-label="t('results.liveTitle')">
-        <div>
+  <ReportsFrame report="results" :ranged="false" :sub="t('results.sub')" help="results-measured" :help-label="t('results.empty.guide')">
+    <template #actions>
+      <UiButton size="sm" variant="secondary" class="max-md:ms-auto" :aria-label="t('results.download')" :loading="downloading" @click="downloadWeekly"><UiIcon name="download" :size="14" /><span class="max-md:sr-only">{{ t('results.download') }}</span></UiButton>
+    </template>
+    <ReportBody :report="report">
+      <div v-if="data" class="space-y-4">
+        <!-- go-live -->
+        <section class="rounded-card border border-line bg-surface px-4 py-3 max-md:border-indigo-soft max-md:bg-surface-selected" :aria-label="t('results.liveTitle')">
           <div v-if="!editing" class="flex flex-wrap items-center justify-between gap-3">
-            <p class="text-body">
+            <p class="flex min-w-0 flex-1 basis-64 items-start gap-3">
               <template v-if="data.live_at">
-                {{ t('results.liveOn', { date: dateFmt(data.live_at, true) }) }}
-                <span class="text-muted">· {{ data.live_at_source === 'set' ? t('results.liveSet') : t('results.liveFirst') }} · {{ t('results.baselineDays', { n: data.baseline_days }) }}</span>
+                <UiIcon name="check" :size="16" class="mt-0.5 shrink-0 text-success" />
+                <span><b class="font-semibold">{{ t('results.liveOn', { date: formatDate(data.live_at, locale, locale === 'ar' ? 'long' : 'medium', data.timezone) }) }}</b><span class="text-muted"> · {{ data.live_at_source === 'set' ? t('results.liveSet') : t('results.liveFirst') }} · {{ t('results.baselineDays', { n: data.baseline_days }) }}</span></span>
               </template>
               <template v-else>{{ t('results.notLive') }}</template>
             </p>
-            <UiButton v-if="canManage" size="sm" variant="secondary" @click="startEdit">{{ data.live_at ? t('results.changeLive') : t('results.setLive') }}</UiButton>
+            <div class="flex items-center gap-3">
+              <NuxtLink v-if="view('orders') === 'on'" to="/reports/confirmation" class="relative text-caption text-indigo hit-44 hover:underline">{{ t('confirmationReport.title') }}</NuxtLink>
+              <UiButton v-if="canManage" size="sm" variant="secondary" @click="startEdit">{{ data.live_at ? t('results.changeLive') : t('results.setLive') }}</UiButton>
+            </div>
           </div>
           <form v-else class="flex flex-wrap items-end gap-3" @submit.prevent="saveLive()">
             <UiDateField v-model="liveDate" class="max-sm:w-full" :label="t('results.liveDate')" required :max="today" />
@@ -175,71 +156,67 @@ async function downloadWeekly() {
               <UiButton variant="ghost" @click="editing = false">{{ t('orders.discard') }}</UiButton>
             </div>
           </form>
-        </div>
-      </UiCard>
-
-      <UiCard v-if="!data.baseline || !data.after" class="mt-6">
-        <UiEmptyState
-          variant="first-run"
-          icon="results"
-          :title="t('results.empty.title')"
-          :body="t('results.empty.body')"
-          :steps="[t('results.empty.step1'), t('results.empty.step2'), t('results.empty.step3')]"
-          :learn-more-href="helpUrl('results', locale)"
-          :learn-more-label="t('results.empty.guide')"
-        >
-          <UiButton to="/confirmations/settings" size="sm">{{ t('results.empty.action') }}</UiButton>
-        </UiEmptyState>
-      </UiCard>
-
-      <template v-else>
-        <!-- the promise -->
-        <section class="mt-6 grid gap-4 md:grid-cols-3" :aria-label="t('results.promise')">
-          <UiStat
-            v-for="tile in tiles"
-            :key="tile.id"
-            :class="{ 'ring-2 ring-indigo/20': tile.id === 'refusal' }"
-            :label="t(`results.metric.${tile.id}`)"
-            :value="tile.after"
-            :delta="t('results.points', { n: tile.change.text })"
-            :delta-tone="tile.change.tone"
-            :delta-direction="tile.direction"
-            :hint="t('results.wasRate', { v: tile.before })"
-          >
-            <p class="mt-3 text-sm text-muted">{{ tile.of }}<span class="block">{{ tile.was }}</span></p>
-          </UiStat>
         </section>
 
-        <div class="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-          <!-- counts -->
-          <UiCard :title="t('results.counts')" flush class="min-w-0 overflow-hidden">
-            <template #help><UiHelp :title="t('help.results.title')" :text="t('help.results.body')" :href="helpUrl('results-measured', locale)" /></template>
-            <UiTable class="!rounded-none !border-0" :caption="t('results.counts')" :columns="countColumns" :rows="countRows" density="compact">
-              <template #head-before>{{ t('results.before') }}<span class="block font-normal whitespace-normal">{{ dateFmt(data.baseline.from) }} – {{ dateFmt(data.baseline.to) }}</span></template>
-              <template #head-after>{{ t('results.after') }}<span class="block font-normal whitespace-normal">{{ t('results.since', { date: dateFmt(data.after.from) }) }}</span></template>
-              <template #cell-before="{ row }"><span class="text-muted">{{ row.before }}</span></template>
-              <template #cell-after="{ row }"><span class="font-semibold">{{ row.after }}</span></template>
-            </UiTable>
-          </UiCard>
+        <UiCard v-if="!data.baseline || !data.after">
+          <UiEmptyState
+            variant="first-run"
+            icon="results"
+            :title="t('results.empty.title')"
+            :body="t('results.empty.body')"
+            :steps="[t('results.empty.step1'), t('results.empty.step2'), t('results.empty.step3')]"
+            :learn-more-href="helpUrl('results', locale)"
+            :learn-more-label="t('results.empty.guide')"
+          >
+            <UiButton v-if="can('confirmation.settings.view')" to="/confirmations/settings" size="sm">{{ t('results.empty.action') }}</UiButton>
+          </UiEmptyState>
+        </UiCard>
 
-          <!-- recent days -->
-          <UiCard :title="t('results.recent')" flush class="min-w-0 overflow-hidden">
-            <UiTable class="!rounded-none !border-0" :caption="t('results.recent')" :columns="dayColumns" :rows="recent" row-key="date" density="compact">
-              <template #head-refusal><span class="inline-block whitespace-normal">{{ t('results.metric.refusal') }}</span></template>
-              <template #cell-date="{ row }">{{ dayFmt(row.date) }}</template>
-              <template #cell-placed="{ row }">{{ num(row.placed) }}</template>
-              <template #cell-confirmed="{ row }">{{ num(row.confirmed) }}</template>
-              <template #cell-refusal="{ row }">{{ pct(row.rates?.refusal ?? null, locale) }}</template>
-              <template #empty><p class="px-5 py-6 text-muted sm:px-6">{{ t('results.noRecent') }}</p></template>
-            </UiTable>
-          </UiCard>
-        </div>
+        <template v-else>
+          <!-- the promise -->
+          <section class="grid gap-3 md:grid-cols-3" :aria-label="t('results.promise')">
+            <article v-for="tile in tiles" :key="tile.id" class="rounded-card border bg-surface px-4 py-3.5" :class="tile.id === 'refusal' ? 'border-indigo/40 ring-2 ring-indigo/10' : 'border-line'">
+              <h2 class="text-caption text-muted">{{ t(`results.metric.${tile.id}`) }}</h2>
+              <p class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <bdi class="font-display text-kpi font-bold tabular-nums">{{ tile.after }}</bdi>
+                <span v-if="tile.change.text !== '—'" class="rounded-chip px-1.5 text-xs/5 font-medium" :class="{ success: 'bg-success-bg', danger: 'bg-danger-bg', neutral: 'bg-surface-sunken' }[tile.change.tone]"><ReportDelta :delta="{ text: t('results.points', { n: tile.change.text.replace(/^[+−]/, '') }), sign: tile.change.sign, tone: tile.change.tone === 'success' ? 'good' : tile.change.tone === 'danger' ? 'bad' : 'flat' }" /></span>
+                <span class="text-caption text-muted">{{ t('results.wasRate', { v: tile.before }) }}</span>
+              </p>
+              <p class="mt-1.5 text-caption text-muted">{{ tile.of }}<span class="block">{{ tile.was }}</span></p>
+            </article>
+          </section>
 
-        <p class="mt-6 text-sm text-muted">{{ t('results.note') }}</p>
-      </template>
+          <UiAlert v-if="saved" tone="success">
+            {{ t('results.saving.body', { reached: num(saved.reached), expected: num(saved.expected), refused: num(saved.expected - saved.saved) }) }} <b class="font-semibold">{{ t(`results.saving.saved.${pluralForm(saved.saved, locale)}`, { n: num(saved.saved) }) }}</b>
+            <template v-if="enabled('reports')" #action><NuxtLink to="/reports/funnel" class="relative text-indigo hit-44 hover:underline">{{ t('results.saving.link') }}</NuxtLink></template>
+          </UiAlert>
 
-      <!-- how fast customers hear from a person (#231), where the inbox is on -->
-      <ResponseTimesCard v-if="inboxOn" class="mt-6" />
-    </template>
-  </UiPage>
+          <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+            <div class="min-w-0">
+              <UiCard :title="t('results.counts')" :description="t('results.countsSub')" flush class="overflow-hidden">
+                <template #help><UiHelp :title="t('help.results.title')" :text="t('help.results.body')" :href="helpUrl('results-measured', locale)" /></template>
+                <UiTable class="!rounded-none !border-0 max-md:[&_td]:px-2.5 max-md:[&_th]:px-2.5" :caption="t('results.counts')" :columns="countColumns" :rows="countRows">
+                  <template #head-before><span class="whitespace-normal">{{ t('results.before') }}<span class="max-md:hidden"> · </span><span class="font-normal max-md:block">{{ dateFmt(data.baseline.from) }} – {{ dateFmt(data.baseline.to) }}</span></span></template>
+                  <template #head-after><span class="whitespace-normal">{{ t('results.after') }}<span class="max-md:hidden"> · </span><span class="font-normal max-md:block">{{ t('results.since', { date: dateFmt(data.after.from) }) }}</span></span></template>
+                  <template #cell-label="{ row }">{{ row.label }}<span v-if="row.base" class="text-caption text-muted max-md:block"><span class="max-md:hidden"> · </span>{{ row.base }}</span></template>
+                  <template #cell-before="{ row }">{{ row.before }}<span class="text-caption text-muted md:inline-block md:w-14" :class="{ 'max-md:hidden': !row.beforeShare }"><span class="md:hidden"> · </span><bdi>{{ row.beforeShare }}</bdi></span></template>
+                  <template #cell-after="{ row }"><span class="font-semibold">{{ row.after }}</span><span class="text-caption text-muted md:inline-block md:w-14" :class="{ 'max-md:hidden': !row.afterShare }"><span class="md:hidden"> · </span><bdi>{{ row.afterShare }}</bdi></span></template>
+                </UiTable>
+              </UiCard>
+              <p class="mt-3 text-caption text-muted">{{ t('results.note') }}</p>
+            </div>
+            <UiCard :title="t('results.recent')" flush class="min-w-0 overflow-hidden">
+              <UiTable class="!rounded-none !border-0" :caption="t('results.recent')" :columns="dayColumns" :rows="recent" row-key="date" :density="phone ? 'compact' : 'comfortable'">
+                <template #cell-date="{ row }">{{ dayFmt(row.date) }}</template>
+                <template #cell-placed="{ row }">{{ num(row.placed ?? 0) }}</template>
+                <template #cell-confirmed="{ row }">{{ num(row.confirmed ?? 0) }}</template>
+                <template #cell-refusal="{ row }"><bdi v-if="row.rates?.refusal != null">{{ pct(row.rates.refusal, locale) }}</bdi><span v-else class="text-muted">{{ (row.shipped ?? 0) > 0 ? t('results.onTheWay') : '—' }}</span></template>
+                <template #empty><p class="px-4 py-4 text-muted">{{ t('results.noRecent') }}</p></template>
+              </UiTable>
+            </UiCard>
+          </div>
+        </template>
+      </div>
+    </ReportBody>
+  </ReportsFrame>
 </template>
