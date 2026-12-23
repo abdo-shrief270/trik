@@ -1725,7 +1725,8 @@
     "submitTotal": "Create the order · {total}",
     "guide": "Guide",
     "qtyLess": "One less",
-    "qtyMore": "One more"
+    "qtyMore": "One more",
+    "picked": "{name} added."
   },
   "settingsNav": {
     "account": "Account",

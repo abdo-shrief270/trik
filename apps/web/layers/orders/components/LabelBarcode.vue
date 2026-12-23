@@ -11,7 +11,7 @@ const code = computed(() => code128(props.value))
 
 <template>
   <svg v-if="code" role="img" :aria-label="label" :viewBox="`0 0 ${code.width} 10`" preserveAspectRatio="none" shape-rendering="crispEdges" class="block size-full" data-barcode>
-    <rect x="0" y="0" :width="code.width" height="10" fill="#fff" />
-    <rect v-for="(b, i) in code.bars" :key="i" :x="b[0]" y="0" :width="b[1]" height="10" fill="#000" />
+    <rect x="0" y="0" :width="code.width" height="10" fill="white" />
+    <rect v-for="(b, i) in code.bars" :key="i" :x="b[0]" y="0" :width="b[1]" height="10" fill="black" />
   </svg>
 </template>

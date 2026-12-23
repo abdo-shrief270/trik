@@ -229,6 +229,25 @@ async function act(page, job) {
     if (await search.count()) await search.fill('٠١٠')
     await page.waitForTimeout(600)
   }
+  // orders and home
+  if (job.name === 'orders-selected') {
+    const boxes = page.locator('main tbody input[type=checkbox]')
+    if ((await boxes.count()) > 0) await boxes.first().check({ force: true })
+    await page.waitForTimeout(300)
+  }
+  if (job.name === 'order-new-filled') {
+    await page.locator('#new-order input[type=tel]').fill('01012345680')
+    const cells = page.locator('#new-items ~ * li').first().locator('input')
+    for (const [n, v] of ['فستان كتان', 'بيج · S', '1', '1190'].entries()) await cells.nth(n).fill(v)
+    await page.waitForTimeout(1700)
+  }
+  if (job.name === 'order-new-invalid') {
+    await page.locator('#new-order button[type=submit]:visible').first().click()
+    await page.waitForTimeout(300)
+  }
+  if (job.name === 'order-new-picker') await click('#new-items ~ * button[aria-haspopup=dialog]')
+  if (job.name === 'returns-record') await click('main header button.ms-auto, main header div.ms-auto > button:last-child')
+  if (job.name === 'returns-reschedule') await click('main [data-row-key] button.stacked\\:w-full')
   if (job.name === 'confirmations-selected') {
     const boxes = page.locator('main tbody input[type=checkbox]')
     if ((await boxes.count()) > 1) {

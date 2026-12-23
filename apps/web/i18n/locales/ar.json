@@ -1725,7 +1725,8 @@
     "submitTotal": "اعمل الطلب · {total}",
     "guide": "الدليل",
     "qtyLess": "قلّل واحد",
-    "qtyMore": "زوّد واحد"
+    "qtyMore": "زوّد واحد",
+    "picked": "{name} اتضاف."
   },
   "settingsNav": {
     "account": "الحساب",

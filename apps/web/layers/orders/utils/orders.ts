@@ -11,7 +11,15 @@ export function parsePounds(input: string): number | null {
   return Math.round(Number(western) * 100)
 }
 
-export interface DraftItem { title: string; variant: string; quantity: string; price: string }
+export interface DraftItem {
+  title: string
+  variant: string
+  quantity: string
+  price: string
+  /** Set when the item was picked from the catalogue: its SKU goes with the order, its stock shows under the row. */
+  sku?: string
+  stock?: number | null
+}
 
 export function itemTotal(i: DraftItem): number {
   const q = Number.parseInt(i.quantity, 10)
@@ -114,3 +122,27 @@ export function needsCourier(o: { status?: string; delivery?: { tracking_number?
 export function hasLabel(o: { delivery?: { tracking_number?: string | null } | null }): boolean {
   return !!o.delivery?.tracking_number
 }
+
+export interface PickedVariant { title?: string; sku?: string | null; price?: number | null; stock?: number | null }
+export interface PickedProduct { title: string; sku?: string | null; price: number | null; stock: number | null; variants: PickedVariant[] }
+
+/** A catalogue product (or one of its variants) as an order line: a variant without its own price or SKU has the product's. */
+export function pickedItem(p: PickedProduct, v?: PickedVariant | null): DraftItem {
+  const price = v?.price ?? p.price
+  const sku = v?.sku ?? p.sku
+  return { title: p.title, variant: v?.title ?? '', quantity: '1', price: price === null || price === undefined ? '' : String(price / 100), ...(sku ? { sku } : {}), stock: v ? v.stock ?? null : p.stock }
+}
+
+/** The list after picking: the same line again is one more of it, and the first empty row is filled before a new one is added. */
+export function addPicked(items: readonly DraftItem[], picked: DraftItem): DraftItem[] {
+  const same = items.findIndex((i) => i.title === picked.title && i.variant === picked.variant && i.price === picked.price)
+  if (same >= 0) return items.map((i, n) => (n === same ? { ...i, quantity: String((Number.parseInt(i.quantity, 10) || 0) + 1) } : i))
+  const empty = items.findIndex((i) => !i.title.trim() && !i.price.trim() && !i.variant.trim())
+  return empty >= 0 ? items.map((i, n) => (n === empty ? picked : i)) : [...items, picked]
+}
+
+/** Digits of a typed phone (Arabic digits too), with its leading +, as the API takes it. */
+export const phoneBody = (typed: string): string => typed.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[^\d+]/g, '')
+
+/** Enough of a phone to look its customer up or to score its risk (POST /orders' own limits). */
+export const phoneComplete = (typed: string): boolean => { const n = phoneBody(typed).replace(/\D/g, '').length; return n >= 10 && n <= 15 }
