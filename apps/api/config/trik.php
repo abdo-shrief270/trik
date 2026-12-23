@@ -234,6 +234,10 @@ return [
         ],
     ],
 
+    // "New sign-in to your account" emails (E12), for every account: off in production until the owner turns them on. The
+    // devices are remembered either way (Identity README).
+    'sign_in_notices' => (bool) env('SIGN_IN_NOTICES', env('APP_ENV', 'production') !== 'production'),
+
     'features' => [
         'inbox' => env('FEATURE_INBOX', 'all'),
         'orders' => env('FEATURE_ORDERS', 'all'),

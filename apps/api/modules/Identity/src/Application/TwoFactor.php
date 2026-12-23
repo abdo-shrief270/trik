@@ -12,12 +12,14 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Modules\Identity\Domain\Totp;
 use Modules\Identity\Infrastructure\Models\User;
+use Modules\Identity\Infrastructure\Notifications\AccountNotice;
 
 /**
  * Two-step sign-in with an authenticator app (#36). Rules:
  *  - turning it on, off, or making new recovery codes needs the password (and turning it off, a code too);
  *  - it's on only once a code from the app confirms the setup;
  *  - a code works once (the last time step used is kept), within one step of clock drift;
+ *  - its owner is emailed when it is turned on or off (E12);
  *  - 10 recovery codes, shown once, stored as hashes, each usable once;
  *  - signing in with a password then needs a code: login hands out a 5-minute challenge, 5 tries, and codes are also
  *    limited per account (10 wrong codes in 15 minutes lock that account's codes for the rest).
@@ -75,6 +77,7 @@ final class TwoFactor
 
             [$plain, $hashes] = self::recoveryCodes();
             $user->forceFill(['two_factor_confirmed_at' => now(), 'two_factor_last_step' => $step, 'two_factor_recovery_codes' => $hashes])->save();
+            $user->notify(new AccountNotice('two_factor_on'));
 
             return $plain;
         });
@@ -90,7 +93,10 @@ final class TwoFactor
             throw ValidationException::withMessages(['code' => 'That code is not right.']);
         }
 
-        $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'two_factor_last_step' => null])->save();
+        Catalog::transaction(function () use ($user): void {
+            $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'two_factor_last_step' => null])->save();
+            $user->notify(new AccountNotice('two_factor_off'));
+        });
     }
 
     /**
