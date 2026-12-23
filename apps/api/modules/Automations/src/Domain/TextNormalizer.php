@@ -9,7 +9,8 @@ use Normalizer;
 /**
  * Folds a customer's text for keyword matching (#131), so "السعر", "الْسِّعْر", "السعـــر" and "ألسعر" are one word, and
  * "٣" is "3": Unicode NFKC (Arabic presentation forms become letters), invisible and direction marks dropped, Arabic
- * diacritics, Quranic marks and tatweel removed, alef variants (أ إ آ ٱ) → ا, ة → ه, ى → ي, Arabic-Indic (٠–٩) and
+ * diacritics, Quranic marks and tatweel removed, alef variants (أ إ آ ٱ) → ا, ة → ه, ى → ي, the Persian yeh and kaf
+ * (ی ک, as a Persian or Urdu keyboard types them) → ي ك, Arabic-Indic (٠–٩) and
  * Persian (۰–۹) digits → 0–9, punctuation → space, spaces collapsed, lower case. The same rules as Contacts' stop words
  * and the inbox search (`trik_search_normalize`), plus the digits and the punctuation.
  */
@@ -30,6 +31,8 @@ final class TextNormalizer
         ], '', $text);
         $text = strtr($text, [
             'أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ٱ' => 'ا', 'ة' => 'ه', 'ى' => 'ي',
+            // a Persian or Urdu keyboard types yeh and kaf as their own letters
+            'ی' => 'ي', 'ک' => 'ك',
             '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
             '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
         ]);

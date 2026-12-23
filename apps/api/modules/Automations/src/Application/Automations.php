@@ -156,6 +156,7 @@ final class Automations
                 'trigger_type' => $version->trigger_type, 'last_error' => null, 'updated_by' => $actorId,
                 // a new trigger starts from now: no backlog of carts from before
                 'cursor_at' => $current?->trigger_type === $version->trigger_type ? $locked->cursor_at : null,
+                'cursor_key' => $current?->trigger_type === $version->trigger_type ? $locked->cursor_key : null,
             ])->save();
             AutomationIndex::changed($locked->workspace_id);
             $this->audited($locked->workspace_id, $action, $actorId, $locked, ['version' => $version->version]);

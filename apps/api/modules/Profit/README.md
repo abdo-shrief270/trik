@@ -72,7 +72,9 @@ are read (an older run can't commit over a newer one). The job is unique while
 queued (`ShouldBeUniqueUntilProcessing`) and waits `PROFIT_RECOMPUTE_DELAY` (60 s), so a burst of changes to one day is
 computed once. The unique lock (900 s) is taken only when a real queue holds the job (`App\Support\Queue\UniqueWhenQueued`):
 with the queue off (`null`, as `trik:demo` runs) or inline (`sync`) no lock is taken or released, so a fresh demo
-doesn't block the next real recompute of its days for 15 minutes (`SyncAdAccount` the same). A day is bounded by its own orders, so each run's time and memory are too.
+doesn't block the next real recompute of its days for 15 minutes (`SyncAdAccount` the same). The lock lasts the job's
+delay plus 900 s (`Jobs\LockOutlastsDelay`): a backfill delays a day's job by up to 6,000 s, and a fixed lock ran out
+while it waited. A day is bounded by its own orders, so each run's time and memory are too.
 
 | Change | Days recomputed |
 |---|---|

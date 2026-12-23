@@ -23,6 +23,9 @@ final class ChannelsPersonalData implements PersonalDataSource
 {
     public const int MAX_MESSAGES = 5000;
 
+    /** Customers per erasure statement. */
+    private const int ERASE_BATCH = 500;
+
     public function __construct(private readonly ContactDirectory $contacts) {}
 
     public function name(): string
@@ -62,11 +65,19 @@ final class ChannelsPersonalData implements PersonalDataSource
         if ($contactIds === []) {
             return 0;
         }
-        // the Facebook comment ids that led to these people (channels_commenter_links) go with them
-        foreach (DB::table('channels_identities')->whereIn('contact_id', $contactIds)->get(['account_id', 'external_id']) as $person) {
-            DB::table('channels_commenter_links')->where('account_id', $person->account_id)->where('recipient_id', $person->external_id)->delete();
+        $deleted = 0;
+        foreach (array_chunk($contactIds, self::ERASE_BATCH) as $batch) {
+            // the Facebook comment ids that led to these people (channels_commenter_links) go with them: one statement
+            // per batch, not one per person
+            $in = implode(', ', array_fill(0, count($batch), '?::uuid'));
+            DB::delete(<<<SQL
+                delete from channels_commenter_links l
+                using channels_identities i
+                where i.workspace_id = l.workspace_id and i.contact_id in ({$in})
+                  and l.account_id = i.account_id and l.recipient_id = i.external_id
+                SQL, $batch);
+            $deleted += Identity::query()->whereIn('contact_id', $batch)->delete();
         }
-        $deleted = Identity::query()->whereIn('contact_id', $contactIds)->delete();
         $forgotten = Identity::query()->whereIn('suggested_contact_id', $contactIds)->update(['suggested_contact_id' => null]);
         DB::table('channels_handoffs')->whereIn('contact_id', $contactIds)->update(['contact_id' => null]);
 

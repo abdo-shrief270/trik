@@ -132,6 +132,13 @@ automation where the target already has one ends (`exited`, `merged`).
   the list). Skips are not failures: the run goes on.
 - **History:** finished runs are deleted after `automations.keep_days` (90) by `automations:tick --prune` (daily).
 
+A run sends at most `max_messages_per_run` messages. A template step's approval is looked up before its transaction
+(`Messaging::prefetchTemplate`: it may ask the provider when the number's cached list lacks it), so the provider is never
+called while the run's row is locked. Abandoned carts are read by (update time, id) from `cursor_key` (Commerce's
+`AbandonedCartPages`): carts updated at the same moment at a batch boundary are never skipped. A key that no longer
+matches `cursor_at` (the release before moves only that one) is not read. Run history and test
+runs mask customers' names (`M•••`, `Domain\NameMask`) for people without `contacts.contacts.view`.
+
 ### What every message respects (`Application\Messaging`)
 
 - **Blocked customers:** nothing (`contact-blocked`).
@@ -169,6 +176,16 @@ On the inbound hot path, per webhook batch:
 **Query budget:** the WhatsApp module's `BatchProcessingTest` (a 3-message batch) went from 16 to 17 queries (budget
 under 19): the index read on a cold cache. With the index cached a batch with no match adds no query; a match adds one
 job.
+
+Review follow-ups (2026-12-22):
+- The Persian yeh and kaf (ی ک, as a Persian or Urdu keyboard types them) fold into ي ك (index cache `automations-index-v2`;
+  a change bumps the previous key too, for the release still rolling out).
+- A "message received" automation held back for a keyword or button answer (`fallback` in the match) starts when that
+  answer's run doesn't (blocked, once per customer, cooldown, the daily limit, its conditions, a run for an earlier
+  message still live). A retry of the job finds this message's own run by its trigger key: still answered.
+  `KeywordAnswers::answers()` takes the customer (optional): with it, a rule answers only when its run would start (`Enrollment::wouldStart`) or
+  started in the last two minutes (this message's own); without it (Team today) any matching rule answers, as before.
+  Team passing `$wrote->contactId` is a one-line follow-up in its module.
 
 ## Button and list replies (#66)
 
@@ -215,6 +232,7 @@ Phones in run history are masked without `contacts.pii.view`. Every change is in
 | `max_runs_per_contact_per_day` | 10 | runs a customer can start a day, all automations together |
 | `max_automations` | 200 | automations a workspace keeps (not archived) |
 | `max_active` | 50 | active at once |
+| `max_messages_per_run` | 10 | messages a run may send (`AUTOMATIONS_MAX_MESSAGES_PER_RUN`); the sending step past it fails the run, `message-cap-reached`, audited `automation.message_cap_reached` |
 | `steps_per_job` | 25 | steps a job takes before queueing the rest |
 | `tick_limit` | 2000 | runs the tick wakes per shard a minute |
 | `stuck_minutes` | 10 | a run `running` this long is picked up again |
