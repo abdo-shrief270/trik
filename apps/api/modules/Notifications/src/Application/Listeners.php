@@ -81,12 +81,7 @@ final class Listeners
     /** On the webhook path: no query and, unless a conversation of the batch belongs to someone, no job either. */
     public function customersWrote(CustomersWrote $e): void
     {
-        $assignees = [];
-        foreach ($e->conversations as $c) {
-            if ($c->assigneeId !== null) {
-                $assignees[$c->conversationId] = $c->assigneeId;
-            }
-        }
+        $assignees = $e->assignees;
         if ($assignees !== [] && Features::enabled('notifications', $e->workspaceId)) {
             $this->safely($e->workspaceId, function () use ($assignees): int {
                 NotifyCustomerReplies::dispatch($assignees);

@@ -18,7 +18,5 @@ final readonly class CustomerWrote
         public ?string $opened,
         /** The button or list row the newest message chose (#66), for Automations' `button_reply` trigger. */
         public ?string $replyId = null,
-        /** Whose conversation it is as the message is logged (before any automatic assignment), for their notification. */
-        public ?string $assigneeId = null,
     ) {}
 }
