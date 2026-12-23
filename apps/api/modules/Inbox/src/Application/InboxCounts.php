@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Inbox\Application;
 
+use App\Support\Cache\BriefAnswer;
 use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Modules\Channels\Application\Comments;
 use Modules\Channels\Domain\Channel;
@@ -21,7 +21,7 @@ use Modules\Orders\Domain\OrderGroup;
  * blocked customers left out), so a click shows as many rows as the number says.
  *
  * One entry per workspace, shared by the team and kept CACHE_SECONDS (what only one person sees, their mentions, has its
- * own). There is no push of its own: clients ask again on the events they already get (`conversation.updated`,
+ * own); one request computes it, the others wait for that one. There is no push of its own: clients ask again on the events they already get (`conversation.updated`,
  * `order.updated`, `badges.updated`), and once more CACHE_SECONDS after the last one, for an answer kept from before it.
  */
 final class InboxCounts
@@ -44,14 +44,14 @@ final class InboxCounts
         $withOrders = Features::enabled('orders', $ws);
 
         /** @var array{open: int, unassigned: int, snoozed: int, assignees: array<string, int>, channels: array<string, int>, numbers: array<string, int>} $shared */
-        $shared = Cache::remember("inbox:counts:{$ws}", self::CACHE_SECONDS, fn (): array => $this->conversations());
-        $mentions = (int) Cache::remember("inbox:counts:{$ws}:mentions:{$userId}", self::CACHE_SECONDS,
+        $shared = BriefAnswer::remember("inbox:counts:{$ws}", self::CACHE_SECONDS, fn (): array => $this->conversations());
+        $mentions = BriefAnswer::remember("inbox:counts:{$ws}:mentions:{$userId}", self::CACHE_SECONDS,
             fn (): int => $this->list(['mentioned' => true], $userId)->count());
 
         $groups = null;
         if ($withOrders && $this->orders->visible()) {
             /** @var array<string, int> $groups */
-            $groups = Cache::remember("inbox:counts:{$ws}:orders", self::CACHE_SECONDS, fn (): array => $this->orderGroups());
+            $groups = BriefAnswer::remember("inbox:counts:{$ws}:orders", self::CACHE_SECONDS, fn (): array => $this->orderGroups());
             if (! $this->orders->riskVisible()) {
                 unset($groups[OrderGroup::HighRisk->value]);
             }
@@ -70,7 +70,7 @@ final class InboxCounts
             'teammates' => array_map(fn (string $id, int $n): array => ['user_id' => $id, 'count' => $n], array_keys($shared['assignees']), array_values($shared['assignees'])),
             'orders' => $groups,
             'comments' => $this->comments->visible() && Gate::allows('channels.comments.view')
-                ? (int) Cache::remember("inbox:counts:{$ws}:comments", self::CACHE_SECONDS, fn (): int => $this->comments->openCount()) : null,
+                ? BriefAnswer::remember("inbox:counts:{$ws}:comments", self::CACHE_SECONDS, fn (): int => $this->comments->openCount()) : null,
         ];
     }
 

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Application;
 
+use App\Support\Cache\BriefAnswer;
 use App\Support\Profit\OrderProfits;
 use App\Support\Tenancy\TenantContext;
-use Illuminate\Support\Facades\Cache;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Domain\PaymentKind;
@@ -37,7 +37,7 @@ final class OrderCounts
         $key = 'orders:counts:'.$this->tenant->require().':'.hash('xxh128', serialize([$filters, $profit]));
 
         /** @var array<string, mixed> */
-        return Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->count($filters, $profit));
+        return BriefAnswer::remember($key, self::CACHE_SECONDS, fn (): array => $this->count($filters, $profit));
     }
 
     /**

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Http\Controllers;
 
+use App\Support\Cache\BriefAnswer;
 use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Cache;
 use Modules\Orders\Application\BoardFacets;
 use Modules\Payments\Application\Deposits;
 use Modules\Workspaces\Application\WorkspaceLocale;
@@ -28,7 +28,7 @@ final class SummaryController
         $takesDeposits = Features::enabled('deposits', $ws);
 
         /** @var array<string, mixed> $data */
-        $data = Cache::remember('confirmation:summary:'.$ws.':'.($risk ? 'r' : '').($takesDeposits ? 'd' : ''), self::CACHE_SECONDS, function () use ($ws, $risk, $takesDeposits, $facets, $deposits, $locale): array {
+        $data = BriefAnswer::remember('confirmation:summary:'.$ws.':'.($risk ? 'r' : '').($takesDeposits ? 'd' : ''), self::CACHE_SECONDS, function () use ($ws, $risk, $takesDeposits, $facets, $deposits, $locale): array {
             $open = $facets->open();
             $today = CarbonImmutable::now($locale->timezone($ws))->startOfDay();
 
