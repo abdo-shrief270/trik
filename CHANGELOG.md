@@ -511,6 +511,42 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   statements per row); a `TOMBSTONE_KEY` that isn't valid base64 says so (`not valid base64`), in the error and in the
   ops alert, instead of "shorter than 32 bytes".
 
+### Fixed (review follow-ups: platform security, developer API, WhatsApp onboarding, search, campaigns)
+- **Turnstile requires the exact configured action:** a token without an action (or an empty one) passed; now the
+  token's action must equal the route's (`register`, `forgot_password`), and a refusal logs Cloudflare's `error-codes`
+  (never the token, secret or address).
+- **Developer one-time codes have a per-IP limit:** 30 sends and 60 checks a minute per caller address across every key
+  and workspace (`DEVELOPER_OTP_PER_IP_PER_MINUTE`, `DEVELOPER_OTP_VERIFY_PER_IP_PER_MINUTE`; 429 `rate-limited`).
+- **Messages sent through the developer API keep the key that sent them** (`whatsapp_messages.api_key_id`, additive;
+  public messages and one-time codes), for a per-key cost split.
+- **Idempotency:** an API key's `Idempotency-Key` on a multipart request compared empty bodies (PHP keeps no raw body
+  for multipart): both middlewares now fingerprint the fields and each file's name, size and SHA-256
+  (`RequestFingerprint`). The budget counters could be left without a TTL at a window's edge (`add` then `increment`):
+  INCRBY and EXPIRE now run in one Lua script (`WindowCounter`).
+- **WhatsApp onboarding and numbers (#556):** the Meta code exchange sends the app secret in a POST body (it was in a
+  GET query string); submitting or deleting a template (the manager's and the raw number templates') needs an
+  `Idempotency-Key`; a template status webhook for a number without a WABA matched every WABA-less number of the
+  provider, now only itself; connecting a number, completing an onboarding and refreshing number health no longer call
+  the provider inside a database transaction (the onboarding completion is serialised per signup instead: 409
+  `onboarding-in-progress`; 409 `number-connect-in-progress` for a simultaneous connect); number alerts read the
+  workspace's name and owners through `WorkspaceDirectory`; a member can dismiss a number alert for themselves
+  (`POST /v1/whatsapp/numbers/{number}/alerts/{alert}/dismiss`, `whatsapp.numbers.view`, new shard table
+  `whatsapp_number_alert_dismissals`; `dismissed` on each alert, `recent_alerts` leaves them out for that member).
+- **Search keeps Arabic-Indic digits:** `trik_search_normalize`'s diacritics range (U+064B–U+0670) also removed the
+  digits ٠–٩, so "٠١٢" matched nothing; it now drops U+064B–U+065F, U+0670 and the tatweel and folds the digits to ASCII
+  (the inbox snippet's PHP mirror too). The message, contact name and Channels people-search trigram indexes are
+  rebuilt concurrently.
+- **Campaigns:** `campaigns:tick --limit` takes campaigns in turns across workspaces (one busy workspace could keep
+  later ones out); a broadcast stalled through an outage no longer piles up drain jobs every minute (`ResumeBroadcastDrain`,
+  unique per broadcast and slot); handing sends back is bounded to their monthly partitions; an audience over 25,000 is
+  written in steps and each day's part is queued 25,000 per transaction (`part_filling`, resumable), so the broadcast
+  lock is never held for a whole big part (`CAMPAIGNS_START_SINGLE_MAX`, `CAMPAIGNS_START_QUEUE_CHUNK`).
+- **A fixed order for workspaces, their members and WhatsApp numbers created in the same second** (by id): the
+  organization's billing page and workspace list, the workspace switcher and the numbers list could change order
+  between two reads.
+- **A signup whose number another request is connecting stays pending** (409 `number-connect-in-progress`) instead of
+  failing for good; a multipart request with bytes that aren't UTF-8 and an `Idempotency-Key` is no longer a 500.
+
 ### Fixed (orders, couriers, payments, media and store connectors, review follow-ups)
 - **Couriers** (flag `couriers`): booking a shipment no longer holds a database transaction open while the courier
   answers. The shipment is claimed and committed, the courier is called with a short timeout and an idempotency key, and

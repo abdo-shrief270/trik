@@ -40,6 +40,9 @@ final class FakeWhatsApp
 
     public ?ProviderRequestFailed $numberInfoFailure = null;
 
+    /** Runs while numberInfo() is asked (tests: check no database transaction is open around a provider call). */
+    public ?\Closure $whileAskingNumberInfo = null;
+
     /** @var array<string, array{url: string, secret: string}> */
     public array $webhooks = [];
 

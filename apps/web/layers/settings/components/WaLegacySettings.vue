@@ -152,7 +152,7 @@ async function saveTemplate() {
   saving.value = true
   try {
     await call(useApi().POST('/whatsapp/numbers/{number}/templates', {
-      params: { ...inWorkspace(), path: { number: templateNumber.value } },
+      params: { ...inWorkspaceOnce(), path: { number: templateNumber.value } },
       body: templatePayload(draft),
     }))
     templateOpen.value = false
@@ -170,7 +170,7 @@ async function deleteTemplate(tpl: Template) {
   if (!templateNumber.value || !tpl.name) return
   deleting.value = tpl.name
   try {
-    await call(useApi().DELETE('/whatsapp/numbers/{number}/templates/{name}', { params: { ...inWorkspace(), path: { number: templateNumber.value, name: tpl.name } } }))
+    await call(useApi().DELETE('/whatsapp/numbers/{number}/templates/{name}', { params: { ...inWorkspaceOnce(), path: { number: templateNumber.value, name: tpl.name } } }))
     await refreshTemplates()
   } catch (e) {
     fail(e)

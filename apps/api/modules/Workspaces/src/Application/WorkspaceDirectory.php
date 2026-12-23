@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Application;
 
+use App\Support\Sharding\Catalog;
 use Modules\Workspaces\Infrastructure\Models\OrganizationMember;
+use Modules\Workspaces\Infrastructure\Models\Workspace;
 use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 /** Read side: which workspaces and organizations a user belongs to. Only theirs, never more. */
@@ -17,6 +19,7 @@ final class WorkspaceDirectory
             ->with('workspace')
             ->where('user_id', $userId)
             ->orderBy('created_at')
+            ->orderBy('id')
             ->get()
             ->map(fn (WorkspaceMember $m): WorkspaceData => new WorkspaceData(
                 $m->workspace->id,
@@ -48,7 +51,7 @@ final class WorkspaceDirectory
     public function organizationsFor(string $userId): array
     {
         $workspaces = $this->forUser($userId);
-        $memberships = OrganizationMember::query()->with('organization')->where('user_id', $userId)->orderBy('created_at')->get();
+        $memberships = OrganizationMember::query()->with('organization')->where('user_id', $userId)->orderBy('created_at')->orderBy('id')->get();
         $result = [];
 
         foreach ($memberships as $m) {
@@ -77,5 +80,26 @@ final class WorkspaceDirectory
     {
         /** @var list<string> */
         return WorkspaceMember::query()->where('workspace_id', $workspaceId)->pluck('user_id')->all();
+    }
+
+    /** The workspace's name (null when it doesn't exist), for notices other modules send. */
+    public function name(string $workspaceId): ?string
+    {
+        $name = Workspace::query()->whereKey($workspaceId)->value('name');
+
+        return is_string($name) ? $name : null;
+    }
+
+    /**
+     * The owners' email addresses, lower-cased and unique: who other modules' operational notices (number alerts…) go to.
+     *
+     * @return list<string>
+     */
+    public function ownerEmails(string $workspaceId): array
+    {
+        $emails = Catalog::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
+            ->where('m.workspace_id', $workspaceId)->where('m.role', 'owner')->pluck('u.email')->all();
+
+        return array_values(array_unique(array_map(fn (mixed $e): string => mb_strtolower((string) $e), $emails)));
     }
 }

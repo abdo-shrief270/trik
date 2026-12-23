@@ -31,8 +31,11 @@ final class SendMessage
 {
     public function __construct(private readonly Dispatcher $events) {}
 
-    /** @param bool $automatic sent by Trik on its own (welcome and away messages): the inbox doesn't count it as an answer */
-    public function handle(WhatsAppNumber $number, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false): Message
+    /**
+     * @param  bool  $automatic  sent by Trik on its own (welcome and away messages): the inbox doesn't count it as an answer
+     * @param  string|null  $apiKeyId  the developer API key that sent it (the public API): kept for the per-key cost split
+     */
+    public function handle(WhatsAppNumber $number, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false, ?string $apiKeyId = null): Message
     {
         // every sender comes through here (API, inbox, confirmations, campaigns): a disconnected number sends nothing
         if ($number->status !== 'active') {
@@ -51,10 +54,11 @@ final class SendMessage
                 'status' => MessageStatus::Failed,
                 'error' => ['message' => 'The customer is blocked: nothing automatic is sent to them.', 'retryable' => false, 'http_status' => null, 'code' => 'contact-blocked'],
                 'failed_at' => now(),
+                'api_key_id' => $apiKeyId,
             ]);
         }
 
-        return DB::transaction(function () use ($number, $to, $message, $replyTo, $sentBy, $automatic): Message {
+        return DB::transaction(function () use ($number, $to, $message, $replyTo, $sentBy, $automatic, $apiKeyId): Message {
             $fileId = $message instanceof MediaMessage ? $message->fileId : null;
             $row = Message::query()->create([
                 'number_id' => $number->id,
@@ -66,6 +70,7 @@ final class SendMessage
                 'status' => MessageStatus::Queued,
                 'sent_by' => $sentBy,
                 'automatic' => $automatic,
+                'api_key_id' => $apiKeyId,
             ]);
             if ($fileId !== null) {
                 app(MediaLibrary::class)->attach($fileId, $row->id);
@@ -94,7 +99,7 @@ final class SendMessage
      * same template with the secret masked), and the job that sends the real one is encrypted on the queue, so the code
      * is in no table, log or failed job in clear. Sent automatically; never to a blocked customer (409).
      */
-    public function secret(string $numberId, PhoneNumber $to, TemplateMessage $message, TemplateMessage $logged): Message
+    public function secret(string $numberId, PhoneNumber $to, TemplateMessage $message, TemplateMessage $logged, ?string $apiKeyId = null): Message
     {
         $number = WhatsAppNumber::query()->findOrFail($numberId);
         if ($number->status !== 'active') {
@@ -104,10 +109,11 @@ final class SendMessage
             throw Problem::conflict('contact-blocked', 'This customer is blocked: nothing automatic is sent to them.');
         }
 
-        return DB::transaction(function () use ($number, $to, $message, $logged): Message {
+        return DB::transaction(function () use ($number, $to, $message, $logged, $apiKeyId): Message {
             $row = Message::query()->create([
                 'number_id' => $number->id, 'direction' => Direction::Outbound, 'contact_phone' => $to->digits, 'type' => $logged->type(),
                 'body' => CloudApiPayload::message($to, $logged), 'status' => MessageStatus::Queued, 'sent_by' => null, 'automatic' => true,
+                'api_key_id' => $apiKeyId,
             ]);
             $this->events->dispatch(new MessagesLogged($row->workspace_id, [new LoggedMessage(
                 messageId: $row->id, numberId: $number->id, direction: Direction::Outbound, contactPhone: $to->digits, type: $logged->type(),
@@ -120,8 +126,8 @@ final class SendMessage
     }
 
     /** Same, for callers outside this module that only hold the number's id. */
-    public function fromNumber(string $numberId, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false): Message
+    public function fromNumber(string $numberId, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false, ?string $apiKeyId = null): Message
     {
-        return $this->handle(WhatsAppNumber::query()->findOrFail($numberId), $to, $message, $replyTo, $sentBy, $automatic);
+        return $this->handle(WhatsAppNumber::query()->findOrFail($numberId), $to, $message, $replyTo, $sentBy, $automatic, $apiKeyId);
     }
 }

@@ -11,7 +11,6 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -19,6 +18,7 @@ use InvalidArgumentException;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\DisconnectNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
+use Modules\WhatsApp\Application\NumberAlerts;
 use Modules\WhatsApp\Application\NumberHealth;
 use Modules\WhatsApp\Application\NumberLimits;
 use Modules\WhatsApp\Application\OnboardNumber;
@@ -32,14 +32,18 @@ use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\NumberAlert;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\Workspaces\Application\AuditLog;
+use Symfony\Component\HttpFoundation\Response;
 
 final class NumberController
 {
-    public function index(ProviderRegistry $providers, NumberLimits $limits, TenantContext $tenant): JsonResponse
+    public function index(Request $request, ProviderRegistry $providers, NumberLimits $limits, TenantContext $tenant): JsonResponse
     {
-        $numbers = WhatsAppNumber::query()->orderBy('created_at')->get();
-        // alerts of the last 7 days per number (#54), one query
-        $alerts = NumberAlert::query()->where('created_at', '>', now()->subDays(7))->selectRaw('number_id, count(*) as n')->groupBy('number_id')->pluck('n', 'number_id');
+        $numbers = WhatsAppNumber::query()->orderBy('created_at')->orderBy('id')->get();
+        // alerts of the last 7 days per number (#54) the caller hasn't dismissed, one query
+        $alerts = NumberAlert::query()->where('created_at', '>', now()->subDays(7))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('whatsapp_number_alert_dismissals as d')
+                ->whereColumn('d.alert_id', 'whatsapp_number_alerts.id')->where('d.user_id', self::userId($request)))
+            ->selectRaw('number_id, count(*) as n')->groupBy('number_id')->pluck('n', 'number_id');
 
         return response()->json([
             'data' => $numbers->map(fn (WhatsAppNumber $n): array => [
@@ -82,13 +86,26 @@ final class NumberController
     }
 
     /** The number health panel (#54). */
-    public function health(string $number, NumberHealth $health): JsonResponse
+    public function health(Request $request, string $number, NumberHealth $health): JsonResponse
     {
-        return response()->json(['data' => $health->present($this->find($number))]);
+        return response()->json(['data' => $health->present($this->find($number), self::userId($request))]);
+    }
+
+    /** Hides one of the number's alerts for the caller only (#556): the others still see it. */
+    public function dismissAlert(Request $request, string $number, string $alert, NumberAlerts $alerts): Response
+    {
+        $model = $this->find($number);
+        $row = Str::isUuid($alert) ? NumberAlert::query()->where('number_id', $model->id)->whereKey($alert)->first() : null;
+        if ($row === null) {
+            throw Problem::notFound('alert-not-found', 'No such alert on this number.');
+        }
+        $alerts->dismiss($row, self::userId($request));
+
+        return response()->noContent();
     }
 
     /** Asks the provider now (once a minute per number at most). */
-    public function refreshHealth(string $number, NumberHealth $health): JsonResponse
+    public function refreshHealth(Request $request, string $number, NumberHealth $health): JsonResponse
     {
         $model = $this->find($number);
         $key = 'whatsapp-health-refresh:'.$model->id;
@@ -97,10 +114,10 @@ final class NumberController
         }
         RateLimiter::hit($key, 60);
         if ($model->status === 'active' && ! $model->is_test) {
-            DB::transaction(fn () => $health->refresh($model));
+            $health->refresh($model); // asks the provider outside any transaction
         }
 
-        return response()->json(['data' => $health->present($model->refresh())]);
+        return response()->json(['data' => $health->present($model->refresh(), self::userId($request))]);
     }
 
     /**
@@ -169,6 +186,11 @@ final class NumberController
     public function destroy(string $number, DisconnectNumber $disconnect): JsonResponse
     {
         return response()->json(['data' => $disconnect->handle($number)->toApi()]);
+    }
+
+    private static function userId(Request $request): string
+    {
+        return (string) $request->user()?->getAuthIdentifier();
     }
 
     private function find(string $id): WhatsAppNumber

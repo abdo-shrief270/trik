@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Support\Cache\Durable;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
@@ -13,6 +15,7 @@ use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Infrastructure\Models\Message;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
 
 function connectFake(array $headers, string $externalId = 'fake-1'): string
@@ -66,6 +69,22 @@ it('refuses a number that is already connected', function (): void {
     $this->withHeaders($owner['headers'])->postJson('/v1/whatsapp/numbers', [
         'provider' => 'fake', 'external_id' => 'dup', 'credentials' => ['api_key' => 'x'],
     ])->assertConflict();
+});
+
+it('connects a number one request at a time: the webhook secret at the provider is the one saved', function (): void {
+    $owner = ownerWithWorkspace();
+    $connect = fn () => $this->withHeaders($owner['headers'])->postJson('/v1/whatsapp/numbers', [
+        'provider' => 'fake', 'external_id' => 'same-moment', 'credentials' => ['api_key' => 'x'],
+    ]);
+    $held = Durable::store()->getStore()->lock('whatsapp-connect:fake:'.hash('sha256', 'same-moment'), 60);
+    expect($held->get())->toBeTrue();
+    $connect()->assertConflict()->assertJsonPath('code', 'number-connect-in-progress');
+    expect(app(FakeWhatsApp::class)->webhooks)->toBe([]); // the provider wasn't touched
+    $held->release();
+
+    $id = $connect()->assertCreated()->json('data.id');
+    $number = inWs($owner['workspace'], fn () => WhatsAppNumber::query()->findOrFail($id));
+    expect(collect(app(FakeWhatsApp::class)->webhooks)->pluck('secret')->all())->toBe([$number->webhookSecret()]);
 });
 
 it('queues, sends and logs a message', function (): void {
@@ -166,7 +185,7 @@ it('manages templates through the number\'s provider', function (): void {
     $owner = ownerWithWorkspace();
     $number = connectFake($owner['headers']);
 
-    $this->withHeaders($owner['headers'])->postJson("/v1/whatsapp/numbers/{$number}/templates", [
+    $this->withHeaders($owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/whatsapp/numbers/{$number}/templates", [
         'name' => 'order_shipped', 'language' => 'ar', 'category' => 'utility',
         'components' => [['type' => 'BODY', 'text' => 'أوردرك {{1}} اتشحن']],
     ])->assertCreated();
@@ -174,7 +193,7 @@ it('manages templates through the number\'s provider', function (): void {
     $this->withHeaders($owner['headers'])->getJson("/v1/whatsapp/numbers/{$number}/templates")
         ->assertOk()->assertJsonPath('data.0.name', 'order_shipped');
 
-    $this->withHeaders($owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$number}/templates/order_shipped")->assertNoContent();
+    $this->withHeaders($owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->deleteJson("/v1/whatsapp/numbers/{$number}/templates/order_shipped")->assertNoContent();
 });
 
 it('never exposes or uses another workspace\'s number', function (): void {

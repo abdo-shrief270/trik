@@ -123,7 +123,7 @@ final class PublicController
                 'template.language' => ['required_with:template', 'string', 'max:15', 'regex:/^[a-z]{2,3}(_[A-Za-z]{2,4})?$/'],
             ], ['to', 'channel', 'language', 'sms_fallback', 'number_id', 'template']);
 
-            return response()->json(['data' => $codes->send($data, $caller)], 202);
+            return response()->json(['data' => $codes->send($data, $caller, $request->ip())], 202);
         }, 'Send an Idempotency-Key header, the same on retries of one code (a retry must not send a second code).');
     }
 
@@ -131,7 +131,7 @@ final class PublicController
     {
         $data = PublicInput::validate($request->all(), ['code' => ['required', 'string', 'max:10']], ['code']);
 
-        return response()->json(['data' => $codes->verify($code, (string) $data['code'], PublicInput::caller($request))]);
+        return response()->json(['data' => $codes->verify($code, (string) $data['code'], PublicInput::caller($request), $request->ip())]);
     }
 
     /** The public API's OpenAPI document (#288), generated from the contract (scripts/developer/public-api.py). */

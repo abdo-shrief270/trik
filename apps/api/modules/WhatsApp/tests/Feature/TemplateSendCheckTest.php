@@ -6,6 +6,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
@@ -52,7 +53,7 @@ it('sends from the cache the listing filled, without asking the provider again',
 });
 
 it('refuses a pending template, and sends it once approved (looked up again after 30 seconds, not before)', function (): void {
-    inboxAs($this->owner['headers'])->postJson("/v1/whatsapp/numbers/{$this->number->id}/templates", [
+    inboxAs($this->owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/whatsapp/numbers/{$this->number->id}/templates", [
         'name' => 'order_followup', 'language' => 'ar', 'category' => 'utility', 'components' => [['type' => 'BODY', 'text' => 'Hi {{1}}']],
     ])->assertCreated();
 
@@ -76,7 +77,7 @@ it('forgets the cache when a template is deleted through Trik', function (): voi
     ($this->approve)('order_followup');
     ($this->send)('order_followup', 'd-1')->assertStatus(202);
 
-    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$this->number->id}/templates/order_followup")->assertNoContent();
+    inboxAs($this->owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->deleteJson("/v1/whatsapp/numbers/{$this->number->id}/templates/order_followup")->assertNoContent();
     ($this->send)('order_followup', 'd-2')->assertUnprocessable()->assertJsonPath('code', 'template-not-approved');
 });
 
@@ -202,7 +203,7 @@ it('forgets every number on the same WABA when a template is deleted (templates 
         ($this->send)('order_followup', "w-{$i}", number: $n->id)->assertStatus(202);
     }
 
-    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$a->id}/templates/order_followup")->assertNoContent();
+    inboxAs($this->owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->deleteJson("/v1/whatsapp/numbers/{$a->id}/templates/order_followup")->assertNoContent();
 
     expect(cache()->has("whatsapp:templates:{$a->id}"))->toBeFalse()
         ->and(cache()->has("whatsapp:templates:{$b->id}"))->toBeFalse()
@@ -244,7 +245,7 @@ it('stores nothing for a send that timed out on a cold provider, so the retry se
 it('keeps template lists and deletes inside the workspace and behind permission', function (): void {
     $stranger = ownerWithWorkspace('Other Store');
     inboxAs($stranger['headers'])->getJson("/v1/whatsapp/numbers/{$this->number->id}/templates")->assertNotFound();
-    inboxAs($stranger['headers'])->deleteJson("/v1/whatsapp/numbers/{$this->number->id}/templates/x")->assertNotFound();
+    inboxAs($stranger['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->deleteJson("/v1/whatsapp/numbers/{$this->number->id}/templates/x")->assertNotFound();
     ($this->approve)('order_followup');
     ($this->send)('order_followup', 'i-1', $stranger['headers'])->assertNotFound();
 });

@@ -35,6 +35,7 @@ use Modules\WhatsApp\Domain\MessageStatus;
  * @property Carbon|null $created_at
  * @property string|null $sent_by
  * @property bool $automatic sent by Trik on its own (welcome and away messages)
+ * @property string|null $api_key_id the developer API key that sent it (public API messages and one-time codes)
  */
 final class Message extends Model
 {

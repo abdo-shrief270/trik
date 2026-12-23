@@ -7,6 +7,7 @@ namespace Modules\Campaigns\Application;
 use App\Support\Http\Problem;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Modules\Campaigns\Application\Jobs\ContinueCampaignJob;
 use Modules\Campaigns\Domain\CampaignStatus;
 use Modules\Campaigns\Domain\StartOutcome;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
@@ -91,8 +92,10 @@ final class StartCampaign
 
         // the audience fits in what is left today (checked unlocked, again under the lock): one transaction, as ever.
         // Bigger: written in steps first, then today's part from what was written (#554)
+        // A big one (over `campaigns.start.single_max`) too: one transaction never writes more than a chunk.
         $usage = $this->limits->usage($campaign->workspace_id, $campaign->number_id);
-        if ($campaign->prepare_state !== null || ($usage['remaining'] > 0 && $count > $usage['remaining'])) {
+        $singleMax = max(1, (int) config('campaigns.start.single_max', 25_000));
+        if ($campaign->prepare_state !== null || ($usage['remaining'] > 0 && ($count > $usage['remaining'] || $count > $singleMax))) {
             return $this->inSteps($campaignId, $message, $purpose, $category);
         }
 
@@ -162,9 +165,11 @@ final class StartCampaign
      *    resumes from the cursor; a preparation older than `campaigns.start.prepare_minutes` starts over (the audience
      *    is frozen when the start happens, not hours before). Each job run works for at most
      *    `campaigns.start.budget_seconds`, then the job runs again (StartOutcome::Preparing).
-     * 2. One short transaction, under the row lock and the broadcast lock: today's part is taken from the written rows
-     *    (consent re-checked, as a later part does) and queued in WhatsApp, and the campaign moves to "sending" with
-     *    the rest as its next parts. Nothing left today: the start moves to tomorrow and the rows written are dropped.
+     * 2. One short transaction, under the row lock and the broadcast lock: today's part (at most
+     *    `campaigns.start.queue_chunk` of it) is taken from the written rows (consent re-checked, as a later part does)
+     *    and queued in WhatsApp, and the campaign moves to "sending" with the rest as its next parts. More of today's
+     *    part left: `part_filling`, and ContinueCampaignJob queues it a chunk per transaction (CampaignParts). Nothing
+     *    left today: the start moves to tomorrow and the rows written are dropped.
      *
      * All or nothing as before: the campaign sends nothing until step 2 commits, and a cancel or a failure drops the rows.
      */
@@ -175,8 +180,9 @@ final class StartCampaign
             return $prepared;
         }
 
+        $filling = false;
         try {
-            $outcome = DB::transaction(function () use ($campaignId, $message, $purpose, $category): StartOutcome {
+            $outcome = DB::transaction(function () use ($campaignId, $message, $purpose, $category, &$filling): StartOutcome {
                 $campaign = $this->lifecycle->lock($campaignId);
                 $state = $campaign?->prepare_state;
                 if ($campaign === null || ! self::due($campaign) || $state === null || ! $state['done'] || $state['purpose'] !== $purpose->value) {
@@ -191,14 +197,18 @@ final class StartCampaign
                     return StartOutcome::Deferred; // moved to tomorrow below, once the broadcast lock is let go
                 }
 
+                // today's part, at most a queue chunk in this transaction: the rest of it follows a chunk per
+                // transaction (part_filling, CampaignParts), so the broadcast lock is never held for a whole big part
                 $progress = ['consumed' => 0, 'ordinal' => 0, 'skipped' => 0];
                 $queued = $this->broadcasts->stream($campaign->number_id, $campaign->id, $message,
-                    $this->recipients->take($campaign->id, $purpose, $usage['remaining'], $progress));
+                    $this->recipients->take($campaign->id, $purpose, min($usage['remaining'], CampaignParts::queueChunk()), $progress));
                 $this->recipients->forget($campaign->id, $progress['ordinal']);
                 $rest = max(0, $count - $progress['consumed']);
                 if ($queued === 0) {
                     throw SendCampaign::emptyAudience($purpose->value);
                 }
+                $todayLeft = max(0, $usage['remaining'] - $queued);
+                $filling = $rest > 0 && $todayLeft > 0;
 
                 $this->lifecycle->move($campaign, CampaignStatus::Sending, 'started', [
                     'started_at' => now(),
@@ -207,8 +217,9 @@ final class StartCampaign
                     'part' => 1,
                     'remaining_count' => $rest,
                     'skipped_count' => $progress['skipped'],
-                    'parts_estimated' => 1 + (int) ceil($rest / $usage['cap']),
-                    'next_part_at' => $rest > 0 ? $this->clock->nextDayStart($purpose, min($rest, $usage['cap']), $campaign->workspace_id) : null,
+                    'parts_estimated' => 1 + (int) ceil(($filling ? max(0, $rest - $todayLeft) : $rest) / $usage['cap']),
+                    'next_part_at' => $filling ? now() : ($rest > 0 ? $this->clock->nextDayStart($purpose, min($rest, $usage['cap']), $campaign->workspace_id) : null),
+                    'part_filling' => $filling,
                     'prepare_state' => null,
                 ], audit: ['audience_count' => $count - $progress['skipped'], 'part' => 1, 'queued' => $queued, 'remaining' => $rest,
                     'limit' => $usage['cap'], 'limit_source' => $usage['source'], 'prepared_in_steps' => true]);
@@ -223,6 +234,9 @@ final class StartCampaign
 
         if ($outcome === StartOutcome::Deferred) {
             $this->deferWritten($campaignId, $purpose);
+        }
+        if ($filling) {
+            ContinueCampaignJob::dispatch($campaignId); // the rest of today's part, a chunk per transaction, at once
         }
 
         return $outcome;

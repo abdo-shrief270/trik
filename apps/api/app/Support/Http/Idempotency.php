@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace App\Support\Http;
 
 use App\Http\Middleware\ResolveWorkspace;
+use App\Support\Cache\WindowCounter;
 use Closure;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,7 +31,8 @@ use Symfony\Component\HttpFoundation\Response;
  *    the same body gets 409 `idempotency-replay-unavailable` (the write never runs twice; read the result with a GET).
  *  - A budget per account (#516): the stored bytes (body + a fixed overhead per entry) are counted per user and per
  *    workspace in fixed windows (`trik.idempotency.budget`: 4 MiB per user and 16 MiB per workspace per hour by
- *    default; 0 turns a limit off). One atomic INCRBY per scope (O(1)), a counter that expires with its window. A
+ *    default; 0 turns a limit off). One atomic INCRBY per scope (O(1)), a counter that expires with its window (INCRBY and EXPIRE in one
+ *    Lua script, `WindowCounter`: a key re-created at the window's edge can't be left without a TTL). A
  *    response that would exceed it is NOT stored and is still returned normally (the write is never failed for the
  *    budget) with `Idempotency-Stored: false`; a retry with that key therefore runs again, as for a key that was never
  *    stored. One warning per scope and window is logged. The counters live on the same store as the entries.
@@ -100,7 +100,7 @@ final class Idempotency
         $request->attributes->set('idempotency.handled', true);
         $store = $this->store();
         $slot = 'idempotency:'.hash('sha256', implode('|', [$this->caller($request), $request->header('X-Workspace-Id', '-'), $request->method(), $request->path(), $key]));
-        $fingerprint = hash('sha256', self::fingerprintSource($request));
+        $fingerprint = RequestFingerprint::of($request);
 
         if (($saved = $this->saved($store, $slot)) !== null) {
             return $this->replay($saved, $fingerprint);
@@ -161,16 +161,16 @@ final class Idempotency
         $charged = [];
 
         foreach ($this->budgetScopes($request) as [$scope, $id, $limit, $counter]) {
-            $store->add($counter, 0, $ttl);
-            $used = $store->increment($counter, $cost);
+            // INCRBY and its EXPIRE in one step: a key re-created at the window's edge always expires
+            $used = WindowCounter::add($store, $counter, $cost, $ttl);
             $charged[] = $counter;
 
-            if (! is_int($used) || $used <= $limit || $request->attributes->get('idempotency.required') === true) {
+            if ($used <= $limit || $request->attributes->get('idempotency.required') === true) {
                 continue;
             }
 
             foreach ($charged as $c) {
-                $store->decrement($c, $cost);
+                WindowCounter::add($store, $c, -$cost, $ttl);
             }
 
             // once per scope and window
@@ -276,29 +276,6 @@ final class Idempotency
             'Content-Type' => (string) $saved['content_type'],
             self::REPLAYED_HEADER => 'true',
         ]);
-    }
-
-    /**
-     * What makes two requests "the same body". A multipart upload (#94) is compared by its fields and its files' names,
-     * sizes and SHA-256, not its raw bytes: the boundary is random on every try, and PHP may not keep the raw body at all.
-     */
-    private static function fingerprintSource(Request $request): string
-    {
-        if ($request->files->count() === 0 && ! str_starts_with(strtolower((string) $request->headers->get('Content-Type', '')), 'multipart/form-data')) {
-            return $request->getContent();
-        }
-        $files = [];
-        foreach (Arr::dot($request->allFiles()) as $field => $file) {
-            if ($file instanceof UploadedFile) {
-                $path = $file->getRealPath();
-                $files[$field] = [$file->getClientOriginalName(), $file->getSize(), is_string($path) && $path !== '' ? hash_file('sha256', $path) : null];
-            }
-        }
-        ksort($files);
-        $fields = $request->request->all();
-        ksort($fields);
-
-        return 'multipart:'.json_encode(['fields' => $fields, 'files' => $files], JSON_THROW_ON_ERROR);
     }
 
     /**
