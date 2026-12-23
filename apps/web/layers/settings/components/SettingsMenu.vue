@@ -3,8 +3,18 @@
  * The settings menu on a phone (X4): every section the member may open, grouped, with a search over their names.
  * From `md` the same sections are the side panel (SettingsSide), so this is only shown at /settings on a phone.
  */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const groups = useSettingsNav()
+const session = useSessionStore()
+const { active: numbers } = useWhatsAppNumbers()
+const { meter } = useCostMeter()
+/** What a section stands at, where the app already knows it (no request of its own for each line). */
+const value = (id: string): string => {
+  if (id === 'security') return session.user ? t(session.user.two_factor ? 'settingsUi.menu.twoStepOn' : 'settingsUi.menu.twoStepOff') : ''
+  if (id === 'whatsapp') return numbers.value.length ? t('settingsUi.menu.numbers', { n: formatNumber(numbers.value.length, locale.value) }, numbers.value.length) : ''
+  const percent = id === 'messageCosts' ? meter.value?.budget?.percent : null
+  return percent == null ? '' : formatPercent(percent / 100, locale.value, 0)
+}
 const q = ref('')
 const norm = (s: string) => s.toLocaleLowerCase().normalize('NFKD').replace(/[\u064B-\u0652\u0300-\u036f]/g, '')
 const shown = computed(() => {
@@ -30,6 +40,7 @@ const shown = computed(() => {
             <NuxtLink :to="item.to" class="flex min-h-12 items-center gap-3 px-gutter hover:bg-surface-hover">
               <UiIcon :name="item.icon" :size="20" class="shrink-0 text-muted" />
               <span class="min-w-0 flex-1 truncate">{{ t(`settingsNav.${item.id}`) }}</span>
+              <span v-if="value(item.id)" class="shrink-0 text-caption text-muted">{{ value(item.id) }}</span>
               <UiFeatureMark v-if="item.mark" :state="item.mark" long />
               <UiIcon name="chevronRight" :size="16" class="shrink-0 text-muted" />
             </NuxtLink>

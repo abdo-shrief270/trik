@@ -81,7 +81,15 @@
         "bodyMember": "Ask the workspace owner to change the plan.",
         "upgrade": "See plans"
       }
-    }
+    },
+    "organisation": "Organisation and brands",
+    "addWorkspace": "Add a workspace",
+    "addWorkspaceHint": "For another brand or shop. It gets its own numbers, orders and team.",
+    "workspaceName": "Name",
+    "workspaceAdded": "{name} is ready.",
+    "workspaceLimit": "This organisation has the most workspaces allowed. Write to support to raise the limit.",
+    "jump": "Press {keys} to jump straight to one.",
+    "twoStepOn": "Two-step on"
   },
   "roles": {
     "owner": "Owner",
@@ -6609,6 +6617,11 @@
       "note2": "The chat lands in the Inbox with your other conversations.",
       "note3": "If they leave, \"Continue on WhatsApp\" keeps the conversation going.",
       "note4": "The button opens WhatsApp with your chat link's message already written."
+    },
+    "menu": {
+      "twoStepOn": "Two-step on",
+      "twoStepOff": "Two-step off",
+      "numbers": "One number connected | {n} numbers connected"
     }
   },
   "rulesPage": {

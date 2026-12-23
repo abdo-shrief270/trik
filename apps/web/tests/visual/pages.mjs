@@ -47,6 +47,10 @@ export const WEB = [
   // settings and billing (S1 to S33): your profile, security, turning on two-step sign-in (its three steps)
   ['settings-profile', '/settings/profile'], ['settings-security', '/settings/security'], ['settings-two-factor', '/settings/security/two-factor'], ['settings-two-factor-code', '/settings/security/two-factor'], ['settings-two-factor-codes', '/settings/security/two-factor'],
   ['settings-team-new-role', '/settings/team'],
+  // S14 to S30: selling, the AI agent, costs, privacy, developers, features, and their panels
+  ['settings-shipping-rate', '/settings/shipping'], ['settings-shipping-courier', '/settings/shipping'], ['settings-payments', '/settings/payments'], ['settings-payments-connect', '/settings/payments'], ['settings-selling', '/settings/selling'], ['settings-selling-discount', '/settings/selling'],
+  ['settings-ai', '/settings/ai'], ['settings-ai-review', '/settings/ai'], ['settings-ai-question', '/settings/ai'], ['settings-costs-products', '/settings/message-costs/products'], ['settings-costs-products-new', '/settings/message-costs/products'],
+  ['settings-developers', '/settings/developers'], ['settings-developers-key', '/settings/developers'], ['settings-developers-webhook', '/settings/developers'], ['settings-features', '/settings/features'],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
 
@@ -74,14 +78,14 @@ export const WEB_STATES = {
   // phones masked (#85: no search, no copy), team settings read-only; and a blocked customer (profile and inbox panel)
   masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours'],
   blocked: ['contact', 'inbox-customer'],
-  empty: ['settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
+  empty: ['settings-shipping', 'settings-payments', 'settings-selling', 'settings-ai', 'settings-costs-products', 'settings-developers', 'settings-privacy', 'settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
   firstrun: ['home'],
   // reports: an agent sees only their own numbers; the month's budget nearly spent with the hard stop on (the meter,
   // the settings, and a campaign the budget refuses before it is sent)
   agentown: ['reports-agents', 'home'],
   budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
-  error: ['reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
-  loading: ['reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
+  error: ['confirmations-settings', 'settings-risk', 'settings-shipping', 'settings-payments', 'settings-selling', 'settings-ai', 'settings-costs-products', 'settings-developers', 'settings-privacy', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
+  loading: ['confirmations-settings', 'settings-ai', 'settings-features', 'reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
   closed: ['inbox-chat'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
@@ -129,7 +133,9 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'settings-profile', 'settings-security', 'settings-two-factor-code', 'settings-workspace', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
+  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'settings-profile', 'settings-security', 'settings-two-factor-code', 'settings-workspace', 'kit', 'kit-frame', 'kit-motion', 'sign-in',
+    // settings and billing (S1 to S33)
+    'confirmations-settings', 'settings-whatsapp', 'settings-stores', 'settings-risk', 'settings-shipping', 'settings-privacy', 'settings-audit', 'settings-organisation', 'settings-billing', 'settings-billing-invoice', 'settings-billing-plan', 'settings-team-invite', 'settings-team-role', 'settings-quick-replies', 'settings-quick-replies-new', 'settings-tags', 'settings-tags-new', 'settings-custom-fields', 'settings-custom-fields-new', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-team-new', 'settings-team-hours-panel', 'settings-team-hours-agent', 'settings-whatsapp-connect', 'settings-whatsapp-edit', 'settings-whatsapp-test-message', 'settings-whatsapp-templates', 'settings-whatsapp-template-new', 'settings-whatsapp-template-rejected', 'settings-whatsapp-library', 'settings-whatsapp-library-use', 'settings-chat-links', 'settings-chat-links-new', 'settings-chat-links-qr', 'settings-chat-links-button', 'settings-message-costs', 'settings-report-emails', 'settings-report-emails-new', 'settings-two-factor', 'settings-two-factor-codes', 'settings-team-new-role', 'settings-shipping-rate', 'settings-shipping-courier', 'settings-payments', 'settings-payments-connect', 'settings-selling', 'settings-selling-discount', 'settings-ai', 'settings-ai-review', 'settings-ai-question', 'settings-costs-products', 'settings-costs-products-new', 'settings-developers', 'settings-developers-key', 'settings-developers-webhook', 'settings-features'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
   landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }

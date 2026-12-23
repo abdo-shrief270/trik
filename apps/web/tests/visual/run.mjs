@@ -130,7 +130,12 @@ async function act(page, job) {
     }
     await page.waitForTimeout(900)
   }
-  if (job.name === 'settings-quick-replies-new' || job.name === 'settings-tags-new') await click('main header button:not([aria-haspopup])')
+  // the settings pages' panels and dialogs: what opens each one
+  const opens = {
+    'settings-quick-replies-new': '[data-new-reply]', 'settings-tags-new': '[data-new-tag]', 'settings-shipping-rate': '[data-rate]', 'settings-shipping-courier': '[data-account]', 'settings-payments-connect': '[data-new-account]',
+    'settings-selling-discount': '[data-discount]', 'settings-ai-review': '[data-ai-review]', 'settings-ai-question': '[data-new-faq]', 'settings-costs-products-new': '[data-new-cost]', 'settings-developers-key': '[data-key]', 'settings-developers-webhook': '[data-hook]',
+  }
+  if (opens[job.name]) await click(`main ${opens[job.name]}`)
   if (job.name === 'settings-chat-links-new') await click('main [data-new-link]')
   if (job.name === 'settings-chat-links-qr') await click('main [data-chat-link]')
   // two-step sign-in: the password, then (codes) a right code

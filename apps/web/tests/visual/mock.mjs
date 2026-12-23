@@ -1130,6 +1130,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     const reports = app === 'web' ? reportsPack(pathname, req.method(), state, req.url()) : null
     if (reports) return json(reports.status, reports.body)
     const screens = app === 'web' ? settingsScreens(pathname, req.method()) : null
+    // a new workspace: the same screens with nothing in their lists yet
+    if (screens && (state === 'empty' || state === 'firstrun') && Array.isArray(screens.body.data) && !/catalog|governorates/.test(pathname)) { screens.body.data = []; if (screens.body.meta && 'next_cursor' in screens.body.meta) screens.body.meta.next_cursor = null }
     if (screens) return json(screens.status, screens.body)
     const customers = app === 'web' ? contactsPack(pathname, req.method(), state) : null
     if (customers) return json(customers.status, customers.body)

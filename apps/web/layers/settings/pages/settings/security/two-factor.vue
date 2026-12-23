@@ -16,6 +16,8 @@ const codes = ref<string[]>([])
 const saved = ref(false)
 const showQr = ref(false)
 const codeBox = ref<HTMLInputElement | null>(null)
+// a function: inside the steps' v-for a named ref would be a list
+const setCodeBox = (el: unknown) => { codeBox.value = el instanceof HTMLInputElement ? el : null }
 const qr = computed(() => (setup.value ? qrSvg(setup.value.otpauth_url) : ''))
 if (session.user?.two_factor) void navigateTo('/settings/security', { replace: true })
 // the codes are on screen once: leaving before "I saved them" asks first
@@ -115,7 +117,7 @@ const refusals = ['wrong', 'locked'] as const
                 <!-- one real field (autofill, paste, screen readers) under six drawn boxes -->
                 <div class="group relative mt-1.5 flex w-fit gap-2" dir="ltr">
                   <span v-for="i in 6" :key="i" class="grid h-12 w-10 place-items-center rounded-card border bg-surface text-h2 font-semibold sm:w-11" :class="[error ? 'border-danger' : 'border-line-strong', i === Math.min(code.length + 1, 6) ? 'group-focus-within:border-indigo group-focus-within:shadow-focus' : '']" aria-hidden="true">{{ code[i - 1] }}</span>
-                  <input id="otp" ref="codeBox" :value="code" class="absolute inset-0 size-full cursor-text opacity-0" inputmode="numeric" autocomplete="one-time-code" maxlength="12" :aria-invalid="!!error || undefined" aria-describedby="otp-hint" :disabled="busy === 'code'" @input="typed">
+                  <input id="otp" :ref="setCodeBox" :value="code" class="absolute inset-0 size-full cursor-text opacity-0" inputmode="numeric" autocomplete="one-time-code" maxlength="12" :aria-invalid="!!error || undefined" aria-describedby="otp-hint" :disabled="busy === 'code'" @input="typed">
                 </div>
                 <p id="otp-hint" class="mt-1.5 text-caption" :class="error ? 'text-danger' : 'text-muted'" :role="error ? 'alert' : undefined">{{ error ?? t('settingsUi.twoFactor.enterHint') }}</p>
                 <div class="mt-3 flex flex-wrap items-center gap-2">
