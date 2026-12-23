@@ -246,6 +246,13 @@ transaction (row lock) before the workspace's subscription changes; if that chan
 - The checkout call happens in the request (the seller needs the URL); renewals and retries are queued
   (`ChargeInvoice`, unique per invoice).
 
+**Was it paid?** A checkout returns the payer to `/settings/billing?payment=<id>`, and that address proves nothing:
+`GET /v1/billing/payments/{payment}` (`billing.subscription.view`) says what the gateway's signed event left (`pending`,
+`paid`, `failed`, and the invoice's status).
+
+**HQ credit and trial.** `POST …/billing/credits` and `…/billing/trial` honour an `Idempotency-Key` like every write: a
+retry answers the first result and grants nothing more. HQ's screen must send one per confirmed dialog.
+
 ## Data export (#153)
 
 Owners only (`billing.exports.create`): `POST /v1/billing/exports` (202, 3 a day, 429 `export-limit`) queues

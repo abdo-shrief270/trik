@@ -39,6 +39,22 @@ final class ManageConversation
     ) {}
 
     /**
+     * Somebody else picked the conversation up after the caller looked (`expected_user_id`): nothing is assigned over
+     * them. Call with the conversation's row locked.
+     *
+     * @param  string|false|null  $expected  who the caller saw it with (null: nobody); false: not checked
+     *
+     * @throws Problem 409 assignee-changed
+     */
+    public static function assertAssignee(Conversation $conversation, string|false|null $expected): void
+    {
+        if ($expected !== false && $expected !== $conversation->assignee_id) {
+            throw Problem::make(409, 'assignee-changed', 'Someone else has this conversation now. Look again before you reassign it.',
+                ['current' => ['assignee_id' => $conversation->assignee_id]]);
+        }
+    }
+
+    /**
      * Assigning someone else (or taking a conversation from someone) needs inbox.conversations.assign;
      * anyone who can reply may take an unassigned conversation or let go of their own.
      */

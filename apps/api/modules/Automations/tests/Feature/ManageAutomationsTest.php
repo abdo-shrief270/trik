@@ -231,3 +231,23 @@ it('enters only customers of a dynamic segment (#75, #124) and refuses another w
     autoWrites($this->a['number'], '201033330102', 'price');
     expect(autoRuns($this->a['ws'], $id))->toHaveCount(1);
 });
+
+it('refuses to save, publish or restore over somebody else\'s change, with the automation as it is now', function (): void {
+    $h = $this->a['headers'];
+    $created = autoCreate($h, autoKeywordDefinition(text: 'v1'))->assertCreated();
+    $id = $created->json('data.id');
+    $mine = (string) $created->json('data.revision');
+    expect(inboxAs($h)->getJson("/v1/automations/{$id}")->json('data.revision'))->toBe($mine); // whatever order the database keeps keys in
+
+    $theirs = inboxAs($h)->patchJson("/v1/automations/{$id}", ['definition' => autoKeywordDefinition(text: 'theirs'), 'expected_revision' => $mine])->assertOk()->json('data.revision');
+    expect($theirs)->not->toBe($mine);
+    inboxAs($h)->patchJson("/v1/automations/{$id}", ['definition' => autoKeywordDefinition(text: 'mine'), 'expected_revision' => $mine])->assertConflict()
+        ->assertJsonPath('code', 'automation-changed')->assertJsonPath('current.revision', $theirs)->assertJsonPath('current.definition.steps.0.text.en', 'theirs');
+    inboxAs($h)->postJson("/v1/automations/{$id}/publish", ['expected_revision' => $mine])->assertConflict();
+    inboxAs($h)->postJson("/v1/automations/{$id}/publish", ['expected_revision' => $theirs])->assertOk()->assertJsonPath('data.published_version', 1)
+        ->assertJsonPath('data.revision', $theirs); // publishing changes nothing a person typed
+    inboxAs($h)->postJson("/v1/automations/{$id}/versions/1/restore", ['expected_revision' => $mine])->assertConflict();
+    // a client that sends none saves as before
+    inboxAs($h)->patchJson("/v1/automations/{$id}", ['name' => 'Renamed'])->assertOk()->assertJsonPath('data.definition.steps.0.text.en', 'theirs');
+    inboxAs($h)->postJson("/v1/automations/{$id}/versions/1/restore")->assertOk()->assertJsonPath('data.name', 'Renamed');
+});

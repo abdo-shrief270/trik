@@ -7,10 +7,14 @@ use App\Support\Sharding\Catalog;
 use App\Support\Workspaces\WorkspaceStatus;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\RecordOrder;
+use Modules\Payments\Application\Deposits;
+use Modules\Payments\Application\LinkMessages;
 use Modules\Payments\Infrastructure\Gateways\FakeGateway;
 use Modules\Payments\Infrastructure\Models\PaymentLink;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Infrastructure\Models\Message;
 
 /*
  * The customer's payment page (A14, C2, C3): its state by the link's secret token only, nothing personal, and card
@@ -102,4 +106,54 @@ it('answers the same 404 for unknown, malformed, switched-off and suspended', fu
     Catalog::table('workspaces')->where('id', $this->s['ws'])->update(['suspended_at' => now()]);
     WorkspaceStatus::invalidate($this->s['ws']);
     test()->flushHeaders()->getJson("/v1/pay/{$this->token}")->assertNotFound();
+});
+
+it('sends the customer Trik\'s own page, and the gateway\'s address when the page can\'t show the link', function (): void {
+    config(['app.frontend_url' => 'https://app.example']);
+    deliver($this->s['number'], customerWrites()); // the window is open
+    $last = fn (): string => (string) inWs($this->s['ws'], fn () => Message::query()->where('direction', 'out')->orderByDesc('created_at')->orderByDesc('id')->first()?->body['text']['body']);
+    $send = fn () => inboxAs($this->h)->postJson("/v1/payment-links/{$this->link['id']}/send")->assertOk();
+
+    $send();
+    expect($last())->toContain("https://app.example/pay/{$this->token}")->not->toContain($this->link['url']);
+    app('auth')->forgetGuards();
+    test()->flushHeaders()->getJson("/v1/pay/{$this->token}")->assertOk()->assertJsonPath('data.checkout_url', $this->link['url']);
+
+    // the app key changed since: the same page
+    $old = (string) config('app.key');
+    config(['app.key' => 'base64:'.base64_encode(random_bytes(32)), 'app.previous_keys' => [$old]]);
+    $this->travel(1)->seconds();
+    $send();
+    expect($last())->toContain("/pay/{$this->token}");
+    config(['app.key' => $old, 'app.previous_keys' => []]);
+
+    // the pages are off, or an earlier release made the link (its token was never kept)
+    config(['trik.features.customer_pages' => 'none']);
+    $this->travel(1)->seconds();
+    $send();
+    expect($last())->toContain($this->link['url'])->not->toContain('app.example/pay');
+    config(['trik.features.customer_pages' => 'all']);
+    inWs($this->s['ws'], fn () => PaymentLink::query()->whereKey($this->link['id'])->update(['token_hash' => hash('sha256', Str::random(40))]));
+    $this->travel(1)->seconds();
+    $send();
+    expect($last())->toContain($this->link['url'])->not->toContain('app.example/pay');
+});
+
+it('sends a deposit\'s own page with its message and its reminder', function (): void {
+    config(['app.frontend_url' => 'https://app.example']);
+    deliver($this->s['number'], customerWrites());
+    $order = inWs($this->s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('PD-9')));
+    $deposit = inboxAs([...$this->h, 'Idempotency-Key' => 'dp-'.uniqid()])->postJson("/v1/orders/{$order->id}/deposit", ['method' => 'link', 'mode' => 'fixed', 'value' => 10000])->assertCreated()->json('data');
+    $link = inWs($this->s['ws'], fn () => PaymentLink::query()->where('order_id', $order->id)->sole());
+    $page = 'https://app.example/pay/'.Str::afterLast((string) $link->url, '/');
+    $texts = fn () => inWs($this->s['ws'], fn () => Message::query()->where('direction', 'out')->get()->map(fn (Message $m): string => (string) ($m->body['text']['body'] ?? ''))->filter(fn (string $t): bool => str_contains($t, $page))->count());
+    expect($texts())->toBe(1)->and($deposit['link_url'])->toBe($link->url); // the API still names the gateway's checkout
+    inWs($this->s['ws'], fn () => app(Deposits::class)->remind($deposit['id']));
+    expect($texts())->toBe(2);
+});
+
+it('writes a three-digit currency\'s amount in the message as it is', function (): void {
+    $order = inWs($this->s['ws'], fn () => app(OrderReader::class)->find(PaymentLink::query()->findOrFail($this->link['id'])->order_id));
+    $text = inWs($this->s['ws'], fn () => LinkMessages::text(PaymentLink::query()->findOrFail($this->link['id'])->forceFill(['amount' => 12_250, 'currency' => 'KWD']), $order));
+    expect($text)->toContain('12.250 KWD')->not->toContain('122.50');
 });

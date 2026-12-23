@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $path
  * @property int|null $size
  * @property int|null $rows
+ * @property bool|null $with_pii the file has customers' phones and emails in clear; null: the release before didn't say
  * @property string|null $error
  * @property Carbon|null $ready_at
  * @property Carbon|null $expires_at
@@ -38,6 +39,6 @@ final class ContactExport extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['filters' => 'array', 'size' => 'integer', 'rows' => 'integer', 'ready_at' => 'datetime', 'expires_at' => 'datetime'];
+        return ['filters' => 'array', 'size' => 'integer', 'rows' => 'integer', 'with_pii' => 'boolean', 'ready_at' => 'datetime', 'expires_at' => 'datetime'];
     }
 }

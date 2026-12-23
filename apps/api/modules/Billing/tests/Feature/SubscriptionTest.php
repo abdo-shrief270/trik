@@ -370,3 +370,22 @@ it('ignores forged fields when choosing a plan', function (): void {
         ->assertOk()->assertJsonPath('data.subscription.status', 'trialing')->assertJsonPath('data.subscription.plan.monthly_price', 49_900);
     expect(inWs($this->ws, fn () => DB::table('billing_subscriptions')->value('workspace_id')))->toBe($this->ws);
 });
+
+it('says whether the checkout a payer comes back from was really paid', function (): void {
+    $r = billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'start_now' => true])->assertOk()->json('data');
+    $url = "/v1/billing/payments/{$r['checkout']['payment_id']}";
+    $read = fn () => inboxAs($this->h)->getJson($url)->assertOk();
+    expect($read()->assertJsonPath('data.status', 'pending')->assertJsonPath('data.invoice_status', 'open')->assertJsonPath('data.completed_at', null)->getContent())
+        ->not->toContain('fake-checkout'); // never the checkout's address
+
+    billPost($this->h, "{$url}/fake-complete", ['outcome' => 'failed'])->assertOk();
+    $read()->assertJsonPath('data.status', 'failed')->assertJsonPath('data.invoice_status', 'open');
+    billPost($this->h, "{$url}/fake-complete", ['outcome' => 'paid'])->assertOk();
+    $read()->assertJsonPath('data.status', 'paid')->assertJsonPath('data.invoice_status', 'paid')->assertJsonPath('data.invoice_id', $r['invoice']['id']);
+
+    $other = ownerWithWorkspace('Not theirs');
+    inboxAs($other['headers'])->getJson($url)->assertNotFound();
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    inboxAs($agent['headers'])->getJson($url)->assertForbidden();
+    inboxAs($this->h)->getJson('/v1/billing/payments/'.Str::uuid())->assertNotFound();
+});

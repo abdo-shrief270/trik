@@ -21,6 +21,7 @@ use Modules\Selling\Infrastructure\Models\Discount;
 use Modules\Selling\Infrastructure\Models\SellingSettings;
 use Modules\Selling\Infrastructure\Models\ShippingRate;
 use Modules\Selling\Infrastructure\Models\StockAlert;
+use Modules\WhatsApp\Application\TemplateLanguages;
 
 /** Selling settings, discounts (#216), shipping rates and quotes (#122), stock (#199, #219) and receipts (#217). */
 final class SellingController
@@ -30,7 +31,7 @@ final class SellingController
         return response()->json(['data' => self::settingsArray(SellingSettings::current())]);
     }
 
-    public function updateSettings(Request $request): JsonResponse
+    public function updateSettings(Request $request, TemplateLanguages $languages): JsonResponse
     {
         $data = Strict::validate($request, [
             'receipts_enabled' => ['sometimes', 'boolean'],
@@ -42,7 +43,10 @@ final class SellingController
             'checkout_links_enabled' => ['sometimes', 'boolean'],
         ]);
         $settings = SellingSettings::current();
+        $template = fn (): array => ['back_in_stock_template' => [$settings->back_in_stock_template, $settings->back_in_stock_template_language ?? (string) $settings->language]];
+        $saved = $template();
         $settings->fill([...$data, 'updated_by' => Strict::actor($request)]);
+        $languages->check(null, $template(), $saved);
         $settings->save();
 
         return response()->json(['data' => self::settingsArray($settings)]);

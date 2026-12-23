@@ -155,3 +155,18 @@ it('prunes activity past the retention in batches', function (): void {
     $db->statement('set role "'.config('database.connections.pgsql.role').'"');
     expect($pruned)->toBe(7)->and(inWs($this->ws, fn () => DB::table('team_activity_days')->count()))->toBe(1);
 });
+
+it('refuses to reassign over somebody who picked the chat up meanwhile', function (): void {
+    $other = teammate($this->ws, WorkspaceRole::Agent);
+    $url = "/v1/team/supervision/conversations/{$this->conv}/reassign";
+    $patch = fn (array $headers, array $body) => inboxAs($headers)->patchJson("/v1/inbox/conversations/{$this->conv}", $body);
+    [$a, $b] = [$this->agent['user']->id, $other['user']->id];
+
+    // both saw it with nobody: the first takes it, the second is told
+    $patch($this->agent['headers'], ['assignee_id' => $a, 'expected_user_id' => null])->assertOk()->assertJsonPath('data.assignee_id', $a);
+    $patch($other['headers'], ['assignee_id' => $b, 'expected_user_id' => null, 'priority' => 'high'])->assertConflict()->assertJsonPath('code', 'assignee-changed')->assertJsonPath('current.assignee_id', $a);
+    inboxAs($this->sup['headers'])->postJson($url, ['assignee_id' => $b, 'expected_user_id' => null])->assertConflict()->assertJsonPath('code', 'assignee-changed');
+    inboxAs($this->sup['headers'])->postJson($url, ['assignee_id' => $b, 'expected_user_id' => $a])->assertOk()->assertJsonPath('data.previous_assignee_id', $a);
+    inboxAs($this->sup['headers'])->postJson($url, ['assignee_id' => $a])->assertOk(); // not sent: as before
+    $patch($this->sup['headers'], ['expected_user_id' => $b, 'priority' => 'high'])->assertOk(); // nothing is assigned
+});

@@ -226,3 +226,12 @@ Arabic-Indic or Persian digits) and matches the start of `customer_phone` (`orde
   connected number, never a test number, the order number as the message).
 - `Application\OrderSearch` finds orders for the command bar: number (exact, `orders_orders_number_idx`, built
   concurrently), phone prefix for people who see phones, or the customers found.
+
+Tracking answers where `couriers` or `developer_api` is on (`OrderTracking::available`), and says `remaining_on_delivery`:
+what is left to pay the courier (0 once delivered, returned or cancelled). `OrderTracking::pageUrl($orderId)` is the page's
+address for a message (`FRONTEND_URL/track/<token>`), null while `customer_pages` is off: Couriers (`tracking_link`) and
+Automations (`{{order.tracking_page}}`) then use the courier's.
+
+`GET /v1/orders/by-ids?ids=a,b` (`orders.orders.view`): up to 100 orders in one request (courier labels), in the order asked
+for; ids that aren't this workspace's are in `meta.missing`. The board's bare `placed_from` / `placed_to` dates are whole
+days of the shop's time zone, as in the list; a date with a time is that moment (`BoardFilters`, also in its export).

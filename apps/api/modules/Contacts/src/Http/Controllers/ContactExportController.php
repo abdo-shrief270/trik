@@ -36,18 +36,20 @@ final class ContactExportController
         return response()->json(['data' => $exports->present($exports->request((string) $request->user()?->getAuthIdentifier(), $filters))], 202);
     }
 
-    public function download(Request $request, string $export, ContactActivity $activity): StreamedResponse
+    public function download(Request $request, string $export, ContactExports $exports, ContactActivity $activity): StreamedResponse
     {
         $found = Str::isUuid($export) ? ContactExport::query()->find($export) : null;
         if ($found === null) {
             throw Problem::notFound();
         }
+        $exports->authorizeDownload($found);
         if ($found->status !== 'ready' || $found->path === null || ($found->expires_at !== null && $found->expires_at->isPast())) {
             throw Problem::make(410, 'export-unavailable', 'This export is not ready or has expired.');
         }
         $actor = $request->user()?->getAuthIdentifier();
         $activity->audit('contacts.export_downloaded', is_string($actor) ? $actor : null, ['export_id' => $found->id]);
 
-        return Storage::disk($found->disk)->download($found->path, 'trik-contacts-'.$found->created_at?->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=utf-8']);
+        return Storage::disk($found->disk)->download($found->path, 'trik-contacts-'.$found->created_at?->format('Y-m-d').'.csv',
+            ['Content-Type' => 'text/csv; charset=utf-8', 'Cache-Control' => 'private, no-store']);
     }
 }

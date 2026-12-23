@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Application;
 
+use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,24 @@ final class OrderTracking
         $ids = self::bytes($workspaceId).self::bytes($orderId);
 
         return rtrim(strtr(base64_encode($ids.substr(hash_hmac('sha256', $ids, self::keys()[0], true), 0, 12)), '+/', '-_'), '=');
+    }
+
+    /** Whether a workspace's tracking pages answer: with couriers, or with the developer platform (#289). */
+    public static function available(string $workspaceId): bool
+    {
+        return Features::enabled('couriers', $workspaceId) || Features::enabled('developer_api', $workspaceId);
+    }
+
+    /**
+     * The order's page on Trik (`/track/<token>`), for a message to the customer: null while the pages are off
+     * (`customer_pages`) or tracking is.
+     */
+    public static function pageUrl(string $orderId): ?string
+    {
+        $ws = app(TenantContext::class)->require();
+
+        return Features::enabled('customer_pages', $ws) && self::available($ws)
+            ? rtrim((string) config('app.frontend_url'), '/').'/track/'.self::token($orderId, $ws) : null;
     }
 
     /** @return array{workspace_id: string, order_id: string}|null */
@@ -71,11 +90,21 @@ final class OrderTracking
             'number' => $order->number, 'status' => $order->status->value, 'store' => $storeName,
             'delivery_status' => $order->delivery_status?->value, 'courier' => $order->courier, 'tracking_number' => $order->tracking_number,
             'tracking_url' => $order->tracking_url, 'total' => $order->total, 'currency' => $order->currency, 'payment_method' => $order->payment_method,
+            'remaining_on_delivery' => $this->remaining($order),
             'items' => $order->items->map(fn (OrderItem $i): array => ['title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity])->values()->all(),
             'placed_at' => $order->placed_at->toIso8601String(), 'delivered_at' => $order->delivered_at?->toIso8601String(),
             'steps' => $this->steps($order),
             'whatsapp_url' => $this->whatsAppUrl($order->number),
         ];
+    }
+
+    /**
+     * What is still to pay the courier: the cash to collect (a paid deposit and anything paid online are already off
+     * it), nothing once the order was delivered, returned or cancelled.
+     */
+    private function remaining(Order $order): int
+    {
+        return $order->delivered_at !== null || $order->returned_at !== null || $order->cancelled_at !== null ? 0 : max(0, $order->cod_amount);
     }
 
     /**

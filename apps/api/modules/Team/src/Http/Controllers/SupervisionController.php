@@ -38,9 +38,10 @@ final class SupervisionController
 
     public function reassign(Request $request, string $conversation, Supervision $supervision): JsonResponse
     {
-        $data = $request->validate(['assignee_id' => ['present', 'nullable', 'uuid']]);
+        $data = $request->validate(['assignee_id' => ['present', 'nullable', 'uuid'], 'expected_user_id' => ['sometimes', 'nullable', 'uuid']]);
 
-        return response()->json(['data' => $supervision->reassign($conversation, $data['assignee_id'], self::userId($request))]);
+        return response()->json(['data' => $supervision->reassign($conversation, $data['assignee_id'], self::userId($request),
+            array_key_exists('expected_user_id', $data) ? $data['expected_user_id'] : false)]);
     }
 
     public function notes(Request $request, string $user, Coaching $coaching, TeamPeople $people): JsonResponse
@@ -131,8 +132,8 @@ final class SupervisionController
             'interval' => ['sometimes', Rule::in(['week', 'month'])], 'agent_id' => ['sometimes', 'uuid'],
         ]);
         $tz = $locale->timezone(app(TenantContext::class)->require());
-        $to = isset($data['to']) ? CarbonImmutable::parse($data['to'], $tz)->addDay() : CarbonImmutable::now($tz)->addDay()->startOfDay();
-        $from = isset($data['from']) ? CarbonImmutable::parse($data['from'], $tz) : $to->subWeeks(12);
+        $to = (isset($data['to']) ? CarbonImmutable::parse($data['to'], $tz) : CarbonImmutable::now($tz))->addDay()->startOfDay();
+        $from = isset($data['from']) ? CarbonImmutable::parse($data['from'], $tz) : $to->subWeeks(12)->startOfDay();
         if ($from->diffInDays($to) > 366) {
             throw Problem::invalid(['from' => ['At most a year.']]);
         }

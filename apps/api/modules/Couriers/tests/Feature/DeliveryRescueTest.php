@@ -294,3 +294,33 @@ it('exports and erases what a rescue keeps about the customer (privacy requests,
     $erased = inWs($this->ws, fn () => Rescue::query()->sole());
     expect($erased->customer_phone)->toBe('')->and($erased->address_text)->toBeNull();
 });
+
+it('leaves the "needs you" list once a person gave the courier the day or the address', function (): void {
+    $status = fn (string $id): array => inWs($this->ws, fn () => Rescue::query()->findOrFail($id)->only(['status', 'reason', 'courier_result']));
+    $stuck = function (string $order, string $tracking): string {
+        cpWebhook($this->account, $this->secret, [cpEvent($tracking, 'DELIVERY_FAILED')])->assertOk();
+        $rescue = inWs($this->ws, fn () => Rescue::query()->where('order_id', $order)->sole());
+        inWs($this->ws, fn () => Rescue::query()->whereKey($rescue->id)->update(['status' => RescueStatus::NeedsAgent, 'courier_result' => 'address_unclear']));
+
+        return $rescue->id;
+    };
+    $h = $this->owner['headers'];
+    $a = $stuck($this->order->id, $this->tracking);
+    $day = now()->addDays(2)->toDateString();
+    inboxAs($h)->postJson("/v1/orders/{$this->order->id}/shipment/reschedule", ['date' => $day])->assertOk();
+    expect($status($a))->toEqual(['status' => RescueStatus::Rescheduled, 'reason' => 'by_hand', 'courier_result' => 'ok'])
+        ->and(inWs($this->ws, fn () => Rescue::query()->findOrFail($a)->chosen_date?->toDateString()))->toBe($day);
+
+    $second = cpOrder($this->ws, 'BH-2');
+    $b = $stuck($second->id, cpBook($h, $second->id)->json('data.tracking_number'));
+    inboxAs($h)->getJson('/v1/couriers/rescues?status=needs_agent')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $b);
+    inboxAs($h)->postJson("/v1/orders/{$second->id}/shipment/address")->assertOk();
+    expect($status($b))->toEqual(['status' => RescueStatus::AddressUpdated, 'reason' => 'by_hand', 'courier_result' => 'ok']);
+    inboxAs($h)->getJson('/v1/couriers/rescues')->assertOk()->assertJsonCount(0, 'data');
+
+    // the customer was only just asked: their answer still counts
+    $third = cpOrder($this->ws, 'BH-3');
+    cpWebhook($this->account, $this->secret, [cpEvent(cpBook($h, $third->id)->json('data.tracking_number'), 'DELIVERY_FAILED')])->assertOk();
+    inboxAs($h)->postJson("/v1/orders/{$third->id}/shipment/reschedule", ['date' => $day])->assertOk();
+    expect(inWs($this->ws, fn () => Rescue::query()->where('order_id', $third->id)->sole()->status))->toBe(RescueStatus::Sent);
+});

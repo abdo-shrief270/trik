@@ -162,7 +162,8 @@ has a rescue waiting for an address; matching messages queue `HandleRescueAddres
 `CourierScorecard` (an Application reader, for Analytics too): per courier × governorate (or area, or courier only) over
 the deliveries booked in a period: shipments, delivered, refused (returned without delivery), delivery and refusal rates,
 average days to deliver and attempts, average settlement delay (delivery → settlement), cash collected and fees; one
-query on the shipments (`couriers_shipments_scorecard` index). `GET /v1/couriers/scorecard?from&to&governorate&group&provider`
+query on the shipments (`couriers_shipments_scorecard` index) and one for the money. Days are the shop's (its time zone);
+`cod_collected` and `fees` are what was settled in the shop's currency, and `other_currencies` lists the rest, each apart. `GET /v1/couriers/scorecard?from&to&governorate&group&provider`
 (`couriers.scorecard.view`: owners, admins, supervisors, read-only; at most a year).
 
 `Suggestions::forOrder`: among the seller's connected couriers, the one that did best for the order's area, else its
@@ -227,7 +228,8 @@ answer goes to the team: `review.unhappy` on `inbox:{workspace}` (the conversati
 ## Settings
 
 `GET / PUT /v1/couriers/settings` (`couriers.settings.view` for agents too / `couriers.settings.manage`): `updates`
-(per status `enabled`, `template_name`), `language`, `number_id`, `review` (`enabled`, `delay_hours`, `template_name`,
+(per status `enabled`, `template_name`), `language`, `number_id`, `tracking_link` (`courier`, or `trik`: the updates link
+to Trik's own `/track/<token>` while `customer_pages` is on), `review` (`enabled`, `delay_hours`, `template_name`,
 `link`), `rescue` (`enabled`, `template_name`, `days`), and the read-only `providers`. Partial updates.
 
 `GET /v1/couriers/providers` (`couriers.shipments.create`: whoever books, without needing the settings): the couriers to
@@ -276,3 +278,7 @@ currency, for the true profit of its order (#220).
 `GET /v1/couriers/rescues` (`orders.orders.view`, flag `couriers`): the open rescues by default (scheduled, sent,
 waiting for the address, needing a person), or one `status`, newest first, with the order's number and customer name;
 never the phone or the address words. On `couriers_rescues_queue` (partial, open statuses).
+
+A person who gives the courier a new day or the address by hand (`POST /orders/{id}/shipment/reschedule`, `/address`) ends
+the shipment's `needs_agent` rescues (`Rescues::doneByHand`: `rescheduled` or `address_updated`, reason `by_hand`); one
+still waiting for the customer stays.

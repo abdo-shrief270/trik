@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Http\Controllers;
 
+use App\Support\Features\Dependencies;
 use App\Support\Features\Features;
 use App\Support\Features\Rule;
 use App\Support\Http\Problem;
@@ -14,11 +15,13 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule as ValidationRule;
 use Modules\Platform\Application\Features\FeatureBoard;
 use Modules\Platform\Application\Features\FeatureRules;
+use Modules\Platform\Application\Features\FeatureVersions;
 use Modules\Platform\Application\WorkspaceDirectory;
 
 /**
  * Feature flags v2 in Trik HQ (FLAGS.md): the list, one feature, previews, changes, picked customers, pause, roll
- * back, emergency off, the release calendar and the plan matrix. Every change needs a reason and is audited.
+ * back, emergency off, the release calendar and the plan matrix. Every change needs a reason and is audited, and may send
+ * the version it was made on (`expected_version`, FeatureVersions).
  */
 final class FeaturesController
 {
@@ -39,74 +42,83 @@ final class FeaturesController
         return response()->json(['data' => $rules->preview($this->known($feature), $input)]);
     }
 
-    public function update(Request $request, string $feature, FeatureRules $rules, FeatureBoard $board): JsonResponse
+    public function update(Request $request, string $feature, FeatureRules $rules, FeatureBoard $board, FeatureVersions $versions): JsonResponse
     {
         $input = $this->changeInput($request, true);
         $feature = $this->known($feature);
         $reason = (string) $input['reason'];
-        unset($input['reason']);
-        $result = $rules->change($feature, $input, $reason);
+        $expected = isset($input['expected_version']) ? (string) $input['expected_version'] : null;
+        unset($input['reason'], $input['expected_version']);
+        // the features it needs may be widened in the same change: no other change to them meanwhile
+        $locked = [$feature => $expected, ...array_fill_keys(Dependencies::allNeeds($feature), null)];
+        $result = $versions->guard($locked, fn (): array => $rules->change($feature, $input, $reason));
 
         return response()->json(['data' => [...$board->show($feature), 'result' => $result]]);
     }
 
-    public function pick(Request $request, string $feature, string $workspace, FeatureRules $rules, WorkspaceDirectory $directory, FeatureBoard $board): JsonResponse
+    public function pick(Request $request, string $feature, string $workspace, FeatureRules $rules, WorkspaceDirectory $directory, FeatureBoard $board, FeatureVersions $versions): JsonResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']]);
         $feature = $this->known($feature);
         $this->requireWorkspace($workspace, $directory);
-        $rules->pick($feature, $workspace, (string) $data['reason']);
+        $versions->guard([$feature => null], fn () => $rules->pick($feature, $workspace, (string) $data['reason']));
 
         return response()->json(['data' => $board->show($feature)]);
     }
 
-    public function unpick(Request $request, string $feature, string $workspace, FeatureRules $rules, WorkspaceDirectory $directory, FeatureBoard $board): JsonResponse
+    public function unpick(Request $request, string $feature, string $workspace, FeatureRules $rules, WorkspaceDirectory $directory, FeatureBoard $board, FeatureVersions $versions): JsonResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']]);
         $feature = $this->known($feature);
         $this->requireWorkspace($workspace, $directory);
-        $rules->unpick($feature, $workspace, (string) $data['reason']);
+        $versions->guard([$feature => null], fn () => $rules->unpick($feature, $workspace, (string) $data['reason']));
 
         return response()->json(['data' => $board->show($feature)]);
     }
 
-    public function action(Request $request, string $feature, string $action, FeatureRules $rules, FeatureBoard $board): JsonResponse
+    public function action(Request $request, string $feature, string $action, FeatureRules $rules, FeatureBoard $board, FeatureVersions $versions): JsonResponse
     {
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:3', 'max:500'],
             'percent' => [$action === 'rollback' ? 'required' : 'prohibited', 'integer', 'min:0', 'max:99'],
+            'expected_version' => [$action === 'emergency-off' ? 'prohibited' : 'sometimes', 'string', 'max:64'], // stopping never waits for a reload
         ]);
         $feature = $this->known($feature);
         $reason = (string) $data['reason'];
-        match ($action) {
+        if ($action === 'emergency-off') {
+            $rules->emergencyOff($feature, $reason);
+
+            return response()->json(['data' => $board->show($feature)]);
+        }
+        $versions->guard([$feature => $data['expected_version'] ?? null], fn () => match ($action) {
             'pause' => $rules->pause($feature, $reason),
             'resume' => $rules->resume($feature, $reason),
             'rollback' => $rules->rollback($feature, (int) $data['percent'], $reason),
-            'emergency-off' => $rules->emergencyOff($feature, $reason),
             'emergency-lift' => $rules->emergencyLift($feature, $reason),
             default => throw Problem::notFound(),
-        };
+        });
 
         return response()->json(['data' => $board->show($feature)]);
     }
 
-    public function reschedule(Request $request, string $feature, string $change, FeatureRules $rules, FeatureBoard $board): JsonResponse
+    public function reschedule(Request $request, string $feature, string $change, FeatureRules $rules, FeatureBoard $board, FeatureVersions $versions): JsonResponse
     {
         $data = $request->validate([
             'at' => ['required', 'date', 'after_or_equal:now'],
+            'expected_version' => ['sometimes', 'string', 'max:64'],
             'reason' => ['required', 'string', 'min:3', 'max:500'],
         ]);
         $feature = $this->known($feature);
-        $rules->reschedule($feature, $change, CarbonImmutable::parse((string) $data['at']), (string) $data['reason']);
+        $versions->guard([$feature => $data['expected_version'] ?? null], fn () => $rules->reschedule($feature, $change, CarbonImmutable::parse((string) $data['at']), (string) $data['reason']));
 
         return response()->json(['data' => $board->show($feature)]);
     }
 
-    public function cancel(Request $request, string $feature, string $change, FeatureRules $rules, FeatureBoard $board): JsonResponse
+    public function cancel(Request $request, string $feature, string $change, FeatureRules $rules, FeatureBoard $board, FeatureVersions $versions): JsonResponse
     {
-        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500'], 'expected_version' => ['sometimes', 'string', 'max:64']]);
         $feature = $this->known($feature);
-        $rules->cancel($feature, $change, (string) $data['reason']);
+        $versions->guard([$feature => $data['expected_version'] ?? null], fn () => $rules->cancel($feature, $change, (string) $data['reason']));
 
         return response()->json(['data' => $board->show($feature)]);
     }
@@ -154,15 +166,19 @@ final class FeaturesController
         return response()->json(['data' => $rules->changePlans($data['changes'], $data['keep'] ?? 'lock', 'preview', true)]);
     }
 
-    public function updatePlans(Request $request, FeatureRules $rules, FeatureBoard $board): JsonResponse
+    public function updatePlans(Request $request, FeatureRules $rules, FeatureBoard $board, FeatureVersions $versions): JsonResponse
     {
         $data = $this->plansInput($request, true);
-        $result = $rules->changePlans($data['changes'], $data['keep'] ?? null, (string) ($data['reason'] ?? ''));
+        $expected = [];
+        foreach ($data['changes'] as $change) {
+            $expected[$change['feature']] = $data['expected_versions'][$change['feature']] ?? null;
+        }
+        $result = $versions->guard($expected, fn (): array => $rules->changePlans($data['changes'], $data['keep'] ?? null, (string) ($data['reason'] ?? '')));
 
         return response()->json(['data' => [...$board->plans(), 'result' => $result]]);
     }
 
-    /** @return array{changes: list<array{feature: string, plan: string, included: bool}>, keep?: string|null, reason?: string} */
+    /** @return array{changes: list<array{feature: string, plan: string, included: bool}>, keep?: string|null, reason?: string, expected_versions?: array<string, string>} */
     private function plansInput(Request $request, bool $save): array
     {
         $data = $request->validate([
@@ -171,11 +187,13 @@ final class FeaturesController
             'changes.*.plan' => ['required', 'string', 'max:32'],
             'changes.*.included' => ['required', 'boolean'],
             'keep' => ['sometimes', 'nullable', 'string', 'in:renewal,forever,lock'],
+            'expected_versions' => [$save ? 'sometimes' : 'prohibited', 'array', 'max:200'], // feature => the version seen
+            'expected_versions.*' => ['string', 'max:64'],
             'reason' => [$save ? 'required' : 'prohibited', 'string', 'min:3', 'max:500'],
         ]);
         $changes = array_map(static fn (array $c): array => ['feature' => (string) $c['feature'], 'plan' => (string) $c['plan'], 'included' => (bool) $c['included']], array_values($data['changes']));
 
-        return ['changes' => $changes, 'keep' => isset($data['keep']) ? (string) $data['keep'] : null, ...($save ? ['reason' => (string) $data['reason']] : [])];
+        return ['changes' => $changes, 'keep' => isset($data['keep']) ? (string) $data['keep'] : null, ...($save ? ['reason' => (string) $data['reason'], 'expected_versions' => array_map('strval', $data['expected_versions'] ?? [])] : [])];
     }
 
     /** @return array<string, mixed> */
@@ -194,6 +212,7 @@ final class FeaturesController
             'seller_view' => ['sometimes', 'string', ValidationRule::in(Rule::SELLER_VIEWS)],
             'expected_at' => ['sometimes', 'nullable', 'date'],
             'with_needs' => ['sometimes', 'boolean'],
+            'expected_version' => ['sometimes', 'string', 'max:64'], // a preview ignores it
             'reason' => [$save ? 'required' : 'sometimes', 'string', 'min:3', 'max:500'],
         ]);
         if (isset($data['steps'])) {

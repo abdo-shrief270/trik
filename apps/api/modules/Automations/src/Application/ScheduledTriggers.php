@@ -125,9 +125,9 @@ final class ScheduledTriggers
             }
             $automation->update(['cursor_at' => now()]); // the day is claimed: later ticks start nothing; the pages go on
         }
-        $from = $today->subDays($days);
+        $from = $today->subDays($days)->startOfDay();
         $batch = self::batch();
-        $contacts = $this->orders->contactsLastOrderedBetween($from->utc(), $from->addDay()->utc(), $batch, $after);
+        $contacts = $this->orders->contactsLastOrderedBetween($from->utc(), $from->addDay()->startOfDay()->utc(), $batch, $after);
         foreach ($contacts as $contact) {
             // the key names the customer: the run key is unique per automation, across its customers
             $this->enrollment->enter($automation->id, $contact, TriggerType::CustomerInactive, 'inactive:'.$contact.':'.$today->format('Y-m-d'), []);

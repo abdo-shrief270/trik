@@ -15,6 +15,7 @@ use Illuminate\Testing\TestResponse;
 use Modules\Orders\Application\Jobs\BuildOrderExport;
 use Modules\Orders\Application\OrderExports;
 use Modules\Orders\Application\OrdersPersonalData;
+use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
@@ -184,6 +185,26 @@ it('shows and filters by net profit only for people who may see it', function ()
     app(PermissionGate::class)->forget();
     expect(inboxAs($h)->getJson('/v1/orders')->json('data.0'))->not->toHaveKey('net_profit');
     inboxAs($h)->getJson('/v1/orders?profit=loss')->assertForbidden();
+});
+
+it('reads up to 100 orders by id in one request, in the order asked for', function (): void {
+    $h = $this->owner['headers'];
+    $ids = inWs($this->ws, fn () => Order::query()->orderBy('number')->pluck('id')->all());
+    $other = ownerWithWorkspace('Other Store');
+    $theirs = inWs($other['workspace'], fn () => app(RecordOrder::class)->handle(powerupOrder('OT-1'))->id);
+    $res = inboxAs($h)->getJson("/v1/orders/by-ids?ids={$ids[2]},{$ids[0]},{$theirs},{$ids[2]}")->assertOk()->assertJsonPath('meta.missing', [$theirs]);
+    expect(array_column($res->json('data'), 'id'))->toBe([$ids[2], $ids[0]])->and($res->json('data.0'))->toHaveKeys(['items', 'address', 'delivery', 'cod_amount']);
+
+    $agent = teammate($this->ws, WorkspaceRole::Agent); // phones as in the list: masked without contacts.pii.view
+    expect(inboxAs($agent['headers'])->getJson("/v1/orders/by-ids?ids={$ids[0]}")->assertOk()->json('data.0.customer.phone'))
+        ->toBe(inboxAs($agent['headers'])->getJson("/v1/orders/{$ids[0]}")->json('data.customer.phone'));
+
+    $many = implode(',', array_map(fn (): string => (string) Str::uuid(), range(1, 101)));
+    foreach (['', '?ids=', '?ids=,', '?ids=nope', '?ids[]='.$ids[0], "?ids={$many}"] as $bad) {
+        inboxAs($h)->getJson('/v1/orders/by-ids'.$bad)->assertUnprocessable();
+    }
+    $none = teammate($this->ws, WorkspaceRole::Custom);
+    inboxAs($none['headers'])->getJson("/v1/orders/by-ids?ids={$ids[0]}")->assertForbidden();
 });
 
 describe('exports', function (): void {

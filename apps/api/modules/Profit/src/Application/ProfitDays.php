@@ -66,7 +66,7 @@ final class ProfitDays
         if ($from === null) {
             throw new \InvalidArgumentException('Invalid day.');
         }
-        $orders = $this->orders->placedBetween($from->utc(), $from->addDay()->utc());
+        $orders = $this->orders->placedBetween($from->utc(), $from->addDay()->startOfDay()->utc());
         $ids = array_map(fn (array $o): string => $o['id'], $orders);
         $settings = $this->settings->get($workspaceId);
         $rate = $this->rates->lookup();

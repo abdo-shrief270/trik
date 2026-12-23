@@ -10,10 +10,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Modules\Inbox\Application\ConversationFilters;
 use Modules\Inbox\Infrastructure\Models\SavedView;
 
-/** Saved views (#57): a person's named sets of list filters, theirs alone. */
+/** Saved views (#57): a person's named sets of list filters and the list's order, theirs alone. */
 final class ViewController
 {
     public const int MAX_PER_PERSON = 20;
@@ -33,7 +34,7 @@ final class ViewController
             throw Problem::unprocessable('too-many-views', 'You have '.self::MAX_PER_PERSON.' saved views already. Delete one first.');
         }
         $view = new SavedView;
-        $view->fill(['user_id' => $userId, 'name' => trim((string) $data['name']), 'filters' => $data['filters']]);
+        $view->fill(['user_id' => $userId, 'name' => trim((string) $data['name']), 'filters' => $data['filters'], 'sort' => $data['sort'] ?? 'newest']);
         self::save($view);
 
         return response()->json(['data' => $view->toApi()], 201);
@@ -48,6 +49,9 @@ final class ViewController
         }
         if (array_key_exists('filters', $data)) {
             $model->filters = $data['filters'];
+        }
+        if (isset($data['sort'])) {
+            $model->sort = $data['sort'];
         }
         self::save($model);
 
@@ -68,6 +72,7 @@ final class ViewController
         $data = $request->validate([
             'name' => [$req, 'string', 'max:60', 'regex:/\S/u'],
             'filters' => [$creating ? 'present' : 'sometimes', 'array:'.implode(',', ConversationFilters::KEYS)],
+            'sort' => ['sometimes', Rule::in(ConversationFilters::SORTS)],
             ...ConversationFilters::rules('filters.', json: true),
         ]);
         if (isset($data['filters'])) {

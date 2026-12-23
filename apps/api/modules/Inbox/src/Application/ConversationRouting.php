@@ -346,15 +346,17 @@ final class ConversationRouting
      * to nobody. As an assignment by a person with `inbox.conversations.assign` (recorded, `conversation.updated`).
      * Null when there is no such conversation in the workspace.
      *
+     * @param  string|false|null  $expected  who the supervisor saw it with (null: nobody); false: not checked
      * @return array{previous_assignee_id: string|null}|null
      */
-    public function reassign(string $conversationId, ?string $assigneeId, string $actorId): ?array
+    public function reassign(string $conversationId, ?string $assigneeId, string $actorId, string|false|null $expected = false): ?array
     {
         $c = Str::isUuid($conversationId) ? Conversation::query()->whereKey($conversationId)->lockForUpdate()->first() : null;
         if ($c === null) {
             return null;
         }
         $previous = $c->assignee_id;
+        ManageConversation::assertAssignee($c, $expected);
         $this->manage->assign($c, $assigneeId, $actorId, true);
 
         return ['previous_assignee_id' => $previous];

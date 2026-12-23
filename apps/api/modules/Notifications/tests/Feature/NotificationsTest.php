@@ -269,3 +269,38 @@ it('tells whoever made a template that Meta approved it, once', function (): voi
         ->assertJsonPath('data.0.event', 'template_approved')->assertJsonPath('data.0.target', ['type' => 'template', 'id' => $template->id])
         ->assertJsonPath('data.0.data.template_name', 'order_reminder_ar')->assertJsonPath('data.0.data.language', 'ar');
 });
+
+it('tells a person once when a customer\'s reply is also what asks for the call', function (): void {
+    $order = inWs($this->ws, fn () => app(RecordOrder::class)->handle(powerupOrder('NF-20')));
+    inWs($this->ws, fn () => Conversation::query()->whereKey($this->c)->update(['assignee_id' => $this->agent['user']->id]));
+    $events = fn (array $who): array => inWs($this->ws, fn () => Notification::query()->where('user_id', $who['user']->id)->orderBy('id')->pluck('event')->all());
+    $write = fn (string $id) => deliver($this->box['number'], customerWrites(id: $id, pnid: $this->box['number']->external_id));
+    $needsCall = fn (string $id) => inWs($this->ws, function () use ($id): void {
+        app(ManageOrder::class)->clearNeedsCall($id);
+        app(ManageOrder::class)->markNeedsCall($id, 'customer_replied');
+    });
+
+    $write('wamid.s1');
+    $needsCall($order->id);
+    expect($events($this->agent))->toBe(['customer_replied']);
+
+    // later it is news again; and the other way round
+    $this->travel(6)->minutes();
+    $needsCall($order->id);
+    expect($events($this->agent))->toBe(['customer_replied', 'order_needs_call']);
+    inWs($this->ws, fn () => Notification::query()->update(['read_at' => now()]));
+    $write('wamid.s2');
+    expect($events($this->agent))->toHaveCount(2);
+    $this->travel(6)->minutes();
+    $write('wamid.s3');
+    expect($events($this->agent))->toBe(['customer_replied', 'order_needs_call', 'customer_replied']);
+
+    // another customer's order, and another person, are told as usual
+    $else = inWs($this->ws, fn () => app(RecordOrder::class)->handle(powerupOrder('NF-21', '01099998888')));
+    inWs($this->ws, fn () => Order::query()->whereKey($else->id)->update(['owner_id' => $this->agent['user']->id]));
+    $needsCall($else->id);
+    expect($events($this->agent))->toHaveCount(4);
+    inWs($this->ws, fn () => Order::query()->whereKey($order->id)->update(['owner_id' => $this->supervisor['user']->id]));
+    $needsCall($order->id);
+    expect($events($this->supervisor))->toBe(['order_needs_call']);
+});

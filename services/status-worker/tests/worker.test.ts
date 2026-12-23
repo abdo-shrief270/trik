@@ -102,6 +102,22 @@ describe('pages and the JSON API', () => {
     expect((await get('/api/summary.json', 'POST')).status).toBe(405)
   })
 
+  it('caches by path: an unknown query parameter never gets past the cache', async () => {
+    const stored = new Map<string, Response>()
+    vi.stubGlobal('caches', { default: {
+      match: async (r: Request) => stored.get(r.url)?.clone(),
+      put: async (r: Request, res: Response) => { stored.set(r.url, res) },
+    } })
+    await run(MINUTE, trik({ status: status() }))
+    await get('/api/summary.json')
+    const prepare = vi.spyOn(env.DB, 'prepare')
+    for (const q of ['?x=1', '?utm_source=a&b=2', '?', '/']) expect((await get(`/api/summary.json${q}`)).status).toBe(200)
+    expect(prepare).not.toHaveBeenCalled()
+    prepare.mockRestore()
+    await get('/en?ref=mail')
+    expect([...stored.keys()]).toEqual(['https://status.trikhq.cloud/api/summary.json', 'https://status.trikhq.cloud/en'])
+  })
+
   it('prerenders the summary in Arabic at / and English at /en', async () => {
     await run(MINUTE, trik({ status: status() }))
     const ar = await (await get('/')).text()

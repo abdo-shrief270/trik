@@ -372,6 +372,16 @@ final class Rescues
         }
     }
 
+    /**
+     * A person gave the courier the new day or the address (the order page): what waited for them is done, and leaves the
+     * "needs you" list. Rescues still waiting for the customer stay as they are.
+     */
+    public function doneByHand(string $shipmentId, RescueStatus $status, ?string $date = null): void
+    {
+        Rescue::query()->where('shipment_id', $shipmentId)->where('status', RescueStatus::NeedsAgent)
+            ->update(['status' => $status, 'reason' => 'by_hand', 'courier_result' => 'ok', ...($date !== null ? ['chosen_date' => $date] : []), 'updated_at' => now()]);
+    }
+
     /** @return list<Rescue> newest first */
     public function forOrder(string $orderId): array
     {
