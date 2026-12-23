@@ -468,6 +468,9 @@ final class ManageOrder
         if (! $order->isDirty()) {
             return $order;
         }
+        // an address change that moved the order to another branch, or out of its branch, says so on the timeline (#291)
+        $branch = AddressScore::branchChange($order);
+        $data = $branch === [] ? $data : [...($data ?? []), ...$branch];
 
         DB::transaction(function () use ($order, $event, $actorId, $data, $timelineType): void {
             $order->save();

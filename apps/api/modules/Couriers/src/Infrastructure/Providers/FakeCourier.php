@@ -27,7 +27,8 @@ use Modules\Orders\Domain\DeliveryStatus;
  *
  * - Credentials: `api_key` (8–128 characters). `invalid-key` fails the account check; a key starting with `fail` makes
  *   every call fail like a courier that is down.
- * - Bookings: tracking numbers `FAKE…` (returns `FAKR…`), `https://courier.example/track/<n>`.
+ * - Bookings: tracking numbers `FAKE…` (returns `FAKR…`), `https://courier.example/track/<n>`; a booking with an
+ *   idempotency key always gets the same number (bookings() counts the calls).
  * - Webhooks, signed with the account's webhook secret (its own URL) or COURIERS_FAKE_SECRET (`/webhooks/couriers/fake`):
  *
  *       X-Fake-Courier-Signature: sha256=<hex HMAC-SHA256 of the raw body>
@@ -87,9 +88,24 @@ final class FakeCourier implements CourierProvider
     public function book(ShipmentRequest $request, ?CourierAccount $account = null): BookedShipment
     {
         $this->guard($account);
-        $number = 'FAKE'.Str::upper(Str::random(12));
+        // like a courier that honours an idempotency key: the same key books the same parcel again
+        $number = 'FAKE'.($request->idempotencyKey === null ? Str::upper(Str::random(12)) : self::numberFor($request->idempotencyKey));
+        Cache::add('couriers:fake:bookings:'.$number, 0, self::TTL);
+        Cache::increment('couriers:fake:bookings:'.$number);
 
         return new BookedShipment($number, 'https://courier.example/track/'.$number);
+    }
+
+    /** How many times the fake courier was asked to book this tracking number (a retry with the same key asks again). */
+    public static function bookings(string $trackingNumber): int
+    {
+        return (int) Cache::get('couriers:fake:bookings:'.$trackingNumber, 0);
+    }
+
+    /** The tracking number (after `FAKE`) the fake courier gives a booking with this idempotency key. */
+    public static function numberFor(string $idempotencyKey): string
+    {
+        return Str::upper(substr(hash('sha256', 'fake-courier:'.$idempotencyKey), 0, 12));
     }
 
     public function label(?CourierAccount $account, string $trackingNumber): ?string

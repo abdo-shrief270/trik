@@ -51,9 +51,11 @@ final class ShopifyController
             return $this->toWeb(['shopify_error' => $e->reason]);
         }
 
-        // a connected shop: the merchant opened Trik from their Shopify admin
+        // A connected shop: the merchant opened Trik from their Shopify admin. byShop() only finds an ACTIVE store
+        // (commerce_store_route); an uninstalled or disconnected one goes through OAuth again below. No token or
+        // workspace is handed over here: the web app still needs the member's own session (notice for its banner).
         if ($router->byShop(Platform::Shopify, $shop->value) !== null) {
-            return $this->toWeb(['shopify' => 'open', 'shop' => $shop->value]);
+            return $this->toWeb(['shopify' => 'open', 'shop' => $shop->value, 'notice' => 'shopify-opened']);
         }
 
         // A new install (App Store, install link): Shopify wants OAuth at once. The grant is bound to this browser and to

@@ -511,6 +511,47 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   statements per row); a `TOMBSTONE_KEY` that isn't valid base64 says so (`not valid base64`), in the error and in the
   ops alert, instead of "shorter than 32 bytes".
 
+### Fixed (orders, couriers, payments, media and store connectors, review follow-ups)
+- **Couriers** (flag `couriers`): booking a shipment no longer holds a database transaction open while the courier
+  answers. The shipment is claimed and committed, the courier is called with a short timeout and an idempotency key, and
+  the answer is recorded in a second transaction; a retry reuses the key, a booking in progress answers 409
+  `shipment-booking`. Shipments gain `booking_state` and `booking_error`; `tracking_number` is null until booked.
+- **Couriers:** a delivery status reported on a cancelled order no longer messages the customer or asks for a review; it
+  is recorded as skipped (`order_cancelled`) and on the timeline (`delivery_on_cancelled_order`). A failed attempt on
+  a cancelled order no longer asks the customer for another delivery day.
+- **Couriers:** a courier label that is not a PDF (`%PDF-`) is refused with 502 `label-invalid` and never stored.
+- **Couriers:** with two delivery rescues waiting for the same customer's address, a reply quoting one goes to that one,
+  otherwise to the newest.
+- **Couriers:** new `GET /v1/couriers/providers` (`couriers.shipments.create`): courier keys, names, enabled and
+  connected, without account details, for whoever books shipments.
+- **Privacy:** erasure also removes return photos (the files), return reasons and the team's notes on returns, and a
+  customer's inbound WhatsApp files (bytes deleted, records anonymised; a store's redaction leaves them, as it leaves the
+  conversation). The privacy export key for couriers is now `couriers` (`rescues`, `returns`); a new `media` source.
+  Files are deleted only once the whole erasure commits, and a file erased while it is being scanned stays erased.
+- **Media** (flag `media`): the storage quota is checked under a row lock, so concurrent uploads can no longer go over it
+  together. A per-member limit on uploads not yet sent (`MEDIA_MEMBER_QUOTA_MB`, default 1024; 409
+  `media-quota-reached` with `scope: member`). `media:prune` also deletes stored bytes no file row stands for (a
+  rolled-back store such as a deposit proof whose deposit failed to save, or a killed worker) once they are
+  `MEDIA_ORPHAN_HOURS` (6) old.
+- **Queues:** `REDIS_QUEUE_RETRY_AFTER` now defaults to 3,660 s (was 90 s), above the longest job timeout (3,600 s,
+  the Shopify backfill), so long jobs no longer start a second time alongside the first. A CI test keeps it above every
+  job's timeout. Workers get two minutes to finish the job in hand on a release (`stop_grace_period`), so a deploy
+  doesn't leave it waiting an hour.
+- **Payments** (flag `payment_links`): refunds reported by a gateway are read as a running total (Paymob's
+  `refunded_amount_cents`): several partial refunds are all recorded, a repeated or late callback never counts twice,
+  and a refund made in Trik is not double-counted when Paymob's callback arrives first. A Paymob refund callback
+  without its total is refused (422) instead of being read as a full refund; a voided transaction is a full refund.
+- **Shopify** (flag `commerce`): the app URL verifies Shopify's session token (`id_token`) in full when present
+  (signature with the current or previous secret, audience, expiry, same shop); only an active store goes to
+  `?shopify=open&shop=…&notice=shopify-opened`.
+- **Orders** (flag `branches`): an address change that no branch serves takes the order off its old branch (or to the
+  workspace's fallback branch), recorded on the timeline (`data.branch {from, to}`).
+- **Orders / Addresses:** recording orders in bulk reads the workspace's country once per workspace per request or job,
+  not once or twice per order.
+- **Confirmation:** an agent's address request racing the customer's Confirm or Change no longer fails with a 500: the
+  agent gets 409 `address-request-busy` after a short wait (retry with the same Idempotency-Key), the customer's run goes
+  to a person.
+
 ## [1.7.0] - 2026-12-15
 
 The deploy checklist is in `docs/releases/v1.7.0.md` (concurrent index builds, new settings, the security follow-ups before the store connectors are enabled for a pilot, owner steps).
