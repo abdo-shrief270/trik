@@ -63,7 +63,7 @@ final class AutomationController
         /** @var array{name?: string, description?: string|null, priority?: int, definition?: array<string, mixed>} $data */
         $data = $request->validate(self::rules('sometimes'));
 
-        return response()->json(['data' => $presenter->one($automations->update(self::find($automation), $data, self::userId($request)))]);
+        return response()->json(['data' => $presenter->one($automations->update(self::find($automation), $data, self::userId($request), self::expected($request)))]);
     }
 
     public function destroy(Request $request, string $automation, Automations $automations, AutomationPresenter $presenter): JsonResponse
@@ -74,7 +74,7 @@ final class AutomationController
     public function publish(Request $request, string $automation, Automations $automations, AutomationPresenter $presenter): JsonResponse
     {
         $model = self::find($automation);
-        $version = $automations->publish($model, self::userId($request));
+        $version = $automations->publish($model, self::userId($request), expected: self::expected($request));
 
         return response()->json(['data' => [...$presenter->one($model), 'version' => $presenter->version($version, false)]]);
     }
@@ -100,9 +100,9 @@ final class AutomationController
     public function restore(Request $request, string $automation, int $version, Automations $automations, AutomationPresenter $presenter): JsonResponse
     {
         $model = self::find($automation);
-        $published = $automations->restore($model, $version, self::userId($request));
+        $published = $automations->restore($model, $version, self::userId($request), self::expected($request));
 
-        return response()->json(['data' => [...$presenter->one($model), 'version' => $presenter->version($published, false)]]);
+        return response()->json(['data' => [...$presenter->one($model->refresh()), 'version' => $presenter->version($published, false)]]);
     }
 
     public function test(Request $request, string $automation, DryRun $dryRun, OrderReader $orders): JsonResponse
@@ -208,6 +208,14 @@ final class AutomationController
     {
         /** @var Automation */
         return Automation::query()->findOrFail($id);
+    }
+
+    /** The `revision` the person was looking at, when the client sends it. */
+    private static function expected(Request $request): ?string
+    {
+        $data = $request->validate(['expected_revision' => ['sometimes', 'string', 'max:64']]);
+
+        return isset($data['expected_revision']) ? (string) $data['expected_revision'] : null;
     }
 
     private static function userId(Request $request): string

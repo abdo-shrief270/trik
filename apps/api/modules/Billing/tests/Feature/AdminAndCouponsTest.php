@@ -134,3 +134,18 @@ it('keeps HQ billing to staff with the right permission and a fresh code', funct
     paAs($fresh)->postJson("/v1/admin/workspaces/{$this->ws}/billing/credits", ['amount' => '100', 'reason' => 'x x x'])->assertUnprocessable();
     paAs($fresh)->postJson("/v1/admin/workspaces/{$this->ws}/billing/credits", ['amount' => -5, 'reason' => 'x x x'])->assertUnprocessable();
 });
+
+it('grants a credit and extends a trial once per Idempotency-Key', function (): void {
+    $key = ['Idempotency-Key' => (string) Str::uuid()];
+    $body = ['amount' => 60_000, 'reason' => 'outage compensation'];
+    $url = "/v1/admin/workspaces/{$this->ws}/billing/credits";
+    paAs($this->hq)->withHeaders($key)->postJson($url, $body)->assertOk()->assertHeaderMissing('Idempotent-Replayed');
+    paAs($this->hq)->withHeaders($key)->postJson($url, $body)->assertOk()->assertHeader('Idempotent-Replayed', 'true');
+    expect(inWs($this->ws, fn () => DB::table('billing_credits')->where('workspace_id', $this->ws)->count()))->toBe(1);
+    paAs($this->hq)->withHeaders($key)->postJson($url, [...$body, 'amount' => 70_000])->assertUnprocessable()->assertJsonPath('code', 'idempotency-key-reused');
+
+    $trial = "/v1/admin/workspaces/{$this->ws}/billing/trial";
+    $first = paAs($this->hq)->withHeaders($key)->postJson($trial, ['days' => 7, 'reason' => 'setup help'])->assertOk()->json('data.trial_ends_at');
+    $again = paAs($this->hq)->withHeaders($key)->postJson($trial, ['days' => 7, 'reason' => 'setup help'])->assertOk()->assertHeader('Idempotent-Replayed', 'true')->json('data.trial_ends_at');
+    expect($again)->toBe($first);
+});

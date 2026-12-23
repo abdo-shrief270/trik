@@ -30,10 +30,11 @@ final class FeatureBoard
         $states = $this->population->load();
         $tally = FeaturePopulation::tally(FeaturePopulation::decide($states, $rules, $now, Features::known()));
         $raw = Registry::raw();
+        $versions = FeatureVersions::all();
 
         $features = [];
         foreach (Features::known() as $feature) {
-            $features[] = [...$this->present($feature, $rules[$feature] ?? null), 'on' => $tally[$feature]['on'] ?? 0];
+            $features[] = [...$this->present($feature, $rules[$feature] ?? null), 'version' => $versions[$feature] ?? FeatureVersions::NONE, 'on' => $tally[$feature]['on'] ?? 0];
         }
 
         return ['features' => $features, 'workspaces' => count($states), 'releases_paused_at' => self::date($raw['releases_paused_at'])];
@@ -42,6 +43,7 @@ final class FeatureBoard
     /** @return array<string, mixed> */
     public function show(string $feature): array
     {
+        $version = FeatureVersions::all()[$feature] ?? FeatureVersions::NONE; // read first: a change meanwhile makes it old, never too new
         $now = Registry::now();
         $rules = Registry::rules($now);
         $states = $this->population->load();
@@ -80,6 +82,7 @@ final class FeatureBoard
 
         return [
             ...$this->present($feature, $rules[$feature] ?? null),
+            'version' => $version,
             'on' => $tally[$feature]['on'] ?? 0,
             'workspaces' => count($states),
             'by_rule' => $tally[$feature]['rules'] ?? [],
@@ -152,6 +155,7 @@ final class FeatureBoard
             ]];
         }
 
+        $versions = FeatureVersions::all();
         $rules = Registry::rules();
         $byPlan = [];
         $everyone = [];
@@ -160,7 +164,7 @@ final class FeatureBoard
             $rule = $rules[$feature] ?? null;
             $state = $rule->state ?? Rule::STATE_DEFAULT;
             if ($state === Rule::STATE_PLANS && $rule !== null) {
-                $byPlan[] = ['feature' => $feature, 'plans' => $rule->plans, 'percent' => $rule->percent, 'needs' => Dependencies::needs($feature)];
+                $byPlan[] = ['feature' => $feature, 'plans' => $rule->plans, 'percent' => $rule->percent, 'needs' => Dependencies::needs($feature), 'version' => $versions[$feature] ?? FeatureVersions::NONE];
             } elseif ($state === Rule::STATE_EVERYONE || ($state === Rule::STATE_DEFAULT && Features::byConfig($feature, null))) {
                 $everyone[] = $feature;
             } else {

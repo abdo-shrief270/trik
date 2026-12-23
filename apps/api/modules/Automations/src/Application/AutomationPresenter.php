@@ -68,6 +68,7 @@ final class AutomationPresenter
             'live_runs' => $live[$a->id] ?? 0,
             'last_error' => $a->last_error,
             ...($withDraft ? ['definition' => $a->draft] : []),
+            'revision' => Automations::revision($a), // send it back as `expected_revision`
             'created_at' => $a->created_at?->toIso8601String(),
             'updated_at' => $a->updated_at?->toIso8601String(),
         ], $automations);
