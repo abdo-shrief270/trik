@@ -8,6 +8,7 @@ use Modules\Payments\Http\Controllers\DepositController;
 use Modules\Payments\Http\Controllers\FakeCheckoutController;
 use Modules\Payments\Http\Controllers\LinkController;
 use Modules\Payments\Http\Controllers\LinkPage;
+use Modules\Payments\Http\Controllers\PaymentPageController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:deposits'])->group(function (): void {
     Route::get('orders/{order}/deposit', [DepositController::class, 'show'])->whereUuid('order')->middleware('can:orders.orders.view')->name('payments.deposit');
@@ -38,3 +39,6 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:payme
 // FAKE gateway account's payment page (no sign-in; never in production)
 Route::get('pay/link/{token}', [LinkPage::class, 'show'])->where('token', '[A-Za-z0-9]{1,64}')->name('payments.link.page');
 Route::post('pay/link/{token}', [LinkPage::class, 'complete'])->where('token', '[A-Za-z0-9]{1,64}')->name('payments.link.complete');
+
+// The customer's payment page data (A14, C2, C3): the link's secret token instead of a session; nothing personal
+Route::get('pay/{token}', [PaymentPageController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('payments.page');
