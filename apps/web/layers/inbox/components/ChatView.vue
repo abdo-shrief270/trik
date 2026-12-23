@@ -66,6 +66,7 @@ const session = useSessionStore()
 
 const name = computed(() => props.conversation.contact?.name || props.conversation.identity?.name || formatPhone(props.conversation.contact?.phone))
 const desk = useMediaQuery(FRAME_QUERY.desk)
+const md = useBreakpoint('md')
 const channel = computed(() => props.conversation.channel ?? 'whatsapp')
 // Under the name: the channel, then the number the chat is on when there are several, else the customer's phone.
 const { byId: numberById, active: waNumbers } = useWhatsAppNumbers()
@@ -96,6 +97,10 @@ watch(() => props.conversation.id, () => {
 // Messages, and the orders created from this chat where they happened.
 const groups = computed(() => groupByDay(withNotes(withOrderMarks(props.messages, props.orders, props.conversation.id, props.hasOlder), props.notes ?? [])))
 const asMessage = (m: unknown) => m as Message
+// Only what arrives while the chat is open moves: a message of the other side, or your own as it leaves (not again
+// when the server's copy takes its place).
+const openedAt = Date.now()
+const arrived = (m: Message) => (m.local ? m.local.state === 'sending' : Date.parse(m.created_at ?? '') > openedAt && !(m.direction === 'out' && !!m.sent_by && m.sent_by === session.user?.id))
 const asNote = (m: unknown) => (m as { note: Note }).note
 const memberName = (id?: string | null) => (id ? (id === session.user?.id ? t('inbox.youName') : props.members.find((m) => m.user_id === id)?.name ?? t('inbox.teammate')) : null)
 const assignee = computed(() => memberName(props.conversation.assignee_id))
@@ -147,17 +152,21 @@ function onScroll() {
   if (atBottom) nearBottom.value = true
   else if (el.scrollTop < lastTop) nearBottom.value = false
   lastTop = el.scrollTop
-  if (el.scrollTop < 80 && props.hasOlder && !props.loadingOlder) {
-    const before = el.scrollHeight
-    emit('older')
-    // keep the reading position once older messages are prepended
-    const stop = watch(() => props.messages.length, async () => {
-      await nextTick()
-      el.scrollTop += el.scrollHeight - before
-      stop()
-    })
-  }
+  if (el.scrollTop < 80) older()
 }
+/** Asks for the page before; when it is there, what was being read stays where it was on the screen. */
+function older() {
+  if (props.hasOlder && !props.loadingOlder) emit('older')
+}
+let before: { height: number; top: number } | null = null
+watch(() => props.messages.at(-1)?.id, () => {
+  const el = scroller.value
+  before = el && !nearBottom.value ? { height: el.scrollHeight, top: el.scrollTop } : null
+}, { flush: 'pre' })
+watch(() => props.messages.at(-1)?.id, () => {
+  if (before && scroller.value) scroller.value.scrollTop = before.top + scroller.value.scrollHeight - before.height
+  before = null
+}, { flush: 'post' })
 watch(() => [props.messages[0]?.id, props.notes?.[0]?.id], async () => {
   await nextTick()
   if (nearBottom.value && scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
@@ -247,14 +256,14 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
       </template>
       <UiButton v-if="!desk" variant="ghost" size="sm" icon="sidebarEnd" data-customer-open :label="t('inbox.customerInfo')" @click="emit('customer')" />
 
-      <UiMenu v-if="canReply || canCreateOrder" :label="t('inbox.more')" placement="end" width="w-60">
+      <UiMenu v-if="canReply || canCreateOrder || (canAssignOthers && !md)" :label="t('inbox.more')" placement="end" width="w-60">
         <template #trigger="{ toggle, attrs }">
           <UiButton variant="ghost" size="sm" icon="more" :label="t('inbox.more')" data-tool="priority" v-bind="attrs" @click="toggle" />
         </template>
         <template #default="{ close }">
           <template v-if="canReply">
             <!-- a phone: what the header has no room for -->
-            <UiMenuItem v-if="conversation.assignee_id !== session.user?.id" class="md:hidden" icon="user" @click="emit('assign', session.user?.id ?? null); close()">{{ t('inbox.assignMe') }}</UiMenuItem>
+            <UiMenuItem v-if="!canAssignOthers && conversation.assignee_id !== session.user?.id" class="md:hidden" icon="user" @click="emit('assign', session.user?.id ?? null); close()">{{ t('inbox.assignMe') }}</UiMenuItem>
             <UiMenuItem v-if="conversation.status === 'open'" class="md:hidden" icon="check" @click="emit('status', 'closed'); close()">{{ t('inbox.close') }}</UiMenuItem>
             <UiMenuItem v-else class="md:hidden" icon="undo" @click="emit('status', 'open'); close()">{{ t('inbox.reopen') }}</UiMenuItem>
             <UiMenuItem v-if="snoozedUntil" class="md:hidden" icon="bell" @click="emit('unsnooze'); close()">{{ t('inbox.snooze.wake') }}</UiMenuItem>
@@ -265,6 +274,18 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
             <UiMenuDivider />
             <p class="px-2.5 pt-1 pb-0.5 text-caption text-muted">{{ t('inbox.priority.label') }}</p>
             <UiMenuItem v-for="p in PRIORITY_LIST" :key="p" :icon="PRIORITY_STYLE[p].icon" :checked="priority === p" @click="emit('priority', p); close()">{{ t(`inbox.priority.${p}`) }}</UiMenuItem>
+          </template>
+          <!-- a phone: whose it is (the header's own menu from 768 px) -->
+          <template v-if="canAssignOthers && !md">
+            <UiMenuDivider />
+            <p class="px-2.5 pt-1 pb-0.5 text-caption text-muted">{{ t('inbox.assign') }}</p>
+            <div class="relative max-h-52 overflow-y-auto" data-assign-phone>
+              <UiMenuItem v-for="m in members" :key="m.user_id" :checked="m.user_id === conversation.assignee_id" @click="emit('assign', m.user_id ?? null); close()">
+                <template #icon><UiAvatar :id="m.user_id" :name="m.name ?? '?'" size="xs" /></template>
+                <span dir="auto">{{ m.user_id === session.user?.id ? t('inbox.youName') : m.name }}</span>
+              </UiMenuItem>
+              <UiMenuItem v-if="conversation.assignee_id" icon="x" @click="emit('assign', null); close()">{{ t('inbox.unassign') }}</UiMenuItem>
+            </div>
           </template>
         </template>
       </UiMenu>
@@ -313,10 +334,10 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
     </div>
 
     <!-- Messages -->
-    <div ref="scroller" class="relative min-h-0 flex-1 overflow-y-auto px-3.5 py-3 md:px-5" role="log" aria-live="polite" :aria-label="t('inbox.messages')" @scroll.passive="onScroll">
+    <div ref="scroller" class="relative min-h-0 flex-1 overflow-y-auto px-3.5 py-3 contain-strict [overflow-anchor:none] md:px-5" role="log" aria-live="polite" :aria-label="t('inbox.messages')" @scroll.passive="onScroll">
      <div ref="log">
       <div v-if="hasOlder" class="flex justify-center py-1">
-        <UiButton variant="ghost" size="sm" :loading="loadingOlder" @click="emit('older')">{{ t('inbox.older') }}</UiButton>
+        <UiButton variant="ghost" size="sm" :loading="loadingOlder" @click="nearBottom = false; older()">{{ t('inbox.older') }}</UiButton>
       </div>
       <template v-for="g in groups" :key="g.day">
         <p class="my-3 text-center text-caption text-muted">{{ dayLabel(g.day, locale, { today: t('inbox.today'), yesterday: t('inbox.yesterday') }) }}</p>
@@ -337,7 +358,7 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
               :save="editNote ?? (async () => false)"
               @remove="emit('removeNote', $event)"
             />
-            <MessageBubble v-else :message="asMessage(m)" :contact-name="name" :contact-id="conversation.contact?.id" :sender-name="asMessage(m).direction === 'out' ? memberName(asMessage(m).sent_by) : null" @retry="emit('retry', $event)" @discard="emit('discard', $event)" />
+            <MessageBubble v-else :message="asMessage(m)" :fresh="arrived(asMessage(m))" :contact-name="name" :contact-id="conversation.contact?.id" :sender-name="asMessage(m).direction === 'out' ? memberName(asMessage(m).sent_by) : null" @retry="emit('retry', $event)" @discard="emit('discard', $event)" />
           </li>
         </ul>
       </template>

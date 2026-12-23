@@ -7,7 +7,7 @@ import { messageView } from '../utils/inbox'
  * (the customer, a teammate, or Trik for an automatic message); what the shop sent is tinted. On a phone (W1B-M)
  * the shop's messages sit at the start and the customer's at the end, with the time inside the bubble.
  */
-const props = withDefaults(defineProps<{ message: Message; senderName?: string | null; contactName?: string; contactId?: string | null }>(), { senderName: null, contactName: '', contactId: null })
+const props = withDefaults(defineProps<{ message: Message; senderName?: string | null; contactName?: string; contactId?: string | null; /** Just arrived: it rises into place (M6). A chat that opens does not animate its history. */ fresh?: boolean }>(), { senderName: null, contactName: '', contactId: null, fresh: false })
 const emit = defineEmits<{ retry: [Message]; discard: [Message] }>()
 const { t, locale } = useI18n()
 
@@ -22,7 +22,7 @@ const statusLabel = computed(() => (failed.value ? t('inbox.status.failed') : se
 </script>
 
 <template>
-  <div class="flex gap-2.5" :class="[out ? 'max-md:justify-start' : 'max-md:justify-end', message.local?.state === 'sending' ? '' : 'ui-rise']">
+  <div class="flex gap-2.5" :class="[out ? 'max-md:justify-start' : 'max-md:justify-end', fresh ? 'ui-rise' : '']">
     <!-- who: an avatar from 768 px (a bolt for what Trik sent by itself) -->
     <span class="max-md:hidden" aria-hidden="true">
       <span v-if="automatic" class="grid size-[26px] place-items-center rounded-pill bg-indigo-soft text-indigo-strong"><UiIcon name="bolt" :size="14" /></span>
