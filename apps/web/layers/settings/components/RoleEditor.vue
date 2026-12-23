@@ -121,7 +121,7 @@ async function remove() {
     <p v-if="editable && role && people" class="text-caption text-muted">{{ t('settingsUi.team.roleInUse') }}</p>
 
     <template v-if="editable" #footer>
-      <UiButton :disabled="!dirty && !!role" :loading="busy === 'save'" @click="save">{{ t('settingsUi.team.saveRole') }}</UiButton>
+      <UiButton :disabled="(!dirty && !!role) || !catalog" :loading="busy === 'save'" @click="save">{{ t('settingsUi.team.saveRole') }}</UiButton>
       <UiButton variant="secondary" @click="emit('close')">{{ t('ui.cancel') }}</UiButton>
       <UiButton v-if="role" class="ms-auto" variant="danger-quiet" :disabled="people > 0" :loading="busy === 'delete'" @click="remove">{{ t('settingsUi.team.deleteRole') }}</UiButton>
     </template>
