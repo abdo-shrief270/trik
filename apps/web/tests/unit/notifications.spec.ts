@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterReading, appendPage, applyRead, availableTabs, describeNotification, fromMention, groupByDay, mentionIdOf, mergeFresh, notifyAction, notifyRoute, tabCounts, withExcerpts, type ApiNotification } from '../../layers/inbox/utils/notifications'
+import { afterReading, appendPage, applyRead, availableTabs, describeNotification, fromMention, notifyDays, mentionIdOf, mergeFresh, notifyAction, notifyRoute, tabCounts, withExcerpts, type ApiNotification } from '../../layers/inbox/utils/notifications'
 import { asEvent } from '../../app/utils/realtime'
 
 const n = (id: string, over: Partial<ApiNotification> = {}): ApiNotification => ({ id, kind: 'order', event: 'delivery_failed', target: { type: 'order', id: 'o1' }, actor: null, data: {}, read: false, read_at: null, created_at: `2026-12-23T0${id}:00:00Z`, ...over })
@@ -33,7 +33,7 @@ describe('notifications: the list', () => {
   })
   it('groups by the workspace\'s day, not the browser\'s', () => {
     const at = new Date('2026-12-23T10:00:00Z')
-    const groups = groupByDay([{ created_at: '2026-12-22T22:30:00Z' }, { created_at: '2026-12-22T21:00:00Z' }], 'Africa/Cairo', at)
+    const groups = notifyDays([{ created_at: '2026-12-22T22:30:00Z' }, { created_at: '2026-12-22T21:00:00Z' }], 'Africa/Cairo', at)
     expect(groups.map((g) => g.when)).toEqual(['today', 'yesterday'])
   })
 })

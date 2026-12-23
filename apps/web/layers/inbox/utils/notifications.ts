@@ -140,7 +140,7 @@ export interface NotifyDay<T> { day: string; when: 'today' | 'yesterday' | 'earl
 const dayBefore = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
 
 /** The rows under their days on the workspace's clock, in the order given (newest first): today, yesterday, then dates. */
-export function groupByDay<T extends { created_at: string }>(items: T[], timeZone: string, now: Date = new Date()): NotifyDay<T>[] {
+export function notifyDays<T extends { created_at: string }>(items: T[], timeZone: string, now: Date = new Date()): NotifyDay<T>[] {
   const today = todayIn(timeZone, now)
   const yesterday = dayBefore(today)
   const groups: NotifyDay<T>[] = []

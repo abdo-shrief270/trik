@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { commentDrafts } from '../utils/drafts'
 import { COMMENT_TEXT_MAX, pickMode, replyModes, replyText, suggestedReplies, type ChannelComment, type CommentRule, type ReplyMode } from '../utils/comments'
 
 /**
@@ -20,17 +21,25 @@ const props = defineProps<{
   send: (mode: ReplyMode, text: string) => Promise<boolean>
 }>()
 const { t, locale } = useI18n()
+const session = useSessionStore()
 
 const modes = computed(() => replyModes(props.comment, props.now))
 const wanted = ref<ReplyMode>('public')
 const mode = computed(() => pickMode(modes.value, wanted.value))
-const drafts = new Map<string, string>()
 const text = ref('')
 const key = computed(() => `${props.comment.id}:${mode.value}`)
+// kept by person, comment and kind of answer: a phone goes back to the queue between two comments
+const draftKey = (k: string) => `${session.user?.id}:${k}`
+function keep(k: string) {
+  if (text.value.trim()) commentDrafts.set(draftKey(k), text.value)
+  else commentDrafts.delete(draftKey(k))
+}
+text.value = commentDrafts.get(draftKey(key.value)) ?? ''
 watch(key, (now, before) => {
-  if (before) drafts.set(before, text.value)
-  text.value = drafts.get(now) ?? ''
+  keep(before)
+  text.value = commentDrafts.get(draftKey(now)) ?? ''
 })
+onBeforeUnmount(() => keep(key.value))
 watch(() => props.comment.id, () => (wanted.value = 'public'))
 
 const suggestions = computed(() => (mode.value ? suggestedReplies(props.rule, mode.value) : []))
@@ -45,8 +54,8 @@ async function submit() {
   if (!body || !m || props.sending) return
   const at = key.value
   if (await props.send(m, body)) {
-    drafts.delete(at)
     if (key.value === at) text.value = ''
+    commentDrafts.delete(draftKey(at))
   }
 }
 function onEnter(e: KeyboardEvent) {

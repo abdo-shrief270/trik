@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FilterChip } from '../../ui/components/UiFilterChips.vue'
 import type { NotificationsFeed } from '../composables/useNotifications'
-import { dayHeading, groupByDay, notifyRoute, NOTIFY_KEEP_DAYS, type ApiNotification, type NotifyKind, type NotifyTab } from '../utils/notifications'
+import { dayHeading, notifyDays, notifyRoute, NOTIFY_KEEP_DAYS, type ApiNotification, type NotifyKind, type NotifyTab } from '../utils/notifications'
 
 /**
  * The notifications list (W64, and X5 on a phone): the header, the tabs with their unread counts, the rows under
@@ -36,7 +36,7 @@ const picked = computed({ get: () => tab.value as string, set: (v) => { tab.valu
 /** With one list only (mentions, where notifications are not on) the title says which. */
 const title = computed(() => (notificationsOn.value || !tabs.value.length ? t('notify.title') : t('notify.tabs.mention')))
 
-const days = computed(() => groupByDay(current.value.items, timeZone.value))
+const days = computed(() => notifyDays(current.value.items, timeZone.value))
 const waiting = useDelayedLoading(() => (current.value.loading && !current.value.loaded) || (!tabs.value.length && !ready.value))
 /** The API said no (the feature was turned off a moment ago, or is not there): not an error to retry. */
 const refused = computed(() => !!current.value.error && [403, 404].includes(current.value.error.status))
