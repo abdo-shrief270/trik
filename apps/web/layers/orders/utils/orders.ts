@@ -84,3 +84,33 @@ export function itemsSummary(items: { title?: string; quantity?: number }[] | un
 /** Why an agent cancels an order (#142): grouped in the confirmation report. The customer's own Cancel button on WhatsApp is recorded by the engine. */
 export const CANCEL_REASONS = ['unreachable', 'wrong_address', 'changed_mind', 'duplicate', 'fake', 'out_of_stock', 'price', 'other'] as const
 export type CancelReasonCode = (typeof CANCEL_REASONS)[number]
+
+/** The chip tone of an order status (UiChip): amber waits on money, green is on its way or done, red came back. Confirmed is the lime Trik'd chip. */
+export function statusTone(status: string | undefined): 'ok' | 'warn' | 'bad' | 'info' | 'mute' | 'out' | 'trik' {
+  switch (status) {
+    case 'new': return 'out'
+    case 'confirming': return 'info'
+    case 'awaiting_deposit': return 'warn'
+    case 'confirmed': return 'trik'
+    case 'ready_to_ship':
+    case 'delivered': return 'ok'
+    case 'returned': return 'bad'
+    default: return 'mute'
+  }
+}
+
+/** How an order is paid, as the list says it: on delivery, online, or a deposit now and the rest on delivery. */
+export function paymentKind(o: { payment_method?: string; deposit?: { status?: string } | null }): 'cod' | 'prepaid' | 'deposit_cod' {
+  if (o.payment_method === 'prepaid') return 'prepaid'
+  return o.deposit && o.deposit.status !== 'waived' ? 'deposit_cod' : 'cod'
+}
+
+/** Can the order be handed to a courier from the list ("Ship ready orders")? Confirmed, and not booked yet. */
+export function readyToShip(o: { status?: string; delivery?: { tracking_number?: string | null; status?: string | null } | null }): boolean {
+  return (o.status === 'confirmed' || o.status === 'ready_to_ship') && !o.delivery?.tracking_number && !o.delivery?.status
+}
+
+/** Has the order a shipment whose label can be printed? */
+export function hasLabel(o: { delivery?: { tracking_number?: string | null } | null }): boolean {
+  return !!o.delivery?.tracking_number
+}

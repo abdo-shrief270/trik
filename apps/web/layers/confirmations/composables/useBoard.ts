@@ -94,7 +94,8 @@ export function useBoard(filters: Ref<BoardFilters>) {
     }))
     selected.value = new Set()
     await refresh()
-    return summarizeBulk(res.data ?? [])
+    // which orders the action went through for: the page plays the confirm signature on those
+    return { ...summarizeBulk(res.data ?? []), confirmed: (res.data ?? []).filter((r) => r.result === 'ok').map((r) => r.order_id ?? '') }
   }
 
   /**

@@ -216,3 +216,45 @@ export function powerupFlags(o: { hold?: { reason?: string } | null; deposit?: {
   for (const c of o.checks ?? []) if (isOrderCheck(c)) flags.push({ key: `powerups.check.${c}`, tone: c === 'invalid_number' ? 'danger' : 'warning' })
   return flags
 }
+
+const OPEN_STATUSES = ['new', 'confirming', 'awaiting_deposit']
+
+/**
+ * Why an order cannot be confirmed right now, or null when it can: it is not open any more, its address needs
+ * fixing, a change is waiting for a decision, or it is held. The API refuses these too (409).
+ */
+export function confirmBlock(o: { status?: string; next_action?: string | null; change_request?: { status?: string } | null; hold?: unknown } | null | undefined): 'closed' | 'address' | 'change' | 'held' | null {
+  if (!o || !o.status || !OPEN_STATUSES.includes(o.status)) return 'closed'
+  if (o.change_request?.status === 'pending') return 'change'
+  if (o.hold) return 'held'
+  if (o.next_action === 'fix_address') return 'address'
+  return null
+}
+
+/** A selection split by what Confirm would do: the orders it can confirm, and the others by reason (W8's note under the bar). */
+export function splitForConfirm<T extends { id: string; number?: string }>(orders: (T & Parameters<typeof confirmBlock>[0])[]): { ok: T[]; change: T[]; held: T[]; address: T[] } {
+  const out = { ok: [] as T[], change: [] as T[], held: [] as T[], address: [] as T[] }
+  for (const o of orders) {
+    const why = confirmBlock(o)
+    if (why === null) out.ok.push(o)
+    else if (why !== 'closed') out[why].push(o)
+  }
+  return out
+}
+
+/**
+ * The rows to draw while the confirm signature plays (M6): an order just confirmed has left the server's list, and
+ * stays on screen at its place until its chip has been read. `pinned` holds it with the index it had.
+ */
+export function withPinned<T extends { id: string }>(rows: readonly T[], pinned: ReadonlyMap<string, { row: T; index: number }>): T[] {
+  if (!pinned.size) return rows as T[]
+  const out = rows.filter((r) => !pinned.has(r.id))
+  for (const { row, index } of [...pinned.values()].sort((a, b) => a.index - b.index)) out.splice(Math.min(index, out.length), 0, row)
+  return out
+}
+
+/** The stage counts as the page shows them while rows are pinned: the count moves when the row leaves, not at the press. */
+export function countsWithPinned(counts: Partial<Record<Stage, number>>, stage: Stage, pinned: number): Partial<Record<Stage, number>> {
+  if (!pinned || stage === 'confirmed') return counts
+  return { ...counts, [stage]: (counts[stage] ?? 0) + pinned, confirmed: Math.max(0, (counts.confirmed ?? 0) - pinned) }
+}
