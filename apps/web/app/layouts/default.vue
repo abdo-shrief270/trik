@@ -98,14 +98,11 @@ const unhappy = useUnhappyReviews()
 // Inbox tools: a note mentions this person (the bell's count, and a toast with "Open"); a conversation they snoozed
 // is back. Both arrive on the person's own channel for every workspace: only the open one speaks up.
 const { can, loaded: permsLoaded } = usePermissions()
-const { count: mentions, refresh: refreshMentions } = useMentionCount()
-const mentionsOn = computed(() => permsLoaded.value && can('inbox.conversations.view') && enabled('inbox'))
-watch([mentionsOn, () => session.workspaceId], ([on]) => (on ? void refreshMentions() : (mentions.value = 0)), { immediate: true })
-const mentionsSoon = settle(() => mentionsOn.value && refreshMentions())
+// The bell's counts (W64) stay fresh here, for the rail, the More page and the panel; the panel itself is mounted once below.
+useNotificationLive()
+const news = useNotificationsPanel()
 onRealtime((e) => {
-  if (e.type === 'resync') mentionsSoon()
   if (e.type === 'mention.created' && e.workspace_id === session.workspaceId) {
-    mentionsSoon()
     toast.info(t('inbox.mentions.toast'), { action: { label: t('inbox.mentions.open'), onClick: () => void navigateTo({ path: '/inbox', query: { c: e.conversation_id } }) } })
   }
   if (e.type === 'conversation.snooze_ended' && e.workspace_id === session.workspaceId) {
@@ -124,7 +121,6 @@ let timer: ReturnType<typeof setInterval> | undefined
 function poll() {
   if (document.visibilityState !== 'visible' || realtimeConnected.value) return
   session.load().catch(() => {})
-  if (mentionsOn.value) void refreshMentions()
 }
 onMounted(() => (timer = setInterval(poll, 60_000)))
 onBeforeUnmount(() => clearInterval(timer))
@@ -153,6 +149,7 @@ onBeforeUnmount(() => clearInterval(timer))
     <AppMoreSheet v-model="more" />
     <ShortcutsSheet />
     <AppCommandBar />
+    <NotificationsDrawer v-model="news.open.value" :initial-kind="news.kind.value" />
     <UiToaster />
   </div>
 </template>
