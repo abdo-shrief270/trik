@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Website chat widget</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Cairo:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F4F6}
+a{color:#4F3BF0;text-decoration:none}a:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.app{display:flex;font-family:'Geist','Cairo',system-ui,sans-serif;color:#1F2328;background:#FFFFFF;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.rail{flex:0 0 60px;border-right:1px solid #E5E7EB;background:#FAFAFB;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 0}
+.rail a{width:40px;height:40px;border-radius:8px;color:#5F6673;display:flex;align-items:center;justify-content:center;position:relative}
+.rail a.on{background:#EFEDFE;color:#4F3BF0}
+.rail .badge{position:absolute;top:4px;right:3px;min-width:16px;height:16px;border-radius:8px;background:#D92D20;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 3px;box-sizing:border-box}
+.side{flex:0 0 232px;border-right:1px solid #E5E7EB;background:#FAFAFB;padding:14px 10px;box-sizing:border-box;overflow:hidden}
+.grp{margin-top:14px}
+.grp-h{display:flex;align-items:center;gap:4px;font-size:12px;color:#5F6673;font-weight:600;padding:0 8px 4px}
+.grp-h .a{margin-left:auto;display:flex;color:#5F6673}
+.item{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:#1F2328}
+.item:hover{text-decoration:none;background:#F1F2F4}
+.item .n{margin-left:auto;color:#5F6673;font-size:12.5px}
+.item.on{background:#EFEDFE;color:#3B2BC4;font-weight:600}
+.item.on .n{color:#3B2BC4}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:600;flex:0 0 auto;position:relative}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:6px 12px;font:inherit;font-weight:500;color:#1F2328;cursor:pointer;white-space:nowrap}
+.btn.p{background:#4F3BF0;border-color:#4F3BF0;color:#FFFFFF}
+.btn.sm{padding:3px 10px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:#B42318}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;border-radius:4px;padding:0 6px;line-height:20px;white-space:nowrap;font-weight:500}
+.ok{background:#E6F4EC;color:#146C3F}.warn{background:#FFF4DB;color:#7A4F00}.bad{background:#FDECEA;color:#B42318}.info{background:#EFEDFE;color:#3B2BC4}.mute{background:#F3F4F6;color:#3F4650}.out{border:1px solid #D9DCE1;line-height:18px}.trik{background:#B8F25B;color:#14121F}
+.card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px}
+.muted{color:#5F6673}
+.small{font-size:12.5px}
+.h1{font-size:21px;font-weight:700;margin:0;font-family:'Geist','Cairo',sans-serif;letter-spacing:-0.01em}
+.h2{font-size:15px;font-weight:600;margin:0;font-family:'Geist','Cairo',sans-serif}
+.topbar{height:56px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:10px;padding:0 20px;box-sizing:border-box;flex:0 0 auto}
+.fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:3px 10px;font:inherit;font-size:13px;color:#1F2328;white-space:nowrap}
+.fchip.on{background:#EFEDFE;border-color:#CBC4FB;color:#3B2BC4;font-weight:500}
+.cb{width:16px;height:16px;border:1.5px solid #B8BDC6;border-radius:4px;box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;background:#fff}
+.cb.on{background:#4F3BF0;border-color:#4F3BF0}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;font-weight:500;color:#5F6673;font-size:12.5px;padding:8px 12px;border-bottom:1px solid #E5E7EB;background:#FAFAFB;white-space:nowrap}
+table.t td{padding:10px 12px;border-bottom:1px solid #F0F1F3;vertical-align:middle}
+table.t tr.sel td{background:#F6F5FF}
+.r,table.t .r{text-align:right}
+.tabs{display:flex;gap:20px;border-bottom:1px solid #E5E7EB;padding:0 20px}
+.tabs a{color:#5F6673;padding:10px 0 9px;font-weight:500;border-bottom:2px solid transparent}
+.tabs a.on{color:#4F3BF0;border-bottom-color:#4F3BF0}
+.tabs a:hover{text-decoration:none;color:#1F2328}
+.kpi{padding:14px 16px}
+.kpi .v{font-size:23px;font-weight:700;margin-top:2px;font-family:'Geist','Cairo',sans-serif}
+.bar{height:6px;background:#F0F1F3;border-radius:3px;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:3px}
+.tog{width:32px;height:18px;border-radius:9px;background:#C9CDD4;position:relative;flex:0 0 auto}
+.tog::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tog.on{background:#4F3BF0}.tog.on::after{left:16px}
+.field{border:1px solid #D9DCE1;border-radius:6px;padding:6px 10px;background:#fff;display:flex;align-items:center;gap:8px}
+svg{flex:0 0 auto}
+input{min-width:0;width:100%}
+label{min-width:0}
+table.t td{white-space:nowrap}
+table.t td.w{white-space:normal}
+.af{border:1px solid #D9DCE1;border-radius:8px;padding:9px 12px;background:#fff;display:flex;align-items:center;gap:8px}
+.af.cur{border-color:#4F3BF0;box-shadow:0 0 0 3px #EFEDFE}
+.t1{font-size:28px;font-weight:700;margin:0;letter-spacing:-0.02em;line-height:1.2}
+.big{padding:10px 16px;font-size:15px;justify-content:center;width:100%;border-radius:8px;box-sizing:border-box}
+.otp{display:flex;gap:8px}
+.otp span{flex:1;height:52px;border:1px solid #D9DCE1;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;background:#fff}
+.otp span.cur{border-color:#4F3BF0;box-shadow:0 0 0 3px #EFEDFE}
+.bub{border:1px solid #E5E7EB;background:#fff;border-radius:8px;padding:8px 12px}
+.bub.me{border-color:#DCD8FD;background:#F6F5FF}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:#F3F4F6;border-radius:4px;padding:1px 6px;color:#1F2328}
+.note{border:1px solid #F3E3A0;background:#FFF8DB;border-radius:8px;padding:8px 12px}
+.ta{border:1px solid #D9DCE1;border-radius:6px;padding:8px 10px;background:#fff;min-height:64px;color:#1F2328;display:block}
+.lbl{font-weight:500;display:block;margin-bottom:5px}
+kbd{min-width:24px;box-sizing:border-box;border:1px solid #D9DCE1;border-bottom-width:2px;background:#FAFAFB;border-radius:5px;padding:0 6px;line-height:22px;font:inherit;font-size:12.5px;font-weight:600;text-align:center;display:inline-block}
+.pop{position:absolute;background:#fff;border:1px solid #E5E7EB;border-radius:10px;box-shadow:0 16px 40px rgba(20,18,31,.16)}
+.mi{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;color:#1F2328}
+.mi:hover{background:#F1F2F4;text-decoration:none}
+.paper{background:#fff;border:1px solid #E5E7EB;border-radius:4px;box-shadow:0 2px 10px rgba(20,18,31,.06)}
+.rail.dk{background:#14121F;border-color:#14121F}
+</style>
+</helmet>
+<div class="app" style="display: flex; flex-direction: column; width: 390px; min-height: 844px; background: #FAFAFB"><header style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #fff; border-bottom: 1px solid #E5E7EB"><span class="av" aria-hidden="true" style="width: 36px; height: 36px; background: #1F2328; color: #fff; font-size: 14px; border-radius: 7px">LF</span><div style="flex: 1"><div style="font-weight: 600">Laila Fashion</div><div class="small" style="display: flex; align-items: center; gap: 5px; color: #146C3F"><span class="dot" style="background: #1A9E55; width: 7px; height: 7px"></span>Online · replies in a few minutes</div></div><button class="btn sm ghost" aria-label="Chat options" style="padding: 4px 6px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><button class="btn sm ghost" aria-label="Close chat" style="padding: 4px 6px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><main style="flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 10px"><div class="small muted" style="text-align: center">Today</div><div style="display: flex; justify-content: flex-start"><div style="max-width: 80%"><div style="border: 1px solid #E5E7EB; background: #fff; color: #1F2328; border-radius: 12px; border-bottom-left-radius: 4px; padding: 8px 12px">Hi! Welcome to Laila Fashion. Ask us about sizes, delivery or your order.</div><div class="small muted" style="margin-top: 3px; text-align: left">Laila Fashion · 10:12</div></div></div><div style="display: flex; justify-content: flex-end"><div style="max-width: 80%"><div style="border: 1px solid #4F3BF0; background: #4F3BF0; color: #fff; border-radius: 12px; border-bottom-right-radius: 4px; padding: 8px 12px">Do you have the linen dress in beige, size S?</div><div class="small muted" style="margin-top: 3px; text-align: right">10:12 · Seen</div></div></div><div style="display: flex; gap: 8px; align-items: flex-end"><span class="av" aria-hidden="true" style="width: 24px; height: 24px; background: #E4E9F6; color: #2C4A8C; font-size: 10px">K</span><div style="max-width: 80%"><div style="border: 1px solid #E5E7EB; background: #fff; border-radius: 12px; border-bottom-left-radius: 4px; padding: 8px 12px">Yes, beige in S is in stock. Delivery to Cairo takes 2 days and you pay on delivery.<div style="display: flex; gap: 10px; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px solid #F0F1F3"><span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 8px; background: #F0E9DF; flex: 0 0 auto"></span><div style="flex: 1"><div style="font-weight: 500">Linen dress · Beige · S</div><div class="small muted">EGP 1,250</div></div><a href="#" class="btn sm" style="text-decoration: none; color: #1F2328">View</a></div></div><div class="small muted" style="margin-top: 3px">Karim · 10:14</div></div></div><div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px"><button class="fchip">I want to order it</button><button class="fchip">Delivery cost?</button><button class="fchip">Where is my order?</button></div><div style="margin-top: auto; border: 1px solid #E5E7EB; background: #fff; border-radius: 8px; padding: 10px 12px; display: flex; gap: 10px; align-items: center"><span style="color: #1A9E55; display: inline-flex"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span><div style="flex: 1"><div style="font-weight: 500">Leaving the site?</div><div class="small muted">Carry on in WhatsApp and keep this chat.</div></div><a href="#" class="btn sm" style="text-decoration: none; color: #1F2328">Continue</a></div></main><footer style="background: #fff; border-top: 1px solid #E5E7EB; padding: 10px 12px 8px"><div style="display: flex; align-items: center; gap: 8px"><button class="btn sm ghost" aria-label="Attach a photo" style="padding: 6px; color: #5F6673"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11l-8 8a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7"/></svg></button><label class="af" style="flex: 1; padding: 8px 12px; border-radius: 20px"><span class="sr">Message</span><input type="text" placeholder="Write a message" style="border: 0; font: inherit; flex: 1; outline: none; background: transparent"></label><button class="btn p" aria-label="Send" style="width: 38px; height: 38px; padding: 0; justify-content: center; border-radius: 50%"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-7-6 15-3-6z"/></svg></button></div><div class="small muted" style="display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 8px">Chat by <span style="display: inline-flex; transform: scale(.5); margin: -8px -8px"><svg role="img" aria-label="Trik" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#4F3BF0"></rect><g transform="translate(3.4 9.6) scale(0.45)" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 L11 27 L27 9" stroke="rgba(255,255,255,.42)"/><path d="M15 19 L23 27 L39 9" stroke="rgba(255,255,255,.78)"/><path d="M27 19 L35 27 L51 9" stroke="#B8F25B"/></g></svg></span> Trik · <a href="#" style="color: #5F6673; text-decoration: underline">Privacy</a></div></footer></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

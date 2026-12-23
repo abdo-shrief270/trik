@@ -1,24 +1,12 @@
-> **ON HOLD (2026-12-22, owner's decision).** All screens are being designed first; nothing is built until the owner approves
-> the full set. If you are a builder: stop now, push nothing, open no PR, and end your session with "stopped: on hold".
-
 # UI refresh: build spec
 
-The owner approved these 15 screens on 2026-12-22. `screens/*.png` show the target; `source/*.dc.html` hold the exact
-CSS values, spacing, icons and copy (plain HTML inside `<x-dc>`; sample data). Match them closely, in the kit's terms.
+The owner approved the full set on 2026-12-23: 337 screens, in light and dark, for web, tablet and phone. `SCREENS.md` lists every
+screen with its id and file. `source/*.dc.html` hold the exact values, spacing, icons and copy (plain HTML inside `<x-dc>`; sample data).
+Match them closely, in the kit's terms. Where a drawing and a rule below disagree, the rule wins.
 
-| Id | Screen | File | Route |
-|---|---|---|---|
-| W1, W2 | Inbox (English, Arabic) | `Inbox`, `InboxAr` | `/inbox` |
-| W3 | Home | `Home` | `/` |
-| W4 | Confirmations | `Confirmations` | `/confirmations` |
-| W5, W6 | Orders, order page | `Orders`, `OrderDetail` | `/orders`, `/orders/[id]` |
-| W7 | Analytics | `Analytics` | `/reports` |
-| W8 | Campaigns | `Campaigns` | `/campaigns` |
-| W9 | Automations | `Automations` | `/automations` (new screens) |
-| W10 | Onboarding | `Onboarding` | the first-run setup |
-| W11, W12 | Phone inbox, phone chat | `MobileInbox`, `MobileChat` | `/inbox` under `md` |
-| H1, H2 | HQ overview, workspace | `HqOverview`, `HqWorkspace` | HQ `/`, `/workspaces/[id]` |
-| L1 | Landing home | `LandingHome` | landing `/` |
+**This folder stays on the branch `design/ui-refresh`; never merge it into a build branch.** Read it from a second worktree:
+`git worktree add ../design origin/design/ui-refresh`. To see a screen, open its file in Chromium. `tools/` has the scripts that made
+the dark (`dark.mjs`), tablet (`tablet.js`) and phone versions: read them for the exact dark colours and what folds at 1024 px.
 
 ## Rules
 
@@ -41,7 +29,7 @@ CSS values, spacing, icons and copy (plain HTML inside `<x-dc>`; sample data). M
 - Chips are square-ish, tinted, medium weight. Lime appears only as the "Trik'd" chip (ink text) and the third tick; this
   replaces the kit's "never lime on light" rule for that one chip.
 
-## The shell (owned by `feat/ui-base`; everyone else uses it)
+## The shell (owned by the foundation; everyone else uses it)
 
 - **Icon rail**, 60 px, light, at the start: logo, sections with badges, then help, settings, avatar. Each icon has a tooltip
   and an accessible name. HQ uses an ink rail plus a red "Staff" tag.
@@ -94,5 +82,20 @@ Unstyled mode, imported per component, wrapped in a `Ui*` component and styled w
 
 ## Fonts
 
-The owner is choosing a new pair (English and Arabic). Keep every font behind the tokens `font.display`, `font.ui`,
-`font.arabic` and each app's `fonts` config. No component names a font, and nothing depends on one font's exact widths.
+**Geist** for English and **Cairo** for Arabic (weights 400, 500, 600, 700), self-hosted through each app's `fonts` config, behind the
+tokens `font.display`, `font.ui`, `font.arabic`. They replace Space Grotesk, Inter and IBM Plex Sans Arabic everywhere. No component
+names a font.
+
+## Dark, tablet and phone
+
+- **Dark** is a real theme through semantic tokens, not a filter: light, dark or "same as my device", kept per person, no flash on load.
+  The courier label and printed invoices are always light.
+- **Tablet (768 to 1199):** the rail stays, the side panel opens from a button, the end panel becomes a sheet.
+- **Phone:** build the `-M` screen, don't shrink the desktop. Bottom tabs: Home, Inbox, Confirm, Orders, More.
+
+## Feature flags in the UI
+
+One source, `useFeatures()`, from `GET /workspace/features`. A feature is `on`, `locked`, `coming_soon` or `hidden` for the seller:
+W60 (locked), W61 (just turned on), M9 (all states), S30 (settings). Every menu entry, page, panel and button of a flagged feature goes
+through it, so a feature appears the moment HQ turns it on, without a release. Never use the flag as the only guard: the API refuses too.
+Until the new fields are in the contract, treat a feature that is off as `hidden`.

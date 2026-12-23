@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Courier label to print</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Cairo:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F4F6}
+a{color:#4F3BF0;text-decoration:none}a:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.app{display:flex;font-family:'Geist','Cairo',system-ui,sans-serif;color:#1F2328;background:#FFFFFF;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.rail{flex:0 0 60px;border-right:1px solid #E5E7EB;background:#FAFAFB;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 0}
+.rail a{width:40px;height:40px;border-radius:8px;color:#5F6673;display:flex;align-items:center;justify-content:center;position:relative}
+.rail a.on{background:#EFEDFE;color:#4F3BF0}
+.rail .badge{position:absolute;top:4px;right:3px;min-width:16px;height:16px;border-radius:8px;background:#D92D20;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 3px;box-sizing:border-box}
+.side{flex:0 0 232px;border-right:1px solid #E5E7EB;background:#FAFAFB;padding:14px 10px;box-sizing:border-box;overflow:hidden}
+.grp{margin-top:14px}
+.grp-h{display:flex;align-items:center;gap:4px;font-size:12px;color:#5F6673;font-weight:600;padding:0 8px 4px}
+.grp-h .a{margin-left:auto;display:flex;color:#5F6673}
+.item{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:#1F2328}
+.item:hover{text-decoration:none;background:#F1F2F4}
+.item .n{margin-left:auto;color:#5F6673;font-size:12.5px}
+.item.on{background:#EFEDFE;color:#3B2BC4;font-weight:600}
+.item.on .n{color:#3B2BC4}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:600;flex:0 0 auto;position:relative}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:6px 12px;font:inherit;font-weight:500;color:#1F2328;cursor:pointer;white-space:nowrap}
+.btn.p{background:#4F3BF0;border-color:#4F3BF0;color:#FFFFFF}
+.btn.sm{padding:3px 10px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:#B42318}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;border-radius:4px;padding:0 6px;line-height:20px;white-space:nowrap;font-weight:500}
+.ok{background:#E6F4EC;color:#146C3F}.warn{background:#FFF4DB;color:#7A4F00}.bad{background:#FDECEA;color:#B42318}.info{background:#EFEDFE;color:#3B2BC4}.mute{background:#F3F4F6;color:#3F4650}.out{border:1px solid #D9DCE1;line-height:18px}.trik{background:#B8F25B;color:#14121F}
+.card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px}
+.muted{color:#5F6673}
+.small{font-size:12.5px}
+.h1{font-size:21px;font-weight:700;margin:0;font-family:'Geist','Cairo',sans-serif;letter-spacing:-0.01em}
+.h2{font-size:15px;font-weight:600;margin:0;font-family:'Geist','Cairo',sans-serif}
+.topbar{height:56px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:10px;padding:0 20px;box-sizing:border-box;flex:0 0 auto}
+.fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:3px 10px;font:inherit;font-size:13px;color:#1F2328;white-space:nowrap}
+.fchip.on{background:#EFEDFE;border-color:#CBC4FB;color:#3B2BC4;font-weight:500}
+.cb{width:16px;height:16px;border:1.5px solid #B8BDC6;border-radius:4px;box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;background:#fff}
+.cb.on{background:#4F3BF0;border-color:#4F3BF0}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;font-weight:500;color:#5F6673;font-size:12.5px;padding:8px 12px;border-bottom:1px solid #E5E7EB;background:#FAFAFB;white-space:nowrap}
+table.t td{padding:10px 12px;border-bottom:1px solid #F0F1F3;vertical-align:middle}
+table.t tr.sel td{background:#F6F5FF}
+.r,table.t .r{text-align:right}
+.tabs{display:flex;gap:20px;border-bottom:1px solid #E5E7EB;padding:0 20px}
+.tabs a{color:#5F6673;padding:10px 0 9px;font-weight:500;border-bottom:2px solid transparent}
+.tabs a.on{color:#4F3BF0;border-bottom-color:#4F3BF0}
+.tabs a:hover{text-decoration:none;color:#1F2328}
+.kpi{padding:14px 16px}
+.kpi .v{font-size:23px;font-weight:700;margin-top:2px;font-family:'Geist','Cairo',sans-serif}
+.bar{height:6px;background:#F0F1F3;border-radius:3px;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:3px}
+.tog{width:32px;height:18px;border-radius:9px;background:#C9CDD4;position:relative;flex:0 0 auto}
+.tog::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tog.on{background:#4F3BF0}.tog.on::after{left:16px}
+.field{border:1px solid #D9DCE1;border-radius:6px;padding:6px 10px;background:#fff;display:flex;align-items:center;gap:8px}
+svg{flex:0 0 auto}
+.pg{display:flex;flex-direction:column;width:390px;box-sizing:border-box;background:#FAFAFB}
+.big{min-height:48px;padding:0 16px;font-size:15px;font-weight:600;justify-content:center;width:100%;border-radius:8px;box-sizing:border-box;text-decoration:none}
+.big:hover{text-decoration:none}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.lb{width:378px;height:567px;box-sizing:border-box;border:1px solid #000000;background:#FFFFFF;color:#000000;padding:0;display:flex;flex-direction:column;line-height:1.35}
+.lb .rw{border-bottom:1px solid #000000;padding:8px 12px}
+.lb dt{font-size:10.5px;color:#000000;font-weight:500}
+.lb dd{margin:0;font-size:15px;font-weight:600}
+.lb dl{margin:0}
+</style>
+</helmet>
+<div class="app" style="min-height: 667px; flex-direction: column; background: #F3F4F6"><header class="topbar" style="background: #FFFFFF; padding: 0 12px; gap: 8px"><h1 class="h2">2 labels</h1><span class="muted small">100 × 150 mm · one per page · this bar does not print</span><div style="margin-left: auto; display: flex; gap: 8px"><button class="btn sm">Download PDF</button><button class="btn sm p"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8V4h10v4M6 17H4v-7h16v7h-2M7 14h10v6H7z"/></svg> Print</button></div></header><main style="display: flex; gap: 20px; justify-content: center; padding: 20px 11px 24px"><section class="lb" aria-label="Label for order 1048"><div class="rw" style="display: flex; align-items: center; gap: 10px"><strong style="font-size: 22px; font-weight: 700; flex: 1">Bosta</strong><span style="font-size: 12px; font-weight: 600; border: 1.5px solid #000000; padding: 1px 6px">COD</span><span style="font-size: 12px; font-weight: 600">1 / 2</span></div><div class="rw" style="text-align: center; padding: 10px 12px 6px"><svg role="img" aria-label="Barcode BST48210962" width="352" height="64" viewBox="0 0 352 64" fill="#000000" shape-rendering="crispEdges"><rect x="20" y="0" width="4" height="64"/><rect x="26" y="0" width="2" height="64"/><rect x="32" y="0" width="2" height="64"/><rect x="42" y="0" width="2" height="64"/><rect x="50" y="0" width="2" height="64"/><rect x="54" y="0" width="4" height="64"/><rect x="64" y="0" width="4" height="64"/><rect x="70" y="0" width="6" height="64"/><rect x="78" y="0" width="2" height="64"/><rect x="86" y="0" width="4" height="64"/><rect x="92" y="0" width="6" height="64"/><rect x="104" y="0" width="2" height="64"/><rect x="108" y="0" width="4" height="64"/><rect x="116" y="0" width="2" height="64"/><rect x="122" y="0" width="6" height="64"/><rect x="130" y="0" width="6" height="64"/><rect x="138" y="0" width="2" height="64"/><rect x="144" y="0" width="4" height="64"/><rect x="152" y="0" width="4" height="64"/><rect x="160" y="0" width="6" height="64"/><rect x="170" y="0" width="2" height="64"/><rect x="174" y="0" width="2" height="64"/><rect x="180" y="0" width="6" height="64"/><rect x="190" y="0" width="4" height="64"/><rect x="196" y="0" width="2" height="64"/><rect x="202" y="0" width="6" height="64"/><rect x="210" y="0" width="4" height="64"/><rect x="218" y="0" width="6" height="64"/><rect x="228" y="0" width="2" height="64"/><rect x="232" y="0" width="4" height="64"/><rect x="240" y="0" width="4" height="64"/><rect x="248" y="0" width="6" height="64"/><rect x="256" y="0" width="2" height="64"/><rect x="262" y="0" width="4" height="64"/><rect x="270" y="0" width="6" height="64"/><rect x="280" y="0" width="2" height="64"/><rect x="284" y="0" width="4" height="64"/><rect x="290" y="0" width="2" height="64"/><rect x="298" y="0" width="6" height="64"/><rect x="306" y="0" width="4" height="64"/><rect x="316" y="0" width="6" height="64"/><rect x="324" y="0" width="2" height="64"/><rect x="328" y="0" width="4" height="64"/></svg><div class="mono" style="font-size: 20px; font-weight: 700; letter-spacing: 0.08em; margin-top: 2px">BST48210962</div></div><div class="rw" style="display: flex; align-items: baseline; gap: 8px"><strong style="font-size: 26px; font-weight: 700; line-height: 1.15">Maadi</strong><span style="font-size: 15px; font-weight: 600">Cairo</span></div><dl class="rw" style="flex: 1"><dt><span lang="ar">العميل</span> · Customer</dt><dd style="font-size: 17px">Mona Adel</dd><dd dir="ltr" class="mono" style="font-size: 15px">+20 10 0000 0000</dd><div style="height: 6px"></div><dt><span lang="ar">العنوان</span> · Address</dt><dd style="font-weight: 500">Building 14, Street 9, floor 3<br>Near Al-Rahman mosque</dd></dl><div style="display: flex; border-bottom: 1px solid #000000"><dl style="flex: 1.7; padding: 8px 12px; border-right: 1px solid #000000"><dt><span lang="ar">المطلوب تحصيله</span> · COD</dt><dd style="font-size: 25px; font-weight: 700; line-height: 1.2; white-space: nowrap">EGP 1,050</dd></dl><dl style="flex: 1; padding: 8px 12px; border-right: 1px solid #000000"><dt><span lang="ar">رقم الطلب</span> · Order</dt><dd style="font-size: 20px">#1048</dd></dl><dl style="flex: 0.7; padding: 8px 12px"><dt><span lang="ar">القطع</span> · Pieces</dt><dd style="font-size: 20px">1</dd></dl></div><div style="display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; font-size: 11px"><span><strong style="font-weight: 600">Laila Fashion</strong> · returns to +20 10 0000 0000</span><span>22 Dec 2026</span></div></section><section class="lb" aria-label="Label for order 1052"><div class="rw" style="display: flex; align-items: center; gap: 10px"><strong style="font-size: 22px; font-weight: 700; flex: 1">Bosta</strong><span style="font-size: 12px; font-weight: 600; border: 1.5px solid #000000; padding: 1px 6px">COD</span><span style="font-size: 12px; font-weight: 600">2 / 2</span></div><div class="rw" style="text-align: center; padding: 10px 12px 6px"><svg role="img" aria-label="Barcode BST48210963" width="352" height="64" viewBox="0 0 352 64" fill="#000000" shape-rendering="crispEdges"><rect x="20" y="0" width="4" height="64"/><rect x="26" y="0" width="2" height="64"/><rect x="32" y="0" width="2" height="64"/><rect x="42" y="0" width="2" height="64"/><rect x="50" y="0" width="2" height="64"/><rect x="54" y="0" width="4" height="64"/><rect x="64" y="0" width="4" height="64"/><rect x="70" y="0" width="6" height="64"/><rect x="78" y="0" width="2" height="64"/><rect x="86" y="0" width="4" height="64"/><rect x="92" y="0" width="6" height="64"/><rect x="104" y="0" width="2" height="64"/><rect x="108" y="0" width="4" height="64"/><rect x="116" y="0" width="2" height="64"/><rect x="122" y="0" width="6" height="64"/><rect x="130" y="0" width="6" height="64"/><rect x="138" y="0" width="2" height="64"/><rect x="144" y="0" width="4" height="64"/><rect x="152" y="0" width="4" height="64"/><rect x="160" y="0" width="6" height="64"/><rect x="170" y="0" width="2" height="64"/><rect x="174" y="0" width="2" height="64"/><rect x="180" y="0" width="6" height="64"/><rect x="190" y="0" width="4" height="64"/><rect x="196" y="0" width="2" height="64"/><rect x="202" y="0" width="6" height="64"/><rect x="210" y="0" width="4" height="64"/><rect x="218" y="0" width="6" height="64"/><rect x="228" y="0" width="2" height="64"/><rect x="232" y="0" width="4" height="64"/><rect x="240" y="0" width="4" height="64"/><rect x="248" y="0" width="6" height="64"/><rect x="256" y="0" width="2" height="64"/><rect x="262" y="0" width="4" height="64"/><rect x="270" y="0" width="2" height="64"/><rect x="274" y="0" width="6" height="64"/><rect x="284" y="0" width="6" height="64"/><rect x="292" y="0" width="8" height="64"/><rect x="302" y="0" width="2" height="64"/><rect x="306" y="0" width="4" height="64"/><rect x="316" y="0" width="6" height="64"/><rect x="324" y="0" width="2" height="64"/><rect x="328" y="0" width="4" height="64"/></svg><div class="mono" style="font-size: 20px; font-weight: 700; letter-spacing: 0.08em; margin-top: 2px">BST48210963</div></div><div class="rw" style="display: flex; align-items: baseline; gap: 8px"><strong style="font-size: 26px; font-weight: 700; line-height: 1.15">Smouha</strong><span style="font-size: 15px; font-weight: 600">Alexandria</span></div><dl class="rw" style="flex: 1"><dt><span lang="ar">العميل</span> · Customer</dt><dd style="font-size: 17px">Omar Khaled</dd><dd dir="ltr" class="mono" style="font-size: 15px">+20 10 0000 0000</dd><div style="height: 6px"></div><dt><span lang="ar">العنوان</span> · Address</dt><dd style="font-weight: 500">12 Fouad Street, flat 8<br>Above the pharmacy</dd></dl><div style="display: flex; border-bottom: 1px solid #000000"><dl style="flex: 1.7; padding: 8px 12px; border-right: 1px solid #000000"><dt><span lang="ar">المطلوب تحصيله</span> · COD</dt><dd style="font-size: 25px; font-weight: 700; line-height: 1.2; white-space: nowrap">EGP 640</dd></dl><dl style="flex: 1; padding: 8px 12px; border-right: 1px solid #000000"><dt><span lang="ar">رقم الطلب</span> · Order</dt><dd style="font-size: 20px">#1052</dd></dl><dl style="flex: 0.7; padding: 8px 12px"><dt><span lang="ar">القطع</span> · Pieces</dt><dd style="font-size: 20px">2</dd></dl></div><div style="display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; font-size: 11px"><span><strong style="font-weight: 600">Laila Fashion</strong> · returns to +20 10 0000 0000</span><span>22 Dec 2026</span></div></section></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":667}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

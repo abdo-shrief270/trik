@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<title>Order page, Arabic</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Cairo:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F4F6}
+a{color:#4F3BF0;text-decoration:none}a:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.app{display:flex;font-family:'Geist','Cairo',system-ui,sans-serif;color:#1F2328;background:#FFFFFF;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.rail{flex:0 0 60px;border-right:1px solid #E5E7EB;background:#FAFAFB;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 0}
+.rail a{width:40px;height:40px;border-radius:8px;color:#5F6673;display:flex;align-items:center;justify-content:center;position:relative}
+.rail a.on{background:#EFEDFE;color:#4F3BF0}
+.rail .badge{position:absolute;top:4px;right:3px;min-width:16px;height:16px;border-radius:8px;background:#D92D20;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 3px;box-sizing:border-box}
+.side{flex:0 0 232px;border-right:1px solid #E5E7EB;background:#FAFAFB;padding:14px 10px;box-sizing:border-box;overflow:hidden}
+.grp{margin-top:14px}
+.grp-h{display:flex;align-items:center;gap:4px;font-size:12px;color:#5F6673;font-weight:600;padding:0 8px 4px}
+.grp-h .a{margin-left:auto;display:flex;color:#5F6673}
+.item{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:#1F2328}
+.item:hover{text-decoration:none;background:#F1F2F4}
+.item .n{margin-left:auto;color:#5F6673;font-size:12.5px}
+.item.on{background:#EFEDFE;color:#3B2BC4;font-weight:600}
+.item.on .n{color:#3B2BC4}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:600;flex:0 0 auto;position:relative}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:6px 12px;font:inherit;font-weight:500;color:#1F2328;cursor:pointer;white-space:nowrap}
+.btn.p{background:#4F3BF0;border-color:#4F3BF0;color:#FFFFFF}
+.btn.sm{padding:3px 10px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:#B42318}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;border-radius:4px;padding:0 6px;line-height:20px;white-space:nowrap;font-weight:500}
+.ok{background:#E6F4EC;color:#146C3F}.warn{background:#FFF4DB;color:#7A4F00}.bad{background:#FDECEA;color:#B42318}.info{background:#EFEDFE;color:#3B2BC4}.mute{background:#F3F4F6;color:#3F4650}.out{border:1px solid #D9DCE1;line-height:18px}.trik{background:#B8F25B;color:#14121F}
+.card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px}
+.muted{color:#5F6673}
+.small{font-size:12.5px}
+.h1{font-size:21px;font-weight:700;margin:0;font-family:'Geist','Cairo',sans-serif;letter-spacing:-0.01em}
+.h2{font-size:15px;font-weight:600;margin:0;font-family:'Geist','Cairo',sans-serif}
+.topbar{height:56px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:10px;padding:0 20px;box-sizing:border-box;flex:0 0 auto}
+.fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:3px 10px;font:inherit;font-size:13px;color:#1F2328;white-space:nowrap}
+.fchip.on{background:#EFEDFE;border-color:#CBC4FB;color:#3B2BC4;font-weight:500}
+.cb{width:16px;height:16px;border:1.5px solid #B8BDC6;border-radius:4px;box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;background:#fff}
+.cb.on{background:#4F3BF0;border-color:#4F3BF0}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;font-weight:500;color:#5F6673;font-size:12.5px;padding:8px 12px;border-bottom:1px solid #E5E7EB;background:#FAFAFB;white-space:nowrap}
+table.t td{padding:10px 12px;border-bottom:1px solid #F0F1F3;vertical-align:middle}
+table.t tr.sel td{background:#F6F5FF}
+.r,table.t .r{text-align:right}
+.tabs{display:flex;gap:20px;border-bottom:1px solid #E5E7EB;padding:0 20px}
+.tabs a{color:#5F6673;padding:10px 0 9px;font-weight:500;border-bottom:2px solid transparent}
+.tabs a.on{color:#4F3BF0;border-bottom-color:#4F3BF0}
+.tabs a:hover{text-decoration:none;color:#1F2328}
+.kpi{padding:14px 16px}
+.kpi .v{font-size:23px;font-weight:700;margin-top:2px;font-family:'Geist','Cairo',sans-serif}
+.bar{height:6px;background:#F0F1F3;border-radius:3px;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:3px}
+.tog{width:32px;height:18px;border-radius:9px;background:#C9CDD4;position:relative;flex:0 0 auto}
+.tog::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tog.on{background:#4F3BF0}.tog.on::after{left:16px}
+.field{border:1px solid #D9DCE1;border-radius:6px;padding:6px 10px;background:#fff;display:flex;align-items:center;gap:8px}
+
+[dir=rtl] .rail{border-right:0;border-left:1px solid #E5E7EB}
+[dir=rtl] .rail.dk{border-left-color:#14121F}
+[dir=rtl] .rail .badge{right:auto;left:3px}
+[dir=rtl] .side{border-right:0;border-left:1px solid #E5E7EB}
+[dir=rtl] .grp-h .a,[dir=rtl] .item .n{margin-left:0;margin-right:auto}
+[dir=rtl] table.t th{text-align:right}
+[dir=rtl] .r,[dir=rtl] table.t .r{text-align:left}
+[dir=rtl] .tog::after{left:auto;right:2px}
+[dir=rtl] .tog.on::after{left:auto;right:16px}
+[dir=rtl] .h1,[dir=rtl] .h2,[dir=rtl] .kpi .v{letter-spacing:0}
+[dir=rtl] svg{direction:ltr}
+[dir=rtl] .ltr{direction:ltr}
+</style>
+</helmet>
+<div class="app" dir="rtl" lang="ar" style="min-height: 1010px;">
+<nav class="rail" aria-label="القائمة الرئيسية"><div style="margin-bottom: 14px"><svg role="img" aria-label="Trik" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#4F3BF0"></rect><g transform="translate(3.4 9.6) scale(0.45)" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 L11 27 L27 9" stroke="rgba(255,255,255,.42)"/><path d="M15 19 L23 27 L39 9" stroke="rgba(255,255,255,.78)"/><path d="M27 19 L35 27 L51 9" stroke="#B8F25B"/></g></svg></div><a href="HomeAr.dc.html" aria-label="الرئيسية" title="الرئيسية"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></a><a href="InboxAr.dc.html" aria-label="الرسائل" title="الرسائل"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="badge">7</span></a><a href="ConfirmationsAr.dc.html" aria-label="التأكيدات" title="التأكيدات"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span class="badge">23</span></a><a href="Orders.dc.html" class="on" aria-current="page" aria-label="الأوردرات" title="الأوردرات"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18l-2 13H5L3 7z"/><path d="M8 7a4 4 0 0 1 8 0"/></svg></a><a href="Contacts.dc.html" aria-label="العملاء" title="العملاء"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></a><a href="CampaignsAr.dc.html" aria-label="الحملات" title="الحملات"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l6 4V6L7 10H4z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg></a><a href="AutomationsAr.dc.html" aria-label="الأتمتة" title="الأتمتة"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></svg></a><a href="AnalyticsAr.dc.html" aria-label="النتايج" title="النتايج"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/></svg></a><div style="margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 4px"><a href="Support.dc.html" aria-label="المساعدة" title="المساعدة"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17v.5"/></svg></a><a href="SetProfile.dc.html" aria-label="الإعدادات" title="الإعدادات"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></a><span style="margin-top: 6px"><span class="av" aria-hidden="true" style="width: 30px; height: 30px; background: #4F3BF0; color: #FFFFFF; font-size: 13px">ن</span></span></div></nav>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; background: #FAFAFB">
+  <div class="topbar" style="background: #FFFFFF">
+    <a href="#" class="muted" style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg> ‫الأوردرات‬</a>
+    <span class="muted">/</span>
+    <h1 class="h1"><bdi dir="ltr">#1048</bdi></h1>
+    <span class="chip warn">مستني العربون</span><span class="chip mute">عربون + دفع عند الاستلام</span><span class="chip bad">خطورة 72</span>
+    <div style="margin-inline-start: auto; display: flex; gap: 8px">
+      <button class="btn"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg> ‫افتح المحادثة‬</button>
+      <button class="btn"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5M7 17H4v-7h16v7h-3M7 14h10v6H7z"/></svg> ‫اطبع البوليصة‬</button>
+      <button class="btn"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg> ‫عدّل‬</button>
+      <button class="btn danger">الغي</button>
+      <button class="btn p"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg> ‫أكّد الأوردر‬</button>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 16px; padding: 16px 20px; align-items: flex-start">
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <section class="card" style="padding: 16px">
+        <div style="display: flex; justify-content: space-between"><h2 class="h2">المنتجات</h2><span class="small muted">أوردر <bdi dir="ltr">Shopify</bdi> <bdi dir="ltr">#LF-20931</bdi> · النهارده 10:28</span></div>
+        <div style="display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid #F0F1F3">
+          <span aria-hidden="true" style="width: 48px; height: 48px; border-radius: 8px; background: #EFE7DB"></span>
+          <div style="flex: 1"><div style="font-weight: 500">فستان كتان لف</div><div class="small muted">بيج · <bdi dir="ltr">L</bdi> · <bdi dir="ltr">SKU LD-BG-L</bdi></div></div>
+          <span class="muted"><bdi dir="ltr">1 × 1,190</bdi></span><strong style="width: 80px; text-align: end; font-weight: 600">1,190</strong>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding-top: 10px; max-width: 320px; margin-inline-start: auto">
+          <span class="muted">المجموع</span><span class="r">1,190</span>
+          <span class="muted">الشحن على العميل</span><span class="r">60</span>
+          <strong style="font-weight: 600">الإجمالي</strong><strong class="r" style="font-weight: 600">1,250 ج.م</strong>
+          <span class="muted">العربون (لسه متدفعش)</span><span class="r"><bdi dir="ltr">−200</bdi></span>
+          <span class="muted">التحصيل عند الاستلام</span><span class="r">1,050</span>
+        </div>
+      </section>
+
+      <section class="card" style="padding: 16px">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px"><h2 class="h2">اللي حصل</h2><button class="btn sm"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg> ‫أضف ملاحظة‬</button></div>
+        <ol style="list-style: none; margin: 0; padding: 0; position: relative">
+          <span aria-hidden="true" style="position: absolute; inset-inline-start: 13.5px; top: 6px; bottom: 22px; width: 1px; background: #E5E7EB"></span>
+          <li style="display: flex; gap: 12px; position: relative; padding-bottom: 16px">
+  <span style="width: 28px; height: 28px; border-radius: 50%; background: #FDECEA; color: #B42318; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; position: relative; z-index: 1"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg></span>
+  <div style="flex: 1; padding-top: 3px"><div><span style="font-weight: 500">لينك العربون اتبعت</span> <span class="small muted">· 10:44 بواسطة نادين</span></div><div class="small" style="margin-top: 4px; color: #3F4650">200 ج.م عن طريق <bdi dir="ltr">Paymob</bdi> · بينتهي بعد 12 ساعة · متدفعش</div></div></li><li style="display: flex; gap: 12px; position: relative; padding-bottom: 16px">
+  <span style="width: 28px; height: 28px; border-radius: 50%; background: #FFF4DB; color: #7A4F00; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; position: relative; z-index: 1"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg></span>
+  <div style="flex: 1; padding-top: 3px"><div><span style="font-weight: 500">العربون اتطلب تلقائي</span> <span class="small muted">· 10:44 · قاعدة «عربون الخطورة العالية»</span></div><div class="small" style="margin-top: 4px; color: #3F4650">الخطورة 72 أعلى من حدّك 60</div></div></li><li style="display: flex; gap: 12px; position: relative; padding-bottom: 16px">
+  <span style="width: 28px; height: 28px; border-radius: 50%; background: #EFEDFE; color: #3B2BC4; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; position: relative; z-index: 1"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span>
+  <div style="flex: 1; padding-top: 3px"><div><span style="font-weight: 500">المقاس اتغيّر من <bdi dir="ltr">M</bdi> لـ <bdi dir="ltr">L</bdi>، والتوصيل بقى السبت 26 ديسمبر</span> <span class="small muted">· 10:43 بواسطة نادين</span></div></div></li><li style="display: flex; gap: 12px; position: relative; padding-bottom: 16px">
+  <span style="width: 28px; height: 28px; border-radius: 50%; background: #E6F4EC; color: #1A9E55; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; position: relative; z-index: 1"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>
+  <div style="flex: 1; padding-top: 3px"><div><span style="font-weight: 500">العميلة ردّت على واتساب</span> <span class="small muted"><bdi dir="ltr">· 10:42</bdi></span></div><div class="small" style="margin-top: 4px; color: #3F4650">«عايزة أغيّر المقاس لـ <bdi dir="ltr">L</bdi> لو سمحت…»</div></div></li><li style="display: flex; gap: 12px; position: relative; padding-bottom: 16px">
+  <span style="width: 28px; height: 28px; border-radius: 50%; background: #E6F4EC; color: #1A9E55; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; position: relative; z-index: 1"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>
+  <div style="flex: 1; padding-top: 3px"><div><span style="font-weight: 500">رسالة التأكيد وصلت واتقرت</span> <span class="small muted">· 10:30 · قالب <bdi dir="ltr">order_confirm_en</bdi></span></div></div></li><li style="display: flex; gap: 12px; position: relative; padding-bottom: 16px">
+  <span style="width: 28px; height: 28px; border-radius: 50%; background: #F3F4F6; color: #3F4650; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; position: relative; z-index: 1"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18l-2 13H5L3 7z"/><path d="M8 7a4 4 0 0 1 8 0"/></svg></span>
+  <div style="flex: 1; padding-top: 3px"><div><span style="font-weight: 500">الأوردر اتعمل</span> <span class="small muted">· 10:28 · <bdi dir="ltr">Shopify</bdi> · من إعلان <bdi dir="ltr">Meta</bdi> (فساتين الشتا)</span></div></div></li>
+        </ol>
+      </section>
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start">
+      <section class="card" style="padding: 16px">
+        <div style="display: flex; justify-content: space-between; align-items: center"><h2 class="h2">العنوان</h2><span class="chip ok"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg> ‫متأكدين 94%‬</span></div>
+        <div class="small muted" style="margin-top: 8px">العميلة كتبت</div>
+        <div class="small" style="background: #FAFAFB; border-radius: 6px; padding: 6px 8px; margin-top: 2px">«9 ش المعادي جنب مسجد الرحمن عمارة 14 الدور التالت»</div>
+        <div style="display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin-top: 10px" class="small">
+          <span class="muted">المحافظة</span><span>القاهرة</span>
+          <span class="muted">الحي</span><span>المعادي</span>
+          <span class="muted">الشارع · العمارة</span><span>شارع 9 · عمارة 14</span>
+          <span class="muted">الدور</span><span>3</span>
+          <span class="muted">علامة مميزة</span><span>مسجد الرحمن</span>
+        </div>
+      </section>
+
+      <section class="card" style="padding: 16px">
+        <h2 class="h2" style="margin-bottom: 8px">شركة الشحن للمعادي</h2>
+        <div style="display: flex; flex-direction: column; gap: 8px" class="small">
+          <label style="display: flex; align-items: center; gap: 8px; border: 1.5px solid #4F3BF0; border-radius: 6px; padding: 8px 10px; background: #F6F5FF"><span style="width: 14px; height: 14px; border-radius: 50%; border: 4px solid #4F3BF0; box-sizing: border-box"></span><strong style="font-weight: 600; flex: 1">بوسطة</strong><span>91% تسليم · 1.8 يوم · 65 ج.م</span></label>
+          <label style="display: flex; align-items: center; gap: 8px; border: 1px solid #E5E7EB; border-radius: 6px; padding: 8px 10px"><span style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #B8BDC6; box-sizing: border-box"></span><span style="flex: 1"><bdi dir="ltr">J&amp;T Express</bdi></span><span class="muted">86% · 2.1 يوم · 55 ج.م</span></label>
+          <label style="display: flex; align-items: center; gap: 8px; border: 1px solid #E5E7EB; border-radius: 6px; padding: 8px 10px"><span style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #B8BDC6; box-sizing: border-box"></span><span style="flex: 1">أرامكس</span><span class="muted">79% · 2.6 يوم · 70 ج.م</span></label>
+        </div>
+      </section>
+      </div>
+    </div>
+
+    <div style="flex: 0 0 380px; display: flex; flex-direction: column; gap: 16px">
+      <section class="card" style="padding: 16px">
+        <div style="display: flex; gap: 10px; align-items: center"><span class="av" aria-hidden="true" style="width: 40px; height: 40px; background: #F7E3D6; color: #8A4A1F; font-size: 18px">م</span><div style="flex: 1"><div style="font-weight: 600">منى عادل</div><div class="small muted"><bdi dir="ltr">+20 10 0000 0000</bdi> · 4 أوردرات</div></div><a href="#" class="small">اعرض</a></div>
+      </section>
+
+      <section class="card" style="padding: 16px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 class="h2">خطر الرفض</h2><span style="font-size: 22px; font-weight: 700; color: #B42318">72</span></div>
+        <div class="bar" role="img" aria-label="72 من 100" style="margin: 8px 0 10px; height: 8px"><i style="width: 72%; background: #D92D20"></i></div>
+        <div class="small"><div style="display: flex; justify-content: space-between; padding: 4px 0"><span>رفضت 2 من آخر 4 أوردرات</span><span style="font-weight: 600; color: #B42318"><bdi dir="ltr">+34</bdi></span></div><div style="display: flex; justify-content: space-between; padding: 4px 0"><span>مبلغ التحصيل أعلى من متوسطك بـ40%</span><span style="font-weight: 600; color: #B42318"><bdi dir="ltr">+14</bdi></span></div><div style="display: flex; justify-content: space-between; padding: 4px 0"><span>طلبت مقاس جديد بعد الأوردر</span><span style="font-weight: 600; color: #B42318"><bdi dir="ltr">+8</bdi></span></div><div style="display: flex; justify-content: space-between; padding: 4px 0"><span>الرقم متأكد منه على واتساب</span><span style="font-weight: 600; color: #146C3F"><bdi dir="ltr">−6</bdi></span></div><div style="display: flex; justify-content: space-between; padding: 4px 0"><span>الثقة في العنوان 94%</span><span style="font-weight: 600; color: #146C3F"><bdi dir="ltr">−4</bdi></span></div><div style="display: flex; justify-content: space-between; padding: 4px 0"><span>المعدل الأساسي للمعادي</span><span style="font-weight: 600; color: #B42318"><bdi dir="ltr">+26</bdi></span></div></div>
+        <div class="small muted" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #F0F1F3">حدّك 60. الأوردرات اللي أعلى منه محتاجة عربون. <a href="#">غيّر</a></div>
+      </section>
+
+      <section class="card" style="padding: 16px">
+        <h2 class="h2" style="margin-bottom: 6px">الربح لو اتسلّم</h2>
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; "><span class="muted" style="font-weight: 400">الإيراد</span><span style="font-weight: 400; color: #1F2328">1,250</span></div>
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; "><span class="muted" style="font-weight: 400">تكلفة المنتج</span><span style="font-weight: 400; color: #1F2328"><bdi dir="ltr">−705</bdi></span></div>
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; "><span class="muted" style="font-weight: 400">الشحن (بوسطة)</span><span style="font-weight: 400; color: #1F2328"><bdi dir="ltr">−65</bdi></span></div>
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; "><span class="muted" style="font-weight: 400">مصاريف الإعلانات · <bdi dir="ltr">Meta</bdi>، منسوبة</span><span style="font-weight: 400; color: #1F2328"><bdi dir="ltr">−140</bdi></span></div>
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; "><span class="muted" style="font-weight: 400">رسوم التحصيل عند الاستلام</span><span style="font-weight: 400; color: #1F2328"><bdi dir="ltr">−16</bdi></span></div>
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; "><span class="muted" style="font-weight: 400">رسوم بوابة دفع العربون</span><span style="font-weight: 400; color: #1F2328"><bdi dir="ltr">−6</bdi></span></div>
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid #E5E7EB; margin-top: 4px; padding-top: 10px;"><span class="" style="font-weight: 700">صافي الربح</span><span style="font-weight: 700; color: #146C3F">318 ج.م</span></div>
+        <div class="small muted" style="margin-top: 6px">لو اترفض هتخسر <strong style="color: #B42318; font-weight: 600">211 ج.م</strong> (شحن رايح جاي + إعلانات). عربون الـ200 ج.م بيغطي أغلبها.</div>
+      </section>
+
+    </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1010}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

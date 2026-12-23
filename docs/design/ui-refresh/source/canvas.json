@@ -1,0 +1,3271 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-22T21:01:16Z"
+ },
+ "title": "Trik UI screens for approval",
+ "launch": {
+  "view": "canvas",
+  "page": "web"
+ },
+ "pages": [
+  {
+   "id": "web",
+   "name": "Seller app: daily work"
+  },
+  {
+   "id": "settings",
+   "name": "Seller app: settings"
+  },
+  {
+   "id": "access",
+   "name": "Seller app: sign-in and support"
+  },
+  {
+   "id": "phone",
+   "name": "Phone and Arabic"
+  },
+  {
+   "id": "hq",
+   "name": "Trik HQ"
+  },
+  {
+   "id": "landing",
+   "name": "Landing site"
+  },
+  {
+   "id": "states",
+   "name": "States and motion"
+  },
+  {
+   "id": "public",
+   "name": "Customer pages and status page"
+  },
+  {
+   "id": "emails",
+   "name": "Emails"
+  },
+  {
+   "id": "mobile",
+   "name": "Phone versions"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "W1 · Inbox",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Home.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "W2 · Home",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Confirmations.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "W3 · Confirmations",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Calls.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "title": "W4 · Call queue",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Orders.dc.html": {
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "title": "W5 · Orders",
+   "page": "web",
+   "expand": "fill"
+  },
+  "OrderDetail.dc.html": {
+   "x": 3040,
+   "y": 1020,
+   "w": 1440,
+   "h": 1010,
+   "title": "W6 · Order page",
+   "page": "web",
+   "expand": "fill"
+  },
+  "OrderNew.dc.html": {
+   "x": 0,
+   "y": 2150,
+   "w": 1440,
+   "h": 1080,
+   "title": "W7 · New order",
+   "page": "web",
+   "expand": "fill"
+  },
+  "BoardBulk.dc.html": {
+   "x": 1520,
+   "y": 2150,
+   "w": 1440,
+   "h": 1132,
+   "title": "W8 · Confirmations: selected rows and order panel",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Returns.dc.html": {
+   "x": 3040,
+   "y": 2150,
+   "w": 1440,
+   "h": 1100,
+   "title": "W9 · Delivery rescue and returns (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Contacts.dc.html": {
+   "x": 0,
+   "y": 3402,
+   "w": 1440,
+   "h": 900,
+   "title": "W10 · Customers",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Contact.dc.html": {
+   "x": 1520,
+   "y": 3402,
+   "w": 1440,
+   "h": 1312,
+   "title": "W11 · Customer page",
+   "page": "web",
+   "expand": "fill"
+  },
+  "ContactImport.dc.html": {
+   "x": 3040,
+   "y": 3402,
+   "w": 1440,
+   "h": 1187,
+   "title": "W12 · Import contacts: check",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Segments.dc.html": {
+   "x": 0,
+   "y": 4834,
+   "w": 1440,
+   "h": 940,
+   "title": "W13 · Segments and rule builder (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Deals.dc.html": {
+   "x": 1520,
+   "y": 4834,
+   "w": 1440,
+   "h": 900,
+   "title": "W14 · Deals pipeline (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Tasks.dc.html": {
+   "x": 3040,
+   "y": 4834,
+   "w": 1440,
+   "h": 900,
+   "title": "W15 · Follow-up tasks (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Comments.dc.html": {
+   "x": 0,
+   "y": 5894,
+   "w": 1440,
+   "h": 900,
+   "title": "W16 · Comments inbox (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Products.dc.html": {
+   "x": 1520,
+   "y": 5894,
+   "w": 1440,
+   "h": 930,
+   "title": "W17 · Products and stock alerts (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "InboxTemplates.dc.html": {
+   "x": 3040,
+   "y": 5894,
+   "w": 1440,
+   "h": 900,
+   "title": "W18 · Inbox: window closed, template picker and filters",
+   "page": "web",
+   "expand": "fill"
+  },
+  "InboxOrder.dc.html": {
+   "x": 0,
+   "y": 6944,
+   "w": 1440,
+   "h": 900,
+   "title": "W19 · Inbox: order in the chat, typing notice and suggested reply",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Analytics.dc.html": {
+   "x": 1520,
+   "y": 6944,
+   "w": 1440,
+   "h": 940,
+   "title": "W20 · Analytics",
+   "page": "web",
+   "expand": "fill"
+  },
+  "RepConfirmation.dc.html": {
+   "x": 3040,
+   "y": 6944,
+   "w": 1440,
+   "h": 1024,
+   "title": "W21 · Confirmation report",
+   "page": "web",
+   "expand": "fill"
+  },
+  "RepAgents.dc.html": {
+   "x": 0,
+   "y": 8088,
+   "w": 1440,
+   "h": 900,
+   "title": "W22 · Team performance report",
+   "page": "web",
+   "expand": "fill"
+  },
+  "RepCosts.dc.html": {
+   "x": 1520,
+   "y": 8088,
+   "w": 1440,
+   "h": 1530,
+   "title": "W23 · WhatsApp cost report",
+   "page": "web",
+   "expand": "fill"
+  },
+  "RepFunnel.dc.html": {
+   "x": 3040,
+   "y": 8088,
+   "w": 1440,
+   "h": 1126,
+   "title": "W24 · Funnel report",
+   "page": "web",
+   "expand": "fill"
+  },
+  "RepCampaign.dc.html": {
+   "x": 0,
+   "y": 9738,
+   "w": 1440,
+   "h": 870,
+   "title": "W25 · Campaign results",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Results.dc.html": {
+   "x": 1520,
+   "y": 9738,
+   "w": 1440,
+   "h": 1105,
+   "title": "W26 · Your results with Trik",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Ads.dc.html": {
+   "x": 3040,
+   "y": 9738,
+   "w": 1440,
+   "h": 1346,
+   "title": "W27 · Ads: accounts, spend and ROAS (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Supervision.dc.html": {
+   "x": 0,
+   "y": 11204,
+   "w": 1440,
+   "h": 930,
+   "title": "W28 · Live team view (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Quality.dc.html": {
+   "x": 1520,
+   "y": 11204,
+   "w": 1440,
+   "h": 1313,
+   "title": "W29 · Quality, targets and commission (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Campaigns.dc.html": {
+   "x": 3040,
+   "y": 11204,
+   "w": 1440,
+   "h": 820,
+   "title": "W30 · Campaigns",
+   "page": "web",
+   "expand": "fill"
+  },
+  "CampaignNew.dc.html": {
+   "x": 0,
+   "y": 12637,
+   "w": 1440,
+   "h": 1724,
+   "title": "W31 · New campaign",
+   "page": "web",
+   "expand": "fill"
+  },
+  "CampaignDetail.dc.html": {
+   "x": 1520,
+   "y": 12637,
+   "w": 1440,
+   "h": 1100,
+   "title": "W32 · One campaign",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Consent.dc.html": {
+   "x": 3040,
+   "y": 12637,
+   "w": 1440,
+   "h": 1150,
+   "title": "W33 · Marketing consent",
+   "page": "web",
+   "expand": "fill"
+  },
+  "RepCouriers.dc.html": {
+   "x": 0,
+   "y": 14481,
+   "w": 1440,
+   "h": 1222,
+   "title": "W34 · Couriers report (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "RepOverview.dc.html": {
+   "x": 1520,
+   "y": 14481,
+   "w": 1440,
+   "h": 1064,
+   "title": "W35 · Reports overview",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Automations.dc.html": {
+   "x": 3040,
+   "y": 14481,
+   "w": 1440,
+   "h": 960,
+   "title": "W40 · Automation builder",
+   "page": "web",
+   "expand": "fill"
+  },
+  "AutomationsList.dc.html": {
+   "x": 0,
+   "y": 15823,
+   "w": 1440,
+   "h": 1020,
+   "title": "W41 · Automations list and recipes (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "AutomationRuns.dc.html": {
+   "x": 1520,
+   "y": 15823,
+   "w": 1440,
+   "h": 1287,
+   "title": "W42 · Automation runs, test and versions (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "Onboarding.dc.html": {
+   "x": 3040,
+   "y": 15823,
+   "w": 1440,
+   "h": 900,
+   "title": "W50 · Onboarding",
+   "page": "web",
+   "expand": "fill"
+  },
+  "OnboardWhatsApp.dc.html": {
+   "x": 0,
+   "y": 17230,
+   "w": 1440,
+   "h": 900,
+   "title": "W51 · Onboarding: connect WhatsApp",
+   "page": "web",
+   "expand": "fill"
+  },
+  "OnboardStore.dc.html": {
+   "x": 1520,
+   "y": 17230,
+   "w": 1440,
+   "h": 900,
+   "title": "W52 · Onboarding: first order confirmed",
+   "page": "web",
+   "expand": "fill"
+  },
+  "ConnectProblems.dc.html": {
+   "x": 3040,
+   "y": 17230,
+   "w": 1440,
+   "h": 2223,
+   "title": "W53 · Connecting WhatsApp: problems and fixes",
+   "page": "web",
+   "expand": "fill"
+  },
+  "FeatureLocked.dc.html": {
+   "x": 0,
+   "y": 19573,
+   "w": 1440,
+   "h": 900,
+   "title": "W60 · A locked page: Campaigns on Starter (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "FeatureNew.dc.html": {
+   "x": 1520,
+   "y": 19573,
+   "w": 1440,
+   "h": 900,
+   "title": "W61 · A feature just turned on: Automations (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "ContactDialogs.dc.html": {
+   "x": 3040,
+   "y": 19573,
+   "w": 1440,
+   "h": 1030,
+   "title": "W62 · Customer page: block and flag dialogs",
+   "page": "web",
+   "expand": "fill"
+  },
+  "ContactMerge.dc.html": {
+   "x": 0,
+   "y": 20723,
+   "w": 1440,
+   "h": 1525,
+   "title": "W63 · Review and merge two customers, and undo (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "NotificationsPanel.dc.html": {
+   "x": 1520,
+   "y": 20723,
+   "w": 1440,
+   "h": 900,
+   "title": "W64 · Notifications panel (new)",
+   "page": "web",
+   "expand": "fill"
+  },
+  "WorkspaceSwitch.dc.html": {
+   "x": 3040,
+   "y": 20723,
+   "w": 1440,
+   "h": 900,
+   "title": "W65 · Workspace switcher and account menu",
+   "page": "web",
+   "expand": "fill"
+  },
+  "SetProfile.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1331,
+   "title": "S1 · Settings: Profile",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetSecurity.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1119,
+   "title": "S2 · Settings: Security",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetWorkspace.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1119,
+   "title": "S3 · Settings: Workspace",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetTeam.dc.html": {
+   "x": 0,
+   "y": 1451,
+   "w": 1440,
+   "h": 1250,
+   "title": "S4 · Settings: Team",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetTeamHours.dc.html": {
+   "x": 1520,
+   "y": 1451,
+   "w": 1440,
+   "h": 2883,
+   "title": "S5 · Settings: Teams and hours",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetOrg.dc.html": {
+   "x": 3040,
+   "y": 1451,
+   "w": 1440,
+   "h": 1965,
+   "title": "S6 · Settings: Organisation",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetBilling.dc.html": {
+   "x": 0,
+   "y": 4454,
+   "w": 1440,
+   "h": 2125,
+   "title": "S7 · Settings: Billing",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetWhatsApp.dc.html": {
+   "x": 1520,
+   "y": 4454,
+   "w": 1440,
+   "h": 1119,
+   "title": "S8 · Settings: WhatsApp",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetTemplates.dc.html": {
+   "x": 3040,
+   "y": 4454,
+   "w": 1440,
+   "h": 1358,
+   "title": "S9 · Settings: WhatsApp templates",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetStores.dc.html": {
+   "x": 0,
+   "y": 6699,
+   "w": 1440,
+   "h": 1119,
+   "title": "S10 · Settings: Connected stores",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetSocial.dc.html": {
+   "x": 1520,
+   "y": 6699,
+   "w": 1440,
+   "h": 1119,
+   "title": "S11 · Settings: Social channels (new)",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetWidget.dc.html": {
+   "x": 3040,
+   "y": 6699,
+   "w": 1440,
+   "h": 1702,
+   "title": "S12 · Settings: Website chat (new)",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetChatLinks.dc.html": {
+   "x": 0,
+   "y": 8521,
+   "w": 1440,
+   "h": 1119,
+   "title": "S13 · Settings: Chat links",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetConfirmation.dc.html": {
+   "x": 1520,
+   "y": 8521,
+   "w": 1440,
+   "h": 2784,
+   "title": "S14 · Settings: Confirmation rules",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetRisk.dc.html": {
+   "x": 3040,
+   "y": 8521,
+   "w": 1440,
+   "h": 1119,
+   "title": "S15 · Settings: Refusal risk",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetShipping.dc.html": {
+   "x": 0,
+   "y": 11425,
+   "w": 1440,
+   "h": 1954,
+   "title": "S16 · Settings: Shipping",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetCouriers.dc.html": {
+   "x": 1520,
+   "y": 11425,
+   "w": 1440,
+   "h": 1358,
+   "title": "S17 · Settings: Couriers (new)",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetPayments.dc.html": {
+   "x": 3040,
+   "y": 11425,
+   "w": 1440,
+   "h": 1652,
+   "title": "S18 · Settings: Payments (new)",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetSelling.dc.html": {
+   "x": 0,
+   "y": 13499,
+   "w": 1440,
+   "h": 1385,
+   "title": "S19 · Settings: Selling in chat (new)",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetAi.dc.html": {
+   "x": 1520,
+   "y": 13499,
+   "w": 1440,
+   "h": 3034,
+   "title": "S20 · Settings: AI agent (new)",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetCosts.dc.html": {
+   "x": 3040,
+   "y": 13499,
+   "w": 1440,
+   "h": 1119,
+   "title": "S21 · Settings: Message costs and budget",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetProducts.dc.html": {
+   "x": 0,
+   "y": 16653,
+   "w": 1440,
+   "h": 1712,
+   "title": "S22 · Settings: Product costs and exchange rates (new)",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetQuickReplies.dc.html": {
+   "x": 1520,
+   "y": 16653,
+   "w": 1440,
+   "h": 1119,
+   "title": "S23 · Settings: Quick replies",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetTags.dc.html": {
+   "x": 3040,
+   "y": 16653,
+   "w": 1440,
+   "h": 1119,
+   "title": "S24 · Settings: Tags",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetFields.dc.html": {
+   "x": 0,
+   "y": 18485,
+   "w": 1440,
+   "h": 1119,
+   "title": "S25 · Settings: Customer fields",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetReportEmails.dc.html": {
+   "x": 1520,
+   "y": 18485,
+   "w": 1440,
+   "h": 1119,
+   "title": "S26 · Settings: Report emails",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetPrivacy.dc.html": {
+   "x": 3040,
+   "y": 18485,
+   "w": 1440,
+   "h": 1119,
+   "title": "S27 · Settings: Privacy",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetDevelopers.dc.html": {
+   "x": 0,
+   "y": 19724,
+   "w": 1440,
+   "h": 1170,
+   "title": "S28 · Settings: Developers (new)",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetAudit.dc.html": {
+   "x": 1520,
+   "y": 19724,
+   "w": 1440,
+   "h": 1119,
+   "title": "S29 · Settings: Audit log",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetFeatures.dc.html": {
+   "x": 3040,
+   "y": 19724,
+   "w": 1440,
+   "h": 1892,
+   "title": "S30 · Settings: features (new)",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetTwoFactor.dc.html": {
+   "x": 0,
+   "y": 21736,
+   "w": 1440,
+   "h": 1249,
+   "title": "S31 · Settings: Turn on two-step sign-in",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetSheets.dc.html": {
+   "x": 1520,
+   "y": 21736,
+   "w": 1440,
+   "h": 1649,
+   "title": "S32 · Settings: Google Sheets",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SetInvoiceChange.dc.html": {
+   "x": 3040,
+   "y": 21736,
+   "w": 1440,
+   "h": 1119,
+   "title": "S33 · Settings: Change plan and cancel",
+   "page": "settings",
+   "expand": "fill"
+  },
+  "SignIn.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "A1 · Sign in",
+   "page": "access",
+   "expand": "fill"
+  },
+  "SignUp.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "A2 · Create an account",
+   "page": "access",
+   "expand": "fill"
+  },
+  "ForgotPassword.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "A3 · Forgot password",
+   "page": "access",
+   "expand": "fill"
+  },
+  "ResetPassword.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "title": "A4 · Reset password",
+   "page": "access",
+   "expand": "fill"
+  },
+  "TwoFactor.dc.html": {
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "title": "A5 · Two-step sign-in",
+   "page": "access",
+   "expand": "fill"
+  },
+  "Invite.dc.html": {
+   "x": 3040,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "title": "A6 · Team invitation",
+   "page": "access",
+   "expand": "fill"
+  },
+  "Verified.dc.html": {
+   "x": 0,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "title": "A7 · Email confirmed",
+   "page": "access",
+   "expand": "fill"
+  },
+  "HqSignIn.dc.html": {
+   "x": 1520,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "title": "A8 · Trik HQ sign-in",
+   "page": "access",
+   "expand": "fill"
+  },
+  "Support.dc.html": {
+   "x": 3040,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "title": "A9 · Support requests",
+   "page": "access",
+   "expand": "fill"
+  },
+  "SupportTicket.dc.html": {
+   "x": 0,
+   "y": 3060,
+   "w": 1440,
+   "h": 900,
+   "title": "A10 · Support request",
+   "page": "access",
+   "expand": "fill"
+  },
+  "HelpMenu.dc.html": {
+   "x": 1520,
+   "y": 3060,
+   "w": 1440,
+   "h": 900,
+   "title": "A11 · Help menu, shortcuts and what’s new (new)",
+   "page": "access",
+   "expand": "fill"
+  },
+  "Unsubscribe.dc.html": {
+   "x": 3040,
+   "y": 3060,
+   "w": 1440,
+   "h": 640,
+   "title": "A12 · Unsubscribe from the daily summary",
+   "page": "access",
+   "expand": "fill"
+  },
+  "InvoicePrint.dc.html": {
+   "x": 0,
+   "y": 4080,
+   "w": 1440,
+   "h": 1072,
+   "title": "A13 · Printable invoice",
+   "page": "access",
+   "expand": "fill"
+  },
+  "PayLink.dc.html": {
+   "x": 1520,
+   "y": 4080,
+   "w": 390,
+   "h": 918,
+   "title": "A14 · Customer payment page (new)",
+   "page": "access"
+  },
+  "ChatWidget.dc.html": {
+   "x": 1990,
+   "y": 4080,
+   "w": 390,
+   "h": 844,
+   "title": "A15 · Website chat widget (new)",
+   "page": "access"
+  },
+  "ForgotSent.dc.html": {
+   "x": 0,
+   "y": 5272,
+   "w": 1440,
+   "h": 900,
+   "title": "A16 · Forgot password: check your email",
+   "page": "access",
+   "expand": "fill"
+  },
+  "InboxAr.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "P1 · Inbox, Arabic",
+   "page": "phone",
+   "expand": "fill"
+  },
+  "HomeAr.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "P2 · Home, Arabic",
+   "page": "phone",
+   "expand": "fill"
+  },
+  "ConfirmationsAr.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "P3 · Confirmations, Arabic",
+   "page": "phone",
+   "expand": "fill"
+  },
+  "OrderDetailAr.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 1010,
+   "title": "P4 · Order page, Arabic",
+   "page": "phone",
+   "expand": "fill"
+  },
+  "AnalyticsAr.dc.html": {
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 940,
+   "title": "P5 · Analytics, Arabic",
+   "page": "phone",
+   "expand": "fill"
+  },
+  "CampaignsAr.dc.html": {
+   "x": 3040,
+   "y": 1020,
+   "w": 1440,
+   "h": 820,
+   "title": "P6 · Campaigns, Arabic",
+   "page": "phone",
+   "expand": "fill"
+  },
+  "AutomationsAr.dc.html": {
+   "x": 0,
+   "y": 2150,
+   "w": 1440,
+   "h": 960,
+   "title": "P7 · Automations, Arabic",
+   "page": "phone",
+   "expand": "fill"
+  },
+  "HqOverviewAr.dc.html": {
+   "x": 1520,
+   "y": 2150,
+   "w": 1440,
+   "h": 900,
+   "title": "P8 · HQ overview, Arabic",
+   "page": "phone",
+   "expand": "fill"
+  },
+  "MobileInbox.dc.html": {
+   "x": 3040,
+   "y": 2150,
+   "w": 390,
+   "h": 844,
+   "title": "P10 · Phone inbox",
+   "page": "phone"
+  },
+  "MobileChat.dc.html": {
+   "x": 3510,
+   "y": 2150,
+   "w": 390,
+   "h": 844,
+   "title": "P11 · Phone chat",
+   "page": "phone"
+  },
+  "PhoneHome.dc.html": {
+   "x": 3980,
+   "y": 2150,
+   "w": 390,
+   "h": 1561,
+   "title": "P12 · Phone home",
+   "page": "phone"
+  },
+  "PhoneConfirmations.dc.html": {
+   "x": 4450,
+   "y": 2150,
+   "w": 390,
+   "h": 1347,
+   "title": "P13 · Phone confirmations",
+   "page": "phone"
+  },
+  "PhoneCall.dc.html": {
+   "x": 0,
+   "y": 3831,
+   "w": 390,
+   "h": 1132,
+   "title": "P14 · Phone call queue",
+   "page": "phone"
+  },
+  "PhoneOrder.dc.html": {
+   "x": 470,
+   "y": 3831,
+   "w": 390,
+   "h": 2238,
+   "title": "P15 · Phone order page",
+   "page": "phone"
+  },
+  "PhoneOrders.dc.html": {
+   "x": 940,
+   "y": 3831,
+   "w": 390,
+   "h": 1216,
+   "title": "P16 · Phone orders",
+   "page": "phone"
+  },
+  "PhoneOrderNew.dc.html": {
+   "x": 1410,
+   "y": 3831,
+   "w": 390,
+   "h": 1982,
+   "title": "P17 · Phone new order",
+   "page": "phone"
+  },
+  "PhoneContacts.dc.html": {
+   "x": 1880,
+   "y": 3831,
+   "w": 390,
+   "h": 975,
+   "title": "P18 · Phone customers",
+   "page": "phone"
+  },
+  "PhoneContact.dc.html": {
+   "x": 2350,
+   "y": 3831,
+   "w": 390,
+   "h": 1877,
+   "title": "P19 · Phone customer profile",
+   "page": "phone"
+  },
+  "PhoneMore.dc.html": {
+   "x": 2820,
+   "y": 3831,
+   "w": 390,
+   "h": 844,
+   "title": "P20 · Phone More sheet",
+   "page": "phone"
+  },
+  "PhoneFilters.dc.html": {
+   "x": 0,
+   "y": 6189,
+   "w": 390,
+   "h": 1170,
+   "title": "P21 · Phone filter sheet",
+   "page": "phone"
+  },
+  "PhoneCustomer.dc.html": {
+   "x": 470,
+   "y": 6189,
+   "w": 390,
+   "h": 1552,
+   "title": "P22 · Phone customer and order, from the chat",
+   "page": "phone"
+  },
+  "PhoneCampaigns.dc.html": {
+   "x": 940,
+   "y": 6189,
+   "w": 390,
+   "h": 1048,
+   "title": "P23 · Phone campaigns",
+   "page": "phone"
+  },
+  "PhoneAnalytics.dc.html": {
+   "x": 1410,
+   "y": 6189,
+   "w": 390,
+   "h": 1680,
+   "title": "P24 · Phone analytics",
+   "page": "phone"
+  },
+  "PhoneSettings.dc.html": {
+   "x": 1880,
+   "y": 6189,
+   "w": 390,
+   "h": 1745,
+   "title": "P25 · Phone settings menu",
+   "page": "phone"
+  },
+  "PhoneSettingsPage.dc.html": {
+   "x": 2350,
+   "y": 6189,
+   "w": 390,
+   "h": 1464,
+   "title": "P26 · Phone settings page: refusal risk",
+   "page": "phone"
+  },
+  "PhoneSignIn.dc.html": {
+   "x": 2820,
+   "y": 6189,
+   "w": 390,
+   "h": 844,
+   "title": "P27 · Phone sign-in",
+   "page": "phone"
+  },
+  "PhoneNotifications.dc.html": {
+   "x": 0,
+   "y": 8054,
+   "w": 390,
+   "h": 1191,
+   "title": "P28 · Phone notifications (new)",
+   "page": "phone"
+  },
+  "PhoneHqMenu.dc.html": {
+   "x": 470,
+   "y": 8054,
+   "w": 390,
+   "h": 1110,
+   "title": "P30 · HQ menu on the phone",
+   "page": "phone"
+  },
+  "PhoneHqOverview.dc.html": {
+   "x": 940,
+   "y": 8054,
+   "w": 390,
+   "h": 1334,
+   "title": "P31 · HQ overview on the phone",
+   "page": "phone"
+  },
+  "HqOverview.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "H1 · Overview",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqWorkspaces.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 927,
+   "title": "H2 · Workspaces",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqWorkspace.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "H3 · Workspace page",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqWorkspaceBilling.dc.html": {
+   "x": 0,
+   "y": 1047,
+   "w": 1440,
+   "h": 1172,
+   "title": "H4 · Workspace: billing",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqWorkspaceOps.dc.html": {
+   "x": 1520,
+   "y": 1047,
+   "w": 1440,
+   "h": 1075,
+   "title": "H5 · Workspace: channels and diagnostics",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqUsers.dc.html": {
+   "x": 3040,
+   "y": 1047,
+   "w": 1440,
+   "h": 900,
+   "title": "H6 · Users",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqUser.dc.html": {
+   "x": 0,
+   "y": 2339,
+   "w": 1440,
+   "h": 956,
+   "title": "H7 · User account",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqDesk.dc.html": {
+   "x": 1520,
+   "y": 2339,
+   "w": 1440,
+   "h": 900,
+   "title": "H8 · Support desk",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqTicket.dc.html": {
+   "x": 3040,
+   "y": 2339,
+   "w": 1440,
+   "h": 900,
+   "title": "H9 · Support ticket",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqDeletions.dc.html": {
+   "x": 0,
+   "y": 3415,
+   "w": 1440,
+   "h": 900,
+   "title": "H10 · Deletions",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqHealth.dc.html": {
+   "x": 1520,
+   "y": 3415,
+   "w": 1440,
+   "h": 959,
+   "title": "H11 · Health",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqOperations.dc.html": {
+   "x": 3040,
+   "y": 3415,
+   "w": 1440,
+   "h": 1189,
+   "title": "H12 · Operations",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqStatus.dc.html": {
+   "x": 0,
+   "y": 4724,
+   "w": 1440,
+   "h": 1093,
+   "title": "H13 · Status page",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqLab.dc.html": {
+   "x": 1520,
+   "y": 4724,
+   "w": 1440,
+   "h": 1106,
+   "title": "H14 · Message lab",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqPlans.dc.html": {
+   "x": 3040,
+   "y": 4724,
+   "w": 1440,
+   "h": 1119,
+   "title": "H15 · Plans and prices",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqCoupons.dc.html": {
+   "x": 0,
+   "y": 5963,
+   "w": 1440,
+   "h": 979,
+   "title": "H16 · Coupons",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqAnnouncements.dc.html": {
+   "x": 1520,
+   "y": 5963,
+   "w": 1440,
+   "h": 900,
+   "title": "H17 · Announcements",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqStaff.dc.html": {
+   "x": 3040,
+   "y": 5963,
+   "w": 1440,
+   "h": 1300,
+   "title": "H18 · Staff and roles",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqAudit.dc.html": {
+   "x": 0,
+   "y": 7383,
+   "w": 1440,
+   "h": 963,
+   "title": "H19 · Audit log",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqStepUp.dc.html": {
+   "x": 1520,
+   "y": 7383,
+   "w": 1440,
+   "h": 900,
+   "title": "H20 · Step-up and support access",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqFeatures.dc.html": {
+   "x": 3040,
+   "y": 7383,
+   "w": 1440,
+   "h": 3029,
+   "title": "H21 · Features (new)",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqFeature.dc.html": {
+   "x": 0,
+   "y": 10532,
+   "w": 1440,
+   "h": 2150,
+   "title": "H22 · One feature: Deposits (new)",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqPlanFeatures.dc.html": {
+   "x": 1520,
+   "y": 10532,
+   "w": 1440,
+   "h": 1700,
+   "title": "H23 · Plans and features (new)",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqReleases.dc.html": {
+   "x": 3040,
+   "y": 10532,
+   "w": 1440,
+   "h": 1196,
+   "title": "H24 · Releases (new)",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqWsFeatures.dc.html": {
+   "x": 0,
+   "y": 12802,
+   "w": 1440,
+   "h": 2953,
+   "title": "H25 · Workspace: features (new)",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqWsMembers.dc.html": {
+   "x": 1520,
+   "y": 12802,
+   "w": 1440,
+   "h": 933,
+   "title": "H26 · Workspace: members (new)",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqWsSupport.dc.html": {
+   "x": 3040,
+   "y": 12802,
+   "w": 1440,
+   "h": 1062,
+   "title": "H27 · Workspace: support (new)",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqWsAudit.dc.html": {
+   "x": 0,
+   "y": 15875,
+   "w": 1440,
+   "h": 1049,
+   "title": "H28 · Workspace: audit (new)",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "HqWsTimeline.dc.html": {
+   "x": 1520,
+   "y": 15875,
+   "w": 1440,
+   "h": 1066,
+   "title": "H29 · Workspace: timeline",
+   "page": "hq",
+   "expand": "fill"
+  },
+  "LandingHome.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 4019,
+   "title": "L1 · Home",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "Features.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 2936,
+   "title": "L2 · Features",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "FeatureInbox.dc.html": {
+   "x": 0,
+   "y": 4139,
+   "w": 1440,
+   "h": 2696,
+   "title": "L3 · Feature page: shared inbox",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "HowItWorks.dc.html": {
+   "x": 1520,
+   "y": 4139,
+   "w": 1440,
+   "h": 2272,
+   "title": "L4 · How it works",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "Pricing.dc.html": {
+   "x": 0,
+   "y": 6955,
+   "w": 1440,
+   "h": 2268,
+   "title": "L5 · Pricing",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "Help.dc.html": {
+   "x": 1520,
+   "y": 6955,
+   "w": 1440,
+   "h": 2421,
+   "title": "L6 · Help centre",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "HelpArticle.dc.html": {
+   "x": 0,
+   "y": 9496,
+   "w": 1440,
+   "h": 4730,
+   "title": "L7 · Help guide",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "Privacy.dc.html": {
+   "x": 1520,
+   "y": 9496,
+   "w": 1440,
+   "h": 4957,
+   "title": "L8 · Privacy policy (legal template)",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "NotFound.dc.html": {
+   "x": 0,
+   "y": 14573,
+   "w": 1440,
+   "h": 949,
+   "title": "L9 · Page not found",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "LandingHomeAr.dc.html": {
+   "x": 1520,
+   "y": 14573,
+   "w": 1440,
+   "h": 3950,
+   "title": "L10 · Home, Arabic",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "LandingPhone.dc.html": {
+   "x": 3040,
+   "y": 14573,
+   "w": 390,
+   "h": 6217,
+   "title": "L11 · Home on a phone, Arabic",
+   "page": "landing"
+  },
+  "PricingPhone.dc.html": {
+   "x": 3510,
+   "y": 14573,
+   "w": 390,
+   "h": 3449,
+   "title": "L12 · Pricing on a phone, Arabic",
+   "page": "landing"
+  },
+  "Terms.dc.html": {
+   "x": 3980,
+   "y": 14573,
+   "w": 1440,
+   "h": 3934,
+   "title": "L13 · Terms of service",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "FeatureConfirm.dc.html": {
+   "x": 0,
+   "y": 20910,
+   "w": 1440,
+   "h": 2692,
+   "title": "L14 · Feature page: confirmation",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "FeatureRisk.dc.html": {
+   "x": 1520,
+   "y": 20910,
+   "w": 1440,
+   "h": 2687,
+   "title": "L15 · Feature page: refusal risk",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "FeatureStores.dc.html": {
+   "x": 0,
+   "y": 23722,
+   "w": 1440,
+   "h": 2687,
+   "title": "L16 · Feature page: stores",
+   "page": "landing",
+   "expand": "fill"
+  },
+  "StatesLoading.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1422,
+   "title": "M1 · Loading states",
+   "page": "states",
+   "expand": "fill"
+  },
+  "StatesEmpty.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1529,
+   "title": "M2 · Empty states",
+   "page": "states",
+   "expand": "fill"
+  },
+  "StatesProblem.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1606,
+   "title": "M3 · Problem states",
+   "page": "states",
+   "expand": "fill"
+  },
+  "Overlays.dc.html": {
+   "x": 0,
+   "y": 1726,
+   "w": 1440,
+   "h": 1733,
+   "title": "M4 · Overlays",
+   "page": "states",
+   "expand": "fill"
+  },
+  "CommandBar.dc.html": {
+   "x": 1520,
+   "y": 1726,
+   "w": 1440,
+   "h": 1226,
+   "title": "M5 · Command bar (new)",
+   "page": "states",
+   "expand": "fill"
+  },
+  "MotionConfirm.dc.html": {
+   "x": 3040,
+   "y": 1726,
+   "w": 1440,
+   "h": 1279,
+   "title": "M6 · Motion: confirming an order",
+   "page": "states",
+   "expand": "fill"
+  },
+  "MotionMap.dc.html": {
+   "x": 0,
+   "y": 3579,
+   "w": 1440,
+   "h": 1143,
+   "title": "M7 · Motion map",
+   "page": "states",
+   "expand": "fill"
+  },
+  "Mark3D.dc.html": {
+   "x": 1520,
+   "y": 3579,
+   "w": 1440,
+   "h": 1830,
+   "title": "M8 · The 3D mark and parcel",
+   "page": "states",
+   "expand": "fill"
+  },
+  "FeatureStates.dc.html": {
+   "x": 3040,
+   "y": 3579,
+   "w": 1440,
+   "h": 1632,
+   "title": "M9 · Feature states (new)",
+   "page": "states",
+   "expand": "fill"
+  },
+  "TrackOrder.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 882,
+   "title": "C1 · Customer: track an order",
+   "page": "public"
+  },
+  "PayDone.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "C2 · Customer: payment done (new)",
+   "page": "public"
+  },
+  "PayExpired.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "C3 · Customer: payment link expired (new)",
+   "page": "public"
+  },
+  "LinkNotFound.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "C4 · Customer: chat link not found",
+   "page": "public"
+  },
+  "ConnectError.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "C5 · Store connection: nothing was connected",
+   "page": "public",
+   "expand": "fill"
+  },
+  "CourierLabel.dc.html": {
+   "x": 3400,
+   "y": 0,
+   "w": 800,
+   "h": 667,
+   "title": "C6 · Courier label to print",
+   "page": "public",
+   "expand": "fill"
+  },
+  "AppNotFound.dc.html": {
+   "x": 4280,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "C7 · App: page not found",
+   "page": "public",
+   "expand": "fill"
+  },
+  "AppOffline.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "title": "C8 · App: maintenance and can't load",
+   "page": "public",
+   "expand": "fill"
+  },
+  "StatusHome.dc.html": {
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 1916,
+   "title": "C9 · Status page: home",
+   "page": "public",
+   "expand": "fill"
+  },
+  "StatusHistory.dc.html": {
+   "x": 3040,
+   "y": 1020,
+   "w": 1440,
+   "h": 991,
+   "title": "C10 · Status page: all incidents",
+   "page": "public",
+   "expand": "fill"
+  },
+  "StatusIncident.dc.html": {
+   "x": 0,
+   "y": 3056,
+   "w": 1440,
+   "h": 900,
+   "title": "C11 · Status page: one incident",
+   "page": "public",
+   "expand": "fill"
+  },
+  "EmailVerify.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 640,
+   "h": 642,
+   "title": "E1 · Email: confirm your email",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailReset.dc.html": {
+   "x": 720,
+   "y": 0,
+   "w": 640,
+   "h": 707,
+   "title": "E2 · Email: reset your password",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailInvite.dc.html": {
+   "x": 1440,
+   "y": 0,
+   "w": 640,
+   "h": 728,
+   "title": "E3 · Email: team invitation (Arabic)",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailReceipt.dc.html": {
+   "x": 0,
+   "y": 848,
+   "w": 640,
+   "h": 965,
+   "title": "E4 · Email: payment received",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailPastDue.dc.html": {
+   "x": 720,
+   "y": 848,
+   "w": 640,
+   "h": 834,
+   "title": "E5 · Email: payment failed",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailTrial.dc.html": {
+   "x": 1440,
+   "y": 848,
+   "w": 640,
+   "h": 918,
+   "title": "E6 · Email: trial ending",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailDigest.dc.html": {
+   "x": 0,
+   "y": 1933,
+   "w": 640,
+   "h": 1100,
+   "title": "E7 · Email: daily summary",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailReport.dc.html": {
+   "x": 720,
+   "y": 1933,
+   "w": 640,
+   "h": 908,
+   "title": "E8 · Email: scheduled report",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailNumberAlert.dc.html": {
+   "x": 1440,
+   "y": 1933,
+   "w": 640,
+   "h": 970,
+   "title": "E9 · Email: WhatsApp number problem (Arabic)",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailBudget.dc.html": {
+   "x": 0,
+   "y": 3153,
+   "w": 640,
+   "h": 992,
+   "title": "E10 · Email: WhatsApp budget at 80%",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailSupport.dc.html": {
+   "x": 720,
+   "y": 3153,
+   "w": 640,
+   "h": 683,
+   "title": "E11 · Email: support replied",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailSecurity.dc.html": {
+   "x": 1440,
+   "y": 3153,
+   "w": 640,
+   "h": 985,
+   "title": "E12 · Email: security notice",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailExport.dc.html": {
+   "x": 0,
+   "y": 4265,
+   "w": 640,
+   "h": 816,
+   "title": "E13 · Email: export ready",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailWebhook.dc.html": {
+   "x": 720,
+   "y": 4265,
+   "w": 640,
+   "h": 839,
+   "title": "E14 · Email: webhook switched off",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailStaffAlert.dc.html": {
+   "x": 1440,
+   "y": 4265,
+   "w": 640,
+   "h": 1152,
+   "title": "E15 · Email: Trik staff alert",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "EmailDeletion.dc.html": {
+   "x": 0,
+   "y": 5537,
+   "w": 640,
+   "h": 968,
+   "title": "E16 · Email: workspace deletion scheduled",
+   "page": "emails",
+   "expand": "fill"
+  },
+  "PhSignUp.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 936,
+   "title": "A2-M · Create an account on the phone",
+   "page": "mobile"
+  },
+  "PhForgotPassword.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A3-M · Forgot password on the phone",
+   "page": "mobile"
+  },
+  "PhResetPassword.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A4-M · Reset password on the phone",
+   "page": "mobile"
+  },
+  "PhTwoFactor.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A5-M · Two-step sign-in on the phone",
+   "page": "mobile"
+  },
+  "PhInvite.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 887,
+   "title": "A6-M · Team invitation on the phone",
+   "page": "mobile"
+  },
+  "PhVerified.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A7-M · Email confirmed on the phone",
+   "page": "mobile"
+  },
+  "PhHqSignIn.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 876,
+   "title": "A8-M · Trik HQ sign-in on the phone",
+   "page": "mobile"
+  },
+  "PhSupport.dc.html": {
+   "x": 0,
+   "y": 1056,
+   "w": 390,
+   "h": 2089,
+   "title": "A9-M · Support requests on the phone",
+   "page": "mobile"
+  },
+  "PhSupportTicket.dc.html": {
+   "x": 470,
+   "y": 1056,
+   "w": 390,
+   "h": 1347,
+   "title": "A10-M · Support request on the phone",
+   "page": "mobile"
+  },
+  "PhHelpMenu.dc.html": {
+   "x": 940,
+   "y": 1056,
+   "w": 390,
+   "h": 2437,
+   "title": "A11-M · Help, what’s new and shortcuts on the phone",
+   "page": "mobile"
+  },
+  "PhUnsubscribe.dc.html": {
+   "x": 1410,
+   "y": 1056,
+   "w": 390,
+   "h": 844,
+   "title": "A12-M · Unsubscribe on the phone",
+   "page": "mobile"
+  },
+  "PhInvoicePrint.dc.html": {
+   "x": 1880,
+   "y": 1056,
+   "w": 390,
+   "h": 1205,
+   "title": "A13-M · Invoice on the phone, with download",
+   "page": "mobile"
+  },
+  "PhForgotSent.dc.html": {
+   "x": 2350,
+   "y": 1056,
+   "w": 390,
+   "h": 844,
+   "title": "A16-M · Check your email, phone",
+   "page": "mobile"
+  },
+  "PhConnectError.dc.html": {
+   "x": 2820,
+   "y": 1056,
+   "w": 390,
+   "h": 844,
+   "title": "C5-M · Store connection: nothing was connected, phone",
+   "page": "mobile"
+  },
+  "PhAppNotFound.dc.html": {
+   "x": 0,
+   "y": 3613,
+   "w": 390,
+   "h": 844,
+   "title": "C7-M · App: page not found",
+   "page": "mobile"
+  },
+  "PhAppOffline.dc.html": {
+   "x": 470,
+   "y": 3613,
+   "w": 390,
+   "h": 1281,
+   "title": "C8-M · App: maintenance and cannot load, phone",
+   "page": "mobile"
+  },
+  "PhStatusHome.dc.html": {
+   "x": 940,
+   "y": 3613,
+   "w": 390,
+   "h": 2034,
+   "title": "C9-M · Status page: home",
+   "page": "mobile"
+  },
+  "PhStatusHistory.dc.html": {
+   "x": 1410,
+   "y": 3613,
+   "w": 390,
+   "h": 1188,
+   "title": "C10-M · Status page: all incidents, phone",
+   "page": "mobile"
+  },
+  "PhStatusIncident.dc.html": {
+   "x": 1880,
+   "y": 3613,
+   "w": 390,
+   "h": 904,
+   "title": "C11-M · Status page: one incident",
+   "page": "mobile"
+  },
+  "PhEmailReceipt.dc.html": {
+   "x": 2350,
+   "y": 3613,
+   "w": 390,
+   "h": 844,
+   "title": "E4-M · Email: payment received",
+   "page": "mobile"
+  },
+  "PhEmailDigest.dc.html": {
+   "x": 2820,
+   "y": 3613,
+   "w": 390,
+   "h": 1146,
+   "title": "E7-M · Email: daily summary",
+   "page": "mobile"
+  },
+  "PhHqWorkspaces.dc.html": {
+   "x": 0,
+   "y": 5767,
+   "w": 390,
+   "h": 1746,
+   "title": "H2-M · Workspaces on the phone",
+   "page": "mobile"
+  },
+  "PhHqWorkspace.dc.html": {
+   "x": 470,
+   "y": 5767,
+   "w": 390,
+   "h": 2084,
+   "title": "H3-M · Workspace page on the phone",
+   "page": "mobile"
+  },
+  "PhHqWorkspaceBilling.dc.html": {
+   "x": 940,
+   "y": 5767,
+   "w": 390,
+   "h": 2156,
+   "title": "H4-M · Workspace billing on the phone",
+   "page": "mobile"
+  },
+  "PhHqWorkspaceOps.dc.html": {
+   "x": 1410,
+   "y": 5767,
+   "w": 390,
+   "h": 2688,
+   "title": "H5-M · Workspace channels and diagnostics on the phone",
+   "page": "mobile"
+  },
+  "PhHqUsers.dc.html": {
+   "x": 1880,
+   "y": 5767,
+   "w": 390,
+   "h": 1568,
+   "title": "H6-M · Users on the phone",
+   "page": "mobile"
+  },
+  "PhHqUser.dc.html": {
+   "x": 2350,
+   "y": 5767,
+   "w": 390,
+   "h": 2297,
+   "title": "H7-M · User account on the phone",
+   "page": "mobile"
+  },
+  "PhHqDesk.dc.html": {
+   "x": 2820,
+   "y": 5767,
+   "w": 390,
+   "h": 1015,
+   "title": "H8-M · Support desk on the phone",
+   "page": "mobile"
+  },
+  "PhHqTicket.dc.html": {
+   "x": 0,
+   "y": 8575,
+   "w": 390,
+   "h": 1438,
+   "title": "H9-M · Support ticket on the phone",
+   "page": "mobile"
+  },
+  "PhHqDeletions.dc.html": {
+   "x": 470,
+   "y": 8575,
+   "w": 390,
+   "h": 1010,
+   "title": "H10-M · Deletions on the phone",
+   "page": "mobile"
+  },
+  "PhHqHealth.dc.html": {
+   "x": 940,
+   "y": 8575,
+   "w": 390,
+   "h": 2068,
+   "title": "H11-M · Health on the phone",
+   "page": "mobile"
+  },
+  "PhHqOperations.dc.html": {
+   "x": 1410,
+   "y": 8575,
+   "w": 390,
+   "h": 2398,
+   "title": "H12-M · Operations on the phone",
+   "page": "mobile"
+  },
+  "PhHqStatus.dc.html": {
+   "x": 1880,
+   "y": 8575,
+   "w": 390,
+   "h": 3032,
+   "title": "H13-M · Status page on the phone",
+   "page": "mobile"
+  },
+  "PhHqLab.dc.html": {
+   "x": 2350,
+   "y": 8575,
+   "w": 390,
+   "h": 3117,
+   "title": "H14-M · Message lab on the phone",
+   "page": "mobile"
+  },
+  "PhHqPlans.dc.html": {
+   "x": 2820,
+   "y": 8575,
+   "w": 390,
+   "h": 2928,
+   "title": "H15-M · Plans and prices on the phone",
+   "page": "mobile"
+  },
+  "PhHqCoupons.dc.html": {
+   "x": 0,
+   "y": 11812,
+   "w": 390,
+   "h": 2489,
+   "title": "H16-M · Coupons on the phone",
+   "page": "mobile"
+  },
+  "PhHqAnnouncements.dc.html": {
+   "x": 470,
+   "y": 11812,
+   "w": 390,
+   "h": 1997,
+   "title": "H17-M · Announcements on the phone",
+   "page": "mobile"
+  },
+  "PhHqStaff.dc.html": {
+   "x": 940,
+   "y": 11812,
+   "w": 390,
+   "h": 1716,
+   "title": "H18-M · Staff and roles on the phone",
+   "page": "mobile"
+  },
+  "PhHqAudit.dc.html": {
+   "x": 1410,
+   "y": 11812,
+   "w": 390,
+   "h": 2964,
+   "title": "H19-M · Audit log on the phone",
+   "page": "mobile"
+  },
+  "PhHqStepUp.dc.html": {
+   "x": 1880,
+   "y": 11812,
+   "w": 390,
+   "h": 1899,
+   "title": "H20-M · Step-up and support access on the phone",
+   "page": "mobile"
+  },
+  "PhHqFeatures.dc.html": {
+   "x": 2350,
+   "y": 11812,
+   "w": 390,
+   "h": 1711,
+   "title": "H21-M · Features on the phone (new)",
+   "page": "mobile"
+  },
+  "PhHqFeature.dc.html": {
+   "x": 2820,
+   "y": 11812,
+   "w": 390,
+   "h": 2071,
+   "title": "H22-M · One feature on the phone (new)",
+   "page": "mobile"
+  },
+  "PhHqPlanFeatures.dc.html": {
+   "x": 0,
+   "y": 14896,
+   "w": 390,
+   "h": 2192,
+   "title": "H23-M · Plans and features on the phone (new)",
+   "page": "mobile"
+  },
+  "PhHqReleases.dc.html": {
+   "x": 470,
+   "y": 14896,
+   "w": 390,
+   "h": 1340,
+   "title": "H24-M · Releases on the phone (new)",
+   "page": "mobile"
+  },
+  "PhHqWsFeatures.dc.html": {
+   "x": 940,
+   "y": 14896,
+   "w": 390,
+   "h": 900,
+   "title": "H25-M · Workspace features on the phone (new)",
+   "page": "mobile"
+  },
+  "PhHqWsMembers.dc.html": {
+   "x": 1410,
+   "y": 14896,
+   "w": 390,
+   "h": 1044,
+   "title": "H26-M · Workspace members on the phone (new)",
+   "page": "mobile"
+  },
+  "PhHqWsSupport.dc.html": {
+   "x": 1880,
+   "y": 14896,
+   "w": 390,
+   "h": 1667,
+   "title": "H27-M · Workspace support on the phone (new)",
+   "page": "mobile"
+  },
+  "PhHqWsAudit.dc.html": {
+   "x": 2350,
+   "y": 14896,
+   "w": 390,
+   "h": 1160,
+   "title": "H28-M · Workspace audit on the phone (new)",
+   "page": "mobile"
+  },
+  "PhHqWsTimeline.dc.html": {
+   "x": 2820,
+   "y": 14896,
+   "w": 390,
+   "h": 1609,
+   "title": "H29-M · Workspace timeline on the phone",
+   "page": "mobile"
+  },
+  "PhFeatures.dc.html": {
+   "x": 0,
+   "y": 17208,
+   "w": 390,
+   "h": 4608,
+   "title": "L2-M · Features on a phone, Arabic",
+   "page": "mobile"
+  },
+  "PhFeatureInbox.dc.html": {
+   "x": 470,
+   "y": 17208,
+   "w": 390,
+   "h": 3017,
+   "title": "L3-M · Feature page on a phone: shared inbox, Arabic",
+   "page": "mobile"
+  },
+  "PhHowItWorks.dc.html": {
+   "x": 940,
+   "y": 17208,
+   "w": 390,
+   "h": 2937,
+   "title": "L4-M · How it works on a phone, Arabic",
+   "page": "mobile"
+  },
+  "PhHelp.dc.html": {
+   "x": 1410,
+   "y": 17208,
+   "w": 390,
+   "h": 3018,
+   "title": "L6-M · Help centre on a phone, Arabic",
+   "page": "mobile"
+  },
+  "PhHelpArticle.dc.html": {
+   "x": 1880,
+   "y": 17208,
+   "w": 390,
+   "h": 7352,
+   "title": "L7-M · Help guide on a phone, Arabic",
+   "page": "mobile"
+  },
+  "PhPrivacy.dc.html": {
+   "x": 2350,
+   "y": 17208,
+   "w": 390,
+   "h": 6656,
+   "title": "L8-M · Privacy policy on a phone, Arabic",
+   "page": "mobile"
+  },
+  "PhNotFound.dc.html": {
+   "x": 2820,
+   "y": 17208,
+   "w": 390,
+   "h": 1500,
+   "title": "L9-M · Page not found on a phone, Arabic",
+   "page": "mobile"
+  },
+  "PhTerms.dc.html": {
+   "x": 0,
+   "y": 24680,
+   "w": 390,
+   "h": 5293,
+   "title": "L13-M · Terms of service on a phone, Arabic",
+   "page": "mobile"
+  },
+  "PhFeatureConfirm.dc.html": {
+   "x": 470,
+   "y": 24680,
+   "w": 390,
+   "h": 2987,
+   "title": "L14-M · Feature page on a phone: confirmation, Arabic",
+   "page": "mobile"
+  },
+  "PhFeatureRisk.dc.html": {
+   "x": 940,
+   "y": 24680,
+   "w": 390,
+   "h": 2950,
+   "title": "L15-M · Feature page on a phone: refusal risk, Arabic",
+   "page": "mobile"
+  },
+  "PhFeatureStores.dc.html": {
+   "x": 1410,
+   "y": 24680,
+   "w": 390,
+   "h": 2986,
+   "title": "L16-M · Feature page on a phone: stores, Arabic",
+   "page": "mobile"
+  },
+  "PhSetProfile.dc.html": {
+   "x": 1880,
+   "y": 24680,
+   "w": 390,
+   "h": 2717,
+   "title": "S1-M · Phone settings: profile",
+   "page": "mobile"
+  },
+  "PhSetSecurity.dc.html": {
+   "x": 2350,
+   "y": 24680,
+   "w": 390,
+   "h": 2268,
+   "title": "S2-M · Phone settings: security",
+   "page": "mobile"
+  },
+  "PhSetWorkspace.dc.html": {
+   "x": 2820,
+   "y": 24680,
+   "w": 390,
+   "h": 1354,
+   "title": "S3-M · Phone settings: workspace",
+   "page": "mobile"
+  },
+  "PhSetTeam.dc.html": {
+   "x": 0,
+   "y": 30093,
+   "w": 390,
+   "h": 3611,
+   "title": "S4-M · Phone settings: team",
+   "page": "mobile"
+  },
+  "PhSetTeamHours.dc.html": {
+   "x": 470,
+   "y": 30093,
+   "w": 390,
+   "h": 4813,
+   "title": "S5-M · Phone settings: teams and hours",
+   "page": "mobile"
+  },
+  "PhSetOrg.dc.html": {
+   "x": 940,
+   "y": 30093,
+   "w": 390,
+   "h": 2907,
+   "title": "S6-M · Phone settings: organisation",
+   "page": "mobile"
+  },
+  "PhSetBilling.dc.html": {
+   "x": 1410,
+   "y": 30093,
+   "w": 390,
+   "h": 4035,
+   "title": "S7-M · Phone settings: billing",
+   "page": "mobile"
+  },
+  "PhSetWhatsApp.dc.html": {
+   "x": 1880,
+   "y": 30093,
+   "w": 390,
+   "h": 3027,
+   "title": "S8-M · Phone settings: WhatsApp numbers",
+   "page": "mobile"
+  },
+  "PhSetTemplates.dc.html": {
+   "x": 2350,
+   "y": 30093,
+   "w": 390,
+   "h": 4811,
+   "title": "S9-M · Phone settings: WhatsApp templates",
+   "page": "mobile"
+  },
+  "PhSetStores.dc.html": {
+   "x": 2820,
+   "y": 30093,
+   "w": 390,
+   "h": 2377,
+   "title": "S10-M · Phone settings: stores",
+   "page": "mobile"
+  },
+  "PhSetSocial.dc.html": {
+   "x": 0,
+   "y": 35026,
+   "w": 390,
+   "h": 2452,
+   "title": "S11-M · Phone settings: social channels (new)",
+   "page": "mobile"
+  },
+  "PhSetWidget.dc.html": {
+   "x": 470,
+   "y": 35026,
+   "w": 390,
+   "h": 3171,
+   "title": "S12-M · Phone settings: website chat (new)",
+   "page": "mobile"
+  },
+  "PhSetChatLinks.dc.html": {
+   "x": 940,
+   "y": 35026,
+   "w": 390,
+   "h": 2617,
+   "title": "S13-M · Phone settings: chat links",
+   "page": "mobile"
+  },
+  "PhSetConfirmation.dc.html": {
+   "x": 1410,
+   "y": 35026,
+   "w": 390,
+   "h": 4019,
+   "title": "S14-M · Phone settings: confirmation rules",
+   "page": "mobile"
+  },
+  "PhSetShipping.dc.html": {
+   "x": 1880,
+   "y": 35026,
+   "w": 390,
+   "h": 4006,
+   "title": "S16-M · Phone settings: shipping",
+   "page": "mobile"
+  },
+  "PhSetCouriers.dc.html": {
+   "x": 2350,
+   "y": 35026,
+   "w": 390,
+   "h": 3561,
+   "title": "S17-M · Phone settings: couriers (new)",
+   "page": "mobile"
+  },
+  "PhSetPayments.dc.html": {
+   "x": 2820,
+   "y": 35026,
+   "w": 390,
+   "h": 3116,
+   "title": "S18-M · Phone settings: payments (new)",
+   "page": "mobile"
+  },
+  "PhSetSelling.dc.html": {
+   "x": 0,
+   "y": 39165,
+   "w": 390,
+   "h": 3124,
+   "title": "S19-M · Phone settings: selling in chat (new)",
+   "page": "mobile"
+  },
+  "PhSetAi.dc.html": {
+   "x": 470,
+   "y": 39165,
+   "w": 390,
+   "h": 4510,
+   "title": "S20-M · Phone settings: AI agent (new)",
+   "page": "mobile"
+  },
+  "PhSetCosts.dc.html": {
+   "x": 940,
+   "y": 39165,
+   "w": 390,
+   "h": 2461,
+   "title": "S21-M · Phone settings: message costs and budget",
+   "page": "mobile"
+  },
+  "PhSetProducts.dc.html": {
+   "x": 1410,
+   "y": 39165,
+   "w": 390,
+   "h": 3880,
+   "title": "S22-M · Phone settings: product costs and exchange rates (new)",
+   "page": "mobile"
+  },
+  "PhSetQuickReplies.dc.html": {
+   "x": 1880,
+   "y": 39165,
+   "w": 390,
+   "h": 2296,
+   "title": "S23-M · Phone settings: quick replies",
+   "page": "mobile"
+  },
+  "PhSetTags.dc.html": {
+   "x": 2350,
+   "y": 39165,
+   "w": 390,
+   "h": 1763,
+   "title": "S24-M · Phone settings: tags",
+   "page": "mobile"
+  },
+  "PhSetFields.dc.html": {
+   "x": 2820,
+   "y": 39165,
+   "w": 390,
+   "h": 2119,
+   "title": "S25-M · Phone settings: customer fields",
+   "page": "mobile"
+  },
+  "PhSetReportEmails.dc.html": {
+   "x": 0,
+   "y": 43795,
+   "w": 390,
+   "h": 2225,
+   "title": "S26-M · Phone settings: report emails",
+   "page": "mobile"
+  },
+  "PhSetPrivacy.dc.html": {
+   "x": 470,
+   "y": 43795,
+   "w": 390,
+   "h": 2544,
+   "title": "S27-M · Phone settings: privacy",
+   "page": "mobile"
+  },
+  "PhSetDevelopers.dc.html": {
+   "x": 940,
+   "y": 43795,
+   "w": 390,
+   "h": 3423,
+   "title": "S28-M · Phone settings: developers (new)",
+   "page": "mobile"
+  },
+  "PhSetAudit.dc.html": {
+   "x": 1410,
+   "y": 43795,
+   "w": 390,
+   "h": 1531,
+   "title": "S29-M · Phone settings: audit log",
+   "page": "mobile"
+  },
+  "PhSetFeatures.dc.html": {
+   "x": 1880,
+   "y": 43795,
+   "w": 390,
+   "h": 1576,
+   "title": "S30-M · Settings features on the phone (new)",
+   "page": "mobile"
+  },
+  "PhSetTwoFactor.dc.html": {
+   "x": 2350,
+   "y": 43795,
+   "w": 390,
+   "h": 1651,
+   "title": "S31-M · Two-step sign-in, phone",
+   "page": "mobile"
+  },
+  "PhSetSheets.dc.html": {
+   "x": 2820,
+   "y": 43795,
+   "w": 390,
+   "h": 2070,
+   "title": "S32-M · Google Sheets, phone",
+   "page": "mobile"
+  },
+  "PhSetInvoiceChange.dc.html": {
+   "x": 0,
+   "y": 47338,
+   "w": 390,
+   "h": 2102,
+   "title": "S33-M · Change plan and cancel, phone",
+   "page": "mobile"
+  },
+  "PhInboxList.dc.html": {
+   "x": 470,
+   "y": 47338,
+   "w": 390,
+   "h": 844,
+   "title": "W1-M · Inbox",
+   "page": "mobile"
+  },
+  "PhInboxChat.dc.html": {
+   "x": 940,
+   "y": 47338,
+   "w": 390,
+   "h": 844,
+   "title": "W1B-M · Inbox: open chat",
+   "page": "mobile"
+  },
+  "PhBoardBulk.dc.html": {
+   "x": 1410,
+   "y": 47338,
+   "w": 390,
+   "h": 1753,
+   "title": "W8-M · Phone: order with a change request",
+   "page": "mobile"
+  },
+  "PhReturns.dc.html": {
+   "x": 1880,
+   "y": 47338,
+   "w": 390,
+   "h": 2490,
+   "title": "W9-M · Phone: delivery rescue and returns (new)",
+   "page": "mobile"
+  },
+  "PhContactImport.dc.html": {
+   "x": 2350,
+   "y": 47338,
+   "w": 390,
+   "h": 2279,
+   "title": "W12-M · Phone: import contacts, check",
+   "page": "mobile"
+  },
+  "PhSegments.dc.html": {
+   "x": 2820,
+   "y": 47338,
+   "w": 390,
+   "h": 2288,
+   "title": "W13-M · Phone: segments and rule builder (new)",
+   "page": "mobile"
+  },
+  "PhDeals.dc.html": {
+   "x": 0,
+   "y": 49948,
+   "w": 390,
+   "h": 1422,
+   "title": "W14-M · Phone: deals, one stage at a time (new)",
+   "page": "mobile"
+  },
+  "PhTasks.dc.html": {
+   "x": 470,
+   "y": 49948,
+   "w": 390,
+   "h": 1731,
+   "title": "W15-M · Phone: follow-up tasks (new)",
+   "page": "mobile"
+  },
+  "PhComments.dc.html": {
+   "x": 940,
+   "y": 49948,
+   "w": 390,
+   "h": 2820,
+   "title": "W16-M · Phone: comments inbox and one comment (new)",
+   "page": "mobile"
+  },
+  "PhProducts.dc.html": {
+   "x": 1410,
+   "y": 49948,
+   "w": 390,
+   "h": 1953,
+   "title": "W17-M · Phone: products and stock alerts (new)",
+   "page": "mobile"
+  },
+  "PhInboxTemplates.dc.html": {
+   "x": 1880,
+   "y": 49948,
+   "w": 390,
+   "h": 1581,
+   "title": "W18-M · Phone: chat with the window closed, template picker",
+   "page": "mobile"
+  },
+  "PhInboxOrder.dc.html": {
+   "x": 2350,
+   "y": 49948,
+   "w": 390,
+   "h": 2407,
+   "title": "W19-M · Phone: suggested reply, then the order made from the chat",
+   "page": "mobile"
+  },
+  "PhRepConfirmation.dc.html": {
+   "x": 2820,
+   "y": 49948,
+   "w": 390,
+   "h": 1770,
+   "title": "W21-M · Phone: confirmation report",
+   "page": "mobile"
+  },
+  "PhRepAgents.dc.html": {
+   "x": 0,
+   "y": 52888,
+   "w": 390,
+   "h": 2287,
+   "title": "W22-M · Phone: team performance report",
+   "page": "mobile"
+  },
+  "PhRepCosts.dc.html": {
+   "x": 470,
+   "y": 52888,
+   "w": 390,
+   "h": 2321,
+   "title": "W23-M · Phone: WhatsApp cost report",
+   "page": "mobile"
+  },
+  "PhRepFunnel.dc.html": {
+   "x": 940,
+   "y": 52888,
+   "w": 390,
+   "h": 1775,
+   "title": "W24-M · Phone: funnel report",
+   "page": "mobile"
+  },
+  "PhRepCampaign.dc.html": {
+   "x": 1410,
+   "y": 52888,
+   "w": 390,
+   "h": 1944,
+   "title": "W25-M · Phone: campaign results",
+   "page": "mobile"
+  },
+  "PhResults.dc.html": {
+   "x": 1880,
+   "y": 52888,
+   "w": 390,
+   "h": 2131,
+   "title": "W26-M · Phone: your results with Trik",
+   "page": "mobile"
+  },
+  "PhAds.dc.html": {
+   "x": 2350,
+   "y": 52888,
+   "w": 390,
+   "h": 3340,
+   "title": "W27-M · Phone: ads, spend and ROAS (new)",
+   "page": "mobile"
+  },
+  "PhSupervision.dc.html": {
+   "x": 2820,
+   "y": 52888,
+   "w": 390,
+   "h": 2502,
+   "title": "W28-M · Phone: live team view (new)",
+   "page": "mobile"
+  },
+  "PhQuality.dc.html": {
+   "x": 0,
+   "y": 56348,
+   "w": 390,
+   "h": 3738,
+   "title": "W29-M · Phone: quality, targets, commission and one review (new)",
+   "page": "mobile"
+  },
+  "PhCampaignNew.dc.html": {
+   "x": 470,
+   "y": 56348,
+   "w": 390,
+   "h": 2698,
+   "title": "W31-M · Phone: new campaign, audience step and review step",
+   "page": "mobile"
+  },
+  "PhCampaignDetail.dc.html": {
+   "x": 940,
+   "y": 56348,
+   "w": 390,
+   "h": 2519,
+   "title": "W32-M · Phone: one campaign",
+   "page": "mobile"
+  },
+  "PhConsent.dc.html": {
+   "x": 1410,
+   "y": 56348,
+   "w": 390,
+   "h": 1867,
+   "title": "W33-M · Phone: marketing consent",
+   "page": "mobile"
+  },
+  "PhRepCouriers.dc.html": {
+   "x": 1880,
+   "y": 56348,
+   "w": 390,
+   "h": 2927,
+   "title": "W34-M · Couriers report, phone (new)",
+   "page": "mobile"
+  },
+  "PhRepOverview.dc.html": {
+   "x": 2350,
+   "y": 56348,
+   "w": 390,
+   "h": 2207,
+   "title": "W35-M · Reports overview, phone",
+   "page": "mobile"
+  },
+  "PhAutomations.dc.html": {
+   "x": 2820,
+   "y": 56348,
+   "w": 390,
+   "h": 2137,
+   "title": "W40-M · Phone: automation steps and one step",
+   "page": "mobile"
+  },
+  "PhAutomationsList.dc.html": {
+   "x": 0,
+   "y": 60206,
+   "w": 390,
+   "h": 2476,
+   "title": "W41-M · Phone: automations list and recipes (new)",
+   "page": "mobile"
+  },
+  "PhAutomationRuns.dc.html": {
+   "x": 470,
+   "y": 60206,
+   "w": 390,
+   "h": 2916,
+   "title": "W42-M · Phone: automation runs, test and versions (new)",
+   "page": "mobile"
+  },
+  "PhOnboarding.dc.html": {
+   "x": 940,
+   "y": 60206,
+   "w": 390,
+   "h": 1461,
+   "title": "W50-M · Phone: onboarding, connect your store",
+   "page": "mobile"
+  },
+  "PhOnboardWhatsApp.dc.html": {
+   "x": 1410,
+   "y": 60206,
+   "w": 390,
+   "h": 1725,
+   "title": "W51-M · Phone: onboarding, connect WhatsApp",
+   "page": "mobile"
+  },
+  "PhOnboardStore.dc.html": {
+   "x": 1880,
+   "y": 60206,
+   "w": 390,
+   "h": 1962,
+   "title": "W52-M · Phone: onboarding, the first order is Trik'd",
+   "page": "mobile"
+  },
+  "PhConnectProblems.dc.html": {
+   "x": 2350,
+   "y": 60206,
+   "w": 390,
+   "h": 2417,
+   "title": "W53-M · Connecting WhatsApp: problems and fixes, phone",
+   "page": "mobile"
+  },
+  "PhFeatureLocked.dc.html": {
+   "x": 2820,
+   "y": 60206,
+   "w": 390,
+   "h": 1598,
+   "title": "W60-M · Locked page on the phone (new)",
+   "page": "mobile"
+  },
+  "PhFeatureNew.dc.html": {
+   "x": 0,
+   "y": 63242,
+   "w": 390,
+   "h": 1127,
+   "title": "W61-M · New feature on the phone (new)",
+   "page": "mobile"
+  },
+  "PhContactDialogs.dc.html": {
+   "x": 470,
+   "y": 63242,
+   "w": 390,
+   "h": 1800,
+   "title": "W62-M · Customer page: block and flag sheets, phone",
+   "page": "mobile"
+  },
+  "PhContactMerge.dc.html": {
+   "x": 940,
+   "y": 63242,
+   "w": 390,
+   "h": 1819,
+   "title": "W63-M · Review and merge two customers, phone (new)",
+   "page": "mobile"
+  },
+  "PhWorkspaceSwitch.dc.html": {
+   "x": 1410,
+   "y": 63242,
+   "w": 390,
+   "h": 1010,
+   "title": "W65-M · Workspace switcher and account, phone",
+   "page": "mobile"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Home.dc.html",
+  "Confirmations.dc.html",
+  "Calls.dc.html",
+  "Orders.dc.html",
+  "OrderDetail.dc.html",
+  "OrderNew.dc.html",
+  "BoardBulk.dc.html",
+  "Returns.dc.html",
+  "Contacts.dc.html",
+  "Contact.dc.html",
+  "ContactImport.dc.html",
+  "Segments.dc.html",
+  "Deals.dc.html",
+  "Tasks.dc.html",
+  "Comments.dc.html",
+  "Products.dc.html",
+  "InboxTemplates.dc.html",
+  "InboxOrder.dc.html",
+  "Analytics.dc.html",
+  "RepConfirmation.dc.html",
+  "RepAgents.dc.html",
+  "RepCosts.dc.html",
+  "RepFunnel.dc.html",
+  "RepCampaign.dc.html",
+  "Results.dc.html",
+  "Ads.dc.html",
+  "Supervision.dc.html",
+  "Quality.dc.html",
+  "Campaigns.dc.html",
+  "CampaignNew.dc.html",
+  "CampaignDetail.dc.html",
+  "Consent.dc.html",
+  "RepCouriers.dc.html",
+  "RepOverview.dc.html",
+  "Automations.dc.html",
+  "AutomationsList.dc.html",
+  "AutomationRuns.dc.html",
+  "Onboarding.dc.html",
+  "OnboardWhatsApp.dc.html",
+  "OnboardStore.dc.html",
+  "ConnectProblems.dc.html",
+  "FeatureLocked.dc.html",
+  "FeatureNew.dc.html",
+  "ContactDialogs.dc.html",
+  "ContactMerge.dc.html",
+  "NotificationsPanel.dc.html",
+  "WorkspaceSwitch.dc.html",
+  "SetProfile.dc.html",
+  "SetSecurity.dc.html",
+  "SetWorkspace.dc.html",
+  "SetTeam.dc.html",
+  "SetTeamHours.dc.html",
+  "SetOrg.dc.html",
+  "SetBilling.dc.html",
+  "SetWhatsApp.dc.html",
+  "SetTemplates.dc.html",
+  "SetStores.dc.html",
+  "SetSocial.dc.html",
+  "SetWidget.dc.html",
+  "SetChatLinks.dc.html",
+  "SetConfirmation.dc.html",
+  "SetRisk.dc.html",
+  "SetShipping.dc.html",
+  "SetCouriers.dc.html",
+  "SetPayments.dc.html",
+  "SetSelling.dc.html",
+  "SetAi.dc.html",
+  "SetCosts.dc.html",
+  "SetProducts.dc.html",
+  "SetQuickReplies.dc.html",
+  "SetTags.dc.html",
+  "SetFields.dc.html",
+  "SetReportEmails.dc.html",
+  "SetPrivacy.dc.html",
+  "SetDevelopers.dc.html",
+  "SetAudit.dc.html",
+  "SetFeatures.dc.html",
+  "SetTwoFactor.dc.html",
+  "SetSheets.dc.html",
+  "SetInvoiceChange.dc.html",
+  "SignIn.dc.html",
+  "SignUp.dc.html",
+  "ForgotPassword.dc.html",
+  "ResetPassword.dc.html",
+  "TwoFactor.dc.html",
+  "Invite.dc.html",
+  "Verified.dc.html",
+  "HqSignIn.dc.html",
+  "Support.dc.html",
+  "SupportTicket.dc.html",
+  "HelpMenu.dc.html",
+  "Unsubscribe.dc.html",
+  "InvoicePrint.dc.html",
+  "PayLink.dc.html",
+  "ChatWidget.dc.html",
+  "ForgotSent.dc.html",
+  "InboxAr.dc.html",
+  "HomeAr.dc.html",
+  "ConfirmationsAr.dc.html",
+  "OrderDetailAr.dc.html",
+  "AnalyticsAr.dc.html",
+  "CampaignsAr.dc.html",
+  "AutomationsAr.dc.html",
+  "HqOverviewAr.dc.html",
+  "MobileInbox.dc.html",
+  "MobileChat.dc.html",
+  "PhoneHome.dc.html",
+  "PhoneConfirmations.dc.html",
+  "PhoneCall.dc.html",
+  "PhoneOrder.dc.html",
+  "PhoneOrders.dc.html",
+  "PhoneOrderNew.dc.html",
+  "PhoneContacts.dc.html",
+  "PhoneContact.dc.html",
+  "PhoneMore.dc.html",
+  "PhoneFilters.dc.html",
+  "PhoneCustomer.dc.html",
+  "PhoneCampaigns.dc.html",
+  "PhoneAnalytics.dc.html",
+  "PhoneSettings.dc.html",
+  "PhoneSettingsPage.dc.html",
+  "PhoneSignIn.dc.html",
+  "PhoneNotifications.dc.html",
+  "PhoneHqMenu.dc.html",
+  "PhoneHqOverview.dc.html",
+  "HqOverview.dc.html",
+  "HqWorkspaces.dc.html",
+  "HqWorkspace.dc.html",
+  "HqWorkspaceBilling.dc.html",
+  "HqWorkspaceOps.dc.html",
+  "HqUsers.dc.html",
+  "HqUser.dc.html",
+  "HqDesk.dc.html",
+  "HqTicket.dc.html",
+  "HqDeletions.dc.html",
+  "HqHealth.dc.html",
+  "HqOperations.dc.html",
+  "HqStatus.dc.html",
+  "HqLab.dc.html",
+  "HqPlans.dc.html",
+  "HqCoupons.dc.html",
+  "HqAnnouncements.dc.html",
+  "HqStaff.dc.html",
+  "HqAudit.dc.html",
+  "HqStepUp.dc.html",
+  "HqFeatures.dc.html",
+  "HqFeature.dc.html",
+  "HqPlanFeatures.dc.html",
+  "HqReleases.dc.html",
+  "HqWsFeatures.dc.html",
+  "HqWsMembers.dc.html",
+  "HqWsSupport.dc.html",
+  "HqWsAudit.dc.html",
+  "HqWsTimeline.dc.html",
+  "LandingHome.dc.html",
+  "Features.dc.html",
+  "FeatureInbox.dc.html",
+  "HowItWorks.dc.html",
+  "Pricing.dc.html",
+  "Help.dc.html",
+  "HelpArticle.dc.html",
+  "Privacy.dc.html",
+  "NotFound.dc.html",
+  "LandingHomeAr.dc.html",
+  "LandingPhone.dc.html",
+  "PricingPhone.dc.html",
+  "Terms.dc.html",
+  "FeatureConfirm.dc.html",
+  "FeatureRisk.dc.html",
+  "FeatureStores.dc.html",
+  "StatesLoading.dc.html",
+  "StatesEmpty.dc.html",
+  "StatesProblem.dc.html",
+  "Overlays.dc.html",
+  "CommandBar.dc.html",
+  "MotionConfirm.dc.html",
+  "MotionMap.dc.html",
+  "Mark3D.dc.html",
+  "FeatureStates.dc.html",
+  "TrackOrder.dc.html",
+  "PayDone.dc.html",
+  "PayExpired.dc.html",
+  "LinkNotFound.dc.html",
+  "ConnectError.dc.html",
+  "CourierLabel.dc.html",
+  "AppNotFound.dc.html",
+  "AppOffline.dc.html",
+  "StatusHome.dc.html",
+  "StatusHistory.dc.html",
+  "StatusIncident.dc.html",
+  "EmailVerify.dc.html",
+  "EmailReset.dc.html",
+  "EmailInvite.dc.html",
+  "EmailReceipt.dc.html",
+  "EmailPastDue.dc.html",
+  "EmailTrial.dc.html",
+  "EmailDigest.dc.html",
+  "EmailReport.dc.html",
+  "EmailNumberAlert.dc.html",
+  "EmailBudget.dc.html",
+  "EmailSupport.dc.html",
+  "EmailSecurity.dc.html",
+  "EmailExport.dc.html",
+  "EmailWebhook.dc.html",
+  "EmailStaffAlert.dc.html",
+  "EmailDeletion.dc.html",
+  "PhSignUp.dc.html",
+  "PhForgotPassword.dc.html",
+  "PhResetPassword.dc.html",
+  "PhTwoFactor.dc.html",
+  "PhInvite.dc.html",
+  "PhVerified.dc.html",
+  "PhHqSignIn.dc.html",
+  "PhSupport.dc.html",
+  "PhSupportTicket.dc.html",
+  "PhHelpMenu.dc.html",
+  "PhUnsubscribe.dc.html",
+  "PhInvoicePrint.dc.html",
+  "PhForgotSent.dc.html",
+  "PhConnectError.dc.html",
+  "PhAppNotFound.dc.html",
+  "PhAppOffline.dc.html",
+  "PhStatusHome.dc.html",
+  "PhStatusHistory.dc.html",
+  "PhStatusIncident.dc.html",
+  "PhEmailReceipt.dc.html",
+  "PhEmailDigest.dc.html",
+  "PhHqWorkspaces.dc.html",
+  "PhHqWorkspace.dc.html",
+  "PhHqWorkspaceBilling.dc.html",
+  "PhHqWorkspaceOps.dc.html",
+  "PhHqUsers.dc.html",
+  "PhHqUser.dc.html",
+  "PhHqDesk.dc.html",
+  "PhHqTicket.dc.html",
+  "PhHqDeletions.dc.html",
+  "PhHqHealth.dc.html",
+  "PhHqOperations.dc.html",
+  "PhHqStatus.dc.html",
+  "PhHqLab.dc.html",
+  "PhHqPlans.dc.html",
+  "PhHqCoupons.dc.html",
+  "PhHqAnnouncements.dc.html",
+  "PhHqStaff.dc.html",
+  "PhHqAudit.dc.html",
+  "PhHqStepUp.dc.html",
+  "PhHqFeatures.dc.html",
+  "PhHqFeature.dc.html",
+  "PhHqPlanFeatures.dc.html",
+  "PhHqReleases.dc.html",
+  "PhHqWsFeatures.dc.html",
+  "PhHqWsMembers.dc.html",
+  "PhHqWsSupport.dc.html",
+  "PhHqWsAudit.dc.html",
+  "PhHqWsTimeline.dc.html",
+  "PhFeatures.dc.html",
+  "PhFeatureInbox.dc.html",
+  "PhHowItWorks.dc.html",
+  "PhHelp.dc.html",
+  "PhHelpArticle.dc.html",
+  "PhPrivacy.dc.html",
+  "PhNotFound.dc.html",
+  "PhTerms.dc.html",
+  "PhFeatureConfirm.dc.html",
+  "PhFeatureRisk.dc.html",
+  "PhFeatureStores.dc.html",
+  "PhSetProfile.dc.html",
+  "PhSetSecurity.dc.html",
+  "PhSetWorkspace.dc.html",
+  "PhSetTeam.dc.html",
+  "PhSetTeamHours.dc.html",
+  "PhSetOrg.dc.html",
+  "PhSetBilling.dc.html",
+  "PhSetWhatsApp.dc.html",
+  "PhSetTemplates.dc.html",
+  "PhSetStores.dc.html",
+  "PhSetSocial.dc.html",
+  "PhSetWidget.dc.html",
+  "PhSetChatLinks.dc.html",
+  "PhSetConfirmation.dc.html",
+  "PhSetShipping.dc.html",
+  "PhSetCouriers.dc.html",
+  "PhSetPayments.dc.html",
+  "PhSetSelling.dc.html",
+  "PhSetAi.dc.html",
+  "PhSetCosts.dc.html",
+  "PhSetProducts.dc.html",
+  "PhSetQuickReplies.dc.html",
+  "PhSetTags.dc.html",
+  "PhSetFields.dc.html",
+  "PhSetReportEmails.dc.html",
+  "PhSetPrivacy.dc.html",
+  "PhSetDevelopers.dc.html",
+  "PhSetAudit.dc.html",
+  "PhSetFeatures.dc.html",
+  "PhSetTwoFactor.dc.html",
+  "PhSetSheets.dc.html",
+  "PhSetInvoiceChange.dc.html",
+  "PhInboxList.dc.html",
+  "PhInboxChat.dc.html",
+  "PhBoardBulk.dc.html",
+  "PhReturns.dc.html",
+  "PhContactImport.dc.html",
+  "PhSegments.dc.html",
+  "PhDeals.dc.html",
+  "PhTasks.dc.html",
+  "PhComments.dc.html",
+  "PhProducts.dc.html",
+  "PhInboxTemplates.dc.html",
+  "PhInboxOrder.dc.html",
+  "PhRepConfirmation.dc.html",
+  "PhRepAgents.dc.html",
+  "PhRepCosts.dc.html",
+  "PhRepFunnel.dc.html",
+  "PhRepCampaign.dc.html",
+  "PhResults.dc.html",
+  "PhAds.dc.html",
+  "PhSupervision.dc.html",
+  "PhQuality.dc.html",
+  "PhCampaignNew.dc.html",
+  "PhCampaignDetail.dc.html",
+  "PhConsent.dc.html",
+  "PhRepCouriers.dc.html",
+  "PhRepOverview.dc.html",
+  "PhAutomations.dc.html",
+  "PhAutomationsList.dc.html",
+  "PhAutomationRuns.dc.html",
+  "PhOnboarding.dc.html",
+  "PhOnboardWhatsApp.dc.html",
+  "PhOnboardStore.dc.html",
+  "PhConnectProblems.dc.html",
+  "PhFeatureLocked.dc.html",
+  "PhFeatureNew.dc.html",
+  "PhContactDialogs.dc.html",
+  "PhContactMerge.dc.html",
+  "PhWorkspaceSwitch.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

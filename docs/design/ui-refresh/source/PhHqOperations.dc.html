@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Operations on the phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Cairo:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F4F6}
+a{color:#4F3BF0;text-decoration:none}a:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.app{display:flex;font-family:'Geist','Cairo',system-ui,sans-serif;color:#1F2328;background:#FFFFFF;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.rail{flex:0 0 60px;border-right:1px solid #E5E7EB;background:#FAFAFB;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 0}
+.rail a{width:40px;height:40px;border-radius:8px;color:#5F6673;display:flex;align-items:center;justify-content:center;position:relative}
+.rail a.on{background:#EFEDFE;color:#4F3BF0}
+.rail .badge{position:absolute;top:4px;right:3px;min-width:16px;height:16px;border-radius:8px;background:#D92D20;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 3px;box-sizing:border-box}
+.side{flex:0 0 232px;border-right:1px solid #E5E7EB;background:#FAFAFB;padding:14px 10px;box-sizing:border-box;overflow:hidden}
+.grp{margin-top:14px}
+.grp-h{display:flex;align-items:center;gap:4px;font-size:12px;color:#5F6673;font-weight:600;padding:0 8px 4px}
+.grp-h .a{margin-left:auto;display:flex;color:#5F6673}
+.item{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:#1F2328}
+.item:hover{text-decoration:none;background:#F1F2F4}
+.item .n{margin-left:auto;color:#5F6673;font-size:12.5px}
+.item.on{background:#EFEDFE;color:#3B2BC4;font-weight:600}
+.item.on .n{color:#3B2BC4}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:600;flex:0 0 auto;position:relative}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:6px 12px;font:inherit;font-weight:500;color:#1F2328;cursor:pointer;white-space:nowrap}
+.btn.p{background:#4F3BF0;border-color:#4F3BF0;color:#FFFFFF}
+.btn.sm{padding:3px 10px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:#B42318}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;border-radius:4px;padding:0 6px;line-height:20px;white-space:nowrap;font-weight:500}
+.ok{background:#E6F4EC;color:#146C3F}.warn{background:#FFF4DB;color:#7A4F00}.bad{background:#FDECEA;color:#B42318}.info{background:#EFEDFE;color:#3B2BC4}.mute{background:#F3F4F6;color:#3F4650}.out{border:1px solid #D9DCE1;line-height:18px}.trik{background:#B8F25B;color:#14121F}
+.card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px}
+.muted{color:#5F6673}
+.small{font-size:12.5px}
+.h1{font-size:21px;font-weight:700;margin:0;font-family:'Geist','Cairo',sans-serif;letter-spacing:-0.01em}
+.h2{font-size:15px;font-weight:600;margin:0;font-family:'Geist','Cairo',sans-serif}
+.topbar{height:56px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:10px;padding:0 20px;box-sizing:border-box;flex:0 0 auto}
+.fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:3px 10px;font:inherit;font-size:13px;color:#1F2328;white-space:nowrap}
+.fchip.on{background:#EFEDFE;border-color:#CBC4FB;color:#3B2BC4;font-weight:500}
+.cb{width:16px;height:16px;border:1.5px solid #B8BDC6;border-radius:4px;box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;background:#fff}
+.cb.on{background:#4F3BF0;border-color:#4F3BF0}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;font-weight:500;color:#5F6673;font-size:12.5px;padding:8px 12px;border-bottom:1px solid #E5E7EB;background:#FAFAFB;white-space:nowrap}
+table.t td{padding:10px 12px;border-bottom:1px solid #F0F1F3;vertical-align:middle}
+table.t tr.sel td{background:#F6F5FF}
+.r,table.t .r{text-align:right}
+.tabs{display:flex;gap:20px;border-bottom:1px solid #E5E7EB;padding:0 20px}
+.tabs a{color:#5F6673;padding:10px 0 9px;font-weight:500;border-bottom:2px solid transparent}
+.tabs a.on{color:#4F3BF0;border-bottom-color:#4F3BF0}
+.tabs a:hover{text-decoration:none;color:#1F2328}
+.kpi{padding:14px 16px}
+.kpi .v{font-size:23px;font-weight:700;margin-top:2px;font-family:'Geist','Cairo',sans-serif}
+.bar{height:6px;background:#F0F1F3;border-radius:3px;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:3px}
+.tog{width:32px;height:18px;border-radius:9px;background:#C9CDD4;position:relative;flex:0 0 auto}
+.tog::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tog.on{background:#4F3BF0}.tog.on::after{left:16px}
+.field{border:1px solid #D9DCE1;border-radius:6px;padding:6px 10px;background:#fff;display:flex;align-items:center;gap:8px}
+
+.ph{width:390px;flex-direction:column;position:relative;overflow:hidden;box-sizing:border-box}
+.ph[dir=rtl]{line-height:1.6}
+.ph[dir=rtl] .h1{letter-spacing:0}
+.ph .pb{min-height:44px;padding:0 16px;justify-content:center;border-radius:8px;font-size:15px;font-weight:600;box-sizing:border-box}
+.ph .mb{min-height:44px;padding:0 14px;justify-content:center;border-radius:8px;box-sizing:border-box}
+.ph .ib{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:#1F2328;border-radius:8px;padding:0;flex:0 0 auto;position:relative;cursor:pointer}
+.ph .ib.line{border:1px solid #D9DCE1;background:#fff}
+.ph .fchip{min-height:36px;padding:0 12px;font-size:13.5px;box-sizing:border-box;flex:0 0 auto}
+.ph .field{min-height:44px;box-sizing:border-box;border-radius:8px;padding:0 12px}
+.ph .field input,.ph .field textarea{font-size:16px}
+.ph .lr{display:flex;gap:12px;align-items:center;padding:10px 16px;min-height:48px;box-sizing:border-box;border-bottom:1px solid #F0F1F3;color:#1F2328;text-decoration:none}
+.ph .sec{font-size:12.5px;font-weight:600;color:#5F6673;padding:18px 16px 6px;margin:0}
+.ph .tog{width:44px;height:26px;border-radius:13px}
+.ph .tog::after{width:22px;height:22px;top:2px;left:2px}
+.ph .tog.on::after{left:20px}
+.ph[dir=rtl] .tog::after{left:auto;right:2px}
+.ph[dir=rtl] .tog.on::after{left:auto;right:20px}
+[dir=rtl] .flip{transform:scaleX(-1)}
+.ph .seg{display:flex;background:#F3F4F6;border-radius:8px;padding:3px;gap:3px}
+.ph .seg button{flex:1;min-height:38px;border:0;border-radius:6px;background:transparent;font:inherit;color:#3F4650;cursor:pointer;padding:0 6px}
+.ph .seg button.on{background:#fff;color:#1F2328;font-weight:600;box-shadow:0 0 0 1px #E5E7EB}
+.ph .scrim{position:absolute;inset:0;background:rgba(20,18,31,.45)}
+.ph .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -8px 30px rgba(20,18,31,.18);display:flex;flex-direction:column}
+.ph .grab{width:40px;height:4px;border-radius:2px;background:#C9CDD4;margin:8px auto 0}
+.ph .foot{flex:0 0 auto;border-top:1px solid #E5E7EB;background:#fff;padding:10px 16px;display:flex;gap:8px;align-items:center}
+.ph .stp{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;border:1px dashed #C9CDD4;color:#9AA1AC}
+.ph .stp.d{border:1px solid #1A9E55;color:#146C3F;background:#E6F4EC}
+.ph .stp.c{border:1px solid #4F3BF0;color:#3B2BC4;background:#EFEDFE}
+.ph .stp.f{border:1px solid #D92D20;color:#B42318;background:#FDECEA}
+.ph .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.ph .num{font-size:20px;font-weight:700;line-height:1.3}
+.ph .rail.dk a{width:auto}
+.rail.dk{background:#14121F;border-color:#14121F}.rail.dk a{color:#B9B6C9}.rail.dk a.on{background:#2D2850;color:#FFFFFF}.staff{background:#B42318;color:#fff;font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px}
+.ph .tstrip{display:flex;gap:20px;padding:0 16px;border-bottom:1px solid #E5E7EB;overflow-x:auto;scrollbar-width:none;flex:0 0 auto}
+.ph .tstrip a{flex:0 0 auto;min-height:44px;display:flex;align-items:center;color:#5F6673;font-weight:500;border-bottom:2px solid transparent;box-sizing:border-box;white-space:nowrap}
+.ph .tstrip a.on{color:#4F3BF0;border-bottom-color:#4F3BF0}
+.ph .fstrip{display:flex;gap:6px;padding:10px 16px;overflow-x:auto;scrollbar-width:none;flex:0 0 auto}
+.ph .code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:#F3F4F6;border-radius:4px;padding:1px 6px;color:#1F2328;overflow-wrap:anywhere}
+.ph .note{border:1px solid #F3E3A0;background:#FFF8DB;border-radius:8px;padding:8px 12px}
+.ph .ban{display:flex;gap:8px;align-items:flex-start;margin:12px 16px 0;border-radius:8px;padding:10px 12px;background:#FFF4DB;color:#7A4F00}
+.ph .ban.red{background:#FDECEA;color:#B42318}
+.ph .ban.grey{background:#FAFAFB;color:#3F4650;border:1px solid #E5E7EB}
+.ph .ta{border:1px solid #D9DCE1;border-radius:8px;padding:10px 12px;background:#fff;min-height:64px;color:#1F2328;display:block;box-sizing:border-box;font-size:16px}
+.ph .li{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-bottom:1px solid #F0F1F3;color:#1F2328;text-decoration:none}
+.ph .li:hover{text-decoration:none}
+.ph .tl{display:flex;gap:10px;padding:9px 0;border-top:1px solid #F0F1F3}
+.ph .otp{display:flex;gap:8px}
+.ph .otp span{flex:1;height:52px;border:1px solid #D9DCE1;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;background:#fff}
+.ph .otp span.cur{border-color:#4F3BF0;box-shadow:0 0 0 3px #EFEDFE}
+.ph .lk{display:inline-flex;align-items:center;min-height:44px;font-weight:500}
+.ph pre{margin:8px 0 0;background:#F3F4F6;border-radius:8px;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.5;overflow-x:auto;color:#1F2328}
+.cap{font-weight:600;color:#3F4650;padding:14px 16px 8px;display:flex;gap:8px;align-items:center}
+.cap b{width:22px;height:22px;border-radius:50%;background:#14121F;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+svg{flex:0 0 auto}
+.ph table.t th,.ph table.t td{padding:8px 6px}.ph table.t th:first-child,.ph table.t td:first-child{padding-left:0}.ph table.t th:last-child,.ph table.t td:last-child{padding-right:0}
+.ph table.t th{background:transparent}
+.ph .bub{border:1px solid #E5E7EB;background:#fff;border-radius:8px;padding:8px 12px;margin-top:4px}
+.ph .bub.staff_{border-color:#DCD8FD;background:#F6F5FF}.ph .bub.nt{border-color:#F3E3A0;background:#FFF8DB}
+</style>
+</helmet>
+<div class="app ph" dir="ltr" lang="en" style="min-height: 2398px; background: #FFFFFF"><div aria-hidden="true" dir="ltr" style="height: 44px; background: #14121F; color: #fff; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-weight: 600; font-size: 14px"><span>10:45</span><span style="display: flex; gap: 5px; align-items: center"><i style="width: 16px; height: 10px; border-radius: 2px; background: #FFFFFF; display: inline-block"></i><i style="width: 22px; height: 11px; border-radius: 3px; border: 1.5px solid #FFFFFF; display: inline-block; box-sizing: border-box"></i></span></div><div style="flex: 1; min-height: 0; display: flex; flex-direction: column"><div style="background: #14121F; color: #fff; display: flex; align-items: center; gap: 4px; padding: 0 6px; height: 52px; flex: 0 0 auto"><button class="ib" aria-label="Open menu" style="color: #fff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><strong style="font-weight: 600; font-size: 16px">Trik HQ</strong><span class="staff" style="margin-left: 6px">Staff</span><span style="flex: 1"></span><button class="ib" aria-label="Search workspaces, users, phones" style="color: #fff"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg></button><span class="av" aria-hidden="true" style="width: 30px; height: 30px; background: #4F3BF0; color: #fff; font-size: 13px; margin-right: 8px">A</span></div><div style="padding: 12px 6px 0 16px; display: flex; align-items: flex-start; gap: 2px"><div style="flex: 1; min-width: 0; padding-right: 10px"><h1 class="h1">Operations</h1><div class="small muted">Failed jobs, backups, releases and maintenance mode</div></div></div><section class="card" style="margin: 12px 16px 0; padding: 14px"><div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px"><h2 class="h2" style="flex: 1">Failed jobs</h2></div><div class="small muted" style="margin: -6px 0 10px">4 in the last 24 hours · about 1,240 stored (38 MB)</div><div style="padding: 0"><label class="field" style="background: #F3F4F6; border-color: #F3F4F6"><span class="sr">Search</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6673" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="text" placeholder="Job name, part of the class" style="border: 0; background: transparent; font: inherit; font-size: 15px; flex: 1; min-width: 0; outline: none"></label></div><label style="display: flex; gap: 10px; align-items: center; min-height: 44px; margin-top: 4px; border-bottom: 1px solid #F0F1F3"><span role="checkbox" aria-checked="mixed" aria-label="Select all" tabindex="0" class="cb" style="width: 20px; height: 20px; border-radius: 5px; margin-left: 2px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4F3BF0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></span><span style="flex: 1">Select all 4</span><span class="small muted">2 selected</span></label><div class="small muted" style="padding: 8px 0 0">Fix the cause first, then retry or forget.</div><div class="lr" style="padding: 10px 0; align-items: flex-start" aria-selected="true"><span style="display: flex; width: 32px; height: 32px; align-items: center; margin: -4px 0 0 -4px; justify-content: center"><span role="checkbox" aria-checked="true" aria-label="Select SendWhatsAppTemplate" tabindex="0" class="cb on" style="width: 20px; height: 20px; border-radius: 5px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></span><span style="flex: 1; min-width: 0"><span style="display: flex; gap: 8px; align-items: center"><span class="code">SendWhatsAppTemplate</span><span class="small muted" style="margin-left: auto; white-space: nowrap">10:38</span></span><span style="display: block; margin-top: 4px">Meta 131049: message not delivered to keep the ecosystem healthy</span><span class="small muted" style="display: block"><a href="#">Laila Fashion</a> · whatsapp-send</span></span></div><div class="lr" style="padding: 10px 0; align-items: flex-start" aria-selected="true"><span style="display: flex; width: 32px; height: 32px; align-items: center; margin: -4px 0 0 -4px; justify-content: center"><span role="checkbox" aria-checked="true" aria-label="Select SendWhatsAppTemplate" tabindex="0" class="cb on" style="width: 20px; height: 20px; border-radius: 5px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></span><span style="flex: 1; min-width: 0"><span style="display: flex; gap: 8px; align-items: center"><span class="code">SendWhatsAppTemplate</span><span class="small muted" style="margin-left: auto; white-space: nowrap">10:12</span></span><span style="display: block; margin-top: 4px">Meta 131049: message not delivered to keep the ecosystem healthy</span><span class="small muted" style="display: block"><a href="#">Laila Fashion</a> · whatsapp-send</span></span></div><div class="lr" style="padding: 10px 0; align-items: flex-start"><span style="display: flex; width: 32px; height: 32px; align-items: center; margin: -4px 0 0 -4px; justify-content: center"><span role="checkbox" aria-checked="false" aria-label="Select ProcessStoreWebhook" tabindex="0" class="cb" style="width: 20px; height: 20px; border-radius: 5px"></span></span><span style="flex: 1; min-width: 0"><span style="display: flex; gap: 8px; align-items: center"><span class="code">ProcessStoreWebhook</span><span class="small muted" style="margin-left: auto; white-space: nowrap">07:55</span></span><span style="display: block; margin-top: 4px">Shopify 401: the access token is no longer valid</span><span class="small muted" style="display: block"><a href="#">Bayt Decor</a> · store-webhooks</span></span></div><div class="lr" style="padding: 10px 0; align-items: flex-start"><span style="display: flex; width: 32px; height: 32px; align-items: center; margin: -4px 0 0 -4px; justify-content: center"><span role="checkbox" aria-checked="false" aria-label="Select SendCampaignBatch" tabindex="0" class="cb" style="width: 20px; height: 20px; border-radius: 5px"></span></span><span style="flex: 1; min-width: 0"><span style="display: flex; gap: 8px; align-items: center"><span class="code">SendCampaignBatch</span><span class="small muted" style="margin-left: auto; white-space: nowrap">Yesterday, 21:04</span></span><span style="display: block; margin-top: 4px">Timed out after 120 s</span><span class="small muted" style="display: block"><a href="#">Cotton House</a> · campaigns</span></span></div><div class="small muted" style="display: flex; gap: 10px; align-items: center; padding-top: 8px"><span style="flex: 1">Showing 4 · searched back to 8 December</span><button class="btn mb " style="color: #1F2328; ">Keep searching</button></div></section><section class="card" style="margin: 12px 16px 0; padding: 14px 14px 6px"><div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px"><h2 class="h2" style="flex: 1">Backups</h2></div><div class="small muted" style="margin: -6px 0 8px">Database 18.4 GB · WAL archiving 4 s behind · checked yesterday, 08:36</div><div class="note" style="display: flex; gap: 8px; color: #7A4F00"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg><span style="flex: 1"><strong style="font-weight: 600">Checks stopped</strong> · the backup check last reported 26 hours ago, so what you see below may be old. <a href="#">Runbook</a></span></div><div class="lr" style="padding: 8px 0"><span style="flex: 1; min-width: 0"><strong style="font-weight: 600; display: block">Repository 1 · on the server</strong><span class="small muted" style="display: block">Last full 19 December, 02:00 · differential yesterday, 08:30 · 42 backups</span></span><span class="chip ok">Healthy</span></div><div class="lr" style="padding: 8px 0"><span style="flex: 1; min-width: 0"><strong style="font-weight: 600; display: block">Repository 2 · off-site</strong><span class="small muted" style="display: block">Last full 19 December, 02:40 · differential yesterday, 08:34 · 42 backups</span></span><span class="chip ok">Healthy</span></div></section><section class="card" style="margin: 12px 16px 0; padding: 14px 14px 6px"><div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px"><h2 class="h2" style="flex: 1">Restore drills</h2></div><div class="small muted" style="margin: -6px 0 6px">Each repository is restored into a throwaway server once a month</div><div class="lr" style="padding: 8px 0"><span style="flex: 1; min-width: 0"><strong style="font-weight: 600; display: block">Repository 1</strong><span class="small muted" style="display: block">1 December · took 6 min 12 s</span></span><span class="chip ok">Restored and opened</span></div><div class="lr" style="padding: 8px 0"><span style="flex: 1; min-width: 0"><strong style="font-weight: 600; display: block">Repository 2</strong><span class="small muted" style="display: block">1 December · took 14 min 40 s</span></span><span class="chip ok">Restored and opened</span></div></section><section class="card" style="margin: 12px 16px 0; padding: 14px 14px 6px"><div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px"><h2 class="h2" style="flex: 1">Releases</h2></div><div class="small muted" style="margin: -6px 0 6px">This API runs v1.7.0</div><div class="lr" style="padding: 8px 0"><span style="flex: 1; min-width: 0"><span style="display: flex; gap: 6px; align-items: center"><strong style="font-weight: 600">v1.7.0</strong><span class="chip ok">Live</span></span><span class="small muted" style="display: block">20 December, 23:10 · 3 migrations · by Tamer</span></span><span class="small muted">Running</span></div><div class="lr" style="padding: 8px 0"><span style="flex: 1; min-width: 0"><span style="display: flex; gap: 6px; align-items: center"><strong style="font-weight: 600">v1.6.4</strong><span class="chip mute">Previous</span></span><span class="small muted" style="display: block">12 December, 23:05 · 1 migration · by Tamer</span></span><button class="btn mb danger" style="">Roll back</button></div><div class="lr" style="padding: 8px 0"><span style="flex: 1; min-width: 0"><span style="display: flex; gap: 6px; align-items: center"><strong style="font-weight: 600">v1.6.3</strong><span class="chip bad">Rolled back</span></span><span class="small muted" style="display: block">9 December, 23:02 · 2 migrations · by Tamer</span></span></div></section><section class="card" style="margin: 12px 16px 0; padding: 14px 14px 6px"><div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px"><h2 class="h2" style="flex: 1">Maintenance mode</h2><span class="chip mute">Off</span></div><div class="small muted" style="margin-top: -4px">While on, sellers can look but not change anything. Trik HQ, signing in and webhooks keep working.</div><a href="#" class="lr" style="padding: 8px 0; min-height: 52px"><span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 500">Message to sellers</span><span class="small muted" style="display: block">In English and Arabic: “Trik is under maintenance for a few minutes…”</span></span><span class="muted" style="text-align: right; max-width: 52%">Edit</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6673" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a><button class="btn pb danger" style="width: 100%; margin: 10px 0 8px">Turn on maintenance mode</button></section><section class="card" style="margin: 12px 16px 0; padding: 14px 14px 8px"><div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px"><h2 class="h2" style="flex: 1">Before a release</h2></div><label style="display: flex; gap: 10px; align-items: center; min-height: 40px"><span role="checkbox" aria-checked="false" aria-label="Backups healthy" tabindex="0" class="cb" style="width: 20px; height: 20px; border-radius: 5px"></span><span>Backups healthy</span></label><label style="display: flex; gap: 10px; align-items: center; min-height: 40px"><span role="checkbox" aria-checked="true" aria-label="Queues under 100 waiting" tabindex="0" class="cb on" style="width: 20px; height: 20px; border-radius: 5px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span>Queues under 100 waiting</span></label><label style="display: flex; gap: 10px; align-items: center; min-height: 40px"><span role="checkbox" aria-checked="true" aria-label="No open incident on the status page" tabindex="0" class="cb on" style="width: 20px; height: 20px; border-radius: 5px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span>No open incident on the status page</span></label><label style="display: flex; gap: 10px; align-items: center; min-height: 40px"><span role="checkbox" aria-checked="true" aria-label="Full system check passed · 20 Dec" tabindex="0" class="cb on" style="width: 20px; height: 20px; border-radius: 5px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span>Full system check passed · 20 Dec</span></label></section><section class="card" style="margin: 12px 16px 0; padding: 14px 14px 6px"><div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px"><h2 class="h2" style="flex: 1">Shortcuts</h2></div><a href="#" class="lr" style="padding: 0; min-height: 44px"><span style="flex: 1">Health</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6673" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a><a href="#" class="lr" style="padding: 0; min-height: 44px"><span style="flex: 1">Publish an incident</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6673" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a><a href="#" class="lr" style="padding: 0; min-height: 44px"><span style="flex: 1">Run the full system check</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6673" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a></section><div style="height: 20px"></div></div><div class="foot"><span style="flex: 1; font-weight: 600">2 selected</span><button class="btn pb danger" style="">Forget (2)</button><button class="btn pb p" style="">Retry (2)</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2398}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

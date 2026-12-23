@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Store connection: nothing was connected</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Cairo:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F4F6}
+a{color:#4F3BF0;text-decoration:none}a:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.app{display:flex;font-family:'Geist','Cairo',system-ui,sans-serif;color:#1F2328;background:#FFFFFF;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.rail{flex:0 0 60px;border-right:1px solid #E5E7EB;background:#FAFAFB;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 0}
+.rail a{width:40px;height:40px;border-radius:8px;color:#5F6673;display:flex;align-items:center;justify-content:center;position:relative}
+.rail a.on{background:#EFEDFE;color:#4F3BF0}
+.rail .badge{position:absolute;top:4px;right:3px;min-width:16px;height:16px;border-radius:8px;background:#D92D20;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 3px;box-sizing:border-box}
+.side{flex:0 0 232px;border-right:1px solid #E5E7EB;background:#FAFAFB;padding:14px 10px;box-sizing:border-box;overflow:hidden}
+.grp{margin-top:14px}
+.grp-h{display:flex;align-items:center;gap:4px;font-size:12px;color:#5F6673;font-weight:600;padding:0 8px 4px}
+.grp-h .a{margin-left:auto;display:flex;color:#5F6673}
+.item{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:#1F2328}
+.item:hover{text-decoration:none;background:#F1F2F4}
+.item .n{margin-left:auto;color:#5F6673;font-size:12.5px}
+.item.on{background:#EFEDFE;color:#3B2BC4;font-weight:600}
+.item.on .n{color:#3B2BC4}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:600;flex:0 0 auto;position:relative}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:6px 12px;font:inherit;font-weight:500;color:#1F2328;cursor:pointer;white-space:nowrap}
+.btn.p{background:#4F3BF0;border-color:#4F3BF0;color:#FFFFFF}
+.btn.sm{padding:3px 10px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:#B42318}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;border-radius:4px;padding:0 6px;line-height:20px;white-space:nowrap;font-weight:500}
+.ok{background:#E6F4EC;color:#146C3F}.warn{background:#FFF4DB;color:#7A4F00}.bad{background:#FDECEA;color:#B42318}.info{background:#EFEDFE;color:#3B2BC4}.mute{background:#F3F4F6;color:#3F4650}.out{border:1px solid #D9DCE1;line-height:18px}.trik{background:#B8F25B;color:#14121F}
+.card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px}
+.muted{color:#5F6673}
+.small{font-size:12.5px}
+.h1{font-size:21px;font-weight:700;margin:0;font-family:'Geist','Cairo',sans-serif;letter-spacing:-0.01em}
+.h2{font-size:15px;font-weight:600;margin:0;font-family:'Geist','Cairo',sans-serif}
+.topbar{height:56px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:10px;padding:0 20px;box-sizing:border-box;flex:0 0 auto}
+.fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:3px 10px;font:inherit;font-size:13px;color:#1F2328;white-space:nowrap}
+.fchip.on{background:#EFEDFE;border-color:#CBC4FB;color:#3B2BC4;font-weight:500}
+.cb{width:16px;height:16px;border:1.5px solid #B8BDC6;border-radius:4px;box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;background:#fff}
+.cb.on{background:#4F3BF0;border-color:#4F3BF0}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;font-weight:500;color:#5F6673;font-size:12.5px;padding:8px 12px;border-bottom:1px solid #E5E7EB;background:#FAFAFB;white-space:nowrap}
+table.t td{padding:10px 12px;border-bottom:1px solid #F0F1F3;vertical-align:middle}
+table.t tr.sel td{background:#F6F5FF}
+.r,table.t .r{text-align:right}
+.tabs{display:flex;gap:20px;border-bottom:1px solid #E5E7EB;padding:0 20px}
+.tabs a{color:#5F6673;padding:10px 0 9px;font-weight:500;border-bottom:2px solid transparent}
+.tabs a.on{color:#4F3BF0;border-bottom-color:#4F3BF0}
+.tabs a:hover{text-decoration:none;color:#1F2328}
+.kpi{padding:14px 16px}
+.kpi .v{font-size:23px;font-weight:700;margin-top:2px;font-family:'Geist','Cairo',sans-serif}
+.bar{height:6px;background:#F0F1F3;border-radius:3px;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:3px}
+.tog{width:32px;height:18px;border-radius:9px;background:#C9CDD4;position:relative;flex:0 0 auto}
+.tog::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tog.on{background:#4F3BF0}.tog.on::after{left:16px}
+.field{border:1px solid #D9DCE1;border-radius:6px;padding:6px 10px;background:#fff;display:flex;align-items:center;gap:8px}
+svg{flex:0 0 auto}
+.pg{display:flex;flex-direction:column;width:390px;box-sizing:border-box;background:#FAFAFB}
+.big{min-height:48px;padding:0 16px;font-size:15px;font-weight:600;justify-content:center;width:100%;border-radius:8px;box-sizing:border-box;text-decoration:none}
+.big:hover{text-decoration:none}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+</style>
+</helmet>
+<div class="app" style="min-height: 900px; flex-direction: column; background: #FAFAFB"><header style="display: flex; align-items: center; justify-content: space-between; padding: 20px 40px"><a href="#" style="display: inline-flex; align-items: center; gap: 9px; color: #1F2328; text-decoration: none"><svg role="img" aria-label="Trik" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#4F3BF0"></rect><g transform="translate(3.4 9.6) scale(0.45)" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 L11 27 L27 9" stroke="rgba(255,255,255,.42)"/><path d="M15 19 L23 27 L39 9" stroke="rgba(255,255,255,.78)"/><path d="M27 19 L35 27 L51 9" stroke="#B8F25B"/></g></svg><span style="font-size: 19px; font-weight: 700; letter-spacing: -0.02em">trik</span></a><a href="#" lang="ar" style="display: inline-flex; align-items: center; gap: 6px; color: #1F2328; min-height: 44px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg> العربية</a></header><main style="flex: 1; display: flex; flex-direction: column; align-items: center; padding: 40px 20px 32px"><section class="card" style="width: 520px; max-width: 100%; box-sizing: border-box; padding: 28px 32px"><span aria-hidden="true" style="width: 48px; height: 48px; border-radius: 50%; background: #FFF4DB; color: #7A4F00; display: inline-flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></span><h1 style="font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin: 14px 0 6px">Nothing was connected</h1><p class="muted" style="margin: 0 0 16px; font-size: 15px">This link was opened in a different browser from the one that started the connection, or it has expired. Your store and your files were not touched.</p><div role="alert" style="background: #FFF4DB; color: #7A4F00; border-radius: 6px; padding: 10px 14px; display: flex; gap: 10px; align-items: flex-start; margin-bottom: 18px"><span style="display: inline-flex; margin-top: 2px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg></span><span><strong style="font-weight: 600">Did someone send you this link?</strong> Don't go on. Finishing it would give them access to your store or your files.</span></div><h2 class="h2" style="margin-bottom: 2px">To connect your store to Trik</h2><ol style="list-style: none; margin: 0 0 18px; padding: 0"><li style="display: flex; gap: 12px; padding: 8px 0"><span aria-hidden="true" style="width: 22px; height: 22px; border-radius: 50%; background: #F3F4F6; color: #3F4650; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; margin-top: 1px">1</span><span><span style="display: block; font-weight: 500">Sign in to Trik in this browser</span><span class="small muted">Use the browser where you are signed in to your store.</span></span></li><li style="display: flex; gap: 12px; padding: 8px 0"><span aria-hidden="true" style="width: 22px; height: 22px; border-radius: 50%; background: #F3F4F6; color: #3F4650; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; margin-top: 1px">2</span><span><span style="display: block; font-weight: 500">Open Settings, then Stores</span><span class="small muted">Choose Shopify, EasyOrders or your Google Sheet.</span></span></li><li style="display: flex; gap: 12px; padding: 8px 0"><span aria-hidden="true" style="width: 22px; height: 22px; border-radius: 50%; background: #F3F4F6; color: #3F4650; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; margin-top: 1px">3</span><span><span style="display: block; font-weight: 500">Start the connection again from there</span><span class="small muted">Finish it in the same window. A link works once.</span></span></li></ol><div style="display: flex; gap: 8px"><a href="#" class="btn p big" style="flex: 1">Sign in to Trik</a><a href="#" class="btn big" style="flex: 0 0 auto; width: auto; color: #1F2328">Close this page</a></div></section><p class="small muted" style="width: 520px; max-width: 100%; margin: 14px 0 0; padding: 0 4px; box-sizing: border-box">Still stuck? <a href="#">Read how to connect a store</a> or <a href="#">message Trik support on WhatsApp</a>.</p></main><footer class="small muted" style="display: flex; gap: 16px; padding: 16px 40px 20px"><span>© 2026 Trik</span><a href="#" style="color: #5F6673">Privacy</a><a href="#" style="color: #5F6673">Help</a></footer></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

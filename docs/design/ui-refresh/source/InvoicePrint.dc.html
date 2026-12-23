@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Printable invoice</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Cairo:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F4F6}
+a{color:#4F3BF0;text-decoration:none}a:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.app{display:flex;font-family:'Geist','Cairo',system-ui,sans-serif;color:#1F2328;background:#FFFFFF;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.rail{flex:0 0 60px;border-right:1px solid #E5E7EB;background:#FAFAFB;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 0}
+.rail a{width:40px;height:40px;border-radius:8px;color:#5F6673;display:flex;align-items:center;justify-content:center;position:relative}
+.rail a.on{background:#EFEDFE;color:#4F3BF0}
+.rail .badge{position:absolute;top:4px;right:3px;min-width:16px;height:16px;border-radius:8px;background:#D92D20;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 3px;box-sizing:border-box}
+.side{flex:0 0 232px;border-right:1px solid #E5E7EB;background:#FAFAFB;padding:14px 10px;box-sizing:border-box;overflow:hidden}
+.grp{margin-top:14px}
+.grp-h{display:flex;align-items:center;gap:4px;font-size:12px;color:#5F6673;font-weight:600;padding:0 8px 4px}
+.grp-h .a{margin-left:auto;display:flex;color:#5F6673}
+.item{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:#1F2328}
+.item:hover{text-decoration:none;background:#F1F2F4}
+.item .n{margin-left:auto;color:#5F6673;font-size:12.5px}
+.item.on{background:#EFEDFE;color:#3B2BC4;font-weight:600}
+.item.on .n{color:#3B2BC4}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:600;flex:0 0 auto;position:relative}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:6px 12px;font:inherit;font-weight:500;color:#1F2328;cursor:pointer;white-space:nowrap}
+.btn.p{background:#4F3BF0;border-color:#4F3BF0;color:#FFFFFF}
+.btn.sm{padding:3px 10px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:#B42318}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;border-radius:4px;padding:0 6px;line-height:20px;white-space:nowrap;font-weight:500}
+.ok{background:#E6F4EC;color:#146C3F}.warn{background:#FFF4DB;color:#7A4F00}.bad{background:#FDECEA;color:#B42318}.info{background:#EFEDFE;color:#3B2BC4}.mute{background:#F3F4F6;color:#3F4650}.out{border:1px solid #D9DCE1;line-height:18px}.trik{background:#B8F25B;color:#14121F}
+.card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px}
+.muted{color:#5F6673}
+.small{font-size:12.5px}
+.h1{font-size:21px;font-weight:700;margin:0;font-family:'Geist','Cairo',sans-serif;letter-spacing:-0.01em}
+.h2{font-size:15px;font-weight:600;margin:0;font-family:'Geist','Cairo',sans-serif}
+.topbar{height:56px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:10px;padding:0 20px;box-sizing:border-box;flex:0 0 auto}
+.fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DCE1;background:#FFFFFF;border-radius:6px;padding:3px 10px;font:inherit;font-size:13px;color:#1F2328;white-space:nowrap}
+.fchip.on{background:#EFEDFE;border-color:#CBC4FB;color:#3B2BC4;font-weight:500}
+.cb{width:16px;height:16px;border:1.5px solid #B8BDC6;border-radius:4px;box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;background:#fff}
+.cb.on{background:#4F3BF0;border-color:#4F3BF0}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;font-weight:500;color:#5F6673;font-size:12.5px;padding:8px 12px;border-bottom:1px solid #E5E7EB;background:#FAFAFB;white-space:nowrap}
+table.t td{padding:10px 12px;border-bottom:1px solid #F0F1F3;vertical-align:middle}
+table.t tr.sel td{background:#F6F5FF}
+.r,table.t .r{text-align:right}
+.tabs{display:flex;gap:20px;border-bottom:1px solid #E5E7EB;padding:0 20px}
+.tabs a{color:#5F6673;padding:10px 0 9px;font-weight:500;border-bottom:2px solid transparent}
+.tabs a.on{color:#4F3BF0;border-bottom-color:#4F3BF0}
+.tabs a:hover{text-decoration:none;color:#1F2328}
+.kpi{padding:14px 16px}
+.kpi .v{font-size:23px;font-weight:700;margin-top:2px;font-family:'Geist','Cairo',sans-serif}
+.bar{height:6px;background:#F0F1F3;border-radius:3px;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:3px}
+.tog{width:32px;height:18px;border-radius:9px;background:#C9CDD4;position:relative;flex:0 0 auto}
+.tog::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tog.on{background:#4F3BF0}.tog.on::after{left:16px}
+.field{border:1px solid #D9DCE1;border-radius:6px;padding:6px 10px;background:#fff;display:flex;align-items:center;gap:8px}
+svg{flex:0 0 auto}
+input{min-width:0;width:100%}
+label{min-width:0}
+table.t td{white-space:nowrap}
+table.t td.w{white-space:normal}
+.af{border:1px solid #D9DCE1;border-radius:8px;padding:9px 12px;background:#fff;display:flex;align-items:center;gap:8px}
+.af.cur{border-color:#4F3BF0;box-shadow:0 0 0 3px #EFEDFE}
+.t1{font-size:28px;font-weight:700;margin:0;letter-spacing:-0.02em;line-height:1.2}
+.big{padding:10px 16px;font-size:15px;justify-content:center;width:100%;border-radius:8px;box-sizing:border-box}
+.otp{display:flex;gap:8px}
+.otp span{flex:1;height:52px;border:1px solid #D9DCE1;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;background:#fff}
+.otp span.cur{border-color:#4F3BF0;box-shadow:0 0 0 3px #EFEDFE}
+.bub{border:1px solid #E5E7EB;background:#fff;border-radius:8px;padding:8px 12px}
+.bub.me{border-color:#DCD8FD;background:#F6F5FF}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:#F3F4F6;border-radius:4px;padding:1px 6px;color:#1F2328}
+.note{border:1px solid #F3E3A0;background:#FFF8DB;border-radius:8px;padding:8px 12px}
+.ta{border:1px solid #D9DCE1;border-radius:6px;padding:8px 10px;background:#fff;min-height:64px;color:#1F2328;display:block}
+.lbl{font-weight:500;display:block;margin-bottom:5px}
+kbd{min-width:24px;box-sizing:border-box;border:1px solid #D9DCE1;border-bottom-width:2px;background:#FAFAFB;border-radius:5px;padding:0 6px;line-height:22px;font:inherit;font-size:12.5px;font-weight:600;text-align:center;display:inline-block}
+.pop{position:absolute;background:#fff;border:1px solid #E5E7EB;border-radius:10px;box-shadow:0 16px 40px rgba(20,18,31,.16)}
+.mi{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;color:#1F2328}
+.mi:hover{background:#F1F2F4;text-decoration:none}
+.paper{background:#fff;border:1px solid #E5E7EB;border-radius:4px;box-shadow:0 2px 10px rgba(20,18,31,.06)}
+.rail.dk{background:#14121F;border-color:#14121F}
+</style>
+</helmet>
+<div class="app" style="min-height: 1072px; flex-direction: column; background: #F3F4F6"><header class="topbar" style="background: #fff"><a href="#" class="btn sm ghost" style="padding: 3px 8px; text-decoration: none; color: #1F2328"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg> Back to Billing</a><h1 class="h2" style="margin-left: 6px">Printable invoice</h1><span class="small muted">INV-2026-0412 · Laila Fashion</span><div style="margin-left: auto; display: flex; gap: 8px; align-items: center"><div style="display: inline-flex; border: 1px solid #D9DCE1; border-radius: 6px; overflow: hidden" role="group" aria-label="Invoice language"><button class="btn sm" style="border: 0; border-radius: 0; background: #EFEDFE; color: #3B2BC4">English</button><button class="btn sm" lang="ar" style="border: 0; border-radius: 0; border-left: 1px solid #D9DCE1">العربية</button></div><button class="btn sm p"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6h16v6a1 1 0 0 1-1 1h-2"/><rect x="7" y="14" width="10" height="6"/></svg> Print or save as PDF</button></div></header><main style="flex: 1; display: flex; justify-content: center; padding: 32px 20px 48px"><article class="paper" style="width: 794px; box-sizing: border-box; padding: 56px 60px; font-size: 13.5px"><div style="display: flex; justify-content: space-between; align-items: flex-start"><div><a href="#" style="display: inline-flex; align-items: center; gap: 9px; color: #1F2328; text-decoration: none"><svg role="img" aria-label="Trik" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#4F3BF0"></rect><g transform="translate(3.4 9.6) scale(0.45)" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 L11 27 L27 9" stroke="rgba(255,255,255,.42)"/><path d="M15 19 L23 27 L39 9" stroke="rgba(255,255,255,.78)"/><path d="M27 19 L35 27 L51 9" stroke="#B8F25B"/></g></svg><span style="font-size: 19px; font-weight: 700; letter-spacing: -0.02em">trik</span></a><div class="small muted" style="margin-top: 10px; line-height: 1.6">Trik for Commerce Software<br>Maadi, Cairo, Egypt<br>Tax registration 000-000-000<br>billing@trik.example</div></div><div style="text-align: right"><h1 style="font-size: 23px; font-weight: 700; margin: 0; letter-spacing: -0.01em">Invoice INV-2026-0412</h1><div style="margin-top: 8px"><span class="chip ok">Paid</span></div></div></div><div style="display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 16px; margin: 36px 0 28px; padding: 16px 0; border-top: 1px solid #E5E7EB; border-bottom: 1px solid #E5E7EB"><div><div class="small muted">Billed to</div><div style="font-weight: 600">Laila Fashion</div><div class="small muted" style="line-height: 1.6">Laila Hassan<br>Building 14, Street 9, Maadi, Cairo<br>VAT number 000-000-000</div></div><div><div class="small muted">Issued</div><div style="font-weight: 600">14 December 2026</div></div><div><div class="small muted">Paid on</div><div style="font-weight: 600">14 December 2026</div></div><div><div class="small muted">Period</div><div style="font-weight: 600">14 Dec to 14 Jan</div></div></div><h2 class="h2" style="margin-bottom: 8px">What this invoice is for</h2><table class="t"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Each</th><th class="r">Amount</th></tr></thead><tbody><tr><td class="w">Growth plan (monthly)<div class="small muted">2,000 orders, 8 people, 2 WhatsApp numbers</div></td><td class="r">1</td><td class="r">EGP 1,499.00</td><td class="r">EGP 1,499.00</td></tr><tr><td class="w">Discount code WINTER20<div class="small muted">Invoice 1 of 3</div></td><td class="r">1</td><td class="r">−20%</td><td class="r">−EGP 299.80</td></tr></tbody></table><div style="display: flex; justify-content: flex-end; margin-top: 16px"><div style="width: 300px"><div style="display: flex; justify-content: space-between; padding: 5px 0; "><span>Subtotal</span><span>EGP 1,199.20</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; "><span>VAT (14%)</span><span>EGP 167.89</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; font-weight: 700; font-size: 16px; border-top: 1px solid #1F2328; margin-top: 6px; padding-top: 10px;"><span>Total</span><span>EGP 1,367.09</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; color: #5F6673;"><span>Paid from credit</span><span>EGP 0.00</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; color: #5F6673;"><span>Paid by card ending 0000</span><span>EGP 1,367.09</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; "><span>Amount due</span><span>EGP 0.00</span></div></div></div><div class="small muted" style="margin-top: 44px; padding-top: 14px; border-top: 1px solid #E5E7EB; display: flex; justify-content: space-between"><span>Orders over the bundle are billed separately, at EGP 0.90 each.</span><span>Page 1 of 1 · trik.chat</span></div></article></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1072}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
