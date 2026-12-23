@@ -62,7 +62,7 @@ export const WEB = [
   ['automation-runs', `/automations/${ORDER}/runs`], ['automation-run', `/automations/${ORDER}/runs`],
   // access: a new request to support (its own screen on a phone), help, the shortcuts, an address that leads nowhere, the
   // steps after the email is confirmed
-  ['support-new', '/support?new=1&from=/orders'], ['support-details', `/support/${ORDER}`], ['support-search', '/support'], ['help', '/help'], ['help-menu', '/orders'], ['shortcuts', '/help'], ['not-found', '/orders/1048/old'], ['not-found-search', '/shop/1048'], ['verified-setup', '/verified'],
+  ['support-new', '/support?new=1&from=/orders'], ['support-details', `/support/${ORDER}`], ['support-search', '/support'], ['help', '/help'], ['help-menu', '/orders'], ['shortcuts', '/help'], ['unknown-page', '/orders/1048/old'], ['unknown-page-search', '/shop/1048'], ['verified-setup', '/verified'],
 ]
 
 /** Signed out. */
@@ -72,7 +72,7 @@ export const WEB_GUEST = [
   // the daily summary's unsubscribe link (#226): a good one, and a broken one
   ['unsubscribe', `/unsubscribe?u=${ORDER}&w=${ORDER}&signature=${'ab12'.repeat(16)}`], ['unsubscribe-invalid', '/unsubscribe?u=someone'],
   // the code step, "check your email", an address that leads nowhere
-  ['two-factor', '/sign-in'], ['two-factor-recovery', '/sign-in'], ['forgot-sent', '/forgot-password'], ['not-found-guest', '/nothing/here'],
+  ['two-factor', '/sign-in'], ['two-factor-recovery', '/sign-in'], ['forgot-sent', '/forgot-password'], ['unknown-page-guest', '/nothing/here'],
   // what a shop's customer opens: a payment link in each state, and an order's steps
   ...['open', 'paid', 'expired', 'cancelled', 'refunded', 'failed', 'missing'].map((s) => [`pay-${s}`, `/pay/${PAY(s)}`]), ['track', `/track/${TRACK('out')}`], ['track-placed', `/track/${TRACK('placed')}`], ['track-cancelled', `/track/${TRACK('cancelled')}`],
 ]
@@ -163,7 +163,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'confirmations-selected', 'confirmations-drawer', 'confirmations-calls', 'orders', 'order', 'order-new-filled', 'returns-open', 'order-labels', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems', 'sign-up', 'forgot-password', 'forgot-sent', 'reset-password', 'two-factor', 'invite', 'verified', 'verified-setup', 'unsubscribe', 'support', 'support-ticket', 'support-new', 'support-details', 'help', 'help-menu', 'shortcuts', 'not-found', 'not-found-search', 'not-found-guest', 'pay-open', 'pay-paid', 'pay-expired', 'track', 'billing-invoice-print'],
+  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'confirmations-selected', 'confirmations-drawer', 'confirmations-calls', 'orders', 'order', 'order-new-filled', 'returns-open', 'order-labels', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems', 'sign-up', 'forgot-password', 'forgot-sent', 'reset-password', 'two-factor', 'invite', 'verified', 'verified-setup', 'unsubscribe', 'support', 'support-ticket', 'support-new', 'support-details', 'help', 'help-menu', 'shortcuts', 'unknown-page', 'unknown-page-search', 'unknown-page-guest', 'pay-open', 'pay-paid', 'pay-expired', 'track', 'billing-invoice-print'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
   landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }

@@ -341,8 +341,7 @@
     "placeholders": {
       "name": "e.g. Mona Ahmed",
       "workspace": "e.g. Cotton House",
-      "email": "name{'@'}example.com",
-      "code": "123456"
+      "email": "name{'@'}example.com"
     },
     "password": "Password",
     "forgot": "Forgot your password?",
@@ -2880,10 +2879,6 @@
     "title": "Team invitation",
     "kicker": "Team invitation",
     "join": "Join {workspace} on Trik",
-    "byWhom": "{name} invited you as {role}.",
-    "asRole": "You're invited as {role}.",
-    "forEmail": "This invitation is for",
-    "createAccount": "Create my account",
     "haveAccount": "I already have an account",
     "accept": "Join {workspace}",
     "alreadyIn": "You're already on this team.",
@@ -2898,9 +2893,6 @@
     "notFoundTitle": "This link doesn't work.",
     "notFoundBody": "Check that you opened the whole link, or ask for a new invitation.",
     "home": "Go to Trik",
-    "signUpTitle": "Join your team.",
-    "signUpSub": "Create your account to join the workspace you were invited to.",
-    "emailHint": "The address the invitation was sent to.",
     "errors": {
       "invitation-used": "This invitation was already used.",
       "invitation-revoked": "This invitation is no longer valid. Ask for a new one.",
@@ -3764,7 +3756,6 @@
     "emptyBody": "When you write to us, the request and our answers stay here.",
     "noMatch": "No request matches",
     "noMatchBody": "Try other words, or look in all requests.",
-    "clear": "Clear",
     "back": "Back to your requests",
     "number": "Request #{number}",
     "openedAt": "Opened {when}",
