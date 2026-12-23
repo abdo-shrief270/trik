@@ -12,6 +12,7 @@ use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
@@ -51,15 +52,10 @@ final class LinkMessages
 
         return trans($key, [
             'number' => $order->number,
-            'amount' => self::money($link->amount, $link->currency),
-            'saved' => self::money($link->discount, $link->currency),
+            'amount' => WorkspaceLocale::money($link->amount, $link->currency, $language),
+            'saved' => WorkspaceLocale::money($link->discount, $link->currency, $language),
             'url' => (string) $link->url,
             'hours' => (int) round(max(1, $link->expires_at->diffInHours(now(), true))),
         ], $language);
-    }
-
-    private static function money(int $minor, string $currency): string
-    {
-        return number_format($minor / 100, $minor % 100 === 0 ? 0 : 2).' '.($currency === 'EGP' ? 'ج.م' : $currency);
     }
 }

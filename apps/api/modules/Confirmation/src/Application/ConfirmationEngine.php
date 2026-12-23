@@ -493,7 +493,7 @@ final class ConfirmationEngine
             $message = $this->send->fromNumber($numberId, PhoneNumber::fromString($order->customerPhone), new TemplateMessage(
                 (string) $template,
                 $settings->template_language,
-                self::components($run->id, $order),
+                self::components($run->id, $order, $settings->template_language),
             ));
         } catch (Throwable $e) {
             report($e);
@@ -579,21 +579,23 @@ final class ConfirmationEngine
 
     /**
      * Template parameters: {{1}} customer name, {{2}} order number, {{3}} amount to pay on delivery;
-     * three quick-reply buttons in this order: Confirm, Change, Cancel.
+     * three quick-reply buttons in this order: Confirm, Change, Cancel. The amount and the stand-in name follow the
+     * template's language.
      *
      * Values come from stores as typed (a name on two lines, an order number padded with spaces): cleaned the way
      * WhatsApp accepts them (OutgoingMessages::cleanTemplateText), or Meta fails the message with 132018.
      *
      * @return list<array<string, mixed>>
      */
-    public static function components(string $runId, OrderSnapshot $order): array
+    public static function components(string $runId, OrderSnapshot $order, string $language = 'ar'): array
     {
-        $amount = number_format($order->total / 100, $order->total % 100 === 0 ? 0 : 2).' '.($order->currency === 'EGP' ? 'ج.م' : $order->currency);
+        $lang = str_starts_with($language, 'ar') ? 'ar' : 'en';
+        $amount = WorkspaceLocale::money($order->total, $order->currency, $lang); // three digits for KWD and the like
         $name = OutgoingMessages::cleanTemplateText($order->customerName ?? '');
 
         return [
             ['type' => 'body', 'parameters' => [
-                ['type' => 'text', 'text' => $name !== '' ? $name : 'عميلنا'],
+                ['type' => 'text', 'text' => $name !== '' ? $name : ($lang === 'ar' ? 'عميلنا' : 'there')],
                 ['type' => 'text', 'text' => OutgoingMessages::cleanTemplateText($order->number)],
                 ['type' => 'text', 'text' => OutgoingMessages::cleanTemplateText($amount)],
             ]],

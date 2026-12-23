@@ -13,13 +13,16 @@ use Illuminate\Testing\TestResponse;
 use Modules\Confirmation\Infrastructure\Models\Call;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
+use Modules\Payments\Application\DepositMessages;
 use Modules\Payments\Application\Deposits;
 use Modules\Payments\Application\Jobs\ExpireDeposit;
 use Modules\Payments\Application\Jobs\RemindDeposit;
 use Modules\Payments\Infrastructure\Gateways\FakeDepositGateway;
+use Modules\Payments\Infrastructure\Models\Deposit;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\Workspaces\Application\CreateOrganization;
 use Modules\Workspaces\Application\CreateWorkspace;
@@ -185,4 +188,11 @@ it('refuses to confirm an order held or asked for a deposit after it was read (t
     $stale->deposit_status = null; // what an earlier read saw
     expect(fn () => inWs($s['ws'], fn () => app(ManageOrder::class)->moveTo($stale, OrderStatus::Confirmed, null)))
         ->toThrow(Problem::class);
+});
+
+it('writes the deposit in the customer\'s language and with the currency\'s digits', function (): void {
+    $order = new OrderSnapshot('o', 'c', '#7', OrderStatus::Confirming, 'cod', '96551234567', 'Mona', 20000, 'KWD', false, codAmount: 20000);
+    $text = fn (string $language): string => DepositMessages::text(
+        new Deposit(['method' => 'manual', 'language' => $language, 'amount' => 5000, 'currency' => 'KWD', 'instructions' => 'x']), $order);
+    expect($text('en'))->toContain('5 KWD')->toContain('15 KWD')->and($text('ar'))->toContain('5 د.ك')->toContain('15 د.ك');
 });
