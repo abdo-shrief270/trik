@@ -31,6 +31,8 @@ use Modules\Platform\Http\Middleware\AuditAdminRequest;
 use Modules\Platform\Http\Middleware\RequirePlatform;
 use Modules\Platform\Http\Middleware\RequireStepUp;
 use Modules\Platform\Infrastructure\Console\DemoCommand;
+use Modules\Platform\Infrastructure\Console\FeaturesRollbackGuardCommand;
+use Modules\Platform\Infrastructure\Console\FeaturesTickCommand;
 use Modules\Platform\Infrastructure\Console\MaintainCommand;
 use Modules\Platform\Infrastructure\Console\RunDeletionsCommand;
 use Modules\Platform\Infrastructure\Console\StaffCommand;
@@ -72,7 +74,7 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         );
 
         if ($this->app->runningInConsole()) {
-            $this->commands([StaffCommand::class, DemoCommand::class, MaintainCommand::class, RunDeletionsCommand::class, WatchCommand::class]);
+            $this->commands([StaffCommand::class, DemoCommand::class, MaintainCommand::class, RunDeletionsCommand::class, WatchCommand::class, FeaturesTickCommand::class, FeaturesRollbackGuardCommand::class]);
         }
         // a seller's password reset goes to the platform audit log (#515), inside the reset's transaction
         Event::listen(PasswordReset::class, [SecurityChanges::class, 'passwordReset']);
@@ -87,6 +89,8 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('platform:maintain')->dailyAt('02:20')->onOneServer()->withoutOverlapping();
             $schedule->command('platform:run-deletions')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+            // feature flags v2: releases happen when read; this records them, ends overrides and sends the notices
+            $schedule->command('platform:features-tick')->everyMinute()->onOneServer()->withoutOverlapping(5);
             // operational alerts: in the background (its HTTP and SMTP calls never hold up the other tasks), its output
             // to the container's log (PID 1 is `schedule:work`, the same user; elsewhere, nowhere)
             $schedule->command('platform:watch')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground()

@@ -1944,7 +1944,7 @@ export interface paths {
         get?: never;
         /**
          * Turn a feature on or off
-         * @description An override for this workspace over config `trik.features.*`: `true` on, `false` off, `null` back to the default. Takes effect at once (the cache is cleared). Needs a reason and a fresh authenticator code (`step-up-required`). Audited as `flags.changed` with before and after. Returns the workspace's flags. #422.
+         * @description An override for this workspace over config `trik.features.*`: `true` on, `false` off, `null` back to the rules. An optional `ends_at`. Only an emergency off beats an override. Takes effect at once (the cache is cleared). Needs a reason and a fresh authenticator code (`step-up-required`). Audited as `flags.changed` with before and after. Returns the workspace's flags. #422.
          */
         put: operations["adminWorkspaceFeature"];
         post?: never;
@@ -3888,7 +3888,7 @@ export interface paths {
         };
         /**
          * The features turned on for this workspace (#32)
-         * @description For every member. Load it with GET /workspace/permissions when entering a workspace and hide what is off: those routes answer 404 (`feature:` gate). Same rules as the gate: an override set in Trik HQ wins, then System Lab workspaces have everything, then the server's default. Cached on the server per workspace; a change in HQ shows at once.
+         * @description For every member. Load it with GET /workspace/permissions when entering a workspace and hide what is off: those routes answer 404 (`feature:` gate). Same rules as the gate: an override set in Trik HQ wins, then System Lab workspaces have everything, then the server's default. Cached on the server per workspace; a change in HQ shows at once. `items` (feature flags v2) lists each feature a seller may know about and what the screens show: `view` (`on`, `locked`: in a bigger plan, `coming_soon`), the plan that includes it, the release label (`beta`, `pilot`), `new_since` (turned on in the last 14 days), and this person's marks. A hidden feature is simply absent; never the rule, the percent, the reason or other customers. Owners may hide a feature from their team (`hidden_for_team`, display only).
          */
         get: operations["workspaceFeatures"];
         put?: never;
@@ -10404,6 +10404,422 @@ export interface paths {
         patch: operations["updateCommentRule"];
         trace?: never;
     };
+    "/admin/workspaces/{workspace}/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A workspace's features and why
+         * @description Every feature of the workspace: on or off, the rule that decided it and its detail, the override (reason, end) if any. Feature flags v2 (H25).
+         */
+        get: operations["adminWorkspaceFeaturesList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Features
+         * @description Every feature with its rule now (state, plans, percent, stage, what sellers without it see, pause, emergency off, next change), its needs, and how many non-lab workspaces have it (the resolver itself over every workspace). Feature flags v2 (H21).
+         */
+        get: operations["adminFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The release calendar
+         * @description Every change between `from` (default 14 days ago) and `to` (default 8 weeks later; at most 120 days, `range-too-long`), done, scheduled, held or cancelled, and the features stopped for everyone (H24).
+         */
+        get: operations["adminFeatureReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/releases/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause all releases
+         * @description No change made ahead of its time applies until releases are resumed (changes made now still apply). 409 `releases-paused` when already paused. Needs a reason and a fresh authenticator code (`step-up-required`). Audited.
+         */
+        post: operations["adminFeatureReleasesPause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/releases/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume releases
+         * @description Waiting changes move later by the length of the pause (a feature paused on its own moves when it is resumed). 409 `releases-not-paused`. Needs a reason and a fresh authenticator code (`step-up-required`). Audited.
+         */
+        post: operations["adminFeatureReleasesResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plans and features
+         * @description The plan matrix: the plans (with their workspaces and existing limits: orders, seats, numbers, daily broadcast limit; limits are edited on PATCH /admin/billing/plans/{plan}) and, for each feature sold by plan, the plans that include it; features on for everyone and features not sold by plan apart (H23).
+         */
+        get: operations["adminFeaturePlans"];
+        /**
+         * Change which plans include features
+         * @description Ticks and unticks plans per feature sold by plan (422 `feature-not-by-plan`, `unknown-plan`). Taking a feature out of a plan never cuts the workspaces that have it mid-period without a choice (`keep`). Adding a feature to a plan without what it needs answers 409 `feature-needs` (with `needs`): tick both in one change. Owner only (platform.plans.manage), a reason and a fresh authenticator code. Audited as `features.plans_changed` with the preview.
+         */
+        put: operations["adminFeaturePlansUpdate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/plans/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a plan matrix change
+         * @description What a plan matrix change does to current customers (turns on and off per feature, how many keep a feature), without saving. A missing `keep` previews `lock`.
+         */
+        post: operations["adminFeaturePlansPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/{feature}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One feature
+         * @description The feature with the result and why: workspaces per deciding rule, its changes (done, scheduled, held, cancelled), picked customers, needs and needed-by, and its last 50 audit entries (H22).
+         */
+        get: operations["adminFeature"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change who gets a feature
+         * @description A change now, at a date (`at`) or in steps (`steps`), and its labels (stage, what sellers without it see, expected date). Dates are evaluated when read: a release happens at its minute even if the scheduler is down. A change a need would keep off answers 409 `feature-needs` (with `needs`) unless `with_needs`, which widens each need in the same change. Taking a plan out of a feature sold by plan while workspaces on it have the feature answers 422 `choice-required`: use PUT /admin/features/plans, which asks what they keep. A percent is only lowered now, never at a later date (422 `steps-out-of-order`). App-wide: a reason and a fresh authenticator code. Audited as `features.changed` with the preview. Returns the feature and `result`.
+         */
+        patch: operations["adminFeatureUpdate"];
+        trace?: never;
+    };
+    "/admin/features/{feature}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a change
+         * @description How many workspaces a change turns on and off (per feature it touches) once it has fully applied (`turns_off` also counts those who would lose it on the way, between steps), and the needs that would keep it off, without saving. Same body as PATCH; `reason` optional.
+         */
+        post: operations["adminFeaturePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/{feature}/picks/{workspace}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pick a customer
+         * @description The workspace gets the feature whatever its plan, outside the percent steps (its own override still wins, and so does an emergency off). A reason and a fresh authenticator code (`step-up-required`), like an override; audited as `features.picked`.
+         */
+        put: operations["adminFeaturePick"];
+        post?: never;
+        /**
+         * Remove a picked customer
+         * @description 404 `not-picked` when it isn't one. A reason and a fresh authenticator code (`step-up-required`); audited as `features.unpicked`.
+         */
+        delete: operations["adminFeatureUnpick"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/{feature}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a rollout
+         * @description Changes made ahead of their time wait (409 `feature-paused` when already paused). A reason and a fresh authenticator code (`step-up-required`); audited.
+         */
+        post: operations["adminFeaturePause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/{feature}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a rollout
+         * @description Waiting changes move later by the length of the pause, so steps keep their spacing (409 `feature-not-paused`). A reason and a fresh authenticator code (`step-up-required`); audited.
+         */
+        post: operations["adminFeatureResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/{feature}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll back to a lower percent
+         * @description `percent` (0–99) now, and the feature is paused so the next step waits (409 `nothing-to-roll-back`). A reason and a fresh authenticator code (`step-up-required`); audited.
+         */
+        post: operations["adminFeatureRollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/{feature}/emergency-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop for everyone
+         * @description Emergency off: the feature is off for the whole app, System Lab and overrides included, until lifted (409 `feature-stopped`). Nothing is deleted; each module keeps its waiting work. A reason and a fresh authenticator code (`step-up-required`); audited.
+         */
+        post: operations["adminFeatureEmergencyOff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/{feature}/emergency-lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lift an emergency off
+         * @description The feature follows its rule again (409 `feature-not-stopped`). A reason and a fresh authenticator code (`step-up-required`); audited.
+         */
+        post: operations["adminFeatureEmergencyLift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/features/{feature}/changes/{change}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a change
+         * @description Cancel a change that hasn't happened yet (404 `unknown-change`, 409 `change-applied`). A reason and a fresh authenticator code; audited as `features.cancelled`.
+         */
+        delete: operations["adminFeatureCancelChange"];
+        options?: never;
+        head?: never;
+        /**
+         * Reschedule a change
+         * @description Move a change that hasn't happened yet (or is waiting for a resume) to `at` (404 `unknown-change`, 409 `change-applied`, 422 `steps-out-of-order` past a step with a higher percent or before one with a lower). A reason and a fresh authenticator code; audited as `features.rescheduled` with from and to.
+         */
+        patch: operations["adminFeatureReschedule"];
+        trace?: never;
+    };
+    "/workspace/features/{feature}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seen a new feature
+         * @description For every member: the New dot goes for this person. 404 `unknown-feature` for a feature they don't see.
+         */
+        post: operations["workspaceFeatureSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/features/{feature}/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tell me when it is ready
+         * @description For every member, on a feature that is coming soon (409 `feature-not-coming`): one email, once, when it turns on for this shop.
+         */
+        post: operations["workspaceFeatureNotify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/features/{feature}/upgrade-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the owner to upgrade
+         * @description For members who are not owners (409 `owner-can-upgrade`), on a feature in a bigger plan (409 `feature-not-locked`): emails the owners, at most once a week per person and feature (`sent` false otherwise). Verified email and an Idempotency-Key.
+         */
+        post: operations["workspaceFeatureUpgradeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/features/{feature}/team-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hide a feature from the team
+         * @description Display only: the screens hide it for everyone but owners; nothing stops and nothing is deleted. Not the inbox, orders, customers or confirmation reminders (422 `feature-always-shown`). Audited in the workspace log.
+         */
+        put: operations["workspaceFeatureTeamVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -12574,6 +12990,15 @@ export interface components {
             default: boolean;
             reason?: string | null;
             updated_at?: string | null;
+            /** @description The rule that decided it (feature flags v2): `emergency`, `override`, `lab`, `default` (config), `off`, `picked`, `not_picked`, `plan`, `not_in_plan`, `everyone`, `rollout_waiting` (outside the current percent step) or `needs` (a feature it needs is off). */
+            rule?: string;
+            /** @description With `needs`: the feature that is off; with `plan` / `not_in_plan`: the plan; with `rollout_waiting`: the percent. */
+            detail?: string | null;
+            /**
+             * Format: date-time
+             * @description When the override stops counting (null: no end).
+             */
+            ends_at?: string | null;
         };
         /** @description One per-account limit (#424): config `trik.limits.<key>` with an optional override set in Trik HQ. */
         AdminLimit: {
@@ -19268,6 +19693,175 @@ export interface components {
             locked_at: string | null;
         };
         /**
+         * @description Who gets the feature: `default` follows config `trik.features.*` (today's behaviour), `off` nobody, `picked` only picked customers, `plans` the plans ticked plus picked customers, `everyone` every workspace; `plans` and `everyone` in percent steps.
+         * @enum {string}
+         */
+        FeatureRuleState: "default" | "off" | "picked" | "plans" | "everyone";
+        AdminFeatureChange: {
+            /** Format: uuid */
+            id: string;
+            feature?: string;
+            /** Format: date-time */
+            at: string;
+            /** @description Made ahead of its time: held while the feature or all releases are paused. */
+            scheduled: boolean;
+            state?: components["schemas"]["FeatureRuleState"] | null;
+            plans?: string[] | null;
+            percent?: number | null;
+            /** @enum {string} */
+            status: "done" | "scheduled" | "held" | "cancelled";
+            stage?: string | null;
+            reason: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        /** @description A feature as staff see it: its rule now (dates folded in), and how many non-lab workspaces have it. */
+        AdminFeature: {
+            feature: string;
+            /** @description false: no rule yet; the feature follows overrides, the lab and config, exactly as before v2. */
+            managed: boolean;
+            state: components["schemas"]["FeatureRuleState"];
+            /**
+             * @description What config trik.features.* says (used while state is `default`).
+             * @enum {string}
+             */
+            config?: "all" | "none" | "list";
+            plans: string[];
+            percent: number;
+            /** @enum {string|null} */
+            stage?: "internal" | "pilot" | "beta" | "live" | null;
+            /**
+             * @description What sellers without it see.
+             * @enum {string}
+             */
+            seller_view: "hidden" | "locked" | "coming_soon";
+            /** Format: date-time */
+            expected_at?: string | null;
+            /** Format: date-time */
+            paused_at?: string | null;
+            /**
+             * Format: date-time
+             * @description Stopped for the whole app since then.
+             */
+            emergency_at?: string | null;
+            next_change?: {
+                id?: string;
+                /** Format: date-time */
+                at?: string;
+                held?: boolean;
+            } | null;
+            needs: string[];
+            needed_by: string[];
+            /** @description Non-lab workspaces that have it now. */
+            on?: number;
+            workspaces?: number;
+            /** @description One feature only: workspaces per deciding rule. */
+            by_rule?: {
+                [key: string]: number;
+            };
+            paused_reason?: string | null;
+            emergency_reason?: string | null;
+            needs_detail?: Record<string, never>[];
+            needed_by_detail?: Record<string, never>[];
+            changes?: components["schemas"]["AdminFeatureChange"][];
+            picks?: {
+                /** Format: uuid */
+                workspace_id?: string;
+                name?: string;
+                lab?: boolean;
+                reason?: string;
+                /** Format: date-time */
+                added_at?: string;
+            }[];
+            history?: {
+                /** Format: date-time */
+                at?: string;
+                actor?: string;
+                action?: string;
+                reason?: string | null;
+                workspace_id?: string | null;
+            }[];
+            result?: components["schemas"]["AdminFeatureEffect"];
+        };
+        AdminFeatureEffect: {
+            /**
+             * Format: date-time
+             * @description Previews: the moment the change has fully applied (its last step).
+             */
+            at?: string;
+            /** @description Per feature it changes (the feature itself, the features that need it), how many workspaces it turns on and off. */
+            changes?: {
+                [key: string]: {
+                    turns_on?: number;
+                    turns_off?: number;
+                };
+            };
+            /** @description Needs that would keep it off, and for how many workspaces. */
+            needs?: {
+                feature?: string;
+                workspaces?: number;
+            }[];
+            widens?: string[];
+            /** @description Plan matrix: workspaces that keep a feature their plan loses. */
+            kept?: number;
+        };
+        AdminFeatureChangeInput: {
+            state?: components["schemas"]["FeatureRuleState"];
+            /** @description Plan keys (and `trial`); unknown keys: 422 `unknown-plan`. */
+            plans?: string[];
+            percent?: number;
+            /**
+             * Format: date-time
+             * @description When: omitted or null for now. Not in the past (`date-in-past`).
+             */
+            at?: string | null;
+            /** @description In steps: each a higher percent and a later time (`steps-out-of-order`); the first carries state and plans. Not with percent or at. */
+            steps?: {
+                percent: number;
+                /** Format: date-time */
+                at?: string | null;
+            }[];
+            /** @enum {string|null} */
+            stage?: "internal" | "pilot" | "beta" | "live" | null;
+            /** @enum {string} */
+            seller_view?: "hidden" | "locked" | "coming_soon";
+            /** Format: date-time */
+            expected_at?: string | null;
+            /** @description Widen the features it needs in the same change instead of answering 409 `feature-needs`. */
+            with_needs?: boolean;
+            /** @description Why: kept in the audit log. */
+            reason?: string;
+        };
+        WorkspaceFeatureItem: {
+            feature: string;
+            /** @enum {string} */
+            view: "on" | "locked" | "coming_soon";
+            /** @enum {string|null} */
+            badge?: "beta" | "pilot" | null;
+            /** @description Locked: the cheapest plan that includes it. */
+            plan?: string | null;
+            /**
+             * Format: date-time
+             * @description Coming soon: the expected date (dates can move).
+             */
+            expected_at?: string | null;
+            /**
+             * Format: date-time
+             * @description On for this shop until then.
+             */
+            until?: string | null;
+            /** Format: date-time */
+            new_since?: string | null;
+            seen: boolean;
+            /** @description This person asked to be told when it is ready. */
+            notify: boolean;
+            upgrade_requested: boolean;
+            hidden_for_team: boolean;
+            can_hide: boolean;
+        };
+        /**
          * Notification
          * @description One thing you were told about (W64). Names are looked up when the feed is read (never stored): something deleted since, or that you may no longer see (your role changed), shows without its name. `target` is where the item leads; the client builds the route.
          */
@@ -24439,6 +25033,11 @@ export interface operations {
                 "application/json": {
                     enabled: boolean | null;
                     reason: string;
+                    /**
+                     * Format: date-time
+                     * @description Optional end of an override (in the future): it stops counting then (evaluated when read); the scheduler removes it and audits `flags.override_expired`.
+                     */
+                    ends_at?: string | null;
                 };
             };
         };
@@ -29678,6 +30277,7 @@ export interface operations {
                             features: {
                                 [key: string]: boolean;
                             };
+                            items?: components["schemas"]["WorkspaceFeatureItem"][];
                         };
                     };
                 };
@@ -44545,6 +45145,1245 @@ export interface operations {
             422: components["responses"]["ValidationFailed"];
         };
     };
+    adminWorkspaceFeaturesList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's flags */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeatureFlag"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            features: components["schemas"]["AdminFeature"][];
+                            /** @description Non-lab workspaces. */
+                            workspaces: number;
+                            /** Format: date-time */
+                            releases_paused_at?: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminFeatureReleases: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            /** Format: date-time */
+                            releases_paused_at?: string | null;
+                            releases: components["schemas"]["AdminFeatureChange"][];
+                            stopped: {
+                                feature?: string;
+                                /** Format: date-time */
+                                at?: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeatureReleasesPause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            /** Format: date-time */
+                            releases_paused_at?: string | null;
+                            releases: components["schemas"]["AdminFeatureChange"][];
+                            stopped: {
+                                feature?: string;
+                                /** Format: date-time */
+                                at?: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeatureReleasesResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            /** Format: date-time */
+                            releases_paused_at?: string | null;
+                            releases: components["schemas"]["AdminFeatureChange"][];
+                            stopped: {
+                                feature?: string;
+                                /** Format: date-time */
+                                at?: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeaturePlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            plans: {
+                                key?: string;
+                                name?: string;
+                                name_ar?: string;
+                                workspaces?: number;
+                                active?: boolean;
+                                limits?: {
+                                    included_orders?: number;
+                                    seats?: number;
+                                    numbers?: number;
+                                    daily_broadcast_limit?: number;
+                                } | null;
+                            }[];
+                            features: {
+                                feature?: string;
+                                plans?: string[];
+                                percent?: number;
+                                needs?: string[];
+                            }[];
+                            everyone: string[];
+                            not_sold: string[];
+                            result?: components["schemas"]["AdminFeatureEffect"];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminFeaturePlansUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    changes: {
+                        feature: string;
+                        plan: string;
+                        included: boolean;
+                    }[];
+                    /**
+                     * @description When a plan loses a feature its workspaces have: `renewal` keeps it until their term ends, `forever` for good (as overrides on their workspaces), `lock` locks it when saved. Required then (422 `choice-required`, with `losing` per feature).
+                     * @enum {string|null}
+                     */
+                    keep?: "renewal" | "forever" | "lock" | null;
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            plans: {
+                                key?: string;
+                                name?: string;
+                                name_ar?: string;
+                                workspaces?: number;
+                                active?: boolean;
+                                limits?: {
+                                    included_orders?: number;
+                                    seats?: number;
+                                    numbers?: number;
+                                    daily_broadcast_limit?: number;
+                                } | null;
+                            }[];
+                            features: {
+                                feature?: string;
+                                plans?: string[];
+                                percent?: number;
+                                needs?: string[];
+                            }[];
+                            everyone: string[];
+                            not_sold: string[];
+                            result?: components["schemas"]["AdminFeatureEffect"];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeaturePlansPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    changes: {
+                        feature: string;
+                        plan: string;
+                        included: boolean;
+                    }[];
+                    /**
+                     * @description When a plan loses a feature its workspaces have: `renewal` keeps it until their term ends, `forever` for good (as overrides on their workspaces), `lock` locks it when saved. Required then (422 `choice-required`, with `losing` per feature).
+                     * @enum {string|null}
+                     */
+                    keep?: "renewal" | "forever" | "lock" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeatureEffect"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminFeatureUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": WithRequired<components["schemas"]["AdminFeatureChangeInput"], "reason">;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeaturePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminFeatureChangeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeatureEffect"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeaturePick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeatureUnpick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeaturePause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeatureResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeatureRollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                    percent: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeatureEmergencyOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeatureEmergencyLift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeatureCancelChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+                change: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFeatureReschedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+                change: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    at: string;
+                    /** @description Why: kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeature"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    workspaceFeatureSeen: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    workspaceFeatureNotify: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            notify?: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workspaceFeatureUpgradeRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. Stored responses are budgeted per hour, per user and per workspace: over budget a write still runs but is not kept (`Idempotency-Stored: false`; a retry runs again), and a write that requires the key is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            sent?: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workspaceFeatureTeamVisibility: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hidden: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            features?: {
+                                [key: string]: boolean;
+                            };
+                            items?: components["schemas"]["WorkspaceFeatureItem"][];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
     listNotifications: {
         parameters: {
             query?: {
@@ -46124,3 +47963,6 @@ export interface operations {
         };
     };
 }
+type WithRequired<T, K extends keyof T> = T & {
+    [P in K]-?: T[P];
+};
