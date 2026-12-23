@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Support\Sharding\Catalog;
 use Illuminate\Support\Str;
 use Modules\Platform\Domain\PlatformRole;
+use Tests\TestCase;
 
 require_once __DIR__.'/../PlatformHelpers.php';
 
@@ -23,7 +24,7 @@ function wnEntry(array $extra = []): array
         'body_ar' => 'اطلب عربون من العميل', 'body_en' => 'Ask a risky customer for a deposit', 'link' => '/orders', 'reason' => 'release 1.8.0', ...$extra];
 }
 
-function wnSeller(array $seller): \Tests\TestCase
+function wnSeller(array $seller): TestCase
 {
     app('auth')->forgetGuards();
 

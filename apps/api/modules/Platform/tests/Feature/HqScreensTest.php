@@ -10,6 +10,8 @@ use Illuminate\Support\Str;
 use Modules\Identity\Application\AccountAdministration;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Platform\Domain\PlatformRole;
+use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Domain\Provider;
 use Modules\Workspaces\Application\AuditLog;
 
 require_once __DIR__.'/../PlatformHelpers.php';
@@ -251,7 +253,7 @@ describe('staff (H18)', function (): void {
 
 describe('health (H11)', function (): void {
     it('lists each connected number\'s provider state, lab numbers left out, and never a message', function (): void {
-        $number = inWs($this->ws, fn () => app(\Modules\WhatsApp\Application\ConnectNumber::class)->handle(\Modules\WhatsApp\Domain\Provider::Fake, 'PNID-H', ['api_key' => 'secret-api-key']));
+        $number = inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-H', ['api_key' => 'secret-api-key']));
         inWs($this->ws, fn () => DB::table('whatsapp_numbers')->where('id', $number->id)->update(['quality_rating' => 'RED', 'messaging_tier' => 'TIER_1K', 'health_checked_at' => now()]));
         deliver($number, customerWrites(text: 'عنواني ١٢ شارع التحرير', pnid: 'PNID-H'));
 
