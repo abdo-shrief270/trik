@@ -33,13 +33,13 @@ describe('the language after sign-in (#89)', () => {
   })
 
   it('every language switch goes through useLanguage(), and sign-up sends the language', () => {
-    for (const f of ['app/components/AccountMenu.vue', 'app/components/AppMore.vue', 'app/components/AppCommandBar.vue', 'app/layouts/auth.vue', 'layers/settings/pages/settings/index.vue']) {
+    for (const f of ['app/components/AccountMenu.vue', 'app/components/AppMore.vue', 'app/components/AppCommandBar.vue', 'app/components/SiteHeader.vue', 'layers/settings/pages/settings/index.vue']) {
       expect(app(f), f).toContain('useLanguage()')
       expect(app(f), f).not.toMatch(/\bsetLocale\(/)
     }
     expect(app('app/composables/useLanguage.ts')).toContain('session.saveLocale(code)')
     expect(app('app/stores/session.ts')).toContain("PATCH('/auth/me', { body: { locale: code } })")
-    expect(app('layers/auth/pages/sign-up.vue')).toMatch(/locale: isAppLocale\(locale\.value\)/)
+    expect(app('layers/auth/components/SignUpForm.vue')).toMatch(/locale: isAppLocale\(locale\.value\)/)
   })
 })
 

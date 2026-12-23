@@ -1,6 +1,6 @@
 // What the visual checks open: every page of the three apps, plus the states that only show with the right data.
 // A page is [name, url]; the screenshot is <app>/<name>[.<variant>]-<ar|en>-<1440|390>.png.
-import { FIRST_ID, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
+import { FIRST_ID, PAY, TRACK, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
 
 const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
@@ -55,6 +55,9 @@ export const WEB = [
   // the guided setup (W50 to W52) and every way connecting WhatsApp can stop (W53)
   ['setup', '/setup'], ['setup-whatsapp', '/setup?step=whatsapp'], ['setup-store', '/setup?step=store'], ['setup-payments', '/setup?step=payments'], ['setup-rules', '/setup?step=rules'], ['whatsapp-problems', '/settings/whatsapp-problems?code=number-registered-elsewhere'],
   ['automation-runs', `/automations/${ORDER}/runs`], ['automation-run', `/automations/${ORDER}/runs`],
+  // access: a new request to support (its own screen on a phone), help, the shortcuts, an address that leads nowhere, the
+  // steps after the email is confirmed
+  ['support-new', '/support?new=1&from=/orders'], ['support-details', `/support/${ORDER}`], ['support-search', '/support'], ['help', '/help'], ['help-menu', '/orders'], ['shortcuts', '/help'], ['not-found', '/orders/1048/old'], ['not-found-search', '/shop/1048'], ['verified-setup', '/verified'],
 ]
 
 /** Signed out. */
@@ -63,6 +66,10 @@ export const WEB_GUEST = [
   ['reset-password', '/reset-password?token=demo&email=owner@example.test'], ['invite', '/invite/demo-token'], ['verified', '/verified'],
   // the daily summary's unsubscribe link (#226): a good one, and a broken one
   ['unsubscribe', `/unsubscribe?u=${ORDER}&w=${ORDER}&signature=${'ab12'.repeat(16)}`], ['unsubscribe-invalid', '/unsubscribe?u=someone'],
+  // the code step, "check your email", an address that leads nowhere
+  ['two-factor', '/sign-in'], ['two-factor-recovery', '/sign-in'], ['forgot-sent', '/forgot-password'], ['not-found-guest', '/nothing/here'],
+  // what a shop's customer opens: a payment link in each state, and an order's steps
+  ...['open', 'paid', 'expired', 'cancelled', 'refunded', 'failed', 'missing'].map((s) => [`pay-${s}`, `/pay/${PAY(s)}`]), ['track', `/track/${TRACK('out')}`], ['track-placed', `/track/${TRACK('placed')}`], ['track-cancelled', `/track/${TRACK('cancelled')}`],
 ]
 
 /** Signed-out forms submitted with mistakes: the error summary, the field errors, where the keyboard lands. */
@@ -89,8 +96,8 @@ export const WEB_STATES = {
   // the settings, and a campaign the budget refuses before it is sent)
   agentown: ['reports-agents', 'home'],
   budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
-  error: ['comments', 'duplicates', 'notifications', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'campaigns', 'automations', 'automation'],
-  loading: ['comments', 'reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'campaigns', 'campaign', 'automations', 'automation'],
+  error: ['support', 'support-ticket', 'comments', 'duplicates', 'notifications', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'campaigns', 'automations', 'automation'],
+  loading: ['support', 'support-ticket', 'comments', 'reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'campaigns', 'campaign', 'automations', 'automation'],
   closed: ['inbox-chat', 'inbox-template'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
@@ -111,6 +118,11 @@ export const WEB_STATES = {
   featuremember: ['campaigns'],
   featuresoon: ['campaigns'],
   featurenew: ['automations'],
+  // Trik cannot be reached, and is being updated (C8)
+  down: ['home'],
+  updating: ['home'],
+  ticketclosed: ['support-ticket'],
+  ticketmissing: ['support-ticket'],
 }
 
 export const ADMIN = [
@@ -143,7 +155,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems'],
+  web: ['home', 'inbox', 'inbox-chat', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems', 'sign-up', 'forgot-password', 'forgot-sent', 'reset-password', 'two-factor', 'invite', 'verified', 'verified-setup', 'unsubscribe', 'support', 'support-ticket', 'support-new', 'support-details', 'help', 'help-menu', 'shortcuts', 'not-found', 'not-found-search', 'not-found-guest', 'pay-open', 'pay-paid', 'pay-expired', 'track', 'billing-invoice-print'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
   landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }

@@ -133,7 +133,7 @@ onMounted(() => emailInput.value?.focus())
       <UiButton type="submit" size="lg" block :loading="busy">{{ t('twoFactor.verify') }}</UiButton>
       <p class="flex items-start gap-2 text-caption text-muted lg:hidden"><UiIcon name="lock" :size="14" class="mt-0.5" /><span>{{ t('auth.panel.twoFactor.title') }} {{ t('auth.panel.twoFactor.body') }}</span></p>
       <div class="flex flex-wrap justify-between gap-3 font-medium">
-        <button type="button" class="relative text-indigo hit-44 hover:underline" @click="switchCode">{{ useRecovery ? t('twoFactor.useApp') : t('twoFactor.useRecovery') }}</button>
+        <button type="button" class="relative text-indigo hit-44 hover:underline" data-recovery @click="switchCode">{{ useRecovery ? t('twoFactor.useApp') : t('twoFactor.useRecovery') }}</button>
         <button type="button" class="relative text-muted hit-44 hover:text-ink" @click="backToPassword">{{ t('twoFactor.back') }}</button>
       </div>
     </form>

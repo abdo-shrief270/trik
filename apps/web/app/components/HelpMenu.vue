@@ -55,7 +55,7 @@ const tile = 'flex min-h-11 items-center gap-2 rounded-control border border-out
         <a :href="statusHref" target="_blank" rel="noopener" :class="rowClass"><UiIcon name="activity" :size="18" class="text-muted" /><span class="min-w-0 flex-1">{{ t('shell.help.status') }}</span><UiChip v-if="overall" :tone="STATUS_CHIP[overall]">{{ t(`shell.help.states.${overall}`) }}</UiChip><span class="sr-only">{{ t('ui.newTab') }}</span></a>
       </li>
       <li>
-        <button type="button" :class="rowClass" aria-haspopup="dialog" @click="shortcuts = true"><UiIcon name="keyboard" :size="18" class="text-muted" /><span class="min-w-0 flex-1">{{ t('shortcuts.title') }}<span class="block text-caption text-muted">{{ t('shell.help.shortcutsHint') }}</span></span><UiIcon name="chevronRight" :size="16" class="text-muted" /></button>
+        <button type="button" :class="rowClass" aria-haspopup="dialog" data-shortcuts @click="shortcuts = true"><UiIcon name="keyboard" :size="18" class="text-muted" /><span class="min-w-0 flex-1">{{ t('shortcuts.title') }}<span class="block text-caption text-muted">{{ t('shell.help.shortcutsHint') }}</span></span><UiIcon name="chevronRight" :size="16" class="text-muted" /></button>
       </li>
       <li>
         <NuxtLink :to="support" :class="rowClass"><UiIcon name="mail" :size="18" class="text-muted" /><span class="min-w-0 flex-1">{{ t('support.contact') }}</span><UiIcon name="chevronRight" :size="16" class="text-muted" /></NuxtLink>
@@ -70,7 +70,7 @@ const tile = 'flex min-h-11 items-center gap-2 rounded-control border border-out
         <UiIcon name="help" :size="20" />
       </button>
       <UiTooltip v-else :text="t('nav.help')" side="end" :describe="false">
-        <button type="button" v-bind="attrs" class="relative grid size-10 place-items-center rounded-card transition-colors duration-fast hit-44" :class="active ? 'bg-indigo-soft text-indigo' : 'text-muted hover:bg-surface-hover hover:text-ink'" :aria-label="t('nav.help')" @click="loadStatus(); toggle()">
+        <button type="button" v-bind="attrs" data-help class="relative grid size-10 place-items-center rounded-card transition-colors duration-fast hit-44" :class="active ? 'bg-indigo-soft text-indigo' : 'text-muted hover:bg-surface-hover hover:text-ink'" :aria-label="t('nav.help')" @click="loadStatus(); toggle()">
           <UiIcon name="help" :size="20" />
         </button>
       </UiTooltip>
