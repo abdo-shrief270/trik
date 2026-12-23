@@ -3,12 +3,13 @@
 const props = withDefaults(
   defineProps<{
     context?: string
-    variant?: 'primary' | 'dark' | 'light' | 'ghost' | 'ghost-dark'
+    variant?: 'primary' | 'light' | 'ghost'
     size?: 'md' | 'lg'
     magnetic?: boolean
-    arrow?: boolean
+    /** The chat bubble before the label (everywhere but the header's small button). */
+    chat?: boolean
   }>(),
-  { context: undefined, variant: 'primary', size: 'md', magnetic: false, arrow: false },
+  { context: undefined, variant: 'primary', size: 'md', magnetic: false, chat: true },
 )
 
 const { t } = useI18n()
@@ -22,7 +23,7 @@ const link = computed(() => startLink(props.context))
     :variant="variant"
     :size="size"
     :magnetic="magnetic"
-    :arrow="arrow"
+    :chat="chat"
     :target="link.external ? '_blank' : undefined"
     :rel="link.external ? 'noopener' : undefined"
   >

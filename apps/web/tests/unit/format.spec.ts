@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formatDate, formatDateTime, formatDuration, formatMoney, formatNumber, formatPercent, formatPhone, formatTime,
+  currencyLabel, formatDate, formatDateTime, formatDuration, formatMoney, formatNumber, formatPercent, formatPhone, formatTime,
   hasEasternDigits, intlLocale, orderNo, pluralForm, relativeTime, toWesternDigits,
 } from '../../layers/ui/utils/format'
 import { clockTime, dayLabel, shortTime } from '../../app/utils/format'
@@ -38,7 +38,13 @@ describe('the shared formatters', () => {
     expect(formatPercent(null, 'ar')).toBe('—')
     expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'en')).toMatch(/^EGP\s1,250$/) // a no-break space
     expect(formatMoney({ amount: 125050, currency: 'EGP' }, 'en')).toMatch(/^EGP\s1,250\.50$/)
-    expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'ar')).toContain('1,250')
+    // Arabic: the number, then the currency as people write it, isolated so it reads right inside any direction
+    expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'ar')).toBe('\u20671,250 ج.م\u2069')
+    expect(formatMoney({ amount: 125050, currency: 'EGP' }, 'ar')).toBe('\u20671,250.50 ج.م\u2069')
+    expect(formatMoney({ amount: -20500, currency: 'EGP' }, 'ar')).toBe('\u2067\u2066-205\u2069 ج.م\u2069')
+    expect(formatMoney({ amount: 125000, currency: 'SAR' }, 'ar')).toContain('1,250 ر.س')
+    expect(formatMoney({ amount: 4100, currency: 'USD' }, 'ar')).toMatch(/USD/)
+    expect([currencyLabel('EGP', 'ar'), currencyLabel('EGP', 'en'), currencyLabel('USD', 'ar')]).toEqual(['ج.م', 'EGP', 'USD'])
     expect(formatMoney(null, 'ar')).toBe('—')
   })
 

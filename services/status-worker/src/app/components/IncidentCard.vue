@@ -1,26 +1,27 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ago, cairoTime } from '../../shared/i18n'
+import { shown } from '../../shared/i18n'
 import type { Incident } from '../../shared/status'
-import { href, store, t } from '../state'
+import { affectsLine, edge, kindLabel, kindTone, statusLabel, statusTone, updatesOf, windowLine } from '../../shared/view'
+import { href, store } from '../state'
+import UpdateList from './UpdateList.vue'
 
-/** One incident or planned maintenance: newest update first, Cairo times. Text is plain: never rendered as HTML. */
-const props = defineProps<{ incident: Incident; full?: boolean }>()
+/** One incident or planned maintenance on the home page: its two newest updates, Cairo times. Text is plain. */
+const props = defineProps<{ incident: Incident }>()
 const i = computed(() => props.incident)
-const updates = computed(() => (props.full ? i.value.updates : i.value.updates.slice(0, 2)))
-const tone = computed(() => (i.value.kind === 'maintenance' ? 'maintenance' : i.value.resolved_at ? 'operational' : i.value.impact === 'minor' || i.value.impact === 'none' ? 'degraded' : 'outage'))
+const status = computed(() => statusLabel(i.value.status, store.lang))
+const line = computed(() => windowLine(i.value, store.lang, store.now))
+const affects = computed(() => affectsLine(i.value, store.lang))
 </script>
 
 <template>
-  <article class="card incident" :class="`edge-${tone}`">
-    <h3><a :href="href(`/incidents/${i.id}`)">{{ i.title[store.lang] }}</a></h3>
-    <p v-if="i.scheduled_start && i.scheduled_end" class="muted small">{{ t('window', { from: cairoTime(i.scheduled_start, store.lang), to: cairoTime(i.scheduled_end, store.lang) }) }}</p>
-    <ol class="timeline">
-      <li v-for="(u, n) in updates" :key="n">
-        <strong>{{ t(`status.${u.status}`) }}</strong> · <span class="pre">{{ u.body[store.lang] }}</span>
-        <time class="muted small" :datetime="u.at">{{ cairoTime(u.at, store.lang) }} · {{ ago(u.at, store.lang) }}</time>
-      </li>
-    </ol>
-    <p v-if="i.components.length" class="muted small">{{ t('affects', { list: i.components.map((c) => t(`component.${c}`)).join(store.lang === 'ar' ? '، ' : ', ') }) }}</p>
+  <article :class="`card inc edge edge-${edge(i)}`">
+    <div class="inc-h">
+      <h3 class="h2 inc-t"><a :href="href(`/incidents/${i.id}`)">{{ shown(i.title[store.lang], store.lang) }}</a></h3>
+      <span class="chips"><span :class="`chip ${kindTone(i)}`">{{ kindLabel(i, store.lang) }}</span><span v-if="status" :class="`chip ${statusTone(i.status)}`">{{ status }}</span></span>
+    </div>
+    <p v-if="line" class="small muted inc-w">{{ line }}</p>
+    <UpdateList :updates="updatesOf(i, store.lang, store.now, 2)" />
+    <p v-if="affects" class="small muted inc-a">{{ affects }}</p>
   </article>
 </template>

@@ -11,10 +11,13 @@ export default defineNuxtConfig({
   app: {
     pageTransition: { name: 'page', mode: 'out-in' },
     head: {
-      htmlAttrs: { lang: 'ar' },
+      htmlAttrs: { lang: 'ar', dir: 'rtl' }, // the static 404.html has only these; every page sets its own
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-        { name: 'theme-color', content: '#14121F' },
+        // the header's surface, in each theme (the same values as --trik-surface-card)
+        { name: 'theme-color', content: '#FFFFFF', media: '(prefers-color-scheme: light)' },
+        { name: 'theme-color', content: '#181724', media: '(prefers-color-scheme: dark)' },
+        { name: 'color-scheme', content: 'light dark' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
     },
@@ -52,6 +55,14 @@ export default defineNuxtConfig({
       appUrl: 'https://app.trik.chat',
       // Where "Was this guide helpful?" posts its answer (NUXT_PUBLIC_HELP_FEEDBACK_URL). Empty: the question is not shown.
       helpFeedbackUrl: '',
+    },
+  },
+
+  hooks: {
+    // The 3D mark and the road's scroll animation load only where they run (a wide or capable device, motion allowed):
+    // no <link rel="prefetch"> for their chunks, or every phone would download them anyway.
+    'build:manifest': (manifest) => {
+      for (const [id, chunk] of Object.entries(manifest)) if (/mark3d|[\\/]gsap[\\/]/.test(id)) chunk.prefetch = false
     },
   },
 
