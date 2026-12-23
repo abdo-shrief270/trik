@@ -49,6 +49,7 @@ final class BillingStats
      */
     public function couponUses(int $limit = 20): array
     {
+        /** @var list<stdClass> $rows */
         $rows = Catalog::select('select * from admin_coupon_uses(?)', [$limit]);
         $codes = Catalog::table('billing_coupons')->whereIn('id', array_values(array_unique(array_map(fn (stdClass $r): string => (string) $r->coupon_id, $rows))))->pluck('code', 'id');
         $workspaceIds = array_values(array_unique(array_map(fn (stdClass $r): string => (string) $r->workspace_id, $rows)));
