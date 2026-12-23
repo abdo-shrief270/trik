@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanCode, groupSecret, qrSvg, recoveryCodesFile } from '../../app/utils/twoFactor'
+import { cleanCode, codeDigits, groupSecret, qrSvg, recoveryCodesFile } from '../../app/utils/twoFactor'
 
 describe('two-step sign-in helpers', () => {
   it('draws the QR code as an SVG locally', () => {
@@ -23,5 +23,12 @@ describe('two-step sign-in helpers', () => {
     expect(file).toContain('nour@example.com · 2026-11-29')
     expect(file).toContain('abcde-fghjk\nmnpqr-stuvw')
     expect(file).toContain('رموز الاسترداد')
+  })
+
+  it('keeps the digits of what is typed or pasted in the code boxes, six at most', () => {
+    expect(codeDigits('391 204')).toBe('391204')
+    expect(codeDigits('٣٩١٢٠٤')).toBe('391204')
+    expect(codeDigits('code: 39-12-04-77')).toBe('391204')
+    expect(codeDigits('abc')).toBe('')
   })
 })

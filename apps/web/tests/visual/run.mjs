@@ -351,6 +351,28 @@ async function act(page, job) {
       await page.waitForTimeout(300)
     }
   }
+  // access: the code step (right password, two digits typed), a sent reset link, the help menu, the details panel
+  if (job.name === 'two-factor' || job.name === 'two-factor-recovery') {
+    await page.locator('main input[type=email]').fill('nadine@example.test')
+    await page.locator('main input[type=password]').fill('demo-password-1')
+    await click('main form button[type=submit]')
+    if (job.name === 'two-factor') await page.locator('main input[autocomplete=one-time-code]').pressSequentially('39a1')
+    else await click('main [data-recovery]')
+  }
+  if (job.name === 'forgot-sent') {
+    await page.locator('main input[type=email]').fill('nadine@example.test')
+    await click('main form button[type=submit]')
+  }
+  // the session is asked for three times (about six seconds) before the app says it cannot open
+  if (job.state === 'down' || job.state === 'updating') await page.locator('main h1').waitFor({ timeout: 12_000 })
+  if (job.name === 'help-menu') await click('nav [data-help]')
+  if (job.name === 'whats-new') await click('main [data-whats-new]')
+  if (job.name === 'shortcuts') await click('main [data-shortcuts]')
+  if (job.name === 'support-details' && job.viewport.width < 1200) await click('main [data-ui-frame-aside]')
+  if (job.name === 'support-search') {
+    await page.locator('main input[type=search]').first().fill('لا يوجد')
+    await page.waitForTimeout(300)
+  }
   if (job.variant === 'invalid') {
     // A password that meets one rule of three, so the live checklist shows both states; everything else empty.
     const password = page.locator('main input[autocomplete=new-password]').first()

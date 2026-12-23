@@ -193,7 +193,7 @@ export function shellSection(path: string): ShellSection | null {
 
 /** "More" on the phone tab bar is current when the page is one the More page holds (not one of the four tabs), or the More page itself. */
 export function moreIsCurrent(path: string): boolean {
-  if (path === '/more') return true
+  if (path === '/more' || path === '/help') return true
   const section = shellSection(path)
   return section !== null && !SHELL_NAV.some((i) => i.tab && i.id === section)
 }
