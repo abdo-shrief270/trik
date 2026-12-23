@@ -73,9 +73,15 @@ final readonly class Rule
 
                 continue;
             }
+            $to = $change['percent'] ?? $percent;
+            if ($change['scheduled'] && $to < $percent && in_array($state, [self::STATE_PLANS, self::STATE_EVERYONE], true)
+                && ($change['state'] ?? $state) === $state && ($change['plans'] ?? $plans) == $plans) {
+                // a step planned earlier never takes a feature back (after "everyone now"): only a roll back made now lowers it
+                $to = $percent;
+            }
             $state = $change['state'] ?? $state;
             $plans = $change['plans'] ?? $plans;
-            $percent = $change['percent'] ?? $percent;
+            $percent = $to;
             $changedAt = $change['at'];
         }
 

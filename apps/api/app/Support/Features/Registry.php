@@ -91,33 +91,80 @@ final class Registry
     /** @return Raw */
     public static function load(): array
     {
+        // one statement: see Features::load()
+        $row = Catalog::selectOne(<<<'SQL'
+            select (select json_agg(json_build_object('feature', r.feature, 'stage', r.stage, 'seller_view', r.seller_view,
+                    'expected_at', floor(extract(epoch from r.expected_at))::bigint, 'paused_at', floor(extract(epoch from r.paused_at))::bigint,
+                    'emergency_at', floor(extract(epoch from r.emergency_at))::bigint)) from platform_feature_rules r) as rules,
+                (select json_agg(json_build_object('id', c.id, 'feature', c.feature, 'at', floor(extract(epoch from c.at))::bigint,
+                    'scheduled', c.scheduled, 'state', c.state, 'plans', c.plans, 'percent', c.percent) order by c.at, c.created_at, c.id)
+                    from platform_feature_changes c where c.status = 'active') as changes,
+                (select floor(extract(epoch from p.releases_paused_at))::bigint from platform_feature_controls p where p.id = 1) as releases_paused_at
+            SQL);
         $rules = [];
-        foreach (Catalog::table('platform_feature_rules')->get(['feature', 'stage', 'seller_view', 'expected_at', 'paused_at', 'emergency_at']) as $row) {
-            $rules[(string) $row->feature] = [
-                'stage' => $row->stage !== null ? (string) $row->stage : null,
-                'seller_view' => (string) $row->seller_view,
-                'expected_at' => self::ts($row->expected_at),
-                'paused_at' => self::ts($row->paused_at),
-                'emergency_at' => self::ts($row->emergency_at),
+        foreach (self::rows($row->rules ?? null) as $r) {
+            $rules[(string) $r['feature']] = [
+                'stage' => $r['stage'] !== null ? (string) $r['stage'] : null,
+                'seller_view' => (string) $r['seller_view'],
+                'expected_at' => self::int($r['expected_at']),
+                'paused_at' => self::int($r['paused_at']),
+                'emergency_at' => self::int($r['emergency_at']),
             ];
         }
         $changes = [];
-        $rows = Catalog::table('platform_feature_changes')->where('status', 'active')->orderBy('at')->orderBy('created_at')->orderBy('id')
-            ->get(['id', 'feature', 'at', 'scheduled', 'state', 'plans', 'percent']);
-        foreach ($rows as $row) {
-            $plans = $row->plans !== null ? json_decode((string) $row->plans, true) : null;
-            $changes[(string) $row->feature][] = [
-                'id' => (string) $row->id,
-                'at' => (int) self::ts($row->at),
-                'scheduled' => (bool) $row->scheduled,
-                'state' => $row->state !== null ? (string) $row->state : null,
-                'plans' => is_array($plans) ? array_values(array_map('strval', $plans)) : null,
-                'percent' => $row->percent !== null ? (int) $row->percent : null,
+        foreach (self::rows($row->changes ?? null) as $c) {
+            $changes[(string) $c['feature']][] = [
+                'id' => (string) $c['id'],
+                'at' => (int) $c['at'],
+                'scheduled' => (bool) $c['scheduled'],
+                'state' => $c['state'] !== null ? (string) $c['state'] : null,
+                'plans' => is_array($c['plans']) ? array_values(array_map('strval', $c['plans'])) : null,
+                'percent' => self::int($c['percent']),
             ];
         }
-        $paused = Catalog::table('platform_feature_controls')->where('id', 1)->value('releases_paused_at');
+        $paused = self::int($row->releases_paused_at ?? null);
+        $now = self::now();
+        foreach ($rules as $feature => $row) {
+            if (isset($changes[$feature])) {
+                $changes[$feature] = self::compact($feature, $row, $changes[$feature], $paused, $now);
+            }
+        }
 
-        return ['rules' => $rules, 'changes' => $changes, 'releases_paused_at' => self::ts($paused)];
+        return ['rules' => $rules, 'changes' => $changes, 'releases_paused_at' => $paused];
+    }
+
+    /**
+     * The changes that have applied become one (they can't be moved or held any more), so what every request reads and
+     * folds stays small however long a feature's history is. The ones still to come are kept as they are.
+     *
+     * @param  RuleRow  $row
+     * @param  list<ChangeRow>  $changes
+     * @return list<ChangeRow>
+     */
+    private static function compact(string $feature, array $row, array $changes, ?int $releasesPausedAt, int $now): array
+    {
+        $rule = Rule::fold($feature, $row, $changes, $releasesPausedAt, $now);
+        if ($rule->changedAt === null) {
+            return $changes;
+        }
+        $holds = array_filter([$row['paused_at'], $releasesPausedAt], static fn (?int $t): bool => $t !== null);
+        $hold = $holds === [] ? null : min($holds);
+        $waiting = array_values(array_filter($changes, static fn (array $c): bool => $c['at'] > $now || ($c['scheduled'] && $hold !== null && $c['at'] > $hold)));
+
+        return [['id' => '', 'at' => $rule->changedAt, 'scheduled' => false, 'state' => $rule->state, 'plans' => $rule->plans, 'percent' => $rule->percent], ...$waiting];
+    }
+
+    /** @return list<array<string, mixed>> the rows of a json_agg() column (null when there are none) */
+    public static function rows(mixed $json): array
+    {
+        $rows = is_string($json) ? json_decode($json, true, 32, JSON_THROW_ON_ERROR) : null;
+
+        return is_array($rows) ? array_values(array_filter($rows, is_array(...))) : [];
+    }
+
+    public static function int(mixed $value): ?int
+    {
+        return $value === null ? null : (int) $value;
     }
 
     public static function ts(mixed $value): ?int

@@ -49,7 +49,7 @@ final class FeatureRules
     {
         $plan = $this->plan($feature, $input);
 
-        return ['at' => gmdate('Y-m-d\TH:i:s\Z', $plan['until']), 'changes' => $plan['diff'], 'needs' => $plan['needs'], 'widens' => array_keys($plan['widened'])];
+        return ['at' => gmdate('Y-m-d\TH:i:s\Z', $plan['until']), 'changes' => $plan['diff'], 'needs' => $plan['needs'], 'widens' => self::touched($plan)];
     }
 
     /**
@@ -65,6 +65,9 @@ final class FeatureRules
         if ($plan['needs'] !== [] && ! ($input['with_needs'] ?? false)) {
             throw Problem::make(409, 'feature-needs', 'A feature this one needs is off for some of the workspaces it would reach. Turn both on in one change (with_needs), or widen the need first.', ['needs' => $plan['needs']]);
         }
+        if ($plan['cut'] !== []) {
+            throw Problem::unprocessable('choice-required', 'Some workspaces would lose a feature their plan includes. Take it out of a plan on the plan matrix, which asks what current customers keep.', ['losing' => [$feature => count($plan['cut'])]]);
+        }
         $before = Registry::rule($feature);
 
         Catalog::transaction(function () use ($feature, $input, $reason, $plan, $before): void {
@@ -73,9 +76,19 @@ final class FeatureRules
             if ($meta !== []) {
                 Catalog::table('platform_feature_rules')->where('feature', $feature)->update([...$meta, 'updated_by' => $this->staff->userId(), 'updated_at' => now()]);
             }
-            foreach ($plan['widened'] as $need => $entry) {
+            foreach ($plan['widened'] as $need => $entries) {
                 $this->ensureRule($need);
-                $this->insertChange($need, $entry, "Needed by {$feature}: {$reason}");
+                foreach ($entries as $entry) {
+                    $this->insertChange($need, $entry, "Needed by {$feature}: {$reason}");
+                }
+            }
+            foreach ($plan['picks'] as $need => $workspaces) {
+                $this->ensureRule($need);
+                foreach ($workspaces as $workspaceId) {
+                    Catalog::table('platform_feature_picks')->insertOrIgnore(['feature' => $need, 'workspace_id' => $workspaceId,
+                        'reason' => mb_substr("Needed by {$feature}: {$reason}", 0, 500), 'added_by' => $this->staff->userId(), 'added_at' => now()]);
+                    Features::invalidate($workspaceId);
+                }
             }
             foreach ($plan['entries'] as $entry) {
                 $this->insertChange($feature, $entry, $reason);
@@ -84,12 +97,22 @@ final class FeatureRules
             $this->record('features.changed', $feature, $reason, [
                 'before' => $before !== null ? self::summary($before) : null,
                 'change' => array_diff_key($input, ['with_needs' => true]),
-                'needs_widened' => array_keys($plan['widened']),
+                'needs_widened' => self::touched($plan),
+                'needs_picked' => array_map(static fn (array $ws): int => count($ws), $plan['picks']),
                 'preview' => $plan['diff'],
             ]);
         });
 
-        return ['changes' => $plan['diff'], 'widens' => array_keys($plan['widened'])];
+        return ['changes' => $plan['diff'], 'widens' => self::touched($plan)];
+    }
+
+    /**
+     * @param  array{widened: array<string, list<ChangeRow>>, picks: array<string, list<string>>, ...}  $plan
+     * @return list<string> the needs a change turns on with it
+     */
+    private static function touched(array $plan): array
+    {
+        return array_values(array_unique([...array_keys($plan['widened']), ...array_keys($plan['picks'])]));
     }
 
     /** Pick a customer: on for that workspace whatever its plan, outside the steps (an override still wins). */
@@ -203,11 +226,31 @@ final class FeatureRules
     {
         Catalog::transaction(function () use ($feature, $changeId, $at, $reason): void {
             $from = $this->pendingChange($feature, $changeId);
+            $this->keepOrder($feature, $changeId, $from, $at);
             Catalog::table('platform_feature_changes')->where('id', $changeId)
                 ->update(['at' => $at, 'scheduled' => true, 'noted_at' => null, 'updated_at' => now()]);
             Registry::invalidate();
             $this->record('features.rescheduled', $feature, $reason, ['change' => $changeId, 'from' => $from->toIso8601ZuluString(), 'to' => $at->toIso8601ZuluString()]);
         });
+    }
+
+    /** A step keeps its place: moved past the next one (or before the last), the percent would go down. */
+    private function keepOrder(string $feature, string $changeId, CarbonImmutable $from, CarbonImmutable $at): void
+    {
+        $rows = Catalog::table('platform_feature_changes')->where('feature', $feature)->where('status', 'active')->where('scheduled', true)
+            ->whereNotNull('percent')->whereNull('noted_at')->get(['id', 'at', 'percent']);
+        $moved = $rows->firstWhere('id', $changeId);
+        if ($moved === null) {
+            return;
+        }
+        foreach ($rows as $row) {
+            $other = (int) Registry::ts($row->at);
+            $passesHigher = $other > $from->getTimestamp() && $other <= $at->getTimestamp() && (int) $row->percent > (int) $moved->percent;
+            $passesLower = $other < $from->getTimestamp() && $other >= $at->getTimestamp() && (int) $row->percent < (int) $moved->percent;
+            if ($passesHigher || $passesLower) {
+                throw Problem::unprocessable('steps-out-of-order', 'Each step needs a higher percent and a later time than the one before.');
+            }
+        }
     }
 
     public function cancel(string $feature, string $changeId, string $reason): void
@@ -247,6 +290,8 @@ final class FeatureRules
             // features paused on their own move when they are resumed
             $features = array_values(Catalog::table('platform_feature_rules')->whereNull('paused_at')->pluck('feature')->map(fn ($f): string => (string) $f)->all());
             $shifted = $this->shift($features, CarbonImmutable::parse((string) $paused));
+            // what a feature paused meanwhile was already holding back stays held until that feature is resumed
+            Catalog::table('platform_feature_rules')->where('paused_at', '>', $paused)->update(['paused_at' => $paused, 'updated_at' => now()]);
             Catalog::table('platform_feature_controls')->where('id', 1)->update(['releases_paused_at' => null, 'paused_reason' => null, 'paused_by' => $this->staff->userId(), 'updated_at' => now()]);
             Registry::invalidate();
             $this->record('features.releases_resumed', null, $reason, ['moved' => $shifted]);
@@ -307,6 +352,21 @@ final class FeatureRules
                 'losing' => array_map(static fn (array $ws): int => count($ws), $losing),
             ]);
         }
+        // added to a plan that doesn't have what the feature needs: nobody on it would get it
+        $blocked = [];
+        foreach (array_keys($sets) as $feature) {
+            foreach ($after as $workspaceId => $decisions) {
+                $need = self::blocker($before[$workspaceId], $feature) === null ? self::blocker($decisions, $feature) : null;
+                if ($need !== null) {
+                    $blocked[$need] = ($blocked[$need] ?? 0) + 1;
+                }
+            }
+        }
+        if ($blocked !== [] && ! $dryRun) {
+            ksort($blocked);
+            throw Problem::make(409, 'feature-needs', 'A feature this one needs is not on the same plans. Tick both in one change.',
+                ['needs' => array_map(static fn (string $f, int $n): array => ['feature' => $f, 'workspaces' => $n], array_keys($blocked), array_values($blocked))]);
+        }
         $diff = FeaturePopulation::diff($before, $after);
         $kept = $keep === 'lock' ? 0 : array_sum(array_map('count', $losing));
         if ($dryRun) {
@@ -320,7 +380,8 @@ final class FeatureRules
             if ($keep !== 'lock') {
                 foreach ($losing as $feature => $workspaces) {
                     foreach ($workspaces as $workspaceId => $periodEnd) {
-                        // an override set by staff already wins: it is left alone
+                        // an override set by staff already wins: it is left alone, unless its end has passed
+                        Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->where('feature', $feature)->where('ends_at', '<=', CarbonImmutable::now())->delete();
                         Catalog::table('workspace_features')->insertOrIgnore([
                             'workspace_id' => $workspaceId, 'feature' => $feature, 'enabled' => true,
                             'reason' => mb_substr("Kept from a plan change: {$reason}", 0, 500),
@@ -342,7 +403,7 @@ final class FeatureRules
      * The change worked out without saving: its timeline entries, the needs it widens, and what it does.
      *
      * @param  Input  $input
-     * @return array{entries: list<ChangeRow>, widened: array<string, ChangeRow>, diff: array<string, array{turns_on: int, turns_off: int}>, needs: list<array{feature: string, workspaces: int}>, until: int}
+     * @return array{entries: list<ChangeRow>, widened: array<string, list<ChangeRow>>, picks: array<string, list<string>>, diff: array<string, array{turns_on: int, turns_off: int}>, needs: list<array{feature: string, workspaces: int}>, cut: list<string>, until: int}
      */
     private function plan(string $feature, array $input): array
     {
@@ -352,6 +413,7 @@ final class FeatureRules
 
         $raw = Registry::raw();
         $base = $raw;
+        $this->onlyGrows($base, $feature, $entries);
         $raw['rules'][$feature] ??= self::defaultRow();
         $meta = $this->meta($input);
         if (array_key_exists('seller_view', $meta) && $meta['seller_view'] !== null) {
@@ -374,6 +436,7 @@ final class FeatureRules
 
         // the needs that keep it off: widen them (in the "after" picture) when asked, until nothing blocks
         $widened = [];
+        $picks = [];
         $needs = [];
         $after = $before;
         for ($round = 0; $round <= count(Dependencies::allNeeds($feature)); $round++) {
@@ -384,15 +447,91 @@ final class FeatureRules
             }
             $rules = Registry::rulesFrom($raw, $until);
             $target = $rules[$feature];
-            foreach ($needs as $need) {
-                $entry = self::widen($rules[$need['feature']] ?? null, $target, $entries[0]['at'] ?? $now, $now);
-                $widened[$need['feature']] = $entry;
-                $raw['rules'][$need['feature']] ??= self::defaultRow();
-                $raw['changes'][$need['feature']] = self::sorted([...($raw['changes'][$need['feature']] ?? []), $entry]);
+            foreach (array_column($needs, 'feature') as $need) {
+                if (isset($rules[$need]) && $rules[$need]->stoppedForEveryone()) {
+                    continue; // nothing widens an emergency off
+                }
+                if (! isset($widened[$need])) {
+                    $entry = self::widen($rules[$need] ?? null, $target, $entries[0]['at'] ?? $now, $now);
+                    $widened[$need][] = $entry;
+                    $raw['rules'][$need] ??= self::defaultRow();
+                    $raw['changes'][$need] = self::sorted([...($raw['changes'][$need] ?? []), $entry]);
+                }
+                // who the wider rule doesn't reach, picked by name: those the feature is picked for, and those who had the
+                // need another way (a pilot listed in the config): a need is never taken from anyone
+                $trial = FeaturePopulation::decide($states, Registry::rulesFrom($raw, $until), $until, $features);
+                foreach ($trial as $workspaceId => $decisions) {
+                    $lost = $before[$workspaceId][$need]->on && ! $decisions[$need]->on && $decisions[$need]->rule !== Decision::NEEDS;
+                    if ($lost || self::blocker($decisions, $feature) === $need) {
+                        $picks[$need][] = (string) $workspaceId;
+                        $state = $states[$workspaceId];
+                        $state['picks'][$need] = $now;
+                        $states[$workspaceId] = $state;
+                    }
+                }
             }
         }
 
-        return ['entries' => $entries, 'widened' => $widened, 'diff' => FeaturePopulation::diff($before, $after), 'needs' => $needs, 'until' => $until];
+        // steps can take the feature from someone on the way (by plan → everyone at 10%): counted as turned off too
+        $diff = FeaturePopulation::diff($before, $after);
+        $off = [];
+        foreach (array_unique(array_column($entries, 'at')) as $at) {
+            $was = FeaturePopulation::decide($states, Registry::rulesFrom($base, $at), $at, [$feature]);
+            $is = FeaturePopulation::decide($states, Registry::rulesFrom($raw, $at), $at, [$feature]);
+            foreach ($is as $workspaceId => $decisions) {
+                if ($was[$workspaceId][$feature]->on && ! $decisions[$feature]->on) {
+                    $off[$workspaceId] = true;
+                }
+            }
+        }
+        if (count($off) > ($diff[$feature]['turns_off'] ?? 0)) {
+            $diff[$feature] = ['turns_on' => $diff[$feature]['turns_on'] ?? 0, 'turns_off' => count($off)];
+            ksort($diff);
+        }
+
+        return ['entries' => $entries, 'widened' => $widened, 'picks' => $picks, 'diff' => $diff, 'needs' => $needs,
+            'cut' => self::cut($before, $after, $feature, Registry::rulesFrom($raw, $until)[$feature]), 'until' => $until];
+    }
+
+    /**
+     * A percent is only lowered now (a roll back, or a change made now that the preview counts), never at a later date.
+     *
+     * @param  Raw  $base
+     * @param  list<ChangeRow>  $entries
+     */
+    private function onlyGrows(array $base, string $feature, array $entries): void
+    {
+        $first = $entries[0] ?? null;
+        if ($first === null || ! $first['scheduled'] || $first['percent'] === null || ! isset($base['rules'][$feature])) {
+            return;
+        }
+        $rule = Registry::rulesFrom($base, $first['at'])[$feature];
+        if (in_array($rule->state, [Rule::STATE_PLANS, Rule::STATE_EVERYONE], true) && $first['percent'] < $rule->percent
+            && ($first['state'] ?? $rule->state) === $rule->state && ($first['plans'] ?? $rule->plans) == $rule->plans) {
+            throw Problem::unprocessable('steps-out-of-order', 'A step at a later date can only raise the percent. Roll back to lower it now.');
+        }
+    }
+
+    /**
+     * The workspaces whose plan is taken out of a feature that stays sold by plan.
+     *
+     * @param  array<string, array<string, Decision>>  $before
+     * @param  array<string, array<string, Decision>>  $after
+     * @return list<string>
+     */
+    private static function cut(array $before, array $after, string $feature, Rule $rule): array
+    {
+        if ($rule->state !== Rule::STATE_PLANS) {
+            return [];
+        }
+        $cut = [];
+        foreach ($after as $workspaceId => $decisions) {
+            if ($before[$workspaceId][$feature]->rule === Decision::PLAN && $decisions[$feature]->rule === Decision::NOT_IN_PLAN) {
+                $cut[] = (string) $workspaceId;
+            }
+        }
+
+        return $cut;
     }
 
     /**
@@ -437,15 +576,16 @@ final class FeatureRules
     }
 
     /**
-     * A need, widened so it is on wherever the feature that needs it is: a need that is off (or follows a config that
-     * leaves it off) takes the feature's state; otherwise the wider of the two. Plans are joined, the percent is the higher.
+     * A need, widened so it is on wherever the feature that needs it is: a need that is off, picked, or follows a config
+     * takes the feature's state (whoever had it is picked: plan()); otherwise the wider of the two. Plans are joined, the
+     * percent is the higher.
      *
      * @return ChangeRow
      */
     private static function widen(?Rule $need, Rule $target, int $at, int $now): array
     {
         $needState = $need->state ?? Rule::STATE_DEFAULT;
-        $replace = in_array($needState, [Rule::STATE_DEFAULT, Rule::STATE_OFF], true);
+        $replace = in_array($needState, [Rule::STATE_DEFAULT, Rule::STATE_OFF, Rule::STATE_PICKED], true); // no percent of its own yet
         $state = $replace || Rule::WIDTH[$target->state] > Rule::WIDTH[$needState] ? $target->state : $needState;
 
         return [
@@ -463,19 +603,30 @@ final class FeatureRules
     {
         $counts = [];
         foreach ($after as $decisions) {
-            $d = $decisions[$feature];
-            if ($d->rule === Decision::NEEDS && $d->detail !== null) {
-                // the need that is off may itself be off for its own need: name the nearest one that is off by its own rule
-                $need = $d->detail;
-                while (isset($decisions[$need]) && $decisions[$need]->rule === Decision::NEEDS && $decisions[$need]->detail !== null) {
-                    $need = (string) $decisions[$need]->detail;
-                }
+            $need = self::blocker($decisions, $feature);
+            if ($need !== null) {
                 $counts[$need] = ($counts[$need] ?? 0) + 1;
             }
         }
         ksort($counts);
 
         return array_map(static fn (string $f, int $n): array => ['feature' => $f, 'workspaces' => $n], array_keys($counts), array_values($counts));
+    }
+
+    /**
+     * The need that keeps the feature off for one workspace: the nearest one that is off by its own rule (a need may be
+     * off for its own need). Null when nothing does, or when staff turned that need off for this workspace on purpose.
+     *
+     * @param  array<string, Decision>  $decisions
+     */
+    private static function blocker(array $decisions, string $feature): ?string
+    {
+        $need = $feature;
+        while (isset($decisions[$need]) && $decisions[$need]->rule === Decision::NEEDS && $decisions[$need]->detail !== null) {
+            $need = $decisions[$need]->detail;
+        }
+
+        return $need === $feature || (isset($decisions[$need]) && $decisions[$need]->rule === Decision::OVERRIDE) ? null : $need;
     }
 
     /**

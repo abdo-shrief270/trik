@@ -7,10 +7,13 @@ use App\Support\Features\Features;
 use App\Support\Features\Memo;
 use App\Support\Features\Registry;
 use App\Support\Features\Rollout;
+use App\Support\Features\WorkspacePlans;
+use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Billing\Application\AccessCache;
@@ -243,6 +246,18 @@ describe('the resolver', function (): void {
         expect(Features::enabled('upsell', $this->ws))->toBeTrue();
     });
 
+    it('loads everything in three statements when nothing is cached', function (): void {
+        ffStaff($this->staff)->change('campaigns', ['state' => 'everyone'], 'launch');
+        Cache::flush();
+        Memo::flush();
+        $queries = 0;
+        DB::listen(function () use (&$queries): void {
+            $queries++;
+        });
+        Features::all($this->ws);
+        expect($queries)->toBeLessThanOrEqual(3); // the workspace's state, its plan, the app-wide rules
+    });
+
     it('is one cached read: no query per feature, and another worker sees a change at once', function (): void {
         ffStaff($this->staff)->change('campaigns', ['state' => 'everyone'], 'launch');
         Features::all($this->ws);
@@ -459,5 +474,235 @@ describe('Trik HQ', function (): void {
             test()->flushHeaders()->withHeaders($this->a['headers'])->json($method, $path, ['state' => 'everyone', 'reason' => 'x x x'])->assertNotFound();
         }
         paAs($this->admin)->putJson('/v1/admin/features/campaigns/picks/'.Str::uuid(), ['reason' => 'x x x'])->assertNotFound();
+    });
+});
+
+/** A workspace's subscription, in another status (the write every billing change makes). */
+function setSubscription(string $ws, array $values): void
+{
+    app(TenantContext::class)->run($ws, fn () => DB::transaction(function () use ($ws, $values): void {
+        DB::table('billing_subscriptions')->where('workspace_id', $ws)->update($values);
+        AccessCache::invalidate($ws);
+    }));
+}
+
+describe('what must never happen', function (): void {
+    it('never leaves a feature on when staff stop one it needs, even without a rule of its own', function (): void {
+        config(['trik.features.risk' => 'all']);
+        $rules = ffStaff($this->staff);
+        expect(Features::enabled('deposits', $this->ws))->toBeTrue();
+        $rules->emergencyOff('risk', 'the score is wrong');
+        expect(Features::decide('deposits', $this->ws)->toArray())->toBe(['on' => false, 'rule' => Decision::NEEDS, 'detail' => 'risk_actions'])
+            ->and(Features::decide('risk_actions', $this->ws)->detail)->toBe('risk');
+        $rules->emergencyLift('risk', 'fixed');
+        expect(Features::enabled('deposits', $this->ws))->toBeTrue();
+    });
+
+    it('changes nobody\'s features when staff only label, pause, pick for or stop and restart a feature', function (): void {
+        $rules = ffStaff($this->staff); // risk_actions is on by config while the risk it needs is off by config: as today
+        $before = Features::all($this->b['workspace']);
+        $rules->change('risk_actions', ['stage' => 'beta', 'seller_view' => 'locked'], 'label');
+        $rules->pause('risk_actions', 'hold');
+        $rules->pick('deposits', $this->ws, 'pilot');
+        $rules->emergencyOff('upsell', 'stop');
+        $rules->emergencyLift('upsell', 'go');
+        expect(Features::all($this->b['workspace']))->toBe($before);
+    });
+
+    it('answers for system work as "all" does once a feature is on for everyone', function (): void {
+        $rules = ffStaff($this->staff);
+        $rules->change('campaigns', ['state' => 'everyone', 'percent' => 50], 'half');
+        expect(Features::enabled('campaigns', null))->toBeFalse();
+        $rules->change('campaigns', ['percent' => 100], 'all');
+        expect(Features::enabled('campaigns', null))->toBeTrue();
+    });
+
+    it('keeps a paused feature waiting when all releases are resumed', function (): void {
+        $rules = ffStaff($this->staff);
+        $rules->change('campaigns', ['state' => 'everyone', 'at' => now()->addHour()->toIso8601String()], 'release');
+        $rules->pauseReleases('holiday');
+        $this->travel(2)->hours();
+        $rules->pause('campaigns', 'not ready');
+        $this->travel(1)->hours();
+        $rules->resumeReleases('back');
+        Memo::flush();
+        expect(Features::enabled('campaigns', $this->ws))->toBeFalse(); // still paused on its own
+        $rules->resume('campaigns', 'ready');
+        Memo::flush();
+        expect(Features::enabled('campaigns', $this->ws))->toBeFalse(); // its hour starts again from the pause
+        $this->travel(61)->minutes();
+        Memo::flush();
+        expect(Features::enabled('campaigns', $this->ws))->toBeTrue();
+    });
+
+    it('never lets a waiting step take a feature back after "everyone now"', function (): void {
+        $rules = ffStaff($this->staff);
+        $rules->change('campaigns', ['state' => 'everyone', 'steps' => [['percent' => 1], ['percent' => 2, 'at' => now()->addDay()->toIso8601String()]]], 'steps');
+        $rules->change('campaigns', ['percent' => 100], 'go to 100% now');
+        $this->travel(2)->days();
+        Memo::flush();
+        expect(Registry::rule('campaigns')?->percent)->toBe(100);
+        // a lower percent is a roll back, made now: it can't be scheduled
+        expect(fn () => $rules->change('campaigns', ['percent' => 10, 'at' => now()->addDay()->toIso8601String()], 'later'))
+            ->toThrow(Problem::class);
+    });
+
+    it('refuses to move a step past the next one', function (): void {
+        $rules = ffStaff($this->staff);
+        $rules->change('campaigns', ['state' => 'everyone', 'steps' => [['percent' => 1], ['percent' => 25, 'at' => now()->addDay()->toIso8601String()], ['percent' => 60, 'at' => now()->addDays(2)->toIso8601String()]]], 'steps');
+        $step = (string) Catalog::table('platform_feature_changes')->where('feature', 'campaigns')->where('percent', 25)->value('id');
+        expect(fn () => $rules->reschedule('campaigns', $step, CarbonImmutable::now()->addDays(3), 'later'))->toThrow(Problem::class);
+        $rules->reschedule('campaigns', $step, CarbonImmutable::now()->addHours(30), 'a bit later');
+        expect(Catalog::table('platform_feature_changes')->where('id', $step)->value('scheduled'))->toBeTrue();
+    });
+
+    it('shows customers a rollout would take the feature from on the way, not only at the end', function (): void {
+        config(['trik.features.billing' => 'all']);
+        $rules = ffStaff($this->staff);
+        putOnPlan($this->ws, 'growth');
+        $rules->change('campaigns', ['state' => 'plans', 'plans' => ['growth']], 'growth');
+        $preview = $rules->preview('campaigns', ['state' => 'everyone', 'steps' => [['percent' => 1], ['percent' => 100, 'at' => now()->addDay()->toIso8601String()]]]);
+        expect(Rollout::in('campaigns', $this->ws, 1))->toBe(($preview['changes']['campaigns']['turns_off'] ?? 0) === 0);
+    });
+
+    it('widens a need without taking it from anyone, and for picked customers too', function (): void {
+        config(['trik.features.risk' => $this->b['workspace']]); // a pilot named in the config
+        $rules = ffStaff($this->staff);
+        $rules->change('risk_actions', ['state' => 'picked'], 'pilot');
+        expect(Features::enabled('risk', $this->b['workspace']))->toBeTrue();
+        $rules->pick('risk_actions', $this->ws, 'pilot');
+        $result = $rules->change('risk_actions', ['state' => 'picked', 'with_needs' => true], 'pilot with its needs');
+        expect($result['widens'])->toBe(['risk'])
+            ->and(Features::enabled('risk_actions', $this->ws))->toBeTrue()
+            ->and(Features::enabled('risk', $this->b['workspace']))->toBeTrue()
+            ->and($result['changes']['risk']['turns_off'] ?? 0)->toBe(0);
+    });
+
+    it('does not widen a need only because staff turned it off for one shop', function (): void {
+        config(['trik.features.risk' => 'all']);
+        setOverride($this->ws, 'risk', false);
+        $result = ffStaff($this->staff)->change('risk_actions', ['state' => 'picked'], 'pilot'); // no 409
+        expect($result['widens'])->toBe([])->and(Registry::rule('risk'))->toBeNull();
+    });
+
+    it('takes a feature out of a plan only through the plan matrix, which asks what customers keep', function (): void {
+        config(['trik.features.billing' => 'all']);
+        $rules = ffStaff($this->staff);
+        putOnPlan($this->ws, 'growth');
+        $rules->change('campaigns', ['state' => 'plans', 'plans' => ['growth', 'pro']], 'by plan');
+        paAs($this->admin)->patchJson('/v1/admin/features/campaigns', ['plans' => ['pro'], 'reason' => 'pro only'])
+            ->assertUnprocessable()->assertJsonPath('code', 'choice-required');
+        expect(Features::enabled('campaigns', $this->ws))->toBeTrue();
+        paAs($this->admin)->patchJson('/v1/admin/features/campaigns', ['plans' => ['growth', 'pro', 'starter'], 'reason' => 'more plans'])->assertOk();
+    });
+
+    it('refuses to add a feature to a plan that lacks what it needs, unless both are ticked', function (): void {
+        config(['trik.features.billing' => 'all']);
+        $rules = ffStaff($this->staff);
+        putOnPlan($this->ws, 'growth');
+        $rules->change('risk', ['state' => 'plans', 'plans' => ['pro']], 'by plan');
+        $rules->change('risk_actions', ['state' => 'plans', 'plans' => ['pro']], 'by plan');
+        $add = static fn (string $feature): array => ['feature' => $feature, 'plan' => 'growth', 'included' => true];
+        expect(fn () => $rules->changePlans([$add('risk_actions')], null, 'growth too'))->toThrow(Problem::class);
+        $rules->changePlans([$add('risk_actions'), $add('risk')], null, 'growth too');
+        expect(Features::enabled('risk_actions', $this->ws))->toBeTrue();
+    });
+
+    it('keeps a customer\'s feature on a plan change even when an ended override is still stored', function (): void {
+        config(['trik.features.billing' => 'all']);
+        $rules = ffStaff($this->staff);
+        putOnPlan($this->ws, 'growth');
+        $rules->change('campaigns', ['state' => 'plans', 'plans' => ['growth']], 'by plan');
+        setOverride($this->ws, 'campaigns', false, CarbonImmutable::now()->subMinute());
+        expect(Features::enabled('campaigns', $this->ws))->toBeTrue();
+        $rules->changePlans([['feature' => 'campaigns', 'plan' => 'growth', 'included' => false]], 'forever', 'pro only');
+        expect(Features::decide('campaigns', $this->ws)->rule)->toBe(Decision::OVERRIDE)->and(Features::enabled('campaigns', $this->ws))->toBeTrue();
+    });
+
+    it('asks for a fresh code to pick a customer, like an override', function (): void {
+        $this->travel(11)->minutes();
+        paAs($this->admin)->putJson("/v1/admin/features/campaigns/picks/{$this->ws}", ['reason' => 'pilot'])->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
+        paAs($this->admin)->deleteJson("/v1/admin/features/campaigns/picks/{$this->ws}", ['reason' => 'pilot'])->assertUnauthorized();
+    });
+
+    it('answers as today when the plan can\'t be read, turns nothing on, and keeps nothing', function (): void {
+        ffStaff($this->staff)->change('upsell', ['state' => 'plans', 'plans' => ['growth']], 'by plan');
+        putOnPlan($this->ws, 'growth');
+        setOverride($this->ws, 'campaigns', true);
+        $down = new class implements WorkspacePlans
+        {
+            public function of(string $workspaceId): ?array
+            {
+                throw new RuntimeException('shard down');
+            }
+
+            public function all(): array
+            {
+                return [];
+            }
+
+            public function keys(): array
+            {
+                return ['trial'];
+            }
+
+            public function offered(): array
+            {
+                return [];
+            }
+        };
+        $billing = app(WorkspacePlans::class);
+        app()->instance(WorkspacePlans::class, $down);
+        expect(Features::enabled('inbox', $this->ws))->toBeTrue()
+            ->and(Features::enabled('campaigns', $this->ws))->toBeTrue()
+            ->and(Features::enabled('upsell', $this->ws))->toBeFalse();
+        app()->instance(WorkspacePlans::class, $billing);
+        Memo::flush();
+        expect(Features::enabled('upsell', $this->ws))->toBeTrue(); // the failed read was not cached
+    });
+
+    it('keeps the plan through past due and suspension, and ends it with the subscription', function (): void {
+        config(['trik.features.billing' => 'all']);
+        ffStaff($this->staff)->change('upsell', ['state' => 'plans', 'plans' => ['growth']], 'by plan');
+        putOnPlan($this->ws, 'growth');
+        setSubscription($this->ws, ['status' => 'past_due', 'past_due_since' => now()]);
+        expect(Features::enabled('upsell', $this->ws))->toBeTrue();
+        Catalog::table('workspaces')->where('id', $this->ws)->update(['suspended_at' => now()]);
+        Memo::flush();
+        expect(Features::enabled('upsell', $this->ws))->toBeTrue(); // the suspension blocks the workspace, not the flag
+        foreach (['cancelled', 'expired'] as $status) {
+            setSubscription($this->ws, ['status' => $status]);
+            expect(Features::enabled('upsell', $this->ws))->toBeFalse();
+        }
+    });
+
+    it('turns nothing on when the previous release comes back after the rollback guard', function (): void {
+        $rules = ffStaff($this->staff);
+        $lab = ownerWithWorkspace('Lab')['workspace'];
+        makeLab($lab);
+        $rules->change('automations', ['state' => 'off'], 'not yet');   // on by config
+        $rules->change('campaigns', ['state' => 'everyone'], 'launch');
+        $rules->emergencyOff('campaigns', 'stop');
+        setOverride($this->ws, 'campaigns', true);
+        setOverride($this->ws, 'upsell', true, CarbonImmutable::now()->subMinute());
+        $workspaces = [$this->ws, $this->b['workspace'], $lab];
+        $now = array_map(fn (string $ws): array => Features::all($ws), $workspaces);
+
+        expect(oldAnswer('automations', $this->ws))->toBeTrue()->and(oldAnswer('campaigns', $lab))->toBeTrue()->and(oldAnswer('upsell', $this->ws))->toBeTrue();
+        expect(Artisan::call('platform:features-rollback-guard'))->toBe(0);
+        expect(oldAnswer('automations', $this->ws))->toBeTrue(); // shows only: nothing written without --apply
+        expect(Artisan::call('platform:features-rollback-guard', ['--apply' => true]))->toBe(0);
+        Memo::flush();
+        foreach ($workspaces as $i => $ws) {
+            expect(Features::all($ws))->toBe($now[$i]); // this release answers the same
+            foreach (Features::known() as $feature) {
+                expect(! oldAnswer($feature, $ws) || $now[$i][$feature])->toBeTrue("{$feature} turned on for {$ws}");
+            }
+        }
+        // back on this release later: the guard ends by itself
+        $rules->emergencyLift('campaigns', 'fixed');
+        $this->travel(25)->hours();
+        Memo::flush();
+        expect(Features::enabled('campaigns', $this->b['workspace']))->toBeTrue()->and(Features::enabled('automations', $lab))->toBeTrue();
     });
 });

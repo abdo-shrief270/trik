@@ -18,7 +18,8 @@ use Throwable;
  *  4. the feature's **rule** (platform_feature_rules and its changes, Registry): off, picked customers, by plan (the
  *     workspace's plan, WorkspacePlans; picked customers too) or everyone, each in percent steps (Rollout);
  *  5. no rule: the config default, `trik.features.*`: 'all', 'none', or a comma-separated list of workspace ids.
- * Then, for a feature with a rule, every feature it needs (Dependencies) must be on, or it is off.
+ * Then every feature it needs (Dependencies) must be on, or it is off: for a feature whose rule decides (any state but
+ * "default"), and for any feature when a rule or an emergency off is what turned the need off.
  * With empty v2 tables every answer is exactly what it was before (overrides, the lab, config).
  *
  * A workspace's overrides, picks, sandbox flag and plan are cached in the shared cache (Redis) for 5 minutes under a
@@ -105,9 +106,12 @@ final class Features
         $now ??= Registry::now();
         $rule = $rules[$feature] ?? null;
         $decision = self::base($feature, $workspaceId, $state, $rule, $now);
-        if ($decision->on && $rule !== null) {
+        if ($decision->on) {
+            // a rule that only labels, pauses or picks (state "default") decides nothing: its feature behaves as today
+            $managed = $rule !== null && $rule->state !== Rule::STATE_DEFAULT;
             foreach (Dependencies::needs($feature) as $need) {
-                if (! self::resolve($need, $workspaceId, $state, $rules, $memo, $now)->on) {
+                $needed = self::resolve($need, $workspaceId, $state, $rules, $memo, $now);
+                if (! $needed->on && ($managed || $needed->byRule())) {
                     $decision = $decision->withNeed($need);
                     break;
                 }
@@ -143,7 +147,13 @@ final class Features
             // picked customers are outside the steps, on any plan
             return new Decision(true, Decision::PICKED, null, self::date(max($rule->changedAt ?? 0, $state['picks'][$feature] ?? 0) ?: null));
         }
-        if ($rule->state === Rule::STATE_PICKED || $workspaceId === null) {
+        if ($workspaceId === null) {
+            // system work outside a workspace: on once everyone has it, as config 'all' answers
+            return $rule->state === Rule::STATE_EVERYONE && $rule->percent >= 100
+                ? new Decision(true, Decision::EVERYONE, null, $since)
+                : new Decision(false, Decision::NOT_PICKED, null, $since);
+        }
+        if ($rule->state === Rule::STATE_PICKED) {
             return new Decision(false, Decision::NOT_PICKED, null, $since);
         }
         $rollout = static fn (string $rule_, ?string $detail): Decision => Rollout::in($feature, $workspaceId, $rule->percent)
@@ -194,31 +204,53 @@ final class Features
             return $memo;
         }
         $epoch = Memo::epoch();
-        /** @var State $state */
-        $state = Generational::remember(self::NAME, $workspaceId, self::TTL, static fn (): array => self::load($workspaceId));
+        try {
+            /** @var State $state */
+            $state = Generational::remember(self::NAME, $workspaceId, self::TTL, static fn (): array => self::load($workspaceId));
+        } catch (PlanUnavailable $e) {
+            // the plan is on the workspace's shard: when it can't be read, features not sold by plan answer as always,
+            // those sold by plan are off, and nothing is cached beyond this request
+            report($e);
+            $state = $e->state;
+        }
         Memo::put($key, $state, $epoch);
 
         return $state;
     }
 
-    /** @return State */
+    /**
+     * @return State
+     *
+     * @throws PlanUnavailable when only the plan can't be read (with the rest of the state)
+     */
     public static function load(string $workspaceId): array
     {
+        // one statement (this runs on the first request after any change, inside other modules' query budgets)
+        $row = Catalog::selectOne(<<<'SQL'
+            select (select w.sandbox from workspaces w where w.id = ?) as sandbox,
+                (select json_agg(json_build_object('feature', f.feature, 'enabled', f.enabled,
+                    'ends_at', floor(extract(epoch from f.ends_at))::bigint, 'updated_at', floor(extract(epoch from f.updated_at))::bigint))
+                    from workspace_features f where f.workspace_id = ?) as overrides,
+                (select json_agg(json_build_object('feature', p.feature, 'added_at', floor(extract(epoch from p.added_at))::bigint))
+                    from platform_feature_picks p where p.workspace_id = ?) as picks
+            SQL, [$workspaceId, $workspaceId, $workspaceId]);
         $overrides = [];
-        foreach (Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->get(['feature', 'enabled', 'ends_at', 'updated_at']) as $row) {
-            $overrides[(string) $row->feature] = ['enabled' => (bool) $row->enabled, 'ends_at' => Registry::ts($row->ends_at), 'updated_at' => Registry::ts($row->updated_at)];
+        foreach (Registry::rows($row->overrides ?? null) as $o) {
+            $overrides[(string) $o['feature']] = ['enabled' => (bool) $o['enabled'], 'ends_at' => Registry::int($o['ends_at']), 'updated_at' => Registry::int($o['updated_at'])];
         }
         $picks = [];
-        foreach (Catalog::table('platform_feature_picks')->where('workspace_id', $workspaceId)->get(['feature', 'added_at']) as $row) {
-            $picks[(string) $row->feature] = Registry::ts($row->added_at);
+        foreach (Registry::rows($row->picks ?? null) as $p) {
+            $picks[(string) $p['feature']] = Registry::int($p['added_at']);
         }
 
-        return [
-            'sandbox' => (bool) Catalog::table('workspaces')->where('id', $workspaceId)->value('sandbox'),
-            'overrides' => $overrides,
-            'picks' => $picks,
-            'plan' => app(WorkspacePlans::class)->of($workspaceId),
-        ];
+        $state = ['sandbox' => (bool) ($row->sandbox ?? false), 'overrides' => $overrides, 'picks' => $picks, 'plan' => null];
+        try {
+            $state['plan'] = app(WorkspacePlans::class)->of($workspaceId);
+        } catch (Throwable $e) {
+            throw new PlanUnavailable($state, $e);
+        }
+
+        return $state;
     }
 
     /** Call in the transaction that changes a workspace's overrides, picks or sandbox flag (bumps again after commit). */

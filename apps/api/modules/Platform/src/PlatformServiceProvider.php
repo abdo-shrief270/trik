@@ -29,6 +29,7 @@ use Modules\Platform\Http\Middleware\AuditAdminRequest;
 use Modules\Platform\Http\Middleware\RequirePlatform;
 use Modules\Platform\Http\Middleware\RequireStepUp;
 use Modules\Platform\Infrastructure\Console\DemoCommand;
+use Modules\Platform\Infrastructure\Console\FeaturesRollbackGuardCommand;
 use Modules\Platform\Infrastructure\Console\FeaturesTickCommand;
 use Modules\Platform\Infrastructure\Console\MaintainCommand;
 use Modules\Platform\Infrastructure\Console\RunDeletionsCommand;
@@ -71,7 +72,7 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         );
 
         if ($this->app->runningInConsole()) {
-            $this->commands([StaffCommand::class, DemoCommand::class, MaintainCommand::class, RunDeletionsCommand::class, WatchCommand::class, FeaturesTickCommand::class]);
+            $this->commands([StaffCommand::class, DemoCommand::class, MaintainCommand::class, RunDeletionsCommand::class, WatchCommand::class, FeaturesTickCommand::class, FeaturesRollbackGuardCommand::class]);
         }
         // a seller's password reset goes to the platform audit log (#515), inside the reset's transaction
         Event::listen(PasswordReset::class, [SecurityChanges::class, 'passwordReset']);

@@ -43,7 +43,7 @@ final class FeatureViews
         $rules = Registry::rules();
         $state = Features::state($workspaceId);
         $marks = $this->marks($workspaceId, $userId);
-        $order = $this->plans->keys();
+        $order = $this->plans->offered();
         $newAfter = CarbonImmutable::now()->subDays(self::NEW_DAYS)->getTimestamp();
 
         $items = [];
@@ -88,6 +88,9 @@ final class FeatureViews
         if ($item['view'] !== 'coming_soon') {
             throw Problem::conflict('feature-not-coming', 'Only a feature that is coming soon can be followed.');
         }
+        // told once before (it was on, then off again): asking again starts a new wait
+        $this->context->run($workspaceId, fn () => Catalog::table('workspaces_feature_marks')->where('workspace_id', $workspaceId)
+            ->where('user_id', $userId)->where('feature', $feature)->where('kind', 'notify')->whereNotNull('notified_at')->update(['notified_at' => null]));
         $this->mark($workspaceId, $userId, $feature, 'notify');
     }
 
@@ -149,12 +152,26 @@ final class FeatureViews
 
     /**
      * Notices for "tell me" marks whose feature is now on for the shop (the scheduler, every minute, as the system):
-     * one email per mark, marked as sent in the same transaction.
+     * one email per mark, marked as sent in the same transaction. In pages of $limit through every waiting mark: those
+     * waiting for a feature that isn't on never hold up the others.
      */
     public function sendReadyNotices(string $url, int $limit = 500): int
     {
-        /** @var list<stdClass> $waiting */
-        $waiting = Catalog::select('select id, workspace_id, feature from workspaces_feature_waiting(?)', [$limit]);
+        $sent = 0;
+        $after = null;
+        do {
+            /** @var list<stdClass> $waiting */
+            $waiting = Catalog::select('select id, workspace_id, feature from workspaces_feature_waiting(?, ?)', [$after, $limit]);
+            $sent += $this->sendReady($waiting, $url);
+            $after = $waiting === [] ? null : (string) $waiting[count($waiting) - 1]->id;
+        } while (count($waiting) === $limit);
+
+        return $sent;
+    }
+
+    /** @param  list<stdClass>  $waiting */
+    private function sendReady(array $waiting, string $url): int
+    {
         $sent = 0;
         foreach ($waiting as $mark) {
             $workspaceId = (string) $mark->workspace_id;
@@ -191,6 +208,11 @@ final class FeatureViews
             return null;
         }
 
+        // already in its plan, waiting for a step or a need: no plan would open it, so it isn't shown as locked
+        if ($rule->sellerView === 'locked' && in_array($decision->rule, [Decision::WAITING, Decision::NEEDS], true)) {
+            return null;
+        }
+
         return $rule->sellerView === 'hidden' ? null : $rule->sellerView;
     }
 
@@ -201,7 +223,7 @@ final class FeatureViews
     private static function cheapest(array $plans, array $order): ?string
     {
         foreach ($order as $key) {
-            if ($key !== WorkspacePlans::TRIAL && in_array($key, $plans, true)) {
+            if (in_array($key, $plans, true)) {
                 return $key;
             }
         }

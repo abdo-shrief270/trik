@@ -16,6 +16,9 @@ final class Memo
 {
     private const float LIFETIME = 2.0;
 
+    /** A command that walks every workspace keeps only the last ones. */
+    private const int MOST = 200;
+
     /** @var array<string, array{0: float, 1: mixed}> */
     private array $entries = [];
 
@@ -48,6 +51,9 @@ final class Memo
     {
         $memo = self::instance();
         if ($memo->epoch === $epoch) {
+            if (count($memo->entries) >= self::MOST) {
+                $memo->entries = [];
+            }
             $memo->entries[$key] = [microtime(true), $value];
         }
     }
