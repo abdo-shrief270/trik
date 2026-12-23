@@ -69,7 +69,9 @@ final class AccountSecurity
             $url = rtrim((string) config('app.frontend_url'), '/').'/account/email/confirm?'.http_build_query(['token' => $token]);
             // a taken address: the same answer and state, but its owner gets a note and nobody a link that could work
             $mail = $taken ? new AccountNotice('email_in_use') : new ConfirmNewEmail($url, self::EMAIL_LINK_MINUTES);
-            Notification::route('mail', $email)->notify($mail->to($taken ? '' : $user->name, $user->preferredLocale()));
+            // the note is in the language of the account it goes to, not of the person who typed the address
+            $reader = $taken ? (User::query()->where('email', $email)->first() ?? $user) : $user;
+            Notification::route('mail', $email)->notify($mail->to($taken ? '' : $user->name, $reader->preferredLocale()));
             $user->notify(new AccountNotice('email_change_requested', $email));
         });
 
