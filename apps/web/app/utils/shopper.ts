@@ -1,5 +1,5 @@
 import type { components } from '~/types/api'
-import { orderNo } from '../../layers/ui/utils/format'
+import { currencyLabel, formatMoney, orderNo } from '../../layers/ui/utils/format'
 
 /**
  * The two pages a shop's customer opens from a chat: paying a link (A14, C2, C3) and following an order (C1). Pure
@@ -8,7 +8,8 @@ import { orderNo } from '../../layers/ui/utils/format'
 export type PaymentPage = components['schemas']['PaymentPage']
 export type TrackingPage = components['schemas']['OrderTrackingPage']
 
-export const isShopperPath = (path: string): boolean => /^\/(pay|track)\/[^/]+\/?$/.test(path)
+/** The router ignores case, so this does too: /Pay/… must not load a seller's session either. */
+export const isShopperPath = (path: string): boolean => /^\/(pay|track)\/[^/]+\/?$/i.test(path)
 
 /** The tokens as the API makes them: anything else is a mistyped link, and is not worth a request. */
 export const PAY_TOKEN = /^[A-Za-z0-9]{40}$/
@@ -33,9 +34,26 @@ export function outsideUrl(value: string | null | undefined): string | null {
 /** An order number as text ("#1048"), kept left to right inside an Arabic sentence (invisible isolates). */
 export const orderTag = (number: string | number | null | undefined): string => `\u2066#${orderNo(number)}\u2069`
 
-/** What the payment page shows: an open link past its time is expired, whatever the last answer said. */
-export function payView(page: Pick<PaymentPage, 'status' | 'expires_at'>, now: number = Date.now()): PaymentPage['status'] {
-  return page.status === 'open' && Date.parse(page.expires_at) <= now ? 'expired' : page.status
+/**
+ * What the payment page shows. A link that runs out while it is on screen is expired, without asking. `readAt`: when
+ * the API said "open" by this phone's clock. Already past the link's time then, the phone's clock is wrong (old phones
+ * are) and the API is right.
+ */
+export function payView(page: Pick<PaymentPage, 'status' | 'expires_at'>, now: number = Date.now(), readAt: number = 0): PaymentPage['status'] {
+  const ends = Date.parse(page.expires_at)
+  return page.status === 'open' && ends <= now && ends > readAt ? 'expired' : page.status
+}
+
+/** Currencies with three digits after the point (ISO 4217, as Modules\Addresses\Domain\Currency): 1250 is 1.250 KWD. */
+const THREE_DIGITS = new Set(['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'LYD', 'IQD'])
+
+/** What a customer owes, in minor units, written with their currency's own number of digits. */
+export function shopperMoney(amount: number | null, currency: string, locale: string): string {
+  if (amount === null) return '—'
+  if (!THREE_DIGITS.has(currency)) return formatMoney({ amount, currency }, locale)
+  const digits = amount % 1000 === 0 ? 0 : 3
+  const n = new Intl.NumberFormat('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount / 1000)
+  return `\u2066${currencyLabel(currency, locale)} ${n}\u2069`
 }
 
 export type TrackHead = 'placed' | 'confirmed' | 'shipped' | 'out_for_delivery' | 'failed_attempt' | 'delivered' | 'cancelled' | 'returned'

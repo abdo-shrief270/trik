@@ -73,7 +73,7 @@ const card = 'mt-4 rounded-card border border-line bg-surface px-3.5 py-3'
       <div :class="card">
         <div class="flex items-baseline justify-between gap-4">
           <h2 class="font-semibold">{{ t('trackPage.total') }}</h2>
-          <p class="text-h2 font-bold"><bdi>{{ formatMoney({ amount: order.total, currency: order.currency }, locale) }}</bdi></p>
+          <p class="text-h2 font-bold"><bdi>{{ shopperMoney(order.total, order.currency, locale) }}</bdi></p>
         </div>
         <p v-if="order.payment_method === 'cod'" class="text-caption text-muted">{{ t('trackPage.cod') }}</p>
         <ul v-if="order.items.length" class="mt-2.5 divide-y divide-line-soft border-t border-line-soft">

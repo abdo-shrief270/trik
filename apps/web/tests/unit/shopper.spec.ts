@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isShopperPath, outsideUrl, PAY_TOKEN, payView, TRACK_TOKEN, trackHead, trackSteps } from '../../app/utils/shopper'
+import { isShopperPath, outsideUrl, PAY_TOKEN, payView, shopperMoney, TRACK_TOKEN, trackHead, trackSteps } from '../../app/utils/shopper'
 
 const at = '2026-12-19T12:05:00+00:00'
 
@@ -7,6 +7,7 @@ describe('the pages a shop\'s customer opens', () => {
   it('knows its own addresses only (the session is left alone on them)', () => {
     expect(isShopperPath('/pay/abc')).toBe(true)
     expect(isShopperPath('/track/abc/')).toBe(true)
+    expect(isShopperPath('/Pay/abc')).toBe(true) // the router ignores case
     for (const p of ['/', '/pay', '/pay/', '/pay/a/b', '/orders/pay/x', '/tracking/x', '/settings/pay/x']) expect(isShopperPath(p), p).toBe(false)
   })
 
@@ -27,6 +28,18 @@ describe('the pages a shop\'s customer opens', () => {
     expect(payView({ status: 'open', expires_at: '2026-12-19T12:05:01Z' }, now)).toBe('open')
     expect(payView({ status: 'open', expires_at: at }, now)).toBe('expired')
     expect(payView({ status: 'paid', expires_at: '2020-01-01T00:00:00Z' }, now)).toBe('paid')
+    // the API said "open" when this phone's clock was already past the end: the clock is wrong, not the API
+    expect(payView({ status: 'open', expires_at: at }, now + 60_000, now + 30_000)).toBe('open')
+    expect(payView({ status: 'open', expires_at: at }, now + 60_000, now - 30_000)).toBe('expired')
+  })
+
+  it('writes an amount with its currency\'s own digits', () => {
+    const plain = (s: string) => s.replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ')
+    expect(plain(shopperMoney(20_000, 'EGP', 'en'))).toBe('EGP 200')
+    expect(plain(shopperMoney(20_050, 'EGP', 'ar'))).toBe('200.50 ج.م')
+    expect(plain(shopperMoney(1_250, 'KWD', 'en'))).toBe('KWD 1.250')
+    expect(plain(shopperMoney(12_000, 'KWD', 'ar'))).toBe('KWD 12')
+    expect(shopperMoney(null, 'EGP', 'en')).toBe('—')
   })
 
   it('the last step reached is the current one; one before it without a time still counts as done', () => {

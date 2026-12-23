@@ -11,15 +11,25 @@ const page = useShopperPage<PaymentPage>('pay', String(route.params.token ?? '')
 const link = page.data
 useHead({ title: () => t('payPage.title') })
 
+// Back from the payment company's page while the link still reads "open": the shop may hear of the payment a little
+// later. The page says so, and asks again every 5 seconds for a minute, so nobody pays twice.
+const wentToPay = ref((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'back_forward')
+let checks = 0
 // The moment the link expires while it is open on screen, the page says so.
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => (timer = setInterval(() => (now.value = Date.now()), 15_000)))
+onMounted(() => (timer = setInterval(() => {
+  now.value = Date.now()
+  if (wentToPay.value && view.value === 'open' && checks < 12 && document.visibilityState === 'visible') {
+    checks++
+    void page.load()
+  }
+}, 5_000)))
 onBeforeUnmount(() => clearInterval(timer))
-const view = computed(() => (link.value ? payView(link.value, now.value) : null))
+const view = computed(() => (link.value ? payView(link.value, now.value, page.readAt.value) : null))
 const checkout = computed(() => (view.value === 'open' ? outsideUrl(link.value?.checkout_url) : null))
 
-const money = (amount: number | null) => formatMoney(amount === null || !link.value ? null : { amount, currency: link.value.currency }, locale.value)
+const money = (amount: number | null) => shopperMoney(amount, link.value?.currency ?? 'EGP', locale.value)
 const when = (iso: string | null) => formatDateTime(iso, locale.value)
 const order = computed(() => orderTag(link.value?.order_number))
 const card = 'rounded-card border border-line bg-surface'
@@ -42,9 +52,10 @@ const heading = 'mt-4 font-display text-display font-bold tracking-[-0.02em] bre
         <div v-if="link.remaining_on_delivery > 0" :class="row" class="text-muted"><dt>{{ t('payPage.onDelivery') }}</dt><dd><bdi>{{ money(link.remaining_on_delivery) }}</bdi></dd></div>
       </dl>
 
+      <UiAlert v-if="wentToPay" tone="info" live="polite" class="mt-4">{{ t('payPage.justPaid') }}</UiAlert>
       <template v-if="checkout">
         <p :class="card" class="mt-4 flex items-start gap-2.5 px-3.5 py-3 text-caption"><UiIcon name="lock" :size="16" class="mt-px text-indigo" />{{ t('payPage.safe', { store: link.store }) }}</p>
-        <UiButton :to="checkout" external rel="noreferrer" size="lg" block class="mt-4" data-pay><i18n-t keypath="payPage.continue" tag="span"><template #amount><bdi>{{ money(link.amount) }}</bdi></template></i18n-t></UiButton>
+        <UiButton :to="checkout" external rel="noreferrer" size="lg" block class="mt-4" data-pay @click="wentToPay = true"><i18n-t keypath="payPage.continue" tag="span"><template #amount><bdi>{{ money(link.amount) }}</bdi></template></i18n-t></UiButton>
         <p class="mt-3 text-center text-caption text-muted">{{ t('payPage.once', { when: when(link.expires_at) }) }}</p>
       </template>
       <UiAlert v-else tone="warning" class="mt-4">
