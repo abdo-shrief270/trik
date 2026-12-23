@@ -24,15 +24,19 @@ function measure() {
   const anchor = links.find((el) => el.offsetParent !== null && (el.closest('nav')?.clientWidth ?? Infinity) <= 64)
   place.value = tipPlace(anchor ? anchor.getBoundingClientRect() : null, { width: window.innerWidth, height: window.innerHeight }, locale.value === 'ar')
 }
+let frame = 0
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape' && place.value && !e.defaultPrevented) emit('done')
 }
 onMounted(() => {
+  // the rail draws the item in the same moment the feature list arrives: look for it once that is on screen
   measure()
+  frame = requestAnimationFrame(measure)
   window.addEventListener('resize', measure)
   window.addEventListener('keydown', onKey)
 })
 onBeforeUnmount(() => {
+  cancelAnimationFrame(frame)
   window.removeEventListener('resize', measure)
   window.removeEventListener('keydown', onKey)
 })

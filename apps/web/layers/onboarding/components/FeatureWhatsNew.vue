@@ -36,7 +36,7 @@ const rows = computed(() => {
 <template>
   <component :is="card ? 'section' : 'div'" :class="card ? 'rounded-card border border-line bg-surface p-3.5' : 'flex h-full flex-col'">
     <header class="flex items-center justify-between gap-3" :class="card ? '' : 'px-3.5 pt-3.5'">
-      <h2 class="text-title">{{ card ? t('featurePage.whatsNew.inTrik') : t('featurePage.whatsNew.title') }}</h2>
+      <h2 class="text-title font-semibold">{{ card ? t('featurePage.whatsNew.inTrik') : t('featurePage.whatsNew.title') }}</h2>
       <button v-if="!card" type="button" class="relative -me-1.5 grid size-7 place-items-center rounded-control text-muted hit-44 hover:bg-surface-hover hover:text-ink" :aria-label="t('ui.close')" @click="emit('close')">
         <UiIcon name="x" :size="16" />
       </button>

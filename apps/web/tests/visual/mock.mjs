@@ -826,7 +826,69 @@ const CAMPAIGNS = () => [
   CAMPAIGN(4, 'عرض العيد', 'draft', 'marketing', null, null),
   CAMPAIGN(5, 'عرض المدارس', 'failed', 'marketing', null, null, { failure: { code: 'template-not-approved', detail: '' }, failed_at: ago(200) }),
 ]
-function growthPack(pathname, method, state, at) {
+const AUTOMATION_FLOW = {
+  trigger: { type: 'order_created' }, conditions: [{ field: 'order.payment', op: 'eq', value: 'cod' }], settings: { purpose: 'utility' },
+  steps: [
+    { id: 'thanks', type: 'send_template', template: { name: 'winter_offer_ar', language: 'ar', params: [] } },
+    { id: 'big', type: 'branch', condition: { field: 'order.total', op: 'gte', value: 150000 }, then: 'tag', else: 'hello' },
+    { id: 'tag', type: 'tag', tag_id: uuid('tag', 3), action: 'add', next: 'wait' },
+    { id: 'hello', type: 'send_text', text: { ar: 'أهلاً {{contact.first_name}}، طلبك رقم {{order.number}} وصلنا وبنجهزه.', en: 'Hi {{contact.first_name}}, we got your order {{order.number}}.' }, next: 'wait' },
+    { id: 'wait', type: 'wait', minutes: 240 },
+    { id: 'person', type: 'handoff', team_id: uuid('team', 0), note: 'العميل لسه مردش' },
+  ],
+}
+const AUTOMATIONS = () => [
+  ['تأكيد الأوردر', 'active', 'order_created', 7, false, 'confirmation_follow_up', 61, null], ['تحديثات الشحن', 'active', 'order_shipped', 2, false, 'shipping_updates', 43, null],
+  ['استرجاع السلة المتسابة', 'active', 'cart_abandoned', 3, true, 'abandoned_cart', 12, { code: 'template-not-approved', at: ago(9) }], ['متابعة فشل التوصيل', 'active', 'order_delivery_failed', 1, false, null, 4, null],
+  ['طلب تقييم', 'paused', 'order_delivered', 2, false, 'review_request', 0, null], ['رجّعهم تاني', 'draft', 'customer_inactive', null, true, null, 0, null],
+].map(([name, status, trigger, published_version, draft_changed, recipe_key, live_runs, last_error], i) => ({
+  id: i === 0 ? FIRST_ID : uuid('automation', i), name, description: null, status, trigger, priority: (i + 1) * 10, published_version, draft_changed, recipe_key, live_runs, last_error, created_at: ago(900), updated_at: ago(20 + i),
+}))
+const RECIPES = [
+  ['confirmation_follow_up', 'orders', 'شكر بعد تأكيد الطلب', 'Thank-you after confirmation', 'رسالة شكر للعميل أول ما يأكد طلبه، فيها رقم الطلب.', 'Thanks the customer as soon as they confirm, with the order number.', 'order_confirmed', []],
+  ['abandoned_cart', 'marketing', 'تذكير السلة المتروكة', 'Abandoned cart reminder', 'بعد ساعة من ترك السلة: تذكير برابط إكمال الطلب، ويقف لو العميل طلب.', 'One hour after a cart is left: a reminder with its link; stops if the customer orders.', 'cart_abandoned', ['abandoned_cart']],
+  ['shipping_updates', 'orders', 'تحديث الشحن', 'Shipping update', 'لما الطلب يتشحن: رسالة برقم الطلب ورابط التتبع.', 'When an order ships: a message with the order number and the tracking link.', 'order_shipped', ['shipping_picked_up']],
+  ['review_request', 'orders', 'طلب تقييم', 'Review request', 'بعد التسليم بـ ٣ أيام: نسأل العميل عن رأيه.', 'Three days after delivery: ask the customer what they thought.', 'order_delivered', ['review_request']],
+  ['welcome', 'conversations', 'رسالة ترحيب', 'Welcome message', 'أول رسالة من عميل جديد: ترحيب وسؤال إزاي نساعده.', "A new customer's first message: a welcome and how we can help.", 'message_received', []],
+  ['faq_price', 'faq', 'سؤال: السعر', 'FAQ: price', 'لما العميل يسأل عن السعر: رد جاهز.', 'A customer asks the price: a ready answer.', 'keyword', []],
+].map(([key, category, ar, en, dar, den, trigger, templates]) => ({ key, category, name: { ar, en }, description: { ar: dar, en: den }, trigger, templates }))
+const RUNS = () => [
+  ['منى عادل', 'waiting', 'wait', 3, 2.2, null, null], ['عمر خالد', 'running', 'hello', 2, 2.4, null, null], ['طارق منصور', 'completed', null, 5, 4, null, null], ['هدى نبيل', 'exited', 'person', 5, 20, 'handoff', null],
+  ['سلمى رضا', 'failed', 'thanks', 1, 26, null, { code: 'template-not-approved', detail: '' }],
+].map(([name, status, current_step, steps_taken, hours, exit_reason, error], i) => ({
+  id: uuid('run', i), automation_id: FIRST_ID, version_id: uuid('version', 0), contact: { id: uuid('contact', i), name, phone: `2010555512${i}0` }, trigger: 'order_created', context: { order_id: FIRST_ID, conversation_id: FIRST_ID }, status, current_step,
+  next_at: status === 'waiting' ? days(0.08) : null, exit_reason, error, steps_taken, started_at: ago(hours), finished_at: status === 'waiting' || status === 'running' ? null : ago(hours - 1),
+}))
+const VERSIONS = () => [7, 6, 5, 4, 3, 2, 1].map((version, i) => ({ id: uuid('version', i), version, trigger: 'order_created', published_by: uuid('user_id', i % 2), published_at: ago(100 + i * 200), definition: AUTOMATION_FLOW }))
+function automationsPack(pathname, method, state, url) {
+  if (!pathname.startsWith('/automations')) return null
+  const blank = state === 'empty' || state === 'firstrun' || state === 'featurenew'
+  const ok = (data, meta, status = 200) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
+  const pages = { per_page: 100, next_cursor: null, prev_cursor: null }
+  if (pathname === '/automations/recipes') return ok(RECIPES)
+  if (pathname === '/automations/summary') return ok(blank ? [] : AUTOMATIONS().slice(0, 5).map((a, i) => { const runs = [1284, 1071, 186, 129, 0][i]; return { automation_id: a.id, runs, completed: Math.round(runs * [0.91, 0.96, 0.94, 0.97, 0][i]), failed: [22, 0, 3, 0, 0][i], messages: [1680, 1071, 159, 129, 0][i], cost_micros: USD([6.05, 3.86, 0.57, 0.46, 0][i]), cost_egp: egp(USD([6.05, 3.86, 0.57, 0.46, 0][i])) } }), { days: 30, since: ago(720) })
+  if (pathname === '/automations') return method === 'GET' ? ok(blank || new URL(url).searchParams.get('status') === 'archived' ? [] : AUTOMATIONS(), pages) : ok({ ...AUTOMATIONS()[5], definition: {} }, null, 201)
+  if (pathname.endsWith('/install')) return ok({ ...AUTOMATIONS()[5], definition: AUTOMATION_FLOW }, null, 201)
+  if (pathname.endsWith('/runs')) { const want = new URL(url).searchParams.get('status'); return ok(blank ? [] : RUNS().filter((r) => !want || r.status === want), { ...pages, per_page: 25 }) }
+  if (/\/runs\/[^/]+$/.test(pathname)) {
+    const run = RUNS().find((r) => pathname.endsWith(r.id)) ?? RUNS()[0]
+    const steps = [['thanks', 'send_template', 'done', null, null, 3600], ['big', 'branch', 'done', null, { result: false, next: 'hello' }, null], ['hello', 'send_text', 'skipped', 'window-closed', null, null], ['wait', 'wait', 'waiting', null, null, null]]
+    return ok({ ...run, steps: steps.map(([step_id, type, status, code, outcome, cost], i) => ({ step_id, type, status, code, outcome, message_id: cost ? uuid('message', i) : null, cost_micros: cost, at: ago(2.2 - i * 0.1) })), cost_micros: 3600, cost_egp: egp(3600) })
+  }
+  if (pathname.endsWith('/versions')) return ok(blank ? [] : VERSIONS())
+  if (pathname.endsWith('/stats')) return ok({ runs: { running: 9, waiting: 52, completed: 1163, exited: 38, failed: 22 }, exits: { handoff: 38 }, steps: AUTOMATION_FLOW.steps.map((x, i) => { const reached = [1284, 1262, 402, 860, 1240, 38][i]; return { step_id: x.id, type: x.type, reached, done: reached - 30, skipped: i === 3 ? 27 : 0, failed: i === 0 ? 22 : 0, waiting: i === 4 ? 52 : 0, codes: i === 3 ? { 'window-closed': 27 } : i === 0 ? { 'template-not-approved': 22 } : {}, cost_micros: i === 0 ? USD(6.05) : 0 } }), cost_micros: USD(6.05), cost_egp: egp(USD(6.05)) })
+  if (pathname.endsWith('/test')) {
+    return ok({ entered: true, blocked: false, conditions: [{ condition: AUTOMATION_FLOW.conditions[0], holds: true }], cost_micros: 3600, cost_egp: egp(3600), steps: [
+      { step_id: 'thanks', type: 'send_template', would: 'send', detail: {}, cost_micros: 3600 }, { step_id: 'big', type: 'branch', would: 'branch', detail: { result: false, next: 'hello' } }, { step_id: 'hello', type: 'send_text', would: 'skipped', code: 'window-closed', detail: {} },
+      { step_id: 'wait', type: 'wait', would: 'wait', detail: { minutes: 240 } }, { step_id: 'person', type: 'handoff', would: 'handoff', detail: {} } ] })
+  }
+  // the builder: the first one is published; the draft one is still being made
+  const a = AUTOMATIONS().find((x) => pathname.includes(x.id)) ?? AUTOMATIONS()[0]
+  return ok({ ...a, definition: a.status === 'draft' ? { trigger: { type: 'customer_inactive', days: 60 }, steps: [{ id: 'hi', type: 'send_text', text: { ar: '', en: '' } }] } : AUTOMATION_FLOW, ...(pathname.endsWith('/pause') ? { status: 'paused' } : {}) })
+}
+function growthPack(pathname, method, state, at, url) {
+  const automations = automationsPack(pathname, method, state, url)
+  if (automations) return automations
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, meta, status = 200) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
   if (pathname === '/crm/segments') return ok(blank ? [] : SEGMENTS)
@@ -1057,7 +1119,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (wa) return json(wa.status, wa.body)
     const reports = app === 'web' ? reportsPack(pathname, req.method(), state, req.url()) : null
     if (reports) return json(reports.status, reports.body)
-    const growth = app === 'web' ? growthPack(pathname, req.method(), state, page.url()) : null
+    const growth = app === 'web' ? growthPack(pathname, req.method(), state, page.url(), req.url()) : null
     if (growth) return json(growth.status, growth.body)
     const customers = app === 'web' ? contactsPack(pathname, req.method(), state) : null
     if (customers) return json(customers.status, customers.body)

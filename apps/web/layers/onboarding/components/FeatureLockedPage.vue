@@ -58,7 +58,7 @@ const pct = (v: number | null) => (v === null ? '–' : formatPercent(v, locale.
       <!-- the drawing's sample shop, under the word Sample: never the seller's numbers -->
       <section v-if="story === 'campaigns'" class="overflow-hidden rounded-card border border-line bg-surface">
         <header class="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3">
-          <h2 class="text-title">{{ t('featurePage.locked.sample.title') }}</h2>
+          <h2 class="text-title font-semibold">{{ t('featurePage.locked.sample.title') }}</h2>
           <p class="text-caption text-muted max-md:hidden">{{ t('featurePage.locked.sample.note') }}</p>
           <UiChip class="ms-auto" tone="out">{{ t('featurePage.locked.sample.chip') }}</UiChip>
         </header>

@@ -214,6 +214,10 @@ async function act(page, job) {
     for (let i = 0; i < 3; i++) if (job.viewport.phone) await click('main [data-wizard-next]')
     await page.waitForTimeout(300)
   }
+  // automations: a step's settings, the list of steps to add, one customer's run
+  if (job.name === 'automation-step') await click('main [data-flow-node=hello]')
+  if (job.name === 'automation-add') await click('main [data-add-step]')
+  if (job.name === 'automation-run') await click(job.viewport.phone ? 'main ul li button.w-full' : 'main tbody tr button')
   if (job.name === 'contacts-import-check') {
     const file = page.locator('main input[type=file]').first()
     if (await file.count()) {

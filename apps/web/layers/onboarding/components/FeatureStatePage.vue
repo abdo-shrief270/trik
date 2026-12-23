@@ -32,13 +32,13 @@ const expected = computed(() => detail(props.feature)?.expected ?? null)
         </template>
       </UiAlert>
       <section v-else-if="kind === 'soon'" class="rounded-card border border-line bg-surface p-5">
-        <div role="status"><h2 class="text-title">{{ t('featurePage.soon.headline', { name }) }}</h2></div>
+        <div role="status"><h2 class="text-title font-semibold">{{ t('featurePage.soon.headline', { name }) }}</h2></div>
         <p class="mt-1 text-muted">{{ expected ? t('featurePage.soon.expected', { date: formatDate(expected, locale, 'long') }) : t('featurePage.soon.noDate') }}</p>
         <p class="mt-1 text-caption text-muted">{{ t('featurePage.soon.body') }}</p>
         <div class="mt-3"><UiButton to="/" variant="secondary" size="sm">{{ t('featurePage.hidden.home') }}</UiButton></div>
       </section>
       <section v-else class="rounded-card border border-line bg-surface p-5">
-        <div role="status"><h2 class="text-title">{{ t('featurePage.hidden.headline') }}</h2></div>
+        <div role="status"><h2 class="text-title font-semibold">{{ t('featurePage.hidden.headline') }}</h2></div>
         <p class="mt-1 text-muted">{{ t('featurePage.hidden.body') }}</p>
         <div class="mt-3 flex flex-wrap gap-2">
           <UiButton to="/" variant="secondary" size="sm">{{ t('featurePage.hidden.home') }}</UiButton>

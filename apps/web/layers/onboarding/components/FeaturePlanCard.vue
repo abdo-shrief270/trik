@@ -14,7 +14,7 @@ const n = (v: number) => formatNumber(v, locale.value)
 <template>
   <div class="flex flex-col gap-2.5">
     <section v-if="planName" class="rounded-card border border-line bg-surface p-3.5" :aria-label="t('featurePage.locked.asideLabel')">
-      <h2 class="text-title">{{ t('featurePage.locked.plan', { plan: planName }) }}</h2>
+      <h2 class="text-title font-semibold">{{ t('featurePage.locked.plan', { plan: planName }) }}</h2>
       <template v-if="plan">
         <p class="mt-1"><strong class="text-h2 font-bold">{{ money(plan.monthly_price, locale, plan.currency) }}</strong> <span class="text-muted">{{ t('featurePage.locked.perMonth') }}</span></p>
         <p v-if="current && current.key !== plan.key" class="mt-0.5 text-caption text-muted">{{ t('featurePage.locked.current', { plan: planLabel(current, locale), price: money(current.monthly_price, locale, current.currency) }) }}</p>
@@ -28,7 +28,7 @@ const n = (v: number) => formatNumber(v, locale.value)
     </section>
 
     <section v-if="canUpgrade" class="rounded-card border border-line bg-surface p-3.5">
-      <h2 class="text-title">{{ t('featurePage.locked.upgrade') }}</h2>
+      <h2 class="text-title font-semibold">{{ t('featurePage.locked.upgrade') }}</h2>
       <div class="mt-3 flex flex-col gap-2">
         <UiButton block to="/settings/billing">{{ planName ? t('featurePage.locked.upgradeTo', { plan: planName }) : t('featurePage.locked.seePlans') }}</UiButton>
         <UiButton v-if="planName" block variant="secondary" to="/settings/billing">{{ t('featurePage.locked.compare') }}</UiButton>
@@ -36,7 +36,7 @@ const n = (v: number) => formatNumber(v, locale.value)
       <p class="mt-3 text-caption text-muted">{{ t('featurePage.locked.opens', { name }) }}</p>
     </section>
     <section v-else class="rounded-card border border-line bg-surface p-3.5">
-      <h2 class="text-title">{{ t('featurePage.locked.memberTitle') }}</h2>
+      <h2 class="text-title font-semibold">{{ t('featurePage.locked.memberTitle') }}</h2>
       <p class="mt-1 text-caption text-muted">{{ owner ? t('featurePage.locked.memberBody', { owner }) : t('featurePage.locked.memberBodyNoName') }}</p>
     </section>
 
