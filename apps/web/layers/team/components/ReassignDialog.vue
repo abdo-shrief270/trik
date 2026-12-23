@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
+import { assigneeNow } from '../../inbox/utils/inbox'
 
 /** Give one or more waiting conversations to someone else, or put them back in the queue (POST …/reassign, audited). */
 type Agent = components['schemas']['SupervisionLive']['agents'][number]
@@ -21,12 +22,20 @@ async function save() {
   busy.value = true
   let done = 0
   let failure = ''
+  let taken = 0
   // one at a time: each move is its own audited action, and one that fails doesn't stop the rest
   for (const conversation of props.conversations) {
     try {
-      await call(useApi().POST('/team/supervision/conversations/{conversation}/reassign', { params: { ...inWorkspace(), path: { conversation } }, body: { assignee_id: to.value === QUEUE ? null : to.value } }))
+      await call(useApi().POST('/team/supervision/conversations/{conversation}/reassign', { params: { ...inWorkspace(), path: { conversation } }, body: { assignee_id: to.value === QUEUE ? null : to.value, expected_user_id: props.from } }))
       done++
     } catch (e) {
+      const now = assigneeNow(e)
+      if (now !== undefined) {
+        taken++
+        const name = now === null ? null : props.agents.find((a) => a.user_id === now)?.name ?? t('reports.agents.unnamed')
+        failure = name === null ? t('reports.live.takenByNobody') : t('reports.live.takenBy', { name })
+        continue
+      }
       failure = e instanceof ApiError ? t(e.code === 'assignee-cannot-view' ? 'reports.live.cannotView' : problemMessageKey(e.problem)) : t('errors.generic')
     }
   }
@@ -34,7 +43,7 @@ async function save() {
   if (failure) toast.error(done ? `${t('reports.live.movedSome', { n: num(done), all: num(props.conversations.length) })} ${failure}` : failure)
   else toast.success(t(done === 1 ? 'reports.live.moved' : 'reports.live.movedAll', { n: num(done) }))
   open.value = false
-  if (done) emit('moved')
+  if (done || taken) emit('moved') // the list is not what it was
 }
 </script>
 

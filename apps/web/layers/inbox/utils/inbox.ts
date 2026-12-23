@@ -1,4 +1,5 @@
 /** Pure helpers for the inbox (tested in tests/unit/inbox.spec.ts). */
+import { ApiError } from '../../../app/utils/problem'
 import { isMaskedPhone } from '../../ui/utils/format'
 
 export type InboxFilter = 'open' | 'mine' | 'unassigned' | 'closed'
@@ -85,6 +86,13 @@ export function groupByDay<T extends { created_at?: string }>(newestFirst: T[]):
     else groups.push({ day, items: [m] })
   }
   return groups
+}
+
+/** Who has the conversation now, on 409 `assignee-changed` (null: nobody); undefined for any other failure. */
+export function assigneeNow(e: unknown): string | null | undefined {
+  if (!(e instanceof ApiError) || e.code !== 'assignee-changed') return undefined
+  const current = e.problem.extra?.current as { assignee_id?: unknown } | null | undefined
+  return typeof current?.assignee_id === 'string' ? current.assignee_id : null
 }
 
 export type Tone = 'neutral' | 'indigo' | 'success' | 'warning' | 'danger' | 'ink'

@@ -306,10 +306,17 @@ export function useConversation(id: Ref<string | null>) {
     messages.value = messages.value.filter((m) => m.id !== localId)
   }
 
-  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null; priority?: Priority; tag_ids?: string[]; team_id?: string | null }) {
+  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null; expected_user_id?: string | null; priority?: Priority; tag_ids?: string[]; team_id?: string | null }) {
     const cid = id.value
     if (!cid) return null
-    return show(cid, (await call(useApi().PATCH('/inbox/conversations/{conversation}', { params: path(cid), body }))).data)
+    try {
+      return show(cid, (await call(useApi().PATCH('/inbox/conversations/{conversation}', { params: path(cid), body }))).data)
+    } catch (e) {
+      // someone else has it by now (409 assignee-changed): show who
+      const now = assigneeNow(e)
+      if (now !== undefined && id.value === cid && conversation.value) conversation.value = { ...conversation.value, assignee_id: now }
+      throw e
+    }
   }
 
   /** Hide the conversation until a time (or a preset: tomorrow / next week at 9:00 where the workspace is). */
