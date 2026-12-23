@@ -14,7 +14,7 @@ const { can, loaded } = usePermissions()
 const { enabled } = useFeatures()
 const session = useSessionStore()
 const { defs, reload: reloadDefs } = useContactAttributes()
-const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
 useHead({ title: () => `${t('customers.import.title')} · ${t('brand.name')}` })
 
 const mayImport = computed(() => can('contacts.contacts.import'))
@@ -44,10 +44,13 @@ const attestError = computed(() => (optionsTried.value && sent.value.problem ===
 const num = (n: number) => formatNumber(n, locale.value)
 const sizeLabel = (bytes: number) => t('consent.import.file.kb', { n: num(Math.max(1, Math.round(bytes / 1024))) })
 
-function pick(e: Event) {
-  file.value = (e.target as HTMLInputElement).files?.[0] ?? null
+/** Another file: not while one is being checked, or the check on screen would be of a file that is not the one imported. */
+function take(next: File | null) {
+  if (busy.value) return
+  file.value = next
   failure.value = null
 }
+const pick = (e: Event) => take((e.target as HTMLInputElement).files?.[0] ?? null)
 async function go(to: Step) {
   step.value = to
   await nextTick()
@@ -65,6 +68,7 @@ function startOver() {
 
 async function upload(dryRun: boolean): Promise<ImportReport | null> {
   const f = file.value
+  const workspace = session.workspaceId
   if (!f) return null
   const o = sent.value
   // the same file and choices keep the same key: "Try again" replays the first answer instead of importing twice
@@ -88,8 +92,9 @@ async function upload(dryRun: boolean): Promise<ImportReport | null> {
         return form
       },
     }))
-    return res.data
+    return workspace === session.workspaceId ? res.data : null
   } catch (e) {
+    if (workspace !== session.workspaceId) return null
     if (e instanceof ApiError && e.status === 404) unavailable.value = true
     else if (e instanceof ApiError && e.code === 'import-too-large') failure.value = t('customers.import.errors.tooManyRows')
     else if (e instanceof ApiError && e.status === 413) failure.value = t('customers.import.file.tooLarge')
@@ -107,6 +112,7 @@ async function check() {
   const report = await upload(true)
   busy.value = null
   if (!report) return
+  keys.reset() // the customers may change before the same file is checked again: that is a new question
   checked.value = report
   void reloadDefs()
   await go('check')
@@ -135,19 +141,30 @@ let gone = false
 async function loadHistory() {
   clearTimeout(timer)
   if (gone || !mayImport.value) return
+  const workspace = session.workspaceId
   try {
     const list = (await call(useApi().GET('/contacts/imports', { params: inWorkspace() }))).data ?? []
-    if (gone) return
+    if (gone || workspace !== session.workspaceId) return
     history.value = list
     historyFailed.value = false
     if (history.value.some((i) => importActive(i.status))) timer = setTimeout(loadHistory, 5000)
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) unavailable.value = true
+    if (gone || workspace !== session.workspaceId) return
     historyFailed.value = true
+    // one missed answer must not leave a running import "in progress" for good
+    if ([...(history.value ?? []), ...(result.value ? [result.value] : [])].some((i) => importActive(i.status))) timer = setTimeout(loadHistory, 15_000)
   }
 }
 watch(mayImport, loadHistory, { immediate: true })
 onBeforeUnmount(() => { gone = true; clearTimeout(timer) })
+// Another workspace (Ctrl+2, or the switcher): a file checked for one shop is never one click away from another's customers.
+watch(() => session.workspaceId, () => {
+  startOver()
+  unavailable.value = false
+  history.value = null
+  void loadHistory()
+})
 /** The queued import of this visit, as the list last saw it (so the result card follows it to "Done"). */
 const live = computed<ImportReport | null>(() => {
   const r = result.value
@@ -161,8 +178,8 @@ const shownErrors = computed(() => (checked.value?.errors ?? []).slice(0, errors
 const over = ref(false)
 function drop(e: DragEvent) {
   over.value = false
-  file.value = e.dataTransfer?.files?.[0] ?? file.value
-  failure.value = null
+  const dropped = e.dataTransfer?.files?.[0]
+  if (dropped) take(dropped)
 }
 
 const mapping = computed(() => mappingRows(checked.value?.columns, defs.value))
@@ -258,9 +275,9 @@ const stepIndex = computed(() => STEPS.indexOf(step.value))
           <h2 ref="heading" tabindex="-1" class="text-title font-semibold outline-none">{{ t('customers.import.fileTitle') }}</h2>
           <p class="mt-0.5 mb-4 text-muted">{{ t('customers.import.fileSub') }}</p>
           <UiField v-slot="{ id, describedBy, invalid }" :label="t('consent.import.file.label')" :hint="t('customers.import.file.hint')" :error="fileError">
-            <input :id="id" ref="input" type="file" accept=".csv,.txt,text/csv,text/plain" class="sr-only" :aria-describedby="describedBy" :aria-invalid="invalid" @change="pick">
+            <input :id="id" ref="input" type="file" accept=".csv,.txt,text/csv,text/plain" class="sr-only" :disabled="!!busy" :aria-describedby="describedBy" :aria-invalid="invalid" @change="pick">
             <div class="flex flex-wrap items-center gap-3 rounded-card border border-dashed px-4 py-6" :class="[fileError ? 'border-danger' : over ? 'border-indigo bg-surface-selected' : 'border-line-strong']" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="drop">
-              <UiButton variant="secondary" @click="input?.click()"><UiIcon name="upload" :size="16" />{{ t(file ? 'consent.import.file.change' : 'consent.import.file.choose') }}</UiButton>
+              <UiButton variant="secondary" :disabled="!!busy" @click="input?.click()"><UiIcon name="upload" :size="16" />{{ t(file ? 'consent.import.file.change' : 'consent.import.file.choose') }}</UiButton>
               <p v-if="file" class="min-w-0 flex-1"><bdi class="font-semibold break-all">{{ file.name }}</bdi> <span class="text-caption text-muted">{{ sizeLabel(file.size) }}</span></p>
               <p v-else class="text-muted">{{ t('customers.import.file.drop') }}</p>
             </div>
@@ -370,7 +387,7 @@ const stepIndex = computed(() => STEPS.indexOf(step.value))
             </div>
           </div>
           <UiAlert v-if="failure" tone="danger" class="mt-3" live="assertive">{{ failure }}</UiAlert>
-          <UiButton class="mt-4" block :loading="busy === 'run'" data-run-import @click="run">{{ t('customers.import.run', { n: num(checked.valid) }) }}</UiButton>
+          <UiButton class="mt-4" block :loading="busy === 'run'" :disabled="session.suspended" data-run-import @click="run">{{ t('customers.import.run', { n: num(checked.valid) }) }}</UiButton>
           <p class="mt-2 text-center text-caption text-muted">{{ t(checked.valid > 2000 ? 'customers.import.inBackground' : 'customers.import.inSeconds') }}</p>
         </section>
 
@@ -382,11 +399,12 @@ const stepIndex = computed(() => STEPS.indexOf(step.value))
           <ul v-else class="mt-1 divide-y divide-line-soft">
             <li v-for="(h, i) in allHistory ? history : history.slice(0, 4)" :key="h.id ?? i" class="flex items-center gap-3 py-2.5">
               <div class="min-w-0 flex-1">
-                <p><bdi>{{ h.created_at ? formatDateTime(h.created_at, locale, timeZone) : t('customers.import.history.item') }}</bdi></p>
+                <p><bdi>{{ h.created_at ? when(h.created_at, true) : t('customers.import.history.item') }}</bdi></p>
                 <p class="text-caption text-muted">
                   <template v-if="importActive(h.status)">{{ h.progress?.total ? t('customers.import.history.progress', { done: num(h.progress.processed), total: num(h.progress.total) }) : t('customers.import.history.working', { n: num(h.rows) }) }}</template>
                   <template v-else-if="h.status === 'failed'">{{ t(h.error === 'import-too-large' ? 'customers.import.errors.tooManyRows' : 'customers.import.failedBody') }}</template>
                   <template v-else>{{ t('customers.import.history.summary', { created: num(h.created), updated: num(h.updated), rejected: num(h.rejected) }) }}</template>
+                  <template v-if="h.finished_at && !importActive(h.status)"> · {{ t('customers.import.history.finished', { when: when(h.finished_at) }) }}</template>
                 </p>
                 <UiProgress v-if="importActive(h.status) && importProgress(h.progress) !== null" class="mt-1.5" :value="Math.round(importProgress(h.progress)! * 100)" :label="t('customers.import.history.progressLabel')" />
               </div>

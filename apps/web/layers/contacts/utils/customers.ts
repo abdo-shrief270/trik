@@ -435,8 +435,8 @@ export function ignoredColumns(columns: ImportReport['columns'] | null | undefin
 export function refusedRowsCsv(errors: ImportReport['errors'], head: { line: string; column: string; value: string; reason: string }, reason: (code: string) => string): string {
   const cell = (v: string | number) => {
     const text = String(v)
-    const safe = /^[=@\t\r-]/.test(text) || /^\+(?![\d\s().-]+$)/.test(text) ? `'${text}` : text
-    return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+    const safe = /^[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]*[=@-]/.test(text) || /^[\t\r\n]/.test(text) || /^\+(?![\d\s().-]+$)/.test(text) ? `'${text}` : text
+    return /[",;\t\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
   }
   const rows = [[head.line, head.column, head.value, head.reason], ...errors.map((e) => [e.line, e.column ?? '', e.value ?? '', reason(e.reason)])]
   return `\uFEFF${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`

@@ -310,5 +310,11 @@ describe('the tag filter, segments and refused rows (W10, W12)', () => {
       { line: 90, column: 'a,b', value: '+cmd|x', reason: 'missing-phone' },
     ], { line: 'Row', column: 'Column', value: 'Value', reason: 'Why' }, (code) => code)
     expect(csv.split('\r\n')).toEqual(['\uFEFFRow,Column,Value,Why', '18,phone,"\'=HYPERLINK(""x"")",invalid-phone', '77,,+44 20 0000 0000,invalid-phone', '90,"a,b",\'+cmd|x,missing-phone', ''])
+    // hidden characters or spaces before the sign, and the semicolon other spreadsheets split on
+    const head = { line: 'Row', column: 'Column', value: 'Value', reason: 'Why' }
+    const value = (v: string) => refusedRowsCsv([{ line: 1, column: null, value: v, reason: 'invalid-phone' }], head, (c) => c).split('\r\n')[1]
+    expect(value('\u200f=1+1')).toBe("1,,'\u200f=1+1,invalid-phone")
+    expect(value(' @x')).toBe("1,, '@x,invalid-phone".replace(" '@", "' @"))
+    expect(value('a;=1+1')).toBe('1,,"a;=1+1",invalid-phone')
   })
 })
