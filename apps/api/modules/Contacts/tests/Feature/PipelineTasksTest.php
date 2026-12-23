@@ -10,6 +10,7 @@ use Illuminate\Testing\TestResponse;
 use Modules\Contacts\Application\Jobs\SendTaskReminders;
 use Modules\Contacts\Application\TaskReminders;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 /** The sales pipeline and lost reasons (#270, #271), tasks and follow-ups with reminders (#272). */
@@ -55,6 +56,16 @@ it('starts with default stages and reasons, moves deals and reports won and lost
 
     inboxAs($this->h)->getJson('/v1/crm/deals?status=lost')->assertOk()->assertJsonCount(1, 'data');
     inboxAs($this->h)->getJson("/v1/crm/deals?contact_id={$this->contact}")->assertOk()->assertJsonCount(2, 'data');
+});
+
+it('answers a new deal with its currency: the shop\'s own', function (): void {
+    crmPost($this->h, '/v1/crm/deals', ['contact_id' => $this->contact, 'title' => 'Uniforms', 'value' => 1_250_050])
+        ->assertCreated()->assertJsonPath('data.currency', 'EGP');
+
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => 'KWD'], null);
+    $id = crmPost($this->h, '/v1/crm/deals', ['contact_id' => $this->contact, 'title' => 'Uniforms', 'value' => 1250])
+        ->assertCreated()->assertJsonPath('data.currency', 'KWD')->json('data.id');
+    inboxAs($this->h)->getJson("/v1/crm/deals/{$id}")->assertOk()->assertJsonPath('data.currency', 'KWD');
 });
 
 it('customises stages, refuses removing a stage that holds deals and archives dropped reasons', function (): void {
