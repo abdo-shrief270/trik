@@ -17,7 +17,7 @@ use Modules\Identity\Infrastructure\Notifications\ConfirmNewEmail;
 const AS_PASSWORD = 'Account-pass-123';
 
 /** @return array{user: User, headers: array<string, string>, token: string} */
-function asUser(string $email = 'nadine@example.com'): array
+function acctUser(string $email = 'nadine@example.com'): array
 {
     $user = User::factory()->create(['password' => AS_PASSWORD, 'email' => $email]);
     $token = $user->createToken('this-device')->plainTextToken;
@@ -30,14 +30,14 @@ beforeEach(function (): void {
 });
 
 it('changes the name, tidied, and refuses an empty one', function (): void {
-    $u = asUser();
+    $u = acctUser();
     inboxAs($u['headers'])->patchJson('/v1/auth/me', ['name' => "  Nadine \n  Farouk "])->assertOk()->assertJsonPath('user.name', 'Nadine Farouk');
     inboxAs($u['headers'])->patchJson('/v1/auth/me', ['name' => '   '])->assertUnprocessable();
     expect($u['user']->fresh()?->name)->toBe('Nadine Farouk');
 });
 
 it('changes the password with the current one, signs out the other devices only, and tells the person', function (): void {
-    $u = asUser();
+    $u = acctUser();
     $other = $u['user']->createToken('phone')->plainTextToken;
     Catalog::table('sessions')->insert(['id' => Str::random(40), 'user_id' => $u['user']->id, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
 
@@ -62,8 +62,8 @@ it('changes the password with the current one, signs out the other devices only,
 });
 
 it('changes the email only once the new address confirms it, and tells the old one', function (): void {
-    $u = asUser();
-    asUser('taken@example.com');
+    $u = acctUser();
+    acctUser('taken@example.com');
 
     inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => 'wrong', 'email' => 'new@example.com'])->assertUnprocessable()->assertJsonValidationErrors('current_password');
     inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'Taken@Example.com'])->assertUnprocessable()->assertJsonValidationErrors('email');
@@ -100,7 +100,7 @@ it('changes the email only once the new address confirms it, and tells the old o
 });
 
 it('lets a pending change expire or be cancelled', function (): void {
-    $u = asUser();
+    $u = acctUser();
     $url = null;
     inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'later@example.com'])->assertStatus(202);
     Notification::assertSentOnDemand(ConfirmNewEmail::class, function (ConfirmNewEmail $n) use (&$url): bool {
@@ -122,9 +122,9 @@ it('lets a pending change expire or be cancelled', function (): void {
 });
 
 it('signs out every other device, never another person\'s', function (): void {
-    $u = asUser();
+    $u = acctUser();
     $other = $u['user']->createToken('phone')->plainTextToken;
-    $someone = asUser('someone@example.com');
+    $someone = acctUser('someone@example.com');
 
     inboxAs($u['headers'])->postJson('/v1/auth/sessions/sign-out-others')->assertOk()->assertJsonPath('data.signed_out', 1);
     inboxAs($u['headers'])->getJson('/v1/auth/me')->assertOk();
@@ -133,7 +133,7 @@ it('signs out every other device, never another person\'s', function (): void {
 });
 
 it('shows how many recovery codes are left', function (): void {
-    $u = asUser();
+    $u = acctUser();
     inboxAs($u['headers'])->getJson('/v1/auth/me')->assertJsonPath('user.recovery_codes_left', null);
     $secret = (string) inboxAs($u['headers'])->postJson('/v1/auth/two-factor/setup', ['password' => AS_PASSWORD])->assertOk()->json('data.secret');
     inboxAs($u['headers'])->postJson('/v1/auth/two-factor/confirm', ['code' => Totp::code($secret, Totp::step(now()->getTimestamp()))])->assertOk();
