@@ -44,6 +44,28 @@ describe('useDialog', () => {
   })
 })
 
+describe('useDialog, open for a while', () => {
+  it('leaves someone who pressed on plain text where they are, but finds the keyboard again when its control goes', async () => {
+    const news = ref(0)
+    const gone = ref(false)
+    const Panel = { setup() { const { dialog } = useDialog(ref(true)); return () => h('dialog', { ref: dialog }, [gone.value ? null : h('button', { id: 'first' }, 'first'), h('button', { id: 'second' }, 'second'), h('p', `news ${news.value}`), Array.from({ length: news.value }, () => h('i', 'x'))]) } }
+    const w = await mountSuspended(Panel, { attachTo: document.body })
+    const quiet = async () => { await settle(); await new Promise((r) => setTimeout(r)) }
+    await quiet()
+    const first = document.querySelector<HTMLElement>('#first')!
+    first.focus()
+    first.blur() // what a press on text that takes no focus does
+    news.value++
+    await quiet()
+    expect(document.activeElement?.id).not.toBe('first')
+    first.focus()
+    gone.value = true
+    await quiet()
+    expect(document.activeElement?.id).toBe('second')
+    w.unmount()
+  })
+})
+
 describe('UiTable', () => {
   const columns = [{ id: 'name', label: 'Name' }, { id: 'fee', label: 'Fee', numeric: true }]
   const slots = { 'total-fee': () => 'EGP 90' } as never
