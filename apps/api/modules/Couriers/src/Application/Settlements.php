@@ -165,7 +165,7 @@ final class Settlements
                 $updated = DB::select(
                     'update couriers_shipments s set cod_collected = v.cod, fees = v.fees, settled_at = v.day, settlement_id = ?, updated_at = now()
                      from (values '.implode(', ', $values).') as v(tracking, cod, fees, day)
-                     where s.workspace_id = ? and s.provider = ? and s.tracking_number = v.tracking
+                     where s.workspace_id = ? and s.provider = ? and s.tracking_number = v.tracking and s.booking_state = \'booked\'
                      returning s.tracking_number, s.order_id',
                     [$id, ...$bindings, $ws, $provider],
                 );

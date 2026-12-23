@@ -62,6 +62,7 @@ second on one core.
 | `Districts` | the district data in memory: by governorate, by code, by spelling, closest match |
 | `AddressNormaliser` | read an address, score it (`lowBelow()` is the threshold) |
 | `AddressReasons` | the Arabic and English text for each reason |
+| `WorkspaceCountries` | the workspace's country and its calling code, read once per workspace for a request or job (scoped) |
 
 ## HTTP API (signed in)
 
@@ -75,7 +76,7 @@ second on one core.
 
 | Emits | Listens to |
 |---|---|
-| none | none |
+| none | `Workspaces\WorkspaceCountryChanged` (forgets the workspace's memoised country) |
 
 ## Gulf countries (#296, flag `gulf` for workspaces)
 
@@ -125,6 +126,10 @@ Gulf region (`RegionRule`); `country` is optional and must match the region; a G
 Orders do this when an order is recorded and when an address is fixed, so such a store order from a Kuwaiti number is
 stored with `country: KW` and scored against Kuwait's places. It costs two extra parses only for a phone from another
 country than the store's.
+The store's country is read through `WorkspaceCountries` (bound `scoped`: Octane drops it after each request and the
+queue worker before each job; keyed by workspace id; forgotten on `WorkspaceCountryChanged`), so a webhook drain or a
+store backfill that records many orders reads the `workspaces` row once per workspace, not once or twice per order.
+Orders' `RecordOrder` and the public orders API take the calling code of a typed local number from it too.
 
 **Reading a Gulf address** (`AddressNormaliser`): the same passes as Egypt's (markers, longest names first, then a
 misspelling within Levenshtein 1, or 2 for long names), against the country's regions and places; the country names

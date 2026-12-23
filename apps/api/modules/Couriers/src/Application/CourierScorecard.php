@@ -54,7 +54,7 @@ final class CourierScorecard
                 coalesce(sum(cod_collected), 0) as cod_collected,
                 coalesce(sum(fees), 0) as fees
             from couriers_shipments
-            where workspace_id = ? and kind = 'delivery' and created_at >= ? and created_at < ? {$where}
+            where workspace_id = ? and kind = 'delivery' and booking_state = 'booked' and created_at >= ? and created_at < ? {$where}
             group by {$select}
             order by {$select}
             limit 2000
@@ -118,7 +118,7 @@ final class CourierScorecard
                     extract(epoch from delivered_at - created_at) / 86400.0 as days,
                     settled_at - (delivered_at at time zone 'UTC')::date as settle
                 from couriers_shipments
-                where workspace_id = ? and kind = 'delivery' and created_at >= ?
+                where workspace_id = ? and kind = 'delivery' and booking_state = 'booked' and created_at >= ?
             ) s
             group by provider
             SQL, [$governorate, $area, $this->tenant->require(), $since]);

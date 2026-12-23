@@ -3320,7 +3320,7 @@ paths:
           type: string
           format: uuid
       x-permission: orders.orders.update
-      description: 'Requires the `orders.orders.update` and `inbox.conversations.reply` permissions in the workspace. A template send counts against the workspace''s `template-sends` limit (429). Idempotent: while a request for the order is open it is returned (200) and nothing is sent again; a new one answers 201. Inside the 24-hour window a session message goes out (Arabic or English, after the confirmation template language); outside it the seller''s `address_template_name` (confirmation settings), else 409 `window-closed`. The customer''s reply is read by the normaliser: a confident address goes on the order (timeline `address_captured`), otherwise one focused follow-up, then a person (`needs_call`, reason `address_unclear`). Only orders waiting for confirmation (409 `order-not-pending`); 409 `no-number` without a connected number. System Lab workspaces send through the lab provider only. Returns 404 where orders are not rolled out yet (feature flag).'
+      description: 'Requires the `orders.orders.update` and `inbox.conversations.reply` permissions in the workspace. A template send counts against the workspace''s `template-sends` limit (429). Idempotent: while a request for the order is open it is returned (200) and nothing is sent again; a new one answers 201. Inside the 24-hour window a session message goes out (Arabic or English, after the confirmation template language); outside it the seller''s `address_template_name` (confirmation settings), else 409 `window-closed`. The customer''s reply is read by the normaliser: a confident address goes on the order (timeline `address_captured`), otherwise one focused follow-up, then a person (`needs_call`, reason `address_unclear`). Only orders waiting for confirmation (409 `order-not-pending`); 409 `no-number` without a connected number. 409 `address-request-busy` when another request for the same order is being sent at that moment (the customer''s Confirm, or another agent): nothing was sent, retry shortly (the same Idempotency-Key works). System Lab workspaces send through the lab provider only. Returns 404 where orders are not rolled out yet (feature flag).'
       responses:
         '200':
           description: 'Already open: nothing sent'
@@ -3662,7 +3662,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       x-permission: commerce.stores.manage
-      description: 'Requires `commerce.stores.manage`. A seller who installs Trik from Shopify (App Store, install link) has no Trik session: Shopify opens `GET /webhooks/shopify/app`, which starts OAuth at once, bound to that browser only (cookie `trik_consent_shopify`) and to no workspace. Shopify''s callback then keeps the token, encrypted, as a pending install for 30 minutes, sets the cookie `trik_consent_shopify_claim` (HttpOnly, Secure, SameSite=Lax, path `/v1/commerce/shopify/claim`) and sends the browser to `{web}/settings/stores?connect=shopify&shop=<shop>&claim=1`. There the member signs in, picks the workspace and calls this, in the same browser and with cookies (`credentials: include`); a client that ignores `claim=1` and calls `installShopify` instead still works (Shopify approves the granted scopes at once and the bound flow finishes): the store connects to the workspace (backfill queued, as after `installShopify`). Single use. Without that browser''s cookie (another browser, a forwarded link) there is nothing to claim: 404 `install-not-found`, also once expired. 409 `shop-mismatch` (the pending install is for another shop) or `store-connected-elsewhere`. A shop that is already connected opening the app URL goes to `{web}/settings/stores?shopify=open&shop=<shop>` instead. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`).'
+      description: 'Requires `commerce.stores.manage`. A seller who installs Trik from Shopify (App Store, install link) has no Trik session: Shopify opens `GET /webhooks/shopify/app`, which starts OAuth at once, bound to that browser only (cookie `trik_consent_shopify`) and to no workspace. Shopify''s callback then keeps the token, encrypted, as a pending install for 30 minutes, sets the cookie `trik_consent_shopify_claim` (HttpOnly, Secure, SameSite=Lax, path `/v1/commerce/shopify/claim`) and sends the browser to `{web}/settings/stores?connect=shopify&shop=<shop>&claim=1`. There the member signs in, picks the workspace and calls this, in the same browser and with cookies (`credentials: include`); a client that ignores `claim=1` and calls `installShopify` instead still works (Shopify approves the granted scopes at once and the bound flow finishes): the store connects to the workspace (backfill queued, as after `installShopify`). Single use. Without that browser''s cookie (another browser, a forwarded link) there is nothing to claim: 404 `install-not-found`, also once expired. 409 `shop-mismatch` (the pending install is for another shop) or `store-connected-elsewhere`. A shop that is already connected opening the app URL goes to `{web}/settings/stores?shopify=open&shop=<shop>&notice=shopify-opened` (only for an active store; the query HMAC and, when present, Shopify''s session token `id_token` are verified first) instead. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`).'
       requestBody:
         required: true
         content:
@@ -9278,6 +9278,54 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /couriers/providers:
+    get:
+      operationId: listCourierProviders
+      summary: The couriers to book shipments with
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: couriers.shipments.create
+      description: 'Requires the `couriers.shipments.create` permission in the workspace (whoever books shipments; the settings and the accounts need their own permissions). The couriers this installation offers: each one''s `key` (for `POST /orders/{order}/shipment` `provider`), its `name`, whether this workspace may use it (`enabled`: a System Lab workspace gets the fake courier only) and whether the seller connected an account with it (`connected`). Nothing about the accounts themselves: no credentials, secrets or account ids. Returns 404 where orders are not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: The couriers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - key
+                      - name
+                      - enabled
+                      - connected
+                      properties:
+                        key:
+                          type: string
+                          example: bosta
+                        name:
+                          type: string
+                          example: Bosta
+                        enabled:
+                          type: boolean
+                          description: This workspace may book with it
+                        connected:
+                          type: boolean
+                          description: The seller has an active account with it (`couriers` flag)
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /orders/{order}/shipment:
     get:
       operationId: getOrderShipment
@@ -9347,7 +9395,7 @@ paths:
                   maxLength: 255
                   description: 'Why another courier than the suggested one (logged, #204)'
       x-permission: couriers.shipments.create
-      description: 'Requires the `couriers.shipments.create` permission in the workspace (owners and admins). Books on the account asked for, the courier asked for, or (neither, `couriers` flag) the suggested courier, else the default account; the choice is the decision on the suggestion and an override is logged (#204). One shipment per order: an existing one is returned (200). The courier''s name, tracking number and link go on the order (timeline `shipment_created`). The courier''s tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag). 409 `secret-unreadable` when the account''s credentials can''t be read.'
+      description: 'Requires the `couriers.shipments.create` permission in the workspace (owners and admins). Books on the account asked for, the courier asked for, or (neither, `couriers` flag) the suggested courier, else the default account; the choice is the decision on the suggestion and an override is logged (#204). One shipment per order: an existing one is returned (200). The courier is called outside any database transaction: the shipment is claimed (`booking_state: booking`), the courier is asked with a short timeout and an idempotency key, then the answer is recorded (`booked`, or `failed` with `booking_error`); booking a failed one again retries it with the same key, so the courier can''t book the parcel twice. 409 `shipment-booking` while another booking of the order is in flight (a claim older than two minutes is taken over). The courier''s name, tracking number and link go on the order (timeline `shipment_created`). The courier''s tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag). 409 `secret-unreadable` when the account''s credentials can''t be read.'
       responses:
         '200':
           description: Already booked
@@ -19404,7 +19452,7 @@ paths:
               required:
               - order_ids
       x-permission: couriers.shipments.create
-      description: 'Requires the `couriers.shipments.create` permission in the workspace. The courier''s own labels when every order is on one account whose courier prints them (one PDF), otherwise Trik''s 100 × 150 mm labels (Code 128 tracking barcode, order number, cash to collect, pieces, phone, governorate; Latin text only: `format=html` gives a printable page with the full Arabic address). 422 `not-shipped` lists orders without a shipment. 30 a minute. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      description: 'Requires the `couriers.shipments.create` permission in the workspace. The courier''s own labels when every order is on one account whose courier prints them (one PDF), otherwise Trik''s 100 × 150 mm labels (Code 128 tracking barcode, order number, cash to collect, pieces, phone, governorate; Latin text only: `format=html` gives a printable page with the full Arabic address). 422 `not-shipped` lists orders without a shipment. 502 `label-invalid` when the courier''s label is not a PDF (its bytes don''t start with `%PDF-`): never served nor stored; try again, or use `format=html`. 30 a minute. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
       responses:
         '200':
           description: The PDF (or the printable HTML with `format=html`)
@@ -19448,7 +19496,7 @@ paths:
           - pdf
           - html
       x-permission: couriers.shipments.create
-      description: Requires the `couriers.shipments.create` permission in the workspace. The courier's label (kept once fetched), else Trik's PDF; `?format=html` the printable page with the full address. 422 `not-shipped`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      description: 'Requires the `couriers.shipments.create` permission in the workspace. The courier''s label (kept once fetched), else Trik''s PDF; `?format=html` the printable page with the full address. 422 `not-shipped`. 502 `label-invalid` when the courier''s label is not a PDF (its bytes don''t start with `%PDF-`): never served nor stored; try again, or use `format=html`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
       responses:
         '200':
           description: The PDF (or the printable HTML with `format=html`)
@@ -39877,12 +39925,28 @@ components:
         provider:
           type: string
           example: fake
-        tracking_number:
+        booking_state:
           type: string
+          enum:
+          - booking
+          - booked
+          - failed
+          description: '`booking` while the courier is being asked (the claim is committed before the call), `booked` with its tracking number, `failed` when it refused or did not answer: booking again retries it with the same idempotency key on the same account, so a retry never books the parcel twice'
+        booking_error:
+          type:
+          - string
+          - 'null'
+          description: 'Why the last booking failed (a problem code: `courier-unavailable`, `courier-unsupported`, `secret-unreadable`, `error`)'
+        tracking_number:
+          type:
+          - string
+          - 'null'
+          description: The courier's tracking number; null until the booking is `booked`
         tracking_url:
           type:
           - string
           - 'null'
+          description: Null until the booking is `booked`
         status:
           type:
           - string
