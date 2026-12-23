@@ -132,7 +132,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** A rule's value as the API takes it, or what is wrong with it. */
 export function ruleValue(rule: DraftRule, defs: readonly AttributeDefinition[] = []): { value?: unknown } | { problem: RuleProblem } {
   const kind = kindOf(rule.field)
-  if (!kind || !rule.op) return { problem: 'unknown' }
+  // a custom field that was removed since is refused by the API too
+  if (!kind || !rule.op || (kind === 'attribute' && !attributeOf(rule.field, defs))) return { problem: 'unknown' }
   if (!needsValue(rule.op)) return {}
   const text = rule.value.trim()
   const digits = toWesternDigits(text)

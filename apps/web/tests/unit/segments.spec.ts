@@ -66,6 +66,8 @@ describe('segment values', () => {
     expect(ruleValue(rule({ field: 'attribute.children', op: 'gte', value: 'two' }), attributes)).toEqual({ problem: 'number' })
     expect(ruleValue(rule({ field: 'attribute.birthday', op: 'lt', value: '1994' }), attributes)).toEqual({ problem: 'date' })
     expect(ruleValue(rule({ field: 'attribute.size', op: 'eq', value: 'L' }), attributes)).toEqual({ value: 'L' })
+    // a field that was removed since: the API refuses it, so the rule asks to be taken out
+    expect(ruleValue(rule({ field: 'attribute.gone', op: 'exists' }), attributes)).toEqual({ problem: 'unknown' })
     expect(opsFor('attribute.size', attributes)).not.toContain('gt')
     expect(opsFor('attribute.children', attributes)).toContain('gt')
   })

@@ -12,7 +12,7 @@ defineEmits<{ retry: [] }>()
 const { t, locale } = useI18n()
 const { can } = usePermissions()
 const { view } = useFeatures()
-const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
 const NuxtLink = resolveComponent('NuxtLink')
 const id = useId()
 const num = (n: number) => formatNumber(n, locale.value)
@@ -34,7 +34,7 @@ const list = useCursorPages<Customer>(async (after) => {
       <template v-else-if="failure"><p class="mt-1 text-danger">{{ failure }}</p><UiButton class="mt-2" size="sm" variant="secondary" @click="$emit('retry')">{{ t('ui.error.retry') }}</UiButton></template>
       <template v-else>
         <p class="flex items-center gap-2"><UiSkeleton v-if="count === null" class="h-7 w-16" /><span v-else class="text-kpi font-bold tabular-nums" :class="counting ? 'opacity-50' : ''" data-segment-count>{{ num(count) }}</span><UiSpinner v-if="counting && count !== null" :size="14" /></p>
-        <p v-if="saved?.counted_at && saved.count !== null && saved.count !== count" class="text-caption text-muted">{{ t('crm.segments.was', { n: num(saved.count), when: formatDate(saved.counted_at, locale, 'short', timeZone) }) }}</p>
+        <p v-if="saved?.counted_at && saved.count !== null && saved.count !== count" class="text-caption text-muted">{{ t('crm.segments.was', { n: num(saved.count), when: when(saved.counted_at) }) }}</p>
       </template>
     </section>
 
@@ -51,8 +51,8 @@ const list = useCursorPages<Customer>(async (after) => {
     </UiEndPanelSection>
 
     <UiEndPanelSection v-if="part !== 'count' && saved && view('campaigns') === 'on' && can('campaigns.campaigns.create')" :title="t('crm.segments.use')">
-      <UiButton block size="sm" variant="secondary" :to="{ path: '/campaigns/new', query: { segment: saved.id } }"><UiIcon name="megaphone" :size="14" />{{ t('crm.segments.campaign') }}</UiButton>
-      <p class="mt-2 text-caption text-muted">{{ t('crm.segments.useHint') }}</p>
+      <UiButton block size="sm" variant="secondary" :disabled="dirty" :to="{ path: '/campaigns/new', query: { segment: saved.id } }"><UiIcon name="megaphone" :size="14" />{{ t('crm.segments.campaign') }}</UiButton>
+      <p class="mt-2 text-caption text-muted">{{ t(dirty ? 'crm.segments.saveFirst' : 'crm.segments.useHint') }}</p>
     </UiEndPanelSection>
 
     <UiSheet v-if="part !== 'count'" v-model="all" :title="saved?.name ?? ''">

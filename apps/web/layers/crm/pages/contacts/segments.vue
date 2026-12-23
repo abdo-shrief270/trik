@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
+import { isolate } from '../../../inbox/utils/bidi'
 import { idempotencyKeeper } from '../../../inbox/utils/templates'
 import {
   ATTRIBUTE, FIELDS, MAX_LEVELS, MAX_RULES, MAX_SEGMENTS, SEGMENT_EDITOR, addTo, definitionKey, draftProblems, editNode, fieldKey, fromDefinition, isGroup, levelsOf, newGroup, newRule, rulesOf, toDefinition, withField,
@@ -18,15 +19,24 @@ const confirm = useConfirm()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
 const wide = useBreakpoint('md')
-const { defs, reload: reloadDefs } = useContactAttributes()
+const { defs, failed: fieldsFailed, reload: reloadDefs } = useContactAttributes()
 const { segments, loaded, pending, error, put, drop, reload } = useCustomerSegments()
-watch(() => session.workspaceId, () => void reloadDefs(), { immediate: true })
+/** The custom fields are here (or could not be read): a rule about one means nothing before that. */
+const fieldsRead = ref(false)
+watch(() => session.workspaceId, async (id) => {
+  fieldsRead.value = false
+  await reloadDefs()
+  if (id === session.workspaceId) fieldsRead.value = true
+}, { immediate: true })
 useHead({ title: () => `${t('crm.segments.title')} · ${t('brand.name')}` })
 
 const allowed = computed(() => can('contacts.segments.view'))
-const mayManage = computed(() => can('contacts.segments.manage'))
+const mayManage = computed(() => can('contacts.segments.manage') && !session.suspended)
 const num = (n: number) => formatNumber(n, locale.value)
 const waiting = useDelayedLoading(() => pending.value)
+/** Neither the list nor the custom fields may be missing: a rule about a field nobody could read must not look deleted. */
+const broken = computed(() => (error.value && !loaded.value ? error.value : fieldsFailed.value && fieldsFailed.value.status !== 404 ? fieldsFailed.value : null))
+const retry = () => { void reloadDefs(); if (error.value) void reload() }
 
 const find = ref('')
 const shown = computed(() => {
@@ -65,24 +75,42 @@ function open(s: Segment | null) {
   editing.value = true
 }
 /** The page follows the address: the asked one, else the first on a desktop, else (a phone, or none yet) nothing. */
-watch([asked, loaded, segments], () => {
-  if (!loaded.value || saving.value) return // a save moves the address and the list itself
+watch([asked, loaded, segments, fieldsRead], () => {
+  if (!loaded.value || !fieldsRead.value || saving.value) return // a save moves the address and the list itself
   if (asked.value === 'new') { if (!editing.value || saved.value) open(null); return }
   const found = segments.value.find((s) => s.id === asked.value) ?? segments.value[0] ?? null
   if (!found) { editing.value = false; saved.value = null; return }
   if (!editing.value || saved.value?.id !== found.id) open(found)
 }, { immediate: true })
 const leaveOk = () => !dirty.value || confirm({ title: t('crm.segments.leaveTitle'), body: t('crm.segments.leaveBody'), confirmLabel: t('ui.discard'), tone: 'danger' })
+// another workspace: its segments, its tags and its fields. A draft of the first one makes no sense there.
+watch(() => session.workspaceId, () => { editing.value = false; saved.value = null })
+/** The page changes its own address (after it asked, or after a save): that needs no question. */
+let own = false
+async function address(s: string | undefined) {
+  own = true
+  try { await router.replace({ query: { ...route.query, s } }) } finally { own = false }
+}
 async function go(s: string) {
+  if (saving.value) return
   if (s === (saved.value?.id ?? (editing.value ? 'new' : ''))) return
   if (!(await leaveOk())) return
   editing.value = false
-  await router.replace({ query: { ...route.query, s } })
+  await address(s)
 }
+const guard = (e: BeforeUnloadEvent) => { if (dirty.value) e.preventDefault() }
+onMounted(() => window.addEventListener('beforeunload', guard))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', guard))
 onBeforeRouteLeave(async () => (await leaveOk()) || false)
+// "Segments" in the side panel, or Back: the same page with another address
+onBeforeRouteUpdate(async (to, from) => {
+  if (own || to.query.s === from.query.s) return
+  if (!(await leaveOk())) return false
+  editing.value = false
+})
 function discard() {
   if (saved.value) open(saved.value)
-  else { editing.value = false; void router.replace({ query: { ...route.query, s: undefined } }) }
+  else { editing.value = false; void address(undefined) }
 }
 
 // ---- the rules ------------------------------------------------------------------------------------------------------------
@@ -116,6 +144,7 @@ const counting = ref(false)
 const countFailure = ref('')
 let run = 0
 let timer: ReturnType<typeof setTimeout> | undefined
+let last: string | null = null
 async function countNow() {
   const def = definition.value
   if (!def || !editing.value) return
@@ -136,15 +165,17 @@ async function countNow() {
     if (mine === run) counting.value = false
   }
 }
-watch(() => (editing.value && definition.value ? `${saved.value?.id ?? 'new'}${definitionKey(definition.value)}` : ''), (key, before) => {
+watch(() => (editing.value && definition.value ? [saved.value?.id ?? 'new', definitionKey(definition.value)] as const : null), (now, before) => {
+  if (now && before && now[0] === before[0] && now[1] === before[1]) return
   clearTimeout(timer)
   run++ // an answer for the rules as they were is dropped
   counting.value = false
-  if (!key) return
-  const fresh = !before || before.slice(0, 36) !== key.slice(0, 36)
-  if (fresh) { count.value = null; sample.value = [] }
+  if (!now) return
+  const opened = now[0] !== last // another segment is counted at once, a changed rule when typing pauses
+  last = now[0]
+  if (opened) { count.value = null; sample.value = [] }
   counting.value = true
-  timer = setTimeout(countNow, fresh ? 0 : 900)
+  timer = setTimeout(countNow, opened ? 0 : 900)
 }, { immediate: true })
 onBeforeUnmount(() => clearTimeout(timer))
 
@@ -163,6 +194,7 @@ async function save() {
   if (nameError.value) return void focusFirstInvalid(document.getElementById('segment-form') ?? document)
   if (!definition.value) return void (failure.value = t('crm.segments.finish'))
   const body = { name: name.value.trim(), description: description.value.trim() || null, definition: definition.value }
+  const workspace = session.workspaceId
   saving.value = true
   try {
     const before = saved.value
@@ -170,9 +202,10 @@ async function save() {
       ? (await call(useApi().PATCH('/crm/segments/{segment}', { params: { ...inWorkspace(), path: { segment: before.id } }, body }))).data
       : (await call(useApi().POST('/crm/segments', { params: { header: { ...inWorkspace().header, 'Idempotency-Key': keys.keyFor(body) } }, body }))).data
     keys.reset()
+    if (workspace !== session.workspaceId) return
     open(data)
     put(data)
-    if (asked.value !== data.id) await router.replace({ query: { ...route.query, s: data.id } })
+    if (asked.value !== data.id) await address(data.id)
     await nextTick()
     toast.success(t('crm.segments.saved'))
   } catch (e) {
@@ -182,23 +215,26 @@ async function save() {
   }
 }
 async function duplicate() {
+  if (saving.value) return
   const copy = { name: t('crm.segments.copyOf', { name: name.value }), description: description.value, rules: draft.value }
-  if (dirty.value && !(await leaveOk())) return
+  if (!(await leaveOk())) return
   open(null)
   name.value = [...copy.name].slice(0, 80).join('')
   description.value = copy.description
   draft.value = copy.rules
-  await router.replace({ query: { ...route.query, s: 'new' } })
+  await address('new')
 }
 async function remove() {
   const s = saved.value
-  if (!s || !(await confirm({ title: t('crm.segments.deleteTitle', { name: s.name }), body: t('crm.segments.deleteBody'), confirmLabel: t('crm.segments.delete'), tone: 'danger' }))) return
+  if (!s || saving.value || !(await confirm({ title: t('crm.segments.deleteTitle', { name: isolate(s.name) }), body: t('crm.segments.deleteBody'), confirmLabel: t('crm.segments.delete'), tone: 'danger' }))) return
   try {
     await call(useApi().DELETE('/crm/segments/{segment}', { params: { ...inWorkspace(), path: { segment: s.id } } }))
-    editing.value = false
-    saved.value = null
+    if (saved.value?.id === s.id) {
+      editing.value = false
+      saved.value = null
+    }
     drop(s.id)
-    await router.replace({ query: { ...route.query, s: undefined } })
+    if (asked.value === s.id) await address(undefined)
     toast.success(t('crm.segments.deleted'))
   } catch (e) {
     toast.error(message(e))
@@ -229,8 +265,8 @@ const matches = computed(() => ({ count: count.value, sample: sample.value, coun
     </template>
 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('crm.segments.denied')" :body="t('crm.denied')" />
-    <UiErrorState v-else-if="error && !loaded" centered class="m-auto" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" support-to="/support" @retry="reload" />
-    <UiSkeletonRows v-else-if="!loaded" v-show="waiting" class="p-4" shape="list" :rows="8" />
+    <UiErrorState v-else-if="broken" centered class="m-auto" :message="t(problemMessageKey(broken.problem))" :request-id="broken.problem.requestId" support-to="/support" @retry="retry" />
+    <UiSkeletonRows v-else-if="!loaded || !fieldsRead" v-show="waiting" class="p-4" shape="list" :rows="8" />
     <UiEmptyState v-else-if="!segments.length && !editing" class="m-auto" centered icon="filter" :title="t('crm.segments.emptyTitle')" :body="t('crm.segments.emptyBody')">
       <UiButton v-if="mayManage" size="sm" @click="go('new')"><UiIcon name="plus" :size="14" />{{ t('crm.segments.newOne') }}</UiButton>
     </UiEmptyState>
