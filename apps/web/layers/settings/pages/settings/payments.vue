@@ -120,7 +120,7 @@ const failed = computed(() => deposits.error.value || offer.error.value)
         <UiSegmented v-model="d.mode" :label="t('powerups.settings.deposits.mode')" :options="[{ value: 'percent', label: t('powerups.settings.deposits.percent'), disabled: !mayDeposits }, { value: 'fixed', label: t('powerups.settings.deposits.fixed'), disabled: !mayDeposits }]" />
       </SettingsRow>
       <SettingsRow :label="d.mode === 'fixed' ? t('payments.amount') : t('powerups.settings.deposits.share')" :hint="t('payments.deposit.amountHint')" auto>
-        <UiInput v-if="d.mode === 'fixed'" v-model="d.amount" class="w-full md:w-36" :label="t('payments.amount')" hide-label prefix="EGP" inputmode="decimal" dir="ltr" :error="depositErrors.amount ? t('payments.errors.money') : undefined" :disabled="!mayDeposits" />
+        <UiInput v-if="d.mode === 'fixed'" v-model="d.amount" class="w-full md:w-36" :label="t('payments.amount')" hide-label :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" :error="depositErrors.amount ? t('payments.errors.money') : undefined" :disabled="!mayDeposits" />
         <UiInput v-else v-model="d.percent" class="w-full md:w-36" :label="t('powerups.settings.deposits.share')" hide-label suffix="%" inputmode="numeric" dir="ltr" :error="depositErrors.percent ? t('payments.errors.percent') : undefined" :disabled="!mayDeposits" />
       </SettingsRow>
       <SettingsRow :label="t('payments.deposit.how')" auto>
@@ -145,7 +145,7 @@ const failed = computed(() => deposits.error.value || offer.error.value)
         <div class="flex w-full flex-wrap items-start gap-2 md:w-auto">
           <UiSegmented v-model="o.type" :label="t('payments.offer.discount')" :options="[{ value: 'percent', label: t('payments.percent'), disabled: !mayLinks }, { value: 'fixed', label: t('payments.fixed'), disabled: !mayLinks }]" />
           <UiInput v-if="o.type === 'percent'" v-model="o.percent" class="w-28" :label="t('payments.percent')" hide-label suffix="%" inputmode="decimal" dir="ltr" :error="offerErrors.percent ? t('payments.errors.half') : undefined" :disabled="!mayLinks || !o.enabled" />
-          <UiInput v-else v-model="o.amount" class="w-32" :label="t('payments.amount')" hide-label prefix="EGP" inputmode="decimal" dir="ltr" :error="offerErrors.amount ? t('payments.errors.money') : undefined" :disabled="!mayLinks || !o.enabled" />
+          <UiInput v-else v-model="o.amount" class="w-32" :label="t('payments.amount')" hide-label :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" :error="offerErrors.amount ? t('payments.errors.money') : undefined" :disabled="!mayLinks || !o.enabled" />
         </div>
       </SettingsRow>
       <SettingsRow :label="t('payments.offer.hours')"><UiSelect v-model="o.hours" class="w-full" :label="t('payments.offer.hours')" hide-label :options="hours(o.hours)" :disabled="!mayLinks" /></SettingsRow>

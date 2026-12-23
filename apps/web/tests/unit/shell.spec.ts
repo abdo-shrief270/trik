@@ -200,7 +200,7 @@ describe('settings navigation', () => {
 
   it('hides a section where its feature is off, and Organisation from someone outside it', () => {
     const ids = (groups: ReturnType<typeof settingsNav>) => groups.flatMap((g) => g.items.map((i) => i.id))
-    expect(ids(settingsNav(all, () => false))).toEqual(['profile', 'security', 'workspace', 'team', 'features', 'whatsapp', 'chatLinks', 'confirmation', 'shipping', 'customFields', 'privacy', 'audit'])
+    expect(ids(settingsNav(all, () => false))).toEqual(['profile', 'security', 'workspace', 'team', 'features', 'whatsapp', 'widget', 'chatLinks', 'confirmation', 'shipping', 'customFields', 'privacy', 'audit'])
     expect(ids(settingsNav(all, (f) => f === 'commerce'))).toContain('stores')
     // Social channels: Instagram or Messenger is enough
     expect(ids(settingsNav(all, (f) => f === 'messenger'))).toContain('social')

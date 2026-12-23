@@ -46,16 +46,16 @@ const subtitle = computed(() => (props.discount ? [t(props.discount.automatic ? 
           <UiAlert v-if="problem" tone="danger" live="assertive">{{ problem }}</UiAlert>
           <UiInput v-model="form.name" :label="t('discounts.name')" :hint="t('discounts.nameHint')" maxlength="80" dir="auto" required :error="err('name')" />
           <div><p class="mb-1.5 text-caption font-medium">{{ t('discounts.how') }}</p><UiSegmented v-model="mode" :label="t('discounts.how')" :options="[{ value: 'code', label: t('discounts.withCode'), disabled: used || locked }, { value: 'auto', label: t('discounts.automatic'), disabled: used || locked }]" /></div>
-          <UiInput v-if="!form.automatic" :model-value="form.code" :label="t('discounts.code')" @update:model-value="form.code = $event.toUpperCase()" :hint="used ? t('discounts.usedHint') : undefined" maxlength="40" dir="ltr" required :disabled="used || locked" :error="err('code')" />
+          <UiInput v-if="!form.automatic" :model-value="form.code" :label="t('discounts.code')" :hint="used ? t('discounts.usedHint') : undefined" maxlength="40" dir="ltr" required :disabled="used || locked" :error="err('code')" @update:model-value="form.code = $event.toUpperCase()" />
           <p v-else class="text-caption text-muted">{{ t('discounts.autoHint') }}</p>
           <div><p class="mb-1.5 text-caption font-medium">{{ t('discounts.takes') }}</p><UiSegmented v-model="form.kind" :label="t('discounts.takes')" :options="(['percent', 'fixed', 'free_shipping'] as const).map((k) => ({ value: k, label: t(`discounts.kind.${k}`), disabled: used || locked }))" /></div>
           <div class="grid grid-cols-2 items-start gap-3">
             <template v-if="form.kind === 'percent'">
               <UiInput v-model="form.percent" :label="t('discounts.kind.percent')" suffix="%" inputmode="numeric" dir="ltr" :error="err('percent')" />
-              <UiInput v-model="form.max" :label="t('discounts.max')" prefix="EGP" :placeholder="t('discounts.noLimit')" inputmode="decimal" dir="ltr" :error="err('max')" />
+              <UiInput v-model="form.max" :label="t('discounts.max')" :prefix="currencyLabel('EGP', locale)" :placeholder="t('discounts.noLimit')" inputmode="decimal" dir="ltr" :error="err('max')" />
             </template>
-            <UiInput v-if="form.kind === 'fixed'" v-model="form.amount" :label="t('discounts.kind.fixed')" prefix="EGP" inputmode="decimal" dir="ltr" :error="err('amount')" />
-            <UiInput v-model="form.min" :label="t('discounts.min')" prefix="EGP" :placeholder="t('discounts.none')" inputmode="decimal" dir="ltr" :error="err('min')" />
+            <UiInput v-if="form.kind === 'fixed'" v-model="form.amount" :label="t('discounts.kind.fixed')" :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" :error="err('amount')" />
+            <UiInput v-model="form.min" :label="t('discounts.min')" :prefix="currencyLabel('EGP', locale)" :placeholder="t('discounts.none')" inputmode="decimal" dir="ltr" :error="err('min')" />
             <UiInput v-model="form.uses" :label="t('discounts.uses')" :placeholder="t('discounts.noLimit')" inputmode="numeric" dir="ltr" :error="err('uses')" />
             <UiInput v-model="form.perCustomer" :label="t('discounts.perCustomer')" :placeholder="t('discounts.noLimit')" inputmode="numeric" dir="ltr" :error="err('perCustomer')" />
           </div>

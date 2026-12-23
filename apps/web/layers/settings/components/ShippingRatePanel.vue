@@ -95,10 +95,10 @@ const daysText = (a: number, b: number) => (a === b ? dayCount(t, a, locale.valu
           <UiSelect v-if="form.governorate" v-model="form.district" :label="t('rates.district')" :options="districtOptions" />
           <UiInput v-model="form.name" :label="t('rates.name')" :hint="t('rates.nameHint')" maxlength="60" dir="auto" />
           <div class="grid grid-cols-2 gap-3">
-            <UiInput v-model="form.fee" :label="t('rates.fee')" prefix="EGP" inputmode="decimal" dir="ltr" required :error="err('fee')" />
+            <UiInput v-model="form.fee" :label="t('rates.fee')" :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" required :error="err('fee')" />
             <UiInput v-model="form.includedKg" :label="t('rates.covers')" :suffix="t('rates.kg')" inputmode="decimal" dir="ltr" :error="err('includedKg')" />
-            <UiInput v-model="form.perKg" :label="t('rates.extra')" prefix="EGP" inputmode="decimal" dir="ltr" :error="err('perKg')" />
-            <UiInput v-model="form.freeOver" :label="t('rates.free')" prefix="EGP" :placeholder="t('rates.never')" inputmode="decimal" dir="ltr" :error="err('freeOver')" />
+            <UiInput v-model="form.perKg" :label="t('rates.extra')" :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" :error="err('perKg')" />
+            <UiInput v-model="form.freeOver" :label="t('rates.free')" :prefix="currencyLabel('EGP', locale)" :placeholder="t('rates.never')" inputmode="decimal" dir="ltr" :error="err('freeOver')" />
             <UiInput v-model="form.minDays" :label="t('rates.fastest')" :suffix="t('rates.dayUnit')" inputmode="numeric" dir="ltr" :error="err('minDays')" />
             <UiInput v-model="form.maxDays" :label="t('rates.slowest')" :suffix="t('rates.dayUnit')" inputmode="numeric" dir="ltr" :error="err('maxDays')" />
           </div>
@@ -110,7 +110,7 @@ const daysText = (a: number, b: number) => (a === b ? dayCount(t, a, locale.valu
         <UiSelect v-model="quote.governorate" :label="t('rates.quote.to')" :options="governorates.options.value" />
         <div class="grid grid-cols-2 gap-3">
           <UiInput v-model="quote.weight" :label="t('rates.quote.weight')" :suffix="t('rates.kg')" inputmode="decimal" dir="ltr" />
-          <UiInput v-model="quote.subtotal" :label="t('rates.quote.subtotal')" prefix="EGP" placeholder="0" inputmode="decimal" dir="ltr" />
+          <UiInput v-model="quote.subtotal" :label="t('rates.quote.subtotal')" :prefix="currencyLabel('EGP', locale)" placeholder="0" inputmode="decimal" dir="ltr" />
         </div>
         <UiButton size="sm" variant="secondary" type="submit" :loading="busy === 'quote'">{{ t('rates.quote.run') }}</UiButton>
         <p v-if="quoteProblem" class="text-caption text-danger" role="alert">{{ quoteProblem }}</p>

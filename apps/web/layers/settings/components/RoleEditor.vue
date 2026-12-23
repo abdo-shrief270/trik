@@ -96,7 +96,7 @@ async function remove() {
       <div v-else-if="!catalog" class="p-3"><UiSkeletonRows shape="lines" :rows="6" /></div>
       <details v-for="(a, i) in areas" v-else :key="a.area" class="group px-3.5" :open="i < 2 && count(a.permissions) > 0">
         <summary class="flex cursor-pointer list-none items-center gap-2 py-2 text-caption font-semibold [&::-webkit-details-marker]:hidden">
-          <UiIcon name="chevronRight" :size="14" class="shrink-0 text-muted group-open:rotate-90 rtl:group-open:-rotate-90" />
+          <UiIcon name="chevronDown" :size="14" class="shrink-0 text-muted group-open:rotate-180" />
           <span class="min-w-0 flex-1">{{ areaName(a.area) }}</span><span class="font-normal text-muted">{{ of(count(a.permissions), a.permissions.length) }}</span>
         </summary>
         <ul class="flex flex-col gap-2 ps-5.5 pb-3">

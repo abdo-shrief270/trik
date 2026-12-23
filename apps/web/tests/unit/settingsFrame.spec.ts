@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changedFields, cloneDraft, countChanges, maskSecret, onlyChanges, sameValue } from '../../layers/settings/utils/settingsForm'
+import { changedFields, cloneDraft, countChanges, countNested, maskSecret, onlyChanges, sameValue } from '../../layers/settings/utils/settingsForm'
 
 describe('settings form drafts', () => {
   it('compares by content, whatever the key order (jsonb answers)', () => {
@@ -10,6 +10,11 @@ describe('settings form drafts', () => {
     expect(sameValue('1', 1)).toBe(false)
     expect(sameValue(Number.NaN, Number.NaN)).toBe(true)
     expect(sameValue([], {})).toBe(false)
+  })
+
+  it('counts the fields inside a group on their own', () => {
+    expect(countNested({ a: 1, hours: { on: true, days: [1] } }, { a: 2, hours: { on: false, days: [1, 2] } })).toBe(3)
+    expect(countNested({ hours: { on: true } }, { hours: { on: true } })).toBe(0)
   })
 
   it('counts the changed fields and names them', () => {
