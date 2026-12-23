@@ -160,6 +160,18 @@ it('ends the trial early when the seller pays now', function (): void {
     expect($sub['status'])->toBe('active')->and($sub['plan']['key'])->toBe('pro')->and($sub['trial'])->toBeNull();
 });
 
+it('bills the plan that was chosen when the seller leaves the checkout, not the trial\'s own plan', function (): void {
+    billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'interval' => 'year', 'start_now' => true])->assertOk()
+        ->assertJsonPath('data.subscription.status', 'trialing')
+        ->assertJsonPath('data.subscription.plan.key', 'starter')->assertJsonPath('data.subscription.interval', 'year'); // the page says which plan starts
+
+    $this->travel(14)->days();
+    $this->travel(1)->minutes();
+    billCycle($this->ws);
+    [$invoice] = array_values(array_filter(billInvoices($this->h), fn (array $i): bool => $i['status'] === 'open'));
+    expect($invoice)->toMatchArray(['kind' => 'subscription', 'plan' => 'starter', 'total' => intdiv(49_900 * 12 * 85, 100)]);
+});
+
 /** An active monthly subscription on $plan, paid, with a saved method; returns nothing. */
 function billActive(array $h, string $plan, string $interval = 'month'): void
 {

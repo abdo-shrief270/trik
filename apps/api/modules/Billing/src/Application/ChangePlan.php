@@ -124,6 +124,12 @@ final class ChangePlan
                 // a new term, paid before it starts
                 $this->invoices->voidOpen(InvoiceKind::Start);
                 // nothing is running: the new term is billed in the currency the plan was chosen in
+                if ($sub->status === SubscriptionStatus::Trialing) {
+                    // chosen, whether or not the payment goes through: if the checkout is left, the trial goes on and its
+                    // end bills this plan (BillingCycle), not the trial's own
+                    $this->plans->snapshot($sub, $plan->key, $plan->currency);
+                    $sub->forceFill(['interval' => $interval]);
+                }
                 $sub->forceFill(['plan_chosen_at' => $now, 'cancel_at_period_end' => false, 'currency' => $plan->currency]);
                 $this->subscriptions->save($sub);
                 $end = $now->addMonthsNoOverflow($interval === Interval::Year ? 12 : 1);
