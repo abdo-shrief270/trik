@@ -22,11 +22,11 @@ final class OrganizationBilling
 {
     public function __construct(private readonly TenantContext $tenant, private readonly Plans $plans, private readonly Invoices $invoices) {}
 
-    /** @return array<string, string> id => name */
+    /** @return array<string, string> id => name, oldest first (by id within a second: created_at has no fraction) */
     public function workspaces(string $organizationId): array
     {
         /** @var array<string, string> */
-        return Catalog::table('workspaces')->where('organization_id', $organizationId)->where('sandbox', false)->orderBy('created_at')->pluck('name', 'id')->all();
+        return Catalog::table('workspaces')->where('organization_id', $organizationId)->where('sandbox', false)->orderBy('created_at')->orderBy('id')->pluck('name', 'id')->all();
     }
 
     /** @return list<array<string, mixed>> */

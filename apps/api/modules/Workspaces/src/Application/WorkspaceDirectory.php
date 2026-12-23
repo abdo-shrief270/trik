@@ -19,6 +19,7 @@ final class WorkspaceDirectory
             ->with('workspace')
             ->where('user_id', $userId)
             ->orderBy('created_at')
+            ->orderBy('id')
             ->get()
             ->map(fn (WorkspaceMember $m): WorkspaceData => new WorkspaceData(
                 $m->workspace->id,
@@ -50,7 +51,7 @@ final class WorkspaceDirectory
     public function organizationsFor(string $userId): array
     {
         $workspaces = $this->forUser($userId);
-        $memberships = OrganizationMember::query()->with('organization')->where('user_id', $userId)->orderBy('created_at')->get();
+        $memberships = OrganizationMember::query()->with('organization')->where('user_id', $userId)->orderBy('created_at')->orderBy('id')->get();
         $result = [];
 
         foreach ($memberships as $m) {

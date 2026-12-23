@@ -52,7 +52,7 @@ final class OrganizationController
     {
         $mine = WorkspaceMember::query()->where('user_id', (string) $request->user()?->getAuthIdentifier())->pluck('role', 'workspace_id');
 
-        $rows = Workspace::query()->where('organization_id', $active->id())->orderBy('created_at')->get(['id', 'name', 'slug']);
+        $rows = Workspace::query()->where('organization_id', $active->id())->orderBy('created_at')->orderBy('id')->get(['id', 'name', 'slug']);
 
         return response()->json(['data' => $rows->map(fn (Workspace $w): array => [
             'id' => $w->id,

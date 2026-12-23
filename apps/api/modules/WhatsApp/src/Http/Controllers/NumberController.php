@@ -38,7 +38,7 @@ final class NumberController
 {
     public function index(Request $request, ProviderRegistry $providers, NumberLimits $limits, TenantContext $tenant): JsonResponse
     {
-        $numbers = WhatsAppNumber::query()->orderBy('created_at')->get();
+        $numbers = WhatsAppNumber::query()->orderBy('created_at')->orderBy('id')->get();
         // alerts of the last 7 days per number (#54) the caller hasn't dismissed, one query
         $alerts = NumberAlert::query()->where('created_at', '>', now()->subDays(7))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('whatsapp_number_alert_dismissals as d')
