@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addressBody, addressForm, addressLooksComplete, draftTotals, emptyAddress, itemsSummary, missingAddressFields, parsePounds, validateDraft } from '../../layers/orders/utils/orders'
+import { addPicked, addressBody, addressForm, addressLooksComplete, draftTotals, emptyAddress, handoffErrors, itemsSummary, mergeFirstPage, missingAddressFields, hasLabel, needsCourier, parsePounds, paymentKind, phoneBody, phoneComplete, pickedItem, statusTone, validateDraft, withBookings } from '../../layers/orders/utils/orders'
 
 describe('parsePounds', () => {
   it.each([
@@ -56,5 +56,66 @@ describe('cancellation reasons (#142)', () => {
       const labels = (await import(`../../i18n/locales/${lang}.json`)).default.cancelReasons as Record<string, string>
       for (const code of [...CANCEL_REASONS, 'customer_cancelled', 'unspecified']) expect(labels[code], `${lang}.${code}`).toBeTruthy()
     }
+  })
+})
+
+describe('the orders list', () => {
+  it('only a confirmed order is lime', () => {
+    expect(statusTone('confirmed')).toBe('trik')
+    for (const s of ['new', 'confirming', 'awaiting_deposit', 'ready_to_ship', 'shipped', 'delivered', 'returned', 'cancelled', undefined]) expect(statusTone(s)).not.toBe('trik')
+  })
+  it('says how it is paid', () => {
+    expect(paymentKind({ payment_method: 'cod' })).toBe('cod')
+    expect(paymentKind({ payment_method: 'cod', deposit: { status: 'requested' } })).toBe('deposit_cod')
+    expect(paymentKind({ payment_method: 'cod', deposit: { status: 'waived' } })).toBe('cod')
+    expect(paymentKind({ payment_method: 'prepaid', deposit: { status: 'paid' } })).toBe('prepaid')
+  })
+  it('hands over only confirmed orders without a shipment', () => {
+    expect(needsCourier({ status: 'confirmed', delivery: null })).toBe(true)
+    expect(needsCourier({ status: 'confirmed', delivery: { tracking_number: 'X' } })).toBe(false)
+    expect(needsCourier({ status: 'confirming' })).toBe(false)
+  })
+})
+
+describe('a new order from the catalogue', () => {
+  const dress = { title: 'Dress', sku: 'D', price: 119000, stock: 6, variants: [] }
+  it('fills the first empty row, then counts the same line up', () => {
+    const empty = { title: '', variant: '', quantity: '1', price: '' }
+    const one = addPicked([empty], pickedItem(dress))
+    expect(one).toEqual([{ title: 'Dress', variant: '', quantity: '1', price: '1190', sku: 'D', stock: 6 }])
+    expect(addPicked(one, pickedItem(dress))[0]!.quantity).toBe('2')
+    expect(addPicked(one, pickedItem(dress, { title: 'L', sku: null, price: 99950, stock: 0 }))[1]).toEqual({ title: 'Dress', variant: 'L', quantity: '1', price: '999.5', sku: 'D', stock: 0 })
+  })
+  it('reads a typed phone', () => {
+    expect(phoneBody('+٢٠ ١٠ 1234-5678')).toBe('+201012345678')
+    expect(phoneComplete('0101234567')).toBe(true)
+    expect(phoneComplete('01012')).toBe(false)
+  })
+})
+
+describe('after a handoff to couriers', () => {
+  const results = [{ order_id: 'a', status: 'booked', tracking_number: 'BST1', provider: 'bosta' }, { order_id: 'b', status: 'existing', tracking_number: 'BST2' }, { order_id: 'c', status: 'failed', error: 'courier-unavailable' }, { order_id: 'd', status: 'failed', error: 'order-not-ready' }, { order_id: 'e', status: 'failed', error: 'courier-unavailable' }]
+  it('a booked order can be printed and not handed over again, though its status is still confirmed', () => {
+    const rows = ['a', 'b', 'c'].map((id) => ({ id, status: 'confirmed', delivery: null as { courier?: string | null; tracking_number?: string | null } | null }))
+    const after = withBookings(rows, results)
+    expect(after.map(needsCourier)).toEqual([false, false, true])
+    expect(after.map(hasLabel)).toEqual([true, true, false])
+    expect(after[0]!.delivery).toEqual({ courier: 'bosta', tracking_number: 'BST1' })
+    expect(withBookings(rows, null)).toEqual(rows)
+  })
+  it('names each reason once, the most common first', () => {
+    expect(handoffErrors(results)).toEqual(['courier-unavailable', 'order-not-ready'])
+    expect(handoffErrors(undefined)).toEqual([])
+  })
+})
+
+describe('a quiet refresh of the orders list', () => {
+  const o = (id: string, day: number, v = 1) => ({ id, placed_at: `2026-12-${String(day).padStart(2, '0')}T10:00:00Z`, v })
+  const loaded = [o('a', 20), o('b', 19), o('c', 18), o('d', 10), o('e', 9)]
+  it('updates and adds, drops what left the first page, and keeps the pages after it', () => {
+    expect(mergeFirstPage(loaded, [o('new', 21), o('a', 20, 2), o('c', 18)], true, () => false).map((x) => `${x.id}${x.v}`)).toEqual(['new1', 'a2', 'c1', 'd1', 'e1'])
+  })
+  it('keeps a ticked row that left, and drops every other one when the first page is the whole list', () => {
+    expect(mergeFirstPage(loaded, [o('a', 20)], false, (id) => id === 'b').map((x) => x.id)).toEqual(['a', 'b'])
   })
 })

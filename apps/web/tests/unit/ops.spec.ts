@@ -7,7 +7,7 @@ import { RUN_STATUSES, eventView } from '../../layers/confirmations/utils/board'
 import { isOrderMark, withOrderMarks } from '../../layers/inbox/utils/inbox'
 import {
   CHANGE_KINDS, CHANGE_STATUSES, DELIVERY_STATUSES, MESSAGE_KINDS, MESSAGE_REASONS, MESSAGE_STATUSES, OPS_ERROR_CODES, RATINGS,
-  approveBody, attemptKeys, keyedAttempts, canResendConfirmation, changeDraft, changeTone, courierBody, courierForm, deliverySteps, deliveryTone, draftItems, draftPrefill,
+  approveBody, attemptKeys, keyedAttempts, canCancel, canResendConfirmation, changeDraft, changeTone, courierBody, courierForm, deliveryAdds, deliverySteps, deliveryTone, draftItems, draftPrefill,
   isOpenChange, itemsBody, itemsOf, keepsKey, deliveryMessageView, minorToText, needsDecision, nextStep, opsErrorKeys, readyToShip, safeUrl, validateCourierForm, validateItems,
 } from '../../layers/orders/utils/ops'
 
@@ -288,5 +288,19 @@ describe('resend confirmation keys (one reminder per attempt)', () => {
     const first = of('o1').keyFor('o1')
     of('o1').failed({ status: 409, code: 'order-not-editable' })
     expect(of('o1').keyFor('o1')).not.toBe(first)
+  })
+})
+
+describe('an order row says each thing once', () => {
+  it('the parcel chip shows only what the order\'s own status does not say', () => {
+    expect(deliveryAdds('delivered', 'delivered')).toBe(false)
+    expect(deliveryAdds('returned', 'returned')).toBe(false)
+    expect(deliveryAdds('shipped', 'out_for_delivery')).toBe(true)
+    expect(deliveryAdds('shipped', 'failed_attempt')).toBe(true)
+    expect(deliveryAdds('shipped', null)).toBe(false)
+  })
+  it('offers a cancel only while the API takes one', () => {
+    expect(['new', 'confirming', 'awaiting_deposit', 'confirmed', 'ready_to_ship'].every((status) => canCancel({ status }))).toBe(true)
+    expect(['shipped', 'delivered', 'returned', 'cancelled'].some((status) => canCancel({ status }))).toBe(false)
   })
 })
