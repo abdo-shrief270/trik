@@ -17,7 +17,11 @@ use Modules\Automations\Domain\TriggerType;
  */
 final class AutomationIndex
 {
-    private const string CACHE = 'automations-index';
+    /** v2: keywords folded with the Persian yeh and kaf as Arabic (an index cached before the rule is never read). */
+    private const string CACHE = 'automations-index-v2';
+
+    /** The previous release's index, still read while a deploy rolls out: a change bumps both. */
+    private const string PREVIOUS_CACHE = 'automations-index';
 
     /**
      * The published automations (active and paused), in priority order (lower first, then oldest).
@@ -60,8 +64,10 @@ final class AutomationIndex
 
     public static function changed(string $workspaceId): void
     {
-        Generational::bump(self::CACHE, $workspaceId);
-        DB::afterCommit(static fn () => rescue(static fn () => Generational::bump(self::CACHE, $workspaceId)));
+        foreach ([self::CACHE, self::PREVIOUS_CACHE] as $cache) {
+            Generational::bump($cache, $workspaceId);
+            DB::afterCommit(static fn () => rescue(static fn () => Generational::bump($cache, $workspaceId)));
+        }
     }
 
     /** @return list<array{id: string, version_id: string, status: string, trigger: string, priority: int, exit_on_order: bool, params: array<string, mixed>, keywords: list<string>}> */

@@ -6226,7 +6226,7 @@ export interface paths {
         put?: never;
         /**
          * Test-run against a customer (nothing is sent)
-         * @description Requires `automations.automations.manage`. Runs the draft (or the published version) against one customer as of now and says what each step would do: entry conditions, each message planned with its window, consent, quiet hours, budget, template and variables checked and its cost estimated, the branch taken. Nothing is sent, written or called; a wait is assumed over. 404 `contact-not-found`; 409 `not-published` for `source: published` before a first publish; 422 `definition-invalid`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         * @description Requires `automations.automations.manage`. Runs the draft (or the published version) against one customer as of now and says what each step would do: entry conditions, each message planned with its window, consent, quiet hours, budget, template and variables checked and its cost estimated, the branch taken. Nothing is sent, written or called; a wait is assumed over. Without `contacts.contacts.view` the customer's name reads masked in the texts (`M•••`). 404 `contact-not-found`; 409 `not-published` for `source: published` before a first publish; 422 `definition-invalid`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
          */
         post: operations["testAutomation"];
         delete?: never;
@@ -6244,7 +6244,7 @@ export interface paths {
         };
         /**
          * Run history, newest first
-         * @description Requires `automations.automations.view`. One run per customer per trigger (a message, an order event, a cart). The phone is masked without `contacts.pii.view` (#85). Finished runs are kept `automations.keep_days` (90). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         * @description Requires `automations.automations.view`. One run per customer per trigger (a message, an order event, a cart). The phone is masked without `contacts.pii.view` (#85), and the name (first letter, `M•••`) without `contacts.contacts.view`. A run sends at most `AUTOMATIONS_MAX_MESSAGES_PER_RUN` (10) messages: the sending step past it fails the run (`message-cap-reached`). Finished runs are kept `automations.keep_days` (90). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
          */
         get: operations["listAutomationRuns"];
         put?: never;
@@ -6264,7 +6264,7 @@ export interface paths {
         };
         /**
          * A run with each step it took
-         * @description Requires `automations.automations.view`. Each step once, oldest first, with its result, the reason it was skipped or failed (`code`), the message sent and its estimated cost. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         * @description Requires `automations.automations.view`. Each step once, oldest first, with its result, the reason it was skipped or failed (`code`), the message sent and its estimated cost. The customer's phone and name are masked as in the run list. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
          */
         get: operations["getAutomationRun"];
         put?: never;
@@ -10283,7 +10283,7 @@ export interface paths {
         put?: never;
         /**
          * Reply publicly under the comment
-         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`): the comment is claimed before Meta is asked, so two people answering at once never both post; a refusal or the hourly limit gives the claim back, and a claim left without a reply (an error after the claim, a worker that died) can be taken over after `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120), still by one person at a time. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.
+         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`): the comment is claimed before Meta is asked, so two people answering at once never both post; a refusal or the hourly limit gives the claim back, and a claim left without a reply (an error after the claim, a worker that died) can be taken over after `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120), still by one person at a time. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. When Meta got the request but the outcome is unknown (a read timeout, a 5xx), 503 `meta-no-answer` and the claim holds until it gets stale (`Retry-After`), so a retry never posts a second reply. 404 where both `instagram` and `messenger` are off.
          */
         post: operations["replyToChannelComment"];
         delete?: never;
@@ -15035,6 +15035,8 @@ export interface components {
             visitors: number;
             /** @description Customers who wrote with this link's reference. */
             conversations: number;
+            /** @description The attribution window: an order counts for the link when it was placed within this many days of the customer's last touch (`ANALYTICS_ATTRIBUTION_DAYS`, 7). */
+            attribution_days: number;
         };
         ChatLink: {
             /** Format: uuid */

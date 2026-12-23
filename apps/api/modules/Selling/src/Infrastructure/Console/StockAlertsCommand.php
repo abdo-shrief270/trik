@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Selling\Infrastructure\Console;
 
 use App\Support\Commerce\InStockProducts;
+use App\Support\Sharding\Catalog;
 use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -14,7 +15,9 @@ use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Modules\Selling\Application\Jobs\NotifyBackInStock;
+use Modules\Selling\Application\StockAlertsCarry;
 use Throwable;
 
 /**
@@ -27,7 +30,11 @@ use Throwable;
  * a run no longer loads every waiting product id of the shard. A full sweep runs when the last one is older than
  * `selling.stock_alerts_full_sweep_minutes` (30), when the cache has no record of the last run (first run, Redis
  * emptied or down), or with `--full`: it picks up alerts whose product was back already but that had to wait (quiet
- * hours, a closed window, the per-run cap).
+ * hours, a closed window).
+ *
+ * A workspace whose job stopped at the per-run cap (`selling.stock_alerts_per_run`) is queued again by the next run
+ * (StockAlertsCarry), and a run that stopped at `--limit` workspaces does not move its shard's "last run" forward, so
+ * the next run asks about the same changes again: neither waits for the next full sweep.
  */
 final class StockAlertsCommand extends Command
 {
@@ -43,16 +50,34 @@ final class StockAlertsCommand extends Command
         $queued = 0;
         $limit = max(1, (int) $this->option('limit'));
         $page = max(1, min(5000, (int) $this->option('page')));
+        $carried = StockAlertsCarry::take();
+        $seen = [];
         foreach ($shards->shardOwners() as $connection) {
             $startedAt = CarbonImmutable::now();
             $since = (bool) $this->option('full') ? null : self::changedSince($connection, $startedAt);
-            foreach (self::due(DB::connection($connection), $limit, $since, $page) as $workspaceId) {
+            $due = self::due(DB::connection($connection), $limit, $since, $page);
+            foreach ($due as $workspaceId) {
+                $tenant->run($workspaceId, function () use ($workspaceId): void {
+                    NotifyBackInStock::dispatch($workspaceId);
+                });
+                $seen[$workspaceId] = true;
+                $queued++;
+            }
+            // a run that stopped at --limit looks at the same changes again next time (its start is not remembered)
+            if (count($due) < $limit) {
+                self::remember($connection, $startedAt, $since === null);
+            }
+        }
+        // the workspaces whose last run stopped at the per-run cap continue now, not at the next full sweep
+        $carried = array_values(array_filter($carried, fn (string $id): bool => ! isset($seen[$id]) && Str::isUuid($id)));
+        foreach (array_chunk($carried, 500) as $chunk) {
+            foreach (Catalog::table('workspaces')->whereIn('id', $chunk)->whereNull('suspended_at')->pluck('id') as $workspaceId) {
+                $workspaceId = (string) $workspaceId;
                 $tenant->run($workspaceId, function () use ($workspaceId): void {
                     NotifyBackInStock::dispatch($workspaceId);
                 });
                 $queued++;
             }
-            self::remember($connection, $startedAt, $since === null);
         }
         $this->info("Queued back-in-stock alerts for {$queued} workspace(s).");
 
