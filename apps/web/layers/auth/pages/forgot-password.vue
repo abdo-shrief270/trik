@@ -1,8 +1,10 @@
 <script setup lang="ts">
+// A3, and A16 once the link was asked for. The API answers the same for any email, and so does this page: it never
+// says whether an address has an account.
 definePageMeta({ layout: 'auth', auth: 'guest' })
 const { t } = useI18n()
 const route = useRoute()
-useHead({ title: () => `${t('auth.forgotTitle')} · ${t('brand.name')}` })
+useHead({ title: () => `${sent.value ? t('auth.forgotSentTitle') : t('auth.forgotTitle')} · ${t('brand.name')}` })
 
 const email = ref(typeof route.query.email === 'string' ? route.query.email : '')
 const error = ref<string>()
@@ -11,6 +13,13 @@ const summary = ref('')
 const sent = ref(false)
 const busy = ref(false)
 const emailInput = ref<{ focus: () => void } | null>(null)
+const heading = ref<HTMLElement | null>(null)
+const { show } = useAuthPanel()
+
+async function ask() {
+  await call(useApi().POST('/auth/forgot-password', { body: { email: email.value.trim() } }), { quiet401: true })
+  startWait()
+}
 
 async function submit() {
   failure.value = ''
@@ -26,40 +35,93 @@ async function submit() {
   }
   busy.value = true
   try {
-    // The API answers the same for any email (no account enumeration); so do we.
-    await call(useApi().POST('/auth/forgot-password', { body: { email: email.value.trim() } }), { quiet401: true })
+    await ask()
     sent.value = true
+    show({ topLogo: true })
+    await nextTick()
+    heading.value?.focus()
   } catch (err) {
     failure.value = t(err instanceof ApiError ? problemMessageKey(err.problem) : 'errors.generic')
   } finally {
     busy.value = false
   }
 }
+
+// Asking again: the API sends one link a minute to an address, so the button waits as long (and never says more).
+const RESEND_AFTER = 60
+const left = ref(0)
+const resent = ref(false)
+let timer: ReturnType<typeof setInterval> | undefined
+function startWait() {
+  const until = Date.now() + RESEND_AFTER * 1000
+  clearInterval(timer)
+  left.value = RESEND_AFTER
+  timer = setInterval(() => {
+    left.value = Math.max(0, Math.ceil((until - Date.now()) / 1000))
+    if (!left.value) clearInterval(timer)
+  }, 500)
+}
+onBeforeUnmount(() => clearInterval(timer))
+const clock = computed(() => `${Math.floor(left.value / 60)}:${String(left.value % 60).padStart(2, '0')}`)
+
+async function again() {
+  failure.value = ''
+  resent.value = false
+  busy.value = true
+  try {
+    await ask()
+    resent.value = true
+  } catch (err) {
+    failure.value = t(err instanceof ApiError ? problemMessageKey(err.problem) : 'errors.generic')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function change() {
+  sent.value = false
+  resent.value = false
+  failure.value = ''
+  show({})
+  await nextTick()
+  emailInput.value?.focus()
+}
+const tip = 'flex items-start gap-2.5 px-3 py-2'
 </script>
 
 <template>
-  <div>
-    <h1 class="font-display text-h1 font-bold tracking-[-0.03em] sm:text-display">{{ t('auth.forgotTitle') }}</h1>
+  <div v-if="sent">
+    <span class="grid size-12 place-items-center rounded-pill bg-indigo-soft text-indigo-strong"><UiIcon name="mail" :size="22" /></span>
+    <h1 ref="heading" tabindex="-1" class="mt-4 font-display text-display font-bold tracking-[-0.02em] outline-none">{{ t('auth.forgotSentTitle') }}</h1>
+    <i18n-t keypath="auth.forgotSent" tag="p" class="mt-2 text-muted">
+      <template #email><bdi class="font-semibold break-all text-ink">{{ email.trim() }}</bdi></template>
+    </i18n-t>
+    <UiAlert v-if="failure" tone="danger" live="assertive" class="mt-4">{{ failure }}</UiAlert>
+    <ul class="mt-4 divide-y divide-line rounded-card border border-line bg-surface-page text-caption">
+      <li :class="tip"><UiIcon name="clock" :size="14" class="mt-0.5 text-muted" />{{ t('auth.sentTips.wait') }}</li>
+      <li :class="tip"><UiIcon name="search" :size="14" class="mt-0.5 text-muted" />{{ t('auth.sentTips.spam') }}</li>
+      <li :class="tip">
+        <UiIcon name="edit" :size="14" class="mt-0.5 text-muted" />
+        <span>{{ t('auth.sentTips.wrong') }} <button type="button" class="relative text-indigo hit-44 hover:underline" @click="change">{{ t('auth.sentTips.change') }}</button></span>
+      </li>
+    </ul>
+    <UiButton variant="secondary" size="lg" block class="mt-4" :disabled="left > 0" :loading="busy" @click="again">
+      <i18n-t v-if="left" keypath="auth.resendIn" tag="span"><template #time><bdi class="tabular-nums">{{ clock }}</bdi></template></i18n-t>
+      <template v-else>{{ t('auth.resend') }}</template>
+    </UiButton>
+    <p role="status" class="text-caption text-success" :class="resent ? 'mt-2' : ''">{{ resent ? t('auth.resent') : '' }}</p>
+    <BackToSignIn />
+  </div>
 
-    <template v-if="sent">
-      <div role="status" class="mt-8 rounded-card border border-line bg-surface p-6">
-        <UiIcon name="mail" :size="28" class="text-indigo" />
-        <p class="mt-4 text-title font-semibold">{{ t('auth.forgotSentTitle') }}</p>
-        <i18n-t keypath="auth.forgotSent" tag="p" class="mt-2 leading-relaxed text-muted">
-          <template #email><bdi class="font-semibold break-all text-ink">{{ email.trim() }}</bdi></template>
-        </i18n-t>
-      </div>
-      <UiButton to="/sign-in" variant="secondary" block class="mt-6">{{ t('auth.backToSignIn') }}</UiButton>
-    </template>
-
-    <template v-else>
-      <p class="mt-3 text-muted">{{ t('auth.forgotSub') }}</p>
-      <UiAlert v-if="failure || summary" tone="danger" live="assertive" class="mt-6">{{ failure || summary }}</UiAlert>
-      <form class="mt-8 space-y-5" novalidate @submit.prevent="submit">
-        <UiInput ref="emailInput" v-model="email" :label="t('auth.email')" type="email" autocomplete="email" inputmode="email" dir="ltr" required :placeholder="t('auth.placeholders.email')" :error="error" />
-        <UiButton type="submit" size="lg" block :loading="busy">{{ t('auth.sendLink') }}</UiButton>
-      </form>
-      <p class="mt-8 text-center"><NuxtLink to="/sign-in" class="relative font-semibold text-indigo hit-44 hover:text-indigo-strong">{{ t('auth.backToSignIn') }}</NuxtLink></p>
-    </template>
+  <div v-else>
+    <h1 class="font-display text-display font-bold tracking-[-0.02em]">{{ t('auth.forgotTitle') }}</h1>
+    <p class="mt-2 text-muted">{{ t('auth.forgotSub') }}</p>
+    <UiAlert v-if="failure || summary" tone="danger" live="assertive" class="mt-5">{{ failure || summary }}</UiAlert>
+    <form class="mt-5 space-y-4" novalidate @submit.prevent="submit">
+      <UiInput ref="emailInput" v-model="email" :label="t('auth.email')" type="email" autocomplete="email" inputmode="email" dir="ltr" required :placeholder="t('auth.placeholders.email')" :error="error" />
+      <UiButton type="submit" size="lg" block :loading="busy">{{ t('auth.sendLink') }}</UiButton>
+    </form>
+    <p class="mt-4 flex items-start gap-2.5 rounded-card border border-line bg-surface-page px-3 py-2.5 text-caption text-muted"><UiIcon name="mail" :size="14" class="mt-0.5" />{{ t('auth.forgotNote') }}</p>
+    <BackToSignIn />
   </div>
 </template>

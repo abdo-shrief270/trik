@@ -1,77 +1,112 @@
 <script setup lang="ts">
-import type { components } from '~/types/api'
+import type { TableColumn } from '../../../layers/ui/components/UiTable.vue'
 
-/** Contact Trik support (help desk D1): your requests, and a new one. The app adds where you were and the last problem. */
-type Ticket = components['schemas']['SupportTicket']
-
+/**
+ * Trik support (A9): your requests, and a new one beside them. On a phone the new request is its own screen
+ * (`?new=1`, the first UiFrame below). The view is in the address, so Back returns to it. The list is the API's newest 50: searching and the
+ * views work on those.
+ */
 const { t, locale } = useI18n()
 const route = useRoute()
-const router = useRouter()
-const toast = useToast()
-const config = useRuntimeConfig()
+const session = useSessionStore()
+const { tickets, counts, problem, loading, refresh } = useTickets()
+const phone = useMediaQuery('(max-width: 767px)')
 useHead({ title: () => `${t('support.title')} · ${t('brand.name')}` })
 
-const tickets = ref<Ticket[]>([])
-const subject = ref('')
-const body = ref('')
-const busy = ref(false)
-const from = typeof route.query.from === 'string' ? route.query.from.slice(0, 200) : null
+const view = computed<TicketView>(() => (isTicketView(route.query.view) ? route.query.view : 'all'))
+const search = ref('')
+const rows = computed(() => filterTickets(tickets.value ?? [], view.value, search.value))
+const filtered = computed(() => view.value !== 'all' || !!search.value.trim())
+const waiting = useDelayedLoading(() => loading.value && !tickets.value)
+// Where the person came from goes with the request. Only a path of this app, and only the path: a search is theirs.
+const from = computed(() => (typeof route.query.from === 'string' && /^\/(?!\/)/.test(route.query.from) ? route.query.from.split('?')[0]!.slice(0, 200) : null))
+const writing = computed(() => route.query.new === '1')
+const newLink = computed(() => ({ path: '/support', query: { ...route.query, new: '1' } }))
+const listLink = computed(() => ({ path: '/support', query: { ...route.query, new: undefined } }))
+const asideOpen = ref(false)
+// a link to the form (?new=1) on a tablet opens the folded panel
+onMounted(() => { if (writing.value) asideOpen.value = true })
 
-onMounted(async () => {
-  try {
-    tickets.value = (await call(useApi().GET('/support/tickets'))).data
-  } catch {
-    toast.error(t('errors.generic'))
-  }
+const workspaceName = (id: string | null) => session.workspaces.find((w) => w.id === id)?.name ?? null
+const several = computed(() => new Set((tickets.value ?? []).map((tk) => tk.workspace_id)).size > 1)
+const columns = computed<TableColumn[]>(() => [
+  { id: 'subject', label: t('support.cols.request'), primary: true },
+  { id: 'number', label: t('support.cols.number') },
+  { id: 'status', label: t('support.cols.status') },
+  { id: 'updated', label: t('support.cols.updated'), class: 'whitespace-nowrap' },
+])
+const summary = computed(() => {
+  const n = tickets.value?.length ?? 0
+  return n >= TICKETS_MAX ? t('support.countCapped', { n: formatNumber(n, locale.value) }) : t('support.count', { n: formatNumber(n, locale.value) }, n)
 })
-
-async function send() {
-  if (subject.value.trim().length < 3 || body.value.trim().length < 3) return
-  busy.value = true
-  try {
-    const session = useSessionStore()
-    const created = (await call(useApi().POST('/support/tickets', {
-      params: { header: { 'Idempotency-Key': crypto.randomUUID(), ...(session.workspaceId ? { 'X-Workspace-Id': session.workspaceId } : {}) } },
-      body: {
-        subject: subject.value.trim(), body: body.value.trim(),
-        context: { route: from, app_version: (config.public.appVersion as string) || null, problem_code: lastProblem.code, request_id: lastProblem.request_id },
-      },
-    }))).data
-    toast.success(t('support.sent'))
-    await router.push(`/support/${created.id}`)
-  } catch (e) {
-    toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
-  } finally {
-    busy.value = false
-  }
-}
-const when = (iso: string) => formatDateTime(iso, locale.value)
-const tone = (s: string) => (s === 'waiting' ? 'warning' : s === 'solved' || s === 'closed' ? 'success' : 'neutral')
 </script>
 
 <template>
-  <UiPage width="form">
-    <h1 class="text-2xl font-bold">{{ t('support.title') }}</h1>
-    <p class="mt-1 text-[15px] text-muted">{{ t('support.sub') }}</p>
+  <UiFrame v-if="phone && writing">
+    <template #topbar>
+      <UiButton :to="listLink" icon="arrowStart" :label="t('support.back')" variant="ghost" class="-ms-2" />
+      <h1 class="font-display text-h2 font-bold">{{ t('support.newTitle') }}</h1>
+    </template>
+    <div class="px-gutter py-4"><SupportNew :from="from" /></div>
+  </UiFrame>
 
-    <form class="mt-6 flex flex-col gap-3 rounded-2xl border border-line bg-white p-6" @submit.prevent="send">
-      <UiInput v-model="subject" :label="t('support.subject')" maxlength="200" />
-      <label class="flex flex-col gap-1 text-sm font-semibold" for="support-body">{{ t('support.body') }}</label>
-      <textarea id="support-body" v-model="body" rows="5" maxlength="5000" dir="auto" class="rounded-xl border border-line px-3 py-2 text-[15px] focus:outline-none focus:ring-2 focus:ring-indigo" />
-      <p class="text-xs text-muted">{{ t('support.contextNote') }}</p>
-      <div class="flex justify-end"><UiButton type="submit" :loading="busy" :disabled="subject.trim().length < 3 || body.trim().length < 3">{{ t('support.send') }}</UiButton></div>
-    </form>
+  <UiFrame v-else v-model:aside-open="asideOpen" :title="t('support.title')" :side-label="t('support.requests')" :aside-label="t('support.newTitle')">
+    <template #side><SupportSide :view="view" :counts="counts" /></template>
+    <template #topbar><span class="min-w-0 text-caption text-muted max-md:order-last max-md:w-full">{{ t('support.topNote') }}</span></template>
 
-    <h2 class="mt-8 text-lg font-bold">{{ t('support.mine') }}</h2>
-    <ul class="mt-3 divide-y divide-line rounded-2xl border border-line bg-white">
-      <li v-for="tk in tickets" :key="tk.id">
-        <NuxtLink :to="`/support/${tk.id}`" class="flex items-center gap-3 px-5 py-3 hover:bg-paper">
-          <span class="font-medium">#{{ tk.number }} · {{ tk.subject }}</span>
-          <UiBadge class="ms-auto" :tone="tone(tk.status)">{{ t(`support.status.${tk.status}`) }}</UiBadge>
-          <span class="text-sm text-muted">{{ when(tk.updated_at) }}</span>
+    <div class="flex items-center gap-3 px-gutter py-3">
+      <UiSearchField v-model="search" :label="t('support.search')" class="w-full md:w-72" />
+      <p v-if="tickets?.length" class="ms-auto shrink-0 text-caption text-muted max-md:hidden">{{ summary }}</p>
+    </div>
+    <!-- the views, where the side panel is folded -->
+    <nav class="relative flex shrink-0 gap-1.5 overflow-x-auto px-gutter pt-0.5 pb-3 desk:hidden" :aria-label="t('support.requests')">
+      <UiButton v-for="v in TICKET_VIEWS" :key="v" :to="{ path: '/support', query: v === 'all' ? {} : { view: v } }" size="sm" variant="secondary" class="shrink-0" :class="v === view ? '!border-indigo/40 !bg-indigo-soft !text-indigo-strong' : ''" :aria-current="v === view ? 'page' : undefined">
+        {{ t(`support.views.${v}`) }}<span v-if="counts" class="tabular-nums">· {{ formatNumber(counts[v], locale) }}</span>
+      </UiButton>
+    </nav>
+
+    <UiErrorState v-if="problem && !tickets" :message="t(problemMessageKey(problem))" :request-id="problem.requestId" :retrying="loading" @retry="refresh()" />
+    <UiSkeletonRows v-else-if="!tickets" :class="waiting ? '' : 'invisible'" :shape="phone ? 'list' : 'table'" aria-busy="true" />
+    <template v-else-if="!rows.length">
+      <UiEmptyState v-if="filtered && tickets.length" variant="filtered" :title="t('support.noMatch')" :body="t('support.noMatchBody')">
+        <UiButton to="/support" variant="secondary" size="sm" @click="search = ''">{{ t('support.views.all') }}</UiButton>
+      </UiEmptyState>
+      <UiEmptyState v-else icon="chat" :title="t('support.none')" :body="t('support.emptyBody')" />
+    </template>
+
+    <!-- phone: one card a request, the drawing's list -->
+    <ul v-else-if="phone" class="border-t border-line">
+      <li v-for="tk in rows" :key="tk.id" class="border-b border-line-soft">
+        <NuxtLink :to="`/support/${tk.id}`" class="flex items-start gap-2 px-gutter py-3 hover:bg-surface-hover" :class="tk.status === 'waiting' ? 'bg-surface-selected' : ''">
+          <span class="min-w-0 flex-1">
+            <span class="line-clamp-2 font-semibold break-words" dir="auto">{{ tk.subject }}</span>
+            <span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-caption text-muted">
+              <UiChip tone="out"><bdi dir="ltr">#{{ tk.number }}</bdi></UiChip><UiChip :tone="TICKET_TONE[tk.status]">{{ t(`support.status.${tk.status}`) }}</UiChip>
+              <bdi class="ms-auto">{{ formatDateTime(tk.updated_at, locale) }}</bdi>
+            </span>
+          </span>
+          <UiIcon name="chevronRight" :size="16" class="mt-0.5 text-muted" />
         </NuxtLink>
       </li>
-      <li v-if="!tickets.length" class="px-5 py-6 text-center text-muted">{{ t('support.none') }}</li>
     </ul>
-  </UiPage>
+    <UiTable v-else :caption="t('support.mine')" :columns="columns" :rows="rows" row-key="id" :row-to="(tk: Ticket) => `/support/${tk.id}`" class="!rounded-none !border-x-0">
+      <template #cell-subject="{ row }">
+        <span class="line-clamp-2 break-words" dir="auto">{{ row.subject }}</span>
+        <span v-if="several && workspaceName(row.workspace_id)" class="block text-caption font-normal text-muted">{{ workspaceName(row.workspace_id) }}</span>
+      </template>
+      <template #cell-number="{ row }"><UiChip tone="out"><bdi dir="ltr">#{{ row.number }}</bdi></UiChip></template>
+      <template #cell-status="{ row }"><UiChip :tone="TICKET_TONE[row.status]">{{ t(`support.status.${row.status}`) }}</UiChip></template>
+      <template #cell-updated="{ row }"><bdi>{{ formatDateTime(row.updated_at, locale) }}</bdi></template>
+    </UiTable>
+    <p class="px-gutter py-3 text-caption text-muted">{{ t('support.hours') }}</p>
+    <div v-if="phone" class="px-gutter pb-4"><SupportFaster /></div>
+    <UiBottomBar v-if="phone" :label="t('support.newTitle')"><UiButton :to="newLink" size="lg" block><UiIcon name="plus" :size="16" />{{ t('support.newTitle') }}</UiButton></UiBottomBar>
+
+    <template v-if="!phone" #aside>
+      <UiEndPanel :title="t('support.newTitle')" :closable="false">
+        <SupportNew :from="from" />
+        <SupportFaster />
+      </UiEndPanel>
+    </template>
+  </UiFrame>
 </template>

@@ -13,6 +13,7 @@ const failure = ref('')
 const summary = ref('')
 const busy = ref(false)
 const emailInput = ref<{ focus: () => void } | null>(null)
+const forgot = computed(() => ({ path: '/forgot-password', query: email.value ? { email: email.value } : {} }))
 const passwordInput = ref<{ focus: () => void } | null>(null)
 
 // Two-step sign-in: after a right password, a code from the app (or a recovery code) finishes signing in.
@@ -21,6 +22,9 @@ const code = ref('')
 const useRecovery = ref(false)
 const codeError = ref<string | undefined>()
 const codeInput = ref<{ focus: () => void } | null>(null)
+const step = computed(() => (challenge.value ? 'code' : 'password'))
+const { show: showPanel } = useAuthPanel()
+watch(step, (s) => showPanel({ panel: s === 'code' ? 'twoFactor' : null }))
 
 async function submitCode() {
   failure.value = ''
@@ -60,7 +64,18 @@ function backToPassword() {
   summary.value = ''
   challenge.value = null
   code.value = ''
+  codeError.value = undefined
+  useRecovery.value = false
   failure.value = ''
+  void nextTick(() => emailInput.value?.focus())
+}
+
+function switchCode() {
+  useRecovery.value = !useRecovery.value
+  code.value = ''
+  codeError.value = undefined
+  summary.value = ''
+  void nextTick(() => codeInput.value?.focus())
 }
 
 async function submit() {
@@ -101,50 +116,48 @@ onMounted(() => emailInput.value?.focus())
 </script>
 
 <template>
-  <div>
-    <h1 class="font-display text-h1 font-bold tracking-[-0.03em] sm:text-display">{{ t('auth.signInTitle') }}</h1>
-    <p class="mt-3 text-muted">{{ t('auth.signInSub') }}</p>
+  <div v-if="step === 'code'">
+    <h1 class="font-display text-display font-bold tracking-[-0.02em]">{{ t('twoFactor.stepTitle') }}</h1>
+    <p class="mt-2 text-muted">{{ useRecovery ? t('twoFactor.recoveryHint') : t('twoFactor.signInHint') }}</p>
 
-    <UiAlert v-if="route.query.reset === '1' && !failure" tone="success" live="polite" class="mt-6">{{ t('auth.resetDone') }}</UiAlert>
-    <UiAlert v-if="failure || summary" tone="danger" live="assertive" class="mt-6">{{ failure || summary }}</UiAlert>
+    <UiAlert v-if="failure || summary" tone="danger" live="assertive" class="mt-5">{{ failure || summary }}</UiAlert>
 
-    <form v-if="challenge" class="mt-8 space-y-5" novalidate @submit.prevent="submitCode">
-      <div>
-        <h2 class="text-title font-bold">{{ t('twoFactor.stepTitle') }}</h2>
-        <p class="mt-1 text-body text-muted">{{ useRecovery ? t('twoFactor.recoveryHint') : t('twoFactor.codeHint') }}</p>
+    <form class="mt-5 space-y-4" novalidate @submit.prevent="submitCode">
+      <div class="flex items-center gap-2.5 rounded-card border border-line bg-surface-page px-3 py-2">
+        <UiAvatar :name="email.trim()" size="xs" />
+        <bdi class="min-w-0 flex-1 truncate text-caption" dir="ltr">{{ email.trim() }}</bdi>
+        <button type="button" class="relative shrink-0 text-indigo hit-44 hover:underline" @click="backToPassword">{{ t('twoFactor.notYou') }}</button>
       </div>
-      <UiInput
-        ref="codeInput"
-        v-model="code"
-        :label="useRecovery ? t('twoFactor.recoveryCode') : t('twoFactor.code')"
-        :inputmode="useRecovery ? 'text' : 'numeric'"
-        :autocomplete="useRecovery ? 'off' : 'one-time-code'"
-        :placeholder="useRecovery ? undefined : t('auth.placeholders.code')"
-        required
-        dir="ltr"
-        :error="codeError"
-      />
+      <UiInput v-if="useRecovery" ref="codeInput" v-model="code" :label="t('twoFactor.recoveryCode')" autocomplete="off" required dir="ltr" :error="codeError" />
+      <CodeInput v-else ref="codeInput" v-model="code" :label="t('twoFactor.code')" :error="codeError" />
       <UiButton type="submit" size="lg" block :loading="busy">{{ t('twoFactor.verify') }}</UiButton>
-      <div class="flex flex-wrap justify-between gap-3 text-sm">
-        <button type="button" class="relative font-semibold text-indigo hit-44 hover:text-indigo-strong" @click="useRecovery = !useRecovery; code = ''; codeError = undefined; summary = ''">
-          {{ useRecovery ? t('twoFactor.useApp') : t('twoFactor.useRecovery') }}
-        </button>
-        <button type="button" class="relative font-semibold text-muted hit-44 hover:text-ink" @click="backToPassword">{{ t('twoFactor.back') }}</button>
+      <p class="flex items-start gap-2 text-caption text-muted lg:hidden"><UiIcon name="lock" :size="14" class="mt-0.5" /><span>{{ t('auth.panel.twoFactor.title') }} {{ t('auth.panel.twoFactor.body') }}</span></p>
+      <div class="flex flex-wrap justify-between gap-3 font-medium">
+        <button type="button" class="relative text-indigo hit-44 hover:underline" @click="switchCode">{{ useRecovery ? t('twoFactor.useApp') : t('twoFactor.useRecovery') }}</button>
+        <button type="button" class="relative text-muted hit-44 hover:text-ink" @click="backToPassword">{{ t('twoFactor.back') }}</button>
       </div>
     </form>
+  </div>
 
-    <form v-else class="mt-8 space-y-5" novalidate @submit.prevent="submit">
+  <div v-else>
+    <h1 class="font-display text-display font-bold tracking-[-0.02em]">{{ t('auth.signInTitle') }}</h1>
+    <p class="mt-2 text-muted">{{ t('auth.signInSub') }}</p>
+
+    <UiAlert v-if="route.query.reset === '1' && !failure" tone="success" live="polite" class="mt-5">{{ t('auth.resetDone') }}</UiAlert>
+    <UiAlert v-if="failure || summary" tone="danger" live="assertive" class="mt-5">{{ failure || summary }}</UiAlert>
+
+    <form class="mt-5 space-y-4" novalidate @submit.prevent="submit">
       <UiInput ref="emailInput" v-model="email" :label="t('auth.email')" type="email" autocomplete="email" inputmode="email" dir="ltr" required :placeholder="t('auth.placeholders.email')" :error="errors.email" />
-      <UiInput ref="passwordInput" v-model="password" :label="t('auth.password')" type="password" autocomplete="current-password" dir="ltr" required :error="errors.password" />
-      <div class="flex justify-end">
-        <NuxtLink :to="{ path: '/forgot-password', query: email ? { email } : {} }" class="relative text-sm font-semibold text-indigo hit-44 hover:text-indigo-strong">{{ t('auth.forgot') }}</NuxtLink>
-      </div>
+      <UiInput ref="passwordInput" v-model="password" :label="t('auth.password')" type="password" autocomplete="current-password" dir="ltr" required :error="errors.password">
+        <template #help><NuxtLink :to="forgot" class="relative ms-auto text-caption text-indigo hit-44 hover:underline sm:hidden">{{ t('auth.forgot') }}</NuxtLink></template>
+      </UiInput>
+      <div class="flex justify-end max-sm:hidden"><NuxtLink :to="forgot" class="relative text-indigo hit-44 hover:underline">{{ t('auth.forgot') }}</NuxtLink></div>
       <UiButton type="submit" size="lg" block :loading="busy">{{ t('auth.signIn') }}</UiButton>
     </form>
 
-    <p class="mt-8 text-center text-muted">
+    <p class="mt-5 text-center text-muted">
       {{ t('auth.noAccount') }}
-      <NuxtLink :to="{ path: '/sign-up', query: route.query.next ? { next: route.query.next } : {} }" class="font-semibold text-indigo hover:text-indigo-strong">{{ t('auth.signUp') }}</NuxtLink>
+      <NuxtLink :to="{ path: '/sign-up', query: route.query.next ? { next: route.query.next } : {} }" class="relative font-semibold text-indigo hit-44 hover:underline">{{ t('auth.signUp') }}</NuxtLink>
     </p>
   </div>
 </template>

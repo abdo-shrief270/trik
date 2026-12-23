@@ -57,6 +57,8 @@ export default defineNuxtConfig({
       helpUrl: 'https://trik.chat/help',
       // NUXT_PUBLIC_SUPPORT_WHATSAPP: Trik support's WhatsApp number (digits), for the suspension banner's button.
       supportWhatsapp: '',
+      // NUXT_PUBLIC_STATUS_URL: the public status page (services/status-worker). Empty hides every link to it.
+      statusUrl: 'https://status.trikhq.cloud',
       // NUXT_PUBLIC_APP_VERSION: the release, sent with support requests
       appVersion: '',
     },

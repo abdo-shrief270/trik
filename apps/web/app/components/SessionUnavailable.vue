@@ -4,13 +4,15 @@ import type { ApiProblem } from '~/utils/problem'
 // Shown instead of the page when /auth/me failed with something other than 401 (rate limited, no network, the API
 // down): we don't know who is signed in, so the sign-in page would be wrong.
 const props = defineProps<{ problem: ApiProblem }>()
-const { t } = useI18n()
+const online = useOnline()
+const kind = computed(() => cantLoadKind(props.problem, online.value))
 const session = useSessionStore()
 const retrying = ref(false)
 
 const route = useRoute()
 
 async function retry() {
+  if (retrying.value) return
   retrying.value = true
   try {
     await session.load()
@@ -27,9 +29,7 @@ async function retry() {
 </script>
 
 <template>
-  <main class="grid min-h-dvh place-items-center bg-surface-page px-6">
-    <UiProblemState kind="unavailable" centered :title="t('sessionUnavailable.title')" :body="t(problemMessageKey(props.problem))">
-      <UiButton :loading="retrying" @click="retry">{{ t('sessionUnavailable.retry') }}</UiButton>
-    </UiProblemState>
-  </main>
+  <NuxtLayout name="plain">
+    <CantLoad :kind="kind" :reference="problem.requestId" :wait="problem.retryAfter" :retrying="retrying" @retry="retry" />
+  </NuxtLayout>
 </template>

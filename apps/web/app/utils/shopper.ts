@@ -1,0 +1,56 @@
+import type { components } from '~/types/api'
+
+/**
+ * The two pages a shop's customer opens from a chat: paying a link (A14, C2, C3) and following an order (C1). Pure
+ * parts, tested in tests/unit/shopper.spec.ts.
+ */
+export type PaymentPage = components['schemas']['PaymentPage']
+export type TrackingPage = components['schemas']['OrderTrackingPage']
+
+export const isShopperPath = (path: string): boolean => /^\/(pay|track)\/[^/]+\/?$/.test(path)
+
+/** The tokens as the API makes them: anything else is a mistyped link, and is not worth a request. */
+export const PAY_TOKEN = /^[A-Za-z0-9]{40}$/
+export const TRACK_TOKEN = /^[A-Za-z0-9_-]{59}$/
+
+/**
+ * An address from the API that a customer may be sent to: https only, plain http only on this machine (the fake
+ * gateway of local work). Null for anything else, so a wrong value never becomes a link.
+ */
+export function outsideUrl(value: string | null | undefined): string | null {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    if (url.username || url.password) return null
+    if (url.protocol === 'https:') return url.href
+    return url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname) ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+/** What the payment page shows: an open link past its time is expired, whatever the last answer said. */
+export function payView(page: Pick<PaymentPage, 'status' | 'expires_at'>, now: number = Date.now()): PaymentPage['status'] {
+  return page.status === 'open' && Date.parse(page.expires_at) <= now ? 'expired' : page.status
+}
+
+export type TrackHead = 'placed' | 'confirmed' | 'shipped' | 'out_for_delivery' | 'failed_attempt' | 'delivered' | 'cancelled' | 'returned'
+export interface TrackStep { key: string; at: string | null; state: 'done' | 'current' | 'next' }
+
+/**
+ * The order's steps as the page draws them. The last one reached is where the parcel is now ("current"), except at the
+ * end of the road (delivered, cancelled, returned), where everything is done. A step before it without a time (a
+ * courier that never reported "shipped") counts as done: it must have happened.
+ */
+export function trackSteps(steps: readonly { key: string; at: string | null }[]): TrackStep[] {
+  const last = steps.reduce((found, s, i) => (s.at ? i : found), -1)
+  const over = last >= 0 && ['delivered', 'cancelled', 'returned'].includes(steps[last]!.key)
+  return steps.map((s, i) => ({ key: s.key, at: s.at, state: i > last ? 'next' : i === last && !over ? 'current' : 'done' }))
+}
+
+/** The page's headline: the last step reached, or that the courier's last try failed. */
+export function trackHead(page: Pick<TrackingPage, 'delivery_status' | 'status'>, steps: readonly TrackStep[]): TrackHead {
+  const reached = [...steps].reverse().find((s) => s.at)?.key as TrackHead | undefined
+  if (page.delivery_status === 'failed_attempt' && !['delivered', 'cancelled', 'returned'].includes(reached ?? '')) return 'failed_attempt'
+  return reached ?? 'placed'
+}
