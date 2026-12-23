@@ -5,7 +5,7 @@ import { ICONS } from '../../layers/ui/utils/icons'
 import {
   ATTRIBUTES_MAX, attributeKey, attributePatch, attributePayload, attributeRows, attributeValueError, canRunImport, changedFields, customerFilterCount, customerFiltersFromQuery, customerFiltersToRoute, customerSearch, customerFilterChips, customersQuery, fileSize, ignoredColumns,
   IMPORT_MAX_BYTES, importFileProblem, importOptions, importProgress, isMasked, manualFlag, mappingRows, mergeTimeline, moveRow, parseOptions, refusalFacts, refusalTone,
-  NO_CUSTOMER_FILTERS, shownPhone, tierTone, timelineLink, timelineLook, validateAttributes,
+  NO_CUSTOMER_FILTERS, refusedRowsCsv, segmentFilters, shownPhone, tierTone, timelineLink, timelineLook, validateAttributes,
   type AttributeDefinition, type AttributeRow, type ContactFlag, type ImportReport, type TimelineEvent,
 } from '../../layers/contacts/utils/customers'
 
@@ -53,11 +53,11 @@ describe('value, tiers and flags', () => {
 
   it('reads the filters from the address and ignores what it does not know', () => {
     expect(customerFiltersFromQuery({})).toEqual(NO_CUSTOMER_FILTERS)
-    expect(customerFiltersFromQuery({ blocked: '1', tier: 'vip', flag: 'any', mc: 'granted', uc: 'none' })).toEqual({ blocked: true, tier: 'vip', flag: 'any', marketing: 'granted', utility: 'none' })
+    expect(customerFiltersFromQuery({ blocked: '1', tier: 'vip', flag: 'any', mc: 'granted', uc: 'none' })).toEqual({ blocked: true, tier: 'vip', flag: 'any', marketing: 'granted', utility: 'none', tag: null })
     expect(customerFiltersFromQuery({ blocked: ['1'], tier: 'gold', flag: ['manual'], mc: 'yes', uc: 7 })).toEqual(NO_CUSTOMER_FILTERS)
-    const f = { blocked: true, tier: 'regular' as const, flag: 'refusals' as const, marketing: 'revoked' as const, utility: null }
+    const f = { blocked: true, tier: 'regular' as const, flag: 'refusals' as const, marketing: 'revoked' as const, utility: null, tag: null }
     expect(customerFiltersFromQuery(customerFiltersToRoute(f))).toEqual(f)
-    expect(customerFiltersToRoute(NO_CUSTOMER_FILTERS)).toEqual({ blocked: undefined, tier: undefined, flag: undefined, mc: undefined, uc: undefined })
+    expect(customerFiltersToRoute(NO_CUSTOMER_FILTERS)).toEqual({ blocked: undefined, tier: undefined, flag: undefined, mc: undefined, uc: undefined, tag: undefined })
     expect(customerFilterCount(f)).toBe(3)
     expect(customerFilterCount({ ...NO_CUSTOMER_FILTERS, blocked: true })).toBe(0)
   })
@@ -287,5 +287,28 @@ describe('the export', () => {
     expect(fileSize(300)).toEqual({ value: 1, unit: 'kb' })
     expect(fileSize(421_888)).toEqual({ value: 412, unit: 'kb' })
     expect(fileSize(13_002_342)).toEqual({ value: 12.4, unit: 'mb' })
+  })
+})
+
+describe('the tag filter, segments and refused rows (W10, W12)', () => {
+  const TAG = '0b9c1d2e-6a43-4c55-9f1e-000000000001'
+  it('keeps a tag in the address and in the query', () => {
+    const f = customerFiltersFromQuery({ tag: TAG.toUpperCase() })
+    expect(f.tag).toBe(TAG)
+    expect(customersQuery(f)).toEqual({ tag: TAG })
+    expect(customerFiltersFromQuery({ tag: 'vip' }).tag).toBeNull()
+    expect(customerFilterChips({ tag: TAG })).toEqual([{ id: 'tag', value: TAG }])
+  })
+  it('saves the filters as a segment, never the search', () => {
+    expect(segmentFilters(NO_CUSTOMER_FILTERS)).toBeNull()
+    expect(segmentFilters({ ...NO_CUSTOMER_FILTERS, tier: 'vip', marketing: 'granted' })).toEqual({ tier: 'vip', consent: { marketing: 'granted' } })
+  })
+  it('writes the refused rows so a spreadsheet never runs one', () => {
+    const csv = refusedRowsCsv([
+      { line: 18, column: 'phone', value: '=HYPERLINK("x")', reason: 'invalid-phone' },
+      { line: 77, column: null, value: '+44 20 0000 0000', reason: 'invalid-phone' },
+      { line: 90, column: 'a,b', value: '+cmd|x', reason: 'missing-phone' },
+    ], { line: 'Row', column: 'Column', value: 'Value', reason: 'Why' }, (code) => code)
+    expect(csv.split('\r\n')).toEqual(['\uFEFFRow,Column,Value,Why', '18,phone,"\'=HYPERLINK(""x"")",invalid-phone', '77,,+44 20 0000 0000,invalid-phone', '90,"a,b",\'+cmd|x,missing-phone', ''])
   })
 })
