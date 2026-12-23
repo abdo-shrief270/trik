@@ -11,6 +11,17 @@ Nothing here is live until the next release is published.
 The deploy checklist is in `docs/releases/v1.8.0.md`.
 
 ### Added
+- **UI refresh, API round 2** (backend; API-ROUND2.md): what the built screens still missed.
+  - Inbox: the customer's open order on each row, filters by what it waits for, the oldest wait first, every side panel
+    number in one cached call (`GET /inbox/counts`), order events and payment states between the messages; the post and the
+    open total on comments; the website chat's shop name and logo, "seen", and who answered (first name only).
+  - Orders: filters by payment, courier, store, day and profit sign, search by number, tracking number, name and phone,
+    `GET /orders/counts`, net profit per row; the board by risk band with each order's ladder, `GET /confirmation/summary`,
+    bulk "add to call queue", calls by reason; the returns queue's order, customer, courier, filters and counts.
+  - CSV exports of the orders list and the board (flag `order_exports`, `none` in production; permission
+    `orders.orders.export`, owners and admins).
+  - Plan names next to a locked feature; duplicates' totals and last scan; notifications for a paid deposit, a refused order,
+    an order that needs a call, a customer's reply and an approved template; "what is safe" on status incidents.
 - **Feature flags v2** (backend; FLAGS.md): one resolver behind `Features::enabled()`, `Features::all()` and the
   `feature:` middleware, returning the result and the deciding rule: emergency off (whole app, System Lab included), the
   workspace's override (now with an optional end), the System Lab, the feature's rule (off, picked customers, by plan,

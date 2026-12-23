@@ -327,7 +327,7 @@ function contactsPack(pathname, method, state) {
   if (pathname === '/contacts' && method === 'GET' && !blank) {
     return { status: 200, body: { data: NAMES.map((name, i) => mask({
       id: uuid('id', i), name: i === 4 ? null : name, phone: `2010${String(12345678 + i * 1111111).slice(0, 8)}`, email: i % 3 === 0 ? `customer${i + 1}@example.test` : null,
-      blocked: i === 2 || i === 7, conversation_id: i % 4 === 3 ? null : uuid('id', i), created_at: ago(2 + i * 31),
+      tag_ids: i % 3 === 0 ? [TAGS[i % 8].id, ...(i === 3 ? [TAGS[6].id] : [])] : [], blocked: i === 2 || i === 7, conversation_id: i % 4 === 3 ? null : uuid('id', i), created_at: ago(2 + i * 31),
       // the value in the list and the flags (#555): a VIP, regulars, new ones (one who never ordered), a refuser
       value: pick([
         { orders: 14, delivery_success_rate: 0.93, refusal_rate: 0.07, tier: 'vip' }, { orders: 4, delivery_success_rate: 1, refusal_rate: 0, tier: 'regular' },
@@ -337,6 +337,76 @@ function contactsPack(pathname, method, state) {
       flags: i % 6 === 2 ? [{ code: 'refusals', source: 'risk', reason: null, data: { refused: 3, finished: 5, rate: 0.6 }, at: ago(40), by: null }] : i === 4 ? [{ code: 'manual', source: 'manual', reason: 'طلب مرتين وما استلمش', data: null, at: ago(90), by: member(1) }] : i === 6 ? [{ code: 'high_risk_order', source: 'risk', reason: null, data: { order_id: uuid('id', 3), score: 82, threshold: 70 }, at: ago(3), by: null }] : [],
     })), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
   }
+  return null
+}
+
+// ---------- segments, deals, follow-ups, products and stock alerts (W13, W14, W15, W17) ----------
+const person = (i) => ({ id: uuid('id', i), name: NAMES[i % NAMES.length], phone: `2010${String(12345678 + i * 1111111).slice(0, 8)}` })
+const SEGMENTS = [
+  ['موافقين ومطلبوش من 90 يوم', 'قايمة نرجّعهم بيها في الحملات', 612, { match: 'all', rules: [
+    { field: 'consent.marketing', op: 'is', value: 'granted' }, { field: 'orders.last_order', op: 'before_days', value: 90 }, { field: 'orders.delivered_count', op: 'gte', value: 1 },
+    { match: 'any', rules: [{ field: 'tier', op: 'in', value: ['regular', 'vip'] }, { field: 'orders.total_value', op: 'gte', value: 150000 }] },
+    { field: 'flag', op: 'not_has', value: 'refusals' }, { field: 'blocked', op: 'is', value: false },
+  ] }],
+  ['اشتروا فساتين الشتا', 'أي فستان من أكتوبر', 320, { match: 'all', rules: [{ field: 'orders.product', op: 'bought', value: 'فستان كتان' }] }],
+  ['New this month', 'First seen in the last 30 days', 284, { match: 'all', rules: [{ field: 'created', op: 'within_days', value: 30 }] }],
+  ['VIP القاهرة والجيزة', null, 148, { match: 'all', rules: [{ field: 'tier', op: 'in', value: ['vip'] }, { field: 'orders.governorate', op: 'in', value: ['C', 'GZ'] }] }],
+  ['مقاس L وأكبر', 'حقل المقاس L أو XL', 122, { match: 'any', rules: [{ field: 'attribute.size', op: 'eq', value: 'L' }, { field: 'attribute.size', op: 'eq', value: 'XL' }] }],
+  ['رفضوا مرتين أو أكتر', 'اطلب منهم عربون الأول', 96, { match: 'all', rules: [{ field: 'flag', op: 'has', value: 'refusals' }] }],
+  ['سلة متسابة، 7 أيام', null, 41, { match: 'all', rules: [{ field: 'cart.abandoned', op: 'within_days', value: 7 }] }],
+].map(([name, description, count, definition], i) => ({ id: uuid('segment', i), name, description, definition, count, counted_at: ago(210), created_by: member(0), created_at: ago(900), updated_at: ago(210) }))
+const CRM_STAGES = [['new_lead', 'عميل جديد', 'open', 5, 2190000], ['contacted', 'اتكلمنا', 'open', 4, 2740000], ['interested', 'مهتم', 'open', 3, 4700000], ['customer', 'بقى عميل', 'won', 9, 6120000], ['repeat_customer', 'عميل بيرجع', 'won', 0, 0], ['lost', 'خسرناها', 'lost', 4, 1290000]]
+  .map(([key, name, kind, deals, value], position) => ({ id: uuid('stage', position), key, name, kind, position, deals, value }))
+const CRM_REASONS = ['السعر عالي', 'اشترى من حد تاني', 'مبيردش'].map((label, position) => ({ id: uuid('reason', position), label, position, archived: false }))
+const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+const DEALS = [
+  [0, 'يونيفورم لعيادة أسنان', 960000, 1, 6, 1], [0, 'لبس فرح، 6 فساتين', 714000, null, 26, 2], [0, 'إيشاربات لمحل هدايا', 320000, null, 90, 3], [0, 'School staff shirts', 116000, 9, 100, 0],
+  [1, 'جملة: 120 إيشارب قطن', 1440000, 5, 75, 2], [1, 'بوتيك في إسكندرية، أول طلبية', 820000, 13, 20, 3], [1, 'هدايا شركات، 30 علبة', 360000, -1, 240, 0], [1, 'طقم أم وبنتها', 120000, null, 220, 4],
+  [2, 'يونيفورم فندق، 60 قطعة', 2700000, 18, 50, 2], [2, 'Wholesale: winter coats, a very long title that has to wrap on the card and stay readable', 1150000, 10, 30, 1], [2, 'معازيم فرح، 4 فساتين', 490000, 2, 3, 0],
+  [3, 'مرايل كافيه، 25 قطعة', 625000, null, 72, 1], [3, 'جملة: قمصان كتان', 980000, null, 160, 0], [5, 'تيشيرتات جيم', 510000, null, 120, 3], [5, 'لبس حفلة أطفال', 220000, null, 190, 1],
+].map(([s, title, value, close, hours, owner], i) => ({
+  id: uuid('deal', i), title, value, currency: 'EGP', status: CRM_STAGES[s].kind, stage_id: CRM_STAGES[s].id, contact: person(i), owner_id: member(owner), conversation_id: i % 2 ? null : uuid('id', i), order_id: s === 3 ? uuid('id', i) : null,
+  lost_reason_id: s === 5 ? CRM_REASONS[i % 3].id : null, lost_note: null, expected_close_on: close === null ? null : day(close), stage_entered_at: ago(hours), closed_at: s > 2 ? ago(hours) : null, created_by: member(1), created_at: ago(hours + 60), updated_at: ago(hours),
+}))
+const CRM_TASKS = [
+  ['ابعت قايمة الأسعار لـ40 يونيفورم', -22, null, 0, 0, null], ['كلّم العميل عن استرجاع فلوس 1012', -3, null, 5, null, 5], ['تابع عرض سعر الإيشاربات', 0.4, 0.2, 4, 4, 4], ['اسأل هدى عن مقاسات الأربع فساتين', 0.8, null, 6, 10, null],
+  ['قول لسارة لما البيج مقاس S يرجع', 30, null, 2, null, 2], ['Send the wholesale contract', 260, null, 9, null, null],
+].map(([title, due, remind, who, deal, chat], i) => ({
+  id: uuid('task', i), title, notes: i === 2 ? 'العرض اتبعت السبت: 120 إيشارب بـ120 ج.م للواحد. طلب خصم 10% فوق 100 قطعة.' : null, status: 'open', due_at: ago(-due), overdue: due < 0, remind_at: ago(-(remind ?? due)), reminded_at: null,
+  owner_id: i === 5 ? member(2) : uuid('user', 1), contact: person(who), conversation_id: chat === null ? null : uuid('id', chat), deal_id: deal === null ? null : uuid('deal', deal), completed_at: null, completed_by: null, created_by: member(2), created_at: ago(90), updated_at: ago(90),
+}))
+const PRODUCT_ROWS = [
+  ['فستان كتان لف', 'LD', 'store', 119000, [['بيج · S', 6], ['بيج · M', 0], ['بيج · L', 4], ['بيج · XL', 1], ['زيتي · S', 0], ['زيتي · M', 3]], 'active'], ['إيشارب قطن', 'CS', 'store', 18000, [['زيتي', 30], ['رملي', 20], ['كحلي', 12]], 'active'],
+  ['قميص كتان', 'LS', 'store', 36000, [['أبيض · M', 3], ['أزرق · L', 0]], 'active'], ['بلوزة ساتان', 'SB', 'store', 65500, [['وردي · S', 0], ['عاجي · M', 0]], 'active'], ['Linen trousers with a deliberately long product name for the table', 'LT', 'store', 181000, [['Sand · S', 21]], 'active'],
+  ['علبة هدايا إيشاربات', 'GB-01', 'builtin', 42000, null, 'active'], ['باكدج جملة: 20 إيشارب', 'WS-20', 'builtin', 240000, 8, 'draft'],
+].map(([title, sku, source, price, stock, status], i) => {
+  const variants = Array.isArray(stock) ? stock.map(([name, n], v) => ({ id: `v${i}-${v}`, title: name, sku: `${sku}-${v}`, price: null, stock: n })) : []
+  const total = variants.length ? variants.reduce((a, v) => a + v.stock, 0) : stock
+  return { id: uuid('product', i), source, store_id: source === 'store' ? uuid('store', 0) : null, title, description: null, status, sku, price, currency: 'EGP', stock: total, in_stock: total === null || total > 0, weight_grams: null, image_url: null, media_id: null, url: source === 'store' ? `https://store.example.test/products/${sku}` : null, variants, editable: source === 'builtin', created_at: ago(900), updated_at: ago(20) }
+})
+const COLLECTIONS = [['كولكشن الشتا', [0, 2, 4]], ['فساتين', [0]], ['هدايا تحت 500', [1, 5]]].map(([name, ids], i) => ({ id: uuid('collection', i), name, description: null, product_ids: ids.map((p) => uuid('product', p)), created_at: ago(500), updated_at: ago(100) }))
+const STOCK_ALERTS = [[0, 1, 2], [0, 1, 3], [0, 4, 4], [2, 1, 5], [3, 0, 6], [0, 1, 7]].map(([p, v, who], i) => ({ id: uuid('alert', i), product_id: uuid('product', p), variant_id: `v${p}-${v}`, contact_id: uuid('id', who), status: 'waiting', consent_source: i % 2 ? 'customer_tap' : 'agent', consented_at: ago(40), recorded_by: i % 2 ? null : member(1), expires_at: ago(-24 * (10 + i)), notified_at: null, outcome: i === 4 ? 'window-closed' : null, created_at: ago(40) }))
+function customerScreens(pathname, method, state, url) {
+  const blank = state === 'empty' || state === 'firstrun'
+  const q = new URL(url).searchParams
+  const ok = (data, status = 200) => ({ status, body: { data } })
+  const page = (data) => ({ status: 200, body: { data: blank ? [] : data, meta: { per_page: 50, next_cursor: null, prev_cursor: null } } })
+  const id = pathname.split('/')[3]
+  if (pathname === '/crm/segments') return method === 'GET' ? ok(blank ? [] : SEGMENTS) : ok(SEGMENTS[0], 201)
+  if (pathname === '/crm/segments/preview') return ok({ count: 612, sample: Array.from({ length: 6 }, (_, i) => person(i)) })
+  if (/^\/crm\/segments\/[^/]+\/contacts$/.test(pathname)) return { status: 200, body: { data: NAMES.map((_, i) => person(i)), meta: { next_after: null } } }
+  if (/^\/crm\/segments\//.test(pathname)) return ok(SEGMENTS.find((s) => s.id === id) ?? SEGMENTS[0])
+  if (pathname === '/crm/pipeline/report') return ok({ from: ago(720), to: ago(0), won: { count: blank ? 0 : 9, value: blank ? 0 : 6120000 }, lost: { count: blank ? 0 : 4, value: blank ? 0 : 1290000 }, win_rate: blank ? null : 0.69, lost_by_reason: blank ? [] : CRM_REASONS.map((r, i) => ({ reason_id: r.id, label: r.label, count: [2, 1, 1][i], value: 300000, share: [0.5, 0.25, 0.25][i] })) })
+  if (pathname.startsWith('/crm/pipeline')) return ok({ stages: blank ? CRM_STAGES.map((s) => ({ ...s, deals: 0, value: 0 })) : CRM_STAGES, lost_reasons: CRM_REASONS })
+  if (pathname === '/crm/deals') return method === 'GET' ? page(DEALS.filter((d) => (!q.get('stage') || d.stage_id === q.get('stage')) && (!q.get('status') || d.status === q.get('status')))) : ok(DEALS[0], 201)
+  if (/^\/crm\/deals\/[^/]+\/move$/.test(pathname)) return ok(DEALS.find((d) => d.id === id) ?? DEALS[0])
+  if (/^\/crm\/deals\//.test(pathname)) return ok(DEALS.find((d) => d.id === id) ?? DEALS[0])
+  if (pathname === '/crm/tasks') return method === 'GET' ? page(CRM_TASKS.filter((x) => (q.get('status') ?? 'open') === 'open' && (!q.get('deal_id') || x.deal_id === q.get('deal_id')))) : ok(CRM_TASKS[0], 201)
+  if (/^\/crm\/tasks\//.test(pathname)) return ok(CRM_TASKS.find((x) => x.id === id) ?? CRM_TASKS[0])
+  if (pathname === '/catalog/products') return method === 'GET' ? page(PRODUCT_ROWS) : ok(PRODUCT_ROWS[5], 201)
+  if (/^\/catalog\/products\//.test(pathname)) return ok(PRODUCT_ROWS.find((p) => p.id === id) ?? PRODUCT_ROWS[0])
+  if (pathname === '/catalog/collections') return method === 'GET' ? page(COLLECTIONS) : ok(COLLECTIONS[0], 201)
+  if (pathname === '/selling/stock-alerts') return page(STOCK_ALERTS.filter((a) => (!q.get('product_id') || a.product_id === q.get('product_id')) && (q.get('status') ?? 'waiting') === 'waiting'))
   return null
 }
 
@@ -456,7 +526,9 @@ const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'p
 /** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
 const SETTINGS_PERMS = ['contacts.segments.view', 'workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
 /** Customers (#73…#78): what an owner holds. `contacts.pii.view` is left out in the `masked` state (#85). */
-const CONTACT_PERMS = ['contacts.contacts.update', 'contacts.contacts.block', 'contacts.contacts.import', 'contacts.contacts.export', 'contacts.attributes.manage']
+const CONTACT_PERMS = ['contacts.contacts.update', 'contacts.contacts.block', 'contacts.contacts.import', 'contacts.contacts.export', 'contacts.attributes.manage',
+  // customers (UI refresh): segments, deals, follow-ups, the catalogue and its stock alerts
+  'contacts.segments.view', 'contacts.segments.manage', 'contacts.deals.view', 'contacts.deals.manage', 'contacts.pipeline.manage', 'contacts.tasks.view', 'contacts.tasks.manage', 'contacts.tasks.assign', 'commerce.catalog.view', 'commerce.catalog.manage', 'selling.carts.manage']
 const ORGANISATION = uuid('org', 1)
 /** Billing (#147–#153): an owner sees and manages it. */
 const BILLING_PERMS = ['billing.subscription.view', 'billing.subscription.manage', 'billing.exports.create']
@@ -677,7 +749,7 @@ function sellerHandlers(state, locale = 'ar') {
       // orders and home: the catalogue picker (couriers and profit are on below)
       chat_commerce: true,
       // the inbox (UI refresh): files, payment links, suggestions, other channels with comments, duplicates, profit, couriers, notifications
-      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, notifications: state !== 'notifyoff' } } }),
+      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, notifications: state !== 'notifyoff', contacts: true } } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -883,12 +955,12 @@ function featureStates(pathname, state, hand) {
 }
 
 // ---- growth: campaigns that tell one story (W30 to W33) ----
-const SEGMENTS = [['اشتروا في آخر 90 يوم', 4820], ['VIP · 3 أوردرات أو أكتر', 860], ['سألوا عن الكتان', 1310]].map(([name, count], i) => ({
+const CAMPAIGN_SEGMENTS = [['اشتروا في آخر 90 يوم', 4820], ['VIP · 3 أوردرات أو أكتر', 860], ['سألوا عن الكتان', 1310]].map(([name, count], i) => ({
   id: uuid('segment', i), name, description: null, definition: { match: 'all', rules: [{ field: 'orders.count', op: 'gte', value: 1 }] }, count, counted_at: ago(5), created_by: null, created_at: ago(900), updated_at: ago(90),
 }))
 const CAMPAIGN = (i, name, status, category, count, stats, over = {}) => ({
   id: i === 0 ? FIRST_ID : uuid('campaign', i), name, status, number_id: WA_NUMBER(0), template: { name: ['winter_offer_ar', 'shipping_delay_ar'][category === 'utility' ? 1 : 0], language: 'ar', category, components: category === 'utility' ? [{ type: 'body', parameters: [{ type: 'text', text: 'منى' }] }] : [] },
-  audience: { purpose: category, count, segment_id: i % 4 === 3 || category === 'utility' ? null : SEGMENTS[i % 3].id }, schedule_at: null, deferred_for_quiet_hours: false, deferred_for_daily_limit: false, parts: null, failure: null,
+  audience: { purpose: category, count, segment_id: i % 4 === 3 || category === 'utility' ? null : CAMPAIGN_SEGMENTS[i % 3].id }, schedule_at: null, deferred_for_quiet_hours: false, deferred_for_daily_limit: false, parts: null, failure: null,
   stats: stats && { total: count, queued: stats[0], sent: 20, delivered: 400, read: stats[3], failed: stats[4], cancelled: 0, reached: { sent: stats[1], delivered: stats[2], read: stats[3] }, updated_at: ago(0.02) },
   scheduled_at: null, started_at: stats ? ago(30 + i * 40) : null, completed_at: status === 'completed' ? ago(29 + i * 40) : null, cancelled_at: null, failed_at: null, created_by: uuid('user_id', 0), created_at: ago(60 + i * 40), updated_at: ago(50 + i * 40), tracked_links: [], ...over,
 })
@@ -965,7 +1037,7 @@ function growthPack(pathname, method, state, at, url) {
   if (automations) return automations
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, meta, status = 200) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
-  if (pathname === '/crm/segments') return ok(blank ? [] : SEGMENTS)
+  if (pathname === '/crm/segments' && !new URL(at).pathname.startsWith('/contacts')) return ok(blank ? [] : CAMPAIGN_SEGMENTS)
   if (blank && ['/commerce/stores', '/payments/accounts', '/couriers/accounts'].includes(pathname) && method === 'GET') return ok([])
   if (/^\/workspace\/features\/[^/]+\/(seen|notify|upgrade-request)$/.test(pathname)) return ok(FEATURE_ITEM(pathname.split('/')[3], 'locked', { plan: 'growth', notify: true, upgrade_requested: true }))
   if (pathname === '/contacts/consent/summary') {
@@ -1299,7 +1371,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (state === 'loading') return // never answers: the page stays on its skeletons
     if (state === 'error') return json(500, { type: 'about:blank', code: 'server-error', status: 500, title: 'Server error', request_id: 'req_demo_123' })
 
-    const orders = app === 'web' ? ordersPack(pathname, req.method(), state, req.url()) : null
+    // the products page has its own catalogue (customerScreens)
+    const orders = app === 'web' && !(pathname.startsWith('/catalog') && new URL(page.url()).pathname === '/products') ? ordersPack(pathname, req.method(), state, req.url()) : null
     if (orders?.png) return route.fulfill({ status: 200, contentType: 'image/png', body: orders.png })
     if (orders) return json(orders.status, orders.body)
     const billing = app === 'web' ? sellerBilling(pathname, req.method(), state) : staffBilling(pathname, req.method())
@@ -1320,7 +1393,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (reports) return json(reports.status, reports.body)
     const growth = app === 'web' ? growthPack(pathname, req.method(), state, page.url(), req.url()) : null
     if (growth) return json(growth.status, growth.body)
-    const customers = app === 'web' ? contactsPack(pathname, req.method(), state) : null
+    const customers = app === 'web' ? (contactsPack(pathname, req.method(), state) ?? customerScreens(pathname, req.method(), state, req.url())) : null
     if (customers) return json(customers.status, customers.body)
     const gen = fromSpec(pathname, req.method())
     if (!gen) return json(404, { code: 'not-found', status: 404, title: 'Not found' })

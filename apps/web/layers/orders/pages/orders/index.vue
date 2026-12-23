@@ -7,7 +7,7 @@ import { phoneFromQuery, phoneSearch } from '../../../contacts/utils/contacts'
 
 type Order = components['schemas']['Order']
 
-// All orders, newest first (W5). Filters live in the URL (?status=, ?fix=1, ?phone= for a customer's number, #91).
+// All orders, newest first (W5). Filters live in the URL (?status=, ?fix=1); the customer's number never does (`useOrderSearch()`, #91).
 // Ticked orders can be handed to couriers in one go and their labels printed (#195), where couriers are on.
 const { t, locale } = useI18n()
 const when = useWhen()
@@ -30,16 +30,22 @@ const needsFix = computed({
 })
 
 // The customer's phone, as typed: sent once it has 4 digits (the API's minimum); Arabic digits are fine.
-const phoneTyped = ref(phoneFromQuery(route.query.phone))
-const phoneState = computed(() => phoneSearch(phoneTyped.value))
 // What the box held when typing paused (or Enter): the list follows this, not every keystroke.
-const phoneSettled = ref(phoneTyped.value)
+const phoneSettled = useOrderSearch()
+// An old link may still carry a number: it is used once and taken out of the address.
+if (phoneFromQuery(route.query.phone)) phoneSettled.value = phoneFromQuery(route.query.phone)
+const phoneTyped = ref(phoneSettled.value)
+const phoneState = computed(() => phoneSearch(phoneTyped.value))
 // People without `contacts.pii.view` see phones masked (#85) and can't search by number (403 `pii-required`).
 const seesPhones = computed(() => !permsLoaded.value || can('contacts.pii.view'))
 const phone = computed(() => { const s = phoneSearch(phoneSettled.value); return s.state === 'ready' && seesPhones.value ? s.phone : '' })
-watch(phone, (p) => router.replace({ query: { ...route.query, phone: p || undefined } }))
-// A link from the contacts list (or Back) changes the address, not the box: follow it.
-watch(() => route.query.phone, (q) => { if (phoneFromQuery(q) !== phone.value) phoneTyped.value = phoneSettled.value = phoneFromQuery(q) })
+watch(() => route.query.phone, (q) => {
+  if (q === undefined) return
+  if (phoneFromQuery(q)) phoneTyped.value = phoneSettled.value = phoneFromQuery(q)
+  void router.replace({ query: { ...route.query, phone: undefined } })
+})
+onMounted(() => { if ('phone' in route.query) void router.replace({ query: { ...route.query, phone: undefined } }) })
+watch(() => session.workspaceId, () => { phoneTyped.value = phoneSettled.value })
 
 const rows = ref<Order[]>([])
 const next = ref<string | null>(null)
@@ -118,6 +124,8 @@ function clearFilters() {
 // ---- shipping from the list (#195), where couriers are on ----
 const canShip = computed(() => view('couriers') === 'on' && can('couriers.shipments.create'))
 // a locked or coming feature keeps its place with a mark; its page says what it is
+/** The catalogue (W17) sits under Orders. */
+const canProducts = computed(() => can('commerce.catalog.view') && view('chat_commerce') !== 'hidden')
 const canReturns = computed(() => view('couriers') !== 'hidden')
 const handoff = useHandoff()
 const picked = computed(() => rows.value.filter((o) => selected.value.includes(o.id)))
@@ -184,6 +192,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
         <p class="mt-1 ps-7"><UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" /></p>
       </div>
       <UiSideGroup v-if="canReturns" class="mt-3.5" :title="t('orders.after')" :items="[{ key: 'returns', label: t('returns.title'), icon: 'undo', to: '/orders/returns', mark: mark('couriers') }]" />
+      <UiSideGroup v-if="canProducts" :title="t('board.also')" :items="[{ key: 'products', label: t('products.title'), icon: 'box', to: '/products', mark: mark('chat_commerce') }]" />
     </template>
 
     <template #topbar>

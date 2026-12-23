@@ -31,6 +31,8 @@ final class CallController
         $user = $this->user($request);
         $data = $request->validate([
             'scope' => ['sometimes', 'in:due,all,mine'],
+            // why they need a call, comma-separated (`meta.reasons` lists the queue's own)
+            'reason' => ['sometimes', 'string', 'max:400', 'regex:/^[a-z0-9_-]{1,40}(,[a-z0-9_-]{1,40}){0,9}$/'],
             'per_page' => ['sometimes', 'integer', 'between:1,100'],
             'cursor' => ['sometimes', 'string', 'max:64'],
         ]);
@@ -44,11 +46,12 @@ final class CallController
         }
         /** @var 'due'|'all'|'mine' $scope */
         $scope = $data['scope'] ?? 'due';
-        $page = $this->queue->list($scope, $user, (int) ($data['per_page'] ?? 25), $offset);
+        $page = $this->queue->list($scope, $user, (int) ($data['per_page'] ?? 25), $offset,
+            isset($data['reason']) ? explode(',', $data['reason']) : []);
 
         return response()->json([
             'data' => $this->queue->present($page['calls'], $user),
-            'meta' => ['due' => $page['due'], 'open' => $page['open'],
+            'meta' => ['due' => $page['due'], 'open' => $page['open'], 'reasons' => (object) $page['reasons'],
                 'next_cursor' => $page['next'] === null ? null : rtrim(strtr(base64_encode('o:'.$page['next']), '+/', '-_'), '=')],
         ]);
     }

@@ -85,8 +85,32 @@ final class Duplicates
             // open pairs this scan no longer finds (a number or a name changed since)
             DB::delete("delete from contacts_duplicates where workspace_id = ?::uuid and status = 'open' and found_at < ?::timestamptz", [$ws, $started]);
 
+            DB::statement('insert into contacts_duplicate_scans (workspace_id, scanned_at, customers)'
+                .' select ?::uuid, now(), count(*) from contacts_contacts where workspace_id = ?::uuid and merged_into_id is null'
+                .' on conflict (workspace_id) do update set scanned_at = excluded.scanned_at, customers = excluded.customers', [$ws, $ws]);
+
             return (int) DB::selectOne("select count(*) as n from contacts_duplicates where workspace_id = ?::uuid and status = 'open'", [$ws])->n;
         });
+    }
+
+    /**
+     * The numbers of the duplicates page (W63): pairs per tab, and when the customers were last scanned (null: never, or
+     * not since this is recorded).
+     *
+     * @return array{totals: array{open: int, merged: int, dismissed: int}, last_scan: array{at: string, customers: int}|null}
+     */
+    public function overview(): array
+    {
+        $ws = $this->tenant->require();
+        $totals = ['open' => 0, 'merged' => 0, 'dismissed' => 0];
+        foreach (DB::table('contacts_duplicates')->where('workspace_id', $ws)->groupBy('status')->selectRaw('status, count(*) as n')->get() as $r) {
+            if (array_key_exists((string) $r->status, $totals)) {
+                $totals[(string) $r->status] = (int) $r->n;
+            }
+        }
+        $scan = DB::table('contacts_duplicate_scans')->where('workspace_id', $ws)->first(['scanned_at', 'customers']);
+
+        return ['totals' => $totals, 'last_scan' => $scan === null ? null : ['at' => (string) CrmPresenter::at($scan->scanned_at), 'customers' => (int) $scan->customers]];
     }
 
     /** The team says a suggested pair is two different people: it is never suggested again. */

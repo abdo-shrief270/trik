@@ -344,6 +344,8 @@ return [
         // production until the new screens ship; on elsewhere.
         'notifications' => env('FEATURE_NOTIFICATIONS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         'command_bar' => env('FEATURE_COMMAND_BAR', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // CSV exports of the orders list and the confirmation board (W3, W5). Off in production until the screens ship.
+        'order_exports' => env('FEATURE_ORDER_EXPORTS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 
     // The notifications feed (W64): how long notifications are kept

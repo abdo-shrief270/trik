@@ -26,4 +26,9 @@ final class NoPlans implements WorkspacePlans
     {
         return [];
     }
+
+    public function names(): array
+    {
+        return [];
+    }
 }

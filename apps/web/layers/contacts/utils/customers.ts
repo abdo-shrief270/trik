@@ -73,12 +73,15 @@ export interface CustomerFilters {
   flag: FlagFilter | null
   marketing: ConsentFilter | null
   utility: ConsentFilter | null
+  /** W10: an inbox tag's id. */
+  tag: string | null
 }
-export const NO_CUSTOMER_FILTERS: CustomerFilters = { blocked: false, tier: null, flag: null, marketing: null, utility: null }
+export const NO_CUSTOMER_FILTERS: CustomerFilters = { blocked: false, tier: null, flag: null, marketing: null, utility: null, tag: null }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const oneOf = <T extends string>(list: readonly T[], value: unknown): T | null => (typeof value === 'string' && (list as readonly string[]).includes(value) ? (value as T) : null)
 
-/** The filters in the address (?blocked=1&tier=vip&flag=any&mc=granted&uc=none); anything unknown is ignored. */
+/** The filters in the address (?blocked=1&tier=vip&flag=any&mc=granted&uc=none&tag=<id>); anything unknown is ignored. */
 export function customerFiltersFromQuery(query: Readonly<Record<string, unknown>>): CustomerFilters {
   return {
     blocked: query.blocked === '1' || query.blocked === 'true',
@@ -86,15 +89,16 @@ export function customerFiltersFromQuery(query: Readonly<Record<string, unknown>
     flag: oneOf(FLAG_FILTERS, query.flag),
     marketing: oneOf(CONSENT_FILTERS, query.mc),
     utility: oneOf(CONSENT_FILTERS, query.uc),
+    tag: typeof query.tag === 'string' && UUID.test(query.tag) ? query.tag.toLowerCase() : null,
   }
 }
 /** The same filters as address parameters (undefined: left out). */
-export function customerFiltersToRoute(f: CustomerFilters): Record<'blocked' | 'tier' | 'flag' | 'mc' | 'uc', string | undefined> {
-  return { blocked: f.blocked ? '1' : undefined, tier: f.tier ?? undefined, flag: f.flag ?? undefined, mc: f.marketing ?? undefined, uc: f.utility ?? undefined }
+export function customerFiltersToRoute(f: CustomerFilters): Record<'blocked' | 'tier' | 'flag' | 'mc' | 'uc' | 'tag', string | undefined> {
+  return { blocked: f.blocked ? '1' : undefined, tier: f.tier ?? undefined, flag: f.flag ?? undefined, mc: f.marketing ?? undefined, uc: f.utility ?? undefined, tag: f.tag ?? undefined }
 }
-/** How many filters of the sheet are on (the block list is a chip of its own). */
+/** How many filters are on, besides the block list. */
 export function customerFilterCount(f: CustomerFilters): number {
-  return [f.tier, f.flag, f.marketing, f.utility].filter(Boolean).length
+  return [f.tier, f.flag, f.marketing, f.utility, f.tag].filter(Boolean).length
 }
 
 export const NAME_SEARCH_MIN = 2
@@ -132,6 +136,7 @@ export interface CustomersQuery {
   tier?: TierFilter
   flag?: FlagFilter
   consent?: { marketing?: ConsentFilter; utility?: ConsentFilter }
+  tag?: string
   q?: string
   phone?: string
 }
@@ -142,6 +147,7 @@ export function customersQuery(f: CustomerFilters, search: CustomerSearch = { st
     ...(f.tier ? { tier: f.tier } : {}),
     ...(f.flag ? { flag: f.flag } : {}),
     ...(Object.keys(consent).length ? { consent } : {}),
+    ...(f.tag ? { tag: f.tag } : {}),
     ...(search.state === 'ready' && search.kind === 'name' ? { q: search.q } : {}),
     ...(search.state === 'ready' && search.kind === 'phone' ? { phone: search.phone } : {}),
   }
@@ -152,7 +158,7 @@ export type CustomerFilterChip =
   | { id: 'tier'; value: TierFilter }
   | { id: 'flag'; value: FlagFilter }
   | { id: 'marketing' | 'utility'; value: ConsentFilter }
-  | { id: 'q' | 'phone'; value: string }
+  | { id: 'q' | 'phone' | 'tag'; value: string }
 
 /** The filters of a query (the list's, or a saved export's `filters`) as chips, known values only. */
 export function customerFilterChips(filters: CustomersQuery | Readonly<Record<string, unknown>>): CustomerFilterChip[] {
@@ -168,9 +174,31 @@ export function customerFilterChips(filters: CustomersQuery | Readonly<Record<st
     const value = oneOf(CONSENT_FILTERS, consent[purpose])
     if (value) out.push({ id: purpose, value })
   }
+  if (typeof query.tag === 'string' && query.tag) out.push({ id: 'tag', value: query.tag })
   if (typeof query.q === 'string' && query.q) out.push({ id: 'q', value: query.q })
   if (typeof query.phone === 'string' && query.phone) out.push({ id: 'phone', value: query.phone })
   return out
+}
+
+/** What "Save as segment" sends: the list's filters without the search, which is not a rule (null: nothing to save). */
+export function segmentFilters(f: CustomerFilters): Omit<CustomersQuery, 'q' | 'phone'> | null {
+  const query = customersQuery(f)
+  return Object.keys(query).length ? query : null
+}
+
+// ---- chips (W10, W11) ---------------------------------------------------------------------------------------------------
+
+/** VIP is indigo, a regular customer is neutral, a new one is an outline. */
+export const tierChip = (tier: CustomerValue['tier']): 'info' | 'mute' | 'out' => (tier === 'vip' ? 'info' : tier === 'regular' ? 'mute' : 'out')
+/** Refusing orders is a problem; a risky open order and the team's own flag ask for attention. */
+export const flagChip = (code: ContactFlag['code']): 'bad' | 'warn' => (code === 'refusals' ? 'bad' : 'warn')
+export type ChipToneOf = 'ok' | 'warn' | 'bad' | 'info' | 'mute' | 'trik'
+/** An order's status as a chip: lime only for a confirmed one. */
+export function orderChip(status: string): ChipToneOf {
+  if (status === 'confirmed') return 'trik'
+  if (status === 'ready_to_ship' || status === 'shipped' || status === 'delivered') return 'ok'
+  if (status === 'awaiting_deposit' || status === 'confirming') return 'warn'
+  return status === 'cancelled' || status === 'returned' ? 'bad' : 'info'
 }
 
 /** An import's progress as a share (0–1): null until the file is read, or when there is nothing to count. */
@@ -399,6 +427,19 @@ export function mappingRows(columns: ImportReport['columns'] | null | undefined,
 }
 export function ignoredColumns(columns: ImportReport['columns'] | null | undefined): string[] {
   return (columns?.ignored ?? []).filter((c) => typeof c === 'string' && c.trim() !== '')
+}
+/**
+ * The refused rows as a CSV to fix and send again. A cell that a spreadsheet would run as a formula gets a leading
+ * apostrophe; a phone number keeps its plus.
+ */
+export function refusedRowsCsv(errors: ImportReport['errors'], head: { line: string; column: string; value: string; reason: string }, reason: (code: string) => string): string {
+  const cell = (v: string | number) => {
+    const text = String(v)
+    const safe = /^[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]*[=@-]/.test(text) || /^[\t\r\n]/.test(text) || /^\+(?![\d\s().-]+$)/.test(text) ? `'${text}` : text
+    return /[",;\t\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+  }
+  const rows = [[head.line, head.column, head.value, head.reason], ...errors.map((e) => [e.line, e.column ?? '', e.value ?? '', reason(e.reason)])]
+  return `\uFEFF${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`
 }
 /** May the checked file be imported? Not when nothing in it is valid. */
 export function canRunImport(report: ImportReport | null): boolean {

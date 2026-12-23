@@ -53,10 +53,14 @@ final class RecordConversationActivity
         $this->openFreeEntryWindows($replied);
 
         $wrote = [];
+        $assignees = [];
         foreach ($byPhone as $phone => $s) {
             $r = $rows[$contactIds[(string) $phone]];
             if ($s['lastInbound'] !== null) {
                 $old = $r['old_status'] ?? null;
+                if (isset($r['assignee_id'])) {
+                    $assignees[(string) $r['id']] = (string) $r['assignee_id'];
+                }
                 $wrote[] = new CustomerWrote(
                     conversationId: (string) $r['id'],
                     contactId: (string) $r['contact_id'],
@@ -86,11 +90,11 @@ final class RecordConversationActivity
         ], array_values($rows));
 
         $workspaceId = $event->workspaceId;
-        DB::afterCommit(function () use ($messages, $wrote, $workspaceId): void {
+        DB::afterCommit(function () use ($messages, $wrote, $assignees, $workspaceId): void {
             $this->realtime->publish($messages);
             $this->badges->push();
             if ($wrote !== []) {
-                $this->events->dispatch(new CustomersWrote($workspaceId, $wrote));
+                $this->events->dispatch(new CustomersWrote($workspaceId, $wrote, $assignees));
             }
         });
     }

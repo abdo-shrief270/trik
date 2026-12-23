@@ -218,7 +218,7 @@ async function act(page, job) {
     await page.waitForTimeout(300)
   }
   // customers: the edit form, the block dialog, a new custom field, and a file checked by the import wizard
-  if (job.name === 'contact-edit') await click('main [data-edit]')
+  if (job.name === 'contact-edit') await click('main [data-edit]:visible')
   // WhatsApp setup
   // with room on the plan, start the signup: the mock answers the demo provider (no real provider in a mock)
   if (job.name === 'settings-whatsapp-connect' && job.state === 'wasingle') await click('main [data-connect-start]:not([disabled])')
@@ -246,7 +246,22 @@ async function act(page, job) {
       await page.waitForTimeout(300)
     }
   }
-  if (job.name === 'contact-block') await click('main [data-block]')
+  if (job.name === 'contacts-panel') await click('main [data-row-key] td button')
+  if (job.name === 'contacts-add') await click('main [data-add-customer]')
+  if (job.name === 'contacts-save-segment') await click('main [data-save-segment]')
+  if (job.name === 'deal-new') await click('main [data-new-deal]')
+  if (job.name === 'deals-pipeline') await click('main [data-pipeline]')
+  if (job.name === 'product') await click('main [data-row-key] td button, main li > button[aria-expanded]')
+  if (job.name === 'product-new') await click('main [data-add-product]')
+  if (job.name === 'products-collections') await click('main [data-collections]')
+  // flag and block: buttons on a desktop, in the More menu on a phone
+  if (job.name === 'contact-flag' || job.name === 'contact-block') {
+    const flag = job.name === 'contact-flag'
+    if (job.viewport.phone) {
+      await click('main header button[aria-haspopup=menu]:visible')
+      await click(`main [role=menu] [role=menuitem]:${flag ? 'first' : 'last'}-child`)
+    } else await click(flag ? 'main [data-flag]' : 'main [data-block]')
+  }
   if (job.name === 'settings-custom-fields-new') await click('main [data-add-field]')
   // reports: the custom dates of a report, the schedule dialog, and a campaign walked to its review step (the cost estimate)
   if (job.name === 'reports-costs-custom') {

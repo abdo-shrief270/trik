@@ -46,6 +46,9 @@ use Throwable;
  */
 final class ConfirmationEngine
 {
+    /** Why an order needs a call when a person asked for it (not an unanswered message). */
+    public const string TEAM_REQUEST = 'team_request';
+
     public function __construct(
         private readonly OrderReader $orders,
         private readonly ManageOrder $manage,
@@ -155,9 +158,9 @@ final class ConfirmationEngine
      * An order needs a person outside a run (a deposit nobody paid, a change request's words, an address that could not be
      * read): "needs a call" on the board and a call in the queue (#193).
      */
-    public function needsPerson(OrderSnapshot $order, string $reason): void
+    public function needsPerson(OrderSnapshot $order, string $reason, ?string $actorId = null): void
     {
-        $this->manage->markNeedsCall($order->id, $reason);
+        $this->manage->markNeedsCall($order->id, $reason, $actorId);
         app(CallQueue::class)->enqueue($this->orders->find($order->id) ?? $order, $reason);
         $message = [['channel' => 'inbox:'.app(TenantContext::class)->require(), 'data' => [
             'type' => 'confirmation.escalated', 'order_id' => $order->id, 'contact_id' => $order->contactId, 'reason' => $reason,
@@ -382,6 +385,30 @@ final class ConfirmationEngine
         });
     }
 
+    /**
+     * The team puts an order in the call queue (bulk "add to call queue" on the board): its reminders stop and a person
+     * calls, as after an unanswered ladder. `skipped` when it no longer waits for confirmation or has a call already.
+     *
+     * @return 'queued'|'skipped'
+     */
+    public function callNow(string $orderId, ?string $actorId): string
+    {
+        return DB::transaction(function () use ($orderId, $actorId): string {
+            $run = ConfirmationRun::query()->where('order_id', $orderId)->lockForUpdate()->first();
+            $order = $this->orders->find($orderId);
+            if ($order === null || ! $order->status->isPendingConfirmation() || app(CallQueue::class)->isOpen($orderId)) {
+                return 'skipped';
+            }
+            if ($run !== null && $run->status->isOpen()) {
+                $this->escalate($run, $order, self::TEAM_REQUEST, $actorId);
+            } else {
+                $this->needsPerson($order, self::TEAM_REQUEST, $actorId);
+            }
+
+            return 'queued';
+        });
+    }
+
     /** The team (or the store) settled the order: stop reminding, stop waiting for an address. */
     public function settled(string $orderId): void
     {
@@ -499,11 +526,11 @@ final class ConfirmationEngine
         ]);
     }
 
-    private function escalate(ConfirmationRun $run, OrderSnapshot $order, string $reason): void
+    private function escalate(ConfirmationRun $run, OrderSnapshot $order, string $reason, ?string $actorId = null): void
     {
         $this->close($run, RunStatus::Escalated, $reason);
-        OrderTimeline::add($order->id, 'confirmation_escalated', null, ['reason' => $reason]);
-        $this->manage->markNeedsCall($order->id, $reason); // the "needs a call" column on the board
+        OrderTimeline::add($order->id, 'confirmation_escalated', $actorId, ['reason' => $reason]);
+        $this->manage->markNeedsCall($order->id, $reason, $actorId); // the "needs a call" column on the board
         app(CallQueue::class)->enqueue($this->orders->find($order->id) ?? $order, $reason); // and the agents' call queue (#193)
 
         $message = [['channel' => 'inbox:'.$run->workspace_id, 'data' => [

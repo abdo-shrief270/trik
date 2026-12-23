@@ -303,7 +303,8 @@ export function useCampaignDraft() {
     booting.value = true
     fatal.value = null
     const asked = campaignId.value
-    Object.assign(draft, emptyDraft(), { segmentId: query('segment') ?? undefined })
+    // asked for a segment that cannot be read from the address: "a segment, not chosen yet", never everyone
+    Object.assign(draft, emptyDraft(), { segmentId: 'segment' in route.query ? query('segment') ?? '' : undefined })
     saved.value = null
     savedAt.value = null
     preview.value = null

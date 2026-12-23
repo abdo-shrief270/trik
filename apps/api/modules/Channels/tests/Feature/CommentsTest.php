@@ -156,3 +156,35 @@ it('keeps comments and rules to their workspace, and to the people allowed', fun
     expect(inWs($a['workspace'], fn () => DB::table('channels_comment_rules')->where('id', $rule['id'])->value('workspace_id')))->toBe($a['workspace']);
     inboxAs($marketer['headers'])->deleteJson("/v1/channels/comment-rules/{$rule['id']}")->assertNoContent();
 });
+
+it('shows each comment with its post, as far as Meta\'s webhooks said (W16), and how many are open', function (): void {
+    $owner = ownerWithWorkspace();
+    wp26Account($owner['workspace'], 'messenger', '1001');
+    wp26Account($owner['workspace'], 'instagram', '17841400000001', '1001');
+    $feed = fn (array $value): array => ['object' => 'page', 'entry' => [['id' => '1001', 'time' => now()->getTimestamp(), 'changes' => [['field' => 'feed', 'value' => $value]]]]];
+    wp26Deliver($feed(['item' => 'photo', 'verb' => 'add', 'post_id' => '1001_55', 'from' => ['id' => '1001', 'name' => 'Shop'], 'message' => 'Winter dresses', 'link' => 'https://scontent.example/p.jpg', 'created_time' => 1766000000]))->assertOk();
+    // a visitor's own post on the Page is not the business's: nothing is kept of it
+    wp26Deliver($feed(['item' => 'status', 'verb' => 'add', 'post_id' => '1001_66', 'from' => ['id' => '880', 'name' => 'Sara'], 'message' => 'my phone is 010']))->assertOk();
+    $comment = wp26PageComment('1001', '1001_55_1', 'Price?');
+    $comment['entry'][0]['changes'][0]['value']['post'] = ['permalink_url' => 'https://facebook.example/55', 'id' => '1001_55'];
+    wp26Deliver($comment)->assertOk();
+    wp26Deliver(wp26PageComment('1001', '1001_55_2', 'Nice'))->assertOk();
+    wp26Deliver(wp26PageComment('1001', '1001_66_1', 'Hm', post: '1001_66'))->assertOk();
+    wp26Deliver(wp26IgComment('17841400000001', '1795', 'بكام؟'))->assertOk();
+
+    $list = inboxAs($owner['headers'])->getJson('/v1/channels/comments')->assertOk();
+    $by = collect($list->json('data'))->keyBy('comment_id');
+    expect($list->json('meta.open'))->toBe(4)
+        ->and($by['1001_55_1']['post'])->toMatchArray(['id' => '1001_55', 'caption' => 'Winter dresses', 'picture_url' => 'https://scontent.example/p.jpg', 'permalink_url' => 'https://facebook.example/55', 'comments' => 2, 'open' => 2])
+        ->and($by['1001_55_1']['post']['posted_at'])->toStartWith('2025-12-17')
+        ->and($by['1001_66_1']['post'])->toMatchArray(['caption' => null, 'picture_url' => null, 'comments' => 1])
+        ->and($by['1795']['post'])->toMatchArray(['id' => '1790', 'caption' => null, 'permalink_url' => null]);
+
+    $id = $by['1001_55_2']['id'];
+    inboxAs($owner['headers'])->patchJson("/v1/channels/comments/{$id}", ['status' => 'done'])->assertOk()->assertJsonPath('data.post.open', 1)->assertJsonPath('data.post.comments', 2);
+    // the total is every open comment, whatever the page shows; the side panel says the same
+    expect(inboxAs($owner['headers'])->getJson('/v1/channels/comments?channel=instagram')->json('meta.open'))->toBe(3)
+        ->and(inboxAs($owner['headers'])->getJson('/v1/inbox/counts')->json('data.comments'))->toBe(3);
+    $other = ownerWithWorkspace('Other');
+    expect(inboxAs($other['headers'])->getJson('/v1/channels/comments')->json('meta.open'))->toBe(0);
+});

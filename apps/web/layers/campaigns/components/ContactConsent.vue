@@ -8,7 +8,8 @@ import { consentFor, consentTone, type ConsentEntry, type ContactConsent, type C
  * attestation) or an opt-out. Renders nothing where Campaigns is not rolled out (404) or the member can't see it.
  */
 const props = defineProps<{ contactId: string | null | undefined }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const when = useWhen()
 const toast = useToast()
 const confirm = useConfirm()
 const { can } = usePermissions()
@@ -124,7 +125,7 @@ async function revoke() {
           <dd class="text-end">
             <UiBadge :tone="consentTone(status)">{{ t(`consent.status.${status}`) }}</UiBadge>
             <span v-if="marketing?.changed_at" class="mt-1 block text-caption text-muted">
-              {{ marketing.source ? t(`consent.source.${marketing.source}`) : '' }} · <bdi>{{ formatDate(marketing.changed_at, locale, 'medium') }}</bdi>
+              {{ marketing.source ? t(`consent.source.${marketing.source}`) : '' }} · <bdi>{{ when(marketing.changed_at) }}</bdi>
             </span>
           </dd>
         </div>
@@ -149,7 +150,7 @@ async function revoke() {
           <li v-for="e in history" :key="e.id" class="text-caption">
             <span class="font-semibold" :class="e.status === 'granted' ? 'text-success' : 'text-danger'">{{ t(`consent.entry.${e.status}`) }}</span>
             <span class="text-muted"> · {{ t(`consent.purpose.${e.purpose}`) }} · {{ t(`consent.source.${e.source}`) }}</span>
-            <span class="block text-muted"><bdi>{{ formatDateTime(e.created_at, locale) }}</bdi></span>
+            <span class="block text-muted"><bdi>{{ when(e.created_at, true) }}</bdi></span>
           </li>
         </ol>
       </template>

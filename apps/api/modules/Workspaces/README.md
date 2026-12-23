@@ -151,7 +151,7 @@ read with (Addresses, before the customer's phone) and the currency Trik bills t
 
 `GET /v1/workspace/features` keeps `features` (every feature and a boolean, the same answer as the `feature:` gate) and
 adds `items` (`Application\FeatureViews`): each feature a seller may know about, with `view` (`on`, `locked` in a bigger
-plan with the cheapest such `plan`, `coming_soon` with `expected_at`), `badge` (`beta`, `pilot`), `until` (an override's
+plan with the cheapest such `plan` and its `plan_names`, `coming_soon` with `expected_at`), `badge` (`beta`, `pilot`), `until` (an override's
 end), `new_since` (turned on in the last 14 days) and this person's marks. A feature that is off and hidden, stopped for
 everyone, turned off for the workspace by staff, or without a rule in HQ is simply absent. Never the rule, the percent,
 the reason or other customers.
