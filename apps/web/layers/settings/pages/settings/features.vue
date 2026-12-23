@@ -31,6 +31,8 @@ const planName = computed(() => { const p = plan.value?.plan; return p ? p.names
 
 const onColumns = computed<SettingsColumn[]>(() => [{ id: 'feature', label: t('featuresPage.feature'), primary: true }, { id: 'state', phone: 'none', label: t('featuresPage.state') }, ...(canHide.value ? [{ id: 'team', phone: 'end' as const, label: t('featuresPage.team'), align: 'end' as const }] : [])])
 const soonColumns = computed<SettingsColumn[]>(() => [{ id: 'feature', label: t('featuresPage.feature'), primary: true }, { id: 'expected', phone: 'none', label: t('featuresPage.expected') }, { id: 'tell', label: t('featuresPage.tell'), hideLabel: true, align: 'end' }])
+/** The locked features' plan, named as on the pricing page. */
+const nameOf = (r: FeatureRow) => planLabel({ name: r.planNames?.en ?? r.planNames?.ar ?? r.plan ?? '', names: r.planNames }, locale.value)
 const lockedColumns = computed<SettingsColumn[]>(() => [{ id: 'feature', label: t('featuresPage.feature'), primary: true }, { id: 'plan', phone: 'none', label: t('featuresPage.plan') }, { id: 'ask', label: t('featuresPage.ask'), hideLabel: true, align: 'end' }])
 const state = (r: FeatureRow): { tone: 'ok' | 'info' | 'warn'; label: string } => {
   if (r.until) return { tone: 'warn', label: `${r.badge ? `${t(`featuresPage.badge.${r.badge}`)} · ` : ''}${t('discounts.until', { date: formatDate(r.until, locale.value, 'short') })}` }
@@ -71,11 +73,11 @@ const state = (r: FeatureRow): { tone: 'ok' | 'info' | 'warn'; label: string } =
         </SettingsTable>
       </SettingsCard>
 
-      <SettingsCard v-for="g in lists.locked" :key="g.plan ?? ''" :title="g.plan ? t('featuresPage.lockedTitle', { plan: g.plan }) : t('featuresPage.lockedAny')">
-        <template v-if="billing" #actions><UiButton size="sm" to="/settings/billing/plan">{{ g.plan ? t('featuresPage.see', { plan: g.plan }) : t('settingsUi.seePlans') }}</UiButton></template>
+      <SettingsCard v-for="g in lists.locked" :key="g.plan ?? ''" :title="g.plan ? t('featuresPage.lockedTitle', { plan: nameOf(g.rows[0]!) }) : t('featuresPage.lockedAny')">
+        <template v-if="billing" #actions><UiButton size="sm" to="/settings/billing/plan">{{ g.plan ? t('featuresPage.see', { plan: nameOf(g.rows[0]!) }) : t('settingsUi.seePlans') }}</UiButton></template>
         <SettingsTable :caption="t('featuresPage.lockedAny')" :columns="lockedColumns" :rows="g.rows">
           <template #cell-feature="{ row }"><span class="font-medium">{{ name(row.id) }}</span><span class="block text-caption font-normal text-muted">{{ t(`featuresPage.about.${row.id}`) }}</span></template>
-          <template #cell-plan="{ row }"><UiChip icon="lock">{{ row.plan ?? '—' }}</UiChip></template>
+          <template #cell-plan="{ row }"><UiChip icon="lock">{{ nameOf(row) || '—' }}</UiChip></template>
           <template #cell-ask="{ row }"><span v-if="owner" /><span v-else-if="row.upgradeRequested" class="inline-flex items-center gap-1 text-caption font-medium text-success"><UiIcon name="check" :size="14" />{{ t('featuresPage.asked') }}</span><UiButton v-else size="sm" variant="secondary" :aria-label="`${t('featuresPage.ask')}: ${name(row.id)}`" :loading="busy === `ask:${row.id}`" @click="askOwner(row.id)">{{ t('featuresPage.ask') }}</UiButton></template>
         </SettingsTable>
       </SettingsCard>

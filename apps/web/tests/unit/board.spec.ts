@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toggleBand, withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
+import { callReasons, toggleBand, withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
 
 describe('boardQuery', () => {
   it('sends only what is set, amounts in minor units', () => {
@@ -130,5 +130,12 @@ describe('bulk requests', () => {
     expect(batches.map((b) => b.length)).toEqual([100, 100, 30])
     expect(batches.flat()).toEqual(ids)
     expect(inChunks([], BULK_MAX)).toEqual([])
+  })
+})
+
+describe('the call queue\'s reasons', () => {
+  it('counts each, known ones first, and everything unknown under one "other"', () => {
+    expect(callReasons({ mystery: 2, no_reply: 5, strange: 1, risk_call: 0 })).toEqual([{ key: 'no_reply', codes: ['no_reply'], count: 5 }, { key: 'other', codes: ['mystery', 'strange'], count: 3 }])
+    expect(callReasons(null)).toEqual([])
   })
 })

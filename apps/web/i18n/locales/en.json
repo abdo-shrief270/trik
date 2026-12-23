@@ -5014,7 +5014,8 @@
       "delayRange": "A whole number from 1 to 168.",
       "https": "Enter a link that starts with https://.",
       "language": "Choose a language.",
-      "template": "Choose one of your approved templates."
+      "template": "Choose one of your approved templates.",
+      "notInLanguage": "WhatsApp hasn't approved this template in {language}. Choose another one or change the language."
     }
   },
   "billing": {
@@ -10039,6 +10040,14 @@
       "alone": "Of these, by the customer alone",
       "cancelled": "Cancelled",
       "open": "Confirmation report"
+    },
+    "language": {
+      "label": "Language",
+      "hint": "The reminder and the address request go out in this language too.",
+      "missing": "WhatsApp hasn't approved this template in {language}. Choose another one, or another language for the confirmation.",
+      "wrong": "Confirmations can't be sent: {template} isn't approved in the saved language ({saved}), so WhatsApp refuses it.",
+      "fix": "Send it in {language}",
+      "fixed": "Confirmations now go out in {language}"
     }
   },
   "riskPage": {
