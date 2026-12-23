@@ -1,5 +1,5 @@
 import type { ActionRequest } from '~/components/ActionDialog.vue'
-import type { Feature, FeatureChange } from '~/utils/features'
+import type { Feature, FeatureChange, FeatureChangeInput } from '~/utils/features'
 
 /**
  * The feature actions that apply at once, each through ActionDialog (a reason, a fresh code): the emergency off and its
@@ -13,6 +13,7 @@ export function useFeatureActions(onFeature: (f: Feature) => void) {
   const w = useFeatureWords()
   const dialog = ref<ActionRequest | null>(null)
   const path = (feature: string) => ({ path: { feature } })
+  const preview = (feature: string, body: FeatureChangeInput, needs: boolean) => adminCall(() => api.POST('/admin/features/{feature}/preview', { params: path(feature), body: { ...body, ...(needs ? { with_needs: true } : {}) } }))
 
   function done(f: Feature, key: string) {
     onFeature(f)
@@ -39,7 +40,7 @@ export function useFeatureActions(onFeature: (f: Feature) => void) {
   function pause(f: Feature) {
     const resume = !!f.paused_at
     dialog.value = {
-      title: t(resume ? 'ff.pause.resume' : 'ff.pause.pause'), description: t(resume ? 'ff.pause.resumeBody' : 'ff.pause.pauseBody'),
+      title: t(resume ? 'ff.pause.resume' : 'ff.pause.pause'), target: w.name(f.feature), description: t(resume ? 'ff.pause.resumeBody' : 'ff.pause.pauseBody'),
       run: async ({ reason }) => {
         const args = { params: path(f.feature), body: { reason } }
         const res = await adminCall(() => (resume ? api.POST('/admin/features/{feature}/resume', args) : api.POST('/admin/features/{feature}/pause', args)))
@@ -50,8 +51,9 @@ export function useFeatureActions(onFeature: (f: Feature) => void) {
 
   function rollback(f: Feature, target: number) {
     dialog.value = {
-      title: t('ff.rollback.title', { p: w.percent(target) }), description: t('ff.rollback.body', { from: w.percent(f.percent) }), danger: true,
+      title: t('ff.rollback.submit'), target: w.name(f.feature), description: t('ff.rollback.body', { from: w.percent(f.percent) }), danger: true,
       fields: { value: { label: t('ff.rollback.percent'), hint: t('ff.rollback.hint'), suffix: '%', inputmode: 'numeric', initial: String(target), valid: (v) => /^\d{1,2}$/.test(v.trim()) && Number(v) < f.percent, invalid: t('ff.rollback.invalid', { p: w.percent(f.percent) }) } },
+      preview: ({ value }) => preview(f.feature, { percent: Number(value) }, false),
       run: async ({ reason, value }) => done((await adminCall(() => api.POST('/admin/features/{feature}/rollback', { params: path(f.feature), body: { reason, percent: Number(value) } }))).data, 'ff.done.rolledBack'),
     }
   }
@@ -59,7 +61,7 @@ export function useFeatureActions(onFeature: (f: Feature) => void) {
   function pick(f: Feature, workspace: { id: string; name: string }, remove = false) {
     dialog.value = {
       title: t(remove ? 'ff.picks.removeTitle' : 'ff.picks.addTitle', { workspace: workspace.name }),
-      description: [t(remove ? 'ff.picks.removeBody' : 'ff.picks.addBody', { feature: w.name(f.feature) }), ...(!remove && picksIgnored(f) ? [t('ff.picks.ignored')] : [])].join(' '),
+      description: [t(remove ? 'ff.picks.removeBody' : 'ff.picks.addBody', { feature: w.name(f.feature) }), ...(!remove && picksIgnored(f) ? [t(`ff.picks.no.${picksIgnored(f)}`)] : [])].join(' '),
       submit: t(remove ? 'ff.picks.remove' : 'ff.picks.add'),
       run: async ({ reason }) => {
         const args = { params: { path: { feature: f.feature, workspace: workspace.id } }, body: { reason } }
@@ -84,17 +86,21 @@ export function useFeatureActions(onFeature: (f: Feature) => void) {
     }
   }
 
-  /** A change of its own, outside the form: "go to 100% now", "turn off on a date", "add a step". The API refuses what a need would keep off. */
+  /**
+   * A change of its own, outside the form: "go to 100% now", "turn off on a date", "add a step". Its dialog says how many
+   * workspaces it touches before it can be sent, and offers to turn on what it needs in the same change.
+   */
   function change(f: Pick<Feature, 'feature'>, options: { title: string; description: string; submit?: string; danger?: boolean; date?: string; initial?: string; percent?: { min: number }; body: (input: { at?: string; percent?: number }) => FeatureChangeInput }) {
     dialog.value = {
-      title: options.title, description: options.description, submit: options.submit, danger: options.danger,
+      title: options.title, target: w.name(f.feature), description: options.description, submit: options.submit, danger: options.danger,
       fields: {
         ...(options.date ? { date: { label: options.date, initial: options.initial } } : {}),
         ...(options.percent ? { value: { label: t('ff.steps.percent'), suffix: '%', inputmode: 'numeric' as const, valid: (v: string) => /^\d{1,3}$/.test(v.trim()) && Number(v) > options.percent!.min && Number(v) <= 100, invalid: t('ff.steps.percentInvalid', { p: w.percent(options.percent.min) }) } } : {}),
       },
-      run: async ({ reason, at, value }) => done((await adminCall(() => api.PATCH('/admin/features/{feature}', { params: path(f.feature), body: { ...options.body({ at, percent: value ? Number(value) : undefined }), reason } }))).data, 'ff.done.saved'),
+      preview: ({ value, at, with_needs }) => preview(f.feature, options.body({ at, percent: value ? Number(value) : undefined }), with_needs),
+      run: async ({ reason, at, value, with_needs }) => done((await adminCall(() => api.PATCH('/admin/features/{feature}', { params: path(f.feature), body: { ...options.body({ at, percent: value ? Number(value) : undefined }), ...(with_needs ? { with_needs } : {}), reason } }))).data, 'ff.done.saved'),
     }
   }
 
-  return { dialog, explain: w.explain, emergency, pause, rollback, pick, move, cancel, change }
+  return { dialog, explain: w.explain, preview, emergency, pause, rollback, pick, move, cancel, change }
 }

@@ -4,9 +4,9 @@ import type { FeatureEffect, MatrixTick } from '~/utils/features'
 /** "Before you save" for the plan matrix (H23): each change, what it does to today's customers, what they keep, and the reason. */
 defineProps<{
   changes: MatrixTick[]; limitChanges: { plan: string; name: string; from: number; to: number | null; workspaces: number }[]; losing: boolean; keeps: { value: string; label: string }[]
-  effect: FeatureEffect | null; previewing: boolean; previewFailed: boolean; saving: boolean; canSave: boolean; error: string | null; total: number
+  effect: FeatureEffect | null; previewing: boolean; previewFailed: boolean; previewWhy: string | null; keepAs: string; saving: boolean; canSave: boolean; error: string | null; total: number
 }>()
-const emit = defineEmits<{ save: []; discard: [] }>()
+const emit = defineEmits<{ save: []; discard: []; again: [] }>()
 const reason = defineModel<string>('reason', { required: true })
 const keep = defineModel<string>('keep', { required: true })
 const { t } = useI18n()
@@ -21,7 +21,7 @@ const w = useFeatureWords()
         <li v-for="c in changes" :key="`${c.feature}.${c.plan}`">{{ t(c.included ? 'pf.addedTo' : 'pf.removedFrom', { feature: w.name(c.feature), plan: w.plan(c.plan) }) }}</li>
         <li v-for="c in limitChanges" :key="`${c.plan}.${c.name}`">{{ t('pf.limitChange', { limit: t(`pf.limit.${c.name}`), plan: w.plan(c.plan), from: w.num(c.from), to: c.to === null ? '–' : w.num(c.to) }) }}</li>
       </ul>
-      <FeatureImpact v-if="changes.length" class="mt-3" :effect="effect" :busy="previewing" :failed="previewFailed" />
+      <FeatureImpact v-if="changes.length" class="mt-3" :effect="effect" :busy="previewing" :failed="previewFailed" :reason="previewWhy" :keep="keepAs" @again="emit('again')" />
       <p v-if="limitChanges.length" class="mt-2 text-caption text-muted">{{ t('pf.limitRule') }}</p>
       <div v-if="losing" class="mt-3"><p class="mb-2 font-medium">{{ t('pf.keepTitle') }}</p><HqChoices v-model="keep" :label="t('pf.keepTitle')" :options="keeps" /><p class="mt-2 text-caption text-muted">{{ t('pf.keepHint') }}</p></div>
     </template>

@@ -4,6 +4,7 @@
  * changes. The API decides who has a feature; nothing here guesses a result, it only says what the API answered.
  */
 import type { components } from '../types/api'
+import { toWesternDigits } from '../../../web/layers/ui/utils/format'
 import { addDays, cairoDay } from './time'
 
 export type Feature = components['schemas']['AdminFeature']
@@ -63,9 +64,13 @@ export function whereKey(f: Pick<Feature, 'state' | 'config' | 'emergency_at'>):
   return f.state
 }
 
-/** Picked customers do nothing while a feature still follows the server's setting: the screen has to say so. */
-export function picksIgnored(f: Pick<Feature, 'state'>): boolean {
-  return f.state === 'default'
+/**
+ * Why picked customers do nothing right now, or null: the feature still follows the server's setting, it is off, or it
+ * is stopped for everyone (the API's resolver reads the picks after all three). The screen has to say so (`ff.picks.no.*`).
+ */
+export function picksIgnored(f: Pick<Feature, 'state' | 'emergency_at'>): 'stopped' | 'default' | 'off' | null {
+  if (f.emergency_at) return 'stopped'
+  return f.state === 'default' || f.state === 'off' ? f.state : null
 }
 
 /** Percent steps only mean something for the states that reach many workspaces. */
@@ -91,7 +96,26 @@ export function filterFeatures<T extends Feature>(rows: readonly T[], f: Feature
 // ---------- one feature ----------
 
 export type StepStatus = 'done' | 'running' | 'scheduled' | 'held'
-export interface RolloutStep { id: string; percent: number; at: string; status: StepStatus; by: string | null; reason: string }
+/** `state` and `plans` when the step also changes who gets the feature; `idle` when it changes nothing. */
+export interface RolloutStep { id: string; percent: number; at: string; status: StepStatus; by: string | null; reason: string; state: FeatureState | null; plans: string[] | null; idle: boolean }
+
+/**
+ * The changes planned ahead that change nothing, by the API's own rule (Rule::fold): a step made ahead of its time never
+ * takes a percent down (after "everyone now", the steps still waiting are such steps).
+ */
+export function idleChanges(changes: readonly FeatureChange[]): Set<string> {
+  const idle = new Set<string>()
+  let [state, plans, percent]: [string, string[], number] = ['default', [], 100]
+  for (const c of changes) {
+    const [toState, toPlans] = [c.state ?? state, c.plans ?? plans]
+    const to = c.percent ?? percent
+    if (c.scheduled && to < percent && hasPercent(state as FeatureState) && toState === state && same(toPlans, plans)) idle.add(c.id)
+    else percent = to
+    state = toState
+    plans = toPlans
+  }
+  return idle
+}
 
 /**
  * The percent steps of the rollout running now, oldest first: every change with a percent since who gets it last
@@ -99,12 +123,13 @@ export interface RolloutStep { id: string; percent: number; at: string; status: 
  */
 export function rolloutSteps(changes: readonly FeatureChange[] | null | undefined): RolloutStep[] {
   const kept = [...(changes ?? [])].filter((c) => c.status !== 'cancelled').sort((a, b) => a.at.localeCompare(b.at))
+  const idle = idleChanges(kept)
   let start = 0
   kept.forEach((c, i) => { if (c.status === 'done' && c.state) start = hasPercent(c.state) ? i : i + 1 })
-  const steps = kept.slice(start).filter((c) => typeof c.percent === 'number')
+  const steps = kept.slice(start).filter((c) => typeof c.percent === 'number' && !(idle.has(c.id) && c.status === 'done'))
   const last = steps.reduce((n, c, i) => (c.status === 'done' ? i : n), -1)
   return steps.map((c, i) => ({
-    id: c.id, percent: c.percent!, at: c.at, by: c.created_by ?? null, reason: c.reason,
+    id: c.id, percent: c.percent!, at: c.at, by: c.created_by ?? null, reason: c.reason, state: c.state ?? null, plans: c.plans ?? null, idle: idle.has(c.id),
     status: c.status === 'done' ? (i === last && c.percent! < 100 ? 'running' : 'done') : (c.status as 'scheduled' | 'held'),
   }))
 }
@@ -132,6 +157,21 @@ export function featureForm(f: Feature, toInput: (iso: string | null | undefined
   return { state: f.state, plans: [...(f.plans ?? [])], timing: 'now', at: '', steps: [{ percent: '5', at: '' }, { percent: '100', at: '' }], stage: f.stage ?? '', seller_view: f.seller_view, expected_at: toInput(f.expected_at) }
 }
 
+/**
+ * The form over a newer answer of the API: what the staff member changed stays, everything else follows the answer, so a
+ * change someone else made meanwhile is never put back. `base` is what the form was before it was touched.
+ */
+export function rebaseForm(base: FeatureForm, next: FeatureForm, form: FeatureForm): FeatureForm {
+  const text = JSON.stringify
+  return Object.fromEntries((Object.keys(form) as (keyof FeatureForm)[]).map((k) => [k, text(form[k]) === text(base[k]) ? next[k] : form[k]])) as unknown as FeatureForm
+}
+
+/** What a change is decided on: when it differs, someone changed the feature since this page read it. */
+export function ruleMark(f: Feature): string {
+  return JSON.stringify([f.state, [...(f.plans ?? [])].sort(), f.percent, f.stage, f.seller_view, f.expected_at, f.paused_at, f.emergency_at,
+    (f.changes ?? []).filter((c) => c.status === 'scheduled' || c.status === 'held').map((c) => [c.id, c.at]).sort()])
+}
+
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join()
 
 export type FormProblem = 'plans' | 'at' | 'atPast' | 'steps' | 'stepsOrder' | 'expected'
@@ -157,7 +197,7 @@ export function featureChange(f: Feature, form: FeatureForm, toIso: (v: string) 
   }
   if (steps) {
     changes.push('steps')
-    const read = form.steps.map((s) => ({ percent: Number(s.percent), at: s.at ? toIso(s.at) : null, typed: s.at }))
+    const read = form.steps.map((s) => ({ percent: Number(toWesternDigits(s.percent).trim() || Number.NaN), at: s.at ? toIso(s.at) : null, typed: s.at }))
     if (!read.length || read.some((s) => !/^\d+$/.test(String(s.percent)) || s.percent < 1 || s.percent > 100 || (s.typed && !s.at)) || read.some((s, i) => i > 0 && !s.at)) problems.push('steps')
     else if (read.some((s, i) => i > 0 && (s.percent <= read[i - 1]!.percent || s.at! <= (read[i - 1]!.at ?? new Date(now).toISOString())))) problems.push('stepsOrder')
     else if (read[0]!.at && Date.parse(read[0]!.at) < now) problems.push('atPast')
@@ -187,6 +227,12 @@ export function plansRemoved(f: Feature, form: FeatureForm): string[] {
 /** What a preview does to the feature itself and to the others it touches. */
 export function effectLines(effect: FeatureEffect | null | undefined): { feature: string; on: number; off: number }[] {
   return Object.entries(effect?.changes ?? {}).map(([feature, c]) => ({ feature, on: c?.turns_on ?? 0, off: c?.turns_off ?? 0 })).filter((l) => l.on || l.off)
+}
+
+/** Two previews that say the same: the same workspaces gained and lost, and the same needs in the way. */
+export function sameEffect(a: FeatureEffect, b: FeatureEffect): boolean {
+  const text = (e: FeatureEffect) => JSON.stringify([effectLines(e).sort((x, y) => x.feature.localeCompare(y.feature)), (e.needs ?? []).map((n) => [n.feature, n.workspaces]).sort(), e.kept ?? 0])
+  return text(a) === text(b)
 }
 
 /** The rules a workspace count is listed under, in the order they win; `on` says whether the rule gives the feature. */

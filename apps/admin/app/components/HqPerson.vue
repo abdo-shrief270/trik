@@ -1,9 +1,11 @@
 <script setup lang="ts">
-/** Who did it: a letter and a name. An email is shown by the part before the @ (the whole address is its title). */
+/** Who did it: a letter and a name. An email is shown by the part before the @ (the whole address is its title); a staff id by the name behind it (useStaffNames). */
 const props = defineProps<{ name?: string | null; plain?: boolean }>()
 const { t } = useI18n()
+const staff = useStaffNames()
 const system = computed(() => !props.name || props.name === 'system')
-const short = computed(() => (props.name ?? '').split('@')[0]!)
+const short = computed(() => staff.name(props.name))
+watch(() => props.name, (who) => staff.load(who), { immediate: true })
 </script>
 
 <template>

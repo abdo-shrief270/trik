@@ -69,7 +69,7 @@ watch(rows, () => version.value++)
 <template>
   <UiFrame v-model:aside-open="panel" :title="t('ff.title')" :aside-label="t('ff.panel')">
     <template #topbar>
-      <HqSub v-if="rows.length">{{ t('ff.sub', { n: w.num(rows.length), w: w.num(total) }) }}</HqSub>
+      <HqSub v-if="rows.length">{{ `${w.count('features', rows.length)} · ${w.workspaces(total)}` }}</HqSub>
       <div class="ms-auto flex gap-2">
         <UiButton to="/plans/features" size="sm" variant="secondary"><UiIcon name="card" :size="14" /><span class="max-md:sr-only">{{ t('pf.title') }}</span></UiButton>
         <UiButton to="/releases" size="sm" variant="secondary"><UiIcon name="calendar" :size="14" /><span class="max-md:sr-only">{{ t('rel.title') }}</span></UiButton>
@@ -110,6 +110,6 @@ watch(rows, () => version.value++)
     <template v-if="current" #aside>
       <FeaturePanel :key="current" :feature="current" :version="version" @close="current = null" @emergency="emergency" />
     </template>
-    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
+    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" @stale="load()" />
   </UiFrame>
 </template>

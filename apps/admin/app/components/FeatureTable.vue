@@ -41,7 +41,7 @@ function rowClick(e: MouseEvent, key: string) {
       </tr>
     </thead>
     <tbody v-for="g in groups" :key="g.id">
-      <tr class="border-b border-line"><th scope="rowgroup" colspan="6" class="px-gutter pt-4 pb-2 text-start font-semibold">{{ t(`ff.areas.${g.id}`) }} <span class="text-caption font-normal text-muted">{{ t('ff.countFeatures', { n: w.num(g.rows.length) }) }}</span></th></tr>
+      <tr class="border-b border-line"><th scope="rowgroup" colspan="6" class="px-gutter pt-4 pb-2 text-start font-semibold">{{ t(`ff.areas.${g.id}`) }} <span class="text-caption font-normal text-muted">{{ w.count('features', g.rows.length) }}</span></th></tr>
       <tr
         v-for="f in g.rows" :key="f.feature" class="cursor-pointer border-b border-line-soft transition-colors duration-fast" :aria-current="current === f.feature ? 'true' : undefined"
         :class="current === f.feature ? 'bg-surface-selected' : 'hover:bg-surface-hover'" :data-row-key="f.feature" @click="rowClick($event, f.feature)"

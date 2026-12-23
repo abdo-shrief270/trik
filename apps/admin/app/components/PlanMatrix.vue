@@ -29,7 +29,7 @@ const planTabs = computed(() => props.plans.map((p) => ({ value: p.key, label: `
       <thead>
         <tr class="border-b border-line bg-surface-page text-caption text-muted">
           <th scope="col" class="px-4 py-2 text-start font-medium">{{ t('ff.cols.feature') }}</th>
-          <th v-for="p in plans" :key="p.key" scope="col" class="px-3 py-2 text-start font-medium"><span class="block text-ink">{{ w.plan(p.key) }}</span>{{ t('ff.countWorkspaces', { n: w.num(p.workspaces) }) }}</th>
+          <th v-for="p in plans" :key="p.key" scope="col" class="px-3 py-2 text-start font-medium"><span class="block text-ink">{{ w.plan(p.key) }}</span>{{ w.workspaces(p.workspaces) }}</th>
         </tr>
       </thead>
       <tbody>
@@ -60,7 +60,7 @@ const planTabs = computed(() => props.plans.map((p) => ({ value: p.key, label: `
 
   <div v-else>
     <UiSegmented v-model="one" :label="t('ff.plan')" :options="planTabs" block />
-    <p class="mt-2 text-caption text-muted">{{ w.plan(current.key) }} · {{ t('ff.countWorkspaces', { n: w.num(current.workspaces) }) }}</p>
+    <p class="mt-2 text-caption text-muted">{{ w.plan(current.key) }} · {{ w.workspaces(current.workspaces) }}</p>
     <template v-if="current.limits">
       <h2 class="mt-4 text-caption font-semibold text-muted">{{ t('pf.limits') }}</h2>
       <ul class="divide-y divide-line-soft">

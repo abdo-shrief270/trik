@@ -57,7 +57,8 @@ const error = ref<string | null>(null)
 function open(f: FeatureFlag) {
   picked.value = f.feature
   const on = f.source === 'override' ? overrideOn(f) : null
-  Object.assign(form, { choice: f.source === 'override' && on !== null ? (on ? 'on' : 'off') : 'rules', ends: toCairoInput(f.ends_at), reason: '' })
+  // an override that decides nothing right now: what it says is not known, so nothing is marked as if it were
+  Object.assign(form, { choice: f.source !== 'override' ? 'rules' : on === null ? '' : on ? 'on' : 'off', ends: toCairoInput(f.ends_at), reason: '' })
   error.value = null
   panel.value = true
 }
@@ -70,7 +71,7 @@ const ends = computed(() => (form.ends ? fromCairoInput(form.ends) : null))
 const endsError = computed(() => (form.ends && (!ends.value || Date.parse(ends.value) < Date.now()) ? t('ff.problems.atPast') : undefined))
 const same = computed(() => {
   const f = flag.value
-  if (!f) return true
+  if (!f || !form.choice) return true
   if (form.choice === 'rules') return f.source !== 'override'
   return f.source === 'override' && overrideOn(f) === (form.choice === 'on') && form.ends === toCairoInput(f.ends_at)
 })
@@ -79,16 +80,19 @@ async function save() {
   if (!ready.value || busy.value || !flag.value) return
   busy.value = true
   error.value = null
+  // what is sent is fixed now: another feature can be opened while this one is being saved, or while a code is asked for
+  const feature = flag.value.feature
   const enabled = form.choice === 'rules' ? null : form.choice === 'on'
+  const args = { params: { path: { workspace: props.ws.id, feature } }, body: { enabled, reason: form.reason.trim(), ...(enabled === null ? {} : { ends_at: ends.value }) } }
   try {
-    flags.value = (await adminCall(() => api.PUT('/admin/workspaces/{workspace}/features/{feature}', {
-      params: { path: { workspace: props.ws.id, feature: picked.value! } }, body: { enabled, reason: form.reason.trim(), ...(enabled === null ? {} : { ends_at: ends.value }) },
-    }))).data
-    useToast().success(t('wf.saved', { feature: w.name(picked.value!) }))
-    open(flag.value)
+    flags.value = (await adminCall(() => api.PUT('/admin/workspaces/{workspace}/features/{feature}', args))).data
+    useToast().success(t('wf.saved', { feature: w.name(feature) }))
+    if (picked.value === feature && flag.value) open(flag.value)
     emit('changed')
   } catch (e) {
-    error.value = e instanceof ApiError ? w.explain(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic') : t('errors.generic')
+    if (picked.value !== feature) useToast().error(`${w.name(feature)}: ${t('errors.generic')}`)
+    else if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) error.value = t('actions.unsure')
+    else error.value = e instanceof ApiError ? w.explain(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic') : t('errors.generic')
   } finally {
     busy.value = false
   }
@@ -140,8 +144,10 @@ async function save() {
         <UiEndPanelSection v-if="mayChange" :title="t('wf.title')">
           <form class="flex flex-col gap-3" @submit.prevent="save">
             <HqChoices v-model="form.choice" :label="t('wf.title')" :options="choices" />
+            <p v-if="!form.choice" class="text-caption text-muted">{{ t('wf.unknown') }}</p>
             <UiAlert v-if="flag.rule === 'emergency'" tone="warning">{{ t('wf.stopped') }}</UiAlert>
-            <HqDateTimeField v-if="form.choice !== 'rules'" v-model="form.ends" :label="t('wf.ends')" :hint="t('wf.endsHint')" :error="endsError" />
+            <UiAlert v-else-if="flag.rule === 'needs' && form.choice === 'on'" tone="warning">{{ t('wf.needsOff', { feature: w.name(flag.detail ?? '') }) }}</UiAlert>
+            <HqDateTimeField v-if="form.choice === 'on' || form.choice === 'off'" v-model="form.ends" :label="t('wf.ends')" :hint="t('wf.endsHint')" :error="endsError" />
             <UiTextarea v-model="form.reason" :label="t('actions.reason')" :hint="t('workspace.reasonHint')" :rows="2" :maxlength="500" dir="auto" />
             <UiAlert v-if="error" tone="danger" live="assertive">{{ error }}</UiAlert>
             <UiButton type="submit" block :loading="busy" :disabled="!ready">{{ t('wf.save') }}</UiButton>

@@ -261,7 +261,9 @@
       "jump": "Jump to",
       "actions": "Actions",
       "theme": "Theme: {theme}"
-    }
+    },
+    "noAccessTitle": "This page is not part of your role",
+    "noAccessBody": "Your role in Trik HQ does not open it. \"Your access\" in the account menu lists what it does open."
   },
   "nav": {
     "main": "Admin",
@@ -428,7 +430,8 @@
     "permission": "Permission",
     "may": "Yes",
     "mayNot": "No",
-    "holds": "{role} may do {n} of {of} things."
+    "holds": "{role} may do {n} of {of} things.",
+    "someone": "Someone on the Trik team"
   },
   "errors": {
     "generic": "That didn't work. Try again.",
@@ -551,7 +554,6 @@
       "many": "{n} members",
       "other": "{n} members"
     },
-    "numbersStores": "{n} number(s) · {s} store(s)",
     "none": "No workspace matches.",
     "count": "{n} workspaces",
     "nameOwner": "Workspace and owner",
@@ -939,10 +941,9 @@
     "noProblems": "No problem deliveries.",
     "stuck": "stuck",
     "error": "error",
-    "attempts": "{n} attempt(s)",
     "confirmations": "Confirmations (30 days)",
     "noConfirmationProblems": "No failed or escalated confirmations.",
-    "runCounts": "{m} message(s), {r} reminder(s)",
+    "runCounts": "{m}, {r}",
     "privacy": "Recipients are masked and message text is never shown. Number quality and template review status live at the provider.",
     "title": "Diagnostics",
     "sections": {
@@ -1030,7 +1031,9 @@
     "impact": {
       "conversations": "open conversations",
       "members": "members will see “suspended”"
-    }
+    },
+    "target": "For",
+    "unsure": "Trik didn't answer, so we don't know if it was saved. Close this and check before you try again."
   },
   "deletions": {
     "sub": "Two people: one asks, an owner approves, and it runs 24 hours later unless cancelled",
@@ -1393,7 +1396,6 @@
       "ended": "Ended"
     },
     "forAll": "Everyone",
-    "forN": "{n} workspaces",
     "window": "{from} → {to}",
     "untilEnded": "until ended",
     "none": "No announcements yet.",
@@ -1631,7 +1633,9 @@
     "editSaved": "Edit “{title}”",
     "removeOne": "Remove “{title}”",
     "removeSaved": "Remove saved reply",
-    "removeSavedBody": "“{title}” is removed for everyone on the desk."
+    "removeSavedBody": "“{title}” is removed for everyone on the desk.",
+    "notSent": "The message for ticket #{n} wasn't confirmed. Open that ticket and check.",
+    "notChanged": "The change to ticket #{n} wasn't confirmed. Open that ticket and check."
   },
   "limits": {
     "title": "Limits",
@@ -1720,7 +1724,7 @@
       "sep": " · ",
       "legend": "Legend",
       "bars": "{title}: one bar per day",
-      "hint": "Hover a bar, or focus the chart and use the arrow keys, to see a day.",
+      "hint": "Point at a bar, or focus the chart and use the arrow keys, to see a day.",
       "showTable": "Show as a table",
       "hideTable": "Hide the table",
       "day": "Day"
@@ -2187,7 +2191,8 @@
     "overageIn": "Per order over, {currency}",
     "priceIn": "Price in {currency}",
     "notSold": "not sold",
-    "nextVersion": "version {v} · the next save makes version {next}"
+    "nextVersion": "version {v} · the next save makes version {next}",
+    "changedMeanwhile": "Someone else changed this plan while you were writing. Its values are up to date now: check them and save again."
   },
   "when": {
     "today": "Today",
@@ -2268,8 +2273,6 @@
       "running": "Running"
     },
     "runningOf": "{feature} is running",
-    "countFeatures": "{n} features",
-    "countWorkspaces": "{n} workspaces",
     "areaLine": {
       "everyone": "{n} for everyone",
       "plans": "{n} by plan",
@@ -2353,8 +2356,8 @@
       "default": "Server's setting"
     },
     "stateHint": {
-      "off": "Nobody. The server refuses it.",
-      "picked": "Only the workspaces you name.",
+      "off": "Nobody, except a workspace with its own override. The server refuses it.",
+      "picked": "Only the workspaces you name, on any plan.",
       "plans": "Plans you tick, plus picked customers.",
       "everyone": "Every workspace, whatever the plan.",
       "default_all": "Nothing is decided here: the server's own setting turns it on for everyone.",
@@ -2453,7 +2456,7 @@
       "hint": "A workspace that gets this feature without what it needs gets nothing useful. When you widen it past what it needs, Trik asks to turn both on in one change."
     },
     "needsOff": "It would stay off for some of them, because of: {list}.",
-    "needsOffOne": "{feature} ({n} workspaces)",
+    "needsOffOne": "{feature} ({n})",
     "withNeeds": "Turn on what it needs in the same change",
     "gets": "Who gets it",
     "getsSub": "One state at a time",
@@ -2466,13 +2469,17 @@
       "none": "Nobody picked.",
       "find": "Pick a customer",
       "hint": "A workspace's own override still wins over this list.",
-      "ignored": "Picked customers have no effect yet: this feature still follows the server's setting. Choose Picked customers, By plan or Everyone and save, and they count.",
       "add": "Pick",
       "addTitle": "Pick {workspace}",
-      "addBody": "It gets {feature} whatever its plan.",
+      "addBody": "It gets {feature} whatever its plan, unless it has an override of its own or something the feature needs is off there.",
       "remove": "Remove",
       "removeTitle": "Remove {workspace}",
-      "removeBody": "It follows the feature's rule again and may lose {feature}. No data is deleted."
+      "removeBody": "It follows the feature's rule again and may lose {feature}. No data is deleted.",
+      "no": {
+        "default": "Picked customers have no effect yet: this feature still follows the server's setting. Choose Picked customers, By plan or Everyone and save, and they count.",
+        "off": "Picked customers have no effect while the feature is off. Choose Picked customers, By plan or Everyone and save, and they count.",
+        "stopped": "Picked customers have no effect while the feature is stopped for everyone."
+      }
     },
     "rollout": "Rollout and schedule",
     "rolloutSub": "Of the workspaces this rule allows",
@@ -2501,7 +2508,8 @@
       "addBody": "More of the workspaces the rule allows get it at that time.",
       "full": "Go to 100% now",
       "fullTitle": "Go to 100% now",
-      "fullBody": "Every workspace the rule allows gets it at once. Steps still scheduled change nothing after this."
+      "fullBody": "Every workspace the rule allows gets it at once. Steps still scheduled change nothing after this.",
+      "idle": "Changes nothing: it is not above what runs by then."
     },
     "pause": {
       "pause": "Pause rollout",
@@ -2514,7 +2522,8 @@
       "body": "It goes down from {from} now, and the rollout pauses so the next step waits. Workspaces outside the lower percent lose it. No data is deleted.",
       "percent": "Percent to go back to",
       "hint": "0 turns it off for everyone but picked customers and overrides.",
-      "invalid": "A whole number below {p}."
+      "invalid": "A whole number below {p}.",
+      "submit": "Roll back"
     },
     "offOn": {
       "title": "Turn off again on",
@@ -2530,7 +2539,10 @@
       "one": "1 change",
       "many": "{n} changes",
       "reasonHint": "Kept in the audit log and shown in History.",
-      "wide": "This changes the whole app, so Trik asks for your sign-in code."
+      "wide": "This changes the whole app, so Trik asks for your sign-in code.",
+      "labelsNow": "The stage label, what sellers see and the expected date change as soon as you save, not on the date above.",
+      "held": "The rollout is paused: a change with a date waits until it is resumed.",
+      "heldAll": "All releases are paused: a change with a date waits until they are resumed."
     },
     "changed": {
       "state": "Who gets it",
@@ -2551,11 +2563,15 @@
     "effect": {
       "title": "What it does",
       "none": "No workspace gains or loses anything.",
-      "on": "Turns on for {n} workspaces",
-      "off": "Turns off for {n} workspaces",
-      "kept": "{n} workspaces keep what their plan loses.",
+      "on": "Turns on for {n}",
+      "off": "Turns off for {n}",
       "at": "Once it has fully applied: {when}.",
-      "failed": "We couldn't count the workspaces. You can still save, but check first."
+      "failed": "We couldn't count the workspaces, so nothing can be saved yet.",
+      "offRenewal": "Leaves the plan of {n}: they keep it until their term ends",
+      "offForever": "Leaves the plan of {n}: they keep it for good",
+      "moved": "The numbers changed while you were writing. Look at them again, then save.",
+      "edited": "Someone changed this feature while you were writing. Your changes are still here: look at what they do now, then save.",
+      "first": "Choose the value first: then you see how many workspaces it touches."
     },
     "history": "History",
     "historyChange": "Change",
@@ -2579,7 +2595,7 @@
       "off": "Emergency off",
       "title": "Stop {feature} for everyone?",
       "body": "It stops for every workspace at once and beats every plan, pick and override, System Lab included.",
-      "also": "These stop too, because they need it: {list}.",
+      "also": "These stop too, and whatever needs them, because they need it: {list}.",
       "waiting": "Work already waiting stays where it is.",
       "data": "No data is deleted. Lifting it restores everything.",
       "asks": "Needs a reason and your sign-in code.",
@@ -2611,8 +2627,8 @@
       "nothing-to-roll-back": "It is not above that percent any more.",
       "feature-stopped": "It is already stopped for everyone.",
       "feature-not-stopped": "It is not stopped.",
-      "change-applied": "That change has already happened. Reload the page.",
-      "unknown-change": "That change no longer exists. Reload the page.",
+      "change-applied": "That change has already happened. The page behind this box is up to date now: close it and look again.",
+      "unknown-change": "That change no longer exists: someone cancelled it. Close this box and look again.",
       "not-picked": "That workspace is not a picked customer any more.",
       "releases-paused": "All releases are already paused.",
       "releases-not-paused": "Releases are not paused.",
@@ -2681,14 +2697,16 @@
     "cancelBody": "This change won't happen. What workspaces have now stays.",
     "now": "Release now",
     "nowTitle": "Release {feature} now: {what}",
-    "nowBody": "It was set for {when}. It happens within a minute, unless it is paused.",
+    "nowBody": "It was set for {when}. It happens within a minute.",
     "nowDone": "{feature}: it happens within a minute.",
     "status": {
       "done": "Done",
       "scheduled": "Scheduled",
       "held": "On hold",
       "cancelled": "Cancelled"
-    }
+    },
+    "nowHeld": "It was set for {when}. It is paused: moving it to now changes nothing until it is resumed.",
+    "nowHeldDone": "{feature}: moved to now. It happens when it is resumed."
   },
   "pf": {
     "title": "Plans and features",
@@ -2740,7 +2758,8 @@
     "everyone": "On for everyone",
     "everyoneBody": "{n} features every plan has. They are not set here.",
     "notSold": "Not sold by plan yet",
-    "notSoldBody": "{n} features are off, or only for picked customers. Set one to “By plan” on its page and it shows up here."
+    "notSoldBody": "{n} features are off, or only for picked customers. Set one to “By plan” on its page and it shows up here.",
+    "needsOff": "{list} is not on the same plans, so nobody there would get it. Tick it too, then save both in one change."
   },
   "wf": {
     "title": "Override for this workspace",
@@ -2756,7 +2775,7 @@
     "edit": "Edit",
     "lab": "This is a lab workspace: every feature is on, unless one is stopped for everyone or turned off here.",
     "beaten": "Stopped for the whole app, whatever is set here: {list}.",
-    "hint": "An override here beats the plan and everyone's setting. Only the emergency off beats an override. Every change needs a reason and is in the audit log.",
+    "hint": "An override here beats the plan and everyone's setting. Two things beat an override: the emergency off, and something the feature needs being off here. Every change needs a reason and is in the audit log.",
     "whyOn": "Why it is on",
     "whyOff": "Why it is off",
     "until": "Set until {when}",
@@ -2768,6 +2787,59 @@
     "endsHint": "Cairo time. Then it follows the rules again. Empty: no end.",
     "save": "Save override",
     "saved": "{feature}: saved for this workspace.",
-    "openFeature": "Open the feature page"
+    "openFeature": "Open the feature page",
+    "needsOff": "It needs {feature}, which is off here: turning this on does nothing until that one is on.",
+    "unknown": "There is an override here, but it decides nothing right now, so what it says is not shown. Choose what it should be."
+  },
+  "count": {
+    "workspaces": {
+      "one": "{n} workspace",
+      "two": "{n} workspaces",
+      "few": "{n} workspaces",
+      "many": "{n} workspaces",
+      "other": "{n} workspaces"
+    },
+    "numbers": {
+      "one": "{n} number",
+      "two": "{n} numbers",
+      "few": "{n} numbers",
+      "many": "{n} numbers",
+      "other": "{n} numbers"
+    },
+    "stores": {
+      "one": "{n} store",
+      "two": "{n} stores",
+      "few": "{n} stores",
+      "many": "{n} stores",
+      "other": "{n} stores"
+    },
+    "features": {
+      "one": "{n} feature",
+      "two": "{n} features",
+      "few": "{n} features",
+      "many": "{n} features",
+      "other": "{n} features"
+    },
+    "attempts": {
+      "one": "{n} attempt",
+      "two": "{n} attempts",
+      "few": "{n} attempts",
+      "many": "{n} attempts",
+      "other": "{n} attempts"
+    },
+    "messages": {
+      "one": "{n} message",
+      "two": "{n} messages",
+      "few": "{n} messages",
+      "many": "{n} messages",
+      "other": "{n} messages"
+    },
+    "reminders": {
+      "one": "{n} reminder",
+      "two": "{n} reminders",
+      "few": "{n} reminders",
+      "many": "{n} reminders",
+      "other": "{n} reminders"
+    }
   }
 }

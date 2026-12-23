@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Feature, FeatureEffect, StepRow } from '~/utils/features'
+import type { Feature, StepRow } from '~/utils/features'
 
 /**
  * One feature (H22): who gets it (one state at a time), the rollout, its needs, what sellers without it see, and its
@@ -21,10 +21,18 @@ const loading = ref(true)
 const failed = ref<'missing' | 'failed' | null>(null)
 
 function show(next: Feature) {
-  // an action beside the form (a pick, a pause) must not throw away what is being typed in it
-  const dirty = !!f.value && !!form.value && featureChange(f.value, form.value, fromCairoInput).changes.length > 0
+  // an action beside the form (a pick, a pause) must not throw away what is being typed in it, and what someone else
+  // changed meanwhile must not be put back by it: only the fields touched here stay
+  const fresh = featureForm(next, toCairoInput)
+  form.value = f.value && form.value ? rebaseForm(featureForm(f.value, toCairoInput), fresh, form.value) : fresh
   f.value = next
-  if (!dirty) form.value = featureForm(next, toCairoInput)
+  if (allPaused.value === undefined) readPause()
+}
+// "pause all releases" holds this feature's dates too: the feature's own answer does not say it
+const allPaused = ref<string | null | undefined>(undefined)
+async function readPause() {
+  allPaused.value = null
+  try { allPaused.value = (await adminCall(() => api.GET('/admin/features/releases'))).data.releases_paused_at ?? null } catch { /* a step that waits says so itself */ }
 }
 async function load() {
   loading.value = true
@@ -40,7 +48,7 @@ async function load() {
 onMounted(() => { load(); w.loadPlans() })
 
 const mayChange = computed(() => session.can('platform.flags.manage'))
-const { dialog, explain, emergency, pause, rollback, pick, move, cancel, change } = useFeatureActions(show)
+const { dialog, explain, preview, emergency, pause, rollback, pick, move, cancel, change } = useFeatureActions(show)
 const steps = computed(() => rolloutSteps(f.value?.changes))
 const target = computed(() => (f.value ? rollbackTarget(steps.value, f.value.percent) : null))
 const offChange = computed(() => f.value?.changes?.find((c) => c.state === 'off' && (c.status === 'scheduled' || c.status === 'held')) ?? null)
@@ -69,36 +77,22 @@ const withNeeds = ref(false)
 const saving = ref(false)
 const error = ref<string | null>(null)
 
-// the preview: asked again 400 ms after the form stops changing; only the newest answer counts
-const effect = ref<FeatureEffect | null>(null)
-const previewing = ref(false)
-const previewFailed = ref(false)
-const previewWhy = ref<string | null>(null)
-let run = 0
-let timer: ReturnType<typeof setTimeout> | undefined
-watch(() => JSON.stringify([draft.value.body, draft.value.problems, withNeeds.value]), () => {
-  clearTimeout(timer)
-  const mine = ++run
-  previewFailed.value = false
-  if (!draft.value.changes.length || draft.value.problems.length) { effect.value = null; previewing.value = false; return }
-  previewing.value = true
-  timer = setTimeout(async () => {
-    try {
-      const res = await adminCall(() => api.POST('/admin/features/{feature}/preview', { params: { path: { feature: key.value } }, body: { ...draft.value.body, ...(withNeeds.value ? { with_needs: true } : {}) } }))
-      if (mine === run) effect.value = res.data
-    } catch (e) {
-      if (mine !== run) return
-      effect.value = null
-      previewFailed.value = true
-      previewWhy.value = e instanceof ApiError ? explain(e.problem) ?? e.problem.detail ?? null : null
-    } finally {
-      if (mine === run) previewing.value = false
-    }
-  }, 400)
+// the preview: asked again when the change or the feature itself is another one, and once more right before saving
+const wanted = computed(() => ({ ...draft.value.body, ...(withNeeds.value ? { with_needs: true } : {}) }))
+const effect = useFeaturePreview(
+  () => (mayChange.value && draft.value.changes.length && !draft.value.problems.length && !removed.value.length ? JSON.stringify([wanted.value, f.value && ruleMark(f.value), f.value?.picks?.map((p) => p.workspace_id)]) : null),
+  () => preview(key.value, wanted.value, false), explain,
+)
+const needs = computed(() => effect.effect.value?.needs ?? [])
+const canSave = computed(() => mayChange.value && draft.value.changes.length > 0 && !draft.value.problems.length && !removed.value.length && reason.value.trim().length >= 3 && effect.ready.value && (!needs.value.length || withNeeds.value))
+/** What the numbers alone don't say about this change. */
+const notes = computed(() => {
+  const dated = !!draft.value.body.at || !!draft.value.body.steps?.some((s) => s.at)
+  return [
+    ...(dated && f.value?.paused_at ? [t('ff.save.held')] : dated && allPaused.value ? [t('ff.save.heldAll')] : []),
+    ...(dated && draft.value.changes.some((c) => c === 'stage' || c === 'seller_view' || c === 'expected_at') ? [t('ff.save.labelsNow')] : []),
+  ]
 })
-onBeforeUnmount(() => clearTimeout(timer))
-const needs = computed(() => effect.value?.needs ?? [])
-const canSave = computed(() => draft.value.changes.length > 0 && !draft.value.problems.length && !removed.value.length && reason.value.trim().length >= 3 && (!needs.value.length || withNeeds.value))
 
 function discard() {
   form.value = featureForm(f.value!, toCairoInput)
@@ -109,22 +103,43 @@ async function save() {
   if (!canSave.value || saving.value) return
   saving.value = true
   error.value = null
+  // what is sent is what was on screen when Save was pressed, however long the code takes
+  const feature = key.value
+  const sent = JSON.parse(JSON.stringify(form.value)) as FeatureForm
+  const body = { ...wanted.value, reason: reason.value.trim() }
   try {
-    const next = (await adminCall(() => api.PATCH('/admin/features/{feature}', { params: { path: { feature: key.value } }, body: { ...draft.value.body, ...(withNeeds.value ? { with_needs: true } : {}), reason: reason.value.trim() } }))).data
-    form.value = null
-    show(next)
+    try {
+      const now = (await adminCall(() => api.GET('/admin/features/{feature}', { params: { path: { feature } } }))).data
+      if (ruleMark(now) !== ruleMark(f.value!)) {
+        show(now)
+        error.value = t('ff.effect.edited')
+        return
+      }
+      if (!(await effect.confirm())) {
+        error.value = t('ff.effect.moved')
+        return
+      }
+    } catch (e) {
+      error.value = (e instanceof ApiError ? explain(e.problem) ?? e.problem.detail : null) ?? t('ff.effect.failed')
+      return
+    }
+    const next = (await adminCall(() => api.PATCH('/admin/features/{feature}', { params: { path: { feature } }, body }))).data
+    // typed on while it was being saved: that stays
+    form.value = rebaseForm(sent, featureForm(next, toCairoInput), form.value!)
+    f.value = next
     reason.value = ''
     withNeeds.value = false
     useToast().success(t('ff.done.saved', { feature: w.name(next.feature) }))
   } catch (e) {
-    error.value = e instanceof ApiError ? explain(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic') : t('errors.generic')
+    if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) error.value = t('actions.unsure')
+    else error.value = e instanceof ApiError ? explain(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic') : t('errors.generic')
   } finally {
     saving.value = false
   }
 }
 
 const side = computed(() => ({
-  f: f.value!, changes: draft.value.changes, problems: draft.value.problems, effect: effect.value, previewing: previewing.value, previewFailed: previewFailed.value, previewWhy: previewWhy.value,
+  f: f.value!, changes: draft.value.changes, problems: draft.value.problems, effect: effect.effect.value, previewing: effect.busy.value, previewFailed: effect.failed.value, previewWhy: effect.why.value, notes: notes.value,
   removed: removed.value, mayChange: mayChange.value, saving: saving.value, canSave: canSave.value, error: error.value,
 }))
 
@@ -171,6 +186,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
       <HqStrip v-else :tone="f.on ? 'info' : 'neutral'" data-test="feature-result">
         <strong class="font-semibold">{{ t('ff.onOf', { n: w.num(f.on), w: w.num(f.workspaces) }) }}</strong> {{ nextLine }}
       </HqStrip>
+      <HqStrip v-if="allPaused" tone="warning" icon="clock">{{ t('rel.pausedSince', { when: w.when(allPaused) }) }}</HqStrip>
       <HqStrip v-if="f.paused_at" tone="warning" icon="clock">{{ t('ff.pausedSince', { when: w.when(f.paused_at) }) }}<template v-if="f.paused_reason"> · <span dir="auto">“{{ f.paused_reason }}”</span></template></HqStrip>
 
       <div class="flex flex-col gap-4 px-gutter py-5">
@@ -184,7 +200,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
               <div class="flex flex-col gap-2.5">
                 <div v-for="p in w.plans.value" :key="p.key" class="flex items-baseline gap-2">
                   <UiCheckbox :model-value="form.plans.includes(p.key)" :label="w.plan(p.key)" :disabled="!mayChange" @update:model-value="(on: boolean) => tick(p.key, on)" />
-                  <span class="text-caption text-muted">{{ t('ff.countWorkspaces', { n: w.num(p.workspaces) }) }}</span>
+                  <span class="text-caption text-muted">{{ w.workspaces(p.workspaces) }}</span>
                 </div>
               </div>
               <NuxtLink to="/plans/features" class="mt-3 inline-block text-caption font-medium text-indigo hover:underline">{{ t('ff.seePlans') }}</NuxtLink>
@@ -192,7 +208,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
             </fieldset>
             <div>
               <h3 class="mb-2 font-medium">{{ t('ff.picks.title') }} <span class="text-caption font-normal text-muted">{{ t('ff.picks.sub') }}</span></h3>
-              <UiAlert v-if="picksIgnored(f)" tone="warning" class="mb-3" data-test="picks-ignored">{{ t('ff.picks.ignored') }}</UiAlert>
+              <UiAlert v-if="picksIgnored(f)" tone="warning" class="mb-3" data-test="picks-ignored">{{ t(`ff.picks.no.${picksIgnored(f)}`) }}</UiAlert>
               <ul v-if="f.picks?.length" class="mb-2.5 flex flex-wrap gap-2">
                 <li v-for="p in f.picks" :key="p.workspace_id" class="inline-flex max-w-full items-center gap-1 rounded-control border border-indigo-soft bg-indigo-soft py-1 ps-2.5 text-caption font-medium text-indigo-strong" :class="mayChange ? 'pe-1' : 'pe-2.5'" :title="p.reason">
                   <NuxtLink :to="`/workspaces/${p.workspace_id}?tab=features`" class="min-w-0 truncate hover:underline"><bdi>{{ p.name }}</bdi></NuxtLink><span v-if="p.lab">· {{ t('states.lab') }}</span>
@@ -212,7 +228,9 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
             <li v-for="(s, i) in steps" :key="s.id" class="rounded-card border p-3" :class="s.status === 'running' ? 'border-indigo bg-surface-selected' : 'border-line'">
               <p class="flex items-center justify-between gap-2 text-caption text-muted">{{ t('ff.steps.n', { n: w.num(i + 1) }) }}<UiChip :tone="{ done: 'ok', running: 'info', scheduled: 'mute', held: 'warn' }[s.status] as 'ok'">{{ t(`ff.steps.${s.status}`) }}</UiChip></p>
               <p class="mt-1 text-h2 font-semibold"><bdi>{{ w.percent(s.percent) }}</bdi></p>
+              <p v-if="s.state" class="text-caption font-medium">{{ w.change({ state: s.state, plans: s.plans }) }}</p>
               <p class="text-caption">{{ s.status === 'running' ? t('ff.since', { when: w.when(s.at) }) : w.when(s.at) }}</p>
+              <p v-if="s.idle" class="text-caption text-warning">{{ t('ff.steps.idle') }}</p>
               <p v-if="mayChange && (s.status === 'scheduled' || s.status === 'held')" class="mt-2 flex gap-2">
                 <UiButton size="sm" variant="secondary" @click="move({ ...f!.changes!.find((c) => c.id === s.id)!, feature: key })">{{ t('rel.move') }}</UiButton>
                 <UiButton size="sm" variant="ghost" @click="cancel({ ...f!.changes!.find((c) => c.id === s.id)!, feature: key })">{{ t('rel.cancel') }}</UiButton>
@@ -285,7 +303,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
           <p class="mt-3 text-caption text-muted">{{ t('ff.withoutHint') }}</p>
         </HqCard>
 
-        <div v-if="!desk" class="flex flex-col gap-4"><FeatureSide v-model:reason="reason" v-model:with-needs="withNeeds" v-bind="side" @save="save" @discard="discard" @emergency="emergency(f!)" /></div>
+        <div v-if="!desk" class="flex flex-col gap-4"><FeatureSide v-model:reason="reason" v-model:with-needs="withNeeds" v-bind="side" @save="save" @discard="discard" @again="effect.again()" @emergency="emergency(f!)" /></div>
 
         <!-- history -->
         <HqCard :title="t('ff.history')" flush>
@@ -311,7 +329,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
       </UiBottomBar>
     </template>
 
-    <template v-if="desk && f && form" #aside><div class="flex flex-col gap-3 p-3.5"><FeatureSide v-model:reason="reason" v-model:with-needs="withNeeds" v-bind="side" @save="save" @discard="discard" @emergency="emergency(f!)" /></div></template>
-    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
+    <template v-if="desk && f && form" #aside><div class="flex flex-col gap-3 p-3.5"><FeatureSide v-model:reason="reason" v-model:with-needs="withNeeds" v-bind="side" @save="save" @discard="discard" @again="effect.again()" @emergency="emergency(f!)" /></div></template>
+    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" @stale="load" />
   </UiFrame>
 </template>

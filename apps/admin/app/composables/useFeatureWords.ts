@@ -3,7 +3,7 @@ import type { Feature, FeatureChange, FeatureFlag, FeatureState } from '~/utils/
 /** Features, rules and rollouts in words, in the staff member's language: one place, so every screen says the same thing. */
 export function useFeatureWords() {
   const { t, te, locale } = useI18n()
-  const { day, when, num } = useWhen()
+  const { day, when, num, count } = useWhen()
   const plans = useState<{ key: string; name: string; name_ar: string; workspaces: number }[]>('hq-plan-names', () => [])
   const sep = computed(() => t('states.listSep'))
 
@@ -61,5 +61,5 @@ export function useFeatureWords() {
   function setPlans(rows: { key?: string; name?: string; name_ar?: string; workspaces?: number }[]) {
     plans.value = rows.map((p) => ({ key: p.key ?? '', name: p.name ?? p.key ?? '', name_ar: p.name_ar ?? p.name ?? p.key ?? '', workspaces: p.workspaces ?? 0 }))
   }
-  return { name, plan, planList, plans, loadPlans, setPlans, stage, view, where, whereSub, percent, change, why, rule, action, nextChange, explain, when, day, num }
+  return { name, plan, planList, plans, loadPlans, setPlans, stage, view, where, whereSub, percent, change, why, rule, action, nextChange, explain, when, day, num, count, workspaces: (n?: number | null) => count('workspaces', n) }
 }

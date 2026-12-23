@@ -2,8 +2,8 @@
 import type { Feature, FeatureEffect, FormChange, FormProblem } from '~/utils/features'
 
 /** Beside a feature's form (under it on a phone): who has it now and by which rule, the box that saves (what changes, how many workspaces it touches, the reason), and the emergency off. */
-defineProps<{ f: Feature; changes: FormChange[]; problems: FormProblem[]; effect: FeatureEffect | null; previewing: boolean; previewFailed: boolean; previewWhy: string | null; removed: string[]; mayChange: boolean; saving: boolean; canSave: boolean; error: string | null }>()
-const emit = defineEmits<{ save: []; discard: []; emergency: [] }>()
+defineProps<{ f: Feature; changes: FormChange[]; problems: FormProblem[]; effect: FeatureEffect | null; previewing: boolean; previewFailed: boolean; previewWhy: string | null; removed: string[]; notes: string[]; mayChange: boolean; saving: boolean; canSave: boolean; error: string | null }>()
+const emit = defineEmits<{ save: []; discard: []; emergency: []; again: [] }>()
 const reason = defineModel<string>('reason', { required: true })
 const withNeeds = defineModel<boolean>('withNeeds', { required: true })
 const { t } = useI18n()
@@ -24,11 +24,9 @@ const w = useFeatureWords()
       <ul v-if="problems.length" class="flex flex-col gap-1 text-danger"><li v-for="p in problems" :key="p">{{ t(`ff.problems.${p}`) }}</li></ul>
       <p v-else-if="removed.length" class="text-warning">{{ t('ff.removedPlan', { plans: w.planList(removed) }) }}</p>
       <template v-else>
-        <FeatureImpact :effect="effect" :busy="previewing" :failed="previewFailed" :reason="previewWhy" />
-        <div v-if="effect?.needs?.length || withNeeds" class="rounded-control border border-warning/40 bg-warning-bg p-3 text-warning">
-          <p v-if="effect?.needs?.length">{{ t('ff.needsOff', { list: effect.needs.map((n) => t('ff.needsOffOne', { feature: w.name(n.feature ?? ''), n: w.num(n.workspaces) })).join(t('states.listSep')) }) }}</p>
-          <UiCheckbox v-model="withNeeds" class="mt-2" :label="t('ff.withNeeds')" />
-        </div>
+        <FeatureImpact :effect="effect" :busy="previewing" :failed="previewFailed" :reason="previewWhy" @again="emit('again')" />
+        <FeatureNeeds v-model="withNeeds" :effect="effect" />
+        <p v-for="n in notes" :key="n" class="text-caption text-warning">{{ n }}</p>
       </template>
       <UiTextarea v-model="reason" :label="t('actions.reason')" :hint="t('ff.save.reasonHint')" :rows="2" :maxlength="500" dir="auto" />
       <UiAlert v-if="error" tone="danger" live="assertive">{{ error }}</UiAlert>

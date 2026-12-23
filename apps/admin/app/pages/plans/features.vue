@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { LimitName, MatrixPlan } from '~/components/PlanMatrix.vue'
-import type { FeatureEffect } from '~/utils/features'
 
 /**
  * Plans and features (H23): which plans include each feature sold by plan, and the plans' limits. Before saving it says
@@ -74,46 +73,29 @@ const losing = computed(() => changes.value.some((c) => !c.included))
 
 const keep = ref('renewal')
 const keeps = computed(() => (['renewal', 'forever', 'lock'] as const).map((k) => ({ value: k, label: t(`pf.keep.${k}`) })))
-const effect = ref<FeatureEffect | null>(null)
-const previewing = ref(false)
-const previewFailed = ref(false)
-let run = 0
-let timer: ReturnType<typeof setTimeout> | undefined
-watch(() => JSON.stringify([changes.value, losing.value ? keep.value : '']), () => {
-  clearTimeout(timer)
-  const mine = ++run
-  previewFailed.value = false
-  if (!changes.value.length || !mayChange.value) { effect.value = null; previewing.value = false; return }
-  previewing.value = true
-  timer = setTimeout(async () => {
-    try {
-      const res = await adminCall(() => api.POST('/admin/features/plans/preview', { body: { changes: changes.value, ...(losing.value ? { keep: keep.value as 'renewal' } : {}) } }))
-      if (mine === run) effect.value = res.data
-    } catch {
-      if (mine === run) { effect.value = null; previewFailed.value = true }
-    } finally {
-      if (mine === run) previewing.value = false
-    }
-  }, 400)
-})
-onBeforeUnmount(() => clearTimeout(timer))
+const body = computed(() => ({ changes: changes.value, ...(losing.value ? { keep: keep.value as 'renewal' } : {}) }))
+/** A feature added to a plan without what it needs: said with the names, and the way out is a tick. */
+const words = (p: ApiProblem) => (p.code === 'feature-needs' && p.needs?.length ? t('pf.needsOff', { list: p.needs.map((n) => w.name(n.feature)).join(t('states.listSep')) }) : w.explain(p))
+const effect = useFeaturePreview(() => (changes.value.length && mayChange.value ? JSON.stringify(body.value) : null), () => adminCall(() => api.POST('/admin/features/plans/preview', { body: body.value })), words)
 
 const reason = ref('')
 const saving = ref(false)
 const error = ref<string | null>(null)
-const canSave = computed(() => total.value > 0 && !invalid.value.length && reason.value.trim().length >= 3)
-const words = (e: unknown) => (e instanceof ApiError ? w.explain(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic') : t('errors.generic'))
+const canSave = computed(() => total.value > 0 && !invalid.value.length && reason.value.trim().length >= 3 && (!changes.value.length || effect.ready.value))
+const said = (e: unknown) => (e instanceof ApiError ? words(e.problem) ?? (e.status === 0 || e.status >= 500 ? t('actions.unsure') : null) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic') : t('errors.generic'))
 async function save() {
   if (!canSave.value || saving.value) return
   saving.value = true
   error.value = null
   const why = reason.value.trim()
   const byPlan = new Map<string, Partial<Record<LimitName, number>>>()
+  const [sent, ticked] = [body.value, changes.value.length > 0]
   for (const c of limitChanges.value) byPlan.set(c.plan, { ...byPlan.get(c.plan), [c.name]: c.to! })
   let saved = 0
   try {
-    if (changes.value.length) {
-      await adminCall(() => api.PUT('/admin/features/plans', { body: { changes: changes.value, reason: why, ...(losing.value ? { keep: keep.value as 'renewal' } : {}) } }))
+    if (ticked) {
+      if (!(await effect.confirm())) return void (error.value = t('ff.effect.moved'))
+      await adminCall(() => api.PUT('/admin/features/plans', { body: { ...sent, reason: why } }))
       saved++
     }
     for (const [plan, body] of byPlan) {
@@ -124,7 +106,7 @@ async function save() {
     useToast().success(t('pf.saved'))
     await load()
   } catch (e) {
-    error.value = saved ? t('pf.partly', { why: words(e) }) : words(e)
+    error.value = saved ? t('pf.partly', { why: said(e) }) : said(e)
     // what was saved is saved: show it, and keep only what is still to do
     if (saved) {
       const [keptTicks, keptLimits] = [ticks.value, limits.value]
@@ -162,16 +144,16 @@ const names = (keys: string[]) => keys.map(w.name).join(t('states.listSep'))
             <ul v-if="data.not_sold.length" class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1"><li v-for="k in data.not_sold" :key="k"><NuxtLink :to="`/features/${k}`" class="text-indigo hover:underline">{{ w.name(k) }}</NuxtLink></li></ul></HqCard>
         </div>
         <PlanMatrixSave
-          v-if="!desk && mayChange" v-model:reason="reason" v-model:keep="keep" :changes="changes" :limit-changes="limitChanges" :losing="losing" :keeps="keeps" :effect="effect" :previewing="previewing" :preview-failed="previewFailed"
-          :saving="saving" :can-save="canSave" :error="error" :total="total" @save="save" @discard="reset"
+          v-if="!desk && mayChange" v-model:reason="reason" v-model:keep="keep" :changes="changes" :limit-changes="limitChanges" :losing="losing" :keeps="keeps" :keep-as="losing ? keep : 'lock'" :effect="effect.effect.value" :previewing="effect.busy.value" :preview-failed="effect.failed.value" :preview-why="effect.why.value" :saving="saving"
+          :can-save="canSave" :error="error" :total="total" @again="effect.again()" @save="save" @discard="reset"
         />
       </div>
     </template>
     <template v-if="desk && data && mayChange" #aside>
       <div class="flex flex-col gap-3 p-3.5">
         <PlanMatrixSave
-          v-model:reason="reason" v-model:keep="keep" :changes="changes" :limit-changes="limitChanges" :losing="losing" :keeps="keeps" :effect="effect" :previewing="previewing" :preview-failed="previewFailed"
-          :saving="saving" :can-save="canSave" :error="error" :total="total" @save="save" @discard="reset"
+          v-model:reason="reason" v-model:keep="keep" :changes="changes" :limit-changes="limitChanges" :losing="losing" :keeps="keeps" :keep-as="losing ? keep : 'lock'" :effect="effect.effect.value" :previewing="effect.busy.value" :preview-failed="effect.failed.value" :preview-why="effect.why.value" :saving="saving"
+          :can-save="canSave" :error="error" :total="total" @again="effect.again()" @save="save" @discard="reset"
         />
       </div>
     </template>

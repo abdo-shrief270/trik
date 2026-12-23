@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Feature, FeatureChange } from '../../app/utils/features'
-import { RULES, byCairoDay, calendarWeeks, effectLines, featureArea, featureChange, featureErrorKey, featureForm, featureWords, filterFeatures, groupByArea, hasPercent, matrixChanges, noFilters, picksIgnored, plansRemoved, rollbackTarget, rolloutSteps, ruleRows, stageTone, whereKey } from '../../app/utils/features'
+import { RULES, byCairoDay, calendarWeeks, effectLines, idleChanges, rebaseForm, ruleMark, sameEffect, featureArea, featureChange, featureErrorKey, featureForm, featureWords, filterFeatures, groupByArea, hasPercent, matrixChanges, noFilters, picksIgnored, plansRemoved, rollbackTarget, rolloutSteps, ruleRows, stageTone, whereKey } from '../../app/utils/features'
 import { fromCairoInput, toCairoInput } from '../../app/utils/time'
 
 const NOW = Date.parse('2026-12-23T10:00:00Z')
@@ -16,9 +16,11 @@ describe('where a feature stands', () => {
     expect(whereKey(f({ state: 'picked' }))).toBe('picked')
   })
 
-  it('knows picked customers count for nothing while the feature follows the server setting', () => {
-    expect(picksIgnored(f({ state: 'default' }))).toBe(true)
-    for (const state of ['off', 'picked', 'plans', 'everyone'] as const) expect(picksIgnored(f({ state }))).toBe(false)
+  it("knows picked customers count for nothing on the server's setting, off, or stopped (the resolver reads them last)", () => {
+    expect(picksIgnored(f({ state: 'default' }))).toBe('default')
+    expect(picksIgnored(f({ state: 'off' }))).toBe('off')
+    expect(picksIgnored(f({ state: 'picked', emergency_at: '2026-12-01T00:00:00Z' }))).toBe('stopped')
+    for (const state of ['picked', 'plans', 'everyone'] as const) expect(picksIgnored(f({ state }))).toBeNull()
   })
 
   it('puts every feature in an area and never drops one it does not know', () => {
@@ -61,6 +63,23 @@ describe('the rollout', () => {
     expect(rolloutSteps(null)).toEqual([])
   })
 
+  it('knows a step planned ahead never takes the percent down, as the API folds it', () => {
+    const now = [
+      c({ id: 'a', state: 'everyone', percent: 5, at: '2026-12-01T08:00:00Z' }), c({ id: 'full', percent: 100, at: '2026-12-10T08:00:00Z' }),
+      c({ id: 'late', percent: 25, scheduled: true, at: '2026-12-15T08:00:00Z' }), c({ id: 'next', percent: 50, scheduled: true, status: 'scheduled', at: '2026-12-29T08:00:00Z' }),
+    ]
+    expect([...idleChanges(now)]).toEqual(['late', 'next'])
+    // it happened and changed nothing: 100 % is what runs, not 25 %. One still to come stays on screen, marked
+    expect(rolloutSteps(now).map((s) => [s.id, s.status, s.idle])).toEqual([['a', 'done', false], ['full', 'done', false], ['next', 'scheduled', true]])
+    // a roll back made now does lower it, and another state or other plans start again
+    expect(idleChanges([now[0]!, c({ id: 'back', percent: 1, at: '2026-12-02T08:00:00Z' })]).size).toBe(0)
+    expect(idleChanges([now[1]!, now[0]!, c({ id: 'p', state: 'plans', plans: ['growth'], percent: 10, scheduled: true, at: '2026-12-29T08:00:00Z' })]).size).toBe(0)
+  })
+
+  it('says who a step is for when it changes that too', () => {
+    expect(rolloutSteps([c({ id: 'p', state: 'plans', plans: ['growth'], percent: 100, scheduled: true, status: 'scheduled', at: '2026-12-29T08:00:00Z' })])[0]).toMatchObject({ state: 'plans', plans: ['growth'], percent: 100 })
+  })
+
   it('rolls back to the last lower step that happened', () => {
     expect(rollbackTarget(steps, 25)).toBe(5)
     expect(rollbackTarget(steps, 5)).toBeNull()
@@ -92,6 +111,23 @@ describe('the change a form asks for', () => {
     expect(steps([{ percent: '5', at: '2026-12-29T10:00' }, { percent: '25', at: '2026-12-28T10:00' }])).toEqual(['stepsOrder'])
   })
 
+  it('reads the digits of an Arabic keyboard', () => {
+    expect(change(f(), { timing: 'steps', steps: [{ percent: '٢٥', at: '' }] })).toMatchObject({ problems: [], body: { steps: [{ percent: 25, at: null }] } })
+    expect(change(f(), { timing: 'steps', steps: [{ percent: '', at: '' }] }).problems).toEqual(['steps'])
+  })
+
+  it("keeps what was typed over someone else's change, and never puts theirs back", () => {
+    const before = f({ stage: 'beta', plans: ['growth'] })
+    const typed = { ...featureForm(before, toCairoInput), seller_view: 'hidden' as const }
+    const theirs = f({ stage: 'live', plans: ['growth', 'scale'] })
+    const form = rebaseForm(featureForm(before, toCairoInput), featureForm(theirs, toCairoInput), typed)
+    expect(featureChange(theirs, form, fromCairoInput, NOW)).toEqual({ changes: ['seller_view'], body: { seller_view: 'hidden' }, problems: [] })
+    // and the save knows the feature is another one
+    expect(ruleMark(theirs)).not.toBe(ruleMark(before))
+    expect(ruleMark(f({ plans: ['a', 'b'] }))).toBe(ruleMark(f({ plans: ['b', 'a'] })))
+    expect(ruleMark(f({ on: 3 }))).toBe(ruleMark(f({ on: 4 })))
+  })
+
   it('spots a plan taken out: that belongs to the plan matrix, which asks what customers keep', () => {
     const form = featureForm(f({ plans: ['growth', 'scale'] }), toCairoInput)
     expect(plansRemoved(f({ plans: ['growth', 'scale'] }), { ...form, plans: ['scale'] })).toEqual(['growth'])
@@ -103,6 +139,13 @@ describe('what a change touches', () => {
   it('lists each feature that turns on or off, and none that does not', () => {
     expect(effectLines({ changes: { campaigns: { turns_on: 12, turns_off: 0 }, risk: { turns_on: 0, turns_off: 0 }, crm: { turns_off: 3 } } } as never)).toEqual([{ feature: 'campaigns', on: 12, off: 0 }, { feature: 'crm', on: 0, off: 3 }])
     expect(effectLines(null)).toEqual([])
+  })
+
+  it('knows when a second look says something else than the first', () => {
+    const e = (over: object) => ({ at: 'x', changes: { campaigns: { turns_on: 12, turns_off: 0 } }, needs: [], ...over }) as never
+    expect(sameEffect(e({}), e({ at: 'later' }))).toBe(true)
+    expect(sameEffect(e({}), e({ changes: { campaigns: { turns_on: 13, turns_off: 0 } } }))).toBe(false)
+    expect(sameEffect(e({}), e({ needs: [{ feature: 'risk', workspaces: 2 }] }))).toBe(false)
   })
 
   it('orders the counts by the rule that wins', () => {

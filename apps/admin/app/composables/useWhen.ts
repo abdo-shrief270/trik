@@ -11,6 +11,8 @@ export function useWhen() {
     /** "10:41" */
     clock: (iso?: string | null) => (iso ? formatTime(iso, locale.value, HQ_ZONE) : '–'),
     num: (n?: number | null) => formatNumber(n ?? 0, locale.value),
+    /** "1 workspace", "12 workspaces"; Arabic has its own forms for 1, 2, 3 to 10 and the rest (`count.*`) */
+    count: (what: 'workspaces' | 'numbers' | 'stores' | 'features' | 'attempts' | 'messages' | 'reminders', n?: number | null) => t(`count.${what}.${pluralForm(n ?? 0, locale.value)}`, { n: formatNumber(n ?? 0, locale.value) }),
   }
 }
 

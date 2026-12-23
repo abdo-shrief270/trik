@@ -83,19 +83,23 @@ async function pick(e: CalendarEntry) {
   }
 }
 const pickRow = (r: FeatureChange) => pick({ id: r.id, feature: r.feature!, at: r.at, change: r })
-const { dialog, explain, move, cancel } = useFeatureActions(() => { picked.value = null; panel.value = false; load() })
+const { dialog, explain, preview, move, cancel } = useFeatureActions(() => { picked.value = null; panel.value = false; load() })
 const mayChange = computed(() => session.can('platform.flags.manage'))
 const asChange = (e: CalendarEntry) => ({ ...e.change!, feature: e.feature })
 /** Dropped on another day: the same hour there. The dialog still asks for the reason, and the date can be corrected. */
 const drop = (e: CalendarEntry, day: string) => move(asChange(e), `${day}T${toCairoInput(e.at).slice(11)}`)
 function releaseNow(e: CalendarEntry) {
   const c = e.change!
+  const held = c.status === 'held'
   dialog.value = {
-    title: t('rel.nowTitle', { feature: w.name(e.feature), what: w.change(c) }), description: t('rel.nowBody', { when: w.when(c.at) }), submit: t('rel.now'),
+    title: t('rel.nowTitle', { feature: w.name(e.feature), what: w.change(c) }), description: t(held ? 'rel.nowHeld' : 'rel.nowBody', { when: w.when(c.at) }), submit: t('rel.now'),
+    // held back: nothing turns on or off by moving it, and the description says so
+    tellNeeds: true,
+    preview: held ? undefined : () => preview(e.feature, { ...(c.state ? { state: c.state } : {}), ...(c.plans?.length ? { plans: c.plans } : {}), ...(typeof c.percent === 'number' ? { percent: c.percent } : {}) }, false),
     run: async ({ reason }) => {
       // the release's own date becomes now (a minute ahead: the API takes no moment that has passed)
       await adminCall(() => api.PATCH('/admin/features/{feature}/changes/{change}', { params: { path: { feature: e.feature, change: c.id } }, body: { at: new Date(Date.now() + 60_000).toISOString(), reason } }))
-      useToast().success(t('rel.nowDone', { feature: w.name(e.feature) }))
+      useToast().success(t(held ? 'rel.nowHeldDone' : 'rel.nowDone', { feature: w.name(e.feature) }))
       picked.value = null
       panel.value = false
       await load()
@@ -220,7 +224,7 @@ const checks = computed(() => {
         </div>
       </UiEndPanel>
     </template>
-    <ReleaseSchedule v-if="scheduling" @close="scheduling = false" @done="scheduling = false; load()" />
-    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
+    <ReleaseSchedule v-if="scheduling" :paused="!!data?.releases_paused_at" @close="scheduling = false" @done="scheduling = false; load()" />
+    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" @stale="load()" />
   </UiFrame>
 </template>
