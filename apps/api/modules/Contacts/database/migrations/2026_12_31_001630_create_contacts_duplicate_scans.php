@@ -15,6 +15,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement("set local lock_timeout = '5s'"); // the foreign keys lock their tables briefly: never queue the live release behind them
         DB::statement(<<<'SQL'
             create table contacts_duplicate_scans (
                 workspace_id uuid primary key references workspaces (id) on delete cascade,

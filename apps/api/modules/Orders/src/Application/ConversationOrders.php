@@ -52,7 +52,7 @@ final class ConversationOrders
             SQL, [$this->tenant->require(), '{'.implode(',', array_values(array_unique($contactIds))).'}']);
 
         $risk = $this->riskVisible();
-        $high = $risk ? $this->threshold->high() : 0;
+        $high = null; // read only when an order of the page has a score
         $out = [];
         foreach ($rows as $row) {
             $r = get_object_vars($row);
@@ -67,7 +67,7 @@ final class ConversationOrders
                 'needs_deposit' => $r['deposit_status'] === 'requested',
                 'needs_call' => (bool) $r['needs_call'] ? ($r['needs_call_reason'] ?? 'needs_call') : null,
                 'on_hold' => (bool) $r['held'],
-                'risk' => $risk && $score !== null ? ['score' => $score, 'band' => RiskBand::of($score, $high)?->value] : null,
+                'risk' => $risk && $score !== null ? ['score' => $score, 'band' => RiskBand::of($score, $high ??= $this->threshold->high())?->value] : null,
             ];
         }
 
