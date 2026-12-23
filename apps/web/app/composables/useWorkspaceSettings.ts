@@ -21,6 +21,8 @@ export function useWorkspaceSettings() {
   return {
     currency: computed(() => data.value?.currency ?? 'EGP'),
     timeZone: computed(() => data.value?.timezone || 'Africa/Cairo'),
+    /** Answered (or failed, then the defaults hold): a form that writes amounts as text waits for the currency. */
+    loaded: computed(() => !!data.value || status.value === 'success' || status.value === 'error'),
     settings: data,
     status,
     refresh,

@@ -81,7 +81,7 @@ const deposits = computed(() => {
 })
 const ownerItems = computed<SideItem[]>(() => ([['', 'ownerAll'], ['me', 'ownerMe'], ['unassigned', 'ownerNone']] as const).map(([key, label]) => ({ key: key || 'all', label: t(`board.${label}`), active: filters.value.owner === key })))
 const setStage = (s: string) => { if (isStage(s)) filters.value = { ...filters.value, stage: s } }
-const filterCount = computed(() => activeFilters(filters.value))
+const filterCount = computed(() => activeFilters(filters.value, currency.value))
 function clearFilters() {
   filters.value = emptyFilters(filters.value.stage)
 }

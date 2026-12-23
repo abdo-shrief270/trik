@@ -1001,8 +1001,7 @@
         "too-many-views": "You have 20 saved views, the most allowed. Delete one first."
       },
       "count": "{n} of {max}",
-      "noChannel": "The channel filter is not kept in a saved view.",
-      "noSort": "The sort is not kept in a saved view."
+      "noChannel": "The channel filter is not kept in a saved view."
     },
     "notes": {
       "mode": "Note",
@@ -1608,6 +1607,11 @@
       "depositLinkBy": "Deposit link · {provider}",
       "transfer": "Deposit by transfer",
       "waived": "Waived"
+    },
+    "assigneeChanged": {
+      "person": "{name} has this conversation now. Nothing changed.",
+      "you": "This conversation is already with you. Nothing changed.",
+      "nobody": "Nobody has this conversation any more. Nothing changed: assign it again if you still want to."
     }
   },
   "board": {
@@ -5539,7 +5543,15 @@
       "paidTitle": "Payment received",
       "paidBody": "Thank you. Your plan updates in a moment.",
       "failedTitle": "The payment did not go through",
-      "failedBody": "Nothing was charged. Open the invoice below to try again."
+      "failedBody": "Nothing was charged. Open the invoice below to try again.",
+      "checkingTitle": "Checking your payment",
+      "checkingBody": "The payment company tells us in a few seconds. You can stay on this page.",
+      "slowBody": "The payment company hasn't answered yet. We keep checking; if you did pay, there is no need to pay again.",
+      "stoppedBody": "The payment company still hasn't answered, so we stopped checking. If you did pay, there is no need to pay again: check now, or come back to this page later.",
+      "again": "Check now",
+      "paidAmount": "We received {amount}.",
+      "unknownTitle": "We can't find this payment",
+      "unknownBody": "It may belong to another workspace. Your invoices below show what was paid."
     },
     "denied": {
       "title": "You cannot see billing",
@@ -6346,7 +6358,8 @@
         "failed": "Failed",
         "expired": "Expired"
       },
-      "nameFilter": "Name has \"{name}\""
+      "nameFilter": "Name has \"{name}\"",
+      "notVisible": "This file holds phone numbers or emails your role can't see. Request your own export."
     },
     "search": {
       "label": "Search customers",
@@ -6975,7 +6988,8 @@
       "attribution": "Orders are linked by phone number, not by a click: read them as a guide, not a proof.",
       "pick": "Pick a campaign to see what it brought back",
       "ofDelivered": "{n} of delivered",
-      "automations": "Automations that send templates are not campaigns: their messages are counted in"
+      "automations": "Automations that send templates are not campaigns: their messages are counted in",
+      "moreFailed": "Couldn't load more campaigns. Try again."
     },
     "all": "All",
     "howItWorks": "How this report works",
@@ -7258,7 +7272,10 @@
         "same": "No clear difference"
       },
       "notSettled": "No settlement imported yet",
-      "bestNote": "Shown where one courier delivers clearly better than the next, from {n} finished parcels each."
+      "bestNote": "Shown where one courier delivers clearly better than the next, from {n} finished parcels each.",
+      "otherTitle": "Settled in other currencies",
+      "otherBody": "Not in the amounts above: Trik never adds two currencies.",
+      "otherLine": "{cash} cash, {fees} fees"
     },
     "ads": {
       "panel": "Accounts and rates",
@@ -7486,7 +7503,9 @@
         "deleteTitle": "Delete this note?",
         "deleteBody": "It disappears for this person too. This can't be undone."
       },
-      "noAgents": "Nobody on the team answers customers yet"
+      "noAgents": "Nobody on the team answers customers yet",
+      "takenBy": "{name} has it now, so it was not moved.",
+      "takenByNobody": "It is back in the queue already, so it was not moved."
     },
     "quality": {
       "sub": "Reviewed conversations, monthly targets and what each agent has earned.",
@@ -7760,7 +7779,7 @@
     },
     "attempts": {
       "title": "Confirmation attempts",
-      "cost": "≈ {egp} EGP",
+      "cost": "≈ {amount}",
       "step": {
         "first": "Confirmation sent",
         "reminder": "Reminder",
@@ -7836,7 +7855,7 @@
         "enabled": "Offer an add-on",
         "offerTitle": "Item",
         "sku": "SKU",
-        "price": "Price (EGP)",
+        "price": "Price ({currency})",
         "remove": "Remove",
         "add": "Add an offer"
       },
@@ -8105,7 +8124,7 @@
     "empty": "No label to print",
     "emptyBody": "A label needs a booked shipment with a tracking number.",
     "skipped": "{orders} has no tracking number yet, so it has no label. | {orders} have no tracking number yet, so they have no labels.",
-    "missing": "One order could not be loaded. | {n} orders could not be loaded.",
+    "missing": "One order could not be loaded, so it has no label: {orders}. | {n} orders could not be loaded, so they have no labels: {orders}.",
     "masked": "Your role sees phone numbers hidden, so these labels would print without the full number. Use the PDF instead.",
     "denied": "Your role can't print labels.",
     "loading": "Loading the labels"
@@ -9496,7 +9515,8 @@
       "order_courier": "Courier",
       "cart_url": "Cart link",
       "cart_total": "Cart total",
-      "keyword": "The word"
+      "keyword": "The word",
+      "order_tracking_page": "Tracking page"
     },
     "recipes": {
       "title": "Recipe library",
@@ -9834,7 +9854,8 @@
       "contact-not-found": "This customer no longer exists.",
       "version-not-found": "This version is gone.",
       "recipe-not-found": "This recipe is gone.",
-      "gone": "It may have been removed, or it belongs to another store."
+      "gone": "It may have been removed, or it belongs to another store.",
+      "automation-changed": "Someone else changed this automation. We show it as it is now: look at it, then try again."
     },
     "codes": {
       "window-closed": "The 24-hour window was closed",
@@ -9874,9 +9895,13 @@
     "redo": "Redo",
     "conflict": {
       "title": "Someone else saved changes here",
-      "body": "This draft changed after you opened it. If you save, your changes replace theirs. To see theirs first, cancel and reload the page: your changes here would be lost.",
-      "mine": "Save mine over it",
-      "theirs": "Someone else changed this draft after you opened it. This is how it is now: check it before you publish."
+      "mine": "Keep mine",
+      "theirs": "Someone else changed this draft after you opened it. This is how it is now: check it before you publish.",
+      "newer": "Someone else saved “{name}” {when}, after you opened it. Their version is the newer one.",
+      "choose": "Keep yours and it replaces theirs. Take theirs and your changes on this page are lost.",
+      "choosePublish": "Keep yours and it replaces theirs, then goes live. Take theirs and your changes on this page are lost; nothing is published.",
+      "take": "Take theirs",
+      "restore": "Someone else saved changes {when}. Restoring {v} replaces them."
     }
   },
   "onboarding": {
@@ -10938,7 +10963,9 @@
       "missing": "WhatsApp hasn't approved this template in {language}. Choose another one, or another language for the confirmation.",
       "wrong": "Confirmations can't be sent: {template} isn't approved in the saved language ({saved}), so WhatsApp refuses it.",
       "fix": "Send it in {language}",
-      "fixed": "Confirmations now go out in {language}"
+      "fixed": "Confirmations now go out in {language}",
+      "gone": "Confirmations can't be sent: WhatsApp doesn't approve {template} in any language any more. Choose another approved template below.",
+      "openTemplates": "Open templates"
     }
   },
   "riskPage": {
@@ -11201,6 +11228,16 @@
       "badFile": "Trik couldn't read this. Check the columns and the dates, then try again.",
       "badRange": "The end must be after the start.",
       "done": "Settlements are up to date."
+    },
+    "link": {
+      "label": "Tracking link in the messages",
+      "courier": "The courier's page",
+      "trik": "Trik's page",
+      "hint": {
+        "courier": "Opens the courier's own tracking page.",
+        "trik": "Opens a page with your order steps, the courier and what is left to pay."
+      },
+      "off": "Trik's page isn't available for this workspace now, so messages link to the courier's page."
     }
   },
   "payments": {
@@ -12301,6 +12338,11 @@
     "total": "Order total",
     "cod": "Cash on delivery",
     "ask": "Ask {store} on WhatsApp",
-    "private": "Only people with this link can open this page. It never shows your name, phone or address."
+    "private": "Only people with this link can open this page. It never shows your name, phone or address.",
+    "remaining": "To pay the courier",
+    "nothingLeft": "Nothing left to pay the courier."
+  },
+  "templateLanguage": {
+    "refused": "WhatsApp hasn't approved {name} in this language ({language}). It is approved in: {approved}."
   }
 }

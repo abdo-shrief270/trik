@@ -20,8 +20,8 @@ export function grouped(names: readonly string[]): { group: string; names: strin
 export const firstAndMore = (names: readonly string[]): { first: string; more: number } => ({ first: names[0] ?? '—', more: Math.max(0, names.length - 1) })
 
 export interface KeyForm { name: string; mode: 'live' | 'test'; scopes: string[]; ips: string; perMinute: string; perMonth: string; expires: string }
-export const keyForm = (k: ApiKey | null): KeyForm => ({
-  name: k?.name ?? '', mode: k?.mode ?? 'live', scopes: [...(k?.scopes ?? [])], ips: (k?.ip_allowlist ?? []).join('\n'), perMinute: k?.rate_limit_per_minute ? String(k.rate_limit_per_minute) : '', perMonth: k?.monthly_quota ? String(k.monthly_quota) : '', expires: dayOf(k?.expires_at),
+export const keyForm = (k: ApiKey | null, timeZone?: string): KeyForm => ({
+  name: k?.name ?? '', mode: k?.mode ?? 'live', scopes: [...(k?.scopes ?? [])], ips: (k?.ip_allowlist ?? []).join('\n'), perMinute: k?.rate_limit_per_minute ? String(k.rate_limit_per_minute) : '', perMonth: k?.monthly_quota ? String(k.monthly_quota) : '', expires: dayOf(k?.expires_at, timeZone),
 })
 export const ipLines = (text: string): string[] => [...new Set(text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean))]
 /** An address or a range, roughly: the API checks it exactly. */
@@ -43,7 +43,7 @@ export function keyBody(f: KeyForm) {
   return { name: f.name.trim(), scopes: f.scopes as ApiKey['scopes'], ip_allowlist: ips.length ? ips : null, rate_limit_per_minute: f.perMinute.trim() ? Number(f.perMinute) : null, monthly_quota: f.perMonth.trim() ? Number(f.perMonth) : null }
 }
 /** The mode and the end are chosen once. */
-export const newKeyBody = (f: KeyForm) => ({ ...keyBody(f), mode: f.mode, expires_at: f.expires ? endOfDay(f.expires) : null })
+export const newKeyBody = (f: KeyForm, timeZone?: string) => ({ ...keyBody(f), mode: f.mode, expires_at: f.expires ? endOfDay(f.expires, timeZone) : null })
 
 export const hostOf = (url: string): string => { try { return new URL(url).host } catch { return url } }
 

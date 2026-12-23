@@ -7,7 +7,7 @@ import type { LimitName, MatrixPlan } from '~/components/PlanMatrix.vue'
  * change; each plan's limits are their own (a new version of that plan), saved right after.
  */
 const LIMITS = ['included_orders', 'seats', 'numbers', 'daily_broadcast_limit'] as const
-type Matrix = { plans: { key?: string; name?: string; name_ar?: string; workspaces?: number; limits?: Partial<Record<LimitName, number>> | null }[]; features: { feature?: string; plans?: string[]; needs?: string[] }[]; everyone: string[]; not_sold: string[] }
+type Matrix = { plans: { key?: string; name?: string; name_ar?: string; workspaces?: number; limits?: Partial<Record<LimitName, number>> | null }[]; features: { feature?: string; plans?: string[]; needs?: string[]; version?: string }[]; everyone: string[]; not_sold: string[] }
 const { t } = useI18n()
 const session = useAdminSession()
 const api = useAdminApi()
@@ -90,12 +90,14 @@ async function save() {
   const why = reason.value.trim()
   const byPlan = new Map<string, Partial<Record<LimitName, number>>>()
   const [sent, ticked] = [body.value, changes.value.length > 0]
+  // the versions this matrix shows: a feature changed by someone else since is not overwritten
+  const versions = Object.fromEntries((data.value?.features ?? []).filter((f) => f.version && sent.changes.some((c) => c.feature === f.feature)).map((f) => [f.feature!, f.version!]))
   for (const c of limitChanges.value) byPlan.set(c.plan, { ...byPlan.get(c.plan), [c.name]: c.to! })
   let saved = 0
   try {
     if (ticked) {
       if (!(await effect.confirm())) return void (error.value = t('ff.effect.moved'))
-      await adminCall(() => api.PUT('/admin/features/plans', { body: { ...sent, reason: why } }))
+      await adminCall(() => api.PUT('/admin/features/plans', { body: { ...sent, reason: why, expected_versions: versions } }))
       saved++
     }
     for (const [plan, body] of byPlan) {
@@ -106,6 +108,15 @@ async function save() {
     useToast().success(t('pf.saved'))
     await load()
   } catch (e) {
+    if (e instanceof ApiError && e.code === 'feature-changed') {
+      // the matrix as it is now, with this person's ticks put back on it: they look, and save again
+      const keptLimits = limits.value
+      const said = e.problem.feature ? t('pf.changed', { feature: w.name(e.problem.feature) }) : t('pf.changedSome')
+      await load()
+      for (const c of sent.changes) if (rows.value.some((r) => r.feature === c.feature) && (ticks.value[c.feature] ?? []).includes(c.plan) !== c.included) tick(c.feature, c.plan, c.included)
+      limits.value = keptLimits
+      return void (error.value = said)
+    }
     error.value = saved ? t('pf.partly', { why: said(e) }) : said(e)
     // what was saved is saved: show it, and keep only what is still to do
     if (saved) {

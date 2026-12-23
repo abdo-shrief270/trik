@@ -42,13 +42,17 @@ const when = (iso?: string | null) => (iso ? dateTime(iso, locale.value) : '–'
 const mayManage = computed(() => session.can('platform.billing.manage'))
 const explain = (p: ApiProblem) => { const key = hqBillingErrorKey(p); return key ? t(key) : null }
 
-type Dialog = { title: string; target: string; description: string; fields: ActionField; run: (input: ActionInput) => Promise<void> }
+type Dialog = { title: string; target: string; description: string; fields: ActionField; resend?: boolean; run: (input: ActionInput) => Promise<void> }
 const dialog = ref<Dialog | null>(null)
 
+/** One key per dialog: the same request sent again (no answer came) extends or grants once. */
+const once = () => ({ path: { workspace: props.workspaceId }, header: { 'Idempotency-Key': crypto.randomUUID() } })
+
 function extendTrial() {
-  const params = { path: { workspace: props.workspaceId } }
+  const params = once()
   dialog.value = {
     title: t('billing.actions.extendTrial'),
+    resend: true,
     target: props.workspaceName,
     description: t(sub.value?.status === 'expired' ? 'billing.actions.reopenTrialHint' : 'billing.actions.extendTrialHint'),
     fields: { value: { label: t('billing.actions.days'), hint: t('billing.actions.daysHint'), inputmode: 'numeric', valid: (v) => parseTrialDays(v) !== null, invalid: t('billing.actions.daysInvalid') } },
@@ -61,10 +65,11 @@ function extendTrial() {
   }
 }
 function grantCredit() {
-  const params = { path: { workspace: props.workspaceId } }
+  const params = once()
   const c = currency.value as 'EGP' // the one on screen is the one sent
   dialog.value = {
     title: t('billing.actions.grantCredit'),
+    resend: true,
     target: props.workspaceName,
     description: t('billing.actions.grantCreditHint'),
     fields: { value: { label: t('billing.actions.amount'), hint: t('billing.actions.amountHint'), suffix: currencyLabel(c, locale.value), inputmode: 'decimal', valid: (v) => parseCredit(v) !== null, invalid: t('billing.actions.amountInvalid') } },

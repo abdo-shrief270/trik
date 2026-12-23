@@ -5,7 +5,7 @@ import {
 } from '../../layers/inbox/utils/orders'
 import { createCountsFeed } from '../../app/utils/countsFeed'
 import { mergeConversations, refreshedList } from '../../layers/inbox/utils/inbox'
-import { narrowingCount, savableFilters, stateFromFilters, viewFilters, viewFromQuery, viewQuery } from '../../layers/inbox/utils/tools'
+import { narrowingCount, sameView, savableFilters, stateFromFilters, stateFromView, viewFilters, viewFromQuery, viewQuery } from '../../layers/inbox/utils/tools'
 
 const order = (over: Partial<ConversationOrder> = {}): ConversationOrder => ({
   id: 'o1', number: '#1048', status: 'confirming', delivery_status: null, courier: null, deposit: null, needs_deposit: false, needs_call: null, on_hold: false, risk: null, ...over,
@@ -50,8 +50,15 @@ describe('the order filter and the sort', () => {
     expect(viewFromQuery({ or: 'nope', so: 'x' })).toMatchObject({ order: null, sort: null })
     expect(narrowingCount(state)).toBe(2)
   })
-  it('a saved view keeps the order, not the sort (the API has no field for it)', () => {
-    expect(savableFilters(viewFilters(state))).toEqual({ status: 'open', order: 'high_risk' })
+  it('a saved view keeps the order in its filters, and the sort beside them', () => {
+    const f = viewFilters(state)
+    expect(savableFilters(f)).toEqual({ status: 'open', order: 'high_risk' })
+    const saved = { filters: savableFilters(f), sort: 'oldest_waiting' }
+    expect(stateFromView(saved).state).toMatchObject({ order: 'high_risk', sort: 'oldest_waiting' })
+    expect(sameView(saved, f)).toBe(true)
+    // the same filters, newest first, are another list
+    expect(sameView({ ...saved, sort: 'newest' }, f)).toBe(false)
+    expect(sameView({ filters: { status: 'open' }, sort: 'newest' }, { status: 'open' })).toBe(true)
     expect(stateFromFilters({ status: 'open', order: 'no_reply' }).state.order).toBe('no_reply')
   })
   it('asks only for what this person may use', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { approvedLanguages, missingIn, pickLanguage, updatesOutOfLanguage } from '../../layers/settings/utils/templateLanguage'
-import { templateProblems, wrongLanguage } from '../../layers/confirmations/utils/rules'
+import { ApiError } from '../../app/utils/problem'
+import { approvedLanguages, changedOutOfLanguage, missingIn, pickLanguage, refusedTemplates, updatesOutOfLanguage } from '../../layers/settings/utils/templateLanguage'
+import { blockingTemplates, templateGone, templateProblems, wrongLanguage } from '../../layers/confirmations/utils/rules'
 
 const rows = [{ name: 'order_en', language: 'en' }, { name: 'both', language: 'en' }, { name: 'both', language: 'ar' }, { name: 'us', language: 'en_US' }, { name: 'reminder', language: 'ar' }]
 const form = (over = {}) => ({ template_name: 'both', template_language: 'ar', reminder_template_name: null, address_template_name: null, max_reminders: 1, ...over })
@@ -39,6 +40,18 @@ describe('confirmation rules', () => {
     expect(wrongLanguage(form({ template_name: null }), rows)).toBeNull()
     expect(wrongLanguage(form({ template_name: 'deleted' }), rows)).toBeNull() // nothing to switch to
   })
+  it('a template that was wrong before stops nothing else; one made wrong by this edit does', () => {
+    const saved = form({ template_language: 'en', reminder_template_name: 'reminder' })
+    expect(blockingTemplates({ ...saved, max_reminders: 3 }, saved, rows)).toEqual([])
+    expect(blockingTemplates({ ...saved, address_template_name: 'reminder' }, saved, rows)).toEqual(['address_template_name'])
+    const arabic = form({ reminder_template_name: 'reminder' })
+    expect(blockingTemplates({ ...arabic, template_language: 'en' }, arabic, rows)).toEqual(['reminder_template_name'])
+  })
+  it('knows when the confirmation template is approved in no language any more', () => {
+    expect(templateGone(form({ template_name: 'deleted' }), rows)).toBe(true)
+    expect(templateGone(form({ template_name: 'order_en' }), rows)).toBe(false)
+    expect(templateGone(form({ template_name: null }), rows)).toBe(false)
+  })
 })
 
 describe('delivery messages', () => {
@@ -48,5 +61,20 @@ describe('delivery messages', () => {
     expect(updatesOutOfLanguage(f, rows)).toEqual(['delivered', 'rescue', 'review'])
     expect(updatesOutOfLanguage(f, rows, false)).toEqual(['delivered', 'review'])
     expect(updatesOutOfLanguage({ ...f, language: 'ar' }, rows)).toEqual([])
+  })
+  it('only what this edit left wrong stops the save', () => {
+    expect(changedOutOfLanguage({ ...f, review: { enabled: true, template: 'both' } }, f, rows)).toEqual([])
+    expect(changedOutOfLanguage(f, { ...f, rescue: { enabled: false, template: 'reminder' } }, rows)).toEqual(['rescue'])
+    expect(changedOutOfLanguage(f, { ...f, language: 'ar' }, rows)).toEqual(['delivered', 'rescue', 'review'])
+  })
+})
+
+describe('a template the API refused', () => {
+  const problem = (extra: object, code = 'template-language-not-approved') => new ApiError({ status: 422, code, extra: extra as Record<string, unknown> })
+  it('is read by its field, and a broken answer names nothing', () => {
+    expect(refusedTemplates(problem({ templates: [{ field: 'rescue.template_name', name: 'reminder', language: 'en', approved_languages: ['ar'] }] }))).toEqual([{ field: 'rescue.template_name', name: 'reminder', language: 'en', approved: ['ar'] }])
+    expect(refusedTemplates(problem({ templates: 'x' }))).toEqual([])
+    expect(refusedTemplates(problem({ templates: [{ field: 'a' }] }, 'validation-failed'))).toEqual([])
+    expect(refusedTemplates(new Error('offline'))).toEqual([])
   })
 })

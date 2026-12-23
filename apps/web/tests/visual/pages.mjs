@@ -14,7 +14,7 @@ export const WEB = [
   ['settings', '/settings'], ['settings-whatsapp', '/settings/whatsapp'], ['settings-stores', '/settings/stores'], ['settings-team', '/settings/team'], ['settings-risk', '/settings/risk'], ['settings-shipping', '/settings/shipping'], ['settings-privacy', '/settings/privacy'],
   // settings pack: workspace (time zone, currency), audit log, organisation, contacts, the role pickers
   ['settings-workspace', '/settings/workspace'], ['settings-workspace-search', '/settings/workspace'], ['settings-audit', '/settings/audit'], ['settings-organisation', '/settings/organisation'],
-  ['settings-billing', '/settings/billing'], ['settings-billing-invoice', `/settings/billing?invoice=${ORDER}`], ['settings-billing-export', `/settings/billing?export=${ORDER}`], ['settings-billing-plan', '/settings/billing'], ['billing-fake-checkout', `/settings/billing/fake-checkout?payment=${ORDER}`],
+  ['settings-billing', '/settings/billing'], ['settings-billing-invoice', `/settings/billing?invoice=${ORDER}`], ['settings-billing-export', `/settings/billing?export=${ORDER}`], ['settings-billing-return', `/settings/billing?payment=${ORDER}`], ['settings-billing-plan', '/settings/billing'], ['billing-fake-checkout', `/settings/billing/fake-checkout?payment=${ORDER}`],
   ['billing-invoice-print', `/settings/billing/invoice-print?invoice=${ORDER}`], ['settings-organisation-billing', '/settings/organisation/billing'],
   ['settings-team-invite', '/settings/team'], ['settings-team-role', '/settings/team'], ['contacts', '/contacts'], ['contacts-search', '/contacts'],
   ['support', '/support'], ['support-ticket', `/support/${ORDER}`],
@@ -66,7 +66,7 @@ export const WEB = [
   // rescue and returns (the list, one open, recording one), and the courier labels to print
   ['orders-selected', '/orders?status=confirmed'], ['order-delivered', `/orders/${uuid('id', 10)}`], ['order-address', `/orders/${uuid('id', 5)}?edit=address`], ['order-new-filled', '/orders/new'], ['order-new-invalid', '/orders/new'], ['order-new-picker', '/orders/new'],
   ['returns', '/orders/returns'], ['returns-open', `/orders/returns?r=${uuid('return', 0)}`], ['returns-record', '/orders/returns'], ['returns-reschedule', '/orders/returns'],
-  ['order-labels', `/orders/labels?ids=${[8, 9, 7].map((n) => uuid('id', n)).join(',')}`],
+  ['order-labels', `/orders/labels?ids=${[8, 9, 7, 99].map((n) => uuid('id', n)).join(',')}`],
   // joined to API round 2: an export with its file, the returns' filters, the inbox by an order's state, and the command bar finding things
   ['orders-export', `/orders?export=${uuid('export', 43)}`], ['orders-search', '/orders'], ['returns-filtered', '/orders/returns?status=requested&kind=return'], ['inbox-by-order', '/inbox?or=awaiting_confirmation'], ['command-search', '/more'],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
@@ -143,6 +143,9 @@ export const WEB_STATES = {
   // Trik cannot be reached, and is being updated (C8)
   down: ['home'],
   updating: ['home'],
+  // back from a checkout the gateway hasn't answered about, and one it refused
+  paying: ['settings-billing-return'],
+  payfailed: ['settings-billing-return'],
   ticketclosed: ['support-ticket'],
   ticketmissing: ['support-ticket'],
 }

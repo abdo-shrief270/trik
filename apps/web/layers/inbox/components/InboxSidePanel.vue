@@ -5,7 +5,7 @@ import { useInboxPeople } from '../composables/useInboxPeople'
 import { useInboxSearch } from '../composables/useInboxSearch'
 import { useInboxTags, useMentionCount, useSavedViews } from '../composables/useInboxTools'
 import { ORDER_GROUPS, ORDER_GROUP_ICON } from '../utils/orders'
-import { INBOX_QUEUES, clearedView, sameFilters, savableFilters, stateFromFilters, tagDot, viewFilters, viewFromQuery, viewQuery, type InboxChannel, type InboxViewState } from '../utils/tools'
+import { INBOX_QUEUES, clearedView, sameView, stateFromView, tagDot, viewFilters, viewFromQuery, viewQuery, type InboxChannel, type InboxViewState } from '../utils/tools'
 
 /**
  * The inbox's side panel (UiFrame's `#side`): queues, the order groups, channels, the team, teams, tags and saved
@@ -99,10 +99,10 @@ const tagColor = (id: string) => tagDot(tags.value.find((x) => x.id === id)?.col
 // Saved views: a link each (its search is found by the view's id, ?v=); the one the list shows now is marked.
 const saved = useSavedViews()
 const asked = useInboxSearch()
-const current = computed(() => savableFilters(viewFilters(state.value, asked.value)))
+const current = computed(() => viewFilters(state.value, asked.value))
 const views = computed<SideItem[]>(() => saved.views.value.map((v) => {
-  const { state: s } = stateFromFilters(v.filters)
-  return { key: v.id, label: v.name, icon: 'filter' as const, to: { path: '/inbox', query: { ...viewQuery({ ...clearedView(s), ...s }), v: v.id } }, active: onInbox.value && sameFilters(v.filters ?? {}, current.value) }
+  const { state: s } = stateFromView(v)
+  return { key: v.id, label: v.name, icon: 'filter' as const, to: { path: '/inbox', query: { ...viewQuery({ ...clearedView(s), ...s }), v: v.id } }, active: onInbox.value && sameView(v, current.value) }
 }))
 </script>
 

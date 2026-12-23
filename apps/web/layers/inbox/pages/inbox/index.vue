@@ -10,7 +10,7 @@ import type { Collision } from '../../components/ChatComposer.vue'
 import { quietFocus } from '../../utils/focus'
 import { leaveByGoingBack, matchesConversation, messageView } from '../../utils/inbox'
 import { ORDER_FILTERS, allowedOrder } from '../../utils/orders'
-import { BULK_MAX, bulkSummary, clearedView, mentionIds, sameFilters, savableFilters, searchTerm, selectRange, stateFromFilters, untilLabel, viewFilters, viewFromQuery, viewQuery, type InboxChannel, type InboxViewState, type Priority, type SnoozeChoice } from '../../utils/tools'
+import { BULK_MAX, bulkSummary, clearedView, mentionIds, sameView, savableFilters, searchTerm, selectRange, stateFromView, untilLabel, viewFilters, viewFromQuery, viewQuery, type InboxChannel, type InboxViewState, type Priority, type SnoozeChoice } from '../../utils/tools'
 import type { TemplatePayload } from '../../utils/templates'
 import { resendConfirmation, useOpsError } from '../../../orders/composables/useOrderOps'
 
@@ -129,17 +129,17 @@ const numberLabel = (id: string) => {
 // The other channels, where they are turned on (WP26).
 const channels = computed<InboxChannel[]>(() => (['instagram', 'messenger', 'webchat'] as const).filter((c) => optIn(c)))
 const showComments = computed(() => can('channels.comments.view') && (optIn('instagram') || optIn('messenger')))
-const activeView = computed(() => saved.views.value.find((v) => sameFilters(v.filters ?? {}, savableFilters(filters.value)))?.id ?? null)
+const activeView = computed(() => saved.views.value.find((v) => sameView(v, filters.value))?.id ?? null)
 function applyView(v: InboxView) {
-  const { state: next, q } = stateFromFilters(v.filters)
+  const { state: next, q } = stateFromView(v)
   setSearch(q)
   void router.replace({ query: { ...viewQuery({ ...clearedView(next), ...next }), v: v.id } })
 }
 const viewError = (e: unknown) => (e instanceof ApiError && (e.code === 'view-exists' || e.code === 'too-many-views') ? t(`inbox.views.errors.${e.code}`) : explain(e))
 async function saveView(name: string) {
   try {
-    await saved.create(name, savableFilters(filters.value))
-    toast.success(t('inbox.views.savedDone', { name }) + (state.value.channel?.length ? ` ${t('inbox.views.noChannel')}` : '') + (state.value.sort ? ` ${t('inbox.views.noSort')}` : ''))
+    await saved.create(name, savableFilters(filters.value), filters.value.sort ?? 'newest')
+    toast.success(t('inbox.views.savedDone', { name }) + (state.value.channel?.length ? ` ${t('inbox.views.noChannel')}` : ''))
     return null
   } catch (e) {
     return viewError(e)
@@ -385,14 +385,32 @@ function retry(m: Message) {
   if (m.local) void send(m.local.text, m.local.file ?? null, m.local.key, m.local.force === true)
 }
 
+/** The choice that is still on its way. */
+let choosing: { cid: string; userId: string | null } | null = null
 async function assign(userId: string | null) {
+  const c = chat.conversation.value
+  if (!c?.id) return
+  const [cid, before] = [c.id, choosing]
+  const mine = choosing = { cid, userId }
+  const set = (expected: string | null) => chat.update({ assignee_id: userId, expected_user_id: expected }, cid)
   try {
-    await chat.update({ assignee_id: userId })
+    // who this screen shows it with: when that isn't true any more, nothing changes and the person hears who has it
+    await set(c.assignee_id ?? null).catch((e: unknown) => {
+      // picked again before the first pick was answered: who has it now is this person's own first pick, not a surprise
+      if (before?.cid === cid && assigneeNow(e) === before.userId) return set(before.userId)
+      throw e
+    })
     toast.success(userId ? t('inbox.assignedTo', { name: nameOf(userId) ?? t('inbox.teammate') }) : t('inbox.unassignedDone'))
     void session.load()
     countsChanged()
   } catch (e) {
-    toast.error(explain(e))
+    const now = assigneeNow(e)
+    if (now === undefined) return void toast.error(explain(e))
+    toast.error(now === null ? t('inbox.assigneeChanged.nobody') : now === session.user?.id ? t('inbox.assigneeChanged.you') : t('inbox.assigneeChanged.person', { name: nameOf(now) ?? t('inbox.teammate') }))
+    void session.load()
+    countsChanged()
+  } finally {
+    if (choosing === mine) choosing = null
   }
 }
 

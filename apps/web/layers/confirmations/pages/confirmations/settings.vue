@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { previewFromComponents } from '../../../settings/utils/whatsappTemplates'
 import { approvedLanguages, missingIn, pickLanguage } from '../../../settings/utils/templateLanguage'
-import { rulesFlow, rulesForm, templateProblems, withCurrent, wrongLanguage, type ConfirmationSettings } from '../../utils/rules'
+import { blockingTemplates, rulesFlow, rulesForm, templateGone, templateProblems, withCurrent, wrongLanguage, type ConfirmationSettings } from '../../utils/rules'
 
 /**
  * S14, confirmation rules (PUT /confirmation/settings): the number and the approved template, reminders, the address
@@ -55,15 +55,31 @@ watch(templates, () => {
 })
 const outOfLanguage = computed(() => (known.value && draft.value ? templateProblems(draft.value, templates.value) : []))
 const languageError = (field: 'reminder_template_name' | 'address_template_name') =>
-  outOfLanguage.value.includes(field) ? t('rulesPage.language.missing', { language: languageName(draft.value?.template_language ?? 'ar') }) : errors.value[field]
+  errors.value[field] ? errors.value[field] : outOfLanguage.value.includes(field) ? t('rulesPage.language.missing', { language: languageName(draft.value?.template_language ?? 'ar') }) : undefined
 /** What is saved can't be sent. Said while the template, its language and the number are as saved: an edit already settles it. */
 const savedWrong = computed(() => (known.value && draft.value && asSaved.value ? wrongLanguage(draft.value, templates.value) : null))
+/** What is saved is approved in no language any more: nothing to switch to, another template has to be chosen. */
+const savedGone = computed(() => known.value && !!draft.value && asSaved.value && templateGone(draft.value, templates.value))
+const blocking = computed(() => (known.value && draft.value && form.base.value ? blockingTemplates(draft.value, form.base.value, templates.value) : []))
 const fixLanguage = (language: string) => run('language', () => put({ template_language: language }), t('rulesPage.language.fixed', { language: languageName(language) }), explain)
 const minutes = (m: number) => (m < 60 || m % 60 ? t(`rules.minutes.${pluralForm(m, locale.value)}`, { n: m }) : t(`rules.hours.${pluralForm(m / 60, locale.value)}`, { n: m / 60 }))
 const minuteOptions = (current: number | undefined) => withCurrent([15, 30, 60, 120, 240, 720, 1440], current).map((m) => ({ value: String(m), label: minutes(m) }))
 
 const errors = ref<Record<string, string>>({})
+const refused = useRefusedTemplates()
+// another template or another language: what was refused about the last one isn't true of this one
+const TEMPLATES = ['template_name', 'template_language', 'reminder_template_name', 'address_template_name'] as const
+watch(() => TEMPLATES.map((k) => draft.value?.[k]), (now, was) => {
+  const other = TEMPLATES.filter((_, i) => now[1] !== was[1] || now[i] !== was[i]) as string[] // [1]: the language, which all of them share
+  if (other.length) errors.value = Object.fromEntries(Object.entries(errors.value).filter(([k]) => !other.includes(k)))
+})
 function explain(e: unknown): string | undefined {
+  const wrong = refused(e)
+  if (wrong) {
+    errors.value = wrong
+    void nextTick(() => focusFirstInvalid(document))
+    return t('rulesPage.fix')
+  }
   if (!(e instanceof ApiError) || !e.problem.errors) return undefined
   errors.value = Object.fromEntries(Object.entries(e.problem.errors).map(([k, v]) => [k, serverFieldKey(v[0]) ? t(serverFieldKey(v[0])!) : (v[0] ?? '')]))
   void nextTick(() => focusFirstInvalid(document))
@@ -76,7 +92,7 @@ async function save() {
   const untitled = draft.value.upsell.offers?.findIndex((o) => !o.title.trim()) ?? -1
   if (untitled >= 0) errors.value[`upsell.offers.${untitled}.title`] = t('rulesPage.offerTitle')
   if (draft.value.enabled && !draft.value.template_name) errors.value.template_name = t('rules.needTemplate')
-  if (Object.keys(errors.value).length || outOfLanguage.value.length) {
+  if (Object.keys(errors.value).length || blocking.value.length) {
     toast.error(t('rulesPage.fix'))
     return void nextTick(() => focusFirstInvalid(document))
   }
@@ -164,6 +180,7 @@ const ready = computed(() => !!draft.value && loaded.value && numbers.value.leng
         {{ t('rulesPage.language.wrong', { template: `\u2066${draft.template_name}\u2069`, saved: languageName(draft.template_language ?? 'ar') }) }}
         <template v-if="!readOnly" #action><UiButton size="sm" :loading="busy === 'language'" @click="fixLanguage(savedWrong)">{{ t('rulesPage.language.fix', { language: languageName(savedWrong) }) }}</UiButton></template>
       </UiAlert>
+      <UiAlert v-if="savedGone" tone="danger" data-template-gone>{{ t('rulesPage.language.gone', { template: `\u2066${draft.template_name}\u2069` }) }}<template #action><UiButton size="sm" variant="secondary" to="/settings/whatsapp?tab=templates">{{ t('rulesPage.language.openTemplates') }}</UiButton></template></UiAlert>
       <SettingsCard>
         <SettingsRow :label="t('rules.enabled')" :hint="savedTemplate ? t('rules.enabledSub') : t('rulesPage.saveTemplateFirst')" inline>
           <span class="text-caption text-muted max-md:hidden">{{ t('settingsUi.savedAtOnce') }}</span>

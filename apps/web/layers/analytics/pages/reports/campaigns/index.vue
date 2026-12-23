@@ -17,12 +17,38 @@ const router = useRouter()
 const { range, key, days, last90 } = useReportRange()
 const phone = usePhone()
 
-type Totals = components['schemas']['CampaignResultTotals']
-const report = useReport<{ rows: Summary[]; totals: Totals | undefined }>('campaigns', async () => {
-  const res = await useApi().GET('/analytics/campaigns', { params: { ...inWorkspace(), query: { ...range.value } } })
-  return { ...res, data: res.data ? { data: { rows: res.data.data, totals: res.data.meta.totals } } : undefined }
-}, [key])
-const data = computed(() => report.data.value?.rows ?? null)
+/** `totals`: the whole period, counted by the API and sent with the first page. */
+interface Page { rows: Summary[]; next: string | null; totals?: components['schemas']['CampaignResultTotals'] }
+const ask = async (cursor?: string) => {
+  const res = await useApi().GET('/analytics/campaigns', { params: { ...inWorkspace(), query: { ...range.value, ...(cursor ? { cursor } : {}) } } })
+  return { ...res, data: res.data ? { data: { rows: res.data.data, next: res.data.meta.next_cursor ?? null, totals: res.data.meta.totals } satisfies Page } : undefined }
+}
+const report = useReport<Page>('campaigns', () => ask(), [key])
+// the pages after the first belong to one answer of the first: other days or another workspace start again
+const further = shallowRef<Page & { of: Page | null }>({ of: null, rows: [], next: null })
+const first = computed(() => report.data.value)
+const later = computed(() => (first.value && further.value.of === first.value ? further.value : null))
+const data = computed(() => (first.value ? (later.value ? [...first.value.rows, ...later.value.rows] : first.value.rows) : null))
+const next = computed(() => (later.value ? later.value.next : first.value?.next ?? null))
+const loadingMore = ref(false)
+const moreFailed = ref(false)
+watch(first, () => { loadingMore.value = false; moreFailed.value = false })
+async function more() {
+  const [of, cursor] = [first.value, next.value]
+  if (!of || !cursor || loadingMore.value) return
+  loadingMore.value = true
+  moreFailed.value = false
+  try {
+    const page = (await call(ask(cursor))).data
+    if (first.value !== of) return
+    const known = new Set(data.value!.map((c) => c.campaign_id))
+    further.value = { of, rows: [...(later.value?.rows ?? []), ...page.rows.filter((c) => !known.has(c.campaign_id))], next: page.next }
+  } catch {
+    if (first.value === of) moreFailed.value = true
+  } finally {
+    if (first.value === of) loadingMore.value = false
+  }
+}
 const picked = computed(() => (typeof route.query.campaign === 'string' && /^[0-9a-f-]{36}$/i.test(route.query.campaign) ? route.query.campaign : null))
 const panel = ref(!!picked.value)
 function pick(id: string | null) {
@@ -98,6 +124,8 @@ const elsewhere = computed(() => !!picked.value && !!data.value && !data.value.s
                 <template #cell-cost="{ row }"><bdi>{{ row.cost }}</bdi></template>
               </UiTable>
             </UiCard>
+            <UiAlert v-if="moreFailed" tone="danger" live="polite">{{ t('reports.campaigns.moreFailed') }}</UiAlert>
+            <UiPagination v-if="next" :loaded="data.length" has-more :loading="loadingMore" @load-more="more" />
           </template>
           <p class="text-caption text-muted">{{ t('reports.campaigns.automations') }} <NuxtLink to="/reports/costs" class="text-indigo hover:underline">{{ t('reports.tabs.costs') }}</NuxtLink></p>
         </div>

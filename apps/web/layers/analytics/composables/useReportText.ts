@@ -11,7 +11,7 @@ export function useReportText() {
   const pct = (v?: number | null, digits = 1) => (v == null ? '–' : formatPercent(v, locale.value, digits))
   const money = (minor?: number | null, cur: string = currency.value) => (minor == null ? '–' : formatMoney({ amount: minor, currency: cur }, locale.value))
   /** Without the piastres, for a headline or a chart: the exact amount is in the table. */
-  const round = (minor?: number | null, cur: string = currency.value) => (minor == null ? '–' : formatMoney({ amount: Math.round(minor / 100) * 100, currency: cur }, locale.value))
+  const round = (minor?: number | null, cur: string = currency.value) => (minor == null ? '–' : formatMoney({ amount: Math.round(minorToMajor(minor, cur)) * minorPerUnit(cur), currency: cur }, locale.value))
   const time = (seconds?: number | null) => {
     const d = durationUnit(seconds)
     return d ? t(`reports.duration.${d.unit}`, { n: num(d.n, 1) }) : '–'

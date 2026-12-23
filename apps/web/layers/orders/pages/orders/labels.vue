@@ -26,7 +26,8 @@ const words = computed(() => ({ building: t('order.building'), floor: t('order.f
 const all = computed<Label[]>(() => ids.value.map((id) => orders.get(id)).filter((o) => !!o).map((o) => labelOf(o!, words.value)))
 const labels = computed(() => all.value.filter((l) => l.tracking))
 const skipped = computed(() => all.value.filter((l) => !l.tracking))
-const missing = computed(() => ids.value.filter((id) => orders.get(id) === null).length)
+/** An order that isn't there has no number to show: the start of its id, as in the address. */
+const missing = computed(() => orders.missing.value.map((id) => `\u2066${id.slice(0, 8)}\u2069`))
 const masked = computed(() => labels.value.some((l) => isMaskedPhone(l.phone)))
 const waiting = computed(() => !ready.value || (allowed.value && orders.pending.value))
 const date = computed(() => formatDate(new Date().toISOString(), 'en', 'medium', timeZone.value))
@@ -68,7 +69,7 @@ async function download() {
     <div class="space-y-2 px-gutter pt-3 empty:hidden print:hidden">
       <UiAlert v-if="masked" tone="warning">{{ t('labels.masked') }}</UiAlert>
       <UiAlert v-if="skipped.length" tone="info">{{ t('labels.skipped', { orders: listed(skipped) }, skipped.length) }}</UiAlert>
-      <UiAlert v-if="missing" tone="warning">{{ t('labels.missing', { n: missing }, missing) }}</UiAlert>
+      <UiAlert v-if="missing.length && !waiting" tone="warning" data-missing>{{ t('labels.missing', { n: missing.length, orders: missing.slice(0, 5).join(locale === 'ar' ? '، ' : ', ') + (missing.length > 5 ? '…' : '') }, missing.length) }}</UiAlert>
     </div>
 
     <div v-if="waiting" class="flex flex-wrap justify-center gap-5 p-5" aria-busy="true" :aria-label="t('labels.loading')"><UiSkeleton v-for="n in Math.min(ids.length || 1, 2)" :key="n" class="h-[150mm] w-[100mm] max-w-full" /></div>

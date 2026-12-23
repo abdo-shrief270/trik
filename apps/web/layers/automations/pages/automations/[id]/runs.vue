@@ -2,7 +2,7 @@
 import type { components } from '~/types/api'
 import { formatUsd } from '../../../../analytics/utils/reports'
 import type { TableColumn } from '../../../../ui/components/UiTable.vue'
-import { automationError, codeKey, exitKey, runTone, RUN_STATUSES, type AutomationDetail, type AutomationRun, type RunStatus } from '../../../utils/automations'
+import { automationError, automationNow, codeKey, exitKey, runTone, RUN_STATUSES, type AutomationDetail, type AutomationRun, type RunStatus } from '../../../utils/automations'
 import { findStep, readFlow, type Flow, type TriggerType } from '../../../utils/flow'
 
 /** One automation's runs, a test against a customer, and its versions (W42). The state is in the address (?status=). */
@@ -126,7 +126,22 @@ async function restore(v: Version) {
   restoring.value = v.version
   try {
     if (!(await confirm({ title: t('automations.versions.askTitle', { v: `v${v.version}` }), body: t(automation.value?.draft_changed ? 'automations.versions.askBodyDraft' : 'automations.versions.askBody'), confirmLabel: t('automations.versions.restore') }))) return
-    const a = (await call(useApi().POST('/automations/{automation}/versions/{version}/restore', { params: { ...inWorkspace(), path: { automation: id.value, version: v.version } } }))).data
+    const asked = id.value
+    let a: AutomationDetail | null = null
+    while (!a) {
+      try {
+        a = (await call(useApi().POST('/automations/{automation}/versions/{version}/restore', { params: { ...inWorkspace(), path: { automation: asked, version: v.version } }, body: { expected_revision: automation.value?.revision } }))).data
+      } catch (e) {
+        // someone saved since this page was read: restoring would replace that, so the person is asked with what is there now
+        const current = automationNow(e)
+        if (!current || asked !== id.value) throw e
+        automation.value = current
+        put(current)
+        void loadVersions()
+        if (!(await confirm({ title: t('automations.conflict.title'), body: t('automations.conflict.restore', { when: when(current.updated_at, true), v: `v${v.version}` }), confirmLabel: t('automations.versions.restore'), tone: 'danger' })) || asked !== id.value) return
+      }
+    }
+    if (asked !== id.value) return
     automation.value = a
     put(a)
     toast.success(t('automations.toast.published'))

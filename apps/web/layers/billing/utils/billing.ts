@@ -129,6 +129,12 @@ export function subscriptionBody(plan: string, interval: Interval, coupon: strin
   return { plan, interval, ...(code ? { coupon: code } : {}), ...(startNow ? { start_now: true } : {}) }
 }
 
+/** How long to wait before asking about a checkout again (`tries`: how often it was asked): 2 s, then slower, at most 15 s. */
+export const checkoutAskDelay = (tries: number): number => Math.min(15_000, Math.round(2000 * 1.4 ** tries))
+
+/** After about ten minutes of asking, the page stops and leaves it to the person ("Check now"): a payment may never be decided. */
+export const CHECKOUT_ASKS = 45
+
 /** "20% off" or "EGP 100 off" for a code (`billing.coupon.percent` / `.fixed`), with what the message needs. */
 export function couponLine(coupon: { kind: 'percent' | 'fixed'; value: number }, locale: string): { key: 'percent' | 'fixed'; value: string } {
   return coupon.kind === 'percent' ? { key: 'percent', value: formatNumber(coupon.value, locale) } : { key: 'fixed', value: money(coupon.value, locale) }

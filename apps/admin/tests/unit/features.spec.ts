@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Feature, FeatureChange } from '../../app/utils/features'
-import { RULES, byCairoDay, calendarWeeks, effectLines, idleChanges, rebaseForm, ruleMark, sameEffect, featureArea, featureChange, featureErrorKey, featureForm, featureWords, filterFeatures, groupByArea, hasPercent, matrixChanges, noFilters, picksIgnored, plansRemoved, rollbackTarget, rolloutSteps, ruleRows, stageTone, whereKey } from '../../app/utils/features'
+import { RULES, byCairoDay, calendarWeeks, effectLines, idleChanges, rebaseForm, ruleMark, sameEffect, featureArea, featureChange, featureErrorKey, featureNow, featureForm, featureWords, filterFeatures, groupByArea, hasPercent, matrixChanges, noFilters, picksIgnored, plansRemoved, rollbackTarget, rolloutSteps, ruleRows, stageTone, whereKey } from '../../app/utils/features'
+import { toProblem } from '../../app/utils/admin'
 import { fromCairoInput, toCairoInput } from '../../app/utils/time'
 
 const NOW = Date.parse('2026-12-23T10:00:00Z')
@@ -177,5 +178,16 @@ describe('the release calendar', () => {
   it('puts a release on its Cairo day', () => {
     const map = byCairoDay([{ at: '2026-12-28T22:30:00Z' }, { at: null }, { at: '2026-12-29T08:00:00Z' }])
     expect([...map.entries()].map(([d, r]) => [d, r.length])).toEqual([['2026-12-29', 2]])
+  })
+})
+
+describe('a feature someone else changed (409 feature-changed)', () => {
+  it('is read from the answer, and only from that answer', () => {
+    const current = { feature: 'campaigns', state: 'off', version: 'v2' }
+    const p = toProblem(409, { code: 'feature-changed', feature: 'campaigns', current })
+    expect(featureNow(p)).toEqual(current)
+    expect(p.feature).toBe('campaigns')
+    expect(featureNow(toProblem(409, { code: 'feature-paused', current }))).toBeNull()
+    expect(featureNow(toProblem(409, { code: 'feature-changed', current: 'x' }))).toBeNull()
   })
 })

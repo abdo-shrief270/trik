@@ -25,7 +25,8 @@ const open = computed(() => (isOpenChange(props.order.change_request) ? props.or
 const history = computed(() => requests.list.value.filter((r) => r.id !== open.value?.id))
 const kind = computed(() => changeKind(open.value?.kind))
 const proposed = computed(() => itemsOf(open.value?.proposed))
-const money = (amount: number | null | undefined) => formatMoney({ amount: amount ?? 0, currency: props.order.total?.currency }, locale.value)
+const currency = computed(() => props.order.total?.currency)
+const money = (amount: number | null | undefined) => formatMoney({ amount: amount ?? 0, currency: currency.value }, locale.value)
 
 // The editor starts from the customer's proposal (or the order's items) and is rebuilt when another request opens.
 const items = ref<DraftItem[]>([])
@@ -38,12 +39,12 @@ const tried = ref(false)
 let initial = ''
 let fromProposal = false
 function reset() {
-  const draft = changeDraft(open.value, props.order.items)
+  const draft = changeDraft(open.value, props.order.items, currency.value)
   items.value = draft.items
   fromProposal = draft.fromProposal
   initial = JSON.stringify(draft.items)
-  shipping.value = minorToText(props.order.shipping?.amount)
-  discount.value = minorToText(props.order.discount?.amount)
+  shipping.value = minorToText(props.order.shipping?.amount, currency.value)
+  discount.value = minorToText(props.order.discount?.amount, currency.value)
   editing.value = kind.value === 'items' && !proposed.value
   notify.value = props.canReply
   errors.value = {}
@@ -56,9 +57,9 @@ const reason = ref('')
 watch(() => [open.value?.id, props.canReply] as const, reset, { immediate: true })
 
 const touched = computed(() => editing.value && JSON.stringify(items.value) !== initial)
-const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, props.order.payment_method === 'prepaid' ? 'prepaid' : 'cod'))
+const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, props.order.payment_method === 'prepaid' ? 'prepaid' : 'cod', currency.value))
 watch([items, shipping, discount], () => {
-  if (tried.value) errors.value = validateItems(items.value, shipping.value, discount.value)
+  if (tried.value) errors.value = validateItems(items.value, shipping.value, discount.value, currency.value)
 }, { deep: true })
 const err = (k: keyof DraftErrors) => (errors.value[k] ? t(`create.err.${errors.value[k]}`) : undefined)
 
@@ -81,15 +82,15 @@ async function approve() {
   if (!request?.id) return
   tried.value = true
   const sendsItems = editing.value
-  errors.value = sendsItems ? validateItems(items.value, shipping.value, discount.value) : validateItems([], shipping.value, discount.value)
+  errors.value = sendsItems ? validateItems(items.value, shipping.value, discount.value, currency.value) : validateItems([], shipping.value, discount.value, currency.value)
   if (!sendsItems) delete errors.value.items
   if (Object.keys(errors.value).length) return
   const body = approveBody({
     items: items.value, touched: touched.value, fromProposal, kind: request.kind,
-    shipping: shipping.value === minorToText(props.order.shipping?.amount) ? '' : shipping.value || '0',
-    discount: discount.value === minorToText(props.order.discount?.amount) ? '' : discount.value || '0',
+    shipping: shipping.value === minorToText(props.order.shipping?.amount, currency.value) ? '' : shipping.value || '0',
+    discount: discount.value === minorToText(props.order.discount?.amount, currency.value) ? '' : discount.value || '0',
     notify: notify.value && props.canReply,
-  })
+  }, currency.value)
   try {
     const res = await requests.approve.run(request.id, body)
     if (res !== undefined) await decided(t(body.notify ? 'ops.change.approvedNotified' : 'ops.change.approved'))
@@ -148,7 +149,7 @@ const statusName = (s: unknown) => t(`ops.change.status.${changeStatus(s) ?? 'ot
       <form v-if="canUpdate" class="mt-4 space-y-4" novalidate @submit.prevent="approve">
         <template v-if="editing">
           <p class="text-caption font-semibold text-muted">{{ t('ops.change.newItems') }}</p>
-          <OrderItemsEditor v-model="items" :errors="errors" :narrow="narrow" :disabled="busy" />
+          <OrderItemsEditor v-model="items" :currency="currency" :errors="errors" :narrow="narrow" :disabled="busy" />
           <div class="grid grid-cols-2 gap-3">
             <UiInput v-model="shipping" dir="ltr" inputmode="decimal" :disabled="busy" :label="t('orders.shipping')" :error="err('shipping')" />
             <UiInput v-model="discount" dir="ltr" inputmode="decimal" :disabled="busy" :label="t('orders.discount')" :error="err('discount')" />

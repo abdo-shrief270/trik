@@ -39,16 +39,16 @@ const { data: deposit, refresh: reloadDeposit } = useAsyncData(
 
 const { data: attempts } = useAsyncData(
   () => `attempts:${session.workspaceId}:${props.order.id}:${props.order.status}:${props.order.needs_call?.reason ?? ''}`,
-  async (): Promise<{ list: Attempt[]; costEgp: number }> => {
-    if (props.compact) return { list: [], costEgp: 0 }
+  async (): Promise<{ list: Attempt[]; cost: { amount: number; currency: string } }> => {
+    if (props.compact) return { list: [], cost: { amount: 0, currency: 'EGP' } }
     try {
       const res = await call(useApi().GET('/orders/{order}/attempts', { params: path.value }))
-      return { list: res.data ?? [], costEgp: (res.meta?.cost_egp?.amount_minor ?? 0) / 100 }
+      return { list: res.data ?? [], cost: { amount: Math.round(res.meta?.cost_egp?.amount_minor ?? 0), currency: res.meta?.cost_egp?.currency ?? 'EGP' } }
     } catch {
-      return { list: [], costEgp: 0 }
+      return { list: [], cost: { amount: 0, currency: 'EGP' } }
     }
   },
-  { default: () => ({ list: [], costEgp: 0 }) },
+  { default: () => ({ list: [], cost: { amount: 0, currency: 'EGP' } }) },
 )
 
 async function done(message: string) {
@@ -227,7 +227,7 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
     <div v-if="!compact && attempts.list.length" class="rounded-card border border-line bg-surface" :class="compact ? 'px-3 py-2.5' : 'p-4'">
       <h3 class="flex items-center justify-between gap-2 font-semibold">
         <span>{{ t('powerups.attempts.title') }}</span>
-        <span class="text-caption font-normal text-muted tabular-nums" dir="ltr">{{ t('powerups.attempts.cost', { egp: attempts.costEgp.toFixed(2) }) }}</span>
+        <span class="text-caption font-normal text-muted tabular-nums" dir="ltr">{{ t('powerups.attempts.cost', { amount: money(attempts.cost) }) }}</span>
       </h3>
       <ol class="mt-3 space-y-1.5 text-caption">
         <li v-for="a in attempts.list" :key="a.id" class="flex flex-wrap items-center gap-x-2">

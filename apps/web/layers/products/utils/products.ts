@@ -44,11 +44,12 @@ export interface VariantRow { key: string; id: string | null; title: string; sku
 export interface ProductForm { title: string; description: string; status: ProductStatus; sku: string; price: string; stock: string; weight: string; image: string; url: string; variants: VariantRow[] }
 
 export function productForm(p: Product | null): ProductForm {
+  const currency = p?.currency
   return {
     title: p?.title ?? '', description: p?.description ?? '', status: p?.status ?? 'active', sku: p?.sku ?? '',
-    price: p ? minorUnitsToInput(p.price) : '', stock: p?.stock == null ? '' : String(p.stock), weight: p?.weight_grams == null ? '' : String(p.weight_grams),
+    price: p ? minorUnitsToInput(p.price, currency) : '', stock: p?.stock == null ? '' : String(p.stock), weight: p?.weight_grams == null ? '' : String(p.weight_grams),
     image: p?.image_url ?? '', url: p?.url ?? '',
-    variants: (p?.variants ?? []).map((v) => ({ key: v.id, id: v.id, title: v.title, sku: v.sku ?? '', price: minorUnitsToInput(v.price), stock: v.stock === null ? '' : String(v.stock) })),
+    variants: (p?.variants ?? []).map((v) => ({ key: v.id, id: v.id, title: v.title, sku: v.sku ?? '', price: minorUnitsToInput(v.price, currency), stock: v.stock === null ? '' : String(v.stock) })),
   }
 }
 export type ProductProblem = 'required' | 'tooLong' | 'money' | 'number' | 'https' | 'sku'
@@ -63,12 +64,12 @@ const SKU = /^[\p{L}\p{N}._/-]+$/u
 const long = (text: string, max: number) => [...text.trim()].length > max
 
 /** What is wrong with the form, by field (`variant:<key>:title` for a variant's). */
-export function productProblems(f: ProductForm): Record<string, ProductProblem> {
+export function productProblems(f: ProductForm, currency = 'EGP'): Record<string, ProductProblem> {
   const out: Record<string, ProductProblem> = {}
   if (!f.title.trim()) out.title = 'required'
   else if (long(f.title, 255)) out.title = 'tooLong'
   if (!f.price.trim()) out.price = 'required'
-  else if (parseMinorUnits(f.price, PRICE_MAX) === null) out.price = 'money'
+  else if (parseMinorUnits(f.price, PRICE_MAX, currency) === null) out.price = 'money'
   if (long(f.description, 2000)) out.description = 'tooLong'
   if (long(f.sku, 100)) out.sku = 'tooLong'
   else if (f.sku.trim() && !SKU.test(f.sku.trim())) out.sku = 'sku'
@@ -80,19 +81,19 @@ export function productProblems(f: ProductForm): Record<string, ProductProblem> 
     if (!v.title.trim()) out[`variant:${v.key}:title`] = 'required'
     else if (long(v.title, 100)) out[`variant:${v.key}:title`] = 'tooLong'
     if (v.sku.trim() && (long(v.sku, 100) || !SKU.test(v.sku.trim()))) out[`variant:${v.key}:sku`] = 'sku'
-    if (v.price.trim() && parseMinorUnits(v.price, PRICE_MAX) === null) out[`variant:${v.key}:price`] = 'money'
+    if (v.price.trim() && parseMinorUnits(v.price, PRICE_MAX, currency) === null) out[`variant:${v.key}:price`] = 'money'
     if (whole(v.stock, STOCK_MAX) === undefined) out[`variant:${v.key}:stock`] = 'number'
   }
   return out
 }
 /** The body of a create or an edit (call it on a form without problems). With variants, each keeps its own stock. */
-export function productBody(f: ProductForm): Omit<ProductInput, 'currency'> {
+export function productBody(f: ProductForm, currency = 'EGP'): Omit<ProductInput, 'currency'> {
   return {
     title: f.title.trim(), description: f.description.trim() || null, status: f.status, sku: f.sku.trim() || null,
-    price: parseMinorUnits(f.price, PRICE_MAX) ?? 0,
+    price: parseMinorUnits(f.price, PRICE_MAX, currency) ?? 0,
     ...(f.variants.length ? {} : { stock: whole(f.stock, STOCK_MAX) ?? null }),
     weight_grams: whole(f.weight, STOCK_MAX) ?? null, image_url: f.image.trim() || null, url: f.url.trim() || null,
-    variants: f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), title: v.title.trim(), sku: v.sku.trim() || null, price: v.price.trim() ? parseMinorUnits(v.price, PRICE_MAX) : null, stock: whole(v.stock, STOCK_MAX) ?? null })),
+    variants: f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), title: v.title.trim(), sku: v.sku.trim() || null, price: v.price.trim() ? parseMinorUnits(v.price, PRICE_MAX, currency) : null, stock: whole(v.stock, STOCK_MAX) ?? null })),
   }
 }
 /**
@@ -101,8 +102,8 @@ export function productBody(f: ProductForm): Omit<ProductInput, 'currency'> {
  * variant whose stock was not touched takes its stock from there.
  */
 export function productPatch(before: Product, f: ProductForm, now: Product = before): Partial<ProductInput> {
-  const was = productBody(productForm(before))
-  const next = productBody(f)
+  const was = productBody(productForm(before), before.currency)
+  const next = productBody(f, before.currency)
   const patch = Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k as keyof typeof was]))) as Partial<ProductInput>
   if (patch.variants) {
     patch.variants = patch.variants.map((v) => {

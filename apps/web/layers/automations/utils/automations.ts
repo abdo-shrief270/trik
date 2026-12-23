@@ -4,7 +4,7 @@
  * The rules mirror apps/api/modules/Automations (Domain\Definition, Domain\Condition), which still decides.
  */
 import type { components } from '~/types/api'
-import { problemMessageKey, type ApiProblem } from '../../../app/utils/problem'
+import { ApiError, problemMessageKey, type ApiProblem } from '../../../app/utils/problem'
 import type { IconName } from '../../ui/utils/icons'
 import type { ChipTone } from '../../ui/utils/kit'
 import { layoutFlow, type Condition, type Definition, type Flow, type Step, type StepType, type Trigger, type TriggerType } from './flow'
@@ -67,7 +67,7 @@ export const STEP_LOOK: Record<StepType, { icon: IconName; tone: string; permiss
 }
 export const isMessage = (s: Pick<Step, 'type'>) => s.type === 'send_text' || s.type === 'send_template'
 
-export const VARIABLES = ['contact.first_name', 'contact.name', 'order.number', 'order.total', 'order.status', 'order.tracking_url', 'order.tracking_number', 'order.courier', 'cart.url', 'cart.total', 'keyword'] as const
+export const VARIABLES = ['contact.first_name', 'contact.name', 'order.number', 'order.total', 'order.status', 'order.tracking_url', 'order.tracking_page', 'order.tracking_number', 'order.courier', 'cart.url', 'cart.total', 'keyword'] as const
 /** The variables this trigger can fill: an order's only on order triggers, a cart's on carts, the word on keywords. */
 export function variablesFor(trigger: TriggerType | null | undefined): string[] {
   return VARIABLES.filter((v) => {
@@ -209,7 +209,13 @@ export function reorder(list: readonly { id: string; priority: number }[], from:
 
 // ---- problems -----------------------------------------------------------------------------------------------------------
 
-export const AUTOMATION_ERROR_CODES = ['automation-limit', 'active-limit', 'automation-archived', 'automation-not-active', 'automation-not-paused', 'definition-invalid', 'missing-permission', 'not-published', 'contact-not-found', 'version-not-found', 'recipe-not-found'] as const
+export const AUTOMATION_ERROR_CODES = ['automation-limit', 'active-limit', 'automation-archived', 'automation-not-active', 'automation-not-paused', 'definition-invalid', 'missing-permission', 'not-published', 'contact-not-found', 'version-not-found', 'recipe-not-found', 'automation-changed'] as const
+/** The automation as it is now, on 409 `automation-changed`; null for any other failure. */
+export function automationNow(e: unknown): AutomationDetail | null {
+  const current = e instanceof ApiError && e.code === 'automation-changed' ? (e.problem.extra?.current as AutomationDetail | undefined) : undefined
+  return current && typeof current.revision === 'string' ? current : null
+}
+
 export function automationError(p: ApiProblem): string {
   if ((AUTOMATION_ERROR_CODES as readonly string[]).includes(p.code)) return `automations.errors.${p.code}`
   if (p.status === 422) return 'automations.errors.definition-invalid'

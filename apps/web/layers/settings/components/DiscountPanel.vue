@@ -5,9 +5,12 @@ import { discountBody, discountForm, discountPatch, validateDiscount, type Disco
 const props = defineProps<{ discount: Discount | null; mayEdit: boolean }>()
 const emit = defineEmits<{ close: []; saved: [discount: Discount]; remove: [discount: Discount]; dirty: [boolean] }>()
 const { t, locale } = useI18n()
-const form = ref(discountForm(props.discount))
-const original = JSON.stringify(form.value)
-const dirty = computed(() => JSON.stringify(form.value) !== original)
+const { currency, timeZone } = useWorkspaceSettings()
+const form = ref(discountForm(props.discount, currency.value, timeZone.value))
+const original = ref(JSON.stringify(form.value))
+const dirty = computed(() => JSON.stringify(form.value) !== original.value)
+// amounts are written with the currency's decimals and days are the shop's: once both are known
+watch([currency, timeZone], () => { if (!dirty.value) { form.value = discountForm(props.discount, currency.value, timeZone.value); original.value = JSON.stringify(form.value) } })
 watch(dirty, (v) => emit('dirty', v))
 const used = computed(() => (props.discount?.used_count ?? 0) > 0)
 const locked = computed(() => !props.mayEdit || !!props.discount?.archived)
@@ -17,13 +20,13 @@ const { busy, run, message } = useSettingsAction()
 const problem = ref('')
 const once = inWorkspaceOnce()
 async function save() {
-  errors.value = validateDiscount(form.value)
+  errors.value = validateDiscount(form.value, currency.value)
   problem.value = ''
   if (Object.keys(errors.value).length) return void nextTick(() => focusFirstInvalid(document))
   await run('save', async () => {
     const res = props.discount
-      ? await call(useApi().PATCH('/selling/discounts/{discount}', { params: { ...inWorkspace(), path: { discount: props.discount.id } }, body: discountPatch(form.value, props.discount) }))
-      : await call(useApi().POST('/selling/discounts', { params: once, body: discountBody(form.value, null) }))
+      ? await call(useApi().PATCH('/selling/discounts/{discount}', { params: { ...inWorkspace(), path: { discount: props.discount.id } }, body: discountPatch(form.value, props.discount, currency.value, timeZone.value) }))
+      : await call(useApi().POST('/selling/discounts', { params: once, body: discountBody(form.value, null, currency.value, timeZone.value) }))
     emit('dirty', false)
     emit('saved', res.data)
   }, t('discounts.saved'), (e) => {
@@ -52,10 +55,10 @@ const subtitle = computed(() => (props.discount ? [t(props.discount.automatic ? 
           <div class="grid grid-cols-2 items-start gap-3">
             <template v-if="form.kind === 'percent'">
               <UiInput v-model="form.percent" :label="t('discounts.kind.percent')" suffix="%" inputmode="numeric" dir="ltr" :error="err('percent')" />
-              <UiInput v-model="form.max" :label="t('discounts.max')" :prefix="currencyLabel('EGP', locale)" :placeholder="t('discounts.noLimit')" inputmode="decimal" dir="ltr" :error="err('max')" />
+              <UiInput v-model="form.max" :label="t('discounts.max')" :prefix="currencyLabel(currency, locale)" :placeholder="t('discounts.noLimit')" inputmode="decimal" dir="ltr" :error="err('max')" />
             </template>
-            <UiInput v-if="form.kind === 'fixed'" v-model="form.amount" :label="t('discounts.kind.fixed')" :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" :error="err('amount')" />
-            <UiInput v-model="form.min" :label="t('discounts.min')" :prefix="currencyLabel('EGP', locale)" :placeholder="t('discounts.none')" inputmode="decimal" dir="ltr" :error="err('min')" />
+            <UiInput v-if="form.kind === 'fixed'" v-model="form.amount" :label="t('discounts.kind.fixed')" :prefix="currencyLabel(currency, locale)" inputmode="decimal" dir="ltr" :error="err('amount')" />
+            <UiInput v-model="form.min" :label="t('discounts.min')" :prefix="currencyLabel(currency, locale)" :placeholder="t('discounts.none')" inputmode="decimal" dir="ltr" :error="err('min')" />
             <UiInput v-model="form.uses" :label="t('discounts.uses')" :placeholder="t('discounts.noLimit')" inputmode="numeric" dir="ltr" :error="err('uses')" />
             <UiInput v-model="form.perCustomer" :label="t('discounts.perCustomer')" :placeholder="t('discounts.noLimit')" inputmode="numeric" dir="ltr" :error="err('perCustomer')" />
           </div>

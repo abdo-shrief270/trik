@@ -12,6 +12,9 @@ export interface ApiProblem {
   reason?: string
   /** `feature-needs`: the features that are in the way, and for how many workspaces. */
   needs?: { feature: string; workspaces: number }[]
+  /** `feature-changed`: which feature, and how it is now. Read it with `featureNow()`. */
+  feature?: string
+  current?: unknown
 }
 
 export class ApiError extends Error {
@@ -35,13 +38,15 @@ export class ApiError extends Error {
 /** Any failed response body as a problem (problem+json from the API, anything else from a proxy). */
 export function toProblem(status: number, body: unknown): ApiProblem {
   if (body && typeof body === 'object' && typeof (body as { code?: unknown }).code === 'string') {
-    const b = body as { code: string; detail?: unknown; errors?: unknown; reason?: unknown; needs?: unknown }
+    const b = body as { code: string; detail?: unknown; errors?: unknown; reason?: unknown; needs?: unknown; feature?: unknown; current?: unknown }
     return {
       status,
       code: b.code,
       detail: typeof b.detail === 'string' ? b.detail : undefined,
       errors: b.errors && typeof b.errors === 'object' ? (b.errors as Record<string, string[]>) : undefined,
       reason: typeof b.reason === 'string' ? b.reason : undefined,
+      ...(typeof b.feature === 'string' ? { feature: b.feature } : {}),
+      ...(b.current && typeof b.current === 'object' ? { current: b.current } : {}),
       ...(Array.isArray(b.needs) ? { needs: b.needs as ApiProblem['needs'] } : {}),
     }
   }

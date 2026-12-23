@@ -73,7 +73,7 @@ export interface ViewFilters {
   /** Comma-separated channels (WP26). Not part of a saved view: see `savableFilters`. */
   channel?: string
   order?: OrderFilter
-  /** Not part of a saved view either. */
+  /** A saved view keeps it beside its filters. */
   sort?: 'oldest_waiting'
 }
 
@@ -112,7 +112,7 @@ export function stateFromFilters(f: ViewFilters | null | undefined): { state: In
   return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true, team: v.team || null, overdue: v.overdue === true, number: v.number || null, ...(v.channel ? { channel: parseChannels(v.channel) } : {}), ...(assignee ? { assignee } : {}), ...(isOrderFilter(v.order) ? { order: v.order } : {}) }, q: v.q ?? '' }
 }
 
-/** What a saved view may keep (POST /inbox/views): the list filters without the channel and the sort, which the API does not store. */
+/** The `filters` of a saved view (POST /inbox/views): the list's without the channel, which the API does not store, and the sort, which is a field of its own. */
 export function savableFilters(f: ViewFilters): ViewFilters {
   const { channel: _channel, sort: _sort, ...rest } = f
   return rest
@@ -123,6 +123,15 @@ export function sameFilters(a: ViewFilters, b: ViewFilters): boolean {
   const norm = (f: ViewFilters) => JSON.stringify(Object.entries(f).filter(([, v]) => v !== undefined && v !== false && v !== '').sort(([x], [y]) => x.localeCompare(y)))
   return norm(a) === norm(b)
 }
+
+interface SavedList { filters?: ViewFilters | null; sort?: string | null }
+/** A saved view, sorted as it was saved, back as a view (and its search text). */
+export function stateFromView(v: SavedList): { state: InboxViewState; q: string } {
+  const { state, q } = stateFromFilters(v.filters)
+  return { state: { ...state, sort: v.sort === 'oldest_waiting' ? v.sort : null }, q }
+}
+/** Is this saved view the list on screen (`f`: its filters)? The sort counts: the same filters sorted another way are another view. */
+export const sameView = (v: SavedList, f: ViewFilters): boolean => sameFilters(v.filters ?? {}, savableFilters(f)) && (v.sort === 'oldest_waiting') === (f.sort === 'oldest_waiting')
 
 /** How many narrowing filters are on (the number on the "Filters" button). */
 export const narrowingCount = (s: InboxViewState): number =>
