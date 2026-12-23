@@ -26,6 +26,14 @@ describe('the days of a filter are the shop\'s days', () => {
   })
 })
 
+describe('the city', () => {
+  it('goes out as the summary names it, a Gulf region too, and never as anything else', () => {
+    const ask = (governorate: string) => boardQuery({ ...emptyFilters(), governorate }).governorate
+    expect(['C', 'ALX', 'SA-01', 'AE-DU'].map(ask)).toEqual(['C', 'ALX', 'SA-01', 'AE-DU'])
+    expect(['', 'cairo', 'SA-', 'C;1'].map(ask)).toEqual([undefined, undefined, undefined, undefined])
+  })
+})
+
 describe('risk bands', () => {
   const ask = (risk: ('high' | 'medium' | 'low')[], bands?: { high_from: number; medium_from: number }) => boardQuery({ ...emptyFilters(), risk }, 'UTC', bands)
   it('one is the API\'s band, high and medium together are everything from the seller\'s medium up', () => {

@@ -65,6 +65,8 @@ const riskOptions = computed(() => {
   const range = { high: t('board.band.from', { n: high }), medium: t('board.band.between', { from: medium, to: high - 1 }), low: t('board.band.under', { n: medium }) }
   return RISK_BANDS.map((b) => ({ value: b, label: `${t(`board.risk.${b}`)} ${range[b]}`, count: summary.value?.risk?.[b], dot: { high: 'bg-danger', medium: 'bg-risk-medium', low: 'bg-success' }[b] }))
 })
+// the risk score turned off while its filter was on: the filter's boxes are gone, and the API refuses the whole list with it
+watch(() => enabled('risk'), (on) => { if (!on && filters.value.risk.length) filters.value = { ...filters.value, risk: [] } })
 const risk = computed({ get: () => filters.value.risk as string[], set: (v: string[]) => (filters.value = { ...filters.value, risk: toggleBand(filters.value.risk, v) }) })
 /** The cities with the most orders still to confirm, one press away; every other one is in the list under them. */
 const TOP_CITIES = 5
