@@ -7,6 +7,15 @@ const { conflict, decide, busy } = useAutomationEditorContext()
 const { t } = useI18n()
 const when = useWhen()
 const open = computed({ get: () => conflict.value !== null, set: (v) => { if (!v) decide(null) } })
+// the button that asked is off while it works, so the dialog has nothing to give the keyboard back to when it closes
+let asked = false
+watch(conflict, (c) => { if (c) asked = true })
+watch(busy, async (now) => {
+  if (now || !asked) return
+  asked = false
+  await nextTick()
+  if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-save]:enabled, [data-publish]:enabled')?.focus()
+})
 </script>
 
 <template>
