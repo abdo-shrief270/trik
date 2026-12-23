@@ -42,6 +42,15 @@ it('fingerprints a multipart body by its fields and its files, not its (empty) r
     expect(RequestFingerprint::of($json))->toBe(hash('sha256', '{"a":1}'));
 });
 
+it('fingerprints fields and file names that are not UTF-8 (a client\'s mistake is never a 500)', function (): void {
+    $file = fn (string $name): array => ['file' => UploadedFile::fake()->createWithContent($name, 'x')];
+    $one = RequestFingerprint::of(multipartRequest(['note' => "caf\xE9"], $file("\xE9.pdf")));
+
+    expect(RequestFingerprint::of(multipartRequest(['note' => "caf\xE9"], $file("\xE9.pdf"))))->toBe($one)
+        ->and(RequestFingerprint::of(multipartRequest(['note' => "caf\xE8"], $file("\xE9.pdf"))))->not->toBe($one)
+        ->and(RequestFingerprint::of(multipartRequest(['note' => "caf\xE9"], $file("\xE8.pdf"))))->not->toBe($one);
+});
+
 it('refuses a reused API-key Idempotency-Key with another multipart body', function (): void {
     config(['trik.idempotency.budget.workspace_bytes_per_window' => 0]);
     $calls = 0;

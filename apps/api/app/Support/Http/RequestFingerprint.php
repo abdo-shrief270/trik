@@ -37,6 +37,10 @@ final class RequestFingerprint
         $fields = $request->request->all();
         ksort($fields);
 
-        return 'multipart:'.json_encode(['fields' => $fields, 'files' => $files], JSON_THROW_ON_ERROR);
+        $body = ['fields' => $fields, 'files' => $files];
+        // bytes that aren't UTF-8 (a field or a file's name) have no JSON: serialised instead, never a 500
+        $json = json_encode($body);
+
+        return 'multipart:'.($json === false ? serialize($body) : $json);
     }
 }
