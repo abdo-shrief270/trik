@@ -117,6 +117,8 @@ final class ChangePlan
             $charge = false;
 
             if ($sub->status === SubscriptionStatus::Trialing && ! $startNow) {
+                // a checkout left earlier must not start the plan of that time: paid later, its money is credit
+                $this->invoices->voidOpen(InvoiceKind::Start);
                 $this->plans->snapshot($sub, $plan->key, $plan->currency);
                 $sub->forceFill(['interval' => $interval, 'plan_chosen_at' => $now, 'cancel_at_period_end' => false, 'cancelled_at' => null]);
                 $this->subscriptions->save($sub);
@@ -130,7 +132,7 @@ final class ChangePlan
                     $this->plans->snapshot($sub, $plan->key, $plan->currency);
                     $sub->forceFill(['interval' => $interval]);
                 }
-                $sub->forceFill(['plan_chosen_at' => $now, 'cancel_at_period_end' => false, 'currency' => $plan->currency]);
+                $sub->forceFill(['plan_chosen_at' => $now, 'cancel_at_period_end' => false, 'cancelled_at' => null, 'currency' => $plan->currency]);
                 $this->subscriptions->save($sub);
                 $end = $now->addMonthsNoOverflow($interval === Interval::Year ? 12 : 1);
                 $invoice = $this->invoices->issue($sub, $plan->key, $interval, InvoiceKind::Start, [$this->invoices->planLine($plan, $interval, $now, $end)], $now, $end, 'start:'.Str::uuid7());

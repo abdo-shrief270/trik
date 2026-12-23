@@ -172,6 +172,42 @@ it('bills the plan that was chosen when the seller leaves the checkout, not the 
     expect($invoice)->toMatchArray(['kind' => 'subscription', 'plan' => 'starter', 'total' => intdiv(49_900 * 12 * 85, 100)]);
 });
 
+it('bills the last plan chosen once, however late an earlier checkout is paid', function (bool $afterTheTrial): void {
+    $left = billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'start_now' => true])->assertOk()->json('data');
+    billPost($this->h, '/v1/billing/subscription', ['plan' => 'growth'])->assertOk()->assertJsonPath('data.subscription.open_invoice', null); // the choice that counts
+    $pay = fn () => billPost($this->h, "/v1/billing/payments/{$left['checkout']['payment_id']}/fake-complete", ['outcome' => 'paid'])->assertOk();
+    $trialEnds = function (): void {
+        $this->travel(14)->days();
+        $this->travel(1)->minutes();
+        billCycle($this->ws);
+        billCycle($this->ws);
+    };
+    if ($afterTheTrial) {
+        $trialEnds();
+        $pay();
+    } else {
+        $pay();
+        expect(inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data'))->toMatchArray(['status' => 'trialing', 'credit_balance' => 49_900]);
+        $trialEnds();
+    }
+    $live = array_values(array_filter(billInvoices($this->h), fn (array $i): bool => $i['status'] !== 'void'));
+    expect($live)->toHaveCount(1)->and($live[0])->toMatchArray(['kind' => 'subscription', 'plan' => 'growth', 'total' => 149_900, 'credit_applied' => 49_900, 'amount_due' => 100_000]);
+    expect(inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data.plan.key'))->toBe('growth');
+})->with(['paid during the trial' => [false], 'paid after it ended' => [true]]);
+
+it('starts the chosen plan once when its own checkout is paid after the trial ended', function (): void {
+    $left = billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'start_now' => true])->assertOk()->json('data');
+    $this->travel(14)->days();
+    $this->travel(1)->minutes();
+    billCycle($this->ws);
+    expect(inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data.status'))->toBe('past_due');
+    billPost($this->h, "/v1/billing/payments/{$left['checkout']['payment_id']}/fake-complete", ['outcome' => 'paid'])->assertOk();
+    billCycle($this->ws);
+    $live = array_values(array_filter(billInvoices($this->h), fn (array $i): bool => $i['status'] !== 'void'));
+    expect($live)->toHaveCount(1)->and($live[0])->toMatchArray(['status' => 'paid', 'plan' => 'starter', 'total' => 49_900]);
+    expect(inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data'))->toMatchArray(['status' => 'active', 'credit_balance' => 0]);
+});
+
 /** An active monthly subscription on $plan, paid, with a saved method; returns nothing. */
 function billActive(array $h, string $plan, string $interval = 'month'): void
 {
