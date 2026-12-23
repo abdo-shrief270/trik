@@ -26,7 +26,7 @@ final class RiskReasons
 
     /**
      * @param  array{code: string, points: int, params: array<string, int|float>}  $reason
-     * @return array{code: string, points: int, params: array<string, int|float>, text: array{ar: string, en: string}}
+     * @return array{code: string, points: int, params: object, text: array{ar: string, en: string}}
      */
     public static function describe(array $reason): array
     {
@@ -37,6 +37,7 @@ final class RiskReasons
         }
         $text = self::TEXT[$reason['code']] ?? ['ar' => $reason['code'], 'en' => $reason['code']];
 
-        return [...$reason, 'text' => ['ar' => strtr($text['ar'], $replace), 'en' => strtr($text['en'], $replace)]];
+        // an object also when empty: the contract (and the app) reads params by name, never as a list
+        return [...$reason, 'params' => (object) $params, 'text' => ['ar' => strtr($text['ar'], $replace), 'en' => strtr($text['en'], $replace)]];
     }
 }

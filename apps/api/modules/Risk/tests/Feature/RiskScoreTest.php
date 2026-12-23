@@ -93,6 +93,12 @@ it('flags incomplete addresses and unusually large orders', function (): void {
         ->and(riskOf($this->ws, $order))->toBe(65);
 });
 
+it('gives every reason its params as an object, also when there are none', function (): void {
+    $order = riskOrder($this->ws, 'P-1');
+    $body = (string) inboxAs($this->owner['headers'])->getJson("/v1/orders/{$order->id}/risk")->assertOk()->getContent();
+    expect($body)->toContain('"code":"first_order"')->not->toContain('"params":[]');
+});
+
 it('does nothing where the feature is off', function (): void {
     config(['trik.features.risk' => 'none']);
     $order = riskOrder($this->ws, 'D-1');
