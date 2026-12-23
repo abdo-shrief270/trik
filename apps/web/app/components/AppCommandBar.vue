@@ -7,8 +7,8 @@ import { AGENT_STATUSES } from '../utils/agentStatus'
  * The seller app's command bar (M5): Ctrl+K / Cmd+K from anywhere, or the search icon in the rail. It lists the
  * pages this member may open (the same lists as the menus: permissions and features decide), and the actions
  * that are theirs to take: a new order, switching workspace, their own status, the theme, the language, the
- * shortcuts, support and signing out. Server search (customers, orders, conversations) plugs in through
- * `useCommandBar().provideSearch()`; until it does, nothing pretends to search.
+ * shortcuts, support and signing out. Where the `command_bar` feature is on it also finds customers, orders and conversations
+ * (`useServerSearch()`); where it is not, nothing pretends to search.
  */
 const { t, locale } = useI18n()
 const session = useSessionStore()
@@ -17,6 +17,7 @@ const { enabled, view, isNew } = useFeatures()
 // The organisation page: only for someone in the people list of this workspace's organisation (as in SettingsNav).
 const inOrganisation = computed(() => session.organizations.some((o) => o.id && o.id === session.workspace?.organization_id))
 const command = useCommandBar()
+useServerSearch()
 const toast = useToast()
 const theme = useTheme()
 const { other, set: setLanguage } = useLanguage()

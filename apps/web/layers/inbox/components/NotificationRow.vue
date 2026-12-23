@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import { describeNotification, notifyAction, notifyTime, type ApiNotification, type NotifyRoute, type NotifyTone } from '../utils/notifications'
+import { describeNotification, notifyAction, notifyTime, type ApiNotification, type NotifyAccess, type NotifyRoute, type NotifyTone } from '../utils/notifications'
 
 /**
  * One notification (W64, X5): an icon by kind, what happened, a detail line, the time, the unread dot and, for an
  * order that needs someone, one button. The row is a link only when `to` is set (the caller decides, from the
  * person's permissions and the workspace's features); an unread row that leads nowhere is a button that marks it read.
  */
-const props = defineProps<{ item: ApiNotification; to: NotifyRoute | null; timeZone: string }>()
-const emit = defineEmits<{ open: [ApiNotification]; read: [ApiNotification] }>()
+const props = defineProps<{ item: ApiNotification; to: NotifyRoute | null; timeZone: string; access: NotifyAccess; /** Its order is being confirmed. */ busy?: boolean }>()
+const emit = defineEmits<{ open: [ApiNotification]; read: [ApiNotification]; confirm: [ApiNotification, string] }>()
 const { t, locale } = useI18n()
 const NuxtLink = resolveComponent('NuxtLink')
 
 const isolated = (params: Record<string, string> = {}) => Object.fromEntries(Object.entries(params).map(([k, v]) => [k, isolate(v)]))
-const says = computed(() => describeNotification(props.item, orderNo))
+const says = computed(() => describeNotification(props.item, orderNo, (m) => formatMoney(m, locale.value)))
 const detail = computed(() => says.value.detail.map((p) => ('text' in p ? isolate(p.text) : t(p.key, isolated(p.params)))).join(' · '))
-const action = computed(() => notifyAction(props.item, props.to))
+const action = computed(() => notifyAction(props.item, props.to, props.access))
 const tones: Record<NotifyTone, string> = {
   indigo: 'bg-indigo-soft text-indigo-strong',
   neutral: 'bg-surface-sunken text-soft',
@@ -48,7 +48,8 @@ function press() {
       <time class="mt-0.5 block text-caption text-muted tabular-nums" :datetime="item.created_at">{{ notifyTime(item.created_at, locale, timeZone) }}</time>
       <span v-if="!item.read" class="sr-only">{{ t('notify.unreadOne') }}</span>
     </component>
-    <UiButton v-if="action" size="sm" variant="secondary" class="shrink-0 max-md:min-h-11" :to="action.to" @click="emit('open', item)">{{ t(action.key) }}</UiButton>
+    <UiButton v-if="action?.confirm" size="sm" variant="secondary" class="shrink-0 max-md:min-h-11" :loading="busy" data-notify-confirm @click="emit('confirm', item, action.confirm)">{{ t(action.key) }}</UiButton>
+    <UiButton v-else-if="action" size="sm" variant="secondary" class="shrink-0 max-md:min-h-11" :to="action.to" @click="emit('open', item)">{{ t(action.key) }}</UiButton>
     <span class="mt-1.5 size-2 shrink-0 rounded-pill" :class="item.read ? '' : 'bg-indigo'" :title="item.read ? undefined : t('notify.unreadOne')" aria-hidden="true" />
   </li>
 </template>

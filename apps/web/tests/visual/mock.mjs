@@ -687,7 +687,11 @@ const NEWS = [
   ['order', 'delivery_failed', { type: 'order', id: FIRST_ID }, null, { customer_name: 'هدى نبيل', order_number: '#1039', status: 'failed_attempt' }, false, 0.6],
   ['mention', 'mentioned', { type: 'conversation', id: FIRST_ID }, { id: member(2), name: 'كريم سامي' }, { customer_name: 'منى أحمد', note_id: uuid('note', 10) }, false, 0.9],
   ['assignment', 'assigned', { type: 'conversation', id: FIRST_ID }, { id: member(2), name: 'كريم سامي' }, { customer_name: 'سارة محمود', source: 'person' }, true, 1.6],
-  ['order', 'order_needs_call', { type: 'order', id: FIRST_ID }, null, { customer_name: 'Youssef Ali', order_number: '#1050' }, false, 2.4],
+  ['order', 'deposit_paid', { type: 'order', id: FIRST_ID }, null, { customer_name: 'Youssef Ali', order_number: '#1050', amount: 15000, currency: 'EGP' }, false, 0.7],
+  ['assignment', 'customer_replied', { type: 'conversation', id: FIRST_ID }, null, { customer_name: 'سارة محمود' }, false, 1.8],
+  ['order', 'order_needs_call', { type: 'order', id: FIRST_ID }, null, { customer_name: 'Youssef Ali', order_number: '#1050', reason: 'no_reply' }, false, 2.4],
+  ['order', 'order_refused', { type: 'order', id: FIRST_ID }, null, { customer_name: 'سلمى فؤاد', order_number: '#1036' }, true, 19],
+  ['system', 'template_approved', { type: 'template', id: uuid('template', 1) }, null, { template_name: 'order_reminder_ar', language: 'ar' }, true, 19.5],
   ['system', 'campaign_finished', { type: 'campaign', id: FIRST_ID }, null, { campaign_name: 'كولكشن الشتا', status: 'completed' }, true, 20],
   ['assignment', 'assigned', null, null, { source: 'auto' }, true, 27],
 ].map(([kind, event, target, actor, data, read, hours], i) => ({ id: uuid('news', i), kind, event, target, actor, data, read, read_at: read ? ago(hours) : null, created_at: ago(hours) }))
@@ -711,7 +715,7 @@ function inboxScreens(pathname, method, state) {
   if (pathname === '/notifications/unread-count') return ok({ unread: blank ? 0 : 3, by_kind: { mention: blank ? 0 : 1, assignment: 0, order: blank ? 0 : 2, system: 0 } })
   if (pathname === '/notifications/read') return ok({ unread: 0, by_kind: { mention: 0, assignment: 0, order: 0, system: 0 } })
   if (pathname === '/notifications') return page(NEWS)
-  if (pathname === '/crm/duplicates') return page(PAIRS)
+  if (pathname === '/crm/duplicates') return ok(blank ? [] : PAIRS, 200, { per_page: 25, next_cursor: null, prev_cursor: null, totals: blank ? { open: 0, merged: 0, dismissed: 0 } : { open: 7, merged: 12, dismissed: 3 }, last_scan: blank ? null : { at: ago(13), customers: 3412 } })
   if (pathname === '/crm/merges') return page(MERGES)
   if (/^\/contacts\/[^/]+\/duplicates$/.test(pathname)) return ok(blank ? [] : PAIRS.slice(0, 2).map((p) => ({ contact: p.contacts[1], reasons: p.reasons, score: p.score })))
   // the second customer of the pair under review: another number, another name, and an opt-out
@@ -751,7 +755,7 @@ function sellerHandlers(state, locale = 'ar') {
       // orders and home: the catalogue picker (couriers and profit are on below)
       chat_commerce: true,
       // the inbox (UI refresh): files, payment links, suggestions, other channels with comments, duplicates, profit, couriers, notifications
-      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, notifications: state !== 'notifyoff', contacts: true } } }),
+      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, command_bar: true, order_exports: true, notifications: state !== 'notifyoff', contacts: true } } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -1239,7 +1243,7 @@ function polish(pathname, body, state, url = '') {
 }
 
 // ---------- orders and home (W2 to W9, C6): one shop's day, the same orders on every screen ----------
-const ORDER_PERMS = ['couriers.shipments.create', 'couriers.settings.view', 'couriers.returns.request', 'couriers.returns.manage', 'profit.finance.read', 'commerce.catalog.view', 'confirmation.calls.work', 'payments.deposits.record', 'payments.deposits.waive', 'confirmation.holds.release', 'risk.settings.manage', 'inbox.conversations.view', 'workspace.members.view']
+const ORDER_PERMS = ['couriers.shipments.create', 'couriers.settings.view', 'couriers.returns.request', 'couriers.returns.manage', 'profit.finance.read', 'commerce.catalog.view', 'confirmation.calls.work', 'payments.deposits.record', 'payments.deposits.waive', 'confirmation.holds.release', 'risk.settings.manage', 'inbox.conversations.view', 'workspace.members.view', 'orders.orders.export', 'orders.orders.confirm', 'contacts.contacts.view']
 const EGP = (pounds) => ({ amount: pounds * 100, currency: 'EGP' })
 const AREAS = [['C', 'المعادي', 'شارع 9'], ['GZ', 'الدقي', 'شارع التحرير'], ['ALX', 'سموحة', 'شارع فوزي معاذ'], ['DK', 'المنصورة', 'شارع الجمهورية'], ['C', 'مدينة نصر', 'شارع عباس العقاد'], ['GZ', '6 أكتوبر', 'المحور المركزي']]
 // [status, stage, risk, waiting hours, extras]
@@ -1278,17 +1282,18 @@ function dayOrder(i) {
   }
 }
 const SHOP_DAY = Array.from({ length: DAY_ORDERS.length }, (_, i) => dayOrder(i))
+const withProfit = (o, i) => ({ ...o, net_profit: PROFITS[i % PROFITS.length] === null ? null : { ...EGP(PROFITS[i % PROFITS.length]), estimated: !['delivered', 'returned'].includes(o.status) } })
 const RESCUES = [
   ['needs_agent', 2, 'session', 'date', new Date(Date.now() + 40 * 3_600_000).toISOString().slice(0, 10), 'courier-unsupported', 4], ['needs_agent', 1, 'session', 'address', null, 'courier-unsupported', 20], ['sent', 1, 'template', null, null, null, 30],
   ['rescheduled', 1, 'session', 'date', new Date(Date.now() + 40 * 3_600_000).toISOString().slice(0, 10), 'ok', 0],
 ].map(([status, attempt, channel, answer, chosen_date, courier_result, closes], i) => ({
   id: uuid('rescue', i), attempt, status, reason: null, channel, answer, chosen_date, courier_result, due_at: ago(6), expires_at: closes ? new Date(Date.now() + closes * 3_600_000).toISOString() : null, answered_at: answer ? ago(2) : null, created_at: ago(6 + i),
-  order_id: SHOP_DAY[9 + (i % 2)].id, order_number: SHOP_DAY[9 + (i % 2)].number, customer_name: SHOP_DAY[9 + (i % 2)].customer.name,
+  order_id: SHOP_DAY[9 + (i % 2)].id, order_number: SHOP_DAY[9 + (i % 2)].number, customer_name: SHOP_DAY[9 + (i % 2)].customer.name, courier: SHOP_DAY[9 + (i % 2)].delivery.courier,
 }))
 const RETURNS = [
   ['exchange', 'requested', 'size', 'ضيق عند الوسط، محتاجة المقاس الأكبر', 2], ['return', 'requested', 'damaged', null, 5], ['return', 'approved', 'wrong_item', null, 48], ['return', 'pickup_booked', 'late', null, 72], ['return', 'received', 'size', null, 96], ['return', 'refunded', 'changed_mind', null, 200],
 ].map(([kind, status, reason_code, reason, h], i) => ({
-  id: uuid('return', i), order_id: SHOP_DAY[(10 + i) % SHOP_DAY.length].id, kind, status, reason_code, reason, items: [{ title: pick(PRODUCTS, i), quantity: 1 + (i % 2) }], photos: i === 0 ? [{ n: 1, url: '/x' }, { n: 2, url: '/x' }] : [],
+  id: uuid('return', i), order_id: SHOP_DAY[(10 + i) % SHOP_DAY.length].id, order_number: SHOP_DAY[(10 + i) % SHOP_DAY.length].number, customer_name: SHOP_DAY[(10 + i) % SHOP_DAY.length].customer.name, courier: i % 2 ? 'Mylerz' : 'Bosta', kind, status, reason_code, reason, items: [{ title: pick(PRODUCTS, i), quantity: 1 + (i % 2) }], photos: i === 0 ? [{ n: 1, url: '/x' }, { n: 2, url: '/x' }] : [],
   pickup: status === 'pickup_booked' ? { id: uuid('shipment', 9), provider: 'bosta', booking_state: 'booked', tracking_number: 'BST-R-1190', tracking_url: null, status: null } : null,
   refund: status === 'refunded' ? { amount: 48000, method: 'wallet', reference: null } : null, exchange_order_id: null, decision_note: null, requested_by: uuid('user', 1), decided_by: null, decided_at: i > 1 ? ago(h - 5) : null, received_at: i > 3 ? ago(h - 40) : null, resolved_at: i > 4 ? ago(20) : null, created_at: ago(h), updated_at: ago(h),
 }))
@@ -1307,11 +1312,11 @@ function ordersPack(pathname, method, state, url) {
     const one = pathname.match(/^\/orders\/([0-9a-f-]{36})$/)
     // the order page's own states (`shipped`, `book`) keep the story they had
     if (one && state !== 'shipped' && state !== 'book') return ok(mask(SHOP_DAY.find((o) => o.id === one[1]) ?? SHOP_DAY[0]))
-    if (pathname === '/orders') return list(SHOP_DAY.filter((o) => (!q.get('status') || o.status === q.get('status')) && (!q.get('needs_address_fix') || o.address.needs_fix)).map(mask))
+    if (pathname === '/orders') return list(SHOP_DAY.filter((o) => (!q.get('status') || o.status === q.get('status')) && (!q.get('needs_address_fix') || o.address.needs_fix)).map(withProfit).map(mask))
     if (pathname === '/orders/board') {
       const stage = q.get('stage') ?? 'new'
       const rows = SHOP_DAY.filter((o) => o.stage === stage).sort((a, b) => b.waiting_seconds - a.waiting_seconds)
-      return { status: 200, body: { stage, counts: { new: 6, awaiting_customer: 14, needs_call: 9, confirmed: 61, cancelled: 7 }, data: rows.map(mask), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
+      return { status: 200, body: { stage, counts: { new: 6, awaiting_customer: 14, needs_call: 9, confirmed: 61, cancelled: 7 }, data: rows.map((o) => ({ ...o, ladder: LADDERS[stage]?.(o) ?? null })).map(mask), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
     }
     if (/^\/orders\/[^/]+\/change-requests$/.test(pathname) && state !== 'shipped' && state !== 'book' && pathname.split('/')[2] !== FIRST_ID) return ok([])
     if (/^\/orders\/[^/]+\/deposit$/.test(pathname)) return ok({ id: uuid('deposit', 1), order_id: FIRST_ID, status: 'requested', method: 'manual', amount: EGP(200), expires_at: new Date(Date.now() + 12 * 3_600_000).toISOString(), gateway: null, link_url: null, received_via: null, waive_reason: null, has_proof: false })
@@ -1328,11 +1333,17 @@ function ordersPack(pathname, method, state, url) {
     if (/^\/profit\/orders\//.test(pathname)) return ok({ order_id: SHOP_DAY[0].id, day: dayOf(0), status: 'confirming', outcome: 'open', currency: 'EGP', revenue: 125000, product_cost: 70500, shipping_cost: 6500, return_cost: 0, cod_fee: 1600, payment_fee: 0, message_cost: 90, ad_cost: 14000, profit: 32310, estimated: true, missing: ['payment_fee'], attribution: null, computed_at: ago(0.5) })
     if (pathname === '/calls') {
       const row = (o, n, over = {}) => ({ id: uuid('call', n), order_id: o.id, status: 'open', mine: false, reason: pick(['no_reply', 'risk_hold', 'change_requested', 'duplicate', 'deposit_expired', 'no_reply'], n), attempts: n % 3, last_outcome: n % 3 ? 'no_answer' : null, due_at: ago(1), claimed_by: null, order: { id: o.id, number: o.number, contact_id: o.contact_id, customer_name: o.customer.name, phone: mask(o).customer.phone, total: o.total, cod_amount: o.cod_amount, governorate: o.address.governorate, risk_score: o.risk_score, status: o.status }, ...over })
-      return ok([row(SHOP_DAY[3], 0, { mine: true, status: 'claimed', attempts: 1, last_outcome: 'no_answer' }), row(SHOP_DAY[1], 1), row(SHOP_DAY[0], 2), row(SHOP_DAY[6], 3), row(SHOP_DAY[4], 4, { status: 'claimed' }), row(SHOP_DAY[5], 5)], { meta: { per_page: 50, next_cursor: null, due: 9, open: 14 } })
+      return ok([row(SHOP_DAY[3], 0, { mine: true, status: 'claimed', attempts: 1, last_outcome: 'no_answer' }), row(SHOP_DAY[1], 1), row(SHOP_DAY[0], 2), row(SHOP_DAY[6], 3), row(SHOP_DAY[4], 4, { status: 'claimed' }), row(SHOP_DAY[5], 5)], { meta: { per_page: 50, next_cursor: null, due: 9, open: 14, reasons: { no_reply: 4, risk_hold: 2, change_requested: 1, duplicate: 1, deposit_expired: 1, team_request: 2 } } })
     }
   }
   if (pathname === '/couriers/rescues') return list(RESCUES.filter((r) => q.get('status') === r.status))
-  if (pathname === '/returns' && method === 'GET') return list(RETURNS.filter((r) => !q.get('status') || r.status === q.get('status')))
+  if (pathname === '/returns' && method === 'GET') {
+    const done = ['refunded', 'exchanged', 'closed', 'rejected', 'cancelled']
+    const rows = RETURNS.filter((r) => (!q.get('status') || (q.get('status') === 'open' ? !done.includes(r.status) : r.status === q.get('status'))) && (!q.get('kind') || r.kind === q.get('kind')))
+    const zero = (o) => (blank ? Object.fromEntries(Object.keys(o).map((k) => [k, 0])) : o)
+    const counts = { open: blank ? 0 : 11, status: zero({ requested: 4, approved: 2, rejected: 3, pickup_booked: 3, picked_up: 0, received: 2, refunded: 14, exchanged: 7, closed: 0, cancelled: 2 }), kind: zero({ return: 8, exchange: 3 }), reason: zero({ damaged: 3, wrong_item: 1, not_as_described: 1, size: 4, changed_mind: 1, late: 1, other: 0 }), courier: blank ? [] : [{ courier: 'Bosta', count: 7 }, { courier: 'Mylerz', count: 4 }] }
+    return { status: 200, body: { data: blank ? [] : rows, meta: { per_page: 20, next_cursor: null, prev_cursor: null }, counts } }
+  }
   if (/^\/returns\/[^/]+\/photos\//.test(pathname)) return { png: PIXEL }
   if (/^\/returns\/[^/]+/.test(pathname)) return ok(RETURNS[0])
   if (pathname === '/risk/estimate') return ok({ score: 34, threshold: 60, flagged: false, top: REASONS.slice(0, 2), reasons: [REASONS[1], REASONS[2], REASONS[3]], history: { orders: 2, delivered: 2, refused: 0, cancelled: 0 }, model: 'rules-1', estimate: true })
@@ -1374,7 +1385,18 @@ function chatActivity(page) {
     payments: [{ id: uuid('plink', 0), order_id: SHOP_DAY[0].id, method: 'link', purpose: 'deposit', provider: 'paymob', amount: EGP(200), status: 'open', message_id: messages.find((m) => m.direction === 'out')?.id ?? null, expires_at: new Date(Date.now() + 20 * 3_600_000).toISOString(), paid_at: null, at: ago(at(0)) }],
   }
 }
-function roundTwo(pathname, method, state) {
+const LADDERS = {
+  awaiting_customer: (o) => ({ step: o.deposit ? 'deposit' : 'reminder', status: 'sent', reason: null, messages_sent: 2, reminders_sent: 1, max_reminders: 2, next_at: new Date(Date.now() + 2 * 3_600_000).toISOString() }),
+  needs_call: (o) => ({ step: o.hold ? 'sms' : 'call', status: 'escalated', reason: o.hold ? 'not_on_whatsapp' : 'no_reply', messages_sent: o.hold ? 0 : 3, reminders_sent: o.hold ? 0 : 2, max_reminders: 2, next_at: ago(1) }),
+  new: (o) => (o.address.needs_fix ? null : { step: 'whatsapp', status: 'sent', reason: null, messages_sent: 1, reminders_sent: 0, max_reminders: 2, next_at: new Date(Date.now() + 3_600_000).toISOString() }),
+}
+const PROFITS = [212, 604, 96, 351, 318, 260, -95, 41, 512, 188, 77, -210, null]
+const EXPORT_ID = uuid('export', 40)
+const ORDER_EXPORTS = [['orders', 'running', null, null, 0.02, null], ['board', 'ready', 23, 4100, 3, 69], ['orders', 'ready', 18240, 4_870_000, 28, 44], ['orders', 'expired', 1200, null, 120, null], ['orders', 'failed', null, null, 130, null]]
+  .map(([kind, status, rows, size, h, left], i) => ({ id: i === 1 ? EXPORT_ID : uuid('export', 41 + i), kind, status, rows, size, error: null, created_at: ago(h), ready_at: left ? ago(h - 0.1) : null, expires_at: left ? new Date(Date.now() + left * 3_600_000).toISOString() : null }))
+
+function roundTwo(pathname, method, state, url) {
+  const q = new URL(url).searchParams
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, more = {}) => ({ status: 200, body: { data, ...more } })
   const n = (x) => (blank ? 0 : x)
@@ -1384,6 +1406,28 @@ function roundTwo(pathname, method, state) {
       numbers: blank ? [] : [31, 6].map((count, i) => ({ number_id: WA_NUMBER(i), count })), teammates: blank ? [] : [7, 9, 5, 4].map((count, i) => ({ user_id: member(i), count })),
       orders: { any: n(38), awaiting_confirmation: n(23), awaiting_deposit: n(5), high_risk: n(4), no_reply: n(9), delivery_issue: n(2) }, comments: n(12),
     }, { meta: { refresh_after: 5 } })
+  }
+  if (pathname === '/orders/counts') {
+    return ok({
+      total: n(q.get('status') === 'confirmed' ? 23 : 1284), status: Object.fromEntries([['new', 6], ['confirming', 23], ['awaiting_deposit', 5], ['confirmed', 23], ['ready_to_ship', 18], ['shipped', 118], ['delivered', 942], ['returned', 74], ['cancelled', 75]].map(([k, v]) => [k, n(v)])),
+      payment: { cod: n(1012), prepaid: n(198), deposit: n(74) }, courier: blank ? [] : [['Bosta', 612], ['J&T Express', 344], ['Aramex', 201], ['Mylerz', 127]].map(([courier, count]) => ({ courier, count })),
+      source: { chat: n(140), shopify: n(1010), easyorders: n(134), woocommerce: 0, custom: 0 }, profit: { profitable: n(1131), loss: n(153) },
+    })
+  }
+  if (pathname === '/orders/exports') return method === 'POST' ? { status: 202, body: { data: { ...ORDER_EXPORTS[0], status: 'queued' } } } : ok(blank ? [] : ORDER_EXPORTS)
+  if (pathname === '/confirmation/summary') {
+    return ok({
+      open: n(29), risk: { high: n(4), medium: n(8), low: n(11), unscored: n(6) }, risk_bands: { high_from: 60, medium_from: 40 },
+      governorates: blank ? [] : [['C', 12], ['GZ', 6], ['ALX', 3], ['DK', 2], [null, 2]].map(([code, count]) => ({ code, count })), deposits_today: blank ? [] : [{ amount: 340000, currency: 'EGP', orders: 17 }],
+    })
+  }
+  if (pathname === '/search') {
+    const who = { id: SHOP_DAY[0].contact_id, name: 'منى أحمد', phone: '201012345678', conversation_id: FIRST_ID }
+    return ok({
+      customers: [who, { ...who, id: uuid('contact', 20), name: 'منى شريف', phone: '201112340011', conversation_id: null }],
+      orders: [SHOP_DAY[0], SHOP_DAY[11]].map((o) => ({ id: o.id, number: o.number, status: o.status, total: o.total.amount, currency: 'EGP', customer_name: 'منى أحمد', contact_id: who.id, placed_at: o.placed_at })),
+      conversations: [{ id: FIRST_ID, contact_id: who.id, contact_name: 'منى أحمد', status: 'open', last_message_at: ago(0.2), unread_count: 3 }],
+    })
   }
   return null
 }
