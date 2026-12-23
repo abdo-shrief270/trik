@@ -28,7 +28,7 @@ final class FeaturePopulation
     {
         $states = [];
         foreach (Catalog::table('workspaces')->where('sandbox', false)->pluck('id') as $id) {
-            $states[(string) $id] = ['sandbox' => false, 'overrides' => [], 'picks' => [], 'plan' => null];
+            $states[(string) $id] = ['sandbox' => false, 'overrides' => [], 'picks' => [], 'plan' => null, 'plan_checked' => true];
         }
         foreach (Catalog::table('workspace_features')->get(['workspace_id', 'feature', 'enabled', 'ends_at', 'updated_at']) as $row) {
             if (isset($states[(string) $row->workspace_id])) {

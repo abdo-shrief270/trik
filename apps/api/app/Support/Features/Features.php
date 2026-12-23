@@ -30,7 +30,7 @@ use Throwable;
  *
  * @phpstan-type Override array{enabled: bool, ends_at: int|null, updated_at: int|null}
  * @phpstan-type Plan array{plan: string, until: string|null, period_end: string|null}
- * @phpstan-type State array{sandbox: bool, overrides: array<string, Override>, picks: array<string, int|null>, plan: Plan|null}
+ * @phpstan-type State array{sandbox: bool, overrides: array<string, Override>, picks: array<string, int|null>, plan: Plan|null, plan_checked?: bool}
  */
 final class Features
 {
@@ -196,28 +196,45 @@ final class Features
         $epoch = Memo::epoch();
         /** @var State $state */
         $state = Generational::remember(self::NAME, $workspaceId, self::TTL, static fn (): array => self::load($workspaceId));
+        if (! ($state['plan_checked'] ?? true) && Registry::soldByPlan()) {
+            // cached before any feature was sold by plan: read the plan now (until this entry is replaced)
+            $state['plan'] = app(WorkspacePlans::class)->of($workspaceId);
+            $state['plan_checked'] = true;
+        }
         Memo::put($key, $state, $epoch);
 
         return $state;
     }
 
-    /** @return State */
+    /**
+     * Two catalog queries (overrides; the sandbox flag with the picks) and, only when some feature is sold by plan, the
+     * plan from the workspace's shard.
+     *
+     * @return State
+     */
     public static function load(string $workspaceId): array
     {
         $overrides = [];
-        foreach (Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->get(['feature', 'enabled', 'ends_at', 'updated_at']) as $row) {
-            $overrides[(string) $row->feature] = ['enabled' => (bool) $row->enabled, 'ends_at' => Registry::ts($row->ends_at), 'updated_at' => Registry::ts($row->updated_at)];
+        foreach (Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->get(['feature', 'enabled', 'ends_at', 'updated_at']) as $o) {
+            $overrides[(string) $o->feature] = ['enabled' => (bool) $o->enabled, 'ends_at' => Registry::ts($o->ends_at), 'updated_at' => Registry::ts($o->updated_at)];
         }
+        // the sandbox flag and the workspace's picks in one query
+        $row = Catalog::table('workspaces')->where('id', $workspaceId)
+            ->selectRaw("(select coalesce(json_agg(json_build_object('feature', p.feature, 'added_at', p.added_at)), '[]'::json) from platform_feature_picks p where p.workspace_id = workspaces.id) as picks")
+            ->addSelect('sandbox')->first();
         $picks = [];
-        foreach (Catalog::table('platform_feature_picks')->where('workspace_id', $workspaceId)->get(['feature', 'added_at']) as $row) {
-            $picks[(string) $row->feature] = Registry::ts($row->added_at);
+        foreach (json_decode((string) ($row->picks ?? '[]'), true) ?: [] as $p) {
+            $picks[(string) $p['feature']] = Registry::ts($p['added_at'] ?? null);
         }
+        $byPlan = Registry::soldByPlan();
 
         return [
-            'sandbox' => (bool) Catalog::table('workspaces')->where('id', $workspaceId)->value('sandbox'),
+            'sandbox' => (bool) ($row->sandbox ?? false),
             'overrides' => $overrides,
             'picks' => $picks,
-            'plan' => app(WorkspacePlans::class)->of($workspaceId),
+            // no feature is sold by plan: no need to ask the shard (state() reloads once one is)
+            'plan' => $byPlan ? app(WorkspacePlans::class)->of($workspaceId) : null,
+            'plan_checked' => $byPlan,
         ];
     }
 

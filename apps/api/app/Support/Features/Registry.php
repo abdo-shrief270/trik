@@ -76,6 +76,20 @@ final class Registry
         return $rules;
     }
 
+    /** Whether any feature is (or is scheduled to be) sold by plan: only then is a workspace's plan read. */
+    public static function soldByPlan(): bool
+    {
+        foreach (self::raw()['changes'] as $changes) {
+            foreach ($changes as $change) {
+                if ($change['state'] === Rule::STATE_PLANS) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public static function now(): int
     {
         return CarbonImmutable::now()->getTimestamp();
@@ -88,36 +102,48 @@ final class Registry
         Generational::invalidate(self::NAME, self::ID);
     }
 
-    /** @return Raw */
+    /** @return Raw (one query: the rules, the active changes in order, and the release pause) */
     public static function load(): array
     {
+        $row = Catalog::selectOne(<<<'SQL'
+            select
+                (select coalesce(json_agg(json_build_object('feature', r.feature, 'stage', r.stage, 'seller_view', r.seller_view,
+                    'expected_at', r.expected_at, 'paused_at', r.paused_at, 'emergency_at', r.emergency_at)), '[]'::json)
+                 from platform_feature_rules r) as rules,
+                (select coalesce(json_agg(json_build_object('id', c.id, 'feature', c.feature, 'at', c.at, 'scheduled', c.scheduled,
+                    'state', c.state, 'plans', c.plans, 'percent', c.percent) order by c.at, c.created_at, c.id), '[]'::json)
+                 from platform_feature_changes c where c.status = 'active') as changes,
+                (select releases_paused_at from platform_feature_controls where id = 1) as releases_paused_at
+            SQL);
+        /** @var list<array<string, mixed>> $ruleRows */
+        $ruleRows = json_decode((string) ($row->rules ?? '[]'), true) ?: [];
+        /** @var list<array<string, mixed>> $changeRows */
+        $changeRows = json_decode((string) ($row->changes ?? '[]'), true) ?: [];
+
         $rules = [];
-        foreach (Catalog::table('platform_feature_rules')->get(['feature', 'stage', 'seller_view', 'expected_at', 'paused_at', 'emergency_at']) as $row) {
-            $rules[(string) $row->feature] = [
-                'stage' => $row->stage !== null ? (string) $row->stage : null,
-                'seller_view' => (string) $row->seller_view,
-                'expected_at' => self::ts($row->expected_at),
-                'paused_at' => self::ts($row->paused_at),
-                'emergency_at' => self::ts($row->emergency_at),
+        foreach ($ruleRows as $r) {
+            $rules[(string) $r['feature']] = [
+                'stage' => isset($r['stage']) ? (string) $r['stage'] : null,
+                'seller_view' => (string) $r['seller_view'],
+                'expected_at' => self::ts($r['expected_at'] ?? null),
+                'paused_at' => self::ts($r['paused_at'] ?? null),
+                'emergency_at' => self::ts($r['emergency_at'] ?? null),
             ];
         }
         $changes = [];
-        $rows = Catalog::table('platform_feature_changes')->where('status', 'active')->orderBy('at')->orderBy('created_at')->orderBy('id')
-            ->get(['id', 'feature', 'at', 'scheduled', 'state', 'plans', 'percent']);
-        foreach ($rows as $row) {
-            $plans = $row->plans !== null ? json_decode((string) $row->plans, true) : null;
-            $changes[(string) $row->feature][] = [
-                'id' => (string) $row->id,
-                'at' => (int) self::ts($row->at),
-                'scheduled' => (bool) $row->scheduled,
-                'state' => $row->state !== null ? (string) $row->state : null,
+        foreach ($changeRows as $c) {
+            $plans = $c['plans'] ?? null;
+            $changes[(string) $c['feature']][] = [
+                'id' => (string) $c['id'],
+                'at' => (int) self::ts($c['at']),
+                'scheduled' => (bool) $c['scheduled'],
+                'state' => isset($c['state']) ? (string) $c['state'] : null,
                 'plans' => is_array($plans) ? array_values(array_map('strval', $plans)) : null,
-                'percent' => $row->percent !== null ? (int) $row->percent : null,
+                'percent' => isset($c['percent']) ? (int) $c['percent'] : null,
             ];
         }
-        $paused = Catalog::table('platform_feature_controls')->where('id', 1)->value('releases_paused_at');
 
-        return ['rules' => $rules, 'changes' => $changes, 'releases_paused_at' => self::ts($paused)];
+        return ['rules' => $rules, 'changes' => $changes, 'releases_paused_at' => self::ts($row->releases_paused_at ?? null)];
     }
 
     public static function ts(mixed $value): ?int
