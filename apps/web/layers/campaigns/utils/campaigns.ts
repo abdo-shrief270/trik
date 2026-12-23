@@ -12,7 +12,9 @@ export type CampaignStatus = components['schemas']['CampaignStatus']
 export type CampaignPreview = components['schemas']['CampaignPreview']
 export type BroadcastStats = components['schemas']['BroadcastStats']
 export type ConsentPurpose = components['schemas']['ConsentPurpose']
+export type CampaignResultSummary = components['schemas']['CampaignResultSummary']
 type Tone = 'neutral' | 'indigo' | 'info' | 'success' | 'warning' | 'danger'
+type ChipTone = 'ok' | 'warn' | 'bad' | 'info' | 'mute' | 'out' | 'trik'
 
 export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = ['draft', 'scheduled', 'sending', 'completed', 'cancelled', 'failed']
 export const isCampaignStatus = (v: unknown): v is CampaignStatus => typeof v === 'string' && (CAMPAIGN_STATUSES as readonly string[]).includes(v)
@@ -21,6 +23,14 @@ export const isCampaignStatus = (v: unknown): v is CampaignStatus => typeof v ==
 export function campaignTone(status: CampaignStatus): Tone {
   return ({ draft: 'neutral', scheduled: 'info', sending: 'indigo', completed: 'success', cancelled: 'neutral', failed: 'danger' } as const)[status]
 }
+
+/** The same states as square chips (W30, W32): a draft is outlined, sending and scheduled are info, sent is green. Never `trik` (lime means "confirmed"). */
+export function campaignChip(status: CampaignStatus): ChipTone {
+  return ({ draft: 'out', scheduled: 'info', sending: 'info', completed: 'ok', cancelled: 'mute', failed: 'bad' } as const)[status]
+}
+
+/** The side panel's order (W30): what is going out first, then what waits, what went, and what never did. */
+export const SIDE_STATUSES: readonly CampaignStatus[] = ['sending', 'scheduled', 'completed', 'draft', 'cancelled', 'failed']
 
 /** A draft, a scheduled and a sending campaign can be cancelled; one that ended cannot (409 `campaign-state`). */
 export const canCancel = (status: CampaignStatus) => status === 'draft' || status === 'scheduled' || status === 'sending'
@@ -50,10 +60,10 @@ export function campaignTemplates<T extends TemplateLike>(list: readonly T[]): {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The wizard: template → audience → review
+// The wizard: message → audience → when → review (one page of sections on a desktop, one step a screen on a phone)
 // ---------------------------------------------------------------------------------------------------------------
 
-export const WIZARD_STEPS = ['template', 'audience', 'review'] as const
+export const WIZARD_STEPS = ['template', 'audience', 'schedule', 'review'] as const
 export type WizardStep = (typeof WIZARD_STEPS)[number]
 
 export interface WizardDraft {
@@ -63,6 +73,8 @@ export interface WizardDraft {
   /** How many {{n}} the template's body has, and the value of each (the same for every customer). */
   count: number
   values: string[]
+  /** A dynamic segment (the `crm` feature) narrowing the audience; null or absent: everyone who may receive it. */
+  segmentId?: string | null
 }
 
 export const emptyDraft = (): WizardDraft => ({ name: '', numberId: '', template: null, count: 0, values: [] })
@@ -85,15 +97,21 @@ export interface DraftPayload {
   name: string
   number_id: string
   template: { name: string; language: string; components: { type: 'body'; parameters: { type: 'text'; text: string }[] }[] }
+  segment_id?: string | null
 }
 
-/** The body of POST /campaigns and PATCH /campaigns/{id}. Call only when `draftProblems` is empty. */
-export function draftPayload(d: WizardDraft): DraftPayload {
+/**
+ * The body of POST /campaigns and PATCH /campaigns/{id}. Call only when `draftProblems` is empty. `segment_id` is
+ * sent only where segments can be picked (`segments`: the `crm` feature is on and the member may see them): the API
+ * answers 422 to it elsewhere, and a draft made there keeps its segment untouched.
+ */
+export function draftPayload(d: WizardDraft, options: { segments?: boolean } = {}): DraftPayload {
   const parameters = Array.from({ length: d.count }, (_, i) => ({ type: 'text' as const, text: cleanValue(d.values[i] ?? '') }))
   return {
     name: d.name.trim(),
     number_id: d.numberId,
     template: { name: d.template?.name ?? '', language: d.template?.language ?? '', components: d.count > 0 ? [{ type: 'body', parameters }] : [] },
+    ...(options.segments ? { segment_id: d.segmentId || null } : {}),
   }
 }
 
@@ -104,14 +122,14 @@ export function saveAction(id: string | null, saved: DraftPayload | null, next: 
 }
 
 /** A saved draft back into the form (resuming `/campaigns/new?id=`). Only text body values are read. */
-export function draftFromCampaign(c: Pick<Campaign, 'name' | 'number_id' | 'template'>): WizardDraft {
+export function draftFromCampaign(c: Pick<Campaign, 'name' | 'number_id' | 'template'> & { audience?: Pick<Campaign['audience'], 'segment_id'> }): WizardDraft {
   const body = (c.template.components ?? []).find((p) => String(p.type).toLowerCase() === 'body')
   const params = Array.isArray(body?.parameters) ? (body.parameters as Record<string, unknown>[]) : []
   const values = params.map((p) => (typeof p.text === 'string' ? p.text : ''))
-  return { name: c.name, numberId: c.number_id, template: { name: c.template.name, language: c.template.language }, count: values.length, values }
+  return { name: c.name, numberId: c.number_id, template: { name: c.template.name, language: c.template.language }, count: values.length, values, ...(c.audience ? { segmentId: c.audience.segment_id ?? null } : {}) }
 }
 
-/** Which steps can be opened: the audience needs a saved draft, the review needs its preview. */
+/** Which steps can be opened: the audience needs a saved draft; when to send and the review need its preview. */
 export function canOpenStep(step: WizardStep, state: { saved: boolean; preview: boolean; dirty: boolean }): boolean {
   if (step === 'template') return true
   if (!state.saved || state.dirty) return false
@@ -344,3 +362,55 @@ export const CAMPAIGN_ERROR_KEYS = [
   'attestation-required', 'validation-failed', 'not-found',
   'billing-required-trial-ended', 'billing-required-payment-overdue', 'billing-required-cancelled', 'billing-required-other',
 ] as const
+
+// ---------------------------------------------------------------------------------------------------------------
+// The list's numbers (W30), "Before it goes" (W31), failures (W32)
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * The four tiles above the list, from the campaigns started in the period (GET /analytics/campaigns: at most 100,
+ * `capped` says the period has more). The read rate is of delivered messages; null with nothing delivered.
+ */
+export function listTotals(rows: readonly Pick<CampaignResultSummary, 'delivered' | 'read' | 'failed' | 'cost_micros'>[]): { delivered: number; readRate: number | null; failed: number; costMicros: number; capped: boolean } {
+  const sum = (k: 'delivered' | 'read' | 'failed' | 'cost_micros') => rows.reduce((a, r) => a + (r[k] ?? 0), 0)
+  const delivered = sum('delivered')
+  return { delivered, readRate: delivered > 0 ? Math.min(1, sum('read') / delivered) : null, failed: sum('failed'), costMicros: sum('cost_micros'), capped: rows.length >= 100 }
+}
+
+export type CheckState = 'ok' | 'warn' | 'stop' | 'wait'
+export interface CheckRow { id: 'template' | 'customers' | 'starts' | 'limit' | 'cost'; state: CheckState }
+
+/**
+ * "Before it goes": what must be true before the send button works, in reading order. `wait`: not known yet (the
+ * draft is not saved, or it changed since the count). `stop` rows are the preview's own refusals (`sendBlockers`).
+ */
+export function sendChecklist(input: { template: boolean; preview: Pick<CampaignPreview, 'audience_count' | 'problems' | 'daily_cap' | 'deferred_for_quiet_hours' | 'cost_estimate'> | null; mode: SendMode; scheduleOk: boolean }): CheckRow[] {
+  const p = input.preview
+  const blockers = p ? sendBlockers(p, input.mode) : []
+  return [
+    { id: 'template', state: input.template ? 'ok' : 'wait' },
+    { id: 'customers', state: !p ? 'wait' : blockers.includes('campaign-audience-empty') ? 'stop' : 'ok' },
+    { id: 'starts', state: !p ? 'wait' : input.mode === 'later' ? (input.scheduleOk ? 'ok' : 'wait') : p.deferred_for_quiet_hours ? 'warn' : 'ok' },
+    { id: 'limit', state: !p ? 'wait' : blockers.includes('broadcast-daily-cap') ? 'stop' : p.daily_cap.fits ? 'ok' : 'warn' },
+    { id: 'cost', state: !p ? 'wait' : blockers.includes('message-budget-reached') ? 'stop' : p.cost_estimate?.budget?.exceeds ? 'warn' : 'ok' },
+  ]
+}
+
+/** Why messages failed, as GET /campaigns/{campaign}/failures groups them. */
+export const FAILURE_CAUSES = ['not_on_whatsapp', 'marketing_limit', 'opted_out', 'window_closed', 'rate_limit', 'template', 'media', 'account', 'blocked', 'not_sent', 'other'] as const
+export type FailureCause = (typeof FAILURE_CAUSES)[number]
+export const failureCause = (cause: string | null | undefined): FailureCause => ((FAILURE_CAUSES as readonly string[]).includes(cause ?? '') ? (cause as FailureCause) : 'other')
+
+/** Where "what to do" about a cause leads, when it leads somewhere: the customers, the templates, or WhatsApp settings. */
+export function failureLink(cause: FailureCause): 'customers' | 'whatsapp' | null {
+  if (cause === 'not_on_whatsapp') return 'customers'
+  return cause === 'template' || cause === 'media' || cause === 'account' ? 'whatsapp' : null
+}
+
+/** The share of each consent answer for the bar (W33), in percent of all customers; zeros with no customers. */
+export function consentShares(row: { granted: number; revoked: number; unknown: number } | null | undefined): { granted: number; revoked: number; unknown: number } {
+  const total = (row?.granted ?? 0) + (row?.revoked ?? 0) + (row?.unknown ?? 0)
+  if (!row || total <= 0) return { granted: 0, revoked: 0, unknown: 0 }
+  const pct = (n: number) => Math.round((n / total) * 1000) / 10
+  return { granted: pct(row.granted), revoked: pct(row.revoked), unknown: pct(row.unknown) }
+}
