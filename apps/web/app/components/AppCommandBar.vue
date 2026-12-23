@@ -34,6 +34,7 @@ const items = computed<CommandItem[]>(() => {
     for (const [id, permission, to, icon] of customers) if (can(permission)) list.push({ id: `page:${id}`, kind: 'page', group: t('shell.command.jump'), label: t(`customers.side.${id}`), icon, to, keywords: [id] })
   }
   if (view('chat_commerce') === 'on' && can('commerce.catalog.view')) list.push({ id: 'page:products', kind: 'page', group: t('shell.command.jump'), label: t('products.title'), icon: 'box', to: '/products', keywords: ['products', 'stock'] })
+  if (can('whatsapp.numbers.manage') || can('commerce.stores.manage')) list.push({ id: 'do:setup', kind: 'action', group: actions, label: t('shell.command.setup'), icon: 'rules', to: '/setup', keywords: ['setup', 'onboarding', 'start'] })
   for (const w of switcherOrder(session.organizations, session.workspaces)) {
     if (!w.id || w.id === session.workspaceId) continue
     list.push({

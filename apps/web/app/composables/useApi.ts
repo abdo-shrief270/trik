@@ -48,7 +48,8 @@ export function useApi(): Client {
   // a workspace suspended by Trik (#423) answers 423 on every workspace route, and maintenance mode (#434) answers
   // 503 to writes: show a banner instead of errors
   const suspension: Middleware = {
-    async onResponse({ response }) {
+    async onResponse({ response, schemaPath }) {
+      if (response.status === 404) recheckFeatures(schemaPath)
       if (response.status === 423) {
         const body = await response.clone().json().catch(() => null)
         if (isSuspension(response.status, body)) useSessionStore().suspended = true

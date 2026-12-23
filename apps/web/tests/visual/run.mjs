@@ -244,15 +244,17 @@ async function act(page, job) {
   }
   if (job.name === 'settings-report-emails-new') await click('main [data-add-schedule]')
   if (job.name === 'campaign-review') {
-    await click('main form li button[aria-pressed], main form li button[role=radio], main form ul li button')
-    await click('main form button[type=submit]')
-    await page.waitForTimeout(800)
-    await click('main [data-wizard-next]')
-    await page.waitForTimeout(800)
-    // the estimate sits just above the send button: bring it into the picture
-    await page.locator('main [data-campaign-cost]').first().evaluate((el) => el.scrollIntoView({ block: 'start' })).catch(() => {})
+    // a draft without a template: pick the first one, let it save itself, and on a phone walk the steps to the review
+    const template = page.locator('main [data-templates] input[type=radio]').first()
+    if (await template.isVisible().catch(() => false)) await template.check()
+    await page.waitForTimeout(1500)
+    for (let i = 0; i < 3; i++) if (job.viewport.phone) await click('main [data-wizard-next]')
     await page.waitForTimeout(300)
   }
+  // automations: a step's settings, the list of steps to add, one customer's run
+  if (job.name === 'automation-step') await click('main [data-flow-node=hello]')
+  if (job.name === 'automation-add') await click('main [data-add-step]')
+  if (job.name === 'automation-run') await click(job.viewport.phone ? 'main ul li button.w-full' : 'main tbody tr button')
   if (job.name === 'contacts-import-check') {
     const file = page.locator('main input[type=file]').first()
     if (await file.count()) {
