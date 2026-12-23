@@ -344,7 +344,10 @@ describe('reports in the shell', () => {
   it('the settings sections show only with the feature and the permission', () => {
     const ids = (groups: ReturnType<typeof settingsNav>) => groups.flatMap((g) => g.items.map((i) => i.id))
     expect(ids(settingsNav(all, all))).toEqual(expect.arrayContaining(['messageCosts', 'reportEmails']))
-    expect(ids(settingsNav(all, off))).not.toContain('messageCosts')
+    expect(ids(settingsNav(all, off))).not.toContain('reportEmails')
+    // Costs has two pages: WhatsApp messages (reports) and Products and profit (profit)
+    expect(ids(settingsNav(all, (f) => f !== 'reports' && f !== 'profit'))).not.toContain('messageCosts')
+    expect(ids(settingsNav(all, (f) => f === 'profit'))).toContain('messageCosts')
     expect(ids(settingsNav(without('analytics.reports.view'), all))).not.toContain('reportEmails')
     for (const locale of [ar, en]) for (const k of ['settingsNav.messageCosts', 'settingsNav.reportEmails', 'nav.reports', 'nav.short.reports']) expect(key(locale, k), k).toBeTypeOf('string')
   })

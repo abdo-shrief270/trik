@@ -746,10 +746,15 @@ function insightsPack(pathname, method, state, url) {
   return null
 }
 
+// the settings sections of the UI refresh (S11, S12, S17 to S20, S22, S27, S28): an owner sees and changes all of them
+const SETTINGS_REFRESH_PERMS = ['channels.accounts.view', 'channels.accounts.manage', 'channels.comments.view', 'channels.comments.rules', 'payments.accounts.view', 'payments.accounts.manage', 'ai.settings.view', 'ai.settings.manage', 'ai.answers.review', 'selling.settings.view', 'selling.settings.manage', 'developer.api.manage', 'profit.finance.read', 'profit.costs.manage', 'profit.ad_spend.manage', 'couriers.accounts.view', 'couriers.accounts.manage', 'couriers.scorecard.view', 'couriers.settlements.view', 'couriers.settlements.manage', 'selling.carts.manage', 'compliance.retention.view', 'compliance.retention.manage', 'workspace.branches.view', 'workspace.branches.manage', 'commerce.catalog.view', 'commerce.catalog.manage']
+
 /** The inbox's redrawn screens: what an owner holds beyond the lists above. */
 const INBOX_PERMS = ['ai.assist.use', 'payments.links.create', 'profit.finance.read', 'contacts.contacts.merge', 'channels.comments.view', 'channels.comments.reply', 'channels.comments.rules', 'channels.accounts.view']
 
 // ---------- comments, notifications, duplicates, suggestions and the website chat (W16, W63, W64, W19, A15) ----------
+/** A widget's key as the API makes them (16 characters of its base32). */
+export const WIDGET_KEY = 'm4k8z2c7p1q9x3vb'
 const RULE_ROWS = [
   ['أسئلة السعر', ['بكام', 'السعر', 'price', 'كام'], [], 'أهلاً! الفستان بـ 1,190 جنيه ومتاح مقاس L. تحبي نحجزلك واحد؟', ['بعتنالك التفاصيل في الرسايل', 'راسلناك على الخاص'], true],
   ['أسئلة الشحن', ['توصيل', 'shipping'], [], 'التوصيل من 2 لـ 4 أيام، والدفع عند الاستلام.', [], true],
@@ -767,7 +772,10 @@ const COMMENTS = [
   id: uuid('id', i), account_id: uuid('account', channel === 'instagram' ? 0 : 1), channel, comment_id: `c_${i}`, post_id: i % 2 ? '178414000000771002' : '178414000000482193', parent_id: null,
   author: { id: `p_${i}`, name }, text, status: 'open', hidden: false, rule_id: null, rule_outcome: null, private_reply: null, public_reply: null, commented_at: ago(hours), created_at: ago(hours), ...over,
 }))
-const ACCOUNTS = [['instagram', 'بيت القطن', 'beit.elotn'], ['messenger', 'بيت القطن', null]].map(([kind, name, username], i) => ({ id: uuid('account', i), kind, name, username, status: 'connected', created_at: ago(900) }))
+const ACCOUNTS = [['instagram', 'بيت القطن', 'beit.elotn'], ['messenger', 'بيت القطن', null], ['webchat', 'متجر بيت القطن', null]].map(([kind, name, username], i) => ({
+  id: uuid('account', i), kind, external_id: `ext_${i}`, page_id: null, name, username, status: 'active', connected_at: ago(900), disconnected_at: null, created_at: ago(900),
+  webchat: kind === 'webchat' ? { key: WIDGET_KEY, enabled: true, allowed_origins: ['https://beit.example.test'], chat_link_id: null, greeting: { ar: 'أهلاً بيك! اسألنا عن أي حاجة.', en: 'Hi! Ask us anything.' } } : null,
+}))
 const NEWS = [
   ['order', 'delivery_failed', { type: 'order', id: FIRST_ID }, null, { customer_name: 'هدى نبيل', order_number: '#1039', status: 'failed_attempt' }, false, 0.6],
   ['mention', 'mentioned', { type: 'conversation', id: FIRST_ID }, { id: member(2), name: 'كريم سامي' }, { customer_name: 'منى أحمد', note_id: uuid('note', 10) }, false, 0.9],
@@ -782,16 +790,17 @@ const PAIRS = [
   [PERSON(2, 'هدى نبيل', '201000000039'), PERSON(13, 'Hoda Nabeel', '201000000039'), ['phone'], 60], [PERSON(3, 'طارق منصور', '201000000044'), PERSON(14, 'طارق منصور', '201100000144'), ['name'], 30],
 ].map(([a, b, reasons, score], i) => ({ id: uuid('pair', i), contacts: [a, b], reasons, score, status: 'open', found_at: ago(5), decided_at: null }))
 const MERGES = [[0, 21, 2, 22, null], [4, 22, 20, 4, null], [5, 23, 80, -56, null], [6, 24, 90, -66, ago(80)]].map(([target, source, hours, left, undone], i) => ({ id: uuid('merge', i), target_id: uuid('id', target), source_id: uuid('id', source), merged_by: member(i % 3), created_at: ago(hours), undo_until: new Date(Date.now() + left * 3_600_000).toISOString(), undone_at: undone, can_undo: left > 0 && !undone }))
-/** A widget's key as the API makes them (16 characters of its base32). */
-export const WIDGET_KEY = 'm4k8z2c7p1q9x3vb'
 
-function inboxScreens(pathname, method, state) {
+function inboxScreens(pathname, method, state, url = '') {
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, status = 200, meta) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
   const page = (rows) => ok(blank ? [] : rows, 200, { per_page: 30, next_cursor: null, prev_cursor: null, next_before: null })
   if (pathname === '/channels/comments') return page(COMMENTS)
   if (pathname === '/channels/comment-rules') return ok(blank ? [] : RULE_ROWS)
-  if (pathname === '/channels/accounts') return ok(ACCOUNTS)
+  if (pathname === '/channels/accounts') {
+    const kind = url && new URL(url).searchParams.get('kind')
+    return ok(blank ? [] : ACCOUNTS.filter((a) => !kind || a.kind === kind))
+  }
   if (/^\/channels\/comments\/[^/]+/.test(pathname)) return ok(COMMENTS.find((c) => pathname.includes(c.id)) ?? COMMENTS[0])
   if (pathname === '/notifications/unread-count') return ok({ unread: blank ? 0 : 3, by_kind: { mention: blank ? 0 : 1, assignment: 0, order: blank ? 0 : 2, system: 0 } })
   if (pathname === '/notifications/read') return ok({ unread: 0, by_kind: { mention: 0, assignment: 0, order: 0, system: 0 } })
@@ -828,15 +837,20 @@ function sellerHandlers(state, locale = 'ar') {
     }),
     // `masked`: someone who sees phones masked (#85) and reads the team settings without changing them
     // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
-    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...INBOX_PERMS, ...ORDER_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs|profit|couriers\.scorecard|team\.(supervision|quality|targets|commission))\b/.test(p)) } }),
+    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...SETTINGS_REFRESH_PERMS, ...INBOX_PERMS, ...ORDER_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs)\./.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
     '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
       confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true,
-      // orders and home: the catalogue picker (couriers and profit are on below)
-      chat_commerce: true,
+      // orders and home: the catalogue picker
+      chat_commerce: true, retention: true, ad_spend: true,
       // the inbox (UI refresh): files, payment links, suggestions, other channels with comments, duplicates, profit, couriers, notifications
-      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, notifications: state !== 'notifyoff', contacts: true } } }),
+      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, notifications: state !== 'notifyoff', contacts: true },
+      // feature flags v2: what Settings › Features lists
+      items: [['campaigns', { can_hide: true }], ['automations', { can_hide: true, new_since: ago(40), seen: false }], ['risk_actions', { can_hide: true }], ['deposits', { can_hide: true, badge: 'beta' }], ['call_queue', { can_hide: true, hidden_for_team: true }], ['reports', { can_hide: true }], ['ai_agent', { can_hide: true, badge: 'pilot', until: ago(-600) }], ['inbox', {}], ['orders', {}],
+        ['commerce_woocommerce', { view: 'coming_soon', expected_at: ago(-700) }], ['gulf', { view: 'coming_soon', notify: true }], ['supervision', { view: 'locked', plan: 'pro' }], ['branches', { view: 'locked', plan: 'pro' }]]
+        .filter(([f]) => state !== 'featureoff' || f !== 'campaigns')
+        .map(([feature, extra]) => ({ feature, view: 'on', badge: null, plan: null, expected_at: null, until: null, new_since: null, seen: true, notify: false, upgrade_requested: false, hidden_for_team: false, can_hide: false, ...extra })) } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -889,6 +903,140 @@ const AUDIT_EVENTS = [
 }))
 
 /** The settings pack's screens (#83, #87, #369): bodies the generator cannot make coherent, filled in place. */
+/** Settings and billing (S1 to S33): the answers whose shape matters more than a generated sample. */
+const LOCALE_EN = JSON.parse(fs.readFileSync(new URL('../../i18n/locales/en.json', import.meta.url), 'utf8'))
+const permissionKeys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [`${p}${k}`] : permissionKeys(v, `${p}${k}.`)))
+function settingsScreens(pathname, method) {
+  const ok = (data, meta) => ({ status: method === 'POST' ? 201 : 200, body: meta ? { data, meta } : { data } })
+  // three stores, one of each kind that has its own page: Shopify, a Google Sheet that is set up, and a custom store
+  if (pathname === '/commerce/stores' && method === 'GET') {
+    const store = (i, platform, name, shop, over = {}) => ({ id: uuid('store', i), platform, shop_domain: shop, name, account: null, status: 'active', scopes: [], installed_at: ago(900), uninstalled_at: null, last_webhook_at: ago(1), backfill: { status: 'done', since: ago(2400), imported: 1284, skipped: 6, started_at: ago(900), finished_at: ago(899), error: null }, settings: {}, capabilities: ['orders_in', 'status_out', 'backfill'], url: null, health: { last_sync_at: ago(1), last_error: null, last_error_detail: null, last_error_at: null }, counts: { products: 0, customers: 0, open_carts: 0 }, sheet: null, ...over })
+    return ok([
+      store(1, 'shopify', 'بيت القطن', 'cotton-house.myshopify.com', { settings: { tag_orders: true, write_address: true, cancel_in_store: false, write_fulfillment: false }, capabilities: ['orders_in', 'status_out', 'backfill', 'products', 'customers', 'carts', 'fulfillment_out'], counts: { products: 148, customers: 2310, open_carts: 12 } }),
+      store(2, 'sheets', 'طلبات الموقع', 'demo-spreadsheet-id-000000000000000', { account: 'orders@example.test', url: 'https://docs.google.com/spreadsheets/d/demo-spreadsheet-id-000000000000000', settings: { write_orders: true, read_status: true }, capabilities: ['orders_out', 'status_in'], sheet: { spreadsheet_id: 'demo-spreadsheet-id-000000000000000', title: 'طلبات بيت القطن', sheet: 'Orders', language: 'ar', columns: { order_number: 'A', placed_at: 'B', customer_name: 'C', phone: 'D', address: 'E', governorate: 'F', items: 'G', total: 'H', payment: 'I', status: 'J', tracking: 'K' } } }),
+      store(3, 'custom', 'متجر الموقع', 'custom-000003', { backfill: { status: 'unsupported', since: null, imported: 0, skipped: 0, started_at: null, finished_at: null, error: null }, capabilities: ['orders_in', 'api_keys', 'webhooks_out'] }),
+    ])
+  }
+  if (pathname === '/notifications/preferences') {
+    const row = (event, kind, sound) => ({ event, kind, in_app: true, sound, email: false, push: false })
+    return ok({ events: [row('assigned', 'assignment', true), row('mentioned', 'mention', true), row('customer_replied', 'assignment', false), row('order_needs_call', 'order', false), row('delivery_failed', 'order', false), row('campaign_finished', 'system', false), row('daily_summary', 'system', false)], channels: ['in_app', 'sound', 'email', 'push'], delivered_channels: ['in_app', 'sound'] })
+  }
+  if (pathname === '/organization') return ok({ id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', permissions: ['organization.settings.view', 'organization.settings.update', 'organization.workspaces.view', 'organization.workspaces.transfer', 'organization.members.view', 'organization.members.manage', 'organization.workspace_members.manage', 'organization.billing.manage', 'organization.reports.view', 'organization.audit.view'] })
+  if (pathname === '/organization/reports/brands') {
+    const brand = (i, placed, confirmed, delivered, usd) => ({ workspace_id: WORKSPACES[i], name: ['بيت القطن', 'Nile Gadgets', 'عطور الشرق'][i], stages: { placed }, rates: { confirmed, delivered }, message_costs: { messages: placed * 4, billable: placed * 2, free: placed * 2, cost_micros: usd * 1_000_000 } })
+    return ok({ from: '2026-12-08', to: '2026-12-22', timezone: 'Africa/Cairo', brands: [brand(0, 742, 0.78, 0.81, 41), brand(1, 214, 0.71, 0.76, 9.8), brand(2, 96, 0.8, 0.84, 5.2)], totals: { stages: { placed: 1052 }, rates: { confirmed: 0.767, delivered: 0.8 }, message_costs: { cost_micros: 56_000_000 } }, hidden: 0 })
+  }
+  if (pathname === '/confirmation/settings') {
+    return ok({
+      enabled: true, number_id: null, template_name: 'order_confirmation_ar', template_language: 'ar', reminder_template_name: null, reminder_after_minutes: 120, max_reminders: 1, escalate_after_minutes: 120,
+      confirmed_reply: 'تمام! طلبك اتأكد وهيتشحن خلال يومين.', cancelled_reply: 'تم إلغاء الطلب. لو غيرتي رأيك كلمينا في أي وقت.', change_reply: 'تمام، قوليلي عايزة تغيري إيه؟', address_capture: true, address_template_name: 'order_followup', change_options: true,
+      ladder: { quiet_hours: '22:00-09:00', stop_on_reply: true }, risk_actions: { deposit_at: 60, call_at: 80, hold_at: null }, checks: { enabled: true, duplicate_window_hours: 24, duplicate_action: 'call', sms_fallback: false },
+      deposits: { mode: 'fixed', value: 20000, methods: ['manual', 'link'], instructions: 'InstaPay: beitelotn@instapay\nابعتي صورة التحويل هنا بعد الدفع.', expiry_hours: 24 },
+      upsell: { enabled: true, offers: [{ title: 'إيشارب حرير', sku: 'SCF-01', price: 18000 }, { title: 'تغليف هدية', sku: 'GFT-00', price: 3500 }] }, calls: { retry_minutes: 30, max_attempts: 3, team_id: null },
+    })
+  }
+  if (pathname === '/analytics/confirmation') return ok({ from: '2026-11-24', to: '2026-12-23', timezone: 'Africa/Cairo', totals: { placed: 1212, confirmed: 945, cancelled: 97, open: 170 }, confirmation_rate: 0.907, cancellation_rate: 0.093, time_to_confirm: { median_minutes: 18, p90_minutes: 240, within_hour_share: 0.71 }, by_channel: { whatsapp: 790, agent: 155 }, cancellation_reasons: [{ code: 'changed_mind', count: 41 }, { code: 'unreachable', count: 32 }, { code: 'duplicate', count: 24 }], daily: [] })
+  if (pathname === '/risk/settings') {
+    const weights = { baseline: 10, first_order: 10, refused_before: 25, cancelled_before: 10, unreachable_before: 10, delivered_before: -5, high_value: 15, address_incomplete: 15, address_flagged: 10, late_night: 5 }
+    return ok({ threshold: 60, weights: { ...weights, baseline: 15, cancelled_before: 12 }, defaults: { threshold: 70, weights } })
+  }
+  if (/^\/orders\/[^/]+\/risk$/.test(pathname)) {
+    const reason = (code, points, ar, en) => ({ code, points, params: {}, text: { ar, en } })
+    const reasons = [reason('refused_before', 50, 'رفض طلبين قبل كده', 'Refused 2 orders before'), reason('baseline', 15, 'نقطة البداية', 'Starting point'), reason('cancelled_before', 12, 'لغى طلب قبل كده', 'Cancelled 1 order before'), reason('delivered_before', -5, 'استلم طلب قبل كده', 'Received 1 order before')]
+    return ok({ score: 72, threshold: 60, flagged: true, top: reasons.filter((r) => r.code !== 'baseline').slice(0, 3), reasons, model: 'rules-v1', scored_at: ago(3) })
+  }
+  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['ASN', 'أسوان', 'Aswan']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+  // S22: product costs and profit; S23 to S25: the inbox tools and fields; S27: privacy; S28: developers
+  if (pathname === '/profit/settings') return ok({ currency: 'EGP', shipping_cost: 5500, return_cost: 4000, cod_fee_bps: 100, cod_fee_fixed: 500, payment_fee_bps: 275, include_message_costs: true })
+  if (pathname === '/profit/product-costs' && method === 'GET') {
+    const cost = (i, sku, amount, from, note, source = 'manual') => ({ id: uuid('cost', i), sku, cost: amount * 100, currency: 'EGP', effective_from: from, note, source, created_at: ago(200) })
+    return ok([cost(1, 'LIN-DRS-BG', 698, '2026-12-01', 'سعر المورد الجديد'), cost(2, 'LIN-DRS-BG', 640, '2026-10-01', null, 'csv'), cost(3, 'WOL-COT-CM', 1150, '2026-10-01', null, 'csv'), cost(4, 'SLK-SCF-01', 70, '2026-10-01', null, 'csv'), cost(5, 'KNT-SWT-GR', 310, '2030-01-01', 'من السنة الجديدة')], { per_page: 20, next_cursor: 'more', prev_cursor: null })
+  }
+  if (pathname === '/profit/fx-rates') return ok([{ currency: 'USD', effective_from: '2026-12-01', rate: '50.000000', rate_micros: 50_000_000 }, { currency: 'USD', effective_from: '2026-10-01', rate: '49.200000', rate_micros: 49_200_000 }, { currency: 'SAR', effective_from: '2026-10-01', rate: '13.300000', rate_micros: 13_300_000 }], { currency: 'EGP' })
+  if (pathname === '/profit/ad-accounts' && method === 'GET') return ok([{ id: uuid('ads', 1), platform: 'meta', external_id: 'act_0000000000', name: 'بيت القطن', currency: 'USD', status: 'active', has_refresh_token: false, token_expires_at: null, last_synced_at: ago(4), last_error: null, last_error_at: null, created_at: ago(900) }, { id: uuid('ads', 2), platform: 'tiktok', external_id: '0000000', name: 'TikTok', currency: 'EGP', status: 'error', has_refresh_token: false, token_expires_at: null, last_synced_at: ago(200), last_error: 'token-invalid', last_error_at: ago(150), created_at: ago(900) }])
+  if (/^\/profit\/orders\//.test(pathname)) return ok({ order_id: pathname.split('/')[3], day: '2026-12-18', status: 'delivered', outcome: 'delivered', currency: 'EGP', revenue: 125000, product_cost: 69800, shipping_cost: 5500, return_cost: 0, cod_fee: 1750, payment_fee: 0, message_cost: 1200, ad_cost: 15000, profit: 31750, estimated: false, missing: [], attribution: null, computed_at: ago(5) })
+  if (pathname === '/analytics/digest') return ok({ enabled: true, default: false, hour: 8, timezone: 'Africa/Cairo', frequency: 'daily' })
+  if (pathname === '/compliance/requests' && method === 'GET') {
+    const request = (i, kind, state, result, extra) => ({ id: uuid('privacy', i), kind, origin: 'shopify', origin_ref: 'beit.myshopify.com', status: state, result, export_available: false, export_expires_at: null, created_at: ago(i * 60), completed_at: state === 'done' ? ago(i * 59) : null, requested_by: null, verification_method: null, due_at: null, overdue: false, ...extra })
+    return ok([request(1, 'data_request', 'done', { orders: 4, contacts: 1 }, { export_available: true, export_expires_at: ago(-600) }), request(2, 'customer_erase', 'pending', { orders: 2, contacts: 1 }, { origin: 'direct', origin_ref: null, requested_by: uuid('user', 1), due_at: ago(-500) }), request(3, 'data_request', 'done', { orders: 1, contacts: 1 }), request(4, 'shop_redact', 'failed', { orders: 88, contacts: 85 })], { overdue: 0 })
+  }
+  if (pathname === '/compliance/retention') return ok({ conversations_days: 730, media_days: 365, logs_days: 90, limits: { min_days: { conversations: 30, media: 7, logs: 7 }, max_days: 3650 }, never_purged: ['orders'], updated_at: ago(300), last_run_at: ago(9), last_result: {} })
+  if (pathname === '/workspace/support-access' && method === 'GET') return ok({ active: null, history: [{ id: uuid('access', 1), mode: 'view', granted_by: 'منى أحمد', granted_at: ago(330), expires_at: ago(306), revoked_at: null }, { id: uuid('access', 2), mode: 'act', granted_by: 'منى أحمد', granted_at: ago(1200), expires_at: ago(1199), revoked_at: ago(1199.5) }] })
+  if (pathname === '/developer/catalog') return ok({ scopes: ['contacts:read', 'contacts:write', 'contacts.pii', 'messages:read', 'messages:write', 'orders:read', 'orders:write', 'reports:read'].map((scope) => ({ scope, needs_permission: 'x', allowed: scope !== 'contacts.pii' })), events: ['order.created', 'order.updated', 'order.status_changed', 'order.address_fixed', 'order.delivery_changed', 'conversation.opened', 'conversation.closed', 'message.received', 'contact.created', 'contact.updated'] })
+  if (pathname === '/developer/keys' && method === 'GET') {
+    const key = (i, name, mode, scopes, n, state, extra) => ({ id: uuid('key', i), name, prefix: `trk_${mode === 'live' ? 'dev' : 'test'}_8f2k${i}`, mode, scopes, ip_allowlist: null, rate_limit_per_minute: null, monthly_quota: null, requests_this_month: n, created_at: ago(2000), last_used_at: ago(i), expires_at: null, revoked_at: null, status: state, ...extra })
+    return ok([key(1, 'صفحة الدفع', 'live', ['orders:write', 'orders:read', 'contacts:read', 'messages:write'], 18420, 'active', { monthly_quota: 100000 }), key(2, 'Zapier', 'live', ['contacts:read', 'orders:read'], 2104, 'rotating', { expires_at: ago(-20) }), key(3, 'تجارب', 'test', ['orders:write', 'orders:read'], 310, 'active'), key(4, 'ERP قديم', 'live', ['orders:read'], 0, 'expired', { expires_at: ago(500) })])
+  }
+  if (pathname === '/developer/webhooks' && method === 'GET') {
+    const hook = (i, url, events, extra) => ({ id: uuid('hook', i), url, events, description: null, source: 'app', active: true, consecutive_failures: 0, failing_since: null, disabled_at: null, disabled_reason: null, last_delivery_at: ago(i), created_at: ago(2000), ...extra })
+    return ok([hook(1, 'https://shop.beit.example.test/hooks/trik', ['order.created', 'order.updated', 'order.status_changed', 'order.address_fixed', 'order.delivery_changed'], { description: 'تحديثات الطلبات للمتجر' }), hook(2, 'https://hooks.zapier.example.test/catch/000/abc', ['contact.created'], { source: 'hook' }), hook(3, 'https://erp.beit.example.test/trik', ['order.status_changed'], { active: false, consecutive_failures: 40, disabled_reason: 'failing', disabled_at: ago(80) })])
+  }
+  if (/^\/developer\/webhooks\/[^/]+\/deliveries$/.test(pathname)) {
+    const sent = (i, event, state, code, extra) => ({ id: uuid('delivery', i), subscription_id: uuid('hook', 1), event, event_id: uuid('event', i), status: state, attempts: 1, next_attempt_at: null, response_status: code, response_excerpt: null, error: null, duration_ms: 182, created_at: ago(i), delivered_at: ago(i), ...extra })
+    return ok([sent(1, 'order.status_changed', 'delivered', 200), sent(2, 'order.created', 'delivered', 200), sent(3, 'order.address_fixed', 'pending', null, { error: 'timeout', next_attempt_at: ago(-0.3) }), sent(20, 'order.delivery_changed', 'failed', 500)], { per_page: 10, next_cursor: 'more', prev_cursor: null })
+  }
+  if (pathname === '/developer/usage') {
+    const months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']
+    const of = (i, name, counts) => counts.flatMap((requests, m) => (requests === null ? [] : [{ key_id: uuid('key', i), name, prefix: null, month: months[m], requests }]))
+    return ok([...of(1, 'صفحة الدفع', [null, null, 4210, 21880, 24301, 18420]), ...of(2, 'Zapier', [null, null, null, 1204, 2950, 2104]), ...of(4, 'ERP قديم', [3120, 3340, 3010, 12, 0, 0])])
+  }
+  // S18: the gateway, the links' settings; S19: discounts and stock alerts; S20: the agent
+  if (pathname === '/payments/accounts' && method === 'GET') {
+    return ok([{ id: uuid('gateway', 1), provider: 'paymob', name: 'Paymob', label: 'بيت القطن', status: 'active', is_default: true, last_error: null, webhook_url: 'https://api.example.test/hooks/payments/paymob/p_41c', capabilities: ['refunds', 'partial_refunds'], created_at: ago(1900), updated_at: ago(20) }],
+      { gateways: [{ key: 'paymob', name: 'Paymob', capabilities: ['refunds', 'partial_refunds'], credentials: ['secret_key', 'public_key', 'integration_id', 'hmac_secret'] }, { key: 'fake', name: 'Test gateway', capabilities: ['refunds'], credentials: ['api_key'] }] })
+  }
+  if (pathname === '/payments/settings') return ok({ prepaid: { enabled: true, on_confirm: true, discount_type: 'percent', discount_value: 500 }, link_hours: 24, language: 'ar' })
+  if (pathname === '/selling/discounts' && method === 'GET') {
+    const off = (i, name, code, kind, value, extra) => ({ id: uuid('discount', i), name, code, kind, value, max_discount: null, min_subtotal: 0, usage_limit: null, per_customer_limit: null, used_count: 0, automatic: code === null, starts_at: null, ends_at: null, active: true, archived: false, created_at: ago(900), updated_at: ago(90), ...extra })
+    return ok([off(1, 'خصم الترحيب', 'WELCOME10', 'percent', 10, { max_discount: 15000, min_subtotal: 50000, usage_limit: 1000, per_customer_limit: 1, used_count: 318 }), off(2, 'شحن الشتا', null, 'free_shipping', 0, { min_subtotal: 150000, used_count: 204, starts_at: '2026-12-01T00:00:00Z', ends_at: '2026-12-31T21:59:59Z' }), off(3, 'VIP 15', 'VIP15', 'percent', 15, { usage_limit: 200, per_customer_limit: 2, used_count: 41 }), off(4, 'عرض العيد', 'EID50', 'fixed', 5000, { min_subtotal: 40000, usage_limit: 1000, per_customer_limit: 1, used_count: 612, ends_at: '2026-06-30T20:59:59Z' }), off(5, 'رأس السنة', 'NY2027', 'percent', 20, { max_discount: 30000, min_subtotal: 80000, usage_limit: 500, per_customer_limit: 1, starts_at: '2030-12-31T22:00:00Z' })], { per_page: 100, next_cursor: null, prev_cursor: null })
+  }
+  if (pathname === '/selling/stock-alerts') {
+    const alert = (i, status, source, h) => ({ id: uuid('alert', i), product_id: uuid('product', Math.min(i, 2)), variant_id: 'v1', contact_id: uuid('contact', i), status, consent_source: source, consented_at: ago(h), recorded_by: null, expires_at: ago(-400), notified_at: status === 'notified' ? ago(60) : null, outcome: null, created_at: ago(h) })
+    return ok([alert(1, 'waiting', 'customer_tap', 3), alert(2, 'waiting', 'agent', 90), alert(3, 'notified', 'customer_tap', 260)], { per_page: 10, next_cursor: 'more', prev_cursor: null })
+  }
+  if (/^\/catalog\/products\/[^/]+$/.test(pathname) && method === 'GET') return ok({ id: pathname.split('/')[3], source: 'store', title: 'فستان كتان', status: 'active', price: 125000, currency: 'EGP', stock: 0, in_stock: false, variants: [{ id: 'v1', title: 'بيج · S', sku: 'LIN-01', price: 125000, stock: 0 }], editable: false, created_at: ago(900), updated_at: ago(90) })
+  if (pathname === '/ai/settings') {
+    return ok({ agent_enabled: true, brand_name: 'بيت القطن', tone: 'friendly', greeting: { ar: 'أهلا بيكي في بيت القطن! أنا المساعد الآلي، أقدر أساعدك في إيه؟', en: 'Hi, welcome to Beit El Otn! I am the shop assistant. How can I help?' }, handoff_message: { ar: 'هحولك دلوقتي لزميلتي تساعدك.', en: 'I am passing you to a teammate who can help.' }, reply_language: 'match', dialect: 'egyptian', instructions: 'خلي الرد قصير. التوصيل في القاهرة من يوم ليومين. ماتوعدش بخصم.', escalation_topics: ['استرجاع', 'شكوى', 'جملة', 'مقاس غلط'], allowed_actions: ['order_status', 'products', 'confirm_order'], use_catalog: true, handoff_team_id: null, max_turns: 8, monthly_budget_micros: 20_000_000 })
+  }
+  if (pathname === '/ai/usage') {
+    const used = (feature, calls, usd, seconds = 0) => ({ feature, calls, input_tokens: calls * 900, output_tokens: calls * 120, audio_seconds: seconds, cost_micros: usd * 1_000_000 })
+    return ok({ month: '2026-12', budget_micros: 20_000_000, spent_micros: 12_400_000, remaining_micros: 7_600_000, budget_reached: false, by_feature: [used('agent', 4212, 9.1), used('assist', 1830, 1.7), used('summary', 612, 0.6), used('transcribe', 208, 0.7, 8460), used('translate', 96, 0.1), used('knowledge', 47, 0.2)] })
+  }
+  if (pathname === '/ai/knowledge' && method === 'GET') {
+    const source = (i, kind, title, extra) => ({ id: uuid('source', i), kind, title, url: null, question: null, answer: null, status: 'ready', error: null, chunk_count: 1, created_at: ago(900), refreshed_at: ago(i * 40), ...extra })
+    return ok([source(1, 'url', 'الشحن والمرتجعات', { url: 'https://beit.example.test/shipping', chunk_count: 14 }), source(2, 'document', 'دليل المقاسات.csv', { chunk_count: 32 }), source(3, 'faq', 'بتوصلوا بره مصر؟', { question: 'بتوصلوا بره مصر؟', answer: 'لسه. بنوصل لكل محافظات مصر.' }), source(4, 'answer', 'الكتان شفاف؟', { question: 'الكتان شفاف؟', answer: 'لأ، مبطن بالكامل.' }), source(5, 'url', 'كتالوج الشتا', { url: 'https://beit.example.test/lookbook.pdf', status: 'failed', error: 'not-text', chunk_count: 0 })], { per_page: 100, next_cursor: null, prev_cursor: null })
+  }
+  if (pathname === '/ai/knowledge/search') return { status: 200, body: { data: [{ id: uuid('piece', 1), source_id: uuid('source', 1), kind: 'url', title: 'الشحن والمرتجعات', content: 'التوصيل للمعادي خلال يوم إلى يومين. الاسترجاع خلال 14 يوم من الاستلام.', score: 0.71 }] } }
+  if (pathname === '/ai/results') return ok({ from: '2026-11-24', to: '2026-12-23', conversations: 1406, resolved: 884, resolution_rate: 0.63, replies: 4212, handoffs: 522, handoff_reasons: [{ reason: 'asked_for_person', count: 201 }, { reason: 'escalation_topic', count: 148 }, { reason: 'no_answer', count: 96 }, { reason: 'other', count: 77 }], orders_created: 0, orders_confirmed: 311, orders_cancelled: 0, orders_edited: 12, reviews: { approved: 198, corrected: 31, rejected: 11, rated_up: 0, rated_down: 0 }, cost_micros: 9_100_000, minutes_saved: 2820 })
+  if (pathname === '/ai/answers') return ok([1, 2, 3].map((i) => ({ id: uuid('answer', i), conversation_id: FIRST_ID, inbound_message_id: uuid('message', i), message_id: uuid('message', 9 + i), customer_text: ['الفستان الكتان بيتغسل إزاي؟', 'بتوصلوا المعادي في قد إيه؟', 'فيه مقاس L؟'][i - 1], reply: ['يتغسل على البارد ومن غير نشافة.', 'التوصيل للمعادي خلال يوم إلى يومين.', 'أيوه، متوفر باللون البيج.'][i - 1], language: 'ar', outcome: 'replied', review_status: 'pending', created_at: ago(i) })), { per_page: 20, next_cursor: null, prev_cursor: null })
+  // S16, S17: rates, courier accounts, the scorecard and the settlements
+  if (pathname === '/selling/shipping-rates' && method === 'GET') {
+    const rate = (i, governorate, district, name, fee, kg, free, min, max, active = true) => ({ id: uuid('rate', i), governorate, district, name, base_fee: fee * 100, included_grams: 1000, per_kg_fee: kg * 100, free_over: free && free * 100, min_days: min, max_days: max, active, created_at: ago(900), updated_at: ago(400) })
+    return ok([rate(1, 'C', null, 'القاهرة والجيزة', 55, 10, 1500, 1, 2), rate(2, 'C', 'C.maadi', 'المعادي في نفس اليوم', 40, 10, 1000, 0, 1), rate(3, 'GZ', null, 'القاهرة والجيزة', 55, 10, 1500, 1, 2), rate(4, 'ALX', null, 'إسكندرية', 65, 12, 2000, 2, 3), rate(5, 'DK', null, 'الدلتا', 70, 12, null, 2, 4), rate(6, 'ASN', null, 'الصعيد', 95, 15, null, 4, 6, false), rate(7, null, null, 'باقي مصر', 80, 15, null, 3, 5)], { per_page: 100, next_cursor: null, prev_cursor: null })
+  }
+  if (pathname === '/selling/shipping/quote') return ok({ quoted: true, fee: 0, rate_id: uuid('rate', 2), min_days: 0, max_days: 1, free: true, weight_grams: 1800, district: 'C.maadi' })
+  if (pathname === '/selling/settings') return ok({ receipts_enabled: true, language: 'ar', default_weight_grams: 500, back_in_stock_template: 'order_followup', back_in_stock_template_language: 'ar', stock_alert_days: 30, checkout_links_enabled: true })
+  if (pathname === '/couriers/accounts' && method === 'GET') {
+    const account = (i, provider, name, label, extra) => ({ id: uuid('courier', i), provider, name, label, status: 'active', is_default: i === 1, last_error: null, webhook_url: `https://api.example.test/hooks/couriers/${provider}/c_8f2k${i}`, capabilities: ['labels', 'polling'], created_at: ago(1900), updated_at: ago(20), ...extra })
+    const providers = [['bosta', 'Bosta', ['api_key', 'business_location_id']], ['mylerz', 'Mylerz', ['api_key']], ['fake', 'Fake courier', ['api_key']]].map(([key, name, credentials]) => ({ key, name, credentials, capabilities: ['labels', 'polling'] }))
+    return ok([account(1, 'bosta', 'Bosta', 'مخزن القاهرة', { capabilities: ['labels', 'bulk_labels', 'polling', 'reschedule', 'settlements'] }), account(2, 'mylerz', 'Mylerz', 'إسكندرية والدلتا', { last_error: 'unauthorized' })], { providers })
+  }
+  if (pathname === '/couriers/scorecard') {
+    const row = (provider, governorate, shipments, rate, days, attempts, cash, fee, score) => ({ provider, governorate, area: null, shipments, in_transit: 12, delivered: Math.round(shipments * rate), refused: Math.round(shipments * (1 - rate)), delivery_rate: rate, refusal_rate: 1 - rate, avg_days_to_deliver: days, avg_attempts: attempts, avg_settlement_days: cash, cod_collected: shipments * 95000, fees: shipments * fee * 100, score })
+    return ok([row('bosta', 'C', 884, 0.91, 1.4, 1.2, 6, 52, 88), row('bosta', 'GZ', 412, 0.88, 1.8, 1.3, 6, 52, 82), row('bosta', 'ALX', 316, 0.84, 2.6, 1.5, 7, 60, 71), row('mylerz', 'ALX', 228, 0.9, 2.1, 1.2, 9, 58, 84), row('mylerz', 'DK', 176, 0.79, 3.4, 1.7, 9, 64, 58)], { from: '2026-09-25', to: '2026-12-23', suggestions: { decided: 2016, overridden: 142, override_rate: 0.07 } })
+  }
+  if (pathname === '/couriers/settlements' && method === 'GET') {
+    const paid = (i, provider, reference, on, source, lines, miss, cash, fees) => ({ id: uuid('settlement', i), account_id: uuid('courier', provider === 'bosta' ? 1 : 2), provider, reference, source, settled_on: on, lines, matched: lines - miss, unmatched: Array.from({ length: miss }, (_, n) => `7748120${n}`), cod_collected: cash * 100, fees: fees * 100, net: (cash - fees) * 100, currency: 'EGP', created_at: ago(80) })
+    return ok([paid(1, 'bosta', 'BST-1220', '2026-12-20', 'api', 312, 0, 298450, 16224), paid(2, 'bosta', 'BST-1213', '2026-12-13', 'api', 288, 3, 271900, 14976), paid(3, 'mylerz', 'MYL-1211', '2026-12-11', 'csv', 96, 0, 88300, 5568)], { per_page: 10, next_cursor: null, prev_cursor: null })
+  }
+  if (pathname === '/workspace/permissions/catalog') {
+    const by = {}
+    for (const key of permissionKeys(LOCALE_EN.perms)) (by[key.split('.')[0]] ??= []).push({ key, description: key })
+    return ok(Object.entries(by).map(([module, permissions]) => ({ module, permissions })))
+  }
+  return null
+}
+
 function settingsPack(pathname, body, state) {
   const blank = state === 'empty' || state === 'firstrun'
   if (pathname === '/workspace/roles') body.data = ROLES
@@ -999,6 +1147,7 @@ function subscription(state) {
     period: { start: days(-14), end: days(16) }, term_ends_at: days(16), cancel_at_period_end: false, cancelled_at: null, ended_at: null, past_due_since: null,
     pending_change: null, coupon: { code: 'PARTNER20', kind: 'percent', value: 20, invoices_left: 2 }, credit_balance: 25000, open_invoice: null,
     payment_method: { id: uuid('method', 1), gateway: 'paymob', brand: 'Visa', last4: '4242', expires: '08/28' },
+    overage: { mode: 'allow', cap: null }, currency: 'EGP', renewal_note: null,
   }
   if (state === 'trial' || state === 'empty' || state === 'firstrun') return { ...base, status: 'trialing', plan_chosen: false, trial: { ends_at: days(6), included_orders: 100, days_left: 6 }, period: { start: days(-8), end: days(6) }, term_ends_at: days(6), coupon: null, credit_balance: 0, payment_method: null }
   if (state === 'pastdue') return { ...base, status: 'past_due', access: { state: 'limited', reason: 'payment_overdue', grace_ends_at: null }, past_due_since: days(-9), coupon: null, credit_balance: 0, open_invoice: { id: OPEN_INVOICE.id, number: OPEN_INVOICE.number, amount_due: OPEN_INVOICE.amount_due, due_at: OPEN_INVOICE.due_at } }
@@ -1014,7 +1163,7 @@ function usage(state) {
   const included = trial ? 100 : 1500
   const forecast = Math.round((used / span) * (trial ? 14 : 30))
   const over = Math.max(0, used - included)
-  return { period: { start: days(-span), end: days(trial ? 6 : 16) }, trial, included, used, remaining: Math.max(0, included - used), forecast, overage_orders: over, overage_price: 100, overage_amount: over * 100, forecast_overage_amount: trial ? 0 : Math.max(0, forecast - included) * 100, currency: 'EGP', timezone: 'Africa/Cairo', by_day }
+  return { period: { start: days(-span), end: days(trial ? 6 : 16) }, trial, included, used, remaining: Math.max(0, included - used), forecast, overage_orders: over, overage_price: 100, overage_amount: over * 100, forecast_overage_amount: trial ? 0 : Math.max(0, forecast - included) * 100, currency: 'EGP', timezone: 'Africa/Cairo', by_day, overage: { mode: 'allow', cap: null, confirmations_stopped: false, held_back: 0 } }
 }
 
 const INVOICE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Invoice</title><style>body{font:14px system-ui;margin:32px;color:#14121F}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{padding:8px 0;border-bottom:1px solid #E5E7EB;text-align:start}</style></head><body><h1>Invoice TRK-2026-000412</h1><p>Trik · Billed to: Beit El Otn Trading</p><table><tr><th>Item</th><th>Amount</th></tr><tr><td>Growth plan (monthly)</td><td>EGP 1,499</td></tr><tr><th>Total</th><th>EGP 1,499</th></tr></table></body></html>'
@@ -1151,7 +1300,7 @@ function sellerBilling(pathname, method, state) {
   const invoices = trial ? [] : state === 'pastdue' ? [OPEN_INVOICE, invoice(1), invoice(2)] : [invoice(0), invoice(1), invoice(2), invoice(3)]
   if (method !== 'GET') return null
   if (pathname === '/billing/subscription') return { data: subscription(state) }
-  if (pathname === '/billing/plans') return { data: PLANS, meta: { currency: 'EGP', trial: { days: 14, plan: 'growth', included_orders: 100 }, vat: { enabled: false, rate_basis_points: 1400 } } }
+  if (pathname === '/billing/plans' || pathname === '/billing/offer') return { data: PLANS, meta: { currency: 'EGP', trial: { days: 14, plan: 'growth', included_orders: 100 }, vat: { enabled: false, rate_basis_points: 1400 } } }
   if (pathname === '/billing/usage') return { data: usage(state) }
   if (pathname === '/billing/invoices') return { data: invoices, meta: { next_cursor: null } }
   if (/^\/(organization\/)?billing\/invoices\/[^/]+\/html$/.test(pathname)) return { __html: INVOICE_HTML }
@@ -1193,7 +1342,7 @@ function staffBilling(pathname, method) {
       ] },
     } }
   }
-  if (pathname === '/billing/plans') return sellerBilling(pathname, method, 'data')
+  if (pathname === '/billing/plans' || pathname === '/billing/offer') return sellerBilling(pathname, method, 'data')
   if (pathname === '/admin/billing/plans') {
     return { data: PLANS.map((p, i) => ({ ...p, active: i < 2, sort_order: (i + 1) * 10, version: [3, 1, 2][i], updated_at: ago(900 * (i + 1)), updated_by: i === 1 ? null : { id: uuid('staff', 1), email: 'owner@example.test' } })) }
   }
@@ -1210,7 +1359,7 @@ function staffBilling(pathname, method) {
 }
 
 /** Realism on top of the generated bodies: rates that look like rates, a chat that reads like one. */
-function polish(pathname, body, state, url = '') {
+function polish(pathname, body, state, url = '', at = '') {
   if (!body || typeof body !== 'object') return body
   settingsPack(pathname, body, state)
   if (pathname === '/announcements' && Array.isArray(body.data)) body.data = body.data.slice(0, 1)
@@ -1228,7 +1377,8 @@ function polish(pathname, body, state, url = '') {
     })
   }
   // a number's templates, as the campaign wizard reads them: two a campaign can send, so the wizard can be walked to its review step
-  if (/^\/whatsapp\/numbers\/[^/]+\/templates$/.test(pathname)) {
+  // (the settings pages read the shop's own ones below)
+  if (/^\/whatsapp\/numbers\/[^/]+\/templates$/.test(pathname) && !/\/settings/.test(at)) {
     body.data = [
       { id: uuid('tpl', 0), name: 'winter_offer_ar', language: 'ar', status: 'APPROVED', category: 'MARKETING', components: [{ type: 'BODY', text: 'عروض الشتاء وصلت! خصم 20% على كل أطقم الملايات لحد يوم الجمعة.' }, { type: 'FOOTER', text: 'للإلغاء ابعت: إلغاء' }] },
       { id: uuid('tpl', 1), name: 'shipping_delay_ar', language: 'ar', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: 'أهلاً {{1}}، طلبك هيتأخر يوم واحد بسبب ضغط الشحن. شكراً لصبرك.' }] },
@@ -1314,8 +1464,11 @@ function polish(pathname, body, state, url = '') {
   // phones as someone without `contacts.pii.view` gets them (#85)
   if (state === 'masked') walk(body, (o, k, v) => { if ((k === 'phone' || k === 'contact_phone' || k === 'customer_phone') && typeof v === 'string' && /^\+?\d{8,}$/.test(v)) o[k] = `+${v.replace(/\D/g, '').slice(0, 4)}••••${v.slice(-4)}` })
   body = orderOps(pathname, body, state)
-  if (/\/templates$/.test(pathname) && !pathname.startsWith('/whatsapp/numbers/') && Array.isArray(body.data)) {
-    body.data.forEach((t, i) => { t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i) })
+  if (/\/templates$/.test(pathname) && Array.isArray(body.data)) {
+    body.data.forEach((t, i) => {
+      t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i)
+      if (pathname.startsWith('/whatsapp/numbers/')) Object.assign(t, { language: 'ar', components: [{ type: 'BODY', text: 'أهلا {{1}}، استلمنا طلبك رقم {{2}}. الإجمالي {{3}}، الدفع عند الاستلام.', example: { body_text: [['منى', '1048', '1,250 جنيه']] } }, { type: 'BUTTONS', buttons: ['تأكيد', 'تغيير حاجة', 'إلغاء'].map((text) => ({ type: 'QUICK_REPLY', text })) }] })
+    })
   }
   return body
 }
@@ -1473,7 +1626,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     }
     const hq = app === 'admin' ? hqPack(pathname, req.method(), state, req.url(), STAFF_PERMS) : null
     if (hq) return json(hq.status, hq.body)
-    const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state)) : null
+    const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state, req.url())) : null
     if (tools) return json(tools.status, tools.body)
     const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null
     if (wa?.hang) return // the provider's answer never comes: the page stays on "Connecting your number…"
@@ -1482,6 +1635,10 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (reports) return json(reports.status, reports.body)
     const growth = app === 'web' ? growthPack(pathname, req.method(), state, page.url(), req.url()) : null
     if (growth) return json(growth.status, growth.body)
+    const screens = app === 'web' ? settingsScreens(pathname, req.method()) : null
+    // a new workspace: the same screens with nothing in their lists yet
+    if (screens && (state === 'empty' || state === 'firstrun') && Array.isArray(screens.body.data) && !/catalog|governorates/.test(pathname)) { screens.body.data = []; if (screens.body.meta && 'next_cursor' in screens.body.meta) screens.body.meta.next_cursor = null }
+    if (screens) return json(screens.status, screens.body)
     const customers = app === 'web' ? (contactsPack(pathname, req.method(), state) ?? customerScreens(pathname, req.method(), state, req.url())) : null
     if (customers) return json(customers.status, customers.body)
     const gen = fromSpec(pathname, req.method())
@@ -1494,7 +1651,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (pathname === '/analytics/pilot' && body.data) Object.assign(body.data, { live_at: null, baseline: null, after: null, change: null, daily: [] })
     }
     if (body?.meta && 'next_cursor' in body.meta) body.meta.next_cursor = null
-    body = polish(pathname, body, state, req.url())
+    body = polish(pathname, body, state, req.url(), page.url())
     return json(gen.status === 204 ? 200 : gen.status, body ?? {})
   })
 }

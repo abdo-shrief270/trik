@@ -1,10 +1,7 @@
 import { doneSteps, openStep, setupFlow, type SetupStepId } from '../utils/setupFlow'
 
-/**
- * Where each step is done, for the steps the setup only points at. Couriers have no page yet: /settings/shipping has the
- * shipping messages, not the courier accounts. The step shows once the page that connects them is written here.
- */
-export const SETUP_PAGES: Record<SetupStepId, string> = { whatsapp: '/settings/whatsapp', store: '/settings/stores', payments: '/settings/payments', couriers: '', rules: '/confirmations/settings', team: '/settings/team' }
+/** Where each step is done, for the steps the setup only points at. The courier accounts are a section of the shipping page (S17). */
+export const SETUP_PAGES: Record<SetupStepId, string> = { whatsapp: '/settings/whatsapp', store: '/settings/stores', payments: '/settings/payments', couriers: '/settings/shipping#couriers', rules: '/confirmations/settings', team: '/settings/team' }
 
 /** The guided setup's steps with what is already done in this workspace, and the one that is open. */
 export function useSetupFlow() {

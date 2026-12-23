@@ -11,7 +11,7 @@ updated: 2026-12-14
 
 Customers have the right to ask what data you hold about them, and to have it erased. When such a request reaches your
 store platform, Shopify forwards it to every connected app, including Trik. Trik handles it by itself and lists it in
-**Settings** › **Privacy requests**, so you have a record.
+**Settings** › **Privacy**, so you have a record.
 
 Only owners, admins and custom roles with the right permission see this page.
 
@@ -30,7 +30,7 @@ Each row shows where it came from ("From …") and what it covered, for example 
 
 ## Send a data request file
 
-1. Go to **Settings** › **Privacy requests**.
+1. Go to **Settings** › **Privacy**.
 2. Find the **Customer data request** with the status **Done**.
 3. Choose **Download the data**. The file is available for 30 days ("Available until …"). Each download is recorded
    in the audit log.
