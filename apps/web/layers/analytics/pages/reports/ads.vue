@@ -2,7 +2,7 @@
 import type { components } from '~/types/api'
 import type { ReportFact } from '../../components/ReportFacts.vue'
 import type { ReportKpi } from '../../components/ReportKpis.vue'
-import { adTotals, missingRates, safeHttps } from '../../utils/charts'
+import { adTotals, losingAd, missingRates, safeHttps } from '../../utils/charts'
 import { shareOf } from '../../utils/reports'
 
 /**
@@ -76,12 +76,12 @@ const kpis = computed<ReportKpi[]>(() => {
     { id: 'spend', label: t('reports.ads.spend'), value: round(s.spend, cur.value), hint: [n ? count('accounts', n) : '', s.complete ? '' : t('reports.ads.incomplete')].filter(Boolean).join(' · ') || undefined },
     { id: 'chats', label: t('reports.ads.conversations'), value: s.conversations, hint: s.perConversation === null ? undefined : t('reports.ads.perChat', { v: money(s.perConversation, cur.value) }) },
     { id: 'delivered', label: t('reports.ads.delivered'), value: s.delivered, hint: s.perDelivered === null ? undefined : t('reports.ads.perDelivered', { v: money(s.perDelivered, cur.value) }) },
-    { id: 'roas', label: t('reports.ads.roas'), value: s.roas === null ? '–' : num(s.roas, 2), hint: t('reports.ads.roasHint', { v: round(s.revenue, cur.value) }) },
+    { id: 'roas', label: t('reports.ads.roas'), value: s.roas === null ? '–' : num(s.roas, 2), hint: [t('reports.ads.roasHint', { v: round(s.paidRevenue, cur.value) }), s.complete ? '' : t('reports.ads.incomplete')].filter(Boolean).join(' · ') },
   ]
 })
 /** 1 back for every 1 spent is where an ad stops costing more than it sells (before the products' own cost). */
 const roasTone = (r: number | null) => (r === null ? 'default' : r < 1 ? 'danger' : r >= 4 ? 'success' : 'default')
-const loser = computed(() => [...(data.value?.ads ?? [])].filter((a) => a.roas !== null && a.roas < 1 && a.spend_complete).sort((a, b) => b.spend - a.spend)[0] ?? null)
+const loser = computed(() => [...(data.value?.ads ?? [])].filter(losingAd).sort((a, b) => b.spend - a.spend)[0] ?? null)
 const amount = (minor: number) => num(minor / 100, 0)
 interface Line { id: string; ad: Ad | null; name: string; campaign: string; chats: string; orders: string; ordersShare: string; delivered: string; deliveredShare: string; revenue: string; spend: string; complete: boolean; roas: string; tone: 'default' | 'danger' | 'success'; per: string }
 const lines = computed<Line[]>(() => {
@@ -91,7 +91,7 @@ const lines = computed<Line[]>(() => {
     roas: a.roas === null ? '—' : num(a.roas, 2), tone: roasTone(a.roas), per: a.cost_per_delivered === null ? '—' : amount(a.cost_per_delivered),
   }))
   const s = total.value
-  if (list.value.length > 1) rows.push({ id: 'all', ad: null, name: count('ads', list.value.length), campaign: '', chats: num(s.conversations), orders: num(s.orders), ordersShare: '', delivered: num(s.delivered), deliveredShare: '', revenue: amount(s.revenue), spend: amount(s.spend), complete: true, roas: s.roas === null ? '—' : num(s.roas, 2), tone: 'default', per: s.perDelivered === null ? '—' : amount(s.perDelivered) })
+  if (list.value.length > 1) rows.push({ id: 'all', ad: null, name: count('ads', list.value.length), campaign: '', chats: num(s.conversations), orders: num(s.orders), ordersShare: '', delivered: num(s.delivered), deliveredShare: '', revenue: amount(s.revenue), spend: amount(s.spend), complete: s.complete, roas: s.roas === null ? '—' : num(s.roas, 2), tone: 'default', per: s.perDelivered === null ? '—' : amount(s.perDelivered) })
   return rows
 })
 const inCur = (k: string) => `${t(k)} (${currencyLabel(cur.value, locale.value)})`
@@ -148,7 +148,7 @@ const fxRates = computed(() => fx.data.value?.data ?? [])
         </UiCard>
         <UiCard v-if="tight && list.length > 1" :title="count('ads', list.length)"><ReportFacts :items="allFacts" /></UiCard>
 
-        <template v-if="phone"><AdAccounts :accounts="accounts.data.value?.data ?? []" @changed="changed" /><FxRates :rates="fxRates" :currency="cur" :missing="missing" @changed="changed" /></template>
+        <template v-if="phone"><AdAccounts :accounts="accounts.data.value?.data ?? null" :loading="accounts.pending.value" @changed="changed" /><FxRates :rates="fxRates" :currency="cur" :missing="missing" @changed="changed" /></template>
 
         <UiCard flush class="overflow-hidden" :title="t('reports.ads.daily')">
           <template #actions><ReportChip v-model="platform" :label="t('reports.ads.form.platform')" :options="spendPlatforms" /><UiButton v-if="can('profit.ad_spend.manage')" size="sm" variant="secondary" @click="importing = true"><UiIcon name="upload" :size="14" />{{ t('reports.ads.import.title') }}</UiButton></template>
@@ -178,7 +178,7 @@ const fxRates = computed(() => fx.data.value?.data ?? [])
     </ReportBody>
     <AdSpendImport v-if="can('profit.ad_spend.manage')" v-model="importing" @imported="changed" />
     <template v-if="!phone && data" #aside>
-      <UiEndPanel :title="t('reports.ads.panel')" :closable="false"><AdAccounts :accounts="accounts.data.value?.data ?? []" @changed="changed" /><FxRates :rates="fxRates" :currency="cur" :missing="missing" @changed="changed" /></UiEndPanel>
+      <UiEndPanel :title="t('reports.ads.panel')" :closable="false"><AdAccounts :accounts="accounts.data.value?.data ?? null" :loading="accounts.pending.value" @changed="changed" /><FxRates :rates="fxRates" :currency="cur" :missing="missing" @changed="changed" /></UiEndPanel>
     </template>
   </ReportsFrame>
 </template>

@@ -2,6 +2,7 @@
 import { axisDays, niceScale } from '../utils/charts'
 
 export interface ChartSeries { id: string; label: string; fill: 'indigo' | 'success' | 'danger' | 'muted' }
+/** `values` is empty for a day the report has no numbers for: it keeps its place and reads "–", never 0. */
 export interface ChartDay { date: string; values: number[] }
 </script>
 
@@ -34,13 +35,15 @@ const box = ref<HTMLElement | null>(null)
 const width = ref(640)
 const H = computed(() => (width.value < 480 ? 130 : 200))
 let observer: ResizeObserver | undefined
-onMounted(() => {
-  if (!box.value) return
-  width.value = box.value.clientWidth || 640
+// the drawing leaves the page while the table is shown, and comes back as another element
+watch(box, (el) => {
+  observer?.disconnect()
+  if (!el) return
+  width.value = el.clientWidth || 640
   if (typeof ResizeObserver !== 'function') return
   observer = new ResizeObserver((e) => (width.value = e[0]?.contentRect.width || width.value))
-  observer.observe(box.value)
-})
+  observer.observe(el)
+}, { flush: 'post' })
 onBeforeUnmount(() => observer?.disconnect())
 
 const FILL = { indigo: 'fill-indigo', success: 'fill-success', danger: 'fill-danger/75', muted: 'fill-line-strong/50' } as const
@@ -67,6 +70,7 @@ const own = (text: string) => (locale.value === 'ar' ? `\u2067${text}\u2069` : t
 const day = (d: string) => formatDate(`${d}T12:00:00`, locale.value, 'short')
 const labels = computed(() => axisDays(props.days.length, Math.max(2, Math.floor((width.value - LEFT) / 84))))
 const top = computed(() => props.days.reduce((best, d, i) => (total(d) > total(props.days[best]!) ? i : best), 0))
+const text = (v: number | undefined) => (v === undefined ? '–' : props.format(v))
 const axisText = (v: number) => own((props.axis ?? props.format)(v))
 
 const table = ref(false)
@@ -89,7 +93,7 @@ function onKey(e: KeyboardEvent) {
 const el = ref<Element | null>(null)
 const seen = useInView(el, { once: true })
 const tableColumns = computed(() => [{ id: 'date', label: t('results.day') }, ...props.series.map((s) => ({ id: s.id, label: s.label, numeric: true }))])
-const rows = computed(() => [...props.days].reverse().map((d) => ({ id: d.date, date: formatDate(`${d.date}T12:00:00`, locale.value, 'medium'), ...Object.fromEntries(props.series.map((s, i) => [s.id, props.format(d.values[i] ?? 0)])) })))
+const rows = computed(() => [...props.days].reverse().map((d) => ({ id: d.date, date: formatDate(`${d.date}T12:00:00`, locale.value, 'medium'), ...Object.fromEntries(props.series.map((s, i) => [s.id, text(d.values[i])])) })))
 </script>
 
 <template>
@@ -107,7 +111,7 @@ const rows = computed(() => [...props.days].reverse().map((d) => ({ id: d.date, 
     <div v-else ref="box" class="relative mt-1">
       <!-- the day being pointed at, in words; its place is kept so nothing jumps -->
       <p class="min-h-[18px] text-caption" aria-live="polite">
-        <template v-if="on"><span class="text-muted">{{ day(on.date) }}</span><template v-for="(s, i) in series" :key="s.id"> · <bdi class="font-semibold tabular-nums">{{ format(on.values[i] ?? 0) }}</bdi><span v-if="series.length > 1" class="text-muted">{{ ' ' }}{{ s.label }}</span></template></template>
+        <template v-if="on"><span class="text-muted">{{ day(on.date) }}</span><template v-for="(s, i) in series" :key="s.id"> · <bdi class="font-semibold tabular-nums">{{ text(on.values[i]) }}</bdi><span v-if="series.length > 1" class="text-muted">{{ ' ' }}{{ s.label }}</span></template></template>
       </p>
       <svg
         ref="el"

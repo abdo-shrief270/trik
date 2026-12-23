@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  adTotals, amountDelta, axisDays, courierPlaces, courierTotals, extreme, heatStep, missingRates, niceScale, pointsDelta, relativeDelta, safeHttps, savedRefusals, type CourierRow,
+  adTotals, amountDelta, axisDays, clearlyHigher, courierPlaces, courierTotals, everyDay, extreme, heatStep, losingAd, missingRates, niceScale, pointsDelta, relativeDelta, safeHttps, savedRefusals, type CourierRow,
 } from '../../layers/analytics/utils/charts'
 import { courierName } from '../../layers/analytics/utils/couriers'
 import { REPORTS, reportTabs, teamPages } from '../../layers/analytics/utils/tabs'
@@ -49,6 +49,15 @@ describe('what a change says', () => {
     // from a loss to a profit is not "minus 300%"
     expect(relativeDelta(200, -100)).toBeNull()
   })
+  it('says nothing about too few orders, or a percentage of next to nothing', () => {
+    expect(pointsDelta(1, 0, true, [1, 40])).toBeNull()
+    expect(pointsDelta(0.2, 0.1, true, [40, 9])).toBeNull()
+    expect(pointsDelta(0.2, 0.1, true, [40, 40])).toMatchObject({ value: 10, good: false })
+    expect(relativeDelta(3, 1, false, 10)).toBeNull()
+    expect(relativeDelta(500_000, 300)).toBeNull()
+    // a profit that became a loss is an amount, not "minus 300%"
+    expect(relativeDelta(-200, 100)).toBeNull()
+  })
   it('compares amounts by share or by difference', () => {
     expect(relativeDelta(118, 100)).toEqual({ value: 0.18, sign: 1, good: true })
     expect(amountDelta(300, 500, true)).toEqual({ value: -200, sign: -1, good: true })
@@ -61,12 +70,24 @@ describe('findings', () => {
     expect(extreme(rows, (x) => x.r, (x) => x.size)?.row.n).toBe('b')
     expect(extreme(rows, (x) => x.r, (x) => x.size, 10, 'min')?.row.n).toBe('c')
     expect(extreme([], () => 1, () => 1)).toBeNull()
+    // the highest of one is not a finding
+    expect(extreme(rows.slice(0, 2), (x) => x.r, (x) => x.size)).toBeNull()
   })
-  it('counts the refusals that did not happen, only when there were fewer', () => {
-    expect(savedRefusals(157 / 861, { delivered: 792, refused: 68 })).toEqual({ reached: 860, expected: 157, saved: 89 })
-    expect(savedRefusals(0.05, { delivered: 80, refused: 20 })).toBeNull()
-    expect(savedRefusals(null, { delivered: 80, refused: 20 })).toBeNull()
-    expect(savedRefusals(0.2, { delivered: 0, refused: 0 })).toBeNull()
+  it('counts the refusals that did not happen, only when there were clearly fewer', () => {
+    expect(savedRefusals({ delivered: 704, refused: 157 }, { delivered: 792, refused: 68 })).toEqual({ reached: 860, expected: 157, saved: 89 })
+    expect(savedRefusals({ delivered: 95, refused: 5 }, { delivered: 80, refused: 20 })).toBeNull()
+    expect(savedRefusals({ delivered: 0, refused: 0 }, { delivered: 80, refused: 20 })).toBeNull()
+    expect(savedRefusals({ delivered: 80, refused: 20 }, { delivered: 0, refused: 0 })).toBeNull()
+    // two refusals of ten before, one of ten after: chance
+    expect(savedRefusals({ delivered: 8, refused: 2 }, { delivered: 9, refused: 1 })).toBeNull()
+    expect(savedRefusals({ delivered: 40, refused: 10 }, { delivered: 42, refused: 8 })).toBeNull()
+  })
+  it('tells a difference from chance by how much was measured', () => {
+    expect(clearlyHigher({ hit: 9, of: 10 }, { hit: 8, of: 10 })).toBe(false)
+    expect(clearlyHigher({ hit: 900, of: 1000 }, { hit: 800, of: 1000 }, 1.64)).toBe(true)
+    expect(clearlyHigher({ hit: 800, of: 1000 }, { hit: 900, of: 1000 })).toBe(false)
+    expect(clearlyHigher({ hit: 5, of: 5 }, { hit: 5, of: 5 })).toBe(false)
+    expect(clearlyHigher({ hit: 0, of: 0 }, { hit: 5, of: 5 })).toBe(false)
   })
 })
 
@@ -79,6 +100,16 @@ describe('couriers', () => {
     expect(cairo).toMatchObject({ governorate: 'C', shipments: 150, refused: 9, best: { provider: 'bosta', rate: 0.96, lead: 6 } })
     // three parcels say nothing, however well they went
     expect(aswan!.best).toBeNull()
+    expect(aswan!.unclear).toBe('few')
+  })
+  it('names nobody without a rival or a clear lead, and says which', () => {
+    const [alone] = courierPlaces([row('bosta', 'C', 96, 4)])
+    expect(alone).toMatchObject({ best: null, unclear: 'alone' })
+    const [same] = courierPlaces([row('bosta', 'C', 90, 10), row('mylerz', 'C', 89, 11)])
+    expect(same).toMatchObject({ best: null, unclear: 'same' })
+    // nineteen perfect parcels are not enough
+    const [few] = courierPlaces([row('bosta', 'C', 300, 100), row('mylerz', 'C', 19, 0)])
+    expect(few).toMatchObject({ best: null, unclear: 'few' })
   })
   it('weighs averages by the parcels behind them', () => {
     const t = courierTotals([row('a', null, 90, 10, { avg_days_to_deliver: 2, fees: 100 }), row('b', null, 10, 0, { avg_days_to_deliver: 4, fees: 50 }), row('c', null, 0, 0, { avg_days_to_deliver: null })])
@@ -86,6 +117,8 @@ describe('couriers', () => {
     expect(t.rate).toBeCloseTo(100 / 110)
     expect(t.fees).toBe(150)
     expect(courierTotals([])).toMatchObject({ shipments: 0, rate: null, days: null })
+    // attempts were counted on refused parcels too
+    expect(courierTotals([row('a', null, 10, 10, { avg_attempts: 3 }), row('b', null, 10, 0, { avg_attempts: 1.5 })]).attempts).toBeCloseTo(2.5)
   })
   it('steps the map at 70, 75, 80 and 85, as the rate is printed', () => {
     expect([0.69, 0.7, 0.749, 0.8, 0.846, 0.85, 1].map(heatStep)).toEqual([0, 1, 2, 3, 4, 4, 4])
@@ -98,8 +131,19 @@ describe('couriers', () => {
 describe('ads', () => {
   it('adds ads up from their amounts, not from their rates', () => {
     const ad = { conversations: 10, orders: 4, delivered_orders: 2, delivered_revenue: 40_000, spend: 10_000, spend_complete: true }
-    expect(adTotals([ad, { ...ad, spend: 0, delivered_revenue: 20_000, spend_complete: false }])).toMatchObject({ roas: 6, perDelivered: 2500, perConversation: 500, complete: false })
+    expect(adTotals([ad, { ...ad, spend: 30_000, delivered_revenue: 20_000, spend_complete: false }])).toMatchObject({ roas: 1.5, perDelivered: 10_000, perConversation: 2000, complete: false })
+    // a post that sold for free is in the totals, not in what a pound of ads brought back
+    expect(adTotals([ad, { ...ad, spend: 0, delivered_revenue: 20_000 }])).toMatchObject({ conversations: 20, orders: 8, delivered: 4, revenue: 60_000, paidRevenue: 40_000, roas: 4, perDelivered: 5000, perConversation: 1000 })
     expect(adTotals([])).toMatchObject({ roas: null, perDelivered: null, complete: true })
+  })
+  it('calls an ad a loss only when nothing on the road could save it', () => {
+    const ad = { conversations: 100, orders: 10, delivered_orders: 2, delivered_revenue: 2_000, spend: 9_000, spend_complete: true }
+    expect(losingAd(ad)).toBe(false) // all ten delivered would bring 10,000
+    expect(losingAd({ ...ad, spend: 11_000 })).toBe(true)
+    expect(losingAd({ ...ad, spend: 11_000, spend_complete: false })).toBe(false)
+    expect(losingAd({ ...ad, spend: 11_000, delivered_orders: 0, delivered_revenue: 0 })).toBe(false)
+    expect(losingAd({ ...ad, orders: 0, delivered_orders: 0, delivered_revenue: 0 })).toBe(true)
+    expect(losingAd({ ...ad, conversations: 5, orders: 0, delivered_orders: 0, delivered_revenue: 0 })).toBe(false)
   })
   it('opens only https links', () => {
     expect(safeHttps('https://facebook.com/1')).toBe('https://facebook.com/1')
@@ -108,6 +152,14 @@ describe('ads', () => {
   it('lists each day that waits for a rate once, newest first', () => {
     const r = (day: string, spend_converted: number | null, currency = 'USD') => ({ day, currency, spend_converted })
     expect(missingRates([r('2026-12-20', null), r('2026-12-21', null), r('2026-12-20', null), r('2026-12-19', 5)])).toEqual([{ currency: 'USD', day: '2026-12-21' }, { currency: 'USD', day: '2026-12-20' }])
+  })
+})
+
+describe('days of a chart', () => {
+  it('keeps the place of a day the API left out, across a month and a clock change', () => {
+    const days = everyDay({ from: '2026-10-29', to: '2026-11-01' }, [{ d: '2026-10-29', n: 1 }, { d: '2026-11-01', n: 2 }], (r) => r.d)
+    expect(days.map((x) => [x.date, x.row?.n ?? null])).toEqual([['2026-10-29', 1], ['2026-10-30', null], ['2026-10-31', null], ['2026-11-01', 2]])
+    expect(everyDay({ from: '2026-12-01', to: '2026-12-01' }, [], () => '')).toEqual([{ date: '2026-12-01', row: null }])
   })
 })
 

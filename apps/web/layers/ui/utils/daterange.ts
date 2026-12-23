@@ -5,7 +5,7 @@
 import { intlLocale } from './format'
 
 export interface DateRange { from: string; to: string }
-export type DatePreset = 'today' | 'yesterday' | 'last7' | 'last30' | 'thisMonth' | 'lastMonth'
+export type DatePreset = 'today' | 'yesterday' | 'last7' | 'last30' | 'last90' | 'thisMonth' | 'lastMonth'
 export const DATE_PRESETS: readonly DatePreset[] = ['today', 'yesterday', 'last7', 'last30', 'thisMonth', 'lastMonth']
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -39,6 +39,9 @@ export function orderRange(a: string, b: string): DateRange {
   return a <= b ? { from: a, to: b } : { from: b, to: a }
 }
 
+/** `last90` is not among the usual ones above: a page that needs it names its presets (the reports). */
+export const REPORT_PRESETS: readonly DatePreset[] = ['today', 'yesterday', 'last7', 'last30', 'last90', 'thisMonth', 'lastMonth']
+
 /** The range of a preset, counted back from `today` (a "YYYY-MM-DD" in the workspace's time zone: `todayIn()`). */
 export function presetRange(preset: DatePreset, today: string): DateRange {
   switch (preset) {
@@ -46,6 +49,7 @@ export function presetRange(preset: DatePreset, today: string): DateRange {
     case 'yesterday': return { from: addDays(today, -1), to: addDays(today, -1) }
     case 'last7': return { from: addDays(today, -6), to: today }
     case 'last30': return { from: addDays(today, -29), to: today }
+    case 'last90': return { from: addDays(today, -89), to: today }
     case 'thisMonth': return { from: monthStart(today), to: today }
     case 'lastMonth': { const first = addMonths(today, -1); return { from: first, to: monthEnd(first) } }
   }

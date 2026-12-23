@@ -2,6 +2,7 @@
 import type { components } from '~/types/api'
 import type { ReportBar } from '../../components/ReportBars.vue'
 import type { ReportKpi } from '../../components/ReportKpis.vue'
+import { everyDay } from '../../utils/charts'
 import { formatLocalEstimate, formatUsd, numberLabel, type CostTotals } from '../../utils/reports'
 
 /**
@@ -48,7 +49,7 @@ const kpis = computed<ReportKpi[]>(() => {
     { id: 'free', label: t('costs.report.free'), value: r.totals.free, hint: t('costs.report.freeHint') },
   ]
 })
-const chart = computed(() => (data.value?.daily ?? []).map((d) => ({ date: d.date, values: [d.cost_micros] })))
+const chart = computed(() => (data.value ? everyDay(data.value, data.value.daily, (d) => d.date) : []).map(({ date, row }) => ({ date, values: [row?.cost_micros ?? 0] })))
 const all = ref(false)
 watch(key, () => (all.value = false))
 const busy = computed(() => [...(data.value?.daily ?? [])].reverse().filter((d) => d.messages > 0))

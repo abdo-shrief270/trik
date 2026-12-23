@@ -3,7 +3,7 @@ import type { components } from '~/types/api'
 import type { ReportFact } from '../../components/ReportFacts.vue'
 import type { ReportKpi } from '../../components/ReportKpis.vue'
 import type { ReportRow } from '../../components/ReportRows.vue'
-import { extreme, pointsDelta } from '../../utils/charts'
+import { clearlyHigher, extreme, pointsDelta } from '../../utils/charts'
 import { barWidth, funnelSteps, shareOf } from '../../utils/reports'
 
 /**
@@ -37,10 +37,12 @@ const pickOptions = computed(() => [{ value: '', label: t(`reports.funnel.all.${
 const one = computed(() => groups.value.find((g) => g.id === picked.value) ?? null)
 const stages = computed(() => one.value?.stages ?? data.value?.stages ?? null)
 const was = computed(() => {
-  const e = earlier.data.value?.data
+  const e = report.pending.value ? null : earlier.data.value?.data // never a new period beside the last one
   return (picked.value ? e?.groups.find((g) => (g.key ?? NONE) === picked.value)?.stages : e?.stages) ?? null
 })
 type Stages = Funnel['stages']
+const atDoor = (s: Stages | null) => (s ? s.delivered + s.refused : 0)
+const decided = (s: Stages | null) => (s ? s.confirmed + s.cancelled : 0)
 const refusal = (s: Stages | null) => (s ? shareOf(s.refused, s.delivered + s.refused) : null)
 const cancellation = (s: Stages | null) => (s ? shareOf(s.cancelled, s.confirmed + s.cancelled) : null)
 const confirmation = (s: Stages) => shareOf(s.confirmed, s.confirmed + s.cancelled)
@@ -59,20 +61,22 @@ const kpis = computed<ReportKpi[]>(() => {
   const s = stages.value
   if (!s) return []
   return [
-    { id: 'refused', label: t('reports.funnel.refused'), value: s.refused, tone: s.refused ? 'danger' : 'default', hint: t('reports.funnel.refusedOf', { p: pct(refusal(s)), n: num(s.delivered + s.refused) }), delta: points(pointsDelta(refusal(s), refusal(was.value), true)) },
-    { id: 'cancelled', label: t('reports.funnel.cancelled'), value: s.cancelled, hint: t('reports.funnel.cancelledOf', { p: pct(cancellation(s)), n: num(s.confirmed + s.cancelled) }), delta: points(pointsDelta(cancellation(s), cancellation(was.value), true)) },
+    { id: 'refused', label: t('reports.funnel.refused'), value: s.refused, tone: s.refused ? 'danger' : 'default', hint: t('reports.funnel.refusedOf', { p: pct(refusal(s)), n: num(s.delivered + s.refused) }), delta: points(pointsDelta(refusal(s), refusal(was.value), true, [atDoor(s), atDoor(was.value)])) },
+    { id: 'cancelled', label: t('reports.funnel.cancelled'), value: s.cancelled, hint: t('reports.funnel.cancelledOf', { p: pct(cancellation(s)), n: num(s.confirmed + s.cancelled) }), delta: points(pointsDelta(cancellation(s), cancellation(was.value), true, [decided(s), decided(was.value)])) },
   ]
 })
 const look = computed<ReportFact[]>(() => {
   const named = groups.value.filter((g) => g.key !== null)
   if (named.length < 2) return []
-  const worst = extreme(named, (g) => refusal(g.stages), (g) => g.stages.delivered + g.stages.refused)
-  const low = extreme(named, (g) => confirmation(g.stages), (g) => g.stages.confirmed + g.stages.cancelled, 10, 'min')
+  // an order gets its courier when it ships: a courier has no confirmations or cancellations of its own to look at
+  const early = split.value !== 'courier'
+  const worst = extreme(named, (g) => refusal(g.stages), (g) => atDoor(g.stages))
+  const low = extreme(named, (g) => confirmation(g.stages), (g) => decided(g.stages), undefined, 'min')
   const lost = extreme(named, (g) => g.stages.cancelled, (g) => g.stages.placed, 1)
   return [
     ...(worst && worst.value > 0 ? [{ id: 'worst', label: t('reports.funnel.look.refusal'), value: `${worst.row.name} · ${pct(worst.value)}`, tone: 'danger' as const }] : []),
-    ...(low ? [{ id: 'low', label: t('reports.funnel.look.confirmation'), value: `${low.row.name} · ${pct(low.value)}` }] : []),
-    ...(lost && lost.value > 0 ? [{ id: 'lost', label: t('reports.funnel.look.cancelled'), value: `${lost.row.name} · ${num(lost.value)}` }] : []),
+    ...(early && low && low.value < 1 ? [{ id: 'low', label: t('reports.funnel.look.confirmation'), value: `${low.row.name} · ${pct(low.value)}` }] : []),
+    ...(early && lost && lost.value > 0 ? [{ id: 'lost', label: t('reports.funnel.look.cancelled'), value: `${lost.row.name} · ${num(lost.value)}` }] : []),
   ]
 })
 
@@ -80,7 +84,11 @@ const list = computed(() => (one.value ? [one.value] : groups.value))
 const { shown, left, more } = useMore(() => list.value, 20, () => `${key.value}${by.value}${picked.value}`)
 const overall = computed(() => refusal(data.value?.stages ?? null))
 /** Red: refused clearly more often than the shop's own average, on enough parcels to mean it. */
-const high = (s: Stages) => overall.value !== null && s.delivered + s.refused >= 10 && (refusal(s) ?? 0) >= overall.value * 1.3
+const high = (s: Stages) => {
+  const all = data.value?.stages ?? null
+  if (overall.value === null || atDoor(s) < 10 || (refusal(s) ?? 0) < overall.value * 1.3) return false
+  return clearlyHigher({ hit: s.refused, of: atDoor(s) }, { hit: all!.refused - s.refused, of: atDoor(all) - atDoor(s) }, 1.64)
+}
 const columns = computed(() => [
   { id: 'name', label: t(`reports.funnel.by.${split.value}`), primary: true },
   ...(['placed', 'confirmed', 'shipped', 'delivered'] as const).map((id) => ({ id, label: t(`reports.funnel.stage.${id}`), numeric: true })),

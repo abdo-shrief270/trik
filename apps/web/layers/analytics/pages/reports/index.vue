@@ -3,9 +3,9 @@ import type { components } from '~/types/api'
 import type { ReportKpi } from '../../components/ReportKpis.vue'
 import type { ReportDeltaText } from '../../composables/useReportText'
 import { previousRange } from '../../../ui/utils/daterange'
-import { adTotals, amountDelta, courierTotals, pointsDelta, relativeDelta } from '../../utils/charts'
+import { adTotals, amountDelta, courierTotals, MIN_SAMPLE, pointsDelta, relativeDelta } from '../../utils/charts'
 import { courierName } from '../../utils/couriers'
-import { barWidth, formatUsd, shareOf } from '../../utils/reports'
+import { barWidth, formatUsd, shareOf, wholeDays } from '../../utils/reports'
 import { reportTabs, type ReportId } from '../../utils/tabs'
 
 /**
@@ -25,7 +25,10 @@ watchEffect(() => {
   if (permsLoaded.value && !can('analytics.reports.view') && can('analytics.performance.view')) void navigateTo('/reports/agents', { replace: true })
 })
 
-const period = useState<Period['key']>('report-dashboard-period', () => '7d')
+// a period picked here is the one the other reports open on
+const { dashboard: period, choose } = useReportRange()
+const pickPeriod = (key: Period['key']) => choose({ preset: key, from: '', to: '' })
+const { lateCount } = useResponseTargets()
 const source = ref('')
 const report = useReport<Dashboard>('dashboard', () => useApi().GET('/analytics/dashboard', { params: { ...inWorkspace(), query: source.value ? { source: source.value } : {} } }), [source])
 const { data } = report
@@ -40,7 +43,16 @@ const usd = (m?: number | null) => formatUsd(m, locale.value)
 
 // One request per report, for the same days and (but for today, which isn't over) the days before. Each only adds to the page.
 const range = computed(() => (cur.value ? { from: cur.value.from, to: cur.value.to } : null))
-const before = computed(() => (range.value && period.value !== 'today' ? previousRange(range.value) : null))
+// today is in every period and isn't over: amounts are compared over the days that are, with as many days before them
+const whole = computed(() => (range.value ? wholeDays(range.value, range.value.to) : null))
+const before = computed(() => (whole.value ? previousRange(whole.value) : null))
+/** Orders placed in the period's full days. */
+const placedBefore = computed(() => {
+  const today = data.value?.periods.find((p) => p.key === 'today')
+  return cur.value && today && whole.value ? cur.value.orders.placed - today.orders.placed : null
+})
+const reached = (s?: { delivered: number; refused: number } | null) => (s ? s.delivered + s.refused : 0)
+const settledOrders = (s?: { confirmed: number; cancelled: number } | null) => (s ? s.confirmed + s.cancelled : 0)
 const key = computed(() => `${range.value?.from}:${range.value?.to}`)
 const shown = computed(() => new Set(reportTabs(can, view).map((x) => x.id)))
 const on = (id: ReportId, f: string[] = []) => shown.value.has(id) && f.every((x) => view(x) === 'on')
@@ -60,35 +72,38 @@ const costsWas = useReportExtra('o-costs-was', () => !!before.value && on('costs
 const pilot = useReportExtra('o-pilot', () => can('analytics.reports.view'), () => useApi().GET('/analytics/pilot', { params: inWorkspace() }))
 
 interface Line { id: ReportId; to: string; title: string; about: string; value: string; note: string; delta: ReportDeltaText | null; spark: number[]; sparkTone: 'indigo' | 'success' | 'warning'; mark?: string; loading: boolean }
-const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !== 'dashboard').map(({ id, to }) => {
+const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !== 'dashboard').map(({ id, to: path }) => {
+  // the report opens on the days of the number that led to it
+  const to = id === 'results' || path.startsWith('/reports/agents/') ? path : `${path}?period=${period.value}`
   const base: Line = { id, to, title: t(`reports.tabs.${id}`), about: t(`reports.about.${id}`), value: '–', note: '', delta: null, spark: [], sparkTone: 'indigo', loading: false }
   const p = cur.value
   switch (id) {
     case 'profit': {
       const r = profit.data.value?.data
       if (!r) return { ...base, loading: profit.pending.value }
-      return { ...base, value: round(r.totals.profit, r.currency), note: r.totals.margin == null ? '' : t('reports.line.margin', { p: pct(r.totals.margin) }), delta: amount(amountDelta(r.totals.profit, profitWas.data.value?.data.totals.profit), r.currency), spark: r.groups.map((g) => Math.max(0, g.profit)) }
+      return { ...base, value: round(r.totals.profit, r.currency), note: r.totals.margin == null ? '' : t('reports.line.margin', { p: pct(r.totals.margin) }), delta: whole.value ? amount(amountDelta(r.groups.filter((g) => g.key <= whole.value!.to).reduce((n, g) => n + g.profit, 0), profitWas.data.value?.data.totals.profit), r.currency) : null, spark: r.groups.map((g) => Math.max(0, g.profit)) }
     }
     case 'confirmation': {
       const r = confirmation.data.value?.data
       if (!r) return { ...base, loading: confirmation.pending.value }
       const m = r.time_to_confirm.median_minutes
-      return { ...base, value: t('reports.line.confirmed', { p: pct(r.confirmation_rate) }), note: m == null ? '' : t('reports.line.median', { v: time(m * 60) }), delta: points(pointsDelta(r.confirmation_rate, funnelWas.data.value?.data.rates.confirmed)), spark: r.daily.map((d) => d.confirmed), sparkTone: 'success' }
+      return { ...base, value: t('reports.line.confirmed', { p: pct(r.confirmation_rate) }), note: m == null ? '' : t('reports.line.median', { v: time(m * 60) }), delta: points(pointsDelta(r.confirmation_rate, funnelWas.data.value?.data.rates.confirmed, false, [settledOrders(r.totals), settledOrders(funnelWas.data.value?.data.stages)])), spark: r.daily.map((d) => d.confirmed), sparkTone: 'success' }
     }
     case 'funnel': {
       const s = funnel.data.value?.data.stages
       if (!s) return { ...base, loading: funnel.pending.value }
-      return { ...base, value: t('reports.line.funnel', { n: num(s.placed), d: num(s.delivered) }), note: t('reports.line.moving', { n: num(Math.max(0, s.shipped - s.delivered - s.refused)) }), delta: share(relativeDelta(s.placed, funnelWas.data.value?.data.stages.placed)), spark: (confirmation.data.value?.data.daily ?? []).map((d) => d.placed) }
+      return { ...base, value: t('reports.line.funnel', { n: num(s.placed), d: num(s.delivered) }), note: t('reports.line.moving', { n: num(Math.max(0, s.shipped - s.delivered - s.refused)) }), delta: source.value ? null : share(relativeDelta(placedBefore.value, funnelWas.data.value?.data.stages.placed, false, MIN_SAMPLE)), spark: (confirmation.data.value?.data.daily ?? []).map((d) => d.placed) }
     }
     case 'couriers': {
       const rows = couriers.data.value?.data
       if (!rows) return { ...base, loading: couriers.pending.value }
       const all = courierTotals(rows)
+      const was = courierTotals(couriersWas.data.value?.data ?? [])
       if (all.rate === null) return { ...base, value: count('parcels', all.shipments) }
-      return { ...base, value: t('reports.line.delivered', { p: pct(all.rate) }), note: [all.days === null ? '' : t('reports.couriers.days', { n: num(all.days, 1) }), ...[...rows].sort((a, b) => b.shipments - a.shipments).slice(0, 2).filter((r) => r.delivery_rate != null).map((r) => `${courierName(r.provider)} ${pct(r.delivery_rate)}`)].filter(Boolean).join(' · '), delta: points(pointsDelta(all.rate, courierTotals(couriersWas.data.value?.data ?? []).rate)) }
+      return { ...base, value: t('reports.line.delivered', { p: pct(all.rate) }), note: [all.days === null ? '' : t('reports.couriers.days', { n: num(all.days, 1) }), ...[...rows].sort((a, b) => b.shipments - a.shipments).slice(0, 2).filter((r) => r.delivery_rate != null && reached(r) >= MIN_SAMPLE).map((r) => `${courierName(r.provider)} ${pct(r.delivery_rate)}`)].filter(Boolean).join(' · '), delta: points(pointsDelta(all.rate, was.rate, false, [reached(all), reached(was)])) }
     }
     case 'agents':
-      return p ? { ...base, value: t('reports.line.firstReply', { v: time(p.conversations.first_response_avg_seconds) }), note: t('reports.line.chats', { n: num(p.conversations.started), late: num(p.conversations.targets_missed) }) } : base
+      return p ? { ...base, value: t('reports.line.firstReply', { v: time(p.conversations.first_response_avg_seconds) }), note: t('reports.line.chats', { n: num(p.conversations.started), late: num(lateCount(p.conversations.targets_missed)) }) } : base
     case 'campaigns': {
       const rows = campaigns.data.value?.data
       if (!rows) return { ...base, loading: campaigns.pending.value }
@@ -99,13 +114,14 @@ const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !=
       const r = ads.data.value?.data
       if (!r) return { ...base, loading: ads.pending.value }
       const all = adTotals(r.ads)
-      const was = adsWas.data.value?.data ? adTotals(adsWas.data.value.data.ads).roas : null
-      return { ...base, value: all.roas === null ? t('reports.ads.noSpend') : t('reports.line.roas', { n: num(all.roas, 2) }), note: t('reports.line.spent', { v: round(all.spend, r.currency), n: num(all.orders) }), delta: delta(amountDelta(all.roas, was), (n) => num(n, 2)) }
+      const past = adsWas.data.value?.data ? adTotals(adsWas.data.value.data.ads) : null
+      const was = all.complete && past?.complete ? past.roas : null
+      return { ...base, value: all.roas === null ? t('reports.ads.noSpend') : t('reports.line.roas', { n: num(all.roas, 2) }), note: [t('reports.line.spent', { v: round(all.spend, r.currency), n: num(all.orders) }), all.complete ? '' : t('reports.ads.incomplete')].filter(Boolean).join(' · '), delta: delta(amountDelta(all.roas, was), (n) => num(n, 2)) }
     }
     case 'costs': {
       const r = costs.data.value?.data
       if (!r) return { ...base, loading: costs.pending.value }
-      const d = amountDelta(r.totals.cost_micros, costsWas.data.value?.data.totals.cost_micros, true)
+      const d = amountDelta(whole.value ? r.daily.filter((x) => x.date <= whole.value!.to).reduce((n, x) => n + x.cost_micros, 0) : null, costsWas.data.value?.data.totals.cost_micros, true)
       const biggest = [...r.by_source].sort((a, b) => b.cost_micros - a.cost_micros)[0]
       return { ...base, value: usd(r.totals.cost_micros), note: biggest?.cost_micros ? t('reports.line.mostly', { v: usd(biggest.cost_micros), what: t(`costs.source.${biggest.key}`, biggest.key) }) : '', delta: delta(d, usd), spark: r.daily.map((x) => x.cost_micros), sparkTone: 'warning' }
     }
@@ -119,6 +135,7 @@ const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !=
   }
 }))
 
+const open = (path: string) => ({ path, query: { period: period.value } })
 const kpis = computed<ReportKpi[]>(() => {
   const p = cur.value
   if (!p) return []
@@ -126,10 +143,10 @@ const kpis = computed<ReportKpi[]>(() => {
   const decided = p.orders.confirmed + p.orders.cancelled
   const atDoor = p.orders.delivered + p.orders.refused
   return [
-    { id: 'orders', label: t('reports.dash.orders'), value: p.orders.placed, hint: t('reports.dash.ordersHint', { n: num(p.orders.open) }), delta: share(relativeDelta(p.orders.placed, was?.stages.placed)), to: '/reports/funnel' },
-    { id: 'confirmed', label: t('reports.dash.confirmation'), value: pct(p.confirmation_rate), hint: decided ? t('reports.dash.confirmationHint', { c: num(p.orders.confirmed), n: num(decided) }) : t('reports.dash.nothingYet'), delta: points(pointsDelta(p.confirmation_rate, was?.rates.confirmed)), to: enabled('orders') ? '/reports/confirmation' : '/reports/funnel' },
-    { id: 'refused', label: t('reports.dash.refusal'), value: pct(p.refusal_rate), hint: atDoor ? t('reports.dash.refusalHint', { r: num(p.orders.refused), n: num(atDoor) }) : t('reports.dash.nothingYet'), delta: points(pointsDelta(p.refusal_rate, was?.rates.refused, true)), to: '/results' },
-    { id: 'cost', label: t('reports.dash.cost'), value: usd(p.message_costs.cost_micros), hint: t('reports.dash.costHint', { n: num(p.message_costs.messages), free: num(p.message_costs.free) }), to: '/reports/costs' },
+    { id: 'orders', label: t('reports.dash.orders'), value: p.orders.placed, hint: t('reports.dash.ordersHint', { n: num(p.orders.open) }), delta: share(relativeDelta(placedBefore.value, was?.stages.placed, false, MIN_SAMPLE)), to: open('/reports/funnel') },
+    { id: 'confirmed', label: t('reports.dash.confirmation'), value: pct(p.confirmation_rate), hint: decided ? t('reports.dash.confirmationHint', { c: num(p.orders.confirmed), n: num(decided) }) : t('reports.dash.nothingYet'), delta: points(pointsDelta(p.confirmation_rate, was?.rates.confirmed, false, [decided, settledOrders(was?.stages)])), to: open(enabled('orders') ? '/reports/confirmation' : '/reports/funnel') },
+    { id: 'refused', label: t('reports.dash.refusal'), value: pct(p.refusal_rate), hint: atDoor ? t('reports.dash.refusalHint', { r: num(p.orders.refused), n: num(atDoor) }) : t('reports.dash.nothingYet'), delta: points(pointsDelta(p.refusal_rate, was?.rates.refused, true, [atDoor, reached(was?.stages)])), to: open('/reports/funnel') },
+    { id: 'cost', label: t('reports.dash.cost'), value: usd(p.message_costs.cost_micros), hint: t('reports.dash.costHint', { n: num(p.message_costs.messages), free: num(p.message_costs.free) }), to: open('/reports/costs') },
   ]
 })
 const quiet = computed(() => !!data.value && data.value.periods.every((p) => !p.orders.placed && !p.conversations.started && !p.message_costs.messages))
@@ -138,7 +155,8 @@ const inboxOn = computed(() => enabled('inbox'))
 const sub = computed(() => {
   if (!range.value) return t('reports.sub.dashboard')
   const { from, to } = range.value
-  return `${from === to ? day(from, 'medium') : t('reports.range.span', { from: day(from), to: day(to, 'medium') })} · ${t('reports.sub.overview')}`
+  const days = (r: { from: string; to: string }) => (r.from === r.to ? day(r.from, 'medium') : t('reports.range.span', { from: day(r.from, r.from.slice(0, 4) === r.to.slice(0, 4) ? 'short' : 'medium'), to: day(r.to, 'medium') }))
+  return [days({ from, to }), before.value ? t('reports.compare.withoutToday', { days: days(before.value) }) : '', t('reports.sub.overview')].filter(Boolean).join(' · ')
 })
 const columns = computed(() => [
   { id: 'title', label: t('reports.overview.report') },
@@ -152,7 +170,7 @@ const columns = computed(() => [
 <template>
   <ReportsFrame report="dashboard" :ranged="false" :sub="sub" :help-label="t('reports.guide')" export-as="dashboard" :export-extra="{ source: source || undefined }">
     <template #filters>
-      <UiSegmented :model-value="period" size="sm" class="shrink-0 max-md:[&>button]:h-9" :label="t('reports.periodLabel')" :options="periods" @update:model-value="(v) => (period = v as Period['key'])" />
+      <UiSegmented :model-value="period" size="sm" class="shrink-0 max-md:[&>button]:h-9" :label="t('reports.periodLabel')" :options="periods" @update:model-value="(v) => pickPeriod(v as Period['key'])" />
       <ReportChip v-if="sources.length > 1" v-model="source" :label="t('reports.source')" :options="sourceOptions" />
     </template>
 
@@ -204,7 +222,7 @@ const columns = computed(() => [
                 </div>
               </dl>
               <p class="mt-3 text-caption text-muted">{{ collected === null ? t('reports.dash.revNone') : t('reports.dash.revShare', { p: pct(collected, 0) }) }}</p>
-              <NuxtLink to="/reports/funnel" class="relative mt-2 inline-block text-indigo hit-44 hover:underline">{{ t('reports.dash.toFunnel') }}</NuxtLink>
+              <NuxtLink :to="open('/reports/funnel')" class="relative mt-2 inline-block text-indigo hit-44 hover:underline">{{ t('reports.dash.toFunnel') }}</NuxtLink>
             </UiCard>
 
             <!-- customers waiting: now, and how fast they were answered in the period -->
@@ -213,7 +231,7 @@ const columns = computed(() => [
                 :items="[
                   { id: 'first', label: t('reports.dash.firstResponse'), value: time(cur.conversations.first_response_avg_seconds) },
                   { id: 'new', label: t('reports.dash.started'), value: num(cur.conversations.started) },
-                  { id: 'late', label: t('reports.dash.missed'), value: num(cur.conversations.targets_missed), tone: cur.conversations.targets_missed > 0 ? 'warning' : 'default' },
+                  { id: 'late', label: t('reports.dash.missed'), value: num(lateCount(cur.conversations.targets_missed)), tone: cur.conversations.targets_missed > 0 ? 'warning' : 'default' },
                 ]"
               />
               <p class="mt-3 text-caption font-medium text-muted">{{ t('reports.dash.now') }}</p>
@@ -224,7 +242,7 @@ const columns = computed(() => [
                   </component>
                 </li>
               </ul>
-              <NuxtLink to="/reports/agents" class="relative mt-2.5 inline-block text-indigo hit-44 hover:underline">{{ t('reports.dash.toAgents') }}</NuxtLink>
+              <NuxtLink :to="open('/reports/agents')" class="relative mt-2.5 inline-block text-indigo hit-44 hover:underline">{{ t('reports.dash.toAgents') }}</NuxtLink>
             </UiCard>
 
             <BudgetCard short />

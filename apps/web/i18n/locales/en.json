@@ -230,6 +230,7 @@
         "yesterday": "Yesterday",
         "last7": "Last 7 days",
         "last30": "Last 30 days",
+        "last90": "Last 90 days",
         "thisMonth": "This month",
         "lastMonth": "Last month"
       }
@@ -2505,11 +2506,11 @@
       "body": "At your old refusal rate, {expected} of the {reached} orders that reached the door would have been refused. {refused} were.",
       "link": "See the funnel",
       "saved": {
-        "one": "That is {n} order that did not come back with a return shipping bill.",
-        "two": "That is {n} orders that did not come back with a return shipping bill.",
-        "few": "That is {n} orders that did not come back with a return shipping bill.",
-        "many": "That is {n} orders that did not come back with a return shipping bill.",
-        "other": "That is {n} orders that did not come back with a return shipping bill."
+        "one": "That is about {n} order that did not come back with a return shipping bill.",
+        "two": "That is about {n} orders that did not come back with a return shipping bill.",
+        "few": "That is about {n} orders that did not come back with a return shipping bill.",
+        "many": "That is about {n} orders that did not come back with a return shipping bill.",
+        "other": "That is about {n} orders that did not come back with a return shipping bill."
       }
     },
     "share": {
@@ -3632,10 +3633,10 @@
     "allCancelled": "All cancelled orders",
     "alone": "{p} of confirmed orders were confirmed by the customer, with no work from your team.",
     "dailySub": "Orders by the day they were placed",
-    "ofConfirmed": "of {n} confirmed orders",
     "openBoard": "Open confirmations",
     "reason": "Reason",
-    "whoOnTeam": "See who confirmed on the team"
+    "whoOnTeam": "See who confirmed on the team",
+    "ofTimed": "of the orders with a confirmation time"
   },
   "support": {
     "contact": "Contact support",
@@ -6264,7 +6265,7 @@
         "refusal": "Highest refusal rate",
         "confirmation": "Lowest confirmation rate",
         "cancelled": "Most cancelled before shipping",
-        "note": "Refused at the door is the number Trik exists to lower.",
+        "note": "Counted from 10 orders up. Refused at the door is the number Trik exists to lower.",
         "link": "See before and after"
       }
     },
@@ -6281,7 +6282,7 @@
       "missed": "Answered late",
       "confirmations": "Orders confirmed",
       "medianHelp": "The median is the middle value: half the customers got their first reply faster than this. One very slow day doesn't distort it.",
-      "note": "A customer counts for the team member who wrote to them, and for both when two people did. Automatic messages are not counted.",
+      "note": "A customer counts for the team member who wrote to them, and for both when two people did, so the team's total can count a customer twice. Automatic messages are not counted.",
       "own": {
         "title": "These are your numbers only",
         "body": "You see your own work here. Supervisors, admins and owners see the whole team.",
@@ -6294,7 +6295,7 @@
       "sorted": "Sorted by customers answered",
       "whole": "Whole team",
       "messagesTeam": "{n} messages sent by the team",
-      "missedHint": "{p} of customers waited past the target",
+      "missedHint": "waits longer than your team's target",
       "confirmedByTeam": "Orders confirmed by the team",
       "late": "{name}: {n} late answers for {m} customers.",
       "overdue": {
@@ -6306,7 +6307,8 @@
       },
       "seeWaiting": "Open the inbox",
       "seeLive": "See the live view",
-      "checkHours": "Check working hours"
+      "checkHours": "Check working hours",
+      "noTarget": "No response target is set"
     },
     "campaigns": {
       "title": "Campaigns in this period",
@@ -6361,7 +6363,7 @@
       "agents": "Replies, confirmations and answer times for each person",
       "campaigns": "What each campaign sent, what was read and what it sold",
       "ads": "Spend and orders by ad, and what came back",
-      "costs": "What Meta charged, by message type and day",
+      "costs": "What your messages cost at Meta's prices, by type and day",
       "results": "Before and after Trik: refusals, confirmations, cancellations"
     },
     "compare": {
@@ -6370,7 +6372,9 @@
       "none": "off",
       "same": "same",
       "up": "Up",
-      "down": "Down"
+      "down": "Down",
+      "with": "compared with {days}",
+      "withoutToday": "compared with {days}; amounts leave out today, which isn't over"
     },
     "chart": {
       "table": "Table",
@@ -6467,13 +6471,13 @@
       "email": "Get reports by email"
     },
     "line": {
-      "margin": "{p} of delivered sales",
+      "margin": "{p} of sales",
       "confirmed": "{p} confirmed",
       "median": "median {v}",
       "funnel": "{n} placed · {d} delivered",
       "moving": "{n} on the way",
       "delivered": "{p} delivered",
-      "firstReply": "{v} first reply",
+      "firstReply": "{v} average first reply",
       "chats": "{n} new chats · {late} answered late",
       "noCampaign": "No campaign",
       "reach": "{d} delivered · {r} read",
@@ -6547,11 +6551,11 @@
       "chartLabel": "Net profit per day over the period. Total {total}.",
       "best": "Best day: {day} ·",
       "estimated": {
-        "one": "{n} order has no product or shipping cost entered, so its profit is an estimate.",
-        "two": "{n} orders have no product or shipping cost entered, so their profit is an estimate.",
-        "few": "{n} orders have no product or shipping cost entered, so their profit is an estimate.",
-        "many": "{n} orders have no product or shipping cost entered, so their profit is an estimate.",
-        "other": "{n} orders have no product or shipping cost entered, so their profit is an estimate."
+        "one": "{n} order is still open or has a cost missing, so its part of the profit is an estimate.",
+        "two": "{n} orders are still open or have a cost missing, so their part of the profit is an estimate.",
+        "few": "{n} orders are still open or have a cost missing, so their part of the profit is an estimate.",
+        "many": "{n} orders are still open or have a cost missing, so their part of the profit is an estimate.",
+        "other": "{n} orders are still open or have a cost missing, so their part of the profit is an estimate."
       },
       "funnel": "Order funnel",
       "stepRate": "% is the step-to-step rate",
@@ -6563,7 +6567,8 @@
         "return": "Returns",
         "ads": "Ads",
         "messages": "WhatsApp messages",
-        "fees": "Collection and payment fees"
+        "fees": "Collection and payment fees",
+        "idle": "Ads and messages on days without orders"
       },
       "products": "Products by net profit",
       "product": "Product",
@@ -6573,8 +6578,9 @@
       "losesAfterAds": "{name} loses money after ads.",
       "heat": "Courier delivery rate by governorate",
       "heatKey": "Colours: delivery rate",
-      "heatNote": "✓ marks the best courier in each governorate, over at least 5 finished parcels.",
-      "allCouriers": "Couriers report"
+      "heatNote": "Coloured from {n} finished parcels. ✓ marks a courier that delivers clearly better than the next one, from {best} parcels each.",
+      "allCouriers": "Couriers report",
+      "revenueOpen": "Sales, with open orders as expected"
     },
     "couriers": {
       "delivered": "Delivered",
@@ -6583,7 +6589,6 @@
       "attempts": "{n} attempts a parcel",
       "refused": "Refused",
       "fees": "Fees",
-      "perParcel": "{v} a parcel",
       "ofCash": "{p} of cash collected",
       "collected": "Cash collected",
       "settlements": "From the couriers' settlements",
@@ -6603,7 +6608,6 @@
       "bestHere": "Best courier here",
       "bestIs": "Best: {name}",
       "lead": "+{n} pts",
-      "tooFew": "Too few parcels",
       "best": "Best courier by area",
       "bestSub": "By delivery rate",
       "suggest": "Trik suggests the best courier when you book a parcel.",
@@ -6611,14 +6615,21 @@
       "rules": "Shipping settings",
       "finding": "In {place}, {n} parcels went with {courier} at {rate} delivered; {best} delivers {bestRate} there.",
       "fewer": {
-        "one": "That is about {n} refusal fewer.",
-        "two": "That is about {n} refusals fewer.",
-        "few": "That is about {n} refusals fewer.",
-        "many": "That is about {n} refusals fewer.",
-        "other": "That is about {n} refusals fewer."
+        "one": "At that rate, about {n} fewer refusal.",
+        "two": "At that rate, about {n} fewer refusals.",
+        "few": "At that rate, about {n} fewer refusals.",
+        "many": "At that rate, about {n} fewer refusals.",
+        "other": "At that rate, about {n} fewer refusals."
       },
       "empty": "No parcels were booked in these days. Choose a longer period.",
-      "note": "Amounts are in {currency}. Parcels still on the way are not in the delivery rate; cash and fees come from the couriers' settlements."
+      "note": "Amounts are in {currency}. Parcels still on the way are not in the delivery rate; cash and fees come from the couriers' settlements.",
+      "unclear": {
+        "few": "Too few parcels",
+        "alone": "One courier only",
+        "same": "No clear difference"
+      },
+      "notSettled": "No settlement imported yet",
+      "bestNote": "Shown where one courier delivers clearly better than the next, from {n} finished parcels each."
     },
     "ads": {
       "panel": "Accounts and rates",
@@ -6629,7 +6640,7 @@
       "delivered": "Delivered orders",
       "perDelivered": "{v} of ads per delivered order",
       "roas": "ROAS",
-      "roasHint": "{v} delivered revenue ÷ spend",
+      "roasHint": "{v} delivered revenue ÷ spend, on paid ads",
       "roasHelp": "Return on ad spend: what delivered orders brought in for every pound of ads. Below 1, the ad costs more than it sells.",
       "incomplete": "Spend incomplete",
       "noSpend": "No spend",
@@ -6677,7 +6688,7 @@
         "rate": "Waiting for rate"
       },
       "newest": "Newest day first. One source counts per platform and day: a connected account wins over an imported file, so nothing is counted twice.",
-      "note": "A conversation counts for the ad the customer tapped before writing to you. Orders follow that conversation's phone number.",
+      "note": "A conversation counts for the ad the customer tapped before writing to you. Orders follow that conversation's phone number. Spend with no ad behind it (a file by campaign) shows under Daily spend and in Profit, not in these totals.",
       "platform": {
         "meta": "Meta",
         "tiktok": "TikTok",
@@ -6791,7 +6802,7 @@
       "ofMax": "of {max}",
       "oneAway": "{name} is away",
       "away": "{n} away",
-      "waiting": "Waiting for a reply",
+      "waiting": "Waiting for an agent",
       "longest": "Longest: {v}",
       "oldest": "Oldest: {v}",
       "nobodyWaits": "Nobody is waiting",
@@ -6808,12 +6819,11 @@
       "openChats": "Open chats",
       "noLimit": "no limit",
       "longestWait": "Longest wait",
-      "firstToday": "First reply today",
+      "firstToday": "First reply today (median)",
       "queue": "Unassigned queue",
       "queueSub": "Conversations nobody owns yet",
       "queueEmpty": "Every conversation has someone.",
       "rules": "Assignment rules",
-      "waitingN": "{n} waiting",
       "noTeam": "No team",
       "note": "Updates by itself every few seconds. Status and time online come from the app being open: Trik never records keystrokes, screens or what agents type.",
       "waitingFor": "Waiting for their reply",
@@ -6830,7 +6840,7 @@
       "cannotView": "This person can't open conversations. Pick someone else.",
       "time": {
         "title": "Time in the app",
-        "average": "Average, last 7 days",
+        "average": "Average on days in the app, last 6 days",
         "days": "Time in the app on each of the last 7 days"
       },
       "notes": {
@@ -6949,7 +6959,7 @@
       "badAmount": "Write an amount, like 1250 or 1250.50.",
       "badRate": "Write a percentage between 0 and 100.",
       "saved": "Target saved.",
-      "mark": "The dark mark is today: {n} of {days} days gone.",
+      "mark": "The dark mark is today: {n} of {days} days are over.",
       "note": "An order counts for the person who confirmed it. Commission is earned when it is delivered, so refused orders pay nothing."
     },
     "zones": {
@@ -6960,7 +6970,8 @@
       "Asia/Qatar": "Qatar",
       "Asia/Bahrain": "Bahrain",
       "Asia/Muscat": "Muscat",
-      "Asia/Amman": "Amman"
+      "Asia/Amman": "Amman",
+      "UTC": "UTC"
     }
   },
   "calls": {

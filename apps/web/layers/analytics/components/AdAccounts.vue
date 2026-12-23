@@ -7,7 +7,8 @@ import { CURRENCIES } from '../../settings/utils/workspace'
  * token is typed once, sent once and never shown again: the API stores it encrypted and never returns it.
  */
 type Account = components['schemas']['AdAccount']
-const props = defineProps<{ accounts: Account[] }>()
+const props = defineProps<{ accounts: Account[] | null; loading?: boolean }>()
+const list = computed(() => props.accounts ?? [])
 const emit = defineEmits<{ changed: [] }>()
 const LIMIT = 20
 
@@ -86,10 +87,13 @@ async function save() {
 
 <template>
   <section class="rounded-card border border-line bg-surface px-3.5 py-3 max-md:px-4" :aria-label="t('reports.ads.accounts')">
-    <header class="flex items-baseline justify-between gap-2"><h2 class="text-title font-semibold">{{ t('reports.ads.accounts') }}</h2><span class="text-caption text-muted">{{ t('reports.ads.accountsOf', { n: num(props.accounts.length), max: num(LIMIT) }) }}</span></header>
-    <p v-if="!accounts.length" class="mt-1.5 text-muted">{{ t('reports.ads.noAccounts') }}</p>
+    <header class="flex items-baseline justify-between gap-2"><h2 class="text-title font-semibold">{{ t('reports.ads.accounts') }}</h2><span v-if="accounts" class="text-caption text-muted">{{ t('reports.ads.accountsOf', { n: num(list.length), max: num(LIMIT) }) }}</span></header>
+    <!-- "none is connected" is only true when the list was read -->
+    <UiSkeletonRows v-if="!accounts && loading" shape="list" :rows="2" class="mt-2" />
+    <p v-else-if="!accounts" class="mt-1.5 text-danger">{{ t('errors.generic') }} <button type="button" class="relative text-indigo hit-44" @click="emit('changed')">{{ t('inbox.retry') }}</button></p>
+    <p v-else-if="!list.length" class="mt-1.5 text-muted">{{ t('reports.ads.noAccounts') }}</p>
     <ul class="divide-y divide-line-soft">
-      <li v-for="a in accounts" :key="a.id" class="py-3">
+      <li v-for="a in list" :key="a.id" class="py-3">
         <p class="flex items-start justify-between gap-2"><bdi class="min-w-0 font-semibold break-words">{{ a.name }}</bdi><UiChip class="shrink-0" :tone="a.status === 'active' ? 'ok' : a.last_error === 'token-invalid' ? 'bad' : 'warn'">{{ t(a.status === 'active' ? 'reports.ads.state.active' : a.last_error === 'token-invalid' ? 'reports.ads.state.signIn' : 'reports.ads.state.error') }}</UiChip></p>
         <p class="text-caption break-all text-muted">{{ t(`reports.ads.platform.${a.platform}`) }} · <bdi dir="ltr">{{ a.external_id }}</bdi> · {{ a.currency }}</p>
         <p v-if="a.last_error" class="mt-1 text-caption text-danger">{{ t(`reports.ads.problem.${a.last_error}`) }}<template v-if="a.last_error_at"> ({{ formatDate(a.last_error_at, locale, 'short') }})</template></p>
@@ -101,7 +105,7 @@ async function save() {
         </div>
       </li>
     </ul>
-    <UiButton v-if="manage" block variant="secondary" :disabled="accounts.length >= LIMIT" @click="start()"><UiIcon name="plus" :size="14" />{{ t('reports.ads.connect') }}</UiButton>
+    <UiButton v-if="manage" block variant="secondary" :disabled="!accounts || list.length >= LIMIT" @click="start()"><UiIcon name="plus" :size="14" />{{ t('reports.ads.connect') }}</UiButton>
     <p class="mt-2 text-caption text-muted">{{ t('reports.ads.readsOnly') }}</p>
 
     <UiModal v-model="open" :title="t(again ? 'reports.ads.reconnectTitle' : 'reports.ads.connect')" :dismissible="!saving">

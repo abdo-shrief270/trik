@@ -71,6 +71,26 @@ export function resolveRange(state: { preset: RangePreset; from: string; to: str
   return rangeProblem(state.from, state.to, todayIn(timeZone, now)) ? null : { from: state.from, to: state.to }
 }
 
+/** The days of a range that are over: without today, which isn't. Null for today alone. */
+export function wholeDays(range: DayRange, today: string): DayRange | null {
+  if (range.to < today) return range
+  const to = shiftDay(today, -1)
+  return range.from <= to ? { from: range.from, to } : null
+}
+
+/** A period in a page's address: `?period=7d`, or `?from=2026-12-01&to=2026-12-15`. The other form is taken out. */
+export function rangeQuery(state: { preset: RangePreset; from: string; to: string }): { period?: string; from?: string; to?: string } {
+  return state.preset === 'custom' ? { period: undefined, from: state.from, to: state.to } : { period: state.preset, from: undefined, to: undefined }
+}
+
+/** The period an address asks for, or null: none, or not one (the API's limits are checked when it is used). */
+export function rangeFromQuery(query: Record<string, unknown>): { preset: RangePreset; from: string; to: string } | null {
+  const { period, from, to } = query
+  if (typeof period === 'string' && period !== 'custom' && (RANGE_PRESETS as readonly string[]).includes(period)) return { preset: period as RangePreset, from: '', to: '' }
+  if (isDay(from) && isDay(to) && from <= to && rangeDays({ from, to }) <= MAX_RANGE_DAYS) return { preset: 'custom', from, to }
+  return null
+}
+
 /** `trik-costs-2026-12-01-2026-12-15.csv` */
 export function exportFilename(report: string, range: DayRange | null, today: string): string {
   return `trik-${report}-${range ? `${range.from}-${range.to}` : today}.csv`

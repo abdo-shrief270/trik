@@ -7,7 +7,7 @@ import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 import {
   alertsSent, barWidth, durationUnit, exportFilename, formatLocalEstimate, formatUsd, funnelSteps, isDay, meterTone, microsToLocalMinor, presetRange, rangeDays,
-  rangeProblem, resolveRange, scheduleProblems, shareOf, shiftDay, spentPercent, unsubscribeQuery,
+  rangeFromQuery, rangeProblem, rangeQuery, resolveRange, scheduleProblems, shareOf, shiftDay, spentPercent, unsubscribeQuery, wholeDays,
 } from '../../layers/analytics/utils/reports'
 import { CAMPAIGN_ERROR_KEYS, FAILURE_CODES, campaignError, failureKey, sendBlockers } from '../../layers/campaigns/utils/campaigns'
 import { freeReplyState } from '../../layers/inbox/utils/freeWindow'
@@ -80,6 +80,18 @@ describe('report range: days of the workspace, not of the browser', () => {
   it('names the spreadsheet after the report and its days', () => {
     expect(exportFilename('costs', { from: '2026-12-01', to: '2026-12-15' }, '2026-12-15')).toBe('trik-costs-2026-12-01-2026-12-15.csv')
     expect(exportFilename('dashboard', null, '2026-12-15')).toBe('trik-dashboard-2026-12-15.csv')
+  })
+})
+
+describe('the days a change is measured on, and the address', () => {
+  it('leaves out today, which is not over, and has nothing to compare for today alone', () => {
+    expect(wholeDays({ from: '2026-12-17', to: '2026-12-23' }, '2026-12-23')).toEqual({ from: '2026-12-17', to: '2026-12-22' })
+    expect(wholeDays({ from: '2026-12-01', to: '2026-12-10' }, '2026-12-23')).toEqual({ from: '2026-12-01', to: '2026-12-10' })
+    expect(wholeDays({ from: '2026-12-23', to: '2026-12-23' }, '2026-12-23')).toBeNull()
+  })
+  it('writes a period in the address and reads it back; anything else is no period', () => {
+    for (const state of [{ preset: '7d' as const, from: '', to: '' }, { preset: 'custom' as const, from: '2026-12-01', to: '2026-12-15' }]) expect(rangeFromQuery(rangeQuery(state))).toEqual(state)
+    for (const bad of [{}, { period: 'custom' }, { period: 'x' }, { period: ['7d'] }, { from: '2026-12-15', to: '2026-12-01' }, { from: '2026-02-30', to: '2026-03-01' }, { from: '2024-01-01', to: '2026-01-01' }]) expect(rangeFromQuery(bad)).toBeNull()
   })
 })
 

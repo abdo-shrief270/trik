@@ -27,6 +27,13 @@ describe('ReportChart', () => {
     await chart.get('svg[role=img]').trigger('keydown', { key: 'ArrowRight' })
     expect(chart.get('[aria-live]').text()).toBe('')
   })
+  it('says "–" for a day without numbers, never 0', async () => {
+    const chart = await mountSuspended(ReportChart, { props: { title: 'Profit', label: 'Profit per day', days: [{ date: '2026-12-20', values: [-5] }, { date: '2026-12-21', values: [] }], series: series.slice(0, 1), format: (v: number) => `n${v}` } })
+    await chart.get('svg[role=img]').trigger('keydown', { key: 'End' })
+    expect(chart.get('[aria-live]').text()).toContain('–')
+    await chart.get('button[aria-pressed]').trigger('click')
+    expect(chart.findAll('tbody tr').map((r) => r.text().at(-1))).toEqual(['–', '5'])
+  })
   it('names its series, and shows the same days as a table', async () => {
     const chart = await mount()
     expect(chart.text()).toContain('Cancelled')

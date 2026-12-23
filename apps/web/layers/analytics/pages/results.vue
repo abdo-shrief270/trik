@@ -46,8 +46,8 @@ const tiles = computed(() => METRICS.map((m) => {
 }))
 
 const saved = computed(() => {
-  const after = counts(data.value?.after)
-  return savedRefusals(rate(data.value?.baseline, 'refusal'), { delivered: after.delivered ?? 0, refused: after.refused ?? 0 })
+  const door = (c: Record<string, number>) => ({ delivered: c.delivered ?? 0, refused: c.refused ?? 0 })
+  return savedRefusals(door(counts(data.value?.baseline)), door(counts(data.value?.after)))
 })
 /** What each count is a share of: the orders placed, the ones shipped, or the ones that reached the door. */
 const BASE: Partial<Record<(typeof ROWS)[number], { key: string; of: (c: Record<string, number>) => number }>> = {

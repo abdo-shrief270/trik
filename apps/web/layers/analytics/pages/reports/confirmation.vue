@@ -2,7 +2,7 @@
 import type { components } from '~/types/api'
 import type { ReportBar } from '../../components/ReportBars.vue'
 import type { ReportKpi } from '../../components/ReportKpis.vue'
-import { pointsDelta } from '../../utils/charts'
+import { everyDay, pointsDelta } from '../../utils/charts'
 import { shareOf } from '../../utils/reports'
 
 /** The confirmation report (W21, #142): how many COD orders are confirmed, how fast, by whom, and why the rest were cancelled. */
@@ -27,31 +27,41 @@ const minutes = (m?: number | null) => {
 const kpis = computed<ReportKpi[]>(() => {
   const r = data.value
   if (!r) return []
-  const was = earlier.data.value?.data
+  const was = report.pending.value ? null : earlier.data.value?.data // never a new period beside the last one
+  const decided = (x?: Report['totals']) => (x ? x.confirmed + x.cancelled : 0)
   return [
-    { id: 'rate', label: t('confirmationReport.rate'), value: pct(r.confirmation_rate), hint: t('confirmationReport.rateOf', { c: num(r.totals.confirmed), n: num(r.totals.confirmed + r.totals.cancelled) }), delta: points(pointsDelta(r.confirmation_rate, was?.confirmation_rate)) },
+    { id: 'rate', label: t('confirmationReport.rate'), value: pct(r.confirmation_rate), hint: t('confirmationReport.rateOf', { c: num(r.totals.confirmed), n: num(r.totals.confirmed + r.totals.cancelled) }), delta: points(pointsDelta(r.confirmation_rate, was?.confirmation_rate, false, [decided(r.totals), decided(was?.totals)])) },
     { id: 'median', label: t('confirmationReport.median'), value: minutes(r.time_to_confirm.median_minutes), hint: t('confirmationReport.p90', { v: minutes(r.time_to_confirm.p90_minutes) }) },
-    { id: 'hour', label: t('confirmationReport.withinHour'), value: pct(r.time_to_confirm.within_hour_share), hint: t('confirmationReport.ofConfirmed', { n: num(r.totals.confirmed) }), delta: points(pointsDelta(r.time_to_confirm.within_hour_share, was?.time_to_confirm.within_hour_share)) },
+    { id: 'hour', label: t('confirmationReport.withinHour'), value: pct(r.time_to_confirm.within_hour_share), hint: t('confirmationReport.ofTimed'), delta: points(pointsDelta(r.time_to_confirm.within_hour_share, was?.time_to_confirm.within_hour_share, false, [r.totals.confirmed, was?.totals.confirmed ?? 0])) },
     { id: 'open', label: t('confirmationReport.open'), value: r.totals.open, ...(enabled('orders') && can('orders.orders.view') ? { link: { to: '/confirmations', label: t('confirmationReport.openBoard') } } : { hint: t('confirmationReport.placed', { n: num(r.totals.placed) }) }) },
   ]
 })
 const confirmed = computed(() => Object.values(data.value?.by_channel ?? {}).reduce((a, b) => a + b, 0))
 const channels = computed<ReportBar[]>(() => Object.entries(data.value?.by_channel ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, label: t(`confirmationReport.channels.${k}`, k), value: n, display: num(n), hint: pct(shareOf(n, confirmed.value)) })))
 const alone = computed(() => shareOf(data.value?.by_channel.whatsapp ?? 0, confirmed.value))
-const cancelled = computed(() => (data.value?.cancellation_reasons ?? []).reduce((a, r) => a + r.count, 0))
-const reasons = computed(() => [...(data.value?.cancellation_reasons ?? [])].sort((a, b) => b.count - a.count).map((r) => ({ id: r.code as string, label: t(`cancelReasons.${r.code}`), n: r.count, count: num(r.count), share: pct(shareOf(r.count, cancelled.value)) })))
+// an order the store cancelled before Trik saw it has no reason on record: it is still one of the cancelled
+const cancelled = computed(() => Math.max(data.value?.totals.cancelled ?? 0, (data.value?.cancellation_reasons ?? []).reduce((a, r) => a + r.count, 0)))
+const byReason = computed(() => {
+  const list = (data.value?.cancellation_reasons ?? []).map((r) => ({ ...r }))
+  const rest = cancelled.value - list.reduce((a, r) => a + r.count, 0)
+  const unknown = list.find((r) => r.code === 'unspecified')
+  if (unknown) unknown.count += rest
+  else if (rest > 0) list.push({ code: 'unspecified', count: rest })
+  return list
+})
+const reasons = computed(() => [...byReason.value].sort((a, b) => b.count - a.count).map((r) => ({ id: r.code as string, label: t(`cancelReasons.${r.code}`), n: r.count, count: num(r.count), share: pct(shareOf(r.count, cancelled.value)) })))
 const columns = computed(() => [
   { id: 'label', label: t('confirmationReport.reason') },
   { id: 'count', label: t('reports.dash.orders'), numeric: true },
   { id: 'share', label: t('reports.share'), numeric: true },
   { id: 'bar', label: t('reports.share'), hideLabel: true, class: 'w-52 max-lg:hidden' },
 ])
-const chart = computed(() => (data.value?.daily ?? []).map((d) => ({ date: d.date, values: [d.confirmed, d.cancelled, Math.max(0, d.placed - d.confirmed - d.cancelled)] })))
+const chart = computed(() => (data.value ? everyDay(data.value, data.value.daily, (d) => d.date) : []).map(({ date, row: d }) => ({ date, values: d ? [d.confirmed, d.cancelled, Math.max(0, d.placed - d.confirmed - d.cancelled)] : [0, 0, 0] })))
 const series = computed(() => [{ id: 'confirmed', label: t('confirmationReport.legend.confirmed'), fill: 'success' as const }, { id: 'cancelled', label: t('confirmationReport.legend.cancelled'), fill: 'danger' as const }, { id: 'open', label: t('confirmationReport.legend.open'), fill: 'muted' as const }])
 </script>
 
 <template>
-  <ReportsFrame report="confirmation" comparable :sub="t('confirmationReport.sub')" help="results">
+  <ReportsFrame report="confirmation" comparable :zone="data?.timezone" :sub="t('confirmationReport.sub')" help="results">
     <ReportBody :report="report">
       <template v-if="data">
         <UiCard v-if="!data.totals.placed">

@@ -21,19 +21,21 @@ const props = withDefaults(defineProps<{
   comparable?: boolean
   /** The most days this report covers. */
   maxDays?: number
+  /** The time zone the API counts this report's days in, where it isn't the workspace's. */
+  zone?: string
   help?: HelpTopic
   helpLabel?: string
   /** Which spreadsheet the API has for this report. None: no button. */
   exportAs?: 'dashboard' | 'funnel' | 'agents' | 'campaigns' | 'costs'
   exportExtra?: { by?: 'source' | 'governorate' | 'courier' | 'agent'; source?: string }
   asideLabel?: string
-}>(), { sub: undefined, ranged: true, comparable: false, maxDays: undefined, help: 'reports', helpLabel: undefined, exportAs: undefined, exportExtra: undefined, asideLabel: undefined })
+}>(), { sub: undefined, ranged: true, comparable: false, maxDays: undefined, zone: undefined, help: 'reports', helpLabel: undefined, exportAs: undefined, exportExtra: undefined, asideLabel: undefined })
 const asideOpen = defineModel<boolean>('asideOpen', { default: false })
 
 const { t, te, locale } = useI18n()
 const { can } = usePermissions()
 const { view } = useFeatures()
-const { range, shortened, timeZone } = useReportRange({ max: props.maxDays })
+const { range, before, whole, shortened, timeZone } = useReportRange({ max: props.maxDays })
 const { exporting, download } = useReportExport()
 useHead({ title: () => `${t(`reports.tabs.${props.report}`)} · ${t('reports.title')} · ${t('brand.name')}` })
 
@@ -41,8 +43,12 @@ const tabs = computed(() => reportTabs(can, view).map((x) => ({ ...x, label: t(`
 const { day } = useReportText()
 // the sentence goes on with the days: it doesn't stop before them
 const about = computed(() => (props.ranged ? props.sub?.replace(/\.$/, '') : props.sub))
-const days = computed(() => (range.value.from === range.value.to ? day(range.value.from, 'medium') : t('reports.range.span', { from: day(range.value.from, range.value.from.slice(0, 4) === range.value.to.slice(0, 4) ? 'short' : 'medium'), to: day(range.value.to, 'medium') })))
-const zone = computed(() => t('reports.range.zone', { zone: te(`reports.zones.${timeZone.value}`) ? t(`reports.zones.${timeZone.value}`) : timeZone.value.split('/').pop()!.replaceAll('_', ' '), offset: zoneOffsetLabel(timeZone.value) }))
+const span = (r: { from: string; to: string }) => (r.from === r.to ? day(r.from, 'medium') : t('reports.range.span', { from: day(r.from, r.from.slice(0, 4) === r.to.slice(0, 4) ? 'short' : 'medium'), to: day(r.to, 'medium') }))
+const days = computed(() => span(range.value))
+const counted = computed(() => props.zone ?? timeZone.value)
+const zoneText = computed(() => t('reports.range.zone', { zone: te(`reports.zones.${counted.value}`) ? t(`reports.zones.${counted.value}`) : counted.value.split('/').pop()!.replaceAll('_', ' '), offset: zoneOffsetLabel(counted.value) }))
+// which days a change is against, and that a day that isn't over is not compared with a whole one
+const against = computed(() => (props.ranged && props.comparable && before.value ? t(whole.value?.to === range.value.to ? 'reports.compare.with' : 'reports.compare.withoutToday', { days: span(before.value) }) : ''))
 const exportable = computed(() => !!props.exportAs && can('analytics.reports.view'))
 </script>
 
@@ -67,7 +73,7 @@ const exportable = computed(() => !!props.exportAs && can('analytics.reports.vie
       <div class="mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-caption text-muted">
         <slot name="before" />
         <p v-if="sub" class="min-w-0 flex-1 basis-80">
-          {{ about }}<template v-if="ranged"> · <bdi>{{ days }}</bdi> · {{ zone }}</template>
+          {{ about }}<template v-if="ranged"> · <bdi>{{ days }}</bdi> · {{ zoneText }}</template><template v-if="against"> · {{ against }}</template>
           <span v-if="shortened" class="block text-warning">{{ t('reports.range.shortened', { n: maxDays }) }}</span>
         </p>
         <a :href="helpUrl(help, locale)" target="_blank" rel="noopener" class="relative ms-auto inline-flex shrink-0 items-center gap-1.5 text-indigo max-md:ms-0 hit-44 hover:underline"><UiIcon name="book" :size="14" />{{ helpLabel ?? t('reports.howItWorks') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>

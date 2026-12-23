@@ -2,7 +2,7 @@
 import type { components } from '~/types/api'
 import type { ReportFact } from '../../components/ReportFacts.vue'
 import type { ReportKpi } from '../../components/ReportKpis.vue'
-import { courierPlaces, heatStep, pointsDelta, relativeDelta, type CourierRow } from '../../utils/charts'
+import { courierPlaces, everyDay, heatStep, MIN_FINISHED, MIN_SAMPLE, pointsDelta, relativeDelta, type CourierRow } from '../../utils/charts'
 import { barWidth, shareOf } from '../../utils/reports'
 import { courierName } from '../../utils/couriers'
 
@@ -15,7 +15,7 @@ type Report = components['schemas']['ProfitReport']
 const { t, num, pct, money, round, points, share, day, count, locale } = useReportText()
 const { can } = usePermissions()
 const { view, enabled } = useFeatures()
-const { range, before, key, days, last90 } = useReportRange()
+const { range, whole, before, key, days, last90 } = useReportRange()
 const governorates = useGovernorates()
 const phone = usePhone()
 
@@ -34,17 +34,23 @@ const deliveryRate = (n?: { delivered: number; refused: number } | null) => (n ?
 const kpis = computed<ReportKpi[]>(() => {
   const n = data.value?.totals
   if (!n) return []
-  const was = earlier.data.value?.data.totals
+  const old = report.pending.value // while a new period loads, nothing new stands beside the last numbers
+  const was = old ? null : earlier.data.value?.data.totals
+  // amounts are compared over the days that are over: today's half day is not a bad day
+  const over = (f: (g: Report['totals']) => number) => (data.value?.groups ?? []).filter((g) => !!whole.value && g.key <= whole.value.to).reduce((a, g) => a + f(g), 0)
   const conf = funnel.data.value?.data.rates.confirmed
+  const [stages, stagesWas] = [funnel.data.value?.data.stages, old ? null : funnelWas.data.value?.data.stages]
+  const decided = (s?: { confirmed: number; cancelled: number } | null) => (s ? s.confirmed + s.cancelled : 0)
+  const reached = (s?: { delivered: number; refused: number } | null) => (s ? s.delivered + s.refused : 0)
   return [
-    { id: 'profit', label: t('reports.profit.net'), value: round(n.profit, cur.value), tone: n.profit < 0 ? 'danger' : 'default', delta: share(relativeDelta(n.profit, was?.profit)), hint: n.margin == null ? undefined : t('reports.line.margin', { p: pct(n.margin) }) },
-    { id: 'orders', label: t('reports.dash.orders'), value: n.orders, delta: share(relativeDelta(n.orders, was?.orders)) },
-    ...(funnelOn() ? [{ id: 'conf', label: t('confirmationReport.rate'), value: pct(conf), delta: points(pointsDelta(conf, funnelWas.data.value?.data.rates.confirmed)) }] : []),
-    { id: 'delivery', label: t('reports.profit.deliveryRate'), value: pct(deliveryRate(n)), delta: points(pointsDelta(deliveryRate(n), deliveryRate(was))) },
-    { id: 'returns', label: t('reports.profit.returns'), value: round(n.return_cost, cur.value), delta: share(relativeDelta(n.return_cost, was?.return_cost, true)), hint: count('refused', n.refused) },
+    { id: 'profit', label: t('reports.profit.net'), value: round(n.profit, cur.value), tone: n.profit < 0 ? 'danger' : 'default', delta: share(relativeDelta(over((g) => g.profit), was?.profit)), hint: n.margin == null ? undefined : t('reports.line.margin', { p: pct(n.margin) }) },
+    { id: 'orders', label: t('reports.dash.orders'), value: n.orders, delta: share(relativeDelta(over((g) => g.orders), was?.orders, false, MIN_SAMPLE)) },
+    ...(funnelOn() ? [{ id: 'conf', label: t('confirmationReport.rate'), value: pct(conf), delta: points(pointsDelta(conf, old ? null : funnelWas.data.value?.data.rates.confirmed, false, [decided(stages), decided(stagesWas)])) }] : []),
+    { id: 'delivery', label: t('reports.profit.deliveryRate'), value: pct(deliveryRate(n)), delta: points(pointsDelta(deliveryRate(n), deliveryRate(was), false, [reached(n), reached(was)])) },
+    { id: 'returns', label: t('reports.profit.returns'), value: round(n.return_cost, cur.value), delta: share(relativeDelta(over((g) => g.return_cost), was && was.refused >= MIN_SAMPLE ? was.return_cost : null, true)), hint: count('refused', n.refused) },
   ]
 })
-const chart = computed(() => (data.value?.groups ?? []).map((g) => ({ date: g.key, values: [g.profit] })))
+const chart = computed(() => (data.value ? everyDay(data.value, data.value.groups, (g) => g.key) : []).map(({ date, row }) => ({ date, values: row ? [row.profit] : [] })))
 const compact = (minor: number) => { const v = minor / 100; return Math.abs(v) >= 1000 ? t('reports.chart.thousand', { n: num(v / 1000, 1) }) : num(v) }
 const best = computed(() => [...(data.value?.groups ?? [])].sort((a, b) => b.profit - a.profit)[0] ?? null)
 const steps = computed(() => {
@@ -57,8 +63,8 @@ const steps = computed(() => {
 const costs = computed<ReportFact[]>(() => {
   const n = data.value?.totals
   if (!n) return []
-  const parts = [['product', n.product_cost], ['shipping', n.shipping_cost], ['return', n.return_cost], ['ads', n.ad_cost], ['messages', n.message_cost], ['fees', n.cod_fee + n.payment_fee]] as const
-  return [{ id: 'revenue', label: t('reports.profit.revenue'), value: money(n.revenue, cur.value) }, ...parts.filter(([, v]) => v !== 0).map(([id, v]) => ({ id, label: t(`reports.profit.cost.${id}`), value: money(-v, cur.value) })), { id: 'net', label: t('reports.profit.net'), value: money(n.profit, cur.value), tone: n.profit < 0 ? 'danger' as const : 'success' as const }]
+  const parts = [['product', n.product_cost], ['shipping', n.shipping_cost], ['return', n.return_cost], ['ads', n.ad_cost], ['messages', n.message_cost], ['fees', n.cod_fee + n.payment_fee], ['idle', n.unallocated_cost]] as const
+  return [{ id: 'revenue', label: t(n.open ? 'reports.profit.revenueOpen' : 'reports.profit.revenue'), value: money(n.revenue, cur.value) }, ...parts.filter(([, v]) => v !== 0).map(([id, v]) => ({ id, label: t(`reports.profit.cost.${id}`), value: money(-v, cur.value) })), { id: 'net', label: t('reports.profit.net'), value: money(n.profit, cur.value), tone: n.profit < 0 ? 'danger' as const : 'success' as const }]
 })
 
 const products = computed(() => [...(byProduct.data.value?.data.groups ?? [])].sort((a, b) => b.profit - a.profit).map((g) => ({ id: g.key, name: g.label ?? (g.key === '-' ? t('reports.profit.noSku') : g.key), delivered: num(g.delivered), net: g.profit, ads: g.ad_cost })))
@@ -72,6 +78,8 @@ const providers = computed(() => {
   for (const p of places.value) for (const c of Object.values(p.cells)) n.set(c.provider, (n.get(c.provider) ?? 0) + c.shipments)
   return [...n].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k]) => k)
 })
+/** A colour is a verdict: a cell gets one from this many finished parcels. */
+const sure = (c?: CourierRow) => c?.delivery_rate != null && c.delivered + c.refused >= MIN_SAMPLE
 const HEAT = ['bg-indigo/8', 'bg-indigo/20', 'bg-indigo/35', 'bg-indigo/55', 'bg-indigo text-white'] as const
 const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
 </script>
@@ -97,7 +105,7 @@ const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
               <UiCard v-if="zones.length" flush class="overflow-hidden" :title="t('reports.profit.heat')">
                 <template #actions><ul class="flex flex-wrap gap-x-2.5 text-caption text-muted max-md:hidden" dir="ltr" :aria-label="t('reports.profit.heatKey')"><li v-for="(l, i) in legend" :key="l" class="inline-flex items-center gap-1"><span class="h-2.5 w-3.5 rounded-[2px]" :class="HEAT[i]" aria-hidden="true" />{{ l }}%</li></ul></template>
                 <ul v-if="phone" class="divide-y divide-line-soft px-4">
-                  <li v-for="p in zones" :key="p.key" class="flex items-center justify-between gap-3 py-2"><bdi>{{ governorates.nameOf(p.governorate) }}</bdi><span v-if="p.best" class="flex items-center gap-2 text-caption text-muted">{{ courierName(p.best.provider) }}<UiChip tone="ok">{{ pct(p.best.rate, 0) }}</UiChip></span><span v-else class="text-caption text-muted">{{ t('reports.couriers.tooFew') }}</span></li>
+                  <li v-for="p in zones" :key="p.key" class="flex items-center justify-between gap-3 py-2"><bdi>{{ governorates.nameOf(p.governorate) }}</bdi><span v-if="p.best" class="flex items-center gap-2 text-caption text-muted">{{ courierName(p.best.provider) }}<UiChip tone="ok">{{ pct(p.best.rate, 0) }}</UiChip></span><span v-else class="text-caption text-muted">{{ t(`reports.couriers.unclear.${p.unclear}`) }}</span></li>
                 </ul>
                 <div v-else class="relative overflow-x-auto">
                   <table class="w-full border-collapse">
@@ -106,7 +114,7 @@ const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
                     <tbody>
                       <tr v-for="p in zones" :key="p.key">
                         <th scope="row" class="border-b border-line-soft px-4 py-2.5 text-start font-normal"><bdi>{{ governorates.nameOf(p.governorate) }}</bdi></th>
-                        <td v-for="c in providers" :key="c" class="border-2 border-surface px-3 py-2.5 text-end tabular-nums" :class="p.cells[c]?.delivery_rate != null ? HEAT[heatStep(p.cells[c]!.delivery_rate!)] : 'text-muted'" :title="p.cells[c] ? count('parcels', p.cells[c]!.shipments) : undefined">
+                        <td v-for="c in providers" :key="c" class="border-2 border-surface px-3 py-2.5 text-end tabular-nums" :class="sure(p.cells[c]) ? HEAT[heatStep(p.cells[c]!.delivery_rate!)] : 'text-muted'" :title="p.cells[c] ? count('parcels', p.cells[c]!.shipments) : undefined">
                           <span v-if="p.best?.provider === c" class="inline-flex items-center gap-1 font-semibold"><UiIcon name="check" :size="14" :label="t('reports.couriers.bestHere')" /><bdi>{{ pct(p.cells[c]?.delivery_rate, 0) }}</bdi></span>
                           <bdi v-else>{{ pct(p.cells[c]?.delivery_rate, 0) }}</bdi>
                         </td>
@@ -114,7 +122,7 @@ const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
                     </tbody>
                   </table>
                 </div>
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-caption text-muted"><p class="flex-1 basis-60">{{ t('reports.profit.heatNote') }}</p><UiButton v-if="zonesLeft" size="sm" variant="ghost" class="!text-indigo" @click="moreZones">{{ t('reports.more', { n: num(zonesLeft) }) }}</UiButton><NuxtLink to="/reports/couriers" class="relative text-indigo hit-44 hover:underline">{{ t('reports.profit.allCouriers') }}</NuxtLink></div>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-caption text-muted"><p class="flex-1 basis-60">{{ t('reports.profit.heatNote', { n: num(MIN_SAMPLE), best: num(MIN_FINISHED) }) }}</p><UiButton v-if="zonesLeft" size="sm" variant="ghost" class="!text-indigo" @click="moreZones">{{ t('reports.more', { n: num(zonesLeft) }) }}</UiButton><NuxtLink to="/reports/couriers" class="relative text-indigo hit-44 hover:underline">{{ t('reports.profit.allCouriers') }}</NuxtLink></div>
               </UiCard>
             </div>
 

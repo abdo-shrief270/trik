@@ -2,7 +2,6 @@
 import type { components } from '~/types/api'
 import type { ReportFact } from '../../../components/ReportFacts.vue'
 import type { ReportKpi } from '../../../components/ReportKpis.vue'
-import { shareOf } from '../../../utils/reports'
 
 /**
  * Team performance (W22, #143): who answered how many customers, how fast, and how many orders they confirmed.
@@ -11,11 +10,12 @@ import { shareOf } from '../../../utils/reports'
  */
 type Report = components['schemas']['AgentPerformanceReport']
 
-const { t, num, pct, money, time, locale } = useReportText()
+const { t, num, money, time, locale } = useReportText()
 const { can } = usePermissions()
 const { enabled, view } = useFeatures()
 const { range, key, timeZone } = useReportRange({ max: 92 })
 const phone = usePhone()
+const { lateCount, hasTarget } = useResponseTargets()
 
 const report = useReport<Report>('agents', () => useApi().GET('/analytics/agents', { params: { ...inWorkspace(), query: { ...range.value } } }), [key])
 const { data } = report
@@ -59,13 +59,15 @@ const kpis = computed<ReportKpi[]>(() => {
   return [
     { id: 'handled', label: t('reports.agents.handled'), value: sum((a) => a.conversations_handled), hint: t('reports.agents.messagesTeam', { n: num(sum((a) => a.messages_sent)) }) },
     ...(!team.value && first?.average_seconds != null ? [{ id: 'first', label: t('responseTimes.firstResponse'), value: time(first.average_seconds), hint: t('reports.agents.firstHint', { n: num(first.count) }) }] : [{ id: 'resolved', label: t('reports.agents.resolved'), value: sum((a) => a.resolved) }]),
-    { id: 'missed', label: t('reports.agents.missed'), value: missed, tone: missed ? 'warning' : 'default', hint: t('reports.agents.missedHint', { p: pct(shareOf(missed, sum((a) => a.conversations_handled))) }) },
+    { id: 'missed', label: t('reports.agents.missed'), value: lateCount(missed) ?? '–', tone: missed ? 'warning' : 'default', hint: t(!missed && hasTarget.value === false ? 'reports.agents.noTarget' : 'reports.agents.missedHint') },
     { id: 'confirmations', label: t('reports.agents.confirmedByTeam'), value: sum((a) => a.confirmations), hint: revenue.value === null ? undefined : money(revenue.value) },
   ]
 })
-/** The person who kept the most customers waiting, when it is a pattern and not a slip. */
+/** Late answers as a pattern and not a slip: three or more, on enough customers to say so. */
+const isLate = (a: Report['agents'][number]) => a.targets_missed >= 3 && a.conversations_handled >= 10 && a.targets_missed / a.conversations_handled >= 0.15
+/** The person with the most of them. */
 const late = computed(() => {
-  const worst = [...agents.value].filter((a) => a.targets_missed >= 3 && a.targets_missed / Math.max(1, a.conversations_handled) >= 0.15).sort((a, b) => b.targets_missed - a.targets_missed)[0]
+  const worst = [...agents.value].filter(isLate).sort((a, b) => b.targets_missed - a.targets_missed)[0]
   return worst ? { name: nameOf(worst), n: num(worst.targets_missed), m: num(worst.conversations_handled) } : null
 })
 const overdue = computed(() => times.data.value?.data.overdue_now ?? 0)
@@ -82,7 +84,7 @@ const columns = computed(() => [
 interface Line { id: string; name: string; role: string; handled: string; messages: string; first: string; firsts: string; resolved: string; resolution: string; missed: number; late: boolean; confirmations: string; revenue: string }
 const lines = computed<Line[]>(() => agents.value.map((a) => ({
   id: a.user_id, name: nameOf(a), role: roleOf(a.user_id), handled: num(a.conversations_handled), messages: t('reports.agents.messages', { n: num(a.messages_sent) }), first: time(a.first_response_median_seconds), firsts: t('reports.agents.firstHint', { n: num(a.first_responses) }),
-  resolved: num(a.resolved), resolution: a.resolution_median_seconds === null ? '' : t('reports.agents.resolutionHint', { v: time(a.resolution_median_seconds) }), missed: a.targets_missed, late: a.targets_missed / Math.max(1, a.conversations_handled) >= 0.15 && a.targets_missed >= 3,
+  resolved: num(a.resolved), resolution: a.resolution_median_seconds === null ? '' : t('reports.agents.resolutionHint', { v: time(a.resolution_median_seconds) }), missed: a.targets_missed, late: isLate(a),
   confirmations: num(a.confirmations), revenue: a.confirmed_revenue_minor === null ? '' : money(a.confirmed_revenue_minor),
 })))
 const { shown, left, more } = useMore(() => lines.value, 50, () => `${key.value}${team.value}`)
@@ -90,11 +92,11 @@ const whole = computed<Line>(() => ({ id: 'all', name: t('reports.agents.whole')
 const rows = computed(() => (lines.value.length > 1 ? [...shown.value, whole.value] : shown.value))
 const wholeFacts = computed<ReportFact[]>(() => [
   { id: 'handled', label: t('reports.agents.handled'), value: whole.value.handled }, { id: 'resolved', label: t('reports.agents.resolved'), value: whole.value.resolved },
-  { id: 'missed', label: t('reports.agents.missed'), value: num(whole.value.missed) }, { id: 'confirmations', label: t('reports.agents.confirmations'), value: whole.value.confirmations, note: whole.value.revenue || undefined },
+  { id: 'missed', label: t('reports.agents.missed'), value: num(lateCount(whole.value.missed)) }, { id: 'confirmations', label: t('reports.agents.confirmations'), value: whole.value.confirmations, note: whole.value.revenue || undefined },
 ])
 const card = (r: Line) => [
   { id: 'first', label: t('reports.agents.firstResponse'), value: r.first, note: r.firsts, tone: '' },
-  { id: 'missed', label: t('reports.agents.missed'), value: num(r.missed), note: r.messages, tone: r.late ? 'text-danger' : '' },
+  { id: 'missed', label: t('reports.agents.missed'), value: num(lateCount(r.missed)), note: r.messages, tone: r.late ? 'text-danger' : '' },
   { id: 'resolved', label: t('reports.agents.resolved'), value: r.resolved, note: r.resolution, tone: '' },
   { id: 'confirmations', label: t('reports.agents.confirmations'), value: r.confirmations, note: r.revenue, tone: '' },
 ]
@@ -154,7 +156,7 @@ const card = (r: Line) => [
               <template #cell-handled="{ row }"><span class="block">{{ row.handled }}</span><span class="block text-caption font-normal text-muted">{{ row.messages }}</span></template>
               <template #cell-first="{ row }"><span class="block">{{ row.first }}</span><span class="block text-caption text-muted">{{ row.firsts }}</span></template>
               <template #cell-resolved="{ row }"><span class="block">{{ row.resolved }}</span><span class="block text-caption text-muted">{{ row.resolution }}</span></template>
-              <template #cell-missed="{ row }"><span :class="{ 'font-semibold text-warning': row.missed > 0 && !row.late && row.id !== 'all', 'font-semibold text-danger': row.late }">{{ num(row.missed) }}</span></template>
+              <template #cell-missed="{ row }"><span :class="{ 'font-semibold text-warning': row.missed > 0 && !row.late && row.id !== 'all', 'font-semibold text-danger': row.late }">{{ num(lateCount(row.missed)) }}</span></template>
               <template #cell-confirmations="{ row }"><span class="block">{{ row.confirmations }}</span><span class="block text-caption text-muted">{{ row.revenue }}</span></template>
             </UiTable>
             <ReportMore :left="left" @more="more" />
