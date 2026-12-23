@@ -60,8 +60,9 @@ export interface BoardQuery {
 export function boardQuery(f: BoardFilters, timeZone = 'UTC', bands: BandLimits | null = null): BoardQuery {
   const q: BoardQuery = { stage: f.stage }
   if (f.owner) q.owner = f.owner
-  // The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it.
-  if (/^[A-Z]{1,3}$/.test(f.governorate)) q.governorate = f.governorate
+  // The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it, and the whole code for a
+  // Gulf region (SA-01, AE-DU), which the summary's cities can hold.
+  if (/^(?:[A-Z]{1,3}|[A-Z]{2}-[A-Z0-9]{1,3})$/.test(f.governorate)) q.governorate = f.governorate
   if (f.risk.length === 1) q.risk = f.risk[0]
   else if (f.risk.length === 2) q.min_risk = bands?.medium_from ?? 40
   const min = pounds(f.minTotal)

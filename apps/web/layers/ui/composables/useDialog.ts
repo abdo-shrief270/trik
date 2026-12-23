@@ -5,20 +5,29 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([t
 /**
  * Content that arrives after the dialog opened (a panel whose details load) takes the keyboard. `showModal()` only looks
  * once: with nothing to focus yet it leaves the focus on the dialog itself, and Tab would start from nowhere. Someone who
- * is already on a control in the dialog is never moved. Returns the clean-up.
+ * is already on a control in the dialog is never moved, nor someone who left it (a press on plain text, to select it): only
+ * while nothing had the focus yet, or when the control that had it went away. Returns the clean-up.
  */
 function focusWhenReady(d: HTMLDialogElement): () => void {
   if (typeof MutationObserver !== 'function') return () => {}
   const lost = () => { const at = d.ownerDocument.activeElement; return !at || at === d || at === d.ownerDocument.body }
+  let last: Element | null = null
+  const onFocus = (e: FocusEvent) => { if (e.target !== d) last = e.target as Element }
   const take = () => {
-    if (!d.open || !lost()) return
+    if (!d.open || !lost() || last?.isConnected) return
     const target = d.querySelector<HTMLElement>('[autofocus]') ?? d.querySelector<HTMLElement>(FOCUSABLE)
     target?.focus()
   }
   const observer = new MutationObserver(take)
   observer.observe(d, { childList: true, subtree: true })
+  d.addEventListener('focusin', onFocus)
+  const now = d.ownerDocument.activeElement
+  if (now && now !== d && d.contains(now)) last = now // showModal() found one
   take()
-  return () => observer.disconnect()
+  return () => {
+    observer.disconnect()
+    d.removeEventListener('focusin', onFocus)
+  }
 }
 
 /**

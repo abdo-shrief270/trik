@@ -47,13 +47,14 @@ describe('switching chats while something is on its way', () => {
     await settle()
     await answerOpen('b')
     patch.resolve({ data: conversation('a') })
-    page.resolve({ data: [{ id: 'old-a', direction: 'in', created_at: '2026-12-22T10:00:00Z' }], notes: [], meta: { next_cursor: null } })
+    page.resolve({ data: [{ id: 'old-a', direction: 'in', created_at: '2026-12-22T10:00:00Z' }], notes: [], order_events: [{ id: 'ev-a', type: 'created', order_id: 'o-a', order_number: '1', actor_id: null, data: {}, at: '2026-12-22T10:00:00Z' }], payments: [{ id: 'pay-a', at: '2026-12-22T10:00:00Z' }], meta: { next_cursor: null } })
     post.reject(new Error('offline'))
     await Promise.all([update, older, send])
     await settle()
 
     expect(chat.conversation.value?.id).toBe('b')
     expect(chat.messages.value.map((m) => m.id)).toEqual(['m-b'])
+    expect([chat.orderEvents.value, chat.payments.value]).toEqual([[], []]) // another customer's orders and payments
 
     // back in the first chat, the message waits with the same key, to be tried again
     id.value = 'a'

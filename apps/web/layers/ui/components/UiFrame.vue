@@ -80,8 +80,8 @@ provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'
 
 <template>
   <div class="flex min-h-0 min-w-0 flex-1" data-ui-frame>
-    <!-- side panel, as a column -->
-    <aside v-if="$slots.side && layout.side === 'inline'" :aria-label="sideName" class="relative flex w-side shrink-0 flex-col overflow-y-auto border-e border-line bg-surface-page px-2.5 py-3.5">
+    <!-- side panel, as a column. Nothing in it shrinks: when the filters are taller than the window it scrolls, and the primary button keeps its height -->
+    <aside v-if="$slots.side && layout.side === 'inline'" :aria-label="sideName" class="relative flex w-side shrink-0 flex-col overflow-y-auto border-e border-line bg-surface-page px-2.5 py-3.5 [&>*]:shrink-0">
       <component :is="host.sideHead" v-if="host?.sideHead" class="mb-3" />
       <slot name="side" />
     </aside>

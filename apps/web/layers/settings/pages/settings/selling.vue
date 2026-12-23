@@ -78,7 +78,7 @@ const columns = computed<SettingsColumn[]>(() => [
 // ---- back in stock
 const { options, templates } = useApprovedTemplates(() => null)
 const templateOptions = computed(() => options(data.value?.back_in_stock_template, t('stockAlerts.noTemplate')))
-const setTemplate = (name: string) => set('template', { back_in_stock_template: name || null, back_in_stock_template_language: name ? pickLanguage(approvedLanguages(templates.value, name), data.value?.back_in_stock_template_language ?? data.value?.language) : null })
+const setTemplate = (name: string) => set('template', { back_in_stock_template: name || null, back_in_stock_template_language: name ? pickLanguage(approvedLanguages(templates.value, name), data.value?.back_in_stock_template_language ?? data.value?.language) ?? data.value?.back_in_stock_template_language ?? null : null })
 const days = ref('')
 watch(() => data.value?.stock_alert_days, (v) => { days.value = v === undefined ? '' : String(v) }, { immediate: true })
 const daysOk = computed(() => /^\d+$/.test(String(days.value)) && Number(days.value) >= 1 && Number(days.value) <= 90)
