@@ -23,6 +23,7 @@
 <xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml>
 <style>body, table, td, p, a, h1, div, span { font-family: Tahoma, Arial, sans-serif !important; }</style>
 <![endif]-->
+{{-- three blocks: a client that refuses one rule (Gmail, attribute selectors) drops its whole block, not the phone layout --}}
 <style>
 :root { color-scheme: light dark; supported-color-schemes: light dark; }
 @media (max-width: 600px) {
@@ -32,6 +33,8 @@
   .m-btn { width: 100% !important; }
   .m-foot { padding: 16px 8px 0 !important; }
 }
+</style>
+<style>
 @media (prefers-color-scheme: dark) {
   .d-page { background: #23222F !important; }
   .d-card { background: #181724 !important; border-color: #2B2A38 !important; }
@@ -47,6 +50,8 @@
   .d-ok { background: #14301F !important; color: #74D99F !important; }
   .d-rest { background: #272635 !important; }
 }
+</style>
+<style>
 [data-ogsc] .d-text { color: #ECEAF4 !important; }
 [data-ogsc] .d-mute, [data-ogsc] .d-mute a { color: #A5A3B8 !important; }
 [data-ogsc] .d-link { color: #A69BFF !important; }

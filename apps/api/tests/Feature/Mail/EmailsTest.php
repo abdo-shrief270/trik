@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Support\Mail\MailText;
 use App\Support\Mail\TrikMail;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\Notification as Notice;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -20,6 +22,7 @@ use Modules\Identity\Infrastructure\Notifications\ConfirmNewEmail;
 use Modules\Identity\Infrastructure\Notifications\QueuedResetPassword;
 use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
 use Modules\MessageCosts\Infrastructure\Notifications\BudgetAlertNotice;
+use Modules\Orders\Infrastructure\Notifications\OrderExportReady;
 use Modules\Platform\Infrastructure\Notifications\PlatformAlertNotice;
 use Modules\Platform\Infrastructure\Notifications\WorkspaceDeletionNotice;
 use Modules\Support\Infrastructure\Notifications\TicketReplied;
@@ -116,6 +119,7 @@ function emEmails(): array
         'E12 email changed by them' => $account('email_changed_self', 'new@example.com'),
         'E12 email in use' => $account('email_in_use'),
         'E13 export' => fn (string $ws): Notice => emWith(new ContactExportReady($ws, 'https://app.trik.test/contacts?export=1', '2026-12-29T08:31:00+00:00', 3412), ['askedAt' => '2026-12-22T08:31:00+00:00', 'timezone' => 'Africa/Cairo']),
+        'E13 orders export' => fn (string $ws): Notice => emWith(new OrderExportReady($ws, 'https://app.trik.test/orders?export=1', '2026-12-29T08:31:00+00:00', 3412), ['askedAt' => '2026-12-22T08:31:00+00:00', 'timezone' => 'Africa/Cairo']),
         'E13 data export' => $billing('export_ready', ['export' => '1', 'expires' => '2026-12-29T08:31:00+00:00']),
         'E14 webhook' => fn (string $ws): Notice => emWith(new WebhookDisabledNotice($ws, 'https://erp.example/hooks/trik', 212, 'https://app.trik.test/settings/developers'),
             ['failingSince' => '2026-12-19T06:14:00+00:00', 'status' => 502, 'missed' => 212]),
@@ -178,6 +182,9 @@ it('is one language, complete, light and self-contained', function (string $name
     $subject = (string) $mail->getSubject();
     $seen = trim(html_entity_decode(strip_tags((string) preg_replace('~<(style|title)\b.*?</\1>|<!--.*?-->~s', '', $html))));
 
+    // Octane: the worker's own language is back once the email is sent
+    expect(app()->getLocale())->toBe(config('app.locale'))->and(Carbon::getLocale())->toBe(config('app.locale'));
+
     expect($html)->toContain($locale === 'ar' ? '<html lang="ar" dir="rtl"' : '<html lang="en" dir="ltr"')
         ->and($text)->not->toBe('')->not->toContain('<')->not->toContain('**')
         ->and($subject)->not->toBe('')->not->toContain('**');
@@ -217,6 +224,10 @@ it('never lets a name someone typed become HTML, a link or a formatted text', fu
         ->and((string) $mail->getTextBody())->not->toContain('evil.example')->not->toContain('<b>')
         ->and((string) $mail->getSubject())->not->toContain('evil.example');
 })->with('emails');
+
+it('takes every dot of a typed address apart', function (string $typed): void {
+    expect(MailText::plain($typed))->not->toMatch('/\S\.\p{L}/u');
+})->with(['evil.example', 'x.t.co', 'a.b.c.d.example', "evile\u{0301}.com", 'evil-.com', 'Nour.evil.com/login']);
 
 it('escapes text a person typed and keeps it as they typed it', function (): void {
     app()->setLocale('en');
@@ -260,6 +271,21 @@ it('still reads a notice the previous release queued', function (): void {
     expect($notice)->toBeInstanceOf(BillingNotice::class)
         ->and($notice->toMail(Notification::route('mail', 'a@example.com'))->plainText())->toContain('We received 399.00 EGP')->toContain('Hello,')->toContain('TRK-1');
 });
+
+it('still writes every email from only what its constructor was given', function (string $name): void {
+    // v1.7.0 queued each notice without the properties added since: they are at their defaults
+    $notice = emEmails()[$name]('Laila Fashion', 'Laila Hassan');
+    $class = new ReflectionClass($notice);
+    $given = [...array_map(fn (ReflectionParameter $p): string => $p->getName(), $class->getConstructor()?->getParameters() ?? []), 'token'];
+    $old = $class->newInstanceWithoutConstructor();
+    $old->__unserialize(array_intersect_key($notice->__serialize(), array_flip($given)));
+    app()->setLocale('en');
+    $to = User::factory()->make(['id' => '019b45e2-0000-7000-8000-000000000001', 'name' => 'Laila Hassan', 'email' => 'laila@example.com']);
+    $mail = $old->toMail($old instanceof ResetPassword || $old instanceof VerifyEmail || $old instanceof AccountNotice ? $to : Notification::route('mail', 'laila@example.com'));
+
+    expect($mail)->toBeInstanceOf(TrikMail::class)->and($mail->plainText())->not->toMatch('/: *\n(?!https?:)/')->not->toMatch('/(^|\s):[a-z_]+/')
+        ->and((string) $mail->render())->toContain('</html>');
+})->with('emails');
 
 it('has every email text in both languages', function (): void {
     foreach ([base_path('lang'), ...glob(base_path('modules/*/lang')) ?: []] as $dir) {

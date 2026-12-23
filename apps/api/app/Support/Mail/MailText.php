@@ -31,7 +31,8 @@ final class MailText
     {
         $text = (string) preg_replace('/[^\p{L}\p{N}\p{M} .,+\-&\'’]/u', ' ', $text);
         $text = (string) preg_replace('/\s+/u', ' ', $text);
-        $text = (string) preg_replace('/(\p{L}|\p{N})\.(\p{L})/u', '$1 . $2', $text);
+        // look-arounds: every dot of "x.t.co" is taken apart, also after an accent or a one-letter label
+        $text = (string) preg_replace('/(?<=[\p{L}\p{N}\p{M}\-])\.(?=\p{L})/u', ' . ', $text);
 
         return trim(mb_substr($text, 0, 80));
     }

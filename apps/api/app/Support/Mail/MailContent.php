@@ -47,7 +47,7 @@ final class MailContent
                 'meter' => "{$b['start']} {$b['end']} ({$b['percent']}%)",
                 'file' => "{$b['name']} ({$b['detail']})",
                 'button' => "{$b['text']}:\n{$b['url']}",
-                'link' => $b['text'], // the address is already under the button's text
+                'link' => "{$b['text']}\n{$b['url']}",
             };
         }
         $out[] = '--';
