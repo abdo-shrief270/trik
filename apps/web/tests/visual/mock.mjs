@@ -586,6 +586,9 @@ function reportsPack(pathname, method, state, url = '') {
 /** Reports (#140–#145): an owner also sees agent performance and manages the budget. */
 const REPORT_PERMS = ['analytics.performance.view', 'message_costs.budget.manage']
 
+// the settings sections of the UI refresh (S11, S12, S17 to S20, S22, S27, S28): an owner sees and changes all of them
+const SETTINGS_REFRESH_PERMS = ['channels.accounts.view', 'channels.accounts.manage', 'channels.comments.view', 'channels.comments.rules', 'payments.accounts.view', 'payments.accounts.manage', 'ai.settings.view', 'ai.settings.manage', 'selling.settings.view', 'selling.settings.manage', 'developer.api.manage', 'profit.finance.read', 'profit.costs.manage', 'couriers.accounts.view', 'couriers.accounts.manage', 'compliance.retention.view', 'compliance.retention.manage', 'workspace.branches.view', 'workspace.branches.manage', 'commerce.catalog.view', 'commerce.catalog.manage']
+
 function sellerHandlers(state, locale = 'ar') {
   const fresh = state === 'firstrun' || state === 'empty'
   const workspaces = (fresh ? ['بيت القطن'] : ['بيت القطن', 'Nile Gadgets', 'عطور الشرق']).map((name, i) => ({
@@ -601,7 +604,7 @@ function sellerHandlers(state, locale = 'ar') {
     }),
     // `masked`: someone who sees phones masked (#85) and reads the team settings without changing them
     // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
-    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs)\./.test(p)) } }),
+    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...SETTINGS_REFRESH_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs)\./.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
     '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show

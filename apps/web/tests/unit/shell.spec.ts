@@ -125,7 +125,7 @@ describe('shell navigation', () => {
     const src = app('app/composables/useFeatures.ts')
     expect(src).toContain("GET('/workspace/features'")
     expect(src).not.toContain("GET('/campaigns'")
-    for (const f of ['app/components/AppRail.vue', 'app/components/AppTabBar.vue', 'app/components/AppMore.vue', 'app/components/AppCommandBar.vue', 'app/layouts/default.vue', 'layers/settings/components/SettingsNav.vue']) {
+    for (const f of ['app/components/AppRail.vue', 'app/components/AppTabBar.vue', 'app/components/AppMore.vue', 'app/components/AppCommandBar.vue', 'app/layouts/default.vue', 'layers/settings/composables/useSettingsNav.ts']) {
       expect(app(f), f).toContain('useFeatures()')
     }
   })
@@ -173,32 +173,58 @@ describe('shell navigation', () => {
 })
 
 describe('settings navigation', () => {
-  it('groups the sections and keeps every existing route', () => {
-    expect(SETTINGS_NAV.flatMap((g) => g.items.map((i) => i.to))).toEqual([
-      '/settings', '/settings/workspace', '/settings/team', '/settings/audit', '/settings/whatsapp', '/settings/chat-links', '/settings/stores', '/settings/billing', '/settings/message-costs', '/settings/report-emails', '/settings/custom-fields', '/settings/team-hours', '/settings/quick-replies', '/settings/tags', '/confirmations/settings', '/settings/risk', '/settings/shipping', '/settings/privacy', '/settings/organisation',
+  it('groups the sections as approved and keeps every existing route', () => {
+    expect(SETTINGS_NAV.map((g) => [g.id, g.items.map((i) => i.to)])).toEqual([
+      ['you', ['/settings/profile', '/settings/security']],
+      ['workspace', ['/settings/workspace', '/settings/team', '/settings/team-hours', '/settings/organisation', '/settings/billing', '/settings/features']],
+      ['channels', ['/settings/whatsapp', '/settings/stores', '/settings/social', '/settings/website-chat', '/settings/chat-links']],
+      ['selling', ['/confirmations/settings', '/settings/risk', '/settings/shipping', '/settings/payments', '/settings/ai', '/settings/selling', '/settings/message-costs']],
+      ['inbox', ['/settings/quick-replies', '/settings/tags', '/settings/custom-fields']],
+      ['control', ['/settings/report-emails', '/settings/privacy', '/settings/developers', '/settings/audit']],
     ])
-    for (const item of SETTINGS_NAV.flatMap((g) => g.items)) {
-      for (const locale of [ar, en]) expect((locale.settingsNav as Record<string, unknown>)[item.id], item.id).toBeTypeOf('string')
+    for (const group of SETTINGS_NAV) {
+      for (const locale of [ar, en]) expect(((locale.settingsNav as Record<string, unknown>).groups as Record<string, unknown>)[group.id], group.id).toBeTypeOf('string')
+      for (const item of group.items) {
+        for (const locale of [ar, en]) expect((locale.settingsNav as Record<string, unknown>)[item.id], item.id).toBeTypeOf('string')
+      }
     }
   })
 
   it('drops sections, and empty groups, the member may not open', () => {
-    // every member reads the workspace's time zone and currency, so that section is always there
-    expect(settingsNav(none).map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([['account', ['account']], ['workspace', ['workspace']]])
-    expect(settingsNav((p) => p === 'risk.settings.view').map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([['account', ['account']], ['workspace', ['workspace']], ['orders', ['risk']]])
-    expect(settingsNav((p) => p === 'workspace.audit.view').find((g) => g.id === 'workspace')?.items.map((i) => i.id)).toEqual(['workspace', 'audit'])
+    // every member has a profile, and reads the workspace's time zone, currency and features
+    const base = [['you', ['profile', 'security']], ['workspace', ['workspace', 'features']]]
+    expect(settingsNav(none).map((g) => [g.id, g.items.map((i) => i.id)])).toEqual(base)
+    expect(settingsNav((p) => p === 'risk.settings.view').map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([...base, ['selling', ['risk']]])
+    expect(settingsNav((p) => p === 'workspace.audit.view').find((g) => g.id === 'control')?.items.map((i) => i.id)).toEqual(['audit'])
   })
 
-  it('hides Stores and Refusal risk where the feature is off, and Organisation from someone outside it', () => {
+  it('hides a section where its feature is off, and Organisation from someone outside it', () => {
     const ids = (groups: ReturnType<typeof settingsNav>) => groups.flatMap((g) => g.items.map((i) => i.id))
-    expect(ids(settingsNav(all, () => false))).toEqual(['account', 'workspace', 'team', 'audit', 'whatsapp', 'chatLinks', 'customFields', 'confirmation', 'shipping', 'privacy'])
+    expect(ids(settingsNav(all, () => false))).toEqual(['profile', 'security', 'workspace', 'team', 'features', 'whatsapp', 'chatLinks', 'confirmation', 'shipping', 'customFields', 'privacy', 'audit'])
     expect(ids(settingsNav(all, (f) => f === 'commerce'))).toContain('stores')
+    // Social channels: Instagram or Messenger is enough
+    expect(ids(settingsNav(all, (f) => f === 'messenger'))).toContain('social')
     expect(ids(settingsNav(all))).not.toContain('organisation')
-    expect(ids(settingsNav(all, () => true, true)).at(-1)).toBe('organisation')
+    expect(ids(settingsNav(all, () => true, true))).toContain('organisation')
+  })
+
+  it('keeps a locked or coming-soon section in its place with a mark, and marks a new one', () => {
+    const find = (groups: ReturnType<typeof settingsNav>, id: string) => groups.flatMap((g) => g.items).find((i) => i.id === id)
+    const off = () => false
+    expect(find(settingsNav(all, off, false, (f) => ({ view: f === 'ai_agent' ? 'locked' : 'hidden' })), 'ai')?.mark).toBe('locked')
+    expect(find(settingsNav(all, off, false, (f) => ({ view: f === 'developer_api' ? 'coming_soon' : 'hidden' })), 'developers')?.mark).toBe('soon')
+    expect(find(settingsNav(all, off, false, () => ({ view: 'hidden' })), 'ai')).toBeUndefined()
+    expect(find(settingsNav(all, (f) => f === 'risk', false, () => ({ view: 'on', isNew: true })), 'risk')?.mark).toBe('new')
+    expect(find(settingsNav(all, () => true, false, () => ({ view: 'on' })), 'risk')?.mark).toBeUndefined()
+    // the permission still decides: a locked feature is not shown to someone who could not open it anyway
+    expect(find(settingsNav(none, off, false, () => ({ view: 'locked' })), 'ai')).toBeUndefined()
   })
 
   it('finds the open section', () => {
-    expect(settingsSection('/settings')).toBe('account')
+    expect(settingsSection('/settings')).toBe('profile')
+    expect(settingsSection('/settings/profile')).toBe('profile')
+    expect(settingsSection('/settings/security/two-step')).toBe('security')
+    expect(settingsSection('/settings/whatsapp/templates')).toBe('whatsapp')
     expect(settingsSection('/settings/team')).toBe('team')
     expect(settingsSection('/settings/audit')).toBe('audit')
     expect(settingsSection('/settings/workspace')).toBe('workspace')

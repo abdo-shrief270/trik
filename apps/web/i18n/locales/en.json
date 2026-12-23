@@ -1461,30 +1461,43 @@
   },
   "settingsNav": {
     "account": "Account",
-    "workspace": "Workspace",
+    "workspace": "General",
     "audit": "Audit log",
     "organisation": "Organisation",
     "stores": "Stores",
-    "confirmation": "Confirmation rules",
+    "confirmation": "Confirmation",
     "risk": "Refusal risk",
-    "privacy": "Privacy requests",
+    "privacy": "Privacy",
     "team": "Team",
     "whatsapp": "WhatsApp",
     "label": "Settings sections",
     "groups": {
       "workspace": "Workspace",
       "orders": "Orders",
-      "inbox": "Inbox"
+      "inbox": "Inbox",
+      "you": "You",
+      "channels": "Channels",
+      "selling": "Selling",
+      "control": "Control"
     },
-    "shipping": "Shipping updates",
+    "shipping": "Shipping",
     "billing": "Billing",
     "quickReplies": "Quick replies",
     "tags": "Tags",
-    "teamHours": "Team & hours",
-    "customFields": "Custom fields",
+    "teamHours": "Teams and hours",
+    "customFields": "Customer fields",
     "chatLinks": "Chat links",
-    "messageCosts": "WhatsApp costs & budget",
-    "reportEmails": "Report emails"
+    "messageCosts": "Message costs",
+    "reportEmails": "Report emails",
+    "profile": "Profile",
+    "security": "Security",
+    "features": "Features",
+    "social": "Social channels",
+    "widget": "Website chat",
+    "payments": "Payments",
+    "ai": "AI agent",
+    "selling": "Selling in chat",
+    "developers": "Developers"
   },
   "stores": {
     "title": "Connected stores",
@@ -5779,6 +5792,34 @@
         "team": "Worked by",
         "anyone": "Anyone who may call"
       }
+    }
+  },
+  "settingsUi": {
+    "back": "Back to settings",
+    "unsaved": "1 unsaved change | {n} unsaved changes",
+    "discard": "Discard",
+    "save": "Save changes",
+    "saveBar": "Unsaved changes",
+    "saved": "Saved.",
+    "savedAtOnce": "Saved at once",
+    "search": "Search settings",
+    "noMatch": "No setting matches \"{q}\"",
+    "noMatchBody": "Try another word, or clear the search.",
+    "clearSearch": "Clear search",
+    "readOnly": "Your role can see this but not change it.",
+    "leave": {
+      "title": "Leave without saving?",
+      "body": "The changes you made on this page are not saved yet. If you leave, they are lost.",
+      "confirm": "Leave and lose them",
+      "stay": "Stay here"
+    },
+    "secret": {
+      "once": "Copy it now and keep it somewhere safe. Trik will not show it again.",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "copiedShort": "Copied",
+      "copyFailed": "Could not copy. Select the text and copy it yourself.",
+      "done": "I have saved it"
     }
   }
 }

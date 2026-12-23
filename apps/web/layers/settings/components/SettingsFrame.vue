@@ -1,41 +1,90 @@
 <script setup lang="ts">
 /**
- * The frame of every settings page: the page title, the sections beside the content from `md`, and on a phone a
- * list → page pattern (/settings is the list of sections; a section page has a back link to it and its own name
- * as the title).
+ * The frame of every settings page (S1 to S33), on UiFrame: the sections in the side panel, the page's name and
+ * one line about it in the top bar, the save bar, and the page's cards in one column.
  *
- *   <SettingsFrame> …the section… </SettingsFrame>
+ *   <SettingsFrame :subtitle="t('risk.sub')" :dirty="form.changes.value" :saving="saving" @save="save" @discard="form.reset()">
+ *     <template #actions><UiButton size="sm" variant="secondary">…</UiButton></template>
+ *     <SettingsCard :title="…"> <SettingsRow :label="…" :hint="…"> …control… </SettingsRow> </SettingsCard>
+ *     <template #aside> <SettingsCard …/> </template>
+ *   </SettingsFrame>
  *
- * The frame renders the page's one <h1>: sections start at <h2>.
+ * - `title`: the page's one `h1` (default: the section's name from the menu). Cards start at `h2`.
+ * - `dirty` (a count) turns the save bar on: "N unsaved changes", Discard and Save in the top bar, and pinned at
+ *   the bottom on a phone. While it is above 0, leaving the page asks first. A page that saves each change at once
+ *   passes nothing.
+ * - `#aside`: cards beside the page from 1200 px, and below it on narrower screens (they explain, they are not a
+ *   picked row). With `panel` it is a real end panel instead (an invoice's lines): it folds into a drawer or sheet,
+ *   opened through `v-model:aside-open`.
+ * - `back`: where the phone's back arrow leads (default: the settings menu; a page below a section names its parent).
+ * - `wide`: tables that need the full width.
+ * - On a phone there is no side panel: `/settings` is the menu (X4), and each page has a back arrow to it.
  */
+const props = withDefaults(defineProps<{
+  title?: string
+  subtitle?: string
+  dirty?: number
+  saving?: boolean
+  /** Save is offered but cannot run yet (an invalid field): the button is disabled. */
+  invalid?: boolean
+  saveLabel?: string
+  panel?: boolean
+  asideLabel?: string
+  back?: string
+  wide?: boolean
+}>(), { title: undefined, subtitle: undefined, dirty: undefined, saving: false, invalid: false, saveLabel: undefined, panel: false, asideLabel: undefined, back: '/settings', wide: false })
+const emit = defineEmits<{ save: []; discard: [] }>()
+const asideOpen = defineModel<boolean>('asideOpen', { default: false })
 const { t } = useI18n()
 const route = useRoute()
+const session = useSessionStore()
+const tablet = useMediaQuery(FRAME_QUERY.tablet)
+const desk = useMediaQuery(FRAME_QUERY.desk)
 
-/** /settings without ?section=account: on a phone, the list of sections (from `md` it is the account page). */
-const list = computed(() => route.path === '/settings' && route.query.section !== 'account')
 const section = computed(() => settingsSection(route.path))
-
-// List → account page (and back) on a phone changes only the query, so the layout keeps focus where it was: on
-// the link that has just disappeared. Move it to the page, as the layout does for a new path.
-watch(list, async () => {
-  await nextTick()
-  document.getElementById('main')?.focus({ preventScroll: true })
-})
+const group = computed(() => SETTINGS_NAV.find((g) => g.items.some((i) => i.id === section.value))?.id)
+const heading = computed(() => props.title ?? (section.value ? t(`settingsNav.${section.value}`) : t('nav.settings')))
+// the phone's second line: whose settings these are
+const context = computed(() => [session.workspace?.name, group.value ? t(`settingsNav.groups.${group.value}`) : ''].filter(Boolean).join(' · '))
+const savable = computed(() => props.dirty !== undefined)
+useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
 </script>
 
 <template>
-  <UiPage width="page">
-    <NuxtLink v-if="!list" to="/settings" class="mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-indigo hover:underline md:hidden">
-      <UiIcon name="arrowStart" :size="16" />{{ t('nav.settings') }}
-    </NuxtLink>
-    <h1 class="font-display text-h1 font-bold tracking-tight lg:text-h1-lg">
-      <span class="max-md:hidden">{{ t('nav.settings') }}</span>
-      <span class="md:hidden">{{ list || !section ? t('nav.settings') : t(`settingsNav.${section}`) }}</span>
-    </h1>
+  <UiFrame v-model:aside-open="asideOpen" :side-label="t('settingsNav.label')" :aside-label="asideLabel">
+    <template v-if="tablet" #side><SettingsSide /></template>
+    <template #topbar>
+      <NuxtLink v-if="!tablet" :to="back" class="relative -ms-1.5 grid size-8 shrink-0 place-items-center rounded-control text-indigo hit-44 hover:bg-surface-hover" :aria-label="t('settingsUi.back')">
+        <UiIcon name="arrowStart" :size="18" />
+      </NuxtLink>
+      <div class="min-w-0 flex-1 md:flex md:items-baseline md:gap-2.5">
+        <h1 class="truncate font-display text-h1 font-bold tracking-[-0.01em] max-md:text-h2">{{ heading }}</h1>
+        <p class="truncate text-caption text-muted"><span class="max-md:hidden">{{ subtitle }}</span><span class="md:hidden">{{ context }}</span></p>
+      </div>
+      <div v-if="$slots.actions || savable" class="ms-auto flex shrink-0 items-center gap-2">
+        <slot name="actions" />
+        <template v-if="savable">
+          <span role="status" class="max-md:hidden"><UiChip v-if="dirty" tone="warn">{{ t('settingsUi.unsaved', { n: dirty }, dirty!) }}</UiChip></span>
+          <UiButton class="max-md:hidden" variant="secondary" :disabled="!dirty || saving" @click="emit('discard')">{{ t('settingsUi.discard') }}</UiButton>
+          <UiButton class="max-md:hidden" :disabled="!dirty || invalid" :loading="saving" @click="emit('save')">{{ saveLabel ?? t('settingsUi.save') }}</UiButton>
+        </template>
+      </div>
+    </template>
 
-    <div class="mt-6 md:grid md:grid-cols-[13.75rem_minmax(0,1fr)] md:items-start md:gap-10">
-      <SettingsNav :list="list" :class="list ? '' : 'max-md:hidden'" class="md:sticky md:top-6" />
-      <div class="max-w-3xl min-w-0" :class="list ? 'max-md:hidden' : ''"><slot /></div>
+    <div class="flex w-full flex-col gap-4 px-gutter py-5" :class="wide ? '' : 'max-w-5xl'" data-settings-page>
+      <slot />
+      <!-- cards that explain: below the page until there is room beside it -->
+      <div v-if="$slots.aside && !panel && !desk" class="flex flex-col gap-4"><slot name="aside" /></div>
     </div>
-  </UiPage>
+    <UiBottomBar v-if="savable && dirty" phone-only :label="t('settingsUi.saveBar')">
+      <template #note><span class="text-warning">{{ t('settingsUi.unsaved', { n: dirty }, dirty!) }}</span></template>
+      <UiButton variant="secondary" :disabled="saving" @click="emit('discard')">{{ t('settingsUi.discard') }}</UiButton>
+      <UiButton :disabled="invalid" :loading="saving" @click="emit('save')">{{ saveLabel ?? t('settingsUi.save') }}</UiButton>
+    </UiBottomBar>
+
+    <template v-if="$slots.aside && (panel || desk)" #aside>
+      <slot v-if="panel" name="aside" />
+      <div v-else class="flex flex-col gap-4 p-3.5"><slot name="aside" /></div>
+    </template>
+  </UiFrame>
 </template>

@@ -282,7 +282,7 @@ describe('command bar', () => {
     expect(pages.map((p) => p.id)).not.toContain('page:campaigns')
     expect(pages.map((p) => p.id)).toContain('page:orders')
     expect(pages.find((p) => p.id === 'settings:team')).toMatchObject({ kind: 'page', group: 'Settings', to: '/settings/team', label: 'settingsNav.team' })
-    expect(pageCommands(shellNav(() => false).rail, settingsNav(() => false), (k) => k, { pages: 'a', settings: 'b' }).map((p) => p.id)).toEqual(['page:home', 'page:inbox', 'page:confirmations', 'page:orders', 'settings:account', 'settings:workspace'])
+    expect(pageCommands(shellNav(() => false).rail, settingsNav(() => false), (k) => k, { pages: 'a', settings: 'b' }).map((p) => p.id)).toEqual(['page:home', 'page:inbox', 'page:confirmations', 'page:orders', 'settings:profile', 'settings:security', 'settings:workspace', 'settings:features'])
   })
 })
 
