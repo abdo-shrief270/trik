@@ -771,6 +771,9 @@ const COMMENTS = [
 ].map(([name, channel, text, hours, over], i) => ({
   id: uuid('id', i), account_id: uuid('account', channel === 'instagram' ? 0 : 1), channel, comment_id: `c_${i}`, post_id: i % 2 ? '178414000000771002' : '178414000000482193', parent_id: null,
   author: { id: `p_${i}`, name }, text, status: 'open', hidden: false, rule_id: null, rule_outcome: null, private_reply: null, public_reply: null, commented_at: ago(hours), created_at: ago(hours), ...over,
+  post: i % 2
+    ? { id: '178414000000771002', caption: 'وصل جديد: قمصان الكتان رجعت\nكل المقاسات من S لـ XXL، والتوصيل لكل المحافظات.', picture_url: null, permalink_url: 'https://social.example.test/p/771002', posted_at: ago(70), comments: 23, open: 7 }
+    : { id: '178414000000482193', caption: null, picture_url: null, permalink_url: null, posted_at: null, comments: 48, open: 5 },
 }))
 const ACCOUNTS = [['instagram', 'بيت القطن', 'beit.elotn'], ['messenger', 'بيت القطن', null], ['webchat', 'متجر بيت القطن', null]].map(([kind, name, username], i) => ({
   id: uuid('account', i), kind, external_id: `ext_${i}`, page_id: null, name, username, status: 'active', connected_at: ago(900), disconnected_at: null, created_at: ago(900),
@@ -780,7 +783,11 @@ const NEWS = [
   ['order', 'delivery_failed', { type: 'order', id: FIRST_ID }, null, { customer_name: 'هدى نبيل', order_number: '#1039', status: 'failed_attempt' }, false, 0.6],
   ['mention', 'mentioned', { type: 'conversation', id: FIRST_ID }, { id: member(2), name: 'كريم سامي' }, { customer_name: 'منى أحمد', note_id: uuid('note', 10) }, false, 0.9],
   ['assignment', 'assigned', { type: 'conversation', id: FIRST_ID }, { id: member(2), name: 'كريم سامي' }, { customer_name: 'سارة محمود', source: 'person' }, true, 1.6],
-  ['order', 'order_needs_call', { type: 'order', id: FIRST_ID }, null, { customer_name: 'Youssef Ali', order_number: '#1050' }, false, 2.4],
+  ['order', 'deposit_paid', { type: 'order', id: FIRST_ID }, null, { customer_name: 'Youssef Ali', order_number: '#1050', amount: 15000, currency: 'EGP' }, false, 0.7],
+  ['assignment', 'customer_replied', { type: 'conversation', id: FIRST_ID }, null, { customer_name: 'سارة محمود' }, false, 1.8],
+  ['order', 'order_needs_call', { type: 'order', id: FIRST_ID }, null, { customer_name: 'Youssef Ali', order_number: '#1050', reason: 'no_reply' }, false, 2.4],
+  ['order', 'order_refused', { type: 'order', id: FIRST_ID }, null, { customer_name: 'سلمى فؤاد', order_number: '#1036' }, true, 19],
+  ['system', 'template_approved', { type: 'template', id: uuid('template', 1) }, null, { template_name: 'order_reminder_ar', language: 'ar' }, true, 19.5],
   ['system', 'campaign_finished', { type: 'campaign', id: FIRST_ID }, null, { campaign_name: 'كولكشن الشتا', status: 'completed' }, true, 20],
   ['assignment', 'assigned', null, null, { source: 'auto' }, true, 27],
 ].map(([kind, event, target, actor, data, read, hours], i) => ({ id: uuid('news', i), kind, event, target, actor, data, read, read_at: read ? ago(hours) : null, created_at: ago(hours) }))
@@ -795,7 +802,7 @@ function inboxScreens(pathname, method, state, url = '') {
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, status = 200, meta) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
   const page = (rows) => ok(blank ? [] : rows, 200, { per_page: 30, next_cursor: null, prev_cursor: null, next_before: null })
-  if (pathname === '/channels/comments') return page(COMMENTS)
+  if (pathname === '/channels/comments') return ok(blank ? [] : COMMENTS, 200, { per_page: 30, next_cursor: null, prev_cursor: null, open: blank ? 0 : 12 })
   if (pathname === '/channels/comment-rules') return ok(blank ? [] : RULE_ROWS)
   if (pathname === '/channels/accounts') {
     const kind = url && new URL(url).searchParams.get('kind')
@@ -805,7 +812,7 @@ function inboxScreens(pathname, method, state, url = '') {
   if (pathname === '/notifications/unread-count') return ok({ unread: blank ? 0 : 3, by_kind: { mention: blank ? 0 : 1, assignment: 0, order: blank ? 0 : 2, system: 0 } })
   if (pathname === '/notifications/read') return ok({ unread: 0, by_kind: { mention: 0, assignment: 0, order: 0, system: 0 } })
   if (pathname === '/notifications') return page(NEWS)
-  if (pathname === '/crm/duplicates') return page(PAIRS)
+  if (pathname === '/crm/duplicates') return ok(blank ? [] : PAIRS, 200, { per_page: 25, next_cursor: null, prev_cursor: null, totals: blank ? { open: 0, merged: 0, dismissed: 0 } : { open: 7, merged: 12, dismissed: 3 }, last_scan: blank ? null : { at: ago(13), customers: 3412 } })
   if (pathname === '/crm/merges') return page(MERGES)
   if (/^\/contacts\/[^/]+\/duplicates$/.test(pathname)) return ok(blank ? [] : PAIRS.slice(0, 2).map((p) => ({ contact: p.contacts[1], reasons: p.reasons, score: p.score })))
   // the second customer of the pair under review: another number, another name, and an opt-out
@@ -817,8 +824,8 @@ function inboxScreens(pathname, method, state, url = '') {
   if (/^\/profit\/orders\//.test(pathname)) return ok({ order_id: FIRST_ID, day: dayOf(1), status: 'confirming', outcome: 'open', currency: 'EGP', revenue: 125_000, product_cost: 68_000, shipping_cost: 7_500, return_cost: 0, cod_fee: 1_500, payment_fee: 0, message_cost: 200, ad_cost: 13_000, profit: 34_800, estimated: true, missing: [], attribution: null, computed_at: ago(1) })
   if (/^\/orders\/[^/]+\/courier-suggestion$/.test(pathname)) return ok({ order_id: FIRST_ID, suggested: { account_id: uuid('cour', 0), provider: 'bosta' }, basis: 'area', candidates: [{ account_id: uuid('cour', 0), provider: 'bosta', label: 'Bosta', is_default: true, level: 'area', finished: 120, delivery_rate: 0.91, refusal_rate: 0.06, avg_days_to_deliver: 2.1, avg_settlement_days: 5, score: 0.9 }], decision: null })
   if (/^\/orders\/[^/]+\/payment-links$/.test(pathname) && method === 'GET') return ok([{ id: uuid('plink', 0), order_id: FIRST_ID, account_id: null, provider: 'paymob', purpose: 'order', amount: 125_000, discount: 0, currency: 'EGP', status: 'open', url: 'https://pay.example.test/x', expires_at: new Date(Date.now() + 26 * 3_600_000).toISOString(), sent: true, created_at: ago(3) }])
-  if (/^\/webchat\/[^/]+\/session$/.test(pathname)) return state === 'gone' ? { status: 404, body: { code: 'webchat-not-found', status: 404 } } : ok({ visitor_token: 'wv1.demo.demo', expires_at: null, greeting: { ar: 'أهلاً بيك في بيت القطن. اسألنا عن المقاسات أو التوصيل أو طلبك.', en: 'Welcome! Ask us about sizes, delivery or your order.' }, whatsapp: true, realtime: null })
-  if (/^\/webchat\/[^/]+\/messages$/.test(pathname)) return ok(method === 'GET' ? [['visitor', 'الفستان الكتان البيج متاح مقاس S؟', 0.4], ['business', 'أيوه متاح. التوصيل للقاهرة بياخد يومين والدفع عند الاستلام.', 0.35]].map(([from, text, h], i) => ({ id: uuid('wm', i), from, text, created_at: ago(h) })) : { id: uuid('wm', 9), from: 'visitor', text: 'شكراً', created_at: ago(0) })
+  if (/^\/webchat\/[^/]+\/session$/.test(pathname)) return state === 'gone' ? { status: 404, body: { code: 'webchat-not-found', status: 404 } } : ok({ shop: { name: 'بيت القطن', logo_url: null }, visitor_token: 'wv1.demo.demo', expires_at: null, greeting: { ar: 'أهلاً بيك في بيت القطن. اسألنا عن المقاسات أو التوصيل أو طلبك.', en: 'Welcome! Ask us about sizes, delivery or your order.' }, whatsapp: true, realtime: null })
+  if (/^\/webchat\/[^/]+\/messages$/.test(pathname)) return ok(method === 'GET' ? [['visitor', 'الفستان الكتان البيج متاح مقاس S؟', 0.4], ['business', 'أيوه متاح. التوصيل للقاهرة بياخد يومين والدفع عند الاستلام.', 0.35]].map(([from, text, h], i) => ({ id: uuid('wm', i), from, text, agent: from === 'business' ? 'كريم' : null, created_at: ago(h) })) : { id: uuid('wm', 9), from: 'visitor', text: 'شكراً', agent: null, created_at: ago(0) }, 200, { seen_up_to: uuid('wm', 0) })
   return null
 }
 
@@ -839,13 +846,13 @@ function sellerHandlers(state, locale = 'ar') {
     // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
     '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...SETTINGS_REFRESH_PERMS, ...INBOX_PERMS, ...ORDER_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs|profit|couriers\.scorecard|team\.(supervision|quality|targets|commission))\b/.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, command_bar: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
       confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true,
       // orders and home: the catalogue picker
       chat_commerce: true, retention: true,
       // the inbox (UI refresh): files, payment links, suggestions, other channels with comments, duplicates, profit, couriers, notifications
-      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, notifications: state !== 'notifyoff', contacts: true },
+      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, order_exports: true, notifications: state !== 'notifyoff', contacts: true },
       // feature flags v2: what Settings › Features lists
       items: [['campaigns', { can_hide: true }], ['automations', { can_hide: true, new_since: ago(40), seen: false }], ['risk_actions', { can_hide: true }], ['deposits', { can_hide: true, badge: 'beta' }], ['call_queue', { can_hide: true, hidden_for_team: true }], ['reports', { can_hide: true }], ['ai_agent', { can_hide: true, badge: 'pilot', until: ago(-600) }], ['inbox', {}], ['orders', {}],
         ['commerce_woocommerce', { view: 'coming_soon', expected_at: ago(-700) }], ['gulf', { view: 'coming_soon', notify: true }], ['interactive_messages', { view: 'locked', plan: 'pro' }], ['branches', { view: 'locked', plan: 'pro' }]]
@@ -906,7 +913,7 @@ const AUDIT_EVENTS = [
 /** Settings and billing (S1 to S33): the answers whose shape matters more than a generated sample. */
 const LOCALE_EN = JSON.parse(fs.readFileSync(new URL('../../i18n/locales/en.json', import.meta.url), 'utf8'))
 const permissionKeys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [`${p}${k}`] : permissionKeys(v, `${p}${k}.`)))
-function settingsScreens(pathname, method) {
+function settingsScreens(pathname, method, state) {
   const ok = (data, meta) => ({ status: method === 'POST' ? 201 : 200, body: meta ? { data, meta } : { data } })
   // three stores, one of each kind that has its own page: Shopify, a Google Sheet that is set up, and a custom store
   if (pathname === '/commerce/stores' && method === 'GET') {
@@ -919,7 +926,7 @@ function settingsScreens(pathname, method) {
   }
   if (pathname === '/notifications/preferences') {
     const row = (event, kind, sound) => ({ event, kind, in_app: true, sound, email: false, push: false })
-    return ok({ events: [row('assigned', 'assignment', true), row('mentioned', 'mention', true), row('customer_replied', 'assignment', false), row('order_needs_call', 'order', false), row('delivery_failed', 'order', false), row('campaign_finished', 'system', false), row('daily_summary', 'system', false)], channels: ['in_app', 'sound', 'email', 'push'], delivered_channels: ['in_app', 'sound'] })
+    return ok({ events: [row('assigned', 'assignment', true), row('mentioned', 'mention', true), row('customer_replied', 'assignment', false), row('order_needs_call', 'order', false), row('delivery_failed', 'order', false), row('deposit_paid', 'order', true), row('order_refused', 'order', false), row('campaign_finished', 'system', false), row('template_approved', 'system', false), row('daily_summary', 'system', false)], channels: ['in_app', 'sound', 'email', 'push'], delivered_channels: ['in_app', 'sound'] })
   }
   if (pathname === '/organization') return ok({ id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', permissions: ['organization.settings.view', 'organization.settings.update', 'organization.workspaces.view', 'organization.workspaces.transfer', 'organization.members.view', 'organization.members.manage', 'organization.workspace_members.manage', 'organization.billing.manage', 'organization.reports.view', 'organization.audit.view'] })
   if (pathname === '/organization/reports/brands') {
@@ -928,7 +935,7 @@ function settingsScreens(pathname, method) {
   }
   if (pathname === '/confirmation/settings') {
     return ok({
-      enabled: true, number_id: null, template_name: 'order_confirmation_ar', template_language: 'ar', reminder_template_name: null, reminder_after_minutes: 120, max_reminders: 1, escalate_after_minutes: 120,
+      enabled: true, number_id: null, template_name: 'order_confirmation_ar', template_language: state === 'wronglanguage' ? 'en' : 'ar', reminder_template_name: state === 'wronglanguage' ? 'order_followup' : null, reminder_after_minutes: 120, max_reminders: 1, escalate_after_minutes: 120,
       confirmed_reply: 'تمام! طلبك اتأكد وهيتشحن خلال يومين.', cancelled_reply: 'تم إلغاء الطلب. لو غيرتي رأيك كلمينا في أي وقت.', change_reply: 'تمام، قوليلي عايزة تغيري إيه؟', address_capture: true, address_template_name: 'order_followup', change_options: true,
       ladder: { quiet_hours: '22:00-09:00', stop_on_reply: true }, risk_actions: { deposit_at: 60, call_at: 80, hold_at: null }, checks: { enabled: true, duplicate_window_hours: 24, duplicate_action: 'call', sms_fallback: false },
       deposits: { mode: 'fixed', value: 20000, methods: ['manual', 'link'], instructions: 'InstaPay: beitelotn@instapay\nابعتي صورة التحويل هنا بعد الدفع.', expiry_hours: 24 },
@@ -1411,6 +1418,7 @@ function polish(pathname, body, state, url = '', at = '') {
   if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
     body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text: i === 1 ? 'أهلاً بيك في بيت القطن! وصلتنا رسالتك وهنرد عليك في أقرب وقت.' : text }, automatic: i === 1 }))
     // internal notes between the messages: a teammate's with a mention, and one of the signed-in person's own (editable)
+    if (state !== 'empty') Object.assign(body, chatActivity(body.data))
     body.notes = state === 'empty' ? [] : [
       NOTE(1, 1.6, uuid('user', 1), 'كلمت شركة الشحن: الأوردر هيتسلم بكرة قبل الضهر.', [], true),
       NOTE(0, 3.9, member(2), '@كريم عبد الله العميلة طلبت تغيير العنوان، راجع قبل ما نشحن <b>مهم</b>', [member(1)]),
@@ -1435,6 +1443,8 @@ function polish(pathname, body, state, url = '', at = '') {
       o.assignment_source = i % 7 === 0 ? 'person' : 'auto'
       o.response = i % 7 === 0 ? { awaiting_since: ago(1.4), due_at: ago(0.9), overdue: true, breached_at: ago(0.9) } : i % 7 === 5 ? { awaiting_since: ago(0.1), due_at: new Date(Date.now() + 8 * 60_000).toISOString(), overdue: false, breached_at: null } : { awaiting_since: null, due_at: null, overdue: false, breached_at: null }
       if (o.last_message) o.last_message.automatic = i % 7 === 4
+      // the customer's open order on the row (W1): one of each story, one customer without an order
+      o.order = ROW_ORDERS[i % ROW_ORDERS.length]
       if (i % 7 === 4 && o.last_message) Object.assign(o.last_message, { direction: 'out', preview: 'أهلاً بيك في بيت القطن! وصلتنا رسالتك.' })
       // only a search says where it matched (#548): a message (its words around the match), else the name
       const q = pathname === '/inbox/conversations' && url ? new URL(url).searchParams.get('q') : null
@@ -1473,8 +1483,63 @@ function polish(pathname, body, state, url = '', at = '') {
   return body
 }
 
+// ---- access: sign-in, support, and the pages a shop's customer opens (A1 to A16, C1 to C3, C7, C8) ----
+/** A payment link's secret, one per state it can be in (`open…`, `paid…`), and an order-tracking token. */
+export const PAY = (status) => status.padEnd(40, '0')
+export const TRACK = (at) => at.padEnd(59, '0')
+const ACCESS_TOKEN = 'Demo'.padEnd(48, '7')
+const TICKET = (i, number, subject, status, hours) => ({ id: i === 0 ? FIRST_ID : uuid('ticket', i), number, subject, status, priority: 'normal', channel: 'app', workspace_id: WORKSPACES[i === 3 ? 1 : 0], created_at: ago(hours + 2), updated_at: ago(hours) })
+const TICKETS = () => [
+  TICKET(0, 2291, 'العملاء مش بتوصلهم رسالة التأكيد', 'waiting', 1), TICKET(1, 2289, 'Agent can’t sign in after the invitation', 'open', 24), TICKET(2, 2240, 'الرسايل اتأخرت يوم 9 ديسمبر', 'solved', 340),
+  TICKET(3, 2198, 'ينفع فاتورة واحدة في الشهر وعليها الرقم الضريبي؟ عندنا أكتر من مساحة عمل ومحتاجين نجمعهم كلهم في فاتورة واحدة', 'solved', 600), TICKET(4, 2104, 'أوردرات Shopify بتوصل متأخر', 'closed', 1000),
+]
+const TICKET_EVENTS = (origin) => [
+  { id: uuid('tev', 0), kind: 'message', author_type: 'seller', author: null, body: 'من يوم الحد وعملاء كتير بيقولوا إن رسالة التأكيد ماوصلتهمش، فالطلبات واقفة في «مستني التأكيد» وبنكلمهم واحد واحد.\nمفيش حاجة اتغيرت عندنا. ممكن تشوفوا؟', at: ago(3) },
+  { id: uuid('tev', 1), kind: 'message', author_type: 'staff', author: 'أميرة', body: 'أهلًا، لقيت السبب: WhatsApp نزّل جودة الخط الرئيسي بعد آخر حملة، وبيأخر بعض الرسايل لكام يوم.', at: ago(2.7) },
+  { id: uuid('tev', 2), kind: 'message', author_type: 'staff', author: 'أميرة', body: `محتاجة أشوف مساحة العمل ساعة واحدة: ${origin}/settings/team?workspace=${WORKSPACES[0]}&support_request=${ACCESS_TOKEN}`, at: ago(1) },
+]
+const PAYMENT = (status) => ({
+  status: status === 'late' ? 'open' : status, store: 'بيت القطن', order_number: '1048', purpose: status === 'cancelled' ? 'order' : 'deposit', amount: 20_000, discount: 0, currency: 'EGP', order_total: 125_000, remaining_on_delivery: status === 'cancelled' ? 0 : 105_000,
+  expires_at: status === 'expired' || status === 'late' ? ago(30) : days(1), paid_at: status === 'paid' || status === 'refunded' ? ago(1) : null, paid_amount: status === 'paid' || status === 'refunded' ? 20_000 : null, checkout_url: status === 'open' ? 'https://pay.example.test/checkout/demo' : null,
+})
+const TRACKING_PAGE = (at) => {
+  const steps = ['placed', 'confirmed', 'shipped', 'out_for_delivery', 'delivered'].map((key, i) => ({ key, at: i <= ['placed', 'confirmed', 'shipped', 'out', 'delivered'].indexOf(at) ? ago(90 - i * 20) : null }))
+  return {
+    number: '1041', status: 'shipped', store: 'بيت القطن', delivery_status: null, courier: at === 'placed' ? null : 'Bosta', tracking_number: at === 'placed' ? null : 'BST48210937', tracking_url: at === 'placed' ? null : 'https://track.example.test/BST48210937', total: 89_000, currency: 'EGP', payment_method: 'cod',
+    items: [{ title: 'قميص قطن', variant: 'أبيض · L', quantity: 2 }], placed_at: ago(90), delivered_at: null, steps: at === 'cancelled' ? [steps[0], { key: 'cancelled', at: ago(70) }].map((s) => ({ ...s, at: s.at ?? ago(90) })) : steps, whatsapp_url: 'https://wa.me/201055501234?text=1041',
+  }
+}
+function accessPack(pathname, method, state, origin) {
+  const ok = (data, status = 200) => ({ status, body: { data } })
+  if (state === 'guest' && pathname === '/auth/login') return { status: 200, body: { challenge: 'demo-challenge' } }
+  if (state === 'guest' && pathname === '/auth/forgot-password') return { status: 200, body: { message: 'sent' } }
+  if (/^\/invitations\/[^/]+$/.test(pathname)) return ok({ workspace: { name: 'بيت القطن' }, inviter: { name: 'ليلى حسن' }, email: 'hana@example.test', role: 'agent', custom_role: null, status: 'pending', expires_at: days(5) })
+  if (pathname === '/status') return ok({ updated_at: ago(0), overall: 'operational', components: [], incidents: [] })
+  if (pathname.startsWith('/whats-new')) {
+    const entry = (i, kind, version, ar, en, link, unread) => ({ id: uuid('whatsnew', i), kind, version, title: { ar: ar[0], en: en[0] }, body: { ar: ar[1], en: en[1] }, link, published_at: ago(40 + i * 90), unread: unread && method === 'GET' })
+    const data = state === 'empty' ? [] : [
+      entry(0, 'new', '1.8.0', ['العربون بلينك دفع', 'اطلب عربون من عميل خطره عالي من الشات أو من صفحة الطلب.'], ['Deposits by payment link', 'Ask a risky customer for a deposit from the chat or the order page.'], '/orders', true),
+      entry(1, 'improved', '1.8.0', ['خطر الرفض بقى عارف منطقة شركة الشحن', 'الدرجة بقت بتبص على توصيل كل شركة شحن في منطقة العميل.'], ['Refusal risk knows the courier’s area', 'The score now looks at how each courier delivers in the customer’s area.'], null, true),
+      entry(2, 'fixed', '1.7.1', ['طلبات Shopify المتأخرة', 'الطلبات اللي اتأخرت وصلت كلها.'], ['Late Shopify orders', 'The orders that were late have all arrived.'], null, false),
+    ]
+    return { status: 200, body: { data, meta: { unread: data.filter((e) => e.unread).length, seen_at: ago(200) } } }
+  }
+  const pay = /^\/pay\/([a-z]+)0+$/.exec(pathname)?.[1]
+  if (pay) return pay === 'missing' ? { status: 404, body: { code: 'not-found', status: 404 } } : ok(PAYMENT(pay))
+  const track = /^\/track\/([a-z]+)0+$/.exec(pathname)?.[1]
+  if (track) return ok(TRACKING_PAGE(track))
+  if (pathname === '/support/tickets' && method === 'GET') return ok(state === 'empty' ? [] : TICKETS())
+  if (/^\/support\/tickets\/[^/]+(\/messages)?$/.test(pathname)) {
+    const { ...ticket } = TICKETS()[state === 'ticketclosed' ? 4 : 0]
+    return state === 'ticketmissing' ? { status: 404, body: { code: 'not-found', status: 404 } } : ok({ ...ticket, events: TICKET_EVENTS(origin) })
+  }
+  if (/^\/workspace\/support-access\/requests\//.test(pathname)) return ok({ mode: 'act', duration: '1h', message: 'عشان أحل الطلب #2291', requested_by: 'أميرة', expires_at: days(2) })
+  if (pathname === '/workspace/support-access' && method === 'GET') return ok({ active: null, history: [] })
+  return null
+}
+
 // ---------- orders and home (W2 to W9, C6): one shop's day, the same orders on every screen ----------
-const ORDER_PERMS = ['couriers.shipments.create', 'couriers.settings.view', 'couriers.returns.request', 'couriers.returns.manage', 'profit.finance.read', 'commerce.catalog.view', 'confirmation.calls.work', 'payments.deposits.record', 'payments.deposits.waive', 'confirmation.holds.release', 'risk.settings.manage', 'inbox.conversations.view', 'workspace.members.view']
+const ORDER_PERMS = ['couriers.shipments.create', 'couriers.settings.view', 'couriers.returns.request', 'couriers.returns.manage', 'profit.finance.read', 'commerce.catalog.view', 'confirmation.calls.work', 'payments.deposits.record', 'payments.deposits.waive', 'confirmation.holds.release', 'risk.settings.manage', 'inbox.conversations.view', 'workspace.members.view', 'orders.orders.export', 'orders.orders.confirm', 'contacts.contacts.view']
 const EGP = (pounds) => ({ amount: pounds * 100, currency: 'EGP' })
 const AREAS = [['C', 'المعادي', 'شارع 9'], ['GZ', 'الدقي', 'شارع التحرير'], ['ALX', 'سموحة', 'شارع فوزي معاذ'], ['DK', 'المنصورة', 'شارع الجمهورية'], ['C', 'مدينة نصر', 'شارع عباس العقاد'], ['GZ', '6 أكتوبر', 'المحور المركزي']]
 // [status, stage, risk, waiting hours, extras]
@@ -1513,17 +1578,18 @@ function dayOrder(i) {
   }
 }
 const SHOP_DAY = Array.from({ length: DAY_ORDERS.length }, (_, i) => dayOrder(i))
+const withProfit = (o, i) => ({ ...o, net_profit: PROFITS[i % PROFITS.length] === null ? null : { ...EGP(PROFITS[i % PROFITS.length]), estimated: !['delivered', 'returned'].includes(o.status) } })
 const RESCUES = [
   ['needs_agent', 2, 'session', 'date', new Date(Date.now() + 40 * 3_600_000).toISOString().slice(0, 10), 'courier-unsupported', 4], ['needs_agent', 1, 'session', 'address', null, 'courier-unsupported', 20], ['sent', 1, 'template', null, null, null, 30],
   ['rescheduled', 1, 'session', 'date', new Date(Date.now() + 40 * 3_600_000).toISOString().slice(0, 10), 'ok', 0],
 ].map(([status, attempt, channel, answer, chosen_date, courier_result, closes], i) => ({
   id: uuid('rescue', i), attempt, status, reason: null, channel, answer, chosen_date, courier_result, due_at: ago(6), expires_at: closes ? new Date(Date.now() + closes * 3_600_000).toISOString() : null, answered_at: answer ? ago(2) : null, created_at: ago(6 + i),
-  order_id: SHOP_DAY[9 + (i % 2)].id, order_number: SHOP_DAY[9 + (i % 2)].number, customer_name: SHOP_DAY[9 + (i % 2)].customer.name,
+  order_id: SHOP_DAY[9 + (i % 2)].id, order_number: SHOP_DAY[9 + (i % 2)].number, customer_name: SHOP_DAY[9 + (i % 2)].customer.name, courier: SHOP_DAY[9 + (i % 2)].delivery.courier,
 }))
 const RETURNS = [
   ['exchange', 'requested', 'size', 'ضيق عند الوسط، محتاجة المقاس الأكبر', 2], ['return', 'requested', 'damaged', null, 5], ['return', 'approved', 'wrong_item', null, 48], ['return', 'pickup_booked', 'late', null, 72], ['return', 'received', 'size', null, 96], ['return', 'refunded', 'changed_mind', null, 200],
 ].map(([kind, status, reason_code, reason, h], i) => ({
-  id: uuid('return', i), order_id: SHOP_DAY[(10 + i) % SHOP_DAY.length].id, kind, status, reason_code, reason, items: [{ title: pick(PRODUCTS, i), quantity: 1 + (i % 2) }], photos: i === 0 ? [{ n: 1, url: '/x' }, { n: 2, url: '/x' }] : [],
+  id: uuid('return', i), order_id: SHOP_DAY[(10 + i) % SHOP_DAY.length].id, order_number: SHOP_DAY[(10 + i) % SHOP_DAY.length].number, customer_name: SHOP_DAY[(10 + i) % SHOP_DAY.length].customer.name, courier: i % 2 ? 'Mylerz' : 'Bosta', kind, status, reason_code, reason, items: [{ title: pick(PRODUCTS, i), quantity: 1 + (i % 2) }], photos: i === 0 ? [{ n: 1, url: '/x' }, { n: 2, url: '/x' }] : [],
   pickup: status === 'pickup_booked' ? { id: uuid('shipment', 9), provider: 'bosta', booking_state: 'booked', tracking_number: 'BST-R-1190', tracking_url: null, status: null } : null,
   refund: status === 'refunded' ? { amount: 48000, method: 'wallet', reference: null } : null, exchange_order_id: null, decision_note: null, requested_by: uuid('user', 1), decided_by: null, decided_at: i > 1 ? ago(h - 5) : null, received_at: i > 3 ? ago(h - 40) : null, resolved_at: i > 4 ? ago(20) : null, created_at: ago(h), updated_at: ago(h),
 }))
@@ -1542,11 +1608,11 @@ function ordersPack(pathname, method, state, url) {
     const one = pathname.match(/^\/orders\/([0-9a-f-]{36})$/)
     // the order page's own states (`shipped`, `book`) keep the story they had
     if (one && state !== 'shipped' && state !== 'book') return ok(mask(SHOP_DAY.find((o) => o.id === one[1]) ?? SHOP_DAY[0]))
-    if (pathname === '/orders') return list(SHOP_DAY.filter((o) => (!q.get('status') || o.status === q.get('status')) && (!q.get('needs_address_fix') || o.address.needs_fix)).map(mask))
+    if (pathname === '/orders') return list(SHOP_DAY.filter((o) => (!q.get('status') || o.status === q.get('status')) && (!q.get('needs_address_fix') || o.address.needs_fix)).map(withProfit).map(mask))
     if (pathname === '/orders/board') {
       const stage = q.get('stage') ?? 'new'
       const rows = SHOP_DAY.filter((o) => o.stage === stage).sort((a, b) => b.waiting_seconds - a.waiting_seconds)
-      return { status: 200, body: { stage, counts: { new: 6, awaiting_customer: 14, needs_call: 9, confirmed: 61, cancelled: 7 }, data: rows.map(mask), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
+      return { status: 200, body: { stage, counts: { new: 6, awaiting_customer: 14, needs_call: 9, confirmed: 61, cancelled: 7 }, data: rows.map((o) => ({ ...o, ladder: LADDERS[stage]?.(o) ?? null })).map(mask), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
     }
     if (/^\/orders\/[^/]+\/change-requests$/.test(pathname) && state !== 'shipped' && state !== 'book' && pathname.split('/')[2] !== FIRST_ID) return ok([])
     if (/^\/orders\/[^/]+\/deposit$/.test(pathname)) return ok({ id: uuid('deposit', 1), order_id: FIRST_ID, status: 'requested', method: 'manual', amount: EGP(200), expires_at: new Date(Date.now() + 12 * 3_600_000).toISOString(), gateway: null, link_url: null, received_via: null, waive_reason: null, has_proof: false })
@@ -1563,11 +1629,17 @@ function ordersPack(pathname, method, state, url) {
     if (/^\/profit\/orders\//.test(pathname)) return ok({ order_id: SHOP_DAY[0].id, day: dayOf(0), status: 'confirming', outcome: 'open', currency: 'EGP', revenue: 125000, product_cost: 70500, shipping_cost: 6500, return_cost: 0, cod_fee: 1600, payment_fee: 0, message_cost: 90, ad_cost: 14000, profit: 32310, estimated: true, missing: ['payment_fee'], attribution: null, computed_at: ago(0.5) })
     if (pathname === '/calls') {
       const row = (o, n, over = {}) => ({ id: uuid('call', n), order_id: o.id, status: 'open', mine: false, reason: pick(['no_reply', 'risk_hold', 'change_requested', 'duplicate', 'deposit_expired', 'no_reply'], n), attempts: n % 3, last_outcome: n % 3 ? 'no_answer' : null, due_at: ago(1), claimed_by: null, order: { id: o.id, number: o.number, contact_id: o.contact_id, customer_name: o.customer.name, phone: mask(o).customer.phone, total: o.total, cod_amount: o.cod_amount, governorate: o.address.governorate, risk_score: o.risk_score, status: o.status }, ...over })
-      return ok([row(SHOP_DAY[3], 0, { mine: true, status: 'claimed', attempts: 1, last_outcome: 'no_answer' }), row(SHOP_DAY[1], 1), row(SHOP_DAY[0], 2), row(SHOP_DAY[6], 3), row(SHOP_DAY[4], 4, { status: 'claimed' }), row(SHOP_DAY[5], 5)], { meta: { per_page: 50, next_cursor: null, due: 9, open: 14 } })
+      return ok([row(SHOP_DAY[3], 0, { mine: true, status: 'claimed', attempts: 1, last_outcome: 'no_answer' }), row(SHOP_DAY[1], 1), row(SHOP_DAY[0], 2), row(SHOP_DAY[6], 3), row(SHOP_DAY[4], 4, { status: 'claimed' }), row(SHOP_DAY[5], 5)], { meta: { per_page: 50, next_cursor: null, due: 9, open: 14, reasons: { no_reply: 4, risk_hold: 2, change_requested: 1, duplicate: 1, deposit_expired: 1, team_request: 2 } } })
     }
   }
   if (pathname === '/couriers/rescues') return list(RESCUES.filter((r) => q.get('status') === r.status))
-  if (pathname === '/returns' && method === 'GET') return list(RETURNS.filter((r) => !q.get('status') || r.status === q.get('status')))
+  if (pathname === '/returns' && method === 'GET') {
+    const done = ['refunded', 'exchanged', 'closed', 'rejected', 'cancelled']
+    const rows = RETURNS.filter((r) => (!q.get('status') || (q.get('status') === 'open' ? !done.includes(r.status) : r.status === q.get('status'))) && (!q.get('kind') || r.kind === q.get('kind')))
+    const zero = (o) => (blank ? Object.fromEntries(Object.keys(o).map((k) => [k, 0])) : o)
+    const counts = { open: blank ? 0 : 11, status: zero({ requested: 4, approved: 2, rejected: 3, pickup_booked: 3, picked_up: 0, received: 2, refunded: 14, exchanged: 7, closed: 0, cancelled: 2 }), kind: zero({ return: 8, exchange: 3 }), reason: zero({ damaged: 3, wrong_item: 1, not_as_described: 1, size: 4, changed_mind: 1, late: 1, other: 0 }), courier: blank ? [] : [{ courier: 'Bosta', count: 7 }, { courier: 'Mylerz', count: 4 }] }
+    return { status: 200, body: { data: blank ? [] : rows, meta: { per_page: 20, next_cursor: null, prev_cursor: null }, counts } }
+  }
   if (/^\/returns\/[^/]+\/photos\//.test(pathname)) return { png: PIXEL }
   if (/^\/returns\/[^/]+/.test(pathname)) return ok(RETURNS[0])
   if (pathname === '/risk/estimate') return ok({ score: 34, threshold: 60, flagged: false, top: REASONS.slice(0, 2), reasons: [REASONS[1], REASONS[2], REASONS[3]], history: { orders: 2, delivered: 2, refused: 0, cancelled: 0 }, model: 'rules-1', estimate: true })
@@ -1583,6 +1655,79 @@ function ordersPack(pathname, method, state, url) {
   return null
 }
 
+// ---------- API round 2: what the screens were joined to ----------
+const ROW_ORDER = (n, status, over = {}) => ({ id: uuid('id', n), number: `#${1041 + n}`, status, delivery_status: null, courier: null, deposit: null, needs_deposit: false, needs_call: null, on_hold: false, risk: null, ...over })
+const ROW_ORDERS = [
+  ROW_ORDER(0, 'awaiting_deposit', { deposit: { status: 'requested', due: EGP(200) }, needs_deposit: true, risk: { score: 72, band: 'high' } }),
+  ROW_ORDER(2, 'confirming', { risk: { score: 18, band: 'low' } }),
+  ROW_ORDER(9, 'shipped', { courier: 'Bosta', delivery_status: 'out_for_delivery' }),
+  null,
+  ROW_ORDER(4, 'confirming', { deposit: { status: 'paid', due: EGP(150) }, risk: { score: 48, band: 'medium' }, needs_call: 'no_reply' }),
+  ROW_ORDER(7, 'confirmed'),
+  ROW_ORDER(10, 'shipped', { courier: 'Mylerz', delivery_status: 'failed_attempt' }),
+]
+/** The open chat's order story: lines between the messages, and the payment under the message that asked for it. */
+const CHAT_EVENT = (i, type, data, h, actor = null) => ({ id: uuid('event', i), type, order_id: SHOP_DAY[0].id, order_number: '#1041', actor_id: actor, data, at: ago(h) })
+function chatActivity(page) {
+  const messages = [...page].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  const at = (n) => (Date.now() - Date.parse(messages[Math.min(n, messages.length - 1)]?.created_at ?? ago(1))) / 3_600_000
+  const item = (variant) => ({ items: [{ title: 'فستان كتان', variant, quantity: 1, unit_price: 119000 }], total: 125000 })
+  return {
+    order_events: [
+      CHAT_EVENT(0, 'items_changed', { before: item('بيج · M'), after: item('بيج · L') }, at(1) - 0.01, member(2)),
+      CHAT_EVENT(1, 'risk_action', { action: 'deposit', score: 72, threshold: 60 }, at(1) - 0.011),
+      CHAT_EVENT(2, 'deposit_requested', { amount: 20000, channel: 'link' }, at(1) - 0.012),
+    ],
+    payments: [{ id: uuid('plink', 0), order_id: SHOP_DAY[0].id, method: 'link', purpose: 'deposit', provider: 'paymob', amount: EGP(200), status: 'open', message_id: messages.find((m) => m.direction === 'out')?.id ?? null, expires_at: new Date(Date.now() + 20 * 3_600_000).toISOString(), paid_at: null, at: ago(at(0)) }],
+  }
+}
+const LADDERS = {
+  awaiting_customer: (o) => ({ step: o.deposit ? 'deposit' : 'reminder', status: 'sent', reason: null, messages_sent: 2, reminders_sent: 1, max_reminders: 2, next_at: new Date(Date.now() + 2 * 3_600_000).toISOString() }),
+  needs_call: (o) => ({ step: o.hold ? 'sms' : 'call', status: 'escalated', reason: o.hold ? 'not_on_whatsapp' : 'no_reply', messages_sent: o.hold ? 0 : 3, reminders_sent: o.hold ? 0 : 2, max_reminders: 2, next_at: ago(1) }),
+  new: (o) => (o.address.needs_fix ? null : { step: 'whatsapp', status: 'sent', reason: null, messages_sent: 1, reminders_sent: 0, max_reminders: 2, next_at: new Date(Date.now() + 3_600_000).toISOString() }),
+}
+const PROFITS = [212, 604, 96, 351, 318, 260, -95, 41, 512, 188, 77, -210, null]
+const EXPORT_ID = uuid('export', 40)
+const ORDER_EXPORTS = [['orders', 'running', null, null, 0.02, null], ['board', 'ready', 23, 4100, 3, 69], ['orders', 'ready', 18240, 4_870_000, 28, 44], ['orders', 'expired', 1200, null, 120, null], ['orders', 'failed', null, null, 130, null]]
+  .map(([kind, status, rows, size, h, left], i) => ({ id: i === 1 ? EXPORT_ID : uuid('export', 41 + i), kind, status, rows, size, error: null, created_at: ago(h), ready_at: left ? ago(h - 0.1) : null, expires_at: left ? new Date(Date.now() + left * 3_600_000).toISOString() : null }))
+
+function roundTwo(pathname, method, state, url) {
+  const q = new URL(url).searchParams
+  const blank = state === 'empty' || state === 'firstrun'
+  const ok = (data, more = {}) => ({ status: 200, body: { data, ...more } })
+  const n = (x) => (blank ? 0 : x)
+  if (pathname === '/inbox/counts') {
+    return ok({
+      queues: { open: n(47), mine: n(7), unassigned: n(3), mentions: n(1), snoozed: n(4) }, channels: { whatsapp: n(37), messenger: n(2), instagram: n(7), webchat: n(1) },
+      numbers: blank ? [] : [31, 6].map((count, i) => ({ number_id: WA_NUMBER(i), count })), teammates: blank ? [] : [7, 9, 5, 4].map((count, i) => ({ user_id: member(i), count })),
+      orders: { any: n(38), awaiting_confirmation: n(23), awaiting_deposit: n(5), high_risk: n(4), no_reply: n(9), delivery_issue: n(2) }, comments: n(12),
+    }, { meta: { refresh_after: 5 } })
+  }
+  if (pathname === '/orders/counts') {
+    return ok({
+      total: n(q.get('status') === 'confirmed' ? 23 : 1284), status: Object.fromEntries([['new', 6], ['confirming', 23], ['awaiting_deposit', 5], ['confirmed', 23], ['ready_to_ship', 18], ['shipped', 118], ['delivered', 942], ['returned', 74], ['cancelled', 75]].map(([k, v]) => [k, n(v)])),
+      payment: { cod: n(1012), prepaid: n(198), deposit: n(74) }, courier: blank ? [] : [['Bosta', 612], ['J&T Express', 344], ['Aramex', 201], ['Mylerz', 127]].map(([courier, count]) => ({ courier, count })),
+      source: { chat: n(140), shopify: n(1010), easyorders: n(134), woocommerce: 0, custom: 0 }, profit: { profitable: n(1131), loss: n(153) },
+    })
+  }
+  if (pathname === '/orders/exports') return method === 'POST' ? { status: 202, body: { data: { ...ORDER_EXPORTS[0], status: 'queued' } } } : ok(blank ? [] : ORDER_EXPORTS)
+  if (pathname === '/confirmation/summary') {
+    return ok({
+      open: n(29), risk: { high: n(4), medium: n(8), low: n(11), unscored: n(6) }, risk_bands: { high_from: 60, medium_from: 40 },
+      governorates: blank ? [] : [['C', 12], ['GZ', 6], ['ALX', 3], ['DK', 2], [null, 2]].map(([code, count]) => ({ code, count })), deposits_today: blank ? [] : [{ amount: 340000, currency: 'EGP', orders: 17 }],
+    })
+  }
+  if (pathname === '/search') {
+    const who = { id: SHOP_DAY[0].contact_id, name: 'منى أحمد', phone: '201012345678', conversation_id: FIRST_ID }
+    return ok({
+      customers: [who, { ...who, id: uuid('contact', 20), name: 'منى شريف', phone: '201112340011', conversation_id: null }],
+      orders: [SHOP_DAY[0], SHOP_DAY[11]].map((o) => ({ id: o.id, number: o.number, status: o.status, total: o.total.amount, currency: 'EGP', customer_name: 'منى أحمد', contact_id: who.id, placed_at: o.placed_at })),
+      conversations: [{ id: FIRST_ID, contact_id: who.id, contact_name: 'منى أحمد', status: 'open', last_message_at: ago(0.2), unread_count: 3 }],
+    })
+  }
+  return null
+}
+
 /**
  * Answer every API request of a page from the contract.
  *
@@ -1591,7 +1736,7 @@ function ordersPack(pathname, method, state, url) {
  * `featureoff` (Campaigns is not turned on for the workspace), `collision` (a teammate is typing, and a reply meets
  * 409 conversation-changed), `walegacy` (Connect WhatsApp is not turned on: the old WhatsApp settings), `waconnecting` /
  * `wafailed` / `walimit` / `waconnected` (the return from the provider: still connecting, refused, over the plan,
- * connected), `wasingle` (one number). `locale` is the signed-in person's language.
+ * connected), `wasingle` (one number), `down` (nothing answers: no session) and `updating` (503 to everything). `locale` is the signed-in person's language.
  */
 export async function mockApi(page, app, state = 'data', locale = 'ar') {
   const hand = app === 'web' ? sellerHandlers(state, locale) : staffHandlers()
@@ -1602,6 +1747,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
 
     if (pathname === '/sanctum/csrf-cookie') return route.fulfill({ status: 204 })
     if (state === 'guest' && pathname === '/auth/me') return json(401, { code: 'unauthenticated', status: 401, title: 'Unauthenticated' })
+    if (app === 'web' && state === 'down') return route.abort('connectionrefused')
+    if (app === 'web' && state === 'updating') return json(503, { code: 'unavailable', status: 503, title: 'Unavailable', request_id: 'req_demo_123' })
     const growthFeatures = app === 'web' ? featureStates(pathname, state, hand) : null
     if (growthFeatures) return json(200, growthFeatures)
     if (hand[pathname]) {
@@ -1611,6 +1758,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (state === 'loading') return // never answers: the page stays on its skeletons
     if (state === 'error') return json(500, { type: 'about:blank', code: 'server-error', status: 500, title: 'Server error', request_id: 'req_demo_123' })
 
+    const round2 = app === 'web' ? roundTwo(pathname, req.method(), state, req.url()) : null
+    if (round2) return json(round2.status, round2.body)
     const insights = app === 'web' ? insightsPack(pathname, req.method(), state, req.url()) : null
     if (insights) return json(insights.status, insights.body)
     // the products page has its own catalogue (customerScreens)
@@ -1624,6 +1773,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (state === 'empty' && app === 'admin' && Array.isArray(billing.data)) billing.data = []
       return json(200, billing)
     }
+    const access = app === 'web' ? accessPack(pathname, req.method(), state, new URL(page.url()).origin) : null
+    if (access) return json(access.status, access.body)
     const hq = app === 'admin' ? hqPack(pathname, req.method(), state, req.url(), STAFF_PERMS) : null
     if (hq) return json(hq.status, hq.body)
     const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state, req.url())) : null
@@ -1635,7 +1786,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (reports) return json(reports.status, reports.body)
     const growth = app === 'web' ? growthPack(pathname, req.method(), state, page.url(), req.url()) : null
     if (growth) return json(growth.status, growth.body)
-    const screens = app === 'web' ? settingsScreens(pathname, req.method()) : null
+    const screens = app === 'web' ? settingsScreens(pathname, req.method(), state) : null
     // a new workspace: the same screens with nothing in their lists yet
     if (screens && (state === 'empty' || state === 'firstrun') && Array.isArray(screens.body.data) && !/catalog|governorates/.test(pathname)) { screens.body.data = []; if (screens.body.meta && 'next_cursor' in screens.body.meta) screens.body.meta.next_cursor = null }
     if (screens) return json(screens.status, screens.body)

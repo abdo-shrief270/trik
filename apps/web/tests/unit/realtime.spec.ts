@@ -7,6 +7,7 @@ describe('asEvent', () => {
     expect(asEvent({ type: 'conversation.updated', id: 'c' })?.type).toBe('conversation.updated')
     expect(asEvent({ type: 'order.updated', id: 'o' })?.type).toBe('order.updated')
     expect(asEvent({ type: 'confirmation.escalated', order_id: 'o' })?.type).toBe('confirmation.escalated')
+    expect(asEvent({ type: 'delivery_rescue.needs_agent', rescue_id: 'r' })?.type).toBe('delivery_rescue.needs_agent')
     expect(asEvent({ type: 'resync' })).toBeNull() // only the client makes those
     expect(asEvent({ type: 'something.else' })).toBeNull()
     expect(asEvent('conversation.updated')).toBeNull()

@@ -9,8 +9,10 @@ export type FeatureView = 'on' | 'locked' | 'coming_soon' | 'hidden'
 
 export interface FeatureDetail {
   view: FeatureView
-  /** The plan that includes a locked feature ("Growth"), when the API says. */
+  /** The plan that includes a locked feature, as the API names it (its key, `growth`), when it says. */
   plan: string | null
+  /** That plan's name in both languages, as on the pricing page: show it with `planLabel()`. */
+  planNames: { ar?: string; en?: string } | null
   /** Since when the feature is on for this workspace (ISO), when the API says. */
   newSince: string | null
   /** Has this person opened it since it was turned on? Unknown counts as seen: nothing is marked New by guesswork. */
@@ -33,9 +35,12 @@ export interface FeatureDetail {
 const VIEWS: readonly FeatureView[] = ['on', 'locked', 'coming_soon', 'hidden']
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 
-/** The API names a plan by its key (`growth`); plans are written the same in both languages ("Growth"). */
-export const planTitle = (plan: string | null): string | null =>
-  plan && /^[a-z][a-z0-9_-]*$/.test(plan) ? plan.split(/[_-]+/).filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ') : plan
+/** `{ ar, en }`, each only when it is a word. */
+function namesOf(v: unknown): { ar?: string; en?: string } | null {
+  if (!v || typeof v !== 'object') return null
+  const [ar, en] = [str((v as Record<string, unknown>).ar), str((v as Record<string, unknown>).en)]
+  return ar || en ? { ...(ar ? { ar } : {}), ...(en ? { en } : {}) } : null
+}
 
 /**
  * The per-feature fields of `GET /workspace/features` (feature flags v2): `items`, a list of
@@ -58,7 +63,7 @@ export function parseFeatureDetails(data: unknown): Record<string, FeatureDetail
     if (!view) continue
     const plan = e.plan && typeof e.plan === 'object' ? str((e.plan as Record<string, unknown>).name) : str(e.plan)
     out[key] = {
-      view, plan: planTitle(plan), newSince: str(e.new_since), seen: e.seen !== false, expected: str(e.expected_at),
+      view, plan, planNames: namesOf(e.plan_names), newSince: str(e.new_since), seen: e.seen !== false, expected: str(e.expected_at),
       badge: e.badge === 'beta' || e.badge === 'pilot' ? e.badge : null, until: str(e.until), notify: e.notify === true,
       upgradeRequested: e.upgrade_requested === true, hiddenForTeam: e.hidden_for_team === true, canHide: e.can_hide === true,
     }

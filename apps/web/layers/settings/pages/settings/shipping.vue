@@ -31,6 +31,9 @@ const updates = useAsyncData(() => `couriers-settings:${session.workspaceId}`, a
 const loadProblem = computed(() => { const e: unknown = updates.error.value?.cause ?? updates.error.value; return e instanceof ApiError ? e : null })
 const form = useSettingsDraft(() => (updates.data.value ? { ...updates.data.value } : null))
 const { loaded: numbersLoaded, numbers } = useWhatsAppNumbers()
+const { templates, known } = useApprovedTemplates(() => form.draft.value?.numberId)
+/** Edited messages with a template that isn't approved in their language: said at the field, and not saved. */
+const outOfLanguage = computed(() => known.value && form.dirty.value && !!form.draft.value && updatesOutOfLanguage(form.draft.value, templates.value, enabled('couriers')).length > 0)
 
 // ---- rates, with the weight a product without one gets
 const rates = ref<ShippingRate[]>([])
@@ -140,7 +143,7 @@ const changes = computed(() => (form.base.value && form.draft.value ? countNeste
 async function save() {
   tried.value = true
   errors.value = form.draft.value ? validateCourierForm(form.draft.value) : {}
-  if (Object.keys(errors.value).length || (weightDirty.value && !weightOk.value)) return void nextTick(() => focusFirstInvalid(document))
+  if (Object.keys(errors.value).length || outOfLanguage.value || (weightDirty.value && !weightOk.value)) return void nextTick(() => focusFirstInvalid(document))
   await run('save', async () => {
     if (form.dirty.value && form.draft.value) {
       const saved = updatesForm((await call(useApi().PUT('/couriers/settings', { params: inWorkspace(), body: updatesBody(form.draft.value) }))).data)

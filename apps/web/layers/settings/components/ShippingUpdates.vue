@@ -4,11 +4,17 @@ import type { UpdatesForm } from '../utils/shipping'
 
 /** S16, "Customer updates": which delivery statuses the customer hears about, the rescue of a failed delivery and the review request. Edits the page's form in place. */
 const form = defineModel<UpdatesForm>({ required: true })
-defineProps<{ readOnly: boolean; errors: CourierErrors }>()
+const props = defineProps<{ readOnly: boolean; errors: CourierErrors }>()
 const { t, locale } = useI18n()
 const { numbers } = useWhatsAppNumbers()
-const { templates, options } = useApprovedTemplates(() => form.value.numberId)
+const { templates, options, known } = useApprovedTemplates(() => form.value.numberId)
 const { enabled } = useFeatures()
+/** Every message goes out in the one language above: one whose template isn't approved in it would be refused. */
+const outOfLanguage = computed(() => (known.value ? updatesOutOfLanguage(form.value, templates.value, enabled('couriers')) : []))
+const templateError = (id: string) => {
+  if (props.errors[`template.${id}` as keyof CourierErrors]) return t('shipping.err.template')
+  return outOfLanguage.value.includes(id) ? t('shipping.err.notInLanguage', { language: languageOptions.value.find((o) => o.value === form.value.language)?.label ?? form.value.language }) : undefined
+}
 const none = computed(() => t('shipping.noTemplate'))
 const templateOptions = (current: string) => options(current, none.value, form.value.language)
 const numberOptions = computed(() => [{ value: '', label: t('shipping.numberAuto') }, ...numbers.value.map((n) => ({ value: n.id ?? '', label: n.display_phone_number ?? n.verified_name ?? n.external_id ?? '' }))])
@@ -30,7 +36,7 @@ const delayHint = computed(() => {
       <li v-for="id in DELIVERY_STATUSES" :key="id" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2.5 px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_auto_17rem]">
         <div class="min-w-0"><p class="font-medium">{{ t(`ops.delivery.${id}`) }}</p><p class="text-caption text-muted">{{ t(`shipping.updates.when.${id}`) }}</p></div>
         <UiSwitch v-model="form.updates[id].enabled" :label="t('shippingPage.tell', { status: t(`ops.delivery.${id}`) })" hide-label :disabled="readOnly" />
-        <UiSelect v-model="form.updates[id].template" class="max-md:col-span-2" :label="t('shipping.template', { status: t(`ops.delivery.${id}`) })" hide-label :options="templateOptions(form.updates[id].template)" :error="errors[`template.${id}`] ? t('shipping.err.template') : undefined" :disabled="readOnly || !form.updates[id].enabled" />
+        <UiSelect v-model="form.updates[id].template" class="max-md:col-span-2" :label="t('shipping.template', { status: t(`ops.delivery.${id}`) })" hide-label :options="templateOptions(form.updates[id].template)" :error="templateError(id)" :disabled="readOnly || !form.updates[id].enabled" />
       </li>
     </ul>
     <template #footer>{{ t('shipping.updates.variables') }}</template>
@@ -41,7 +47,7 @@ const delayHint = computed(() => {
       <UiSwitch v-model="form.rescue.enabled" :label="t('shippingPage.rescue.on')" hide-label :disabled="readOnly" />
     </SettingsRow>
     <SettingsRow :label="t('shippingPage.rescue.template')" :hint="t('shippingPage.rescue.templateHint')">
-      <UiSelect v-model="form.rescue.template" class="w-full" :label="t('shippingPage.rescue.template')" hide-label :options="templateOptions(form.rescue.template)" :disabled="readOnly || !form.rescue.enabled" />
+      <UiSelect v-model="form.rescue.template" class="w-full" :label="t('shippingPage.rescue.template')" hide-label :options="templateOptions(form.rescue.template)" :error="templateError('rescue')" :disabled="readOnly || !form.rescue.enabled" />
     </SettingsRow>
     <SettingsRow :label="t('shippingPage.rescue.days')" :hint="t('shippingPage.rescue.daysHint')">
       <UiSelect v-model="form.rescue.days" class="w-full" :label="t('shippingPage.rescue.days')" hide-label :options="[1, 2, 3].map((n) => ({ value: String(n), label: dayCount(t, n, locale) }))" :disabled="readOnly || !form.rescue.enabled" />
@@ -57,7 +63,7 @@ const delayHint = computed(() => {
       <UiInput :model-value="String(form.review.delayHours)" class="w-full md:w-32" type="number" inputmode="numeric" dir="ltr" min="1" max="168" step="1" :label="t('shipping.review.delay')" hide-label :suffix="t('shipping.review.hours')" :error="errors.delay ? t(`shipping.err.${errors.delay}`) : undefined" :disabled="readOnly || !form.review.enabled" @update:model-value="form.review.delayHours = String($event)" />
     </SettingsRow>
     <SettingsRow :label="t('shipping.review.template')" :hint="t('shipping.review.templateHint')">
-      <UiSelect v-model="form.review.template" class="w-full" :label="t('shipping.review.template')" hide-label :options="templateOptions(form.review.template)" :error="errors['template.review'] ? t('shipping.err.template') : undefined" :disabled="readOnly || !form.review.enabled" />
+      <UiSelect v-model="form.review.template" class="w-full" :label="t('shipping.review.template')" hide-label :options="templateOptions(form.review.template)" :error="templateError('review')" :disabled="readOnly || !form.review.enabled" />
     </SettingsRow>
     <SettingsRow :label="t('shipping.review.link')" :hint="t('shipping.review.linkHint')">
       <UiInput v-model="form.review.link" class="w-full" type="url" inputmode="url" dir="ltr" placeholder="https://" :maxlength="500" :label="t('shipping.review.link')" hide-label :error="errors.link ? t(`shipping.err.${errors.link}`) : undefined" :disabled="readOnly || !form.review.enabled" />

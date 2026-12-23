@@ -3,6 +3,7 @@
  * goes through with these rules (the "What happens to an order" card). Tested in tests/unit/confirmationRules.spec.ts.
  */
 import type { components } from '~/types/api'
+import { approvedLanguages, missingIn, pickLanguage, type NamedTemplate } from '../../settings/utils/templateLanguage'
 
 export type ConfirmationSettings = components['schemas']['ConfirmationSettings']
 export type ConfirmationForm = ConfirmationSettings & Required<Pick<ConfirmationSettings, 'ladder' | 'risk_actions' | 'checks' | 'upsell' | 'calls'>>
@@ -14,6 +15,7 @@ export function rulesForm(s: ConfirmationSettings): ConfirmationForm {
   return {
     ...form,
     template_name: form.template_name ?? null,
+    template_language: form.template_language ?? 'ar',
     number_id: form.number_id ?? null,
     reminder_template_name: form.reminder_template_name ?? null,
     address_template_name: form.address_template_name ?? null,
@@ -28,6 +30,23 @@ export function rulesForm(s: ConfirmationSettings): ConfirmationForm {
     upsell: { enabled: form.upsell?.enabled ?? false, offers: form.upsell?.offers ?? [] },
     calls: { retry_minutes: form.calls?.retry_minutes ?? 30, max_attempts: form.calls?.max_attempts ?? 3, team_id: form.calls?.team_id ?? null },
   }
+}
+
+/**
+ * The confirmation, the reminder and the address request all go out in one language (`template_language`).
+ * `templates` holds the number's approved ones.
+ */
+type Sent = Pick<ConfirmationSettings, 'template_name' | 'template_language' | 'reminder_template_name' | 'address_template_name' | 'max_reminders'>
+/** The other two templates, when they are chosen, sent, and not approved in that language: the save waits for them. */
+export function templateProblems(f: Sent, templates: readonly NamedTemplate[]): ('reminder_template_name' | 'address_template_name')[] {
+  const wrong: ('reminder_template_name' | 'address_template_name')[] = []
+  if (f.max_reminders && missingIn(templates, f.reminder_template_name, f.template_language)) wrong.push('reminder_template_name')
+  if (missingIn(templates, f.address_template_name, f.template_language)) wrong.push('address_template_name')
+  return wrong
+}
+/** The language to switch to when the confirmation template isn't approved in the saved one, else null. */
+export function wrongLanguage(f: Sent, templates: readonly NamedTemplate[]): string | null {
+  return missingIn(templates, f.template_name, f.template_language) ? pickLanguage(approvedLanguages(templates, f.template_name), f.template_language) : null
 }
 
 /** Two time fields → "22:00-09:00"; one of them empty means it isn't set yet. */

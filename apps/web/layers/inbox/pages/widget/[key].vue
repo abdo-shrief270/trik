@@ -25,10 +25,12 @@ if (locale.value !== lang.value) {
   await loadLocaleMessages(lang.value)
   locale.value = lang.value
 }
-useHead({ title: () => t('webchat.pageTitle') })
 onBeforeMount(() => document.documentElement.setAttribute('data-theme', theme.value))
 
 const chat = useWebchat(String(route.params.key ?? ''), lang)
+/** The shop, by its own name once the session says it. */
+const shopName = computed(() => chat.shop.value?.name ?? null)
+useHead({ title: () => shopName.value ?? t('webchat.pageTitle') })
 const waiting = useDelayedLoading(() => chat.status.value === 'loading')
 
 // ---------- the embedding page ----------
@@ -188,8 +190,11 @@ onBeforeUnmount(() => {
 <template>
   <div :data-theme="theme" :dir="lang === 'ar' ? 'rtl' : 'ltr'" :lang="lang" class="flex h-dvh min-w-0 flex-col bg-surface-page text-ink" @pointerdown="back" @keydown="back">
     <header class="flex shrink-0 items-center gap-2.5 border-b border-line bg-surface px-3.5 py-3">
-      <span class="grid size-9 shrink-0 place-items-center rounded-control bg-indigo-soft text-indigo-strong" aria-hidden="true"><UiIcon name="chat" :size="18" /></span>
-      <h1 class="min-w-0 flex-1 truncate font-semibold">{{ t('webchat.title') }}</h1>
+      <OutsidePicture :src="chat.shop.value?.logo" class="size-9 shrink-0 rounded-control border border-line bg-surface">
+        <UiAvatar v-if="shopName" :id="shopName" :name="shopName" square size="md" aria-hidden="true" />
+        <span v-else class="grid size-9 shrink-0 place-items-center rounded-control bg-indigo-soft text-indigo-strong" aria-hidden="true"><UiIcon name="chat" :size="18" /></span>
+      </OutsidePicture>
+      <h1 class="min-w-0 flex-1 truncate font-semibold" data-webchat-shop><bdi>{{ shopName ?? t('webchat.title') }}</bdi></h1>
       <template v-if="embedded">
         <UiButton icon="chevronDown" :label="t('webchat.minimise')" variant="ghost" size="sm" @click="leave('minimise')" />
         <UiButton icon="x" :label="t('webchat.close')" variant="ghost" size="sm" @click="leave('close')" />
@@ -210,7 +215,8 @@ onBeforeUnmount(() => {
         <div role="log" aria-live="off" :aria-label="t('webchat.log')" class="flex flex-col gap-2.5">
           <div v-if="chat.greeting.value" class="flex justify-start" data-webchat-greeting>
             <div class="max-w-4/5 min-w-0">
-              <p class="rounded-3xl rounded-es-chip border border-line bg-surface px-3 py-2 wrap-anywhere whitespace-pre-wrap" dir="auto"><span class="sr-only">{{ t('webchat.shop') }}: </span>{{ chat.greeting.value }}</p>
+              <p class="rounded-3xl rounded-es-chip border border-line bg-surface px-3 py-2 wrap-anywhere whitespace-pre-wrap" dir="auto"><span class="sr-only">{{ shopName ?? t('webchat.shop') }}: </span>{{ chat.greeting.value }}</p>
+              <p v-if="shopName" class="mt-0.5 truncate text-caption text-muted"><bdi>{{ shopName }}</bdi></p>
             </div>
           </div>
           <p v-else-if="days.length === 0 && chat.pending.value.length === 0" class="py-6 text-center text-muted">{{ t('webchat.empty') }}</p>
@@ -218,13 +224,14 @@ onBeforeUnmount(() => {
           <template v-for="group in days" :key="group.day">
             <p class="text-center text-caption text-muted">{{ dayLabel(group) }}</p>
             <div v-for="m in group.messages" :key="m.id" class="flex" :class="m.from === 'visitor' ? 'justify-end' : 'justify-start'">
+              <UiAvatar v-if="m.agent" :id="m.agent" :name="m.agent" size="xs" class="me-1.5 mb-5 shrink-0 self-end" aria-hidden="true" />
               <div class="max-w-4/5 min-w-0">
                 <p
                   class="rounded-3xl border px-3 py-2 wrap-anywhere whitespace-pre-wrap"
                   :class="[m.from === 'visitor' ? 'rounded-ee-chip border-transparent bg-indigo text-white' : 'rounded-es-chip border-line bg-surface', m.text === null ? 'italic' : '']"
                   dir="auto"
-                ><span class="sr-only">{{ m.from === 'visitor' ? t('webchat.you') : t('webchat.shop') }}: </span>{{ m.text ?? t('webchat.unsupported') }}</p>
-                <p class="mt-0.5 text-caption text-muted" :class="m.from === 'visitor' ? 'text-end' : 'text-start'"><time :datetime="m.created_at">{{ time(m.created_at) }}</time></p>
+                ><span class="sr-only">{{ m.from === 'visitor' ? t('webchat.you') : m.agent ?? shopName ?? t('webchat.shop') }}: </span>{{ m.text ?? t('webchat.unsupported') }}</p>
+                <p class="mt-0.5 text-caption text-muted" :class="m.from === 'visitor' ? 'text-end' : 'text-start'"><template v-if="m.from === 'business' && (m.agent || shopName)"><bdi aria-hidden="true">{{ m.agent ?? shopName }}</bdi> · </template><time :datetime="m.created_at">{{ time(m.created_at) }}</time><span v-if="m.id === chat.seenId.value" data-webchat-seen> · {{ t('webchat.seen') }}</span></p>
               </div>
             </div>
           </template>

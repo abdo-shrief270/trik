@@ -73,7 +73,7 @@ export function useHomeWork() {
   const soon = () => { due ??= setTimeout(ask, Math.max(1500, last + 15_000 - Date.now())) }
   const seen = () => { if (missed && document.visibilityState === 'visible') soon() }
   onMounted(() => document.addEventListener('visibilitychange', seen))
-  onRealtime((e) => (e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'change_request.updated' || e.type === 'resync') && soon())
+  onRealtime((e) => (e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'change_request.updated' || e.type === 'delivery_rescue.needs_agent' || e.type === 'resync') && soon())
   let timer: ReturnType<typeof setInterval> | undefined
   onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !realtimeConnected.value && void refresh(), 60_000)))
   onBeforeUnmount(() => { clearInterval(timer); clearTimeout(due); document.removeEventListener('visibilitychange', seen) })

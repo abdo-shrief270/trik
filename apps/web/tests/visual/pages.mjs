@@ -1,6 +1,6 @@
 // What the visual checks open: every page of the three apps, plus the states that only show with the right data.
 // A page is [name, url]; the screenshot is <app>/<name>[.<variant>]-<ar|en>-<1440|390>.png.
-import { FIRST_ID, WA_STATE, WIDGET_KEY, uuid, waTemplateId } from './mock.mjs'
+import { FIRST_ID, PAY, TRACK, uuid, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
 
 const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
@@ -67,12 +67,17 @@ export const WEB = [
   ['orders-selected', '/orders?status=confirmed'], ['order-delivered', `/orders/${uuid('id', 10)}`], ['order-address', `/orders/${uuid('id', 5)}?edit=address`], ['order-new-filled', '/orders/new'], ['order-new-invalid', '/orders/new'], ['order-new-picker', '/orders/new'],
   ['returns', '/orders/returns'], ['returns-open', `/orders/returns?r=${uuid('return', 0)}`], ['returns-record', '/orders/returns'], ['returns-reschedule', '/orders/returns'],
   ['order-labels', `/orders/labels?ids=${[8, 9, 7].map((n) => uuid('id', n)).join(',')}`],
+  // joined to API round 2: an export with its file, the returns' filters, the inbox by an order's state, and the command bar finding things
+  ['orders-export', `/orders?export=${uuid('export', 43)}`], ['orders-search', '/orders'], ['returns-filtered', '/orders/returns?status=requested&kind=return'], ['inbox-by-order', '/inbox?or=awaiting_confirmation'], ['command-search', '/more'],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
   // automations (W40 to W42): the list with the recipes, the builder with a step open, its phone sheet, runs, a test and versions
   ['automations', '/automations'], ['automations-recipes', '/automations?recipes=all'], ['automation', `/automations/${ORDER}`], ['automation-step', `/automations/${ORDER}`], ['automation-add', `/automations/${ORDER}`],
   // the guided setup (W50 to W52) and every way connecting WhatsApp can stop (W53)
   ['setup', '/setup'], ['setup-whatsapp', '/setup?step=whatsapp'], ['setup-store', '/setup?step=store'], ['setup-payments', '/setup?step=payments'], ['setup-rules', '/setup?step=rules'], ['whatsapp-problems', '/settings/whatsapp-problems?code=number-registered-elsewhere'],
   ['automation-runs', `/automations/${ORDER}/runs`], ['automation-run', `/automations/${ORDER}/runs`],
+  // access: a new request to support (its own screen on a phone), help, the shortcuts, an address that leads nowhere, the
+  // steps after the email is confirmed
+  ['support-new', '/support?new=1&from=/orders'], ['support-details', `/support/${ORDER}`], ['support-search', '/support'], ['help', '/help'], ['help-menu', '/orders'], ['whats-new', '/help'], ['shortcuts', '/help'], ['unknown-page', '/orders/1048/old'], ['unknown-page-search', '/shop/1048'], ['verified-setup', '/verified'],
 ]
 
 /** Signed out. */
@@ -81,6 +86,10 @@ export const WEB_GUEST = [
   ['reset-password', '/reset-password?token=demo&email=owner@example.test'], ['invite', '/invite/demo-token'], ['verified', '/verified'],
   // the daily summary's unsubscribe link (#226): a good one, and a broken one
   ['unsubscribe', `/unsubscribe?u=${ORDER}&w=${ORDER}&signature=${'ab12'.repeat(16)}`], ['unsubscribe-invalid', '/unsubscribe?u=someone'],
+  // the code step, "check your email", an address that leads nowhere
+  ['two-factor', '/sign-in'], ['two-factor-recovery', '/sign-in'], ['forgot-sent', '/forgot-password'], ['unknown-page-guest', '/nothing/here'],
+  // what a shop's customer opens: a payment link in each state, and an order's steps
+  ...['open', 'paid', 'expired', 'cancelled', 'refunded', 'failed', 'missing'].map((s) => [`pay-${s}`, `/pay/${PAY(s)}`]), ['track', `/track/${TRACK('out')}`], ['track-placed', `/track/${TRACK('placed')}`], ['track-cancelled', `/track/${TRACK('cancelled')}`],
 ]
 
 /** Signed-out forms submitted with mistakes: the error summary, the field errors, where the keyboard lands. */
@@ -107,10 +116,12 @@ export const WEB_STATES = {
   // the settings, and a campaign the budget refuses before it is sent)
   agentown: ['reports-agents', 'reports-quality', 'home'],
   budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
-  error: ['home', 'order', 'returns', 'confirmations-calls', 'reports', 'reports-costs', 'reports-profit', 'reports-live', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'comments', 'duplicates', 'notifications', 'campaigns', 'automations', 'automation', 'segments', 'deals', 'tasks', 'products', 'contact', 'confirmations-settings', 'settings-risk', 'settings-shipping', 'settings-payments', 'settings-selling', 'settings-ai', 'settings-costs-products', 'settings-developers', 'settings-privacy'],
-  loading: ['reports', 'reports-agents', 'reports-profit', 'reports-live', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'returns', 'confirmations-calls', 'order-labels', 'comments', 'campaigns', 'campaign', 'automations', 'automation', 'contact', 'segments', 'deals', 'tasks', 'products', 'confirmations-settings', 'settings-ai', 'settings-features'],
+  error: ['home', 'order', 'returns', 'confirmations-calls', 'reports', 'reports-costs', 'reports-profit', 'reports-live', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'comments', 'duplicates', 'notifications', 'campaigns', 'automations', 'automation', 'segments', 'deals', 'tasks', 'products', 'contact', 'confirmations-settings', 'settings-risk', 'settings-shipping', 'settings-payments', 'settings-selling', 'settings-ai', 'settings-costs-products', 'settings-developers', 'settings-privacy', 'support', 'support-ticket'],
+  loading: ['reports', 'reports-agents', 'reports-profit', 'reports-live', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'returns', 'confirmations-calls', 'order-labels', 'comments', 'campaigns', 'campaign', 'automations', 'automation', 'contact', 'segments', 'deals', 'tasks', 'products', 'confirmations-settings', 'settings-ai', 'settings-features', 'support', 'support-ticket'],
   closed: ['inbox-chat', 'inbox-template'],
   closedsheet: ['inbox-chat'],
+  // the confirmation template isn't approved in the saved language: the notice with its button, and the reminder's field
+  wronglanguage: ['confirmations-settings'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
   // a campaign over the daily limit: part 1 sent, the rest waiting for tomorrow (#554)
   parts: ['campaign', 'campaigns'],
@@ -129,6 +140,11 @@ export const WEB_STATES = {
   featuremember: ['campaigns'],
   featuresoon: ['campaigns'],
   featurenew: ['automations'],
+  // Trik cannot be reached, and is being updated (C8)
+  down: ['home'],
+  updating: ['home'],
+  ticketclosed: ['support-ticket'],
+  ticketmissing: ['support-ticket'],
 }
 
 const HQ_WS = `/workspaces/${ORDER}`
@@ -178,7 +194,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'confirmations-selected', 'confirmations-drawer', 'confirmations-calls', 'orders', 'order', 'order-new-filled', 'returns-open', 'order-labels', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'reports-profit', 'report-confirmation', 'reports-funnel', 'reports-couriers', 'reports-agents', 'reports-live-agent', 'reports-quality-review', 'reports-campaigns', 'reports-campaign', 'reports-ads', 'reports-costs', 'results', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems', 'contacts-panel', 'contact', 'contacts-import', 'contacts-import-check', 'segments', 'deals', 'deals-list', 'tasks', 'task', 'products', 'product', 'settings-profile', 'settings-security', 'settings-two-factor-code', 'settings-workspace', 'confirmations-settings', 'settings-whatsapp', 'settings-stores', 'settings-risk', 'settings-shipping', 'settings-privacy', 'settings-audit', 'settings-organisation', 'settings-billing', 'settings-billing-invoice', 'settings-billing-plan', 'settings-team-invite', 'settings-team-role', 'settings-quick-replies', 'settings-quick-replies-new', 'settings-tags', 'settings-tags-new', 'settings-custom-fields', 'settings-custom-fields-new', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-team-new', 'settings-team-hours-panel', 'settings-team-hours-agent', 'settings-whatsapp-connect', 'settings-whatsapp-edit', 'settings-whatsapp-test-message', 'settings-whatsapp-templates', 'settings-whatsapp-template-new', 'settings-whatsapp-template-rejected', 'settings-whatsapp-library', 'settings-whatsapp-library-use', 'settings-chat-links', 'settings-chat-links-new', 'settings-chat-links-qr', 'settings-chat-links-button', 'settings-message-costs', 'settings-report-emails', 'settings-report-emails-new', 'settings-two-factor', 'settings-two-factor-codes', 'settings-team-new-role', 'settings-shipping-rate', 'settings-shipping-courier', 'settings-payments', 'settings-payments-connect', 'settings-selling', 'settings-selling-discount', 'settings-ai', 'settings-ai-review', 'settings-ai-question', 'settings-costs-products', 'settings-costs-products-new', 'settings-developers', 'settings-developers-key', 'settings-developers-webhook', 'settings-features', 'settings-store-sheet', 'settings-store-developer', 'settings-social', 'settings-social-rule'],
+  web: ['orders-filters', 'orders-export', 'orders-selected', 'returns', 'inbox-by-order', 'command-search', 'notifications-panel', 'home', 'inbox', 'inbox-chat', 'confirmations', 'confirmations-selected', 'confirmations-drawer', 'confirmations-calls', 'orders', 'order', 'order-new-filled', 'returns-open', 'order-labels', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'reports-profit', 'report-confirmation', 'reports-funnel', 'reports-couriers', 'reports-agents', 'reports-live-agent', 'reports-quality-review', 'reports-campaigns', 'reports-campaign', 'reports-ads', 'reports-costs', 'results', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems', 'contacts-panel', 'contact', 'contacts-import', 'contacts-import-check', 'segments', 'deals', 'deals-list', 'tasks', 'task', 'products', 'product', 'settings-profile', 'settings-security', 'settings-two-factor-code', 'settings-workspace', 'confirmations-settings', 'settings-whatsapp', 'settings-stores', 'settings-risk', 'settings-shipping', 'settings-privacy', 'settings-audit', 'settings-organisation', 'settings-billing', 'settings-billing-invoice', 'settings-billing-plan', 'settings-team-invite', 'settings-team-role', 'settings-quick-replies', 'settings-quick-replies-new', 'settings-tags', 'settings-tags-new', 'settings-custom-fields', 'settings-custom-fields-new', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-team-new', 'settings-team-hours-panel', 'settings-team-hours-agent', 'settings-whatsapp-connect', 'settings-whatsapp-edit', 'settings-whatsapp-test-message', 'settings-whatsapp-templates', 'settings-whatsapp-template-new', 'settings-whatsapp-template-rejected', 'settings-whatsapp-library', 'settings-whatsapp-library-use', 'settings-chat-links', 'settings-chat-links-new', 'settings-chat-links-qr', 'settings-chat-links-button', 'settings-message-costs', 'settings-report-emails', 'settings-report-emails-new', 'settings-two-factor', 'settings-two-factor-codes', 'settings-team-new-role', 'settings-shipping-rate', 'settings-shipping-courier', 'settings-payments', 'settings-payments-connect', 'settings-selling', 'settings-selling-discount', 'settings-ai', 'settings-ai-review', 'settings-ai-question', 'settings-costs-products', 'settings-costs-products-new', 'settings-developers', 'settings-developers-key', 'settings-developers-webhook', 'settings-features', 'settings-store-sheet', 'settings-store-developer', 'settings-social', 'settings-social-rule', 'sign-up', 'forgot-password', 'forgot-sent', 'reset-password', 'two-factor', 'invite', 'verified', 'verified-setup', 'unsubscribe', 'support', 'support-ticket', 'support-new', 'support-details', 'help', 'help-menu', 'shortcuts', 'unknown-page', 'unknown-page-search', 'unknown-page-guest', 'pay-open', 'pay-paid', 'pay-expired', 'track', 'billing-invoice-print'],
   admin: [
     'overview', 'desk', 'desk-ticket', 'workspaces', 'workspace', 'workspace-billing', 'workspace-members', 'workspace-channels', 'workspace-features', 'workspace-support', 'workspace-audit', 'workspace-timeline', 'features', 'feature', 'feature-change', 'releases', 'plans-features', 'plans', 'coupons',
     'users', 'user', 'health', 'operations', 'announcements', 'status', 'deletions', 'audit', 'lab', 'staff', 'sign-in',

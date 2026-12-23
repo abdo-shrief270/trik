@@ -6,6 +6,7 @@
 import type { components } from '../../../app/types/api'
 import { formatTime, intlLocale, todayIn } from '../../ui/utils/format'
 import type { IconName } from '../../ui/utils/icons'
+import { isCallReason } from '../../confirmations/utils/board'
 
 export type ApiNotification = components['schemas']['Notification']
 export type NotificationUnread = components['schemas']['NotificationUnread']
@@ -183,9 +184,9 @@ export interface NotifyText {
 /**
  * The words and the icon of an event, from what the API gives: who did it, the customer, the order number, the
  * campaign's name, a note's excerpt. A name the reader may not see (or of something deleted) is simply left out.
- * `number` formats an order number (`orderNo`).
+ * `number` formats an order number (`orderNo`), `money` an amount in minor units.
  */
-export function describeNotification(n: ApiNotification, number: (n: string) => string = (v) => v): NotifyText {
+export function describeNotification(n: ApiNotification, number: (n: string) => string = (v) => v, money: (m: { amount: number; currency: string }) => string = (m) => String(m.amount / 100)): NotifyText {
   const actor = text(n.actor?.name)
   const customer = text(n.data.customer_name)
   const order = text(n.data.order_number)
@@ -217,7 +218,23 @@ export function describeNotification(n: ApiNotification, number: (n: string) => 
     case 'customer_replied':
       return { icon: 'chat', glyph: null, tone: 'indigo', title: customer ? { key: 'notify.event.customerReplied.named', params: { customer } } : { key: 'notify.event.customerReplied.someone' }, detail: [] }
     case 'order_needs_call':
-      return { icon: 'call', glyph: null, tone: 'indigo', title: { key: 'notify.event.orderNeedsCall' }, detail: parts(customerPart, orderPart) }
+      return {
+        icon: 'call', glyph: null, tone: 'indigo', title: { key: 'notify.event.orderNeedsCall' },
+        detail: parts(customerPart, orderPart, isCallReason(n.data.reason) ? { key: `board.callReason.${n.data.reason}` } : null),
+      }
+    case 'deposit_paid': {
+      const paid = typeof n.data.amount === 'number' ? money({ amount: n.data.amount, currency: text(n.data.currency) ?? 'EGP' }) : null
+      return {
+        icon: 'card', glyph: null, tone: 'success', title: { key: 'notify.event.depositPaid' },
+        detail: customer && paid && order ? [{ key: 'notify.detail.paidOn', params: { customer, amount: paid, order: number(order) } }] : parts(customerPart, paid ? { text: paid } : null, orderPart),
+      }
+    }
+    case 'order_refused':
+      return { icon: 'alert', glyph: null, tone: 'danger', title: { key: 'notify.event.orderRefused' }, detail: parts(customerPart, orderPart) }
+    case 'template_approved': {
+      const template = text(n.data.template_name)
+      return { icon: 'check', glyph: null, tone: 'success', title: { key: 'notify.event.templateApproved' }, detail: parts(template ? { text: template } : null) }
+    }
     case 'delivery_failed':
       return { icon: 'truck', glyph: null, tone: 'danger', title: { key: 'notify.event.deliveryFailed' }, detail: parts(customerPart, orderPart, { key: 'notify.detail.failedAttempt' }) }
     case 'campaign_finished': {
@@ -236,13 +253,15 @@ export function describeNotification(n: ApiNotification, number: (n: string) => 
 // ---------- where a row leads ----------
 
 export interface NotifyRoute { path: string; query?: Record<string, string> }
-export interface NotifyAccess { can: (permission: string) => boolean; enabled: (feature: 'inbox' | 'orders' | 'campaigns') => boolean }
+export interface NotifyAccess { can: (permission: string) => boolean; enabled: (feature: 'inbox' | 'orders' | 'campaigns') => boolean; /** Delivery rescue is on here (feature `couriers`). */ rescues?: boolean }
 
 /** The screen a target opens on, with what it takes to open it there. */
 const TARGETS = {
   conversation: { permission: 'inbox.conversations.view', feature: 'inbox', route: (id: string): NotifyRoute => ({ path: '/inbox', query: { c: id } }) },
   order: { permission: 'orders.orders.view', feature: 'orders', route: (id: string): NotifyRoute => ({ path: `/orders/${encodeURIComponent(id)}` }) },
   campaign: { permission: 'campaigns.campaigns.view', feature: 'campaigns', route: (id: string): NotifyRoute => ({ path: `/campaigns/${encodeURIComponent(id)}` }) },
+  // the templates screen needs only its permission
+  template: { permission: 'whatsapp.templates.view', feature: null, route: (id: string): NotifyRoute => ({ path: '/settings/whatsapp', query: { tab: 'templates', template: id } }) },
 } as const
 
 /**
@@ -253,16 +272,19 @@ export function notifyRoute(n: ApiNotification, access: NotifyAccess): NotifyRou
   const target = n.target
   if (!target?.id) return null
   const rule = (TARGETS as Record<string, (typeof TARGETS)[keyof typeof TARGETS] | undefined>)[target.type]
-  if (!rule || !access.can(rule.permission) || !access.enabled(rule.feature)) return null
+  if (!rule || !access.can(rule.permission) || (rule.feature && !access.enabled(rule.feature))) return null
   return rule.route(target.id)
 }
 
 /**
- * The one button of a row, where the drawing has one and there is something to open: a delivery problem and an
- * order waiting for a call both open their order. (The drawn "Rescue" and "Confirm" need actions the API does not
- * offer from here.)
+ * The one button of a row, as drawn: a paid deposit is one press from confirming its order (while the row is unread: later
+ * the order has moved on), a delivery problem leads to the rescue list, an order that needs a call to the order. Null
+ * where there is nothing to do from here, or this person may not.
  */
-export function notifyAction(n: ApiNotification, route: NotifyRoute | null): { key: string; to: NotifyRoute } | null {
+export type NotifyButton = { key: string; to: NotifyRoute; confirm?: undefined } | { key: string; confirm: string; to?: undefined }
+export function notifyAction(n: ApiNotification, route: NotifyRoute | null, access: Pick<NotifyAccess, 'can' | 'rescues'>): NotifyButton | null {
   if (!route || n.target?.type !== 'order') return null
-  return n.event === 'delivery_failed' || n.event === 'order_needs_call' ? { key: 'notify.action.openOrder', to: route } : null
+  if (n.event === 'deposit_paid' && !n.read && access.can('orders.orders.confirm')) return { key: 'notify.action.confirm', confirm: n.target.id }
+  if (n.event === 'delivery_failed' && access.rescues) return { key: 'notify.action.rescue', to: { path: '/orders/returns' } }
+  return ['delivery_failed', 'order_needs_call', 'deposit_paid'].includes(n.event) ? { key: 'notify.action.openOrder', to: route } : null
 }

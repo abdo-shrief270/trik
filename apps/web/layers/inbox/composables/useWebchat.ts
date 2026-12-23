@@ -11,8 +11,8 @@
 import type { Centrifuge } from 'centrifuge'
 import { ApiError, retryAfterSeconds, toProblem } from '../../../app/utils/problem'
 import {
-  asWebchatHandoffUrl, asWebchatLive, asWebchatMessage, asWebchatMessages, asWebchatSession, checkWebchatText, createWebchatTokenStore, findWebchatEcho,
-  isWidgetKey, lastWebchatId, mergeWebchatMessages, newWebchatReplies, webchatFailureOf, webchatGreeting, webchatPollDelay, webchatSendOutcome, webchatUrl,
+  asWebchatHandoffUrl, asWebchatLive, asWebchatMessage, asWebchatMessages, asWebchatSeen, asWebchatSession, checkWebchatText, createWebchatTokenStore, findWebchatEcho,
+  isWidgetKey, lastWebchatId, mergeWebchatMessages, newerWebchatSeen, newWebchatReplies, webchatFailureOf, webchatGreeting, webchatPollDelay, webchatSeenId, webchatSendOutcome, webchatUrl,
   webchatWaitSeconds,
   type WebchatLang, type WebchatMessage, type WebchatPending, type WebchatSession,
 } from '../utils/webchat'
@@ -49,6 +49,10 @@ export function useWebchat(key: string, lang: Ref<WebchatLang>) {
   const unread = ref(0)
 
   const greeting = computed(() => webchatGreeting(session.value, lang.value))
+  /** Whose chat it is, and the visitor's message that says "Seen". */
+  const shop = computed(() => session.value?.shop ?? null)
+  const seenUpTo = ref<string | null>(null)
+  const seenId = computed(() => webchatSeenId(messages.value, seenUpTo.value))
   const whatsapp = computed(() => session.value?.whatsapp === true)
 
   let disposed = false
@@ -118,7 +122,7 @@ export function useWebchat(key: string, lang: Ref<WebchatLang>) {
     status.value = 'loading'
     try {
       const opened = await openSession()
-      accept(asWebchatMessages(await request('GET', 'messages')), false)
+      take(await request('GET', 'messages'), false)
       if (disposed) return
       status.value = 'ready'
       failures = 0
@@ -164,6 +168,12 @@ export function useWebchat(key: string, lang: Ref<WebchatLang>) {
 
   // ---------- messages ----------
 
+  /** A messages answer: the messages, then how far the team has read. */
+  function take(body: unknown, announce = true) {
+    accept(asWebchatMessages(body), announce)
+    seenUpTo.value = newerWebchatSeen(messages.value, seenUpTo.value, asWebchatSeen(body))
+  }
+
   function accept(incoming: WebchatMessage[], announce = true) {
     if (incoming.length === 0) return
     const fresh = newWebchatReplies(messages.value, incoming)
@@ -177,7 +187,7 @@ export function useWebchat(key: string, lang: Ref<WebchatLang>) {
   /** Asks for what came after the newest message on screen. Returns false when it failed. */
   async function refresh(renewedOnce = false): Promise<boolean> {
     try {
-      accept(asWebchatMessages(await request('GET', 'messages', { query: { after: lastWebchatId(messages.value) } })))
+      take(await request('GET', 'messages', { query: { after: lastWebchatId(messages.value) } }))
       failures = 0
       pollRetryAfter = undefined
       return true
@@ -368,7 +378,8 @@ export function useWebchat(key: string, lang: Ref<WebchatLang>) {
     })
     c.on('publication', (ctx) => {
       const message = asWebchatLive(ctx.data)
-      if (message) accept([message])
+      if (message) return accept([message])
+      seenUpTo.value = newerWebchatSeen(messages.value, seenUpTo.value, asWebchatSeen(ctx.data))
     })
     client = c
     c.connect()
@@ -413,5 +424,5 @@ export function useWebchat(key: string, lang: Ref<WebchatLang>) {
     document.removeEventListener('visibilitychange', onVisibility)
   })
 
-  return { status, messages, pending, greeting, whatsapp, online, live, limitedUntil, renewed, lastReply, away, unread, open, send, retry, discard, handoff, seen }
+  return { status, messages, pending, greeting, shop, seenId, whatsapp, online, live, limitedUntil, renewed, lastReply, away, unread, open, send, retry, discard, handoff, seen }
 }

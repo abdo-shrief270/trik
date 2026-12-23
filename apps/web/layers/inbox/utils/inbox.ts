@@ -109,17 +109,35 @@ export function orderTone(status: string): Tone {
   }
 }
 
-/** The confirmation board's risk bands: high 60+, medium 40–59, low below 40. */
-export function riskLevel(score: number): 'high' | 'medium' | 'low' {
-  return score >= 60 ? 'high' : score >= 40 ? 'medium' : 'low'
+/** The risk bands: relative to the seller's own limit where `bands` says it (GET /confirmation/summary), else high 60+, medium 40–59, low below 40. */
+export function riskLevel(score: number, bands?: { high_from: number; medium_from: number } | null): 'high' | 'medium' | 'low' {
+  return score >= (bands?.high_from ?? 60) ? 'high' : score >= (bands?.medium_from ?? 40) ? 'medium' : 'low'
 }
 
-/** Keeps the list's order (newest activity first) while merging a refreshed first page into loaded pages. */
-export function mergeConversations<T extends { id?: string; last_message?: { at?: string } }>(fresh: T[], loaded: T[]): T[] {
+interface Sortable { id?: string; last_message?: { at?: string }; response?: { awaiting_since?: string | null } }
+/** What a list is ordered by: its newest message, or since when the customer waits. */
+const sortedAt = (c: Sortable | undefined, sort: ListSort): string => (sort === 'oldest_waiting' ? c?.response?.awaiting_since : c?.last_message?.at) ?? ''
+export type ListSort = 'newest' | 'oldest_waiting'
+
+/**
+ * A background refresh of the first page: it replaces what it covers (a conversation that left the filter is gone from
+ * it), and the loaded rows after its last one stay. `more`: there are pages after it.
+ */
+export function refreshedList<T extends Sortable>(first: T[], loaded: T[], sort: ListSort, more: boolean): T[] {
+  const ids = new Set(first.map((c) => c.id))
+  const edge = sortedAt(first.at(-1), sort)
+  // the waiting list ends where nobody waits any more: rows after a last page would be of people already answered
+  const beyond = edge && (more || sort === 'newest') ? loaded.filter((c) => !ids.has(c.id) && sortedAt(c, sort) && (sort === 'newest' ? sortedAt(c, sort) < edge : sortedAt(c, sort) > edge)) : []
+  return mergeConversations(first, beyond, sort)
+}
+
+/** Keeps the list's order (newest activity first, or the longest wait) while merging a refreshed first page into loaded pages. */
+export function mergeConversations<T extends Sortable>(fresh: T[], loaded: T[], sort: ListSort = 'newest'): T[] {
   const byId = new Map<string, T>()
   for (const c of loaded) if (c.id) byId.set(c.id, c)
   for (const c of fresh) if (c.id) byId.set(c.id, c)
-  return [...byId.values()].sort((a, b) => (Date.parse(b.last_message?.at ?? '') || 0) - (Date.parse(a.last_message?.at ?? '') || 0))
+  const at = (c: T) => Date.parse(sortedAt(c, sort)) || 0
+  return [...byId.values()].sort((a, b) => (sort === 'newest' ? at(b) - at(a) : at(a) - at(b)))
 }
 
 /** Two in-app locations (`/inbox?f=mine&c=1`) are the same page: same path, same query whatever its order; the hash is ignored. */

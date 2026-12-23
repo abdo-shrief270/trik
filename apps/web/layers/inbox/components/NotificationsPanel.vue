@@ -22,7 +22,7 @@ const props = withDefaults(defineProps<{ initialKind?: NotifyKind; compact?: boo
   initialKind: undefined, compact: false, heading: true, feed: undefined,
 })
 const emit = defineEmits<{ navigate: [] }>()
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const toast = useToast()
 const session = useSessionStore()
 const { timeZone } = useWorkspaceSettings()
@@ -40,7 +40,9 @@ const days = computed(() => notifyDays(current.value.items, timeZone.value))
 const waiting = useDelayedLoading(() => (current.value.loading && !current.value.loaded) || (!tabs.value.length && !ready.value))
 /** The API said no (the feature was turned off a moment ago, or is not there): not an error to retry. */
 const refused = computed(() => !!current.value.error && [403, 404].includes(current.value.error.status))
-const target = (n: ApiNotification) => notifyRoute(n, feed.access)
+const { view } = useFeatures()
+const access = computed(() => ({ ...feed.access, rescues: view('couriers') === 'on' && feed.access.can('orders.orders.view') }))
+const target = (n: ApiNotification) => notifyRoute(n, access.value)
 
 // news never moves a row under the pointer or the keyboard: it waits until both have left the list
 const pointer = ref(false)
@@ -67,6 +69,22 @@ async function readAll() {
 }
 function read(n: ApiNotification) {
   feed.markRead([n]).catch(() => toast.error(t('notify.readFailed')))
+}
+/** "Confirm" on a paid deposit: the order is confirmed from here, and the row is read. A refusal says why, and the row stays. */
+const confirming = ref<string | null>(null)
+async function confirmOrder(n: ApiNotification, order: string) {
+  if (confirming.value) return
+  confirming.value = n.id
+  try {
+    const res = await call(useApi().POST('/orders/{order}/confirm', { params: { ...inWorkspace(), path: { order } } }))
+    toast.success(t('order.confirmedDone', { n: orderNo(res.data?.number) }))
+    read(n)
+  } catch (e) {
+    const code = e instanceof ApiError ? `inbox.errors.${e.code}` : ''
+    toast.error(code && te(code) ? t(code) : t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
+  } finally {
+    confirming.value = null
+  }
 }
 /** A row or its button was chosen: it is read, and the host may close (the link itself navigates). */
 function open(n: ApiNotification) {
@@ -115,7 +133,7 @@ function open(n: ApiNotification) {
         <section v-for="day in days" :key="day.day" :aria-label="day.when === 'earlier' ? dayHeading(day.day, locale) : t(`notify.day.${day.when}`)">
           <h3 class="px-3.5 pt-2 pb-1 text-caption font-semibold text-muted">{{ day.when === 'earlier' ? dayHeading(day.day, locale) : t(`notify.day.${day.when}`) }}</h3>
           <UiListMotion tag="ul" :keys="day.items.map((n) => n.id)">
-            <NotificationRow v-for="n in day.items" :key="n.id" :item="n" :to="target(n)" :time-zone="timeZone" @open="open" @read="read" />
+            <NotificationRow v-for="n in day.items" :key="n.id" :item="n" :to="target(n)" :time-zone="timeZone" :access="access" :busy="confirming === n.id" @open="open" @read="read" @confirm="confirmOrder" />
           </UiListMotion>
         </section>
         <div v-if="current.error" class="px-3.5 py-3">

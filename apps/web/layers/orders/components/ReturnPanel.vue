@@ -101,7 +101,7 @@ const stepAt = (id: string) => ({ requested: props.item.created_at, decision: pr
           <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-pill border" :class="stepDot[s.state]" aria-hidden="true"><UiIcon v-if="s.state === 'done' || s.state === 'stopped'" :name="s.state === 'done' ? 'check' : 'x'" :size="10" /></span>
           <span>
             <span class="block" :class="s.state === 'current' ? 'font-semibold' : s.state === 'next' ? 'text-muted' : ''">{{ t(`returns.step.${s.id}`) }}<span class="sr-only"> · {{ t(`returns.stepState.${s.state}`) }}</span></span>
-            <span v-if="stepAt(s.id)" class="block text-caption text-muted">{{ when(stepAt(s.id), true) }}</span>
+            <span v-if="stepAt(s.id)" class="block text-caption text-muted">{{ when.cell(stepAt(s.id), true) }}</span>
             <span v-if="s.id === 'pickup' && item.pickup" class="block text-caption text-muted"><bdi>{{ [item.pickup.provider, item.pickup.tracking_number].filter(Boolean).join(' · ') }}</bdi></span>
           </span>
         </li>

@@ -57,6 +57,12 @@ const sources = computed(() => [
 ])
 const source = computed(() => sources.value.find((s) => (filters.value.account ? s.key === `acc:${filters.value.account}` : s.key === `ch:${filters.value.channel}`)) ?? null)
 const posts = computed(() => postsOf(list.items.value, filters.value.post))
+const postLabel = computed(() => {
+  if (!filters.value.post) return null
+  const title = posts.value.find((p) => p.id === filters.value.post)?.caption
+  if (!title) return `${t('comments.filters.post')} ${shortPostId(filters.value.post)}`
+  return [...title].length > 24 ? `${[...title].slice(0, 23).join('')}…` : title
+})
 const clearFilters = () => setFilters({ channel: null, account: null, post: null })
 
 // ---- layout: the end panel is a column from 1200 px, a drawer or a sheet below it
@@ -187,6 +193,7 @@ useShortcuts({ j: () => move(1), k: () => move(-1), r: () => composer.value?.foc
           <div class="flex min-h-9 flex-wrap items-center gap-2">
             <UiButton v-if="!desk" icon="sidebar" variant="ghost" size="sm" aria-haspopup="dialog" :label="t('inbox.side.open')" @click="sideOpen = true" />
             <component :is="md || !selected ? 'h1' : 'h2'" tabindex="-1" data-comments-title class="font-semibold outline-none max-md:text-h1 max-md:font-bold md:text-title">{{ t('comments.title') }}</component>
+            <span v-if="list.total.value !== null" class="text-caption text-muted tabular-nums" data-comments-open>{{ t('comments.openCount', { n: formatNumber(list.total.value, locale) }) }}</span>
             <UiSegmented v-model="status" class="ms-auto max-md:w-full" :block="!md" :size="md ? 'sm' : undefined" :label="t('comments.status.label')" :options="tabs" />
           </div>
           <div class="flex flex-wrap gap-1.5">
@@ -198,11 +205,14 @@ useShortcuts({ j: () => move(1), k: () => move(-1), r: () => composer.value?.foc
               </template>
             </UiMenu>
             <UiMenu v-if="posts.length" :label="t('comments.filters.post')" width="w-56">
-              <template #trigger="{ toggle, attrs }"><UiFilterChip :label="filters.post ? `${t('comments.filters.post')} ${shortPostId(filters.post)}` : t('comments.filters.anyPost')" :active="!!filters.post" v-bind="attrs" @click="toggle" @clear="setFilters({ post: null })" /></template>
+              <template #trigger="{ toggle, attrs }"><UiFilterChip :label="postLabel ?? t('comments.filters.anyPost')" :active="!!filters.post" v-bind="attrs" @click="toggle" @clear="setFilters({ post: null })" /></template>
               <template #default="{ close: shut }">
                 <div class="max-h-64 overflow-y-auto">
                   <UiMenuItem :checked="!filters.post" @click="setFilters({ post: null }); shut()">{{ t('comments.filters.anyPost') }}</UiMenuItem>
-                  <UiMenuItem v-for="p in posts" :key="p" :checked="filters.post === p" @click="setFilters({ post: p }); shut()"><bdi dir="ltr">{{ shortPostId(p) }}</bdi></UiMenuItem>
+                  <UiMenuItem v-for="p in posts" :key="p.id" :checked="filters.post === p.id" @click="setFilters({ post: p.id }); shut()">
+                    <span v-if="p.caption" class="line-clamp-2" dir="auto">{{ p.caption }}</span><bdi v-else dir="ltr">{{ shortPostId(p.id) }}</bdi>
+                    <template v-if="p.open && filters.post !== p.id" #end><span class="text-caption text-muted tabular-nums">{{ formatNumber(p.open, locale) }}</span></template>
+                  </UiMenuItem>
                 </div>
               </template>
             </UiMenu>
@@ -227,7 +237,7 @@ useShortcuts({ j: () => move(1), k: () => move(-1), r: () => composer.value?.foc
             <UiAvatar :id="comment.author?.id ?? comment.id" :name="author" size="md" class="max-md:hidden" />
             <div class="min-w-0 flex-1">
               <component :is="md ? 'h2' : 'h1'" class="truncate font-semibold"><bdi>{{ author }}</bdi></component>
-              <p class="truncate text-caption text-muted">{{ t('comments.commentOn', { channel: t(`comments.channel.${channelOf(comment)}`) }) }}<template v-if="comment.post_id"> · {{ t('comments.onPost') }} <bdi dir="ltr">{{ shortPostId(comment.post_id) }}</bdi></template></p>
+              <p class="truncate text-caption text-muted">{{ t('comments.commentOn', { channel: t(`comments.channel.${channelOf(comment)}`) }) }}<template v-if="comment.post_id && !comment.post"> · {{ t('comments.onPost') }} <bdi dir="ltr">{{ shortPostId(comment.post_id) }}</bdi></template></p>
             </div>
             <template v-if="mayReply">
               <UiButton size="sm" variant="secondary" :icon="comment.hidden ? 'eye' : 'eyeOff'" :label="t(comment.hidden ? 'comments.show' : 'comments.hide')" :loading="working === 'hide'" :disabled="!!working" data-comment-hide @click="toggleHidden" />
@@ -239,6 +249,7 @@ useShortcuts({ j: () => move(1), k: () => move(-1), r: () => composer.value?.foc
         <UiErrorState v-if="open.error.value && !comment" :message="explain(open.error.value)" :request-id="open.error.value.problem.requestId" @retry="open.load()" />
         <UiSkeletonRows v-else-if="!comment" class="px-3.5 py-4" shape="chat" :rows="3" />
         <template v-else>
+          <CommentPostBar v-if="comment.post" :post="comment.post" />
           <div class="relative min-h-0 flex-1 overflow-y-auto"><CommentThread :comment="comment" :rule="rule" :name-of="nameOf" /></div>
           <CommentComposer v-if="mayReply" ref="composer" :comment="comment" :rule="rule" :account="account" :now="now" :sending="open.sending.value" :notice="notice" :send="send" />
           <p v-else class="shrink-0 border-t border-line bg-surface-page px-3.5 py-3 text-caption text-muted">{{ t('comments.composer.readOnly') }}</p>

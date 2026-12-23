@@ -103,6 +103,20 @@ async function act(page, job) {
     if (await search.isVisible().catch(() => false)) await search.fill('منى')
     await page.waitForTimeout(900)
   }
+  // the command bar: Ctrl+K, or its button at the top of More on a phone
+  if (job.name === 'command-search') {
+    const button = page.locator('main [data-command-open]:visible').first()
+    if (await button.count()) await button.click()
+    else await page.keyboard.press('Control+k')
+    await page.waitForTimeout(400)
+    await page.keyboard.type('منى')
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'orders-search') {
+    const search = page.locator('main input[type=search]:visible').first()
+    if (await search.isVisible().catch(() => false)) await search.fill('1048')
+    await page.waitForTimeout(900)
+  }
   if (job.name === 'inbox-bulk') {
     await click('main [data-select-toggle]')
     const boxes = page.locator('main input[data-select]')
@@ -336,6 +350,28 @@ async function act(page, job) {
       await boxes.nth(1).check({ force: true })
       await page.waitForTimeout(300)
     }
+  }
+  // access: the code step (right password, two digits typed), a sent reset link, the help menu, the details panel
+  if (job.name === 'two-factor' || job.name === 'two-factor-recovery') {
+    await page.locator('main input[type=email]').fill('nadine@example.test')
+    await page.locator('main input[type=password]').fill('demo-password-1')
+    await click('main form button[type=submit]')
+    if (job.name === 'two-factor') await page.locator('main input[autocomplete=one-time-code]').pressSequentially('39a1')
+    else await click('main [data-recovery]')
+  }
+  if (job.name === 'forgot-sent') {
+    await page.locator('main input[type=email]').fill('nadine@example.test')
+    await click('main form button[type=submit]')
+  }
+  // the session is asked for three times (about six seconds) before the app says it cannot open
+  if (job.state === 'down' || job.state === 'updating') await page.locator('main h1').waitFor({ timeout: 12_000 })
+  if (job.name === 'help-menu') await click('nav [data-help]')
+  if (job.name === 'whats-new') await click('main [data-whats-new]')
+  if (job.name === 'shortcuts') await click('main [data-shortcuts]')
+  if (job.name === 'support-details' && job.viewport.width < 1200) await click('main [data-ui-frame-aside]')
+  if (job.name === 'support-search') {
+    await page.locator('main input[type=search]').first().fill('لا يوجد')
+    await page.waitForTimeout(300)
   }
   if (job.variant === 'invalid') {
     // A password that meets one rule of three, so the live checklist shows both states; everything else empty.

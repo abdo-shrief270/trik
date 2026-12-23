@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  asWebchatHandoffUrl, asWebchatLive, asWebchatMessages, asWebchatSession, checkWebchatText, createWebchatTokenStore, findWebchatEcho, isWebchatHostOpen, isWidgetKey, mergeWebchatMessages, newWebchatReplies,
-  webchatFailureOf, webchatGreeting, webchatParentMessage, webchatParentOrigin, webchatPollDelay, webchatPostTarget, webchatSendOutcome, webchatUrl, webchatWaitSeconds, widgetLang, type WebchatMessage,
+  asWebchatHandoffUrl, asWebchatLive, asWebchatMessages, asWebchatSeen, asWebchatSession, checkWebchatText, createWebchatTokenStore, findWebchatEcho, isWebchatHostOpen, isWidgetKey, mergeWebchatMessages, newerWebchatSeen, newWebchatReplies,
+  webchatFailureOf, webchatGreeting, webchatParentMessage, webchatParentOrigin, webchatPollDelay, webchatPostTarget, webchatSeenId, webchatSendOutcome, webchatUrl, webchatWaitSeconds, widgetLang, type WebchatMessage,
 } from '../../layers/inbox/utils/webchat'
 
 const KEY = 'm4k8z2c7p1q9x3vb'
-const msg = (id: string, from: 'visitor' | 'business', text: string, at = `2026-12-23T10:0${id}:00Z`): WebchatMessage => ({ id, from, text, created_at: at })
+const msg = (id: string, from: 'visitor' | 'business', text: string, at = `2026-12-23T10:0${id}:00Z`): WebchatMessage => ({ id, from, text, agent: null, created_at: at })
 
 describe('website chat: address and parsing', () => {
   it('accepts only a widget key and never builds a path from anything else', () => {
@@ -21,6 +21,13 @@ describe('website chat: address and parsing', () => {
     expect(asWebchatLive({ type: 'other', message: msg('1', 'business', 'hi') })).toBeNull()
     expect(webchatGreeting({ greeting: { ar: null, en: 'Hi' } }, 'ar')).toBe('Hi')
   })
+  it('names the shop and who answered, and takes a logo from https only', () => {
+    const shop = (logo_url: unknown) => asWebchatSession({ data: { visitor_token: 't', shop: { name: ' Laila ', logo_url } } })?.shop
+    expect(shop('https://shop.example.test/logo.png')).toEqual({ name: 'Laila', logo: 'https://shop.example.test/logo.png' })
+    for (const bad of ['http://shop.example.test/l.png', 'javascript:alert(1)', 'https://a:b@shop.example.test/l.png', 7, null]) expect(shop(bad)?.logo).toBeNull()
+    expect(asWebchatSession({ data: { visitor_token: 't' } })?.shop).toEqual({ name: null, logo: null })
+    expect(asWebchatMessages({ data: [{ ...msg('1', 'business', 'hi'), agent: 'Karim' }, { ...msg('2', 'visitor', 'hi'), agent: 'x' }] }).map((m) => m.agent)).toEqual(['Karim', null])
+  })
   it('opens WhatsApp links only', () => {
     expect(asWebchatHandoffUrl({ data: { url: 'https://wa.me/20100?text=ref' } })).toContain('https://wa.me/')
     for (const url of ['http://wa.me/1', 'https://wa.me.evil.test/1', 'https://user@wa.me/1', 'javascript:alert(1)', 'https://evil.test/wa.me']) expect(asWebchatHandoffUrl({ data: { url } })).toBeNull()
@@ -34,6 +41,14 @@ describe('website chat: messages', () => {
     expect(next.map((m) => m.id)).toEqual(['1', '2', '3'])
     expect(mergeWebchatMessages(a, [msg('1', 'visitor', 'hi')])).toBe(a)
     expect(newWebchatReplies(a, next).map((m) => m.id)).toEqual(['2', '3'])
+  })
+  it('says "Seen" once, on the newest message the team has read, and never goes back', () => {
+    const list = [msg('1', 'visitor', 'a'), msg('2', 'business', 'b'), msg('3', 'visitor', 'c'), msg('4', 'visitor', 'd')]
+    expect(asWebchatSeen({ data: [], meta: { seen_up_to: '3' } })).toBe('3')
+    expect(asWebchatSeen({ type: 'messages.seen', seen_up_to: '4' })).toBe('4')
+    expect([asWebchatSeen({ type: 'message.created' }), asWebchatSeen(null)]).toEqual([null, null])
+    expect([webchatSeenId(list, '3'), webchatSeenId(list, null), webchatSeenId(list, 'older')]).toEqual(['3', null, null])
+    expect([newerWebchatSeen(list, '3', '1'), newerWebchatSeen(list, '1', '3'), newerWebchatSeen(list, '3', null)]).toEqual(['3', '3', '3'])
   })
   it('finds a message that arrived although its answer was lost, once', () => {
     const at = Date.parse('2026-12-23T10:01:10Z')

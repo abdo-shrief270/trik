@@ -5,7 +5,7 @@ import { laterPages, type PagedRow } from '../utils/returns'
  * rescues "waiting for the customer" are three statuses): newest first, "load more" asks each status that has more.
  * An answer for a list the person has already left is dropped.
  */
-export function useStatusPages<T extends PagedRow>(key: () => { statuses: readonly string[]; on: boolean }, fetchPage: (status: string, cursor?: string) => Promise<{ data?: T[]; meta?: { next_cursor?: string | null } }>) {
+export function useStatusPages<T extends PagedRow>(key: () => { statuses: readonly string[]; on: boolean; /** What else narrows it: another value is another list. */ filter?: string }, fetchPage: (status: string, cursor?: string) => Promise<{ data?: T[]; meta?: { next_cursor?: string | null } }>) {
   const rows = ref<T[]>([]) as Ref<T[]>
   const cursors = ref<Record<string, string>>({})
   const loading = ref(false)
