@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Cache\Durable;
 use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -30,7 +32,9 @@ use Modules\Workspaces\Application\AuditLog;
  *    or channel from someone else's browser can't be completed here), the onboarding must be pending and not expired.
  *    The adapter turns the fields into ids and credentials; ConnectNumber stores them (credentials encrypted), checks
  *    the number limit, reads the number's health and points the webhook at Trik. Completing a completed onboarding
- *    returns its number (idempotent); a failed one stays failed with its code.
+ *    returns its number (idempotent); a failed one stays failed with its code. The provider is asked outside any
+ *    transaction (two short ones check the signup before and record the outcome after), under a lock per signup: a
+ *    second completion meanwhile is 409 `onboarding-in-progress`.
  *  - The webhook is "verified" by the first delivery for the number (WebhookBatchProcessor sets webhook_verified_at);
  *    the Fake provider simulates one at once, and POST /whatsapp/numbers/{number}/test-message sends a real one.
  *
@@ -113,8 +117,55 @@ final class OnboardNumber
     {
         $workspaceId = $this->tenant->require();
 
-        /** @var array{number: WhatsAppNumber|null, created: bool, failure: Problem|null, failed?: bool} $result */
-        $result = DB::transaction(function () use ($onboarding, $input, $error, $workspaceId): array {
+        // one completion at a time per signup: the provider is asked outside any transaction, so the row lock can't
+        // serialise two requests any more (the second would spend the single-use code and fail the first)
+        $locks = Durable::store()->getStore();
+        if (! $locks instanceof LockProvider) {
+            throw new \RuntimeException('Onboarding needs a cache store that supports locks (Redis in production).');
+        }
+        $lock = $locks->lock('whatsapp-onboarding:'.$onboarding->id, 120);
+        if (! $lock->get()) {
+            throw new Problem(409, 'onboarding-in-progress', 'Conflict', 'This signup is being completed by another request. Try again in a moment.', [], ['Retry-After' => '5']);
+        }
+        try {
+            $result = $this->completeOnce($onboarding, $input, $error, $workspaceId);
+        } finally {
+            $lock->release();
+        }
+
+        if ($result['failure'] !== null) {
+            if ($result['failed'] ?? false) {
+                $this->audit->workspace($workspaceId, 'whatsapp.onboarding_failed', $userId, null, ['onboarding_id' => $onboarding->id, 'provider' => $onboarding->provider->value, 'code' => $result['failure']->problemCode]);
+            }
+
+            throw $result['failure'];
+        }
+        $number = $result['number'] ?? throw Problem::conflict('onboarding-closed', 'This signup is finished.');
+
+        if ($result['created']) {
+            $this->audit->workspace($workspaceId, 'whatsapp.number_connected', $userId, null, [
+                'number_id' => $number->id, 'provider' => $number->provider->value, 'display_phone_number' => $number->display_phone_number, 'via' => 'onboarding',
+            ]);
+            if ($number->provider === Provider::Fake) {
+                $this->simulateWebhook($number);
+            }
+        }
+
+        return ['number' => $number->refresh(), 'created' => $result['created']];
+    }
+
+    /**
+     * Checks the signup (a short transaction), asks the provider and connects the number (outside it: Meta's and
+     * 360dialog's calls take seconds and must not hold a row lock or a connection), then records the outcome (another
+     * short transaction). Called under the signup's lock.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{number: WhatsAppNumber|null, created: bool, failure: Problem|null, failed?: bool}
+     */
+    private function completeOnce(Onboarding $onboarding, array $input, ?string $error, string $workspaceId): array
+    {
+        /** @var array{number: WhatsAppNumber|null, created: bool, failure: Problem|null, failed?: bool}|null $settled */
+        $settled = DB::transaction(function () use ($onboarding, $input, $error, $workspaceId): ?array {
             /** @var Onboarding $locked */
             $locked = Onboarding::query()->whereKey($onboarding->id)->lockForUpdate()->firstOrFail();
 
@@ -136,57 +187,57 @@ final class OnboardNumber
                 return $this->fail($locked, Problem::make(409, 'onboarding-cancelled', 'The WhatsApp signup was cancelled before it finished.'));
             }
 
-            $adapter = $this->adapter($locked->provider);
             // a number connected in another workspace (on any shard) is refused before the provider is asked anything
-            $claimed = $adapter->claimedExternalId($input);
+            $claimed = $this->adapter($locked->provider)->claimedExternalId($input);
             $route = $claimed !== null ? $this->router->byExternalId($locked->provider, $claimed) : null;
             if ($route !== null && $route['workspace_id'] !== $workspaceId) {
                 return $this->fail($locked, Problem::conflict('number-connected-elsewhere', 'This number is connected to another Trik workspace. Disconnect it there first.'));
             }
 
-            try {
-                $onboarded = $adapter->complete($input);
-                $number = $this->connect->handle($locked->provider, $onboarded->externalId, $onboarded->credentials, $onboarded->wabaId, $onboarded->displayPhoneNumber);
-            } catch (OnboardingFailed $e) {
-                return $this->fail($locked, Problem::make($e->failure->status(), $e->failure->value, $e->failure->detail(), ['provider_message' => Str::limit($e->getMessage(), 300)]));
-            } catch (UniqueConstraintViolationException) {
-                return $this->fail($locked, Problem::conflict('number-connected-elsewhere', 'This number is connected to another Trik workspace. Disconnect it there first.'));
-            } catch (Problem $p) {
-                // the number limit (402 / 409), checked under the workspace's lock in ConnectNumber
-                return $this->fail($locked, $p);
-            } catch (ProviderRequestFailed|UnreadableSecret $e) {
-                if ($e instanceof ProviderRequestFailed && $e->retryable) {
-                    // the onboarding stays pending: the browser can complete it again in a moment
-                    return ['number' => null, 'created' => false, 'failure' => new Problem(503, 'onboarding-provider-unavailable', 'Service Unavailable', 'WhatsApp\'s provider did not answer. Try again in a moment.', [], ['Retry-After' => '30'])];
-                }
+            return null;
+        });
+        if ($settled !== null) {
+            return $settled;
+        }
 
-                return $this->fail($locked, Problem::make(422, 'onboarding-rejected', 'WhatsApp did not accept this business or number.', ['provider_message' => Str::limit($e->getMessage(), 300)]));
+        // the provider, outside any transaction
+        [$number, $failure] = [null, null];
+        try {
+            $onboarded = $this->adapter($onboarding->provider)->complete($input);
+            $number = $this->connect->handle($onboarding->provider, $onboarded->externalId, $onboarded->credentials, $onboarded->wabaId, $onboarded->displayPhoneNumber);
+        } catch (OnboardingFailed $e) {
+            $failure = Problem::make($e->failure->status(), $e->failure->value, $e->failure->detail(), ['provider_message' => Str::limit($e->getMessage(), 300)]);
+        } catch (UniqueConstraintViolationException) {
+            $failure = Problem::conflict('number-connected-elsewhere', 'This number is connected to another Trik workspace. Disconnect it there first.');
+        } catch (Problem $p) {
+            if ($p->problemCode === ConnectNumber::IN_PROGRESS) {
+                // another request is connecting this number right now: that passes, so the signup stays pending
+                return ['number' => null, 'created' => false, 'failure' => $p];
             }
+            // the number limit (402 / 409), checked under the workspace's lock in ConnectNumber; connected elsewhere
+            $failure = $p;
+        } catch (ProviderRequestFailed|UnreadableSecret $e) {
+            if ($e instanceof ProviderRequestFailed && $e->retryable) {
+                // the onboarding stays pending: the browser can complete it again in a moment
+                return ['number' => null, 'created' => false, 'failure' => new Problem(503, 'onboarding-provider-unavailable', 'Service Unavailable', 'WhatsApp\'s provider did not answer. Try again in a moment.', [], ['Retry-After' => '30'])];
+            }
+            $failure = Problem::make(422, 'onboarding-rejected', 'WhatsApp did not accept this business or number.', ['provider_message' => Str::limit($e->getMessage(), 300)]);
+        }
 
+        return DB::transaction(function () use ($onboarding, $failure, $number): array {
+            /** @var Onboarding $locked */
+            $locked = Onboarding::query()->whereKey($onboarding->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === 'completed') {
+                // completed meanwhile (the signup's lock ran out under a very slow provider): a late failure never undoes it
+                return ['number' => WhatsAppNumber::query()->find($locked->number_id), 'created' => false, 'failure' => null];
+            }
+            if ($failure !== null || $number === null) {
+                return $this->fail($locked, $failure ?? Problem::conflict('onboarding-closed', 'This signup ended without a number. Start again.'));
+            }
             $locked->forceFill(['status' => 'completed', 'number_id' => $number->id, 'completed_at' => now()])->save();
 
             return ['number' => $number, 'created' => true, 'failure' => null];
         });
-
-        if ($result['failure'] !== null) {
-            if ($result['failed'] ?? false) {
-                $this->audit->workspace($workspaceId, 'whatsapp.onboarding_failed', $userId, null, ['onboarding_id' => $onboarding->id, 'provider' => $onboarding->provider->value, 'code' => $result['failure']->problemCode]);
-            }
-
-            throw $result['failure'];
-        }
-        $number = $result['number'] ?? throw Problem::conflict('onboarding-closed', 'This signup is finished.');
-
-        if ($result['created']) {
-            $this->audit->workspace($workspaceId, 'whatsapp.number_connected', $userId, null, [
-                'number_id' => $number->id, 'provider' => $number->provider->value, 'display_phone_number' => $number->display_phone_number, 'via' => 'onboarding',
-            ]);
-            if ($number->provider === Provider::Fake) {
-                $this->simulateWebhook($number);
-            }
-        }
-
-        return ['number' => $number->refresh(), 'created' => $result['created']];
     }
 
     /** The Fake provider's "test message": a delivery through the real intake, which marks the webhook verified. */

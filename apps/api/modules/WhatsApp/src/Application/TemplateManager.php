@@ -185,7 +185,8 @@ final class TemplateManager
 
     /**
      * A template status webhook for the WABA of $numberId (#52): every template of that WABA's numbers in this workspace
-     * with that provider id, or with that name and language. Returns how many changed.
+     * with that provider id, or with that name and language. A number without a WABA id matches only itself. Returns
+     * how many changed.
      */
     public function applyStatus(string $numberId, TemplateStatusUpdate $update): int
     {
@@ -194,7 +195,11 @@ final class TemplateManager
         if ($status === null || $number === null) {
             return 0;
         }
-        $numbers = WhatsAppNumber::query()->where('provider', $number->provider)->where('waba_id', $number->waba_id)->pluck('id')->all() ?: [$numberId];
+        // the WABA's numbers: only with a WABA to match. `where('waba_id', null)` would be `waba_id is null` and take in
+        // every number of the provider that has no WABA (another account's templates of the same name would change)
+        $numbers = $number->waba_id === null || $number->waba_id === ''
+            ? [$numberId]
+            : (WhatsAppNumber::query()->where('provider', $number->provider)->where('waba_id', $number->waba_id)->pluck('id')->all() ?: [$numberId]);
 
         $changed = ManagedTemplate::query()->whereIn('number_id', $numbers)
             ->where(function ($q) use ($update): void {

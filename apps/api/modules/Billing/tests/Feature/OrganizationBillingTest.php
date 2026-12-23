@@ -11,6 +11,7 @@ use Modules\Workspaces\Application\CreateWorkspace;
 use Modules\Workspaces\Domain\OrganizationRole;
 use Modules\Workspaces\Http\Middleware\ResolveOrganization;
 use Modules\Workspaces\Infrastructure\Models\OrganizationMember;
+use Modules\Workspaces\Infrastructure\Models\Workspace;
 
 require_once __DIR__.'/../BillingHelpers.php';
 
@@ -86,4 +87,17 @@ it('keeps a billing contact that later invoices print and money emails reach', f
 
     billPost($this->seller['headers'], "/v1/billing/payments/{$r['checkout']['payment_id']}/fake-complete", ['outcome' => 'paid'])->assertOk();
     Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n, array $channels, object $notifiable): bool => $n->kind === 'payment_received' && $notifiable->routes['mail'] === 'accounts@brand.example');
+});
+
+it('lists workspaces created in the same second in a fixed order (by id)', function (): void {
+    // written last with the lowest id: without the id in the order, Postgres returns it last (or anywhere)
+    // on its organization's shard, like the others (the two-shard job places them on shard 2; read together they must share one)
+    $shard = (int) Catalog::table('workspaces')->where('id', $this->a)->value('shard');
+    $first = Workspace::query()->forceCreate(['id' => '00000000-0000-7000-8000-000000000001', 'name' => 'Brand C', 'slug' => 'brand-c-tie', 'organization_id' => $this->org, 'shard' => $shard])->id;
+    Catalog::table('workspaces')->where('organization_id', $this->org)->update(['created_at' => '2026-12-01 10:00:00']);
+
+    $billing = billOrg($this->billing, $this->org, 'GET', '/v1/organization/billing')->assertOk()->json('data.workspaces');
+    $names = billOrg($this->owner, $this->org, 'GET', '/v1/organization/workspaces')->assertOk()->json('data');
+    expect(array_column(array_column($billing, 'workspace'), 'id'))->toBe([$first, $this->a, $this->b])
+        ->and(array_column($names, 'id'))->toBe([$first, $this->a, $this->b]);
 });

@@ -41,7 +41,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `CampaignRecipients::recent(phones, since)` | the last campaign message sent, delivered or read to each phone since a time (Automations' "campaign reply" trigger) |
 | `ConnectNumber` | connect a number with provider credentials (pilot onboarding) |
 | `NumberDirectory` | the active workspace's numbers for other modules: active, phone digits, the default number, default teams, `businessPhones()` (connected business numbers' phones, never the test number: Billing's country check in HQ) |
-| `SendMessage` | log as queued and send on the queue with retries (records `sent_by`; `automatic: true` for messages Trik sends on its own, carried on `LoggedMessage` and stored on the message: `automatic` in the API, #553) |
+| `SendMessage` | log as queued and send on the queue with retries (records `sent_by`; `automatic: true` for messages Trik sends on its own, carried on `LoggedMessage` and stored on the message: `automatic` in the API, #553; `apiKeyId`: the developer API key that sent it, stored as `api_key_id` for the per-key cost split) |
 | `OutgoingMessages` | request rules and builder for outgoing messages, shared by every endpoint that sends |
 | `MessageComposer` | builds what an agent sends (#65, #66): feature flags, stored files (`media.file_id`), reactions and quoted replies by Trik's message id, product cards from Commerce's catalogue |
 | `MessagePresenter` | messages in the API shape with their files and the messages they quote, for a whole page in two queries |
@@ -115,15 +115,16 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 | GET / POST | `/whatsapp/numbers` | numbers.view / manage | list (with health, `meta.limit`) / connect by hand (402/409 over the limit) |
 | PATCH / DELETE | `/whatsapp/numbers/{id}` | numbers.manage | label, colour, default team (#267) / disconnect |
 | GET / POST | `/whatsapp/numbers/{id}/health` | numbers.view / manage | health panel / refresh now (once a minute) (#54) |
+| POST | `/whatsapp/numbers/{id}/alerts/{alert}/dismiss` | numbers.view | hide a health alert for yourself (stored server-side, `whatsapp_number_alert_dismissals`; the panel marks it `dismissed`, the list's `recent_alerts` stops counting it) |
 | POST | `/whatsapp/numbers/{id}/test-message` | numbers.manage | send a test text; the delivery back verifies the webhook (#48) |
 | GET / POST | `/whatsapp/numbers/{id}/messages` | numbers.view / messages.send | message log / send (`type`: text, template, buttons, media, list, cta_url, product, products, reaction) |
-| GET / POST / DELETE | `/whatsapp/numbers/{id}/templates[/{name}]` | templates.view / manage | the provider's templates (raw) |
+| GET / POST / DELETE | `/whatsapp/numbers/{id}/templates[/{name}]` | templates.view / manage | the provider's templates (raw); POST and DELETE need an `Idempotency-Key` |
 | POST, GET | `/whatsapp/onboarding`, `/whatsapp/onboarding/{id}` | numbers.manage | start the signup / read it (feature `whatsapp_onboarding`) |
 | POST | `/whatsapp/onboarding/{id}/complete` | numbers.manage | finish it: `state` + the provider's ids |
 | POST | `/whatsapp/test-number`, `/whatsapp/test-number/inbound` | numbers.manage | the test number (#268) / "a customer writes" |
 | GET / POST | `/whatsapp/templates` | templates.view / manage | the template manager (#52): list / create (draft or `submit`) |
-| GET / PATCH / DELETE | `/whatsapp/templates/{id}` | templates.view / manage | read / edit (and resubmit) / delete |
-| POST | `/whatsapp/templates/{id}/submit` | templates.manage | submit for review |
+| GET / PATCH / DELETE | `/whatsapp/templates/{id}` | templates.view / manage | read / edit (and resubmit) / delete (`Idempotency-Key` required) |
+| POST | `/whatsapp/templates/{id}/submit` | templates.manage | submit for review (`Idempotency-Key` required: a retry never submits twice) |
 | GET, POST | `/whatsapp/template-library`, `/whatsapp/template-library/{key}/use` | templates.view / manage | ready templates (#53) / copy one as a draft |
 
 ## Connecting a number (#48, #330)
@@ -164,7 +165,12 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 - **Alerts** (`whatsapp_number_alerts` + `whatsapp.number_alert` on `inbox:{workspace}` + an email to the owners,
   queued after commit): `quality_dropped`, `number_flagged`, `number_restricted`, `name_declined`, and
   `tier_limit_near` at 80% of the tier (unique customers in template and broadcast messages in 24 hours; checked after
-  a broadcast is queued and at each refresh; once in 20 hours).
+  a broadcast is queued and at each refresh; once in 20 hours). The owners' emails and the workspace's name come from
+  `Workspaces\Application\WorkspaceDirectory`. Each member can dismiss an alert for themselves
+  (`whatsapp_number_alert_dismissals`, per user, on the shard).
+- **No provider call inside a transaction**: `ConnectNumber`, `OnboardNumber::complete()` and `NumberHealth::refresh()`
+  ask the provider first and save in a short transaction afterwards (onboarding completions are serialised by a lock
+  per signup, 409 `onboarding-in-progress`; 409 `number-connect-in-progress` keeps the signup pending).
 - **The tier feeds the daily broadcast cap** (#554): `DailyBroadcastLimit::tierLimit()` takes config
   `whatsapp.tier_limits` for the number if set, else the stored tier (`TIER_250` → 250 … `TIER_UNLIMITED` → none).
 

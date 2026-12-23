@@ -105,8 +105,9 @@ and their latest order, reports `missing` variables, counts a use (`usage_count`
 `GET /conversations?q=` (2–100 characters, 30 searches a minute per person) finds customers by name (contains), phone
 (the start, typed any way: #91's `PhoneNumber::searchPrefix` and the leakproof prefix range) and message text
 (contains, 3+ characters, the last 180 days), at most 200 customers per side. Text is normalised in SQL by
-`trik_search_normalize` (NFKC, lower case, diacritics and tatweel removed, أ إ آ ٱ → ا, ى → ي, ة → ه, Eastern digits →
-Western) and matched with `like` on GIN trigram indexes that also hold the workspace (btree_gin):
+`trik_search_normalize` (NFKC, lower case, diacritics U+064B–U+065F, U+0670 and tatweel removed, أ إ آ ٱ → ا, ى → ي,
+ة → ه, Arabic-Indic and Persian digits → Western; until 2026_12_31_001202 the diacritics range ran to U+0670 and swallowed
+the Arabic-Indic digits, and 001203 rebuilt the indexes on it concurrently) and matched with `like` on GIN trigram indexes that also hold the workspace (btree_gin):
 `contacts_contacts_name_search_idx`, `whatsapp_messages_search_idx` (every monthly partition). Row-level security
 keeps non-leakproof operators like `like` out of index conditions, so each side runs in a narrow `SECURITY DEFINER`
 function (`contacts_search_names`, `whatsapp_search_message_phones`) that takes the workspace from the session's

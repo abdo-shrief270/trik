@@ -54,6 +54,9 @@ return [
         // Codes sent to one phone (all keys of the workspace) per hour, and per key a minute.
         'per_phone_per_hour' => 5,
         'per_key_per_minute' => 30,
+        // Per caller IP a minute, across every key and workspace: sending codes, and checking them.
+        'per_ip_per_minute' => (int) env('DEVELOPER_OTP_PER_IP_PER_MINUTE', 30),
+        'verify_per_ip_per_minute' => (int) env('DEVELOPER_OTP_VERIFY_PER_IP_PER_MINUTE', 60),
         // A new code to the same phone waits this long after the last one.
         'resend_after_seconds' => 30,
         // Rows are deleted after this many days (they hold the phone number).

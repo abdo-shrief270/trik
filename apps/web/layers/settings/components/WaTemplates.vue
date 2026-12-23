@@ -86,7 +86,7 @@ const explain = (e: unknown) => t(e instanceof ApiError && ERRORS.has(e.code) ? 
 async function submit(tpl: ManagedTemplate) {
   busy.value = tpl.id
   try {
-    const { data } = await call(useApi().POST('/whatsapp/templates/{template}/submit', { params: { ...inWorkspace(), path: { template: tpl.id } } }))
+    const { data } = await call(useApi().POST('/whatsapp/templates/{template}/submit', { params: { ...inWorkspaceOnce(), path: { template: tpl.id } } }))
     toast.success(t(data.status === 'approved' ? 'whatsapp.manager.approvedNow' : 'whatsapp.templates.submitted'))
     void load()
   } catch (e) {
@@ -101,7 +101,7 @@ async function remove(tpl: ManagedTemplate) {
   if (!(await confirm({ title: t('whatsapp.manager.deleteTitle', { name: tpl.name }), body: t(isDraft(tpl) ? 'whatsapp.manager.deleteDraft' : 'whatsapp.manager.deleteSent'), confirmLabel: t('whatsapp.manager.delete'), tone: 'danger' }))) return
   busy.value = tpl.id
   try {
-    await call(useApi().DELETE('/whatsapp/templates/{template}', { params: { ...inWorkspace(), path: { template: tpl.id } } }))
+    await call(useApi().DELETE('/whatsapp/templates/{template}', { params: { ...inWorkspaceOnce(), path: { template: tpl.id } } }))
     toast.success(t('whatsapp.manager.deleted'))
     void load()
   } catch (e) {

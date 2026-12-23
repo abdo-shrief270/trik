@@ -19,7 +19,8 @@ use Modules\WhatsApp\Domain\Provider;
  * Meta Embedded Signup through Trik's own Meta app (Tech Provider, #336; ADR 0009's later path). The browser runs
  * FB.login with the app's Embedded Signup configuration; Meta's session info message gives the WABA id and phone number
  * id, and the login gives a code. Trik then, with the app secret:
- *  1. exchanges the code for the business token (invalid or used: `onboarding-token-invalid`);
+ *  1. exchanges the code for the business token, the app secret in a POST form body (never in a URL; invalid or used:
+ *     `onboarding-token-invalid`);
  *  2. checks the phone number id is one of that WABA's numbers, with that token (forged ids: `onboarding-rejected`);
  *  3. subscribes the app to the WABA's webhooks;
  *  4. registers the number for the Cloud API with a new two-step PIN (kept with the token, encrypted).
@@ -74,7 +75,8 @@ final class MetaEmbeddedSignup implements OnboardingProvider
         $waba = (string) $input['waba_id'];
         $phone = (string) $input['phone_number_id'];
 
-        $token = $this->graph('get', '/oauth/access_token', null, [
+        // the secret goes in a POST body, never a URL (URLs end up in proxy and error logs, and in exception messages)
+        $token = $this->graph('form', '/oauth/access_token', null, [
             'client_id' => $this->appId(),
             'client_secret' => (string) config('whatsapp.providers.meta_cloud.app_secret'),
             'code' => (string) $input['code'],
@@ -99,7 +101,7 @@ final class MetaEmbeddedSignup implements OnboardingProvider
     }
 
     /**
-     * @param  'get'|'post'  $method
+     * @param  'get'|'post'|'form'  $method  form: a POST with a form body (the code exchange: its secret stays out of the URL)
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
@@ -113,7 +115,11 @@ final class MetaEmbeddedSignup implements OnboardingProvider
         }
         try {
             /** @var Response $response */
-            $response = $method === 'get' ? $client->get($path, $data) : $client->asJson()->post($path, $data);
+            $response = match ($method) {
+                'get' => $client->get($path, $data),
+                'form' => $client->asForm()->post($path, $data),
+                'post' => $client->asJson()->post($path, $data),
+            };
         } catch (ConnectionException $e) {
             throw new ProviderRequestFailed('Could not reach Meta: '.$e->getMessage(), retryable: true, previous: $e);
         }

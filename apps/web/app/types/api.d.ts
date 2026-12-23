@@ -401,7 +401,7 @@ export interface paths {
         put?: never;
         /**
          * Connect a number with provider credentials (pilot onboarding)
-         * @description Connects a number with the provider credentials from onboarding: a 360dialog API key and channel id, or a Meta Cloud phone number id, WABA id and access token. Trik registers the webhook where the provider allows it (360dialog); for Meta Cloud, set `webhook_url` in the Meta dashboard. Connecting a number this workspace disconnected brings it back, with its history. 409 `number-already-connected` (here, active) or `number-connected-elsewhere` (another workspace: disconnect it there first); 422 `provider-rejected` when the provider refuses the credentials. Over the number limit: 402 `plan-number-limit` (the plan's numbers, where billing is on) or 409 `number-limit` (#267). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         * @description Connects a number with the provider credentials from onboarding: a 360dialog API key and channel id, or a Meta Cloud phone number id, WABA id and access token. Trik registers the webhook where the provider allows it (360dialog); for Meta Cloud, set `webhook_url` in the Meta dashboard. Connecting a number this workspace disconnected brings it back, with its history. 409 `number-already-connected` (here, active) or `number-connected-elsewhere` (another workspace: disconnect it there first); 422 `provider-rejected` when the provider refuses the credentials. Over the number limit: 402 `plan-number-limit` (the plan's numbers, where billing is on) or 409 `number-limit` (#267). Requires the `whatsapp.numbers.manage` permission in the workspace. 409 `number-connect-in-progress` when another request connects the same number at the same moment.
          */
         post: operations["connectNumber"];
         delete?: never;
@@ -4703,6 +4703,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/whatsapp/numbers/{number}/alerts/{alert}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a number health alert for yourself
+         * @description Hides one of the number's health alerts for the caller only (#556), stored on the server so every device agrees: the panel then marks it `dismissed: true` and the numbers list's `recent_alerts` stops counting it for them. Other members still see it. Dismissing twice is the same as once. 404 `number-not-found`, `alert-not-found` (also an alert of another number or workspace). Requires the `whatsapp.numbers.view` permission in the workspace.
+         */
+        post: operations["dismissNumberAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/whatsapp/numbers/{number}/test-message": {
         parameters: {
             query?: never;
@@ -4774,7 +4794,7 @@ export interface paths {
         put?: never;
         /**
          * Complete connecting a number
-         * @description Sends back what the provider returned: always `state` (403 `onboarding-state-invalid` when it isn't this onboarding's: nothing changes), then 360dialog `client_id` + `channel_id`, Meta `code` + `waba_id` + `phone_number_id`, or Fake `outcome` (success, cancelled, rejected, number_registered, token_invalid) and `phone`; or `error: cancelled` when the seller closed the signup. Trik checks the ids belong to that signup, stores the WABA id, phone number id and token (encrypted), subscribes the webhooks and reads the number's health. 201 with the number; 200 when it was completed already (idempotent). Failures, stable codes: 409 `onboarding-cancelled`, 422 `onboarding-rejected`, 409 `number-registered-elsewhere` (on WhatsApp elsewhere), 422 `onboarding-token-invalid`, 409 `number-connected-elsewhere` (another Trik workspace), 410 `onboarding-expired`, 409 `onboarding-closed` (already failed, with `failure_code`), 402 `plan-number-limit`, 409 `number-limit`; 503 `onboarding-provider-unavailable` (the provider did not answer: it stays pending, try again). Audited (`whatsapp.number_connected`, `whatsapp.onboarding_failed`). Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         * @description Sends back what the provider returned: always `state` (403 `onboarding-state-invalid` when it isn't this onboarding's: nothing changes), then 360dialog `client_id` + `channel_id`, Meta `code` + `waba_id` + `phone_number_id`, or Fake `outcome` (success, cancelled, rejected, number_registered, token_invalid) and `phone`; or `error: cancelled` when the seller closed the signup. Trik checks the ids belong to that signup, stores the WABA id, phone number id and token (encrypted), subscribes the webhooks and reads the number's health. 201 with the number; 200 when it was completed already (idempotent). Failures, stable codes: 409 `onboarding-cancelled`, 422 `onboarding-rejected`, 409 `number-registered-elsewhere` (on WhatsApp elsewhere), 422 `onboarding-token-invalid`, 409 `number-connected-elsewhere` (another Trik workspace), 410 `onboarding-expired`, 409 `onboarding-closed` (already failed, with `failure_code`), 402 `plan-number-limit`, 409 `number-limit`; 503 `onboarding-provider-unavailable` (the provider did not answer: it stays pending, try again); 409 `onboarding-in-progress` (another request is completing this signup right now: try again in a moment, `Retry-After`) or `number-connect-in-progress` (another request is connecting this number: the signup stays pending, try again). Audited (`whatsapp.number_connected`, `whatsapp.onboarding_failed`). Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.
          */
         post: operations["completeOnboarding"];
         delete?: never;
@@ -7326,7 +7346,7 @@ export interface paths {
         put?: never;
         /**
          * Send a one-time code
-         * @description A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).
+         * @description A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key and 30 a minute per caller IP across every key and workspace (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).
          */
         post: operations["publicSendCode"];
         delete?: never;
@@ -7346,7 +7366,7 @@ export interface paths {
         put?: never;
         /**
          * Verify a one-time code
-         * @description `code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).
+         * @description `code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). 60 checks a minute per caller IP across every key and workspace (429 `rate-limited`). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).
          */
         post: operations["publicVerifyCode"];
         delete?: never;
@@ -10860,7 +10880,7 @@ export interface components {
              */
             webhook_verified_at?: string | null;
             health?: components["schemas"]["NumberHealthSummary"];
-            /** @description Health alerts of the last 7 days (list only) */
+            /** @description Health alerts of the last 7 days the caller hasn't dismissed (list only) */
             recent_alerts?: number;
             /** @description The Meta commerce catalogue linked to the number's WABA: product cards are sent from it (#66). */
             catalog_id?: string | null;
@@ -15184,6 +15204,8 @@ export interface components {
             };
             /** Format: date-time */
             created_at?: string | null;
+            /** @description The caller dismissed this alert (POST …/alerts/{alert}/dismiss); others still see it as new. */
+            dismissed: boolean;
         };
         NumberHealth: {
             /** Format: uuid */
@@ -20045,6 +20067,8 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
                 number: string;
@@ -20080,6 +20104,7 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -20092,6 +20117,8 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
                 number: string;
@@ -20108,6 +20135,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -31078,6 +31106,33 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    dismissNumberAlert: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                number: string;
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dismissed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     sendTestMessage: {
         parameters: {
             query?: never;
@@ -31565,6 +31620,8 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
                 template: string;
@@ -31580,6 +31637,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -31677,6 +31735,8 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
                 template: string;
@@ -31696,6 +31756,7 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

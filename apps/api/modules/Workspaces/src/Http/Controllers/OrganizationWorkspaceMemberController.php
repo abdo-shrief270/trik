@@ -21,7 +21,7 @@ final class OrganizationWorkspaceMemberController
     public function index(string $workspace, ActiveOrganization $active, UserLookup $users): JsonResponse
     {
         $this->assertInOrganization($workspace, $active);
-        $members = WorkspaceMember::query()->where('workspace_id', $workspace)->orderBy('created_at')->get();
+        $members = WorkspaceMember::query()->where('workspace_id', $workspace)->orderBy('created_at')->orderBy('id')->get();
         $people = $users->find(array_values($members->pluck('user_id')->all()));
 
         return response()->json(['data' => $members->map(fn (WorkspaceMember $m): array => [
