@@ -4463,8 +4463,8 @@
       "body": "It may have been removed, or it belongs to another store."
     },
     "noPermission": {
-      "title": "Only owners and admins create campaigns",
-      "body": "Ask an owner or admin of this store."
+      "title": "Your role can't create campaigns",
+      "body": "Owners, admins and marketers can. Ask an owner or an admin."
     },
     "empty": {
       "filtered": "No campaigns in this state",
@@ -4539,7 +4539,7 @@
           "utility": "Utility templates go to your existing customers, unless they opted out."
         },
         "thisOne": "This campaign",
-        "stop": "A customer who writes STOP is opted out of marketing at once.",
+        "stop": "A customer who writes STOP gets no more campaigns at once, marketing or utility. Messages about their own orders still go out.",
         "frozen": "The list is fixed when the campaign starts: customers who opt out before then are left out.",
         "addConsent": "Import customers who agreed"
       },
@@ -4974,8 +4974,8 @@
         "drop": "Drop the file here, or choose it"
       },
       "noPermission": {
-        "title": "Only owners and admins import consent",
-        "body": "Ask an owner or admin of this store."
+        "title": "Your role can't import consent",
+        "body": "Owners, admins and marketers can. Ask an owner or an admin."
       },
       "report": {
         "title": "Import finished",
