@@ -7070,11 +7070,12 @@
       }
     },
     "by": "شات من",
-    "privacy": "الخصوصية"
+    "privacy": "الخصوصية",
+    "seen": "اتشافت"
   },
   "comments": {
     "title": "الكومنتات",
-    "openCount": "{n} محمّل",
+    "openCount": "{n} مفتوحة",
     "status": {
       "label": "اعرض",
       "open": "مفتوحة",
@@ -7345,6 +7346,17 @@
       "window-closed": "وقت الرد على الشخص ده خلص.",
       "comment-rule-limit": "عندك أقصى عدد قواعد. امسح واحدة الأول.",
       "feature-disabled": "الكومنتات مش متفعّلة هنا."
+    },
+    "post": {
+      "posted": "اتنشر {day}",
+      "view": "شوف البوست",
+      "comments": {
+        "one": "كومنت واحد",
+        "two": "كومنتين",
+        "few": "{n} كومنتات",
+        "many": "{n} كومنت",
+        "other": "{n} كومنت"
+      }
     }
   },
   "customerSafety": {

@@ -77,3 +77,13 @@ describe('comments: rules', () => {
     expect(ruleServerErrors({ 'keywords.3': ['too long'], other: ['x'] })).toEqual({ keywords: 'invalid' })
   })
 })
+
+describe('posts', () => {
+  const post = { id: 'p1', caption: '\n  Winter drop \nsecond line', picture_url: null, permalink_url: null, posted_at: null, comments: 9, open: 2 }
+  it('are called by the first line of their caption, and offered once each', () => {
+    expect(postTitle(post)).toBe('Winter drop')
+    expect([postTitle({ caption: '  \n ' }), postTitle(null)]).toEqual([null, null])
+    const list = [{ id: 'a', post_id: 'p1', post: null }, { id: 'b', post_id: 'p1', post }, { id: 'c', post_id: 'p2', post: null }] as ChannelComment[]
+    expect(postsOf(list, 'p3')).toEqual([{ id: 'p3', caption: null, open: null }, { id: 'p1', caption: 'Winter drop', open: 2 }, { id: 'p2', caption: null, open: null }])
+  })
+})

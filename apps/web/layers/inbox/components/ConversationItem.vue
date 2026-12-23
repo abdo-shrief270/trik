@@ -104,7 +104,7 @@ const chips = computed<RowChip[]>(() => {
     </label>
     <NuxtLink
       :to="{ query: { ...query, c: conversation.id, p: undefined, mentions: undefined } }"
-      class="flex min-w-0 flex-1 gap-3 py-3 pe-3.5 outline-none focus-visible:shadow-focus"
+      class="flex min-w-0 flex-1 gap-2.5 py-3 pe-3.5 outline-none focus-visible:shadow-focus"
       :class="selecting ? 'ps-1.5' : 'ps-3.5'"
       :aria-current="active ? 'true' : undefined"
       :data-conversation="conversation.id"

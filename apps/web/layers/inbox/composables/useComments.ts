@@ -24,11 +24,13 @@ export function useCommentList(filters: Ref<CommentFilters>, opts: { enabled?: (
   const loadingMore = ref(false)
   const error = ref<ApiError | null>(null)
   const moreFailed = ref(false)
+  /** Every open comment of the workspace, whatever the filters (null before the first answer). */
+  const total = ref<number | null>(null)
   const on = () => opts.enabled?.() !== false
 
   async function page(cursor?: string) {
     const res = await call(useApi().GET('/channels/comments', { params: { ...inWorkspace(), query: { ...commentQuery(filters.value), per_page: 30, ...(cursor ? { cursor } : {}) } } }))
-    return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
+    return { data: res.data ?? [], next: res.meta?.next_cursor ?? null, open: res.meta?.open ?? null }
   }
 
   // each (re)load has a number: a slow answer for the filter before this one is dropped
@@ -46,6 +48,7 @@ export function useCommentList(filters: Ref<CommentFilters>, opts: { enabled?: (
       if (mine !== run) return
       items.value = r.data
       next.value = r.next
+      total.value = r.open
     } catch (e) {
       if (mine === run) error.value = asError(e)
     } finally {
@@ -77,6 +80,7 @@ export function useCommentList(filters: Ref<CommentFilters>, opts: { enabled?: (
     try {
       const r = await page()
       if (mine !== run) return
+      total.value = r.open
       items.value = mergeComments(r.data, items.value, opts.keep?.() ?? null)
       if (items.value.length <= r.data.length) next.value = r.next
     } catch {
@@ -89,11 +93,12 @@ export function useCommentList(filters: Ref<CommentFilters>, opts: { enabled?: (
     if (i >= 0) items.value[i] = c
   }
 
+  watch(() => useSessionStore().workspaceId, () => (total.value = null))
   watch([() => JSON.stringify(filters.value), () => useSessionStore().workspaceId, on], reload, { immediate: true })
   useVisiblePoll(refresh, 20_000)
   onRealtime((e) => e.type === 'resync' && void refresh())
 
-  return { items, hasMore: computed(() => !!next.value), loading, loadingMore, moreFailed, error, reload, loadMore, refresh, patchLocal }
+  return { items, hasMore: computed(() => !!next.value), loading, loadingMore, moreFailed, error, total, reload, loadMore, refresh, patchLocal }
 }
 
 /**

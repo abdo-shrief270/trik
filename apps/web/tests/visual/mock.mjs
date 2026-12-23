@@ -678,6 +678,9 @@ const COMMENTS = [
 ].map(([name, channel, text, hours, over], i) => ({
   id: uuid('id', i), account_id: uuid('account', channel === 'instagram' ? 0 : 1), channel, comment_id: `c_${i}`, post_id: i % 2 ? '178414000000771002' : '178414000000482193', parent_id: null,
   author: { id: `p_${i}`, name }, text, status: 'open', hidden: false, rule_id: null, rule_outcome: null, private_reply: null, public_reply: null, commented_at: ago(hours), created_at: ago(hours), ...over,
+  post: i % 2
+    ? { id: '178414000000771002', caption: 'وصل جديد: قمصان الكتان رجعت\nكل المقاسات من S لـ XXL، والتوصيل لكل المحافظات.', picture_url: null, permalink_url: 'https://social.example.test/p/771002', posted_at: ago(70), comments: 23, open: 7 }
+    : { id: '178414000000482193', caption: null, picture_url: null, permalink_url: null, posted_at: null, comments: 48, open: 5 },
 }))
 const ACCOUNTS = [['instagram', 'بيت القطن', 'beit.elotn'], ['messenger', 'بيت القطن', null]].map(([kind, name, username], i) => ({ id: uuid('account', i), kind, name, username, status: 'connected', created_at: ago(900) }))
 const NEWS = [
@@ -701,7 +704,7 @@ function inboxScreens(pathname, method, state) {
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, status = 200, meta) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
   const page = (rows) => ok(blank ? [] : rows, 200, { per_page: 30, next_cursor: null, prev_cursor: null, next_before: null })
-  if (pathname === '/channels/comments') return page(COMMENTS)
+  if (pathname === '/channels/comments') return ok(blank ? [] : COMMENTS, 200, { per_page: 30, next_cursor: null, prev_cursor: null, open: blank ? 0 : 12 })
   if (pathname === '/channels/comment-rules') return ok(blank ? [] : RULE_ROWS)
   if (pathname === '/channels/accounts') return ok(ACCOUNTS)
   if (/^\/channels\/comments\/[^/]+/.test(pathname)) return ok(COMMENTS.find((c) => pathname.includes(c.id)) ?? COMMENTS[0])
@@ -720,8 +723,8 @@ function inboxScreens(pathname, method, state) {
   if (/^\/profit\/orders\//.test(pathname)) return ok({ order_id: FIRST_ID, day: dayOf(1), status: 'confirming', outcome: 'open', currency: 'EGP', revenue: 125_000, product_cost: 68_000, shipping_cost: 7_500, return_cost: 0, cod_fee: 1_500, payment_fee: 0, message_cost: 200, ad_cost: 13_000, profit: 34_800, estimated: true, missing: [], attribution: null, computed_at: ago(1) })
   if (/^\/orders\/[^/]+\/courier-suggestion$/.test(pathname)) return ok({ order_id: FIRST_ID, suggested: { account_id: uuid('cour', 0), provider: 'bosta' }, basis: 'area', candidates: [{ account_id: uuid('cour', 0), provider: 'bosta', label: 'Bosta', is_default: true, level: 'area', finished: 120, delivery_rate: 0.91, refusal_rate: 0.06, avg_days_to_deliver: 2.1, avg_settlement_days: 5, score: 0.9 }], decision: null })
   if (/^\/orders\/[^/]+\/payment-links$/.test(pathname) && method === 'GET') return ok([{ id: uuid('plink', 0), order_id: FIRST_ID, account_id: null, provider: 'paymob', purpose: 'order', amount: 125_000, discount: 0, currency: 'EGP', status: 'open', url: 'https://pay.example.test/x', expires_at: new Date(Date.now() + 26 * 3_600_000).toISOString(), sent: true, created_at: ago(3) }])
-  if (/^\/webchat\/[^/]+\/session$/.test(pathname)) return state === 'gone' ? { status: 404, body: { code: 'webchat-not-found', status: 404 } } : ok({ visitor_token: 'wv1.demo.demo', expires_at: null, greeting: { ar: 'أهلاً بيك في بيت القطن. اسألنا عن المقاسات أو التوصيل أو طلبك.', en: 'Welcome! Ask us about sizes, delivery or your order.' }, whatsapp: true, realtime: null })
-  if (/^\/webchat\/[^/]+\/messages$/.test(pathname)) return ok(method === 'GET' ? [['visitor', 'الفستان الكتان البيج متاح مقاس S؟', 0.4], ['business', 'أيوه متاح. التوصيل للقاهرة بياخد يومين والدفع عند الاستلام.', 0.35]].map(([from, text, h], i) => ({ id: uuid('wm', i), from, text, created_at: ago(h) })) : { id: uuid('wm', 9), from: 'visitor', text: 'شكراً', created_at: ago(0) })
+  if (/^\/webchat\/[^/]+\/session$/.test(pathname)) return state === 'gone' ? { status: 404, body: { code: 'webchat-not-found', status: 404 } } : ok({ shop: { name: 'بيت القطن', logo_url: null }, visitor_token: 'wv1.demo.demo', expires_at: null, greeting: { ar: 'أهلاً بيك في بيت القطن. اسألنا عن المقاسات أو التوصيل أو طلبك.', en: 'Welcome! Ask us about sizes, delivery or your order.' }, whatsapp: true, realtime: null })
+  if (/^\/webchat\/[^/]+\/messages$/.test(pathname)) return ok(method === 'GET' ? [['visitor', 'الفستان الكتان البيج متاح مقاس S؟', 0.4], ['business', 'أيوه متاح. التوصيل للقاهرة بياخد يومين والدفع عند الاستلام.', 0.35]].map(([from, text, h], i) => ({ id: uuid('wm', i), from, text, agent: from === 'business' ? 'كريم' : null, created_at: ago(h) })) : { id: uuid('wm', 9), from: 'visitor', text: 'شكراً', agent: null, created_at: ago(0) }, 200, { seen_up_to: uuid('wm', 0) })
   return null
 }
 

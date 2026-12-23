@@ -7070,11 +7070,12 @@
       }
     },
     "by": "Chat by",
-    "privacy": "Privacy"
+    "privacy": "Privacy",
+    "seen": "Seen"
   },
   "comments": {
     "title": "Comments",
-    "openCount": "{n} loaded",
+    "openCount": "{n} open",
     "status": {
       "label": "Show",
       "open": "Open",
@@ -7345,6 +7346,17 @@
       "window-closed": "The time to answer this person is over.",
       "comment-rule-limit": "You have the most rules allowed. Delete one first.",
       "feature-disabled": "Comments are not turned on here."
+    },
+    "post": {
+      "posted": "Posted {day}",
+      "view": "View post",
+      "comments": {
+        "one": "1 comment",
+        "two": "2 comments",
+        "few": "{n} comments",
+        "many": "{n} comments",
+        "other": "{n} comments"
+      }
     }
   },
   "customerSafety": {
