@@ -174,8 +174,9 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
    * Sends a change made on `revision`. Refused because the automation changed since (409 `automation-changed`): when only
    * its name or state did, it goes again as it is; with nothing changed here, theirs is shown; with changes here, the
    * person keeps theirs or takes the other. Null: it was not sent, or it doesn't belong to this page any more.
+   * `keep`: how "keep mine" gets this page's draft to the API when the request itself doesn't carry it (publish).
    */
-  async function send(request: (expected: string) => Promise<{ data: AutomationDetail }>): Promise<AutomationDetail | null> {
+  async function send(request: (expected: string) => Promise<{ data: AutomationDetail }>, keep?: () => Promise<boolean>): Promise<AutomationDetail | null> {
     const asked = id.value
     for (;;) {
       try {
@@ -187,11 +188,12 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
         if (!current || current.id !== asked || current.revision === revision) throw e
         if (sameFlow(readFlow(current.definition), saved.value)) { show(current); continue }
         if (!dirty.value) { take(current); return null }
-        const keep = await new Promise<'mine' | 'theirs' | null>((answer) => { conflict.value = { current, answer } })
-        if (asked !== id.value || !keep) return null
-        if (keep === 'theirs') { take(current); return null }
+        const chosen = await new Promise<'mine' | 'theirs' | null>((answer) => { conflict.value = { current, answer } })
+        if (asked !== id.value || !chosen) return null
+        if (chosen === 'theirs') { take(current); return null }
         // theirs is known now: what is sent next replaces it, and nothing newer than it
         adopt(current)
+        if (keep && dirty.value && !(await keep())) return null
       }
     }
   }
@@ -236,7 +238,7 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
         confirmLabel: t('automations.publish.action'),
       })
       if (!ok || (dirty.value && !(await put()))) return
-      const now = await send((expected_revision) => call(useApi().POST('/automations/{automation}/publish', { ...path(), body: { expected_revision } })))
+      const now = await send((expected_revision) => call(useApi().POST('/automations/{automation}/publish', { ...path(), body: { expected_revision } })), put)
       if (!now) return
       // what was edited while it was being published stays, as an unsaved change
       adopt(now)
