@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Support\Billing\BillingGate;
+use App\Support\Mail\TrikMail;
 use App\Support\Sharding\Catalog;
 use Carbon\CarbonImmutable;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -16,6 +18,15 @@ use Modules\Workspaces\Domain\WorkspaceRole;
 require_once __DIR__.'/../BillingHelpers.php';
 
 /* Plans, the trial, self-service changes, renewals and dunning (#147, #148, #150, #151, #149). */
+
+/** The email's English text, from the data the billing code really hands over. */
+function bnText(BillingNotice $n): string
+{
+    app()->setLocale('en');
+    $mail = $n->toMail(new AnonymousNotifiable);
+
+    return $mail instanceof TrikMail ? $mail->plainText() : '';
+}
 
 beforeEach(function (): void {
     Notification::fake();
@@ -93,7 +104,9 @@ it('records a plan chosen during the trial and starts it when the trial ends: un
     billPay($this->h, $invoice['id'])->assertOk()->assertJsonPath('data.status', 'paid');
     $sub = inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data');
     expect($sub['status'])->toBe('active')->and($sub['payment_method']['last4'])->toBe('4242')->and($sub['open_invoice'])->toBeNull();
-    Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n): bool => $n->kind === 'payment_received');
+    Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n): bool => $n->kind === 'payment_received'
+        && str_contains(bnText($n), 'We received EGP ') && str_contains(bnText($n), 'Next payment: ')
+        && $n->data['amount'] === '499.00 EGP'); // what v1.7.0 reads, if a rollback finds this email in the queue
 
     // a month on: the renewal is charged to the saved method
     $this->travel(1)->months();
@@ -111,7 +124,8 @@ it('expires a trial nobody chose a plan for: a banner and no new campaigns, then
     Notification::assertSentOnDemandTimes(BillingNotice::class, 1);
     $this->travel(2)->days();
     billCycle($this->ws);
-    Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n): bool => $n->kind === 'trial_ending' && $n->data['days'] === 1);
+    Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n): bool => $n->kind === 'trial_ending' && $n->data['days'] === 1
+        && $n->data['confirmed'] === 0 && str_contains(bnText($n), 'ends in 1 day, on '));
 
     $this->travel(2)->days();
     expect(app(BillingGate::class)->restriction($this->ws))->toBe('trial_ended'); // before the cycle runs, too
@@ -264,7 +278,8 @@ it('runs dunning on a declined card: retries, then limits after the grace period
     billCycle($this->ws);
     $sub = inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data');
     expect($sub['status'])->toBe('past_due')->and($sub['access']['state'])->toBe('full')->and($sub['access']['grace_ends_at'])->not->toBeNull();
-    Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n): bool => $n->kind === 'payment_failed');
+    Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n): bool => $n->kind === 'payment_failed'
+        && str_contains(bnText($n), 'We try again on: ') && str_contains(bnText($n), 'If it is still unpaid on '));
     billPost($this->h, '/v1/billing/subscription', ['plan' => 'pro'])->assertConflict()->assertJsonPath('code', 'billing-past-due');
 
     $failed = fn (): int => inWs($this->ws, fn () => DB::table('billing_payments')->where('status', 'failed')->count());
@@ -277,6 +292,9 @@ it('runs dunning on a declined card: retries, then limits after the grace period
     $this->travel(6)->days();
     billCycle($this->ws);
     expect($failed())->toBe(3)->and(app(BillingGate::class)->restriction($this->ws))->toBe('payment_overdue');
+    // past the grace day the email no longer says that nothing has stopped, nor names a day gone by
+    Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n): bool => $n->kind === 'payment_failed' && $n->data['grace_ends'] === ''
+        && $n->data['amount'] !== '' && ! str_contains(bnText($n), 'Nothing has stopped yet') && ! str_contains(bnText($n), 'still unpaid on'));
 
     // paying the invoice at a checkout clears it
     $open = inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data.open_invoice.id');

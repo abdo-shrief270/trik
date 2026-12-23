@@ -122,8 +122,9 @@ final class FeatureViews
                 );
                 $name = (string) Catalog::table('workspaces')->where('id', $workspaceId)->value('name');
                 $asker = (string) Catalog::table('users')->where('id', $userId)->value('name');
-                foreach (Catalog::table('users')->whereIn('id', $owners)->whereNull('suspended_at')->pluck('email') as $email) {
-                    Notification::route('mail', (string) $email)->notify(new FeatureNoticeMail('upgrade', $feature, $name, $url, $asker, is_string($item['plan']) ? $item['plan'] : null));
+                $emails = Catalog::table('users')->whereIn('id', $owners)->whereNull('suspended_at')->pluck('email')->all();
+                foreach (app(MailRecipients::class)->of($workspaceId, $emails) as $to) {
+                    Notification::route('mail', $to->email)->notify((new FeatureNoticeMail('upgrade', $feature, $name, $url, $asker, is_string($item['plan']) ? $item['plan'] : null))->to($to->name, $to->locale));
                 }
 
                 return true;
@@ -190,7 +191,9 @@ final class FeatureViews
                         ->where('m.workspace_id', $workspaceId)->where('u.id', (string) $userId)->whereNull('u.suspended_at')->value('u.email');
                     if ($claimed === 1 && $email !== null) {
                         $name = (string) Catalog::table('workspaces')->where('id', $workspaceId)->value('name');
-                        Notification::route('mail', (string) $email)->notify(new FeatureNoticeMail('ready', (string) $mark->feature, $name, $url));
+                        foreach (app(MailRecipients::class)->of($workspaceId, [$email]) as $to) {
+                            Notification::route('mail', $to->email)->notify((new FeatureNoticeMail('ready', (string) $mark->feature, $name, $url))->to($to->name, $to->locale));
+                        }
                         $sent++;
                     }
                 });

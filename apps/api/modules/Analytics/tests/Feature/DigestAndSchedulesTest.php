@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Mail\TrikMail;
 use App\Support\Sharding\Catalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
@@ -63,7 +64,7 @@ describe('daily digest', function (): void {
         Notification::assertSentOnDemand(DailyDigestNotice::class, function (DailyDigestNotice $n, array $channels, object $notifiable): bool {
             $mail = $n->toMail($notifiable);
 
-            return $n->numbers['orders']['placed'] === 1 && str_contains((string) json_encode($mail->toArray()), '/unsubscribe?');
+            return $n->numbers['orders']['placed'] === 1 && $mail instanceof TrikMail && str_contains($mail->plainText(), '/unsubscribe?');
         });
     });
 
@@ -103,7 +104,7 @@ describe('weekly digest (ui-refresh A12)', function (): void {
         expect(inWs($this->ws, fn () => app(Digest::class)->send($this->ws, '2026-12-11')))->toBe(1);
         Notification::assertSentOnDemand(DailyDigestNotice::class, function (DailyDigestNotice $n, array $channels, object $notifiable): bool {
             return $n->weekly && $n->numbers['from'] === '2026-12-05' && $n->numbers['day'] === '2026-12-11' && $n->numbers['orders']['placed'] === 2
-                && str_contains((string) $n->toMail($notifiable)->subject, 'Weekly summary');
+                && str_contains((string) $n->toMail($notifiable)->subject, 'Weekly summary, 5 to 11 December 2026');
         });
 
         // the one-click header's body has no frequency: it turns the digest off

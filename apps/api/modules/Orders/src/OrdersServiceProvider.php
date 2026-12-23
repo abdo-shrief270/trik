@@ -32,6 +32,7 @@ final class OrdersServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'orders');
         // its part of a customer merge (#273)
         app(ContactMergeSteps::class)->register('orders', OrdersMergeStep::class);
         app(PersonalDataRegistry::class)->register(OrdersPersonalData::class);

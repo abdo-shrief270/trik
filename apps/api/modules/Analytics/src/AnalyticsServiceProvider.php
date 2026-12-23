@@ -23,6 +23,7 @@ final class AnalyticsServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'analytics');
         if ($this->app->runningInConsole()) {
             $this->commands([PilotReportCommand::class, ReportsTickCommand::class]);
         }
