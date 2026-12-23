@@ -78,3 +78,15 @@ export function auditDetail(data: unknown): AuditDetail | null {
   if (typeof d.succeeded === 'number' && typeof d.requested === 'number') return { kind: 'bulk', done: d.succeeded, total: d.requested }
   return null
 }
+
+/**
+ * Rows → a CSV file Excel opens in Arabic (a byte-order mark, CRLF). A cell that starts like a formula is kept as text
+ * (a leading apostrophe): names in the log are typed by people.
+ */
+export function csvFile(rows: readonly (readonly string[])[]): string {
+  const cell = (v: string) => {
+    const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+  }
+  return `\uFEFF${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`
+}

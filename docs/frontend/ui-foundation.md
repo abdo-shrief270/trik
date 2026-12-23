@@ -183,6 +183,8 @@ columns show from 1200 px.
   scrolling: a chat); models `sideOpen`, `asideOpen` (the folded panels); slots `side`, `topbar`, default, `aside`.
   - Set `asideOpen = true` each time a row is picked, before or after its details load: the folded panel opens as soon
     as `#aside` has something, and at `desk` it does nothing. Closing it (Esc, the backdrop, ✕) sets it back to false.
+    A closed panel's content is gone: while its form has unsaved changes pass `asideHeld`. Then those only emit
+    `aside-dismiss` (✕: UiEndPanel's `close`) and the page asks before it lets go (settings: `useDirtyPanel()`).
   - Without `title` **and** `#topbar` the frame draws no top bar, so no buttons for the folded panels either. A page
     with its own header must draw both itself (`sideOpen = true`, `asideOpen = true`), or the filters are
     unreachable under 1200 px.

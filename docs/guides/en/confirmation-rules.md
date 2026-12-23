@@ -130,7 +130,7 @@ it got (**Held**, **Call first**, **Deposit due**) on the board and on its page.
 
 ## Ask for a deposit
 
-**Deposits** (where Trik turned them on): choose **Share of the order** (a percent, rounded up to a whole pound) or a
+**Settings** › **Payments** › **Deposits** (where Trik turned them on): choose **Share of the order** (a percent, rounded up to a whole pound) or a
 **Fixed amount**, the **Hours to pay**, and **How to pay (transfer)**, the text the customer gets (for example your
 InstaPay address).
 

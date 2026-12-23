@@ -84,7 +84,15 @@
         "bodyMember": "Ask the workspace owner to change the plan.",
         "upgrade": "See plans"
       }
-    }
+    },
+    "organisation": "Organisation and brands",
+    "addWorkspace": "Add a workspace",
+    "addWorkspaceHint": "For another brand or shop. It gets its own numbers, orders and team.",
+    "workspaceName": "Name",
+    "workspaceAdded": "{name} is ready.",
+    "workspaceLimit": "This organisation has the most workspaces allowed. Write to support to raise the limit.",
+    "jump": "Press {keys} to jump straight to one.",
+    "twoStepOn": "Two-step on"
   },
   "roles": {
     "owner": "Owner",
@@ -1955,30 +1963,43 @@
   },
   "settingsNav": {
     "account": "Account",
-    "workspace": "Workspace",
+    "workspace": "General",
     "audit": "Audit log",
     "organisation": "Organisation",
     "stores": "Stores",
-    "confirmation": "Confirmation rules",
+    "confirmation": "Confirmation",
     "risk": "Refusal risk",
-    "privacy": "Privacy requests",
+    "privacy": "Privacy",
     "team": "Team",
     "whatsapp": "WhatsApp",
     "label": "Settings sections",
     "groups": {
       "workspace": "Workspace",
       "orders": "Orders",
-      "inbox": "Inbox"
+      "inbox": "Inbox",
+      "you": "You",
+      "channels": "Channels",
+      "selling": "Selling",
+      "control": "Control"
     },
-    "shipping": "Shipping updates",
+    "shipping": "Shipping",
     "billing": "Billing",
     "quickReplies": "Quick replies",
     "tags": "Tags",
-    "teamHours": "Team & hours",
-    "customFields": "Custom fields",
+    "teamHours": "Teams and hours",
+    "customFields": "Customer fields",
     "chatLinks": "Chat links",
-    "messageCosts": "WhatsApp costs & budget",
-    "reportEmails": "Report emails"
+    "messageCosts": "Message costs",
+    "reportEmails": "Report emails",
+    "profile": "Profile",
+    "security": "Security",
+    "features": "Features",
+    "social": "Social channels",
+    "widget": "Website chat",
+    "payments": "Payments",
+    "ai": "AI agent",
+    "selling": "Selling in chat",
+    "developers": "Developers"
   },
   "stores": {
     "title": "Connected stores",
@@ -2314,7 +2335,8 @@
         "delivery-pending": "This delivery is still being retried.",
         "key-revoked": "This key was revoked.",
         "store-not-connected": "Connect the store again first."
-      }
+      },
+      "signature": "Check the Trik-Signature header with your signing secret, so you know a message really came from Trik."
     },
     "claim": {
       "expired": "This install from Shopify has expired or was started in another browser. Connect again to finish.",
@@ -2330,7 +2352,8 @@
       "not-received": "WooCommerce didn't send the keys. Try again.",
       "forbidden": "Your role can't connect stores.",
       "store-connected-elsewhere": "This store is connected to another Trik workspace. Disconnect it there first."
-    }
+    },
+    "opened": "You came from Shopify. {shop} is connected to Trik."
   },
   "risk": {
     "title": "Refusal risk",
@@ -2415,7 +2438,8 @@
     "kind": {
       "data_request": "Customer data request",
       "customer_redact": "Customer erasure",
-      "shop_redact": "Store erasure"
+      "shop_redact": "Store erasure",
+      "customer_erase": "Customer asked to be forgotten"
     },
     "status": {
       "pending": "In progress",
@@ -2586,7 +2610,21 @@
       "campaign": "Campaigns",
       "compliance": "Privacy",
       "support_access": "Support access",
-      "commerce": "Stores"
+      "commerce": "Stores",
+      "ai": "AI agent",
+      "automation": "Automations",
+      "billing": "Billing",
+      "branch": "Branches",
+      "channels": "Channels",
+      "chat_link": "Chat links",
+      "couriers": "Shipping",
+      "developer": "Developers",
+      "inbox": "Inbox",
+      "message_costs": "Message costs",
+      "payments": "Payments",
+      "team": "Teams and hours",
+      "website_button": "Website button",
+      "whatsapp": "WhatsApp"
     },
     "roleChange": "{from} → {to}",
     "bulk": "{done} of {total} orders",
@@ -2703,7 +2741,16 @@
     "risk": "Refusal risk",
     "compliance": "Privacy requests",
     "workspace": "Team and workspace",
-    "billing": "Billing"
+    "billing": "Billing",
+    "automations": "Automations",
+    "team": "Supervision and quality",
+    "payments": "Payments",
+    "profit": "Costs and profit",
+    "ai": "AI agent",
+    "channels": "Channels and chat links",
+    "developer": "Developers",
+    "message_costs": "Message budget",
+    "selling": "Selling in chat"
   },
   "perms": {
     "inbox": {
@@ -2711,6 +2758,16 @@
         "view": "read conversations",
         "reply": "reply to customers",
         "assign": "assign conversations to anyone"
+      },
+      "notes": {
+        "create": "Write internal notes",
+        "delete_any": "Delete anyone's notes"
+      },
+      "quick_replies": {
+        "manage": "Manage shared quick replies"
+      },
+      "tags": {
+        "manage": "Manage tags"
       }
     },
     "orders": {
@@ -2725,6 +2782,12 @@
       "settings": {
         "view": "see the rules",
         "manage": "change the rules"
+      },
+      "calls": {
+        "work": "Work the call queue"
+      },
+      "holds": {
+        "release": "Release held orders"
       }
     },
     "couriers": {
@@ -2734,6 +2797,21 @@
       },
       "shipments": {
         "create": "book shipments"
+      },
+      "accounts": {
+        "view": "See courier accounts",
+        "manage": "Connect and change courier accounts"
+      },
+      "settlements": {
+        "view": "See courier settlements",
+        "manage": "Import courier settlements"
+      },
+      "scorecard": {
+        "view": "See the courier scorecard"
+      },
+      "returns": {
+        "request": "Record a return or exchange",
+        "manage": "Approve and settle returns"
       }
     },
     "campaigns": {
@@ -2746,17 +2824,41 @@
     },
     "contacts": {
       "contacts": {
-        "view": "see contacts"
+        "view": "see contacts",
+        "block": "Block and unblock customers",
+        "import": "Import customers from a file",
+        "export": "Export customers to a file",
+        "merge": "Merge duplicate customers"
       },
       "consent": {
         "view": "see who agreed to marketing",
         "manage": "record and import consent"
+      },
+      "attributes": {
+        "manage": "Manage customer fields"
+      },
+      "segments": {
+        "view": "See segments",
+        "manage": "Create and change segments"
+      },
+      "deals": {
+        "view": "See deals",
+        "manage": "Create, move and close deals"
+      },
+      "pipeline": {
+        "manage": "Change the deal stages"
+      },
+      "tasks": {
+        "manage": "Create and finish tasks"
       }
     },
     "analytics": {
       "reports": {
         "view": "see results and reports",
         "manage": "change report settings"
+      },
+      "performance": {
+        "view": "See their own performance"
       }
     },
     "whatsapp": {
@@ -2777,6 +2879,10 @@
       "stores": {
         "view": "see connected stores",
         "manage": "connect and disconnect stores"
+      },
+      "catalog": {
+        "view": "See products and stock",
+        "manage": "Manage products and stock"
       }
     },
     "risk": {
@@ -2789,6 +2895,10 @@
       "requests": {
         "view": "see privacy requests",
         "export": "download a customer's data"
+      },
+      "retention": {
+        "view": "See how long data is kept",
+        "manage": "Change how long data is kept"
       }
     },
     "workspace": {
@@ -2805,6 +2915,121 @@
       "workspace": {
         "update": "change workspace settings",
         "delete": "delete the workspace"
+      },
+      "teams": {
+        "view": "See teams, hours and inbox rules",
+        "manage": "Manage teams, hours, assignment and automatic messages"
+      },
+      "branches": {
+        "view": "See branches",
+        "manage": "Manage branches"
+      }
+    },
+    "automations": {
+      "automations": {
+        "view": "See automations and their results",
+        "manage": "Create, publish and pause automations"
+      }
+    },
+    "team": {
+      "supervision": {
+        "view": "See who is answering, live",
+        "manage": "Take over conversations and write coaching notes"
+      },
+      "quality": {
+        "view": "See quality reviews and scores",
+        "review": "Review conversations for quality",
+        "manage": "Manage quality checklists"
+      },
+      "targets": {
+        "view": "See targets and results",
+        "manage": "Set targets and commission"
+      },
+      "commission": {
+        "view_all": "See everyone's targets and commission"
+      }
+    },
+    "payments": {
+      "deposits": {
+        "record": "Ask for deposits and record them",
+        "waive": "Confirm without the deposit"
+      },
+      "accounts": {
+        "view": "See payment accounts",
+        "manage": "Connect and change payment accounts"
+      },
+      "links": {
+        "create": "Send and cancel payment links",
+        "refund": "Refund payments"
+      }
+    },
+    "profit": {
+      "finance": {
+        "read": "See profit, costs and ad spend"
+      },
+      "costs": {
+        "manage": "Enter costs and exchange rates"
+      },
+      "ad_spend": {
+        "manage": "Connect ad accounts and import spend"
+      }
+    },
+    "ai": {
+      "assist": {
+        "use": "Use the AI assistant in conversations"
+      },
+      "settings": {
+        "view": "See the AI agent's settings and results",
+        "manage": "Set up the AI agent, its knowledge and budget"
+      },
+      "answers": {
+        "review": "Rate and correct the AI agent's answers"
+      }
+    },
+    "channels": {
+      "links": {
+        "view": "See chat links and their numbers",
+        "manage": "Manage chat links and the website button"
+      },
+      "accounts": {
+        "view": "See connected pages and website chat",
+        "manage": "Connect pages and set up website chat"
+      },
+      "identities": {
+        "link": "Link a social profile to a customer"
+      },
+      "comments": {
+        "view": "See comments",
+        "reply": "Reply to and hide comments",
+        "rules": "Manage automatic comment replies"
+      }
+    },
+    "developer": {
+      "api": {
+        "manage": "Manage API keys and webhooks"
+      }
+    },
+    "message_costs": {
+      "budget": {
+        "manage": "Set the message budget"
+      }
+    },
+    "billing": {
+      "subscription": {
+        "view": "See the plan and invoices",
+        "manage": "Change the plan and pay"
+      },
+      "exports": {
+        "create": "Export all the workspace's data"
+      }
+    },
+    "selling": {
+      "carts": {
+        "manage": "Fill and check out carts in chat"
+      },
+      "settings": {
+        "view": "See selling settings",
+        "manage": "Manage discounts and shipping rates"
       }
     }
   },
@@ -6093,7 +6318,8 @@
       "saved": "Scheduled report saved.",
       "formerMember": "Former member",
       "limit": "You have reached the limit of {n} scheduled reports.",
-      "ownersOnly": "Owners and admins can also schedule weekly and monthly reports for the team."
+      "ownersOnly": "Owners and admins can also schedule weekly and monthly reports for the team.",
+      "one": "Scheduled report"
     }
   },
   "unsubscribe": {
@@ -8906,6 +9132,1917 @@
         "action": "Open the team",
         "done": "Your team is here."
       }
+    }
+  },
+  "settingsUi": {
+    "back": "Back to settings",
+    "unsaved": "1 unsaved change | {n} unsaved changes",
+    "discard": "Discard",
+    "save": "Save changes",
+    "saveBar": "Unsaved changes",
+    "saved": "Saved.",
+    "savedAtOnce": "Saved at once",
+    "search": "Search settings",
+    "noMatch": "No setting matches \"{q}\"",
+    "noMatchBody": "Try another word, or clear the search.",
+    "clearSearch": "Clear search",
+    "readOnly": "Your role can see this but not change it.",
+    "leave": {
+      "title": "Leave without saving?",
+      "body": "The changes you made on this page are not saved yet. If you leave, they are lost.",
+      "confirm": "Leave and lose them",
+      "stay": "Stay here"
+    },
+    "secret": {
+      "once": "Copy it now and keep it somewhere safe. Trik will not show it again.",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "copiedShort": "Copied",
+      "copyFailed": "Could not copy. Select the text and copy it yourself.",
+      "done": "I have saved it",
+      "label": "Secret"
+    },
+    "seePlans": "See plans",
+    "guide": "Read the guide",
+    "done": "Done",
+    "now": "Now",
+    "changed": "Changed",
+    "profile": {
+      "sub": "Your name, language, status and what Trik tells you",
+      "you": "You",
+      "nameHint": "Customers never see it. Your team does.",
+      "emailHint": "You sign in with it.",
+      "changeEmail": "Change email",
+      "changeEmailIntro": "We send a link to the new address. Until you open it, you sign in with the current one.",
+      "newEmail": "New email",
+      "sendLink": "Send the link",
+      "emailSame": "This is already your email.",
+      "emailRefused": "This address can't be used. Try another one.",
+      "emailSent": "Check the new address for the link. Nothing there? Use another address.",
+      "emailPending": "Waiting for you to open the link we sent to {email}. It works for an hour.",
+      "emailCancel": "Cancel the change",
+      "emailCancelled": "Your email stays as it is.",
+      "role": "Workspace and role",
+      "roleHint": "Only an owner or admin can change your role.",
+      "look": "Language and look",
+      "theme": "Theme",
+      "themeHint": "Kept on this device.",
+      "statusSub": "Only online agents get conversations automatically. You can also change it from your photo in the rail.",
+      "notifications": "Notifications",
+      "notificationsSub": "Pick how each thing reaches you.",
+      "tellMe": "Tell me when",
+      "dailySummary": "Yesterday's orders and results by email: choose it in",
+      "noChannel": "Not at all",
+      "channelSoon": "Not available yet",
+      "seen": "How the team sees you",
+      "open": "Open conversations",
+      "teams": "Teams",
+      "shift": "Shift",
+      "onShift": "On shift",
+      "offShift": "Off shift",
+      "capacity": "Capacity",
+      "noLimit": "No limit",
+      "channels": {
+        "in_app": "In Trik",
+        "sound": "Sound",
+        "email": "Email",
+        "push": "Phone"
+      },
+      "channelHint": {
+        "in_app": "Under the bell",
+        "sound": "While Trik is open",
+        "email": "To your sign-in email",
+        "push": "From the Trik app"
+      },
+      "events": {
+        "assigned": {
+          "title": "A conversation is assigned to me",
+          "hint": "Also when a teammate hands one over"
+        },
+        "mentioned": {
+          "title": "Someone mentions me",
+          "hint": "In an internal note"
+        },
+        "customer_replied": {
+          "title": "A customer replies",
+          "hint": "In a conversation that is mine"
+        },
+        "order_needs_call": {
+          "title": "An order needs a call",
+          "hint": "No reply after the reminders"
+        },
+        "delivery_failed": {
+          "title": "A delivery fails",
+          "hint": "The courier could not hand it over"
+        },
+        "campaign_finished": {
+          "title": "My campaign finishes",
+          "hint": "Every message went out"
+        }
+      }
+    },
+    "security": {
+      "sub": "Your password, two-step sign-in and where you are signed in",
+      "password": "Password",
+      "passwordSub": "Changing it signs out every other device.",
+      "current": "Current password",
+      "next": "New password",
+      "repeat": "Repeat the new password",
+      "change": "Change password",
+      "samePassword": "Pick a password you aren't using now.",
+      "passwordChanged": "Password changed. Your other devices were signed out.",
+      "forgot": "Forgot it? Email me a reset link",
+      "resetSent": "We sent a reset link to {email}.",
+      "app": "Authenticator app",
+      "appOn": "Turning it off asks for your password and a code.",
+      "appOff": "Google Authenticator, Microsoft Authenticator, 1Password…",
+      "codes": "Recovery codes",
+      "codesLeft": "{n} of 10 left.",
+      "codesHint": "New codes make the old ones stop working.",
+      "codesNew": "Made just now. The old ones stopped working.",
+      "codesKeep": "Save these somewhere safe",
+      "codesOnce": "Each one works once. You won't see them again.",
+      "device": "Device",
+      "ip": "IP address",
+      "lastActive": "Last active",
+      "unknown": "Don't recognise one? Sign it out, then change your password.",
+      "others": "Sign out of all other devices",
+      "othersTitle": "Sign out everywhere else?",
+      "othersBody": "Your other browsers and phones need your password to come back. This device stays signed in.",
+      "othersDone": "Your other devices were signed out.",
+      "here": "Sign out of Trik here",
+      "hereHint": "You stay signed in on your other devices.",
+      "twoFactorNote1": "After your password, Trik asks for a 6-digit code from an authenticator app on your phone.",
+      "twoFactorNote2": "Someone with your password alone can't get in.",
+      "twoFactorNote3": "Lost the phone? A recovery code signs you in once.",
+      "codesShow": "Show the new codes"
+    },
+    "twoFactor": {
+      "step1": "Confirm your password",
+      "step1Done": "Confirmed",
+      "step2": "Add Trik to your authenticator app",
+      "step2Done": "Added",
+      "step3": "Save your recovery codes",
+      "step3Now": "Keep them where you keep passwords, not on the same phone.",
+      "step3Later": "Ten codes, in case you lose your phone. You get them after the code is right.",
+      "scan": "1. Scan this code",
+      "add": "1. Add the account in the app",
+      "addHint": "You can't scan a code on this same phone: open the app from here, or copy the key.",
+      "openApp": "Open the authenticator app",
+      "otherDevice": "The app is on another device? Show the QR code",
+      "cantScan": "Can't scan it? Type this key in the app",
+      "orType": "Or type this key yourself",
+      "copyKey": "Copy the key",
+      "account": "Account:",
+      "enter": "2. Enter the 6-digit code the app shows",
+      "enterHint": "A new one every 30 seconds. Trik checks it as soon as the sixth digit is in.",
+      "nothingYet": "Nothing changes until the code is right.",
+      "savedThem": "I saved these codes somewhere safe",
+      "finish": "Finish",
+      "finishHint": "Two-step sign-in is already on.",
+      "refused": "If the code is refused",
+      "refusal": {
+        "wrong": {
+          "title": "That code isn't right.",
+          "body": "Try the newest code from your app."
+        },
+        "locked": {
+          "title": "Too many wrong codes.",
+          "body": "Wait 15 minutes and try again. Nothing was turned on."
+        }
+      },
+      "after": "After you finish",
+      "otherDevices": "Other devices",
+      "staySignedIn": "Stay signed in",
+      "nextSignIn": "Next sign-in",
+      "passwordThenCode": "Password, then a code"
+    },
+    "goodToKnow": "Good to know",
+    "workspace": {
+      "askSupport": "Ask support",
+      "id": "Workspace ID",
+      "idHint": "Support may ask for it.",
+      "copyId": "Copy the workspace ID",
+      "formats": "Time and money",
+      "exampleDate": "A date and time",
+      "exampleAmount": "An amount typed in Trik",
+      "examples": "Where this shows",
+      "examplesSub": "With the settings on this page:",
+      "note1": "Trik uses the time zone for the dates it shows, working hours, reports and budgets.",
+      "note2": "The currency is for amounts typed in Trik. An order keeps the currency its store sent.",
+      "danger": "Danger zone",
+      "delete": "Delete this workspace",
+      "deleteHint": "Conversations, orders, customers and settings are erased. This can't be undone, so Trik support does it with you."
+    },
+    "actions": "Actions",
+    "status": "Status",
+    "team": {
+      "sub": "Who works in this workspace, and what each person can do",
+      "of": "{n} of {all}",
+      "members": "Members",
+      "member": "Member",
+      "roles": "Roles",
+      "role": "Role",
+      "rolesSub": "Pick a role to see what it can do. Custom roles are yours to change.",
+      "seats": "{n} of {seats} seats on {plan}.",
+      "seatsHint": "A new person needs a free seat.",
+      "search": "Search people",
+      "nobody": "Nobody matches this search",
+      "expires": "Expires",
+      "by": "Invited by",
+      "invitationsSub": "Sent, not used yet. A link works once, for 7 days, and only for that email address.",
+      "noInvitations": "No open invitations",
+      "noInvitationsBody": "People you invite wait here until they join.",
+      "peopleHead": "People",
+      "people": "1 person | {n} people",
+      "canDo": "What it can do",
+      "builtIn": "Built in",
+      "custom": "Custom",
+      "builtInRole": "Built-in role",
+      "customRole": "Custom role",
+      "newRole": "New role",
+      "copyRole": "New role from {name}",
+      "roleName": "Role name",
+      "roleFor": "What it is for",
+      "roleForHint": "Shown when you pick a role for someone.",
+      "startFrom": "Start from",
+      "startPick": "Pick a role",
+      "startFromHint": "Copies that role's permissions, up to your own. You can change them below.",
+      "roleNameTaken": "Pick another name: this one is used or not allowed.",
+      "roleSaved": "Role saved.",
+      "saveRole": "Save role",
+      "deleteRole": "Delete",
+      "deleteRoleTitle": "Delete the role {name}?",
+      "deleteRoleBody": "Nobody has this role. This can't be undone.",
+      "roleDeleted": "Role deleted.",
+      "roleInUse": "Move the people here to another role before you delete it.",
+      "yes": "yes",
+      "no": "no",
+      "actionsFor": "Actions for {name}",
+      "ownersOnly": "Only owners have this",
+      "pickOne": "Pick at least one thing this role can do.",
+      "ownRole": "This is your own role: ask an owner or another admin to change it."
+    },
+    "howItWorks": "How it works",
+    "refresh": "Refresh",
+    "teamHours": {
+      "now": "Right now",
+      "customers": "What customers get",
+      "customersHint": "The away message, outside working hours.",
+      "note1": "Hours decide when Trik assigns, when the away message goes out and how response targets count.",
+      "note2": "A person can have their own hours: set them in Team now.",
+      "note3": "Teams give a kind of request its own queue and its own assignment rule."
+    },
+    "open": "Open",
+    "exportCsv": "Export CSV",
+    "org": {
+      "brand": "Brand",
+      "brands": "Brands",
+      "brandsSub": "Every workspace of {name}, compared for the same days.",
+      "period": "Period",
+      "orders": "Orders",
+      "confirmed": "Confirmed",
+      "delivered": "Delivered",
+      "cost": "Message cost",
+      "all": "All brands",
+      "notMember": "You are not a member",
+      "openBrand": "Open {name}",
+      "perBrand": "Each brand is a workspace with its own plan. To change one, switch to that workspace.",
+      "hidden": "{n} more are left out: your role there doesn't see reports.",
+      "reportFailed": "We couldn't load the comparison.",
+      "billingFailed": "We couldn't load the plans and invoices.",
+      "people": "People",
+      "peopleSub": "Everyone in the organisation, whatever brand they work in.",
+      "person": "Person",
+      "role": "Role in the organisation",
+      "roleOf": "Role of {name} in the organisation",
+      "noBrands": "No brand yet",
+      "place": "Add to a brand",
+      "placeOne": "Add {name} to a brand",
+      "placeTitle": "Add {name} to a brand",
+      "placeHint": "What they can do in that brand.",
+      "placed": "{name} was added.",
+      "rolesHint": "Owner and Admin manage brands and people. Billing sees plans and invoices. Member only works inside brands.",
+      "remove": "Remove from everything",
+      "removeTitle": "Remove {name} from the organisation?",
+      "removeBody": "They lose access to every brand of the organisation at once. What they wrote stays.",
+      "lastOwner": "An organisation needs at least one owner.",
+      "transfers": "Transfers",
+      "transfersSub": "Move a brand to another organisation, or take one in.",
+      "transfersFoot": "Accepting moves the brand, its data and its bill to this organisation.",
+      "sendOut": "Transfer a brand out",
+      "direction": "Direction",
+      "incoming": "Coming in",
+      "outgoing": "Going out",
+      "otherSide": "From / to",
+      "asked": "Asked on",
+      "waitingYou": "Waiting for you",
+      "transferStatus": {
+        "pending": "Waiting",
+        "accepted": "Accepted",
+        "declined": "Declined",
+        "cancelled": "Cancelled",
+        "expired": "Expired"
+      },
+      "accept": "Accept",
+      "acceptTitle": "Take {name} into this organisation?",
+      "accepted": "The brand is in your organisation now.",
+      "decline": "Decline",
+      "declineTitle": "Decline {name}?",
+      "cancel": "Cancel the request",
+      "cancelTitle": "Cancel the transfer of {name}?",
+      "dropped": "Done: the brand stays where it is.",
+      "noTransfers": "No transfers",
+      "noTransfersBody": "A brand on its way in or out shows here until both owners agree.",
+      "id": "Organisation ID",
+      "idHint": "To take a brand in, give this to the owner who sends it.",
+      "copyId": "Copy the organisation ID",
+      "toId": "The other organisation's ID",
+      "toIdHint": "Its owner finds it on this same page, under Transfers.",
+      "badId": "This is not another organisation's ID. Check it with its owner.",
+      "keep": "Its members keep their access",
+      "keepHint": "Off: everyone but the new owner is removed from the brand.",
+      "ask": "Send the request",
+      "sent": "Sent. The brand moves when the other owner accepts.",
+      "invoices": "Invoices of every brand",
+      "invoicesTab": "Invoices",
+      "transferErrors": {
+        "workspace-limit": "This organisation has reached its limit of brands. Write to Trik support.",
+        "transfer-open": "This brand already has a transfer waiting.",
+        "transfer-closed": "This transfer was already answered.",
+        "transfer-expired": "This request waited too long. Ask again.",
+        "transfer-stale": "The brand is no longer in the organisation that asked.",
+        "transfer-cross-shard": "Trik support has to do this move. Write to us.",
+        "workspace-suspended": "A suspended workspace can't move. Write to Trik support.",
+        "workspace-deletion-pending": "This workspace is being deleted, so it can't move.",
+        "transfer-not-found": "We can't find this transfer any more.",
+        "organization-not-found": "There is no organisation with this ID."
+      },
+      "roleTitle": "Make {name} {role} in the organisation?",
+      "roleBody": "It applies at once.",
+      "roleOwner": "An owner can do anything here: add and remove people, move brands, and take this role from you. It applies at once.",
+      "roleFromOwner": "They stop being an owner at once. An organisation always keeps one owner."
+    },
+    "notNow": "Not now",
+    "billing": {
+      "usageSub": "You pay for orders that arrive in Trik, not for messages.",
+      "change": "Change plan",
+      "keptPlan": "{plan} isn't sold in {currency}, so the plan renewed on {kept}.",
+      "coupon": "Discount code",
+      "noCoupon": "None on this plan.",
+      "noCouponOwner": "None on this plan. You can add one when you choose a plan.",
+      "credit": "{amount}. Credit pays your next invoices first.",
+      "compare": "Compare plans",
+      "chosen": "Chosen",
+      "for": "For",
+      "invoicesSub": "Pick one to see its lines.",
+      "priceMonth": "Price a month",
+      "priceYear": "Price a year",
+      "extra": "Extra order",
+      "extraOver": "{price} each over {n}",
+      "seats": "Seats",
+      "numbers": "Numbers",
+      "campaigns": "Campaign messages a day",
+      "renews": "Renews {date}",
+      "ends": "Ends {date}",
+      "each": {
+        "month": "{plan}, every month",
+        "year": "{plan}, every year"
+      },
+      "fromTo": "{from} to {to}",
+      "from": "From {plan} · {interval}",
+      "whenTitle": "When it applies",
+      "amountLater": "You see the exact amount on the payment page.",
+      "changes": "What changes",
+      "short": "You have {used} orders this period: {over} more than {plan} includes.",
+      "back": "Back to Billing",
+      "cancelBody": "Your plan stays as it is until {date}, the end of the period you paid for. Nothing is deleted, and you can resume before that date.",
+      "cancelHint": "Your plan keeps working until {date}, and you can resume it until then.",
+      "keeps": "Keeps working after {date}",
+      "stops": "Stops after {date}",
+      "keep1": "Orders keep arriving and being confirmed",
+      "keep2": "The inbox, your customers and your reports",
+      "keep3": "Campaigns already running finish",
+      "stop1": "Starting new campaigns",
+      "past": "When you pass the included orders",
+      "pastSub": "Choose once. It applies to every period until you change it.",
+      "allow": "Keep going and pay for each extra order",
+      "allowHint": "{price} an order on {plan}, added to the next invoice.",
+      "allowForecast": "Forecast this period: {amount}.",
+      "cap": "Keep going up to a limit",
+      "capHint": "After it, automatic confirmation messages wait until the next period or an upgrade.",
+      "block": "Stop at the limit",
+      "blockHint": "New orders still arrive and your team can work them by hand. Automatic confirmation messages wait until the next period or an upgrade.",
+      "capField": "Extra orders at most",
+      "capFieldHint": "In each period.",
+      "capError": "Enter a whole number, 0 or more.",
+      "stopped": "Automatic confirmation is waiting now: {n} orders were held back this period. Raise the limit or upgrade to continue.",
+      "allBrands": "The invoices of every brand are under",
+      "chargedNow": "It is charged to {method} right away. The exact amount is on the invoice."
+    },
+    "showAll": "Show all {n}",
+    "whatsapp": {
+      "sub": "The numbers your team chats and confirms orders from",
+      "number": "Number",
+      "team": "New chats go to",
+      "used": "Used in 24 hours",
+      "messages": "Messages",
+      "never": "Never reaches WhatsApp",
+      "arrive": "Arrive",
+      "unchecked": "Not checked yet",
+      "testFree": "The test number doesn't count.",
+      "alerts": "Alerts",
+      "alertsSub": "What WhatsApp told us about your numbers. Dismiss one when you have dealt with it.",
+      "openAlerts": "{n} open",
+      "seeTemplates": "See templates",
+      "saveNumber": "Save number",
+      "before": "Before you send",
+      "statuses": "Template status",
+      "status": {
+        "draft": "Only in Trik",
+        "pending": "Minutes, sometimes a day",
+        "approved": "Ready to send",
+        "rejected": "Shows WhatsApp's reason and what to change",
+        "paused": "Reported too often; back in a few hours"
+      },
+      "howApproval": "How approval works",
+      "ready": "Ready templates",
+      "readySub": "Written to pass WhatsApp's review. Use one and it becomes a draft you can change.",
+      "searchTemplates": "Search templates",
+      "mine": "Your templates",
+      "pick": "Pick a template",
+      "pickBody": "Its text opens here to edit. Or write a new one."
+    },
+    "connect": "Connect",
+    "stores": {
+      "sub": "Orders arrive in Trik by themselves, and Trik tells the store what happened",
+      "stopped": "{name} needs attention.",
+      "look": "See what to do",
+      "yours": "Your stores",
+      "yoursSub": "Pick a store to see its health and what Trik sends back.",
+      "store": "Store",
+      "problem": "Problem",
+      "unfinished": "Not finished",
+      "notNeeded": "Not needed",
+      "orders": "{n} orders",
+      "products": "{n} products",
+      "customers": "{n} customers",
+      "another": "Connect another store",
+      "anotherSub": "Each store sends its orders to this workspace.",
+      "health": "Health",
+      "devHint": "API keys and webhooks",
+      "heard": "Last heard"
+    },
+    "sheet": {
+      "notYet": "Not syncing yet",
+      "account": "Google account",
+      "spreadsheet": "The spreadsheet",
+      "required": "Required",
+      "working": "Working with the sheet",
+      "note1": "Keep the header row and don't rename the tab: Trik finds columns by their place.",
+      "note2": "Change a status in the sheet and it comes back to Trik in a few minutes.",
+      "note3": "Add your own columns anywhere after the ones chosen here."
+    },
+    "none": "None",
+    "delete": "Delete",
+    "disconnect": "Disconnect",
+    "tryAgain": "Try again",
+    "addWord": "Add",
+    "removeWord": "Remove {word}",
+    "changedOn": "Changed on {date}",
+    "optionalUpTo": "Optional, up to {n} characters.",
+    "links": {
+      "sub": "Links and QR codes that open a WhatsApp chat with you, and which ones bring orders",
+      "link": "Link",
+      "where": "Where",
+      "anywhere": "Anywhere",
+      "search": "Search links",
+      "totals": "{links} links · {clicks} clicks · {orders} orders",
+      "onOne": "{name} is on",
+      "noMatch": "No link matches",
+      "save": "Save link",
+      "button": "Want a chat button on your website? It uses one of these links, so its clicks are counted here.",
+      "setUp": "Set up in Website chat"
+    },
+    "social": {
+      "sub": "Instagram and Messenger chats in the same inbox as WhatsApp",
+      "connect": "Connect a Page",
+      "accounts": "Accounts",
+      "accountsSub": "Sign in with Facebook, pick the Page, then choose Messenger, Instagram or both. Disconnecting keeps the conversations.",
+      "account": "Account",
+      "channel": "Channel",
+      "facebookPage": "Facebook Page",
+      "since": "Connected",
+      "ended": "Ended {date}",
+      "pageWord": "Page",
+      "state": {
+        "active": "Active",
+        "disconnected": "Disconnected"
+      },
+      "again": "Connect again",
+      "none": "No Page connected yet",
+      "noneBody": "Connect one and its messages arrive in the inbox.",
+      "disconnectTitle": "Disconnect {name}?",
+      "disconnectBody": "New messages stop arriving here. The conversations you have stay.",
+      "disconnected": "Disconnected.",
+      "connected": "Connected. New messages arrive in the inbox.",
+      "opening": "Opening Facebook…",
+      "page": "Page",
+      "channels": "What to connect",
+      "noPages": "Facebook gave Trik no Page",
+      "noPagesBody": "Try again and tick at least one Page you manage.",
+      "noInstagram": "No Instagram account linked",
+      "noInstagramHint": "Link a professional Instagram account to this Page in Facebook first.",
+      "errors": {
+        "connect-state-invalid": "This sign-in doesn't match this workspace. Start again.",
+        "connect-expired": "This sign-in took too long, or was started somewhere else. Start again.",
+        "connect-closed": "This sign-in was already used. Start again.",
+        "no-instagram-account": "This Page has no professional Instagram account.",
+        "account-connected-elsewhere": "This account is connected in another Trik workspace. Disconnect it there first.",
+        "not-ready": "Connecting Facebook isn't ready yet. Write to Trik support.",
+        "blocked": "Your browser blocked Facebook's window. Allow it, or turn off the ad blocker, then try again.",
+        "cancelled": "Facebook closed without connecting.",
+        "connect-token-invalid": "Facebook didn't accept the sign-in. Start again.",
+        "meta-not-configured": "Connecting Facebook isn't ready yet. Write to Trik support.",
+        "page-access-removed": "Trik no longer has access to this Page. Sign in with Facebook again.",
+        "connect-failed": "Facebook refused the connection. Check that you manage this Page, then try again."
+      },
+      "replies": "Comment replies",
+      "repliesSub": "Answer comments on your posts by themselves: a private message, a public reply, or both.",
+      "rule": "Rule",
+      "newRule": "New rule",
+      "applies": "Applies to",
+      "has": "When a comment has",
+      "privateHead": "Private reply",
+      "public": "Public replies",
+      "onHead": "On",
+      "onOne": "{name} is on",
+      "on": "This rule is on",
+      "order": "Order",
+      "up": "Move {name} up",
+      "down": "Move {name} down",
+      "everyPost": "Every post",
+      "nPosts": "1 post | {n} posts",
+      "allAccounts": "All accounts",
+      "everyAccount": "Every Page and Instagram account",
+      "anyComment": "Any comment",
+      "sends": "Sends",
+      "variants": "1 variant | {n} variants",
+      "noRules": "No rules yet",
+      "noRulesBody": "A rule sees a comment with your words and answers it for you.",
+      "rulesFoot": "{n} of {max} rules. The first rule that matches a comment answers it.",
+      "when": "When",
+      "then": "Then",
+      "ruleName": "Rule name",
+      "keywords": "Keywords",
+      "keywordsHint": "Up to 20. Empty: every comment.",
+      "posts": "Post IDs",
+      "postsHint": "Up to 50. Empty: every post.",
+      "private": "Private reply (in their inbox)",
+      "privateHint": "One per comment, within 7 days.",
+      "publicHint": "Up to 5. Trik picks one per comment so replies don't look copied.",
+      "variant": "Public reply {n}",
+      "addVariant": "Add a variant",
+      "removeVariant": "Remove public reply {n}",
+      "replyNeeded": "Write a private reply, a public one, or both.",
+      "saveRule": "Save rule",
+      "ruleSaved": "Rule saved.",
+      "ruleDeleted": "Rule deleted.",
+      "deleteRule": "Delete the rule {name}?",
+      "deleteRuleBody": "Trik stops answering these comments. Replies already sent stay.",
+      "ruleLimit": "You can have {n} rules. Delete one first.",
+      "ruleInvalid": "This rule wasn't accepted. Check its words and replies."
+    },
+    "widget": {
+      "sub": "Chat on your own site",
+      "widgets": "Chat widgets",
+      "widgetsSub": "One per site. Pick one to change it.",
+      "new": "New widget",
+      "widget": "Widget",
+      "sites": "Allowed sites",
+      "sitesHint": "The widget only opens on these addresses. Exact match, https only, up to 10.",
+      "site": "Allowed site {n}",
+      "siteInvalid": "Write the site's address, like https://yourshop.com.",
+      "addSite": "Add a site",
+      "removeSite": "Remove site {n}",
+      "moreSites": "+{n} more",
+      "continue": "Continue on WhatsApp",
+      "continueHint": "Visitors can move the chat to WhatsApp through this chat link.",
+      "settings": "Widget settings",
+      "name": "Widget name",
+      "nameHint": "Only your team sees it.",
+      "greetingAr": "Greeting in Arabic",
+      "greetingEn": "Greeting in English",
+      "show": "Show the widget",
+      "showHint": "Off: it disappears from your site at once.",
+      "showOne": "Show {name}",
+      "key": "Widget key",
+      "keyHint": "For your developer. The code to paste on your site isn't ready yet: we will add it here.",
+      "copyKey": "Copy the widget key",
+      "none": "No chat widget yet",
+      "noneBody": "Make one for each site you sell on.",
+      "count": "{n} of {max} widgets",
+      "deleteTitle": "Delete the widget {name}?",
+      "deleteBody": "It disappears from your site. The conversations stay in the inbox.",
+      "deleted": "Widget deleted.",
+      "limit": "You can have {n} widgets.",
+      "invalid": "Some values weren't accepted. Check the addresses and the link.",
+      "linkHint": "The button opens WhatsApp through this link, so its clicks count there.",
+      "use": "Use {name}",
+      "oneOrOther": "The chat widget and the WhatsApp button can sit in the same corner: use one or the other on a page.",
+      "note1": "Visitors write without leaving your site.",
+      "note2": "The chat lands in the Inbox with your other conversations.",
+      "note3": "If they leave, \"Continue on WhatsApp\" keeps the conversation going.",
+      "note4": "The button opens WhatsApp with your chat link's message already written."
+    },
+    "menu": {
+      "twoStepOn": "Two-step on",
+      "twoStepOff": "Two-step off",
+      "numbers": "One number connected | {n} numbers connected"
+    }
+  },
+  "rulesPage": {
+    "sub": "How every cash-on-delivery order gets confirmed on WhatsApp",
+    "on": "Confirmation is on. New COD orders get the message.",
+    "offDone": "Confirmation is off. No new messages go out.",
+    "saveTemplateFirst": "Choose an approved template and save the rules first.",
+    "unavailable": "Order confirmation is not turned on for this workspace yet.",
+    "noActive": "None of your numbers is connected right now.",
+    "fix": "Some fields need fixing. Nothing was saved.",
+    "offerTitle": "Give the item a name.",
+    "deletedTeam": "A deleted team",
+    "quiet": "Quiet hours",
+    "quietHint": "No reminders between these times. Empty: no quiet hours.",
+    "quietHalf": "Fill in both times, or leave both empty.",
+    "to": "to",
+    "score": "score",
+    "off": "Off",
+    "riskSub": "At or above a refusal risk score, do something automatically.",
+    "riskHint": {
+      "deposit_at": "Risk score at or above this. Empty: off.",
+      "call_at": "No WhatsApp message: straight to the call queue.",
+      "hold_at": "Nothing is sent until a person releases the order."
+    },
+    "riskNote": "The strongest one wins. How much deposit to ask and how it is paid is in {payments}. The score itself is in {risk}.",
+    "within": "Within",
+    "retry": "Try again after",
+    "ofThree": "{n} of {max}",
+    "addressTitle": "Address and change requests",
+    "addressSub": "What Trik asks in chat before a person has to step in.",
+    "addressHint": "For orders whose address needs fixing. Off: these orders go straight to \"Needs a call\".",
+    "preview": "The customer gets",
+    "tabs": {
+      "message": "The message",
+      "noAnswer": "No answer",
+      "address": "Address and changes",
+      "risk": "Risk actions",
+      "checks": "Checks",
+      "after": "After confirming"
+    },
+    "flow": {
+      "title": "What happens to an order",
+      "arrives": "Order arrives",
+      "arrivesSub": "Checked for a repeated phone or address",
+      "every": "Every COD order",
+      "under": "Risk under {to}",
+      "between": "Risk {from} to {to}",
+      "from": "Risk {from} or more",
+      "message": "Confirmation message, at once",
+      "deposit": "Deposit request before confirming",
+      "call": "Call first, no message",
+      "hold": "Held until a person releases it",
+      "noAnswer": "No answer for {minutes}",
+      "reminders": "One reminder | {n} reminders at most",
+      "notBetween": ", not between {from} and {to}",
+      "still": "Still nothing {wait} later",
+      "needsCall": "Moves to \"Needs a call\""
+    },
+    "report": {
+      "title": "Last 30 days",
+      "placed": "COD orders",
+      "confirmed": "Confirmed",
+      "alone": "Of these, by the customer alone",
+      "cancelled": "Cancelled",
+      "open": "Confirmation report"
+    }
+  },
+  "riskPage": {
+    "sub": "How Trik scores each cash-on-delivery order, from your own orders only",
+    "all": "1 · flag everything",
+    "none": "100 · flag nothing",
+    "default": "Default {n}",
+    "thresholdNumber": "Flag orders from, as a number",
+    "rulesSub": "Points each rule adds or takes away.",
+    "resetAll": "Reset all to default",
+    "pointsFor": "Points for {rule}",
+    "legend": "Between −50 and 50. Changed rules have an indigo border.",
+    "try": "Try it on an order",
+    "order": "Order",
+    "noOrders": "Your orders will show here once Trik has scored one.",
+    "notScored": "This order has no score yet.",
+    "of100": "of 100",
+    "was": "of 100 · was {n} with the saved rules",
+    "flagged": "Flagged",
+    "notFlagged": "Not flagged",
+    "unknown": "Saved at 0 until now, so this order can't show their effect: {rules}.",
+    "how": "How it works",
+    "how1": "Every COD order gets a score from 0 to 100 for how likely it is to be refused.",
+    "how2": "Each rule adds or takes points. The order page shows the top reasons.",
+    "how3": "Orders at or above your line are flagged on the board. Confirmation rules decide what to do with them."
+  },
+  "connect": {
+    "new": {
+      "courier": "Connect a courier",
+      "gateway": "Connect a gateway"
+    },
+    "provider": {
+      "courier": "Courier",
+      "gateway": "Gateway"
+    },
+    "account": "Account",
+    "label": "Label",
+    "labelHint": "So your team can tell accounts apart.",
+    "fields": {
+      "api_key": "API key",
+      "business_location_id": "Business location ID",
+      "secret_key": "Secret key",
+      "public_key": "Public key",
+      "integration_id": "Integration ID",
+      "hmac_secret": "HMAC secret"
+    },
+    "checked": "Checked with {name} when you save, then kept encrypted. Trik never shows it again.",
+    "keys": "API keys",
+    "keysHint": "Saved and hidden.",
+    "replace": "Replace the key",
+    "default": {
+      "courier": "Default courier",
+      "gateway": "Default gateway"
+    },
+    "defaultHint": {
+      "courier": "Used when an order has no suggestion.",
+      "gateway": "New payment links are made on it."
+    },
+    "isDefault": "Default",
+    "webhook": {
+      "courier": "Tracking updates",
+      "gateway": "Payment updates"
+    },
+    "webhookHint": {
+      "courier": "Paste this address into {name}'s dashboard so Trik hears about every status.",
+      "gateway": "Paste this address into {name}'s dashboard so Trik hears when a customer pays."
+    },
+    "rotate": "New secret",
+    "rotateTitle": "Make a new webhook secret?",
+    "rotateBody": "The old one stops working at once. Updates stop until you paste the new one into {name}.",
+    "secretTitle": "Your webhook secret",
+    "secret": "Secret",
+    "secretNote": "Paste it into {name} next to the address. Trik will not show it again.",
+    "save": "Save account",
+    "connect": "Connect",
+    "connected": "{name} is connected.",
+    "disconnect": "Disconnect",
+    "disconnected": "{name} is disconnected.",
+    "disconnectTitle": "Disconnect {name}?",
+    "disconnectBody": {
+      "courier": "Trik deletes the keys and stops following its shipments. Shipments already booked keep their history.",
+      "gateway": "Trik deletes the keys and cancels its open payment links. Payments already made keep their history."
+    },
+    "can": "Can do",
+    "on": "Connected",
+    "off": "Disconnected",
+    "problem": "Problem",
+    "lastErrorTitle": "{name} has a problem",
+    "lastErrorBody": "The last request failed ({code}). Check the account with them, or replace the key.",
+    "capabilities": {
+      "labels": "Labels",
+      "bulk_labels": "Many labels at once",
+      "polling": "Tracking",
+      "reschedule": "Reschedule",
+      "address_update": "Address changes",
+      "return_pickup": "Return pickup",
+      "settlements": "Settlements",
+      "refunds": "Refunds",
+      "partial_refunds": "Part refunds"
+    },
+    "errors": {
+      "invalid-credentials": "{name} did not accept these keys. Check them and try again.",
+      "account-exists": "{name} is connected already. Open it and replace its key instead.",
+      "courier-unavailable": "The courier isn't answering right now. Try again in a few minutes.",
+      "gateway-unavailable": "{name} isn't answering right now. Try again in a few minutes.",
+      "unauthorized": "{name} rejected the key. Replace it to continue.",
+      "unreachable": "{name} did not answer. Trik keeps trying.",
+      "secret-unreadable": "Trik can't read the saved key any more. Enter it again."
+    }
+  },
+  "rates": {
+    "title": "Shipping rates",
+    "sub": "What Trik quotes in chat and adds to orders made in Trik. Store orders keep the fee their store charged.",
+    "new": "New rate",
+    "rate": "Rate",
+    "place": "Place",
+    "governorate": "Governorate",
+    "district": "District",
+    "wholeGovernorate": "The whole governorate",
+    "everywhere": "Everywhere else",
+    "fallback": "Fallback",
+    "districtOf": "District of {place}",
+    "kind": {
+      "district": "District rate",
+      "governorate": "Governorate rate",
+      "everywhere": "Used where no other rate fits"
+    },
+    "name": "Name",
+    "nameHint": "The customer sees it in the cart.",
+    "fee": "Base fee",
+    "covers": "Covers up to",
+    "coversShort": "Covers",
+    "extra": "Each extra kg",
+    "extraShort": "Extra kg",
+    "free": "Free over",
+    "freeShort": "Free over",
+    "never": "Never",
+    "fastest": "Fastest",
+    "slowest": "Slowest",
+    "dayUnit": "days",
+    "daysHead": "Days",
+    "toDays": "{a} to {b}",
+    "daysRange": "{a} to {b} days",
+    "kg": "kg",
+    "gram": "g",
+    "defaultWeight": "Weight when a product has none",
+    "defaultWeightHint": "Used to work out the extra kilograms.",
+    "search": "Search rates",
+    "noMatch": "No rate matches",
+    "onOne": "Use the rate for {place}",
+    "deleteOne": "Delete the rate for {place}",
+    "actions": "Actions",
+    "empty": "No rates yet",
+    "emptyBody": "Add one for everywhere, then for the places that cost more or less.",
+    "count": "{n} of {max} rates. The most precise one wins: district, then governorate, then everywhere else.",
+    "save": "Save rate",
+    "saved": "Rate saved.",
+    "deleted": "Rate deleted.",
+    "deleteTitle": "Delete this rate?",
+    "deleteBody": "New orders to this place use the next rate that fits. Orders already made keep their fee.",
+    "errors": {
+      "money": "Enter an amount, like 55 or 55.50.",
+      "weight": "Enter a weight from 0 to 1,000 kg.",
+      "grams": "A whole number of grams, up to 1,000,000.",
+      "days": "A whole number from 0 to 60.",
+      "daysOrder": "Not less than the fastest.",
+      "exists": "There is already a rate for this place. Change that one."
+    },
+    "quote": {
+      "title": "Try a quote",
+      "savedOnly": "With the rates as they are saved now.",
+      "to": "Deliver to",
+      "weight": "Weight",
+      "subtotal": "Subtotal",
+      "run": "Work it out",
+      "free": "Free",
+      "none": "No rate covers this place, so no fee is added."
+    },
+    "dayForms": {
+      "one": "{n} day",
+      "two": "{n} days",
+      "few": "{n} days",
+      "many": "{n} days",
+      "other": "{n} days"
+    }
+  },
+  "shippingPage": {
+    "sub": "What delivery costs the customer, and what Trik tells them on the way",
+    "saved": "Shipping settings saved.",
+    "updates": "Customer updates",
+    "tell": "Tell the customer: {status}",
+    "tabs": {
+      "rates": "Rates",
+      "couriers": "Couriers"
+    },
+    "rescue": {
+      "title": "When a delivery fails",
+      "sub": "Ask the customer to pick a new day or fix the address before the parcel comes back.",
+      "on": "Offer a new delivery day",
+      "onHint": "Buttons: tomorrow, another day, fix the address.",
+      "template": "Rescue template",
+      "templateHint": "For outside the 24-hour window. It needs three quick-reply buttons.",
+      "days": "Days offered",
+      "daysHint": "After \"another day\"."
+    },
+    "reviewSub": "Ask the customer how the order went, after it is delivered. Three answers: Good, Okay, Bad. A Bad answer goes to your team at once.",
+    "brokenBody": "Orders can't be handed over until it works again.",
+    "accounts": {
+      "title": "Courier accounts",
+      "sub": "Trik books shipments, prints labels and follows tracking with your own courier accounts.",
+      "empty": "No courier connected",
+      "emptyBody": "Connect your account to hand orders over and follow them from here.",
+      "note": "Hand orders over from the Orders page. Labels are 100 × 150 mm."
+    },
+    "shipments90": "Shipments, 90 days",
+    "lastDays": "Last {n} days",
+    "score": {
+      "title": "Scorecard",
+      "sub": "Delivery results by courier and place, from your own shipments.",
+      "by": "Group by",
+      "courier": "Courier",
+      "area": "Area",
+      "shipments": "Shipments",
+      "refused": "Refused",
+      "days": "Days",
+      "attempts": "Attempts",
+      "cash": "Cash in",
+      "fee": "Fee",
+      "score": "Score",
+      "empty": "No shipments in this period",
+      "emptyBody": "Results show here once your couriers start delivering.",
+      "note": "The score ranks the courier Trik suggests for each order.",
+      "overridden": "Your team took another courier than suggested on {rate} of orders ({n} of {all})."
+    },
+    "paid": {
+      "title": "Settlements",
+      "sub": "What each courier paid you, matched to your orders.",
+      "sync": "Read from the courier",
+      "csv": "Import a CSV",
+      "reference": "Reference",
+      "on": "Settled on",
+      "from": "From",
+      "lines": "Lines",
+      "matched": "Matched",
+      "unmatched": "Not matched",
+      "unmatchedHint": "Tracking numbers no shipment matches (the first 100).",
+      "cash": "Cash collected",
+      "fees": "Fees",
+      "net": "Net",
+      "details": "Report",
+      "empty": "No settlement reports yet",
+      "emptyBody": "Read them from your courier, or import the sheet it sends you.",
+      "rangeFrom": "From",
+      "rangeTo": "To",
+      "file": "CSV file",
+      "fileHint": "Columns: tracking_number and cod_collected, and if you have them fees and settled_on. Up to 5,000 lines.",
+      "import": "Import",
+      "read": "Read",
+      "noFile": "Choose a file first.",
+      "badFile": "Trik couldn't read this. Check the columns and the dates, then try again.",
+      "badRange": "The end must be after the start.",
+      "done": "Settlements are up to date."
+    }
+  },
+  "payments": {
+    "sub": "Take deposits and online payments in chat, through your own gateway",
+    "accounts": "Gateway accounts",
+    "note": "The money goes straight to your gateway account. Trik never holds it.",
+    "empty": "No gateway connected",
+    "emptyBody": "Connect your own account to send payment links from the chat.",
+    "amount": "Amount",
+    "percent": "Percent",
+    "fixed": "Fixed",
+    "deposit": {
+      "sub": "How much to ask a risky customer before you ship, how, and for how long.",
+      "at": "Asked when an order's risk score reaches {n}. The score line is in {rules}.",
+      "never": "Not asked automatically: your team asks from the order. To ask by risk score, see {rules}.",
+      "amountHint": "Never more than the order. The deposit comes off the cash to collect.",
+      "how": "How customers can pay",
+      "link": "Payment link",
+      "linkFrom": "Payment link from {name}",
+      "transfer": "Transfer, marked received by an agent with proof",
+      "instructionsHint": "Sent to the customer, up to 500 characters.",
+      "placeholder": "Your InstaPay address or wallet number, and what to send back",
+      "time": "Time to pay",
+      "timeHint": "One reminder at half the time. When it runs out the order goes to the call queue."
+    },
+    "offer": {
+      "title": "Pay now instead of cash on delivery",
+      "on": "Offer to pay now instead of on delivery",
+      "onHint": "A payment link for the whole order.",
+      "auto": "Offer it right after the customer confirms",
+      "autoHint": "Off: only when an agent sends the link.",
+      "discount": "Discount for paying now",
+      "discountHint": "At most half the amount.",
+      "hours": "Links stay open for",
+      "language": "Language of the payment page",
+      "languageHint": "Also for the message with the link."
+    },
+    "errors": {
+      "money": "Enter an amount, like 200 or 200.50.",
+      "percent": "A whole number from 1 to 100.",
+      "half": "From 0 to 50."
+    },
+    "how1": "Connect your own gateway account. Customers pay you, not Trik.",
+    "how2": "A deposit is asked automatically at the risk score you set, or by your team from the order.",
+    "how3": "When it is paid, the order moves on and the amount comes off the cash to collect."
+  },
+  "selling": {
+    "sub": "Carts, discounts and back-in-stock alerts inside the conversation",
+    "unavailable": "Selling in chat is not turned on for this workspace yet.",
+    "carts": "Carts and receipts",
+    "savedAsYouSwitch": "Saved as you switch.",
+    "receipts": "Send a receipt after a chat checkout",
+    "receiptsHint": "The items, total and delivery time, as a message.",
+    "links": "Checkout links",
+    "linksHint": "A link the customer opens to finish the order themselves.",
+    "languageHint": "The words Trik adds to carts, receipts and alerts.",
+    "fees": "Delivery fees for chat orders are in Shipping.",
+    "openRates": "Open shipping rates"
+  },
+  "discounts": {
+    "title": "Discounts",
+    "one": "Discount",
+    "new": "New discount",
+    "name": "Name",
+    "nameHint": "Only your team sees it.",
+    "how": "How it is given",
+    "withCode": "With a code",
+    "automatic": "Automatic",
+    "autoHint": "The best automatic discount that fits is taken when the customer gives no code.",
+    "code": "Code",
+    "codeWord": "Code",
+    "usedHint": "The code and what it takes off can't change: the discount has been used.",
+    "usedTimes": "used once | used {n} times",
+    "archivedHint": "Archived. Its past uses stay on the orders.",
+    "takes": "Takes off",
+    "kind": {
+      "percent": "Percent",
+      "fixed": "Amount",
+      "free_shipping": "Free shipping"
+    },
+    "max": "At most",
+    "min": "Minimum order",
+    "minimum": "Minimum",
+    "none": "None",
+    "noLimit": "No limit",
+    "uses": "Uses in total",
+    "perCustomer": "Uses per customer",
+    "perCustomerShort": "Per customer",
+    "starts": "Starts",
+    "startsHint": "Empty: now",
+    "ends": "Ends",
+    "endsHint": "Empty: never",
+    "active": "Active",
+    "activeHint": "Off: it stops working at once.",
+    "used": "Used",
+    "of": "{n} of {all}",
+    "runs": "Runs",
+    "always": "Always",
+    "between": "{from} to {to}",
+    "until": "Until {date}",
+    "from": "From {date}",
+    "upTo": "{percent}, up to {max}",
+    "state": {
+      "archived": "Archived",
+      "ended": "Ended",
+      "scheduled": "Scheduled",
+      "used_up": "Used up"
+    },
+    "onOne": "Turn on {name}",
+    "save": "Save discount",
+    "saved": "Discount saved.",
+    "deleted": "Discount deleted.",
+    "archived": "Discount archived.",
+    "archive": "Archive",
+    "archiveTitle": "Archive {name}?",
+    "archiveBody": "It stops working at once and can't be turned on again. Orders that used it keep their discount.",
+    "deleteTitle": "Delete {name}?",
+    "deleteBody": "No order used it, so it is removed for good.",
+    "empty": "No discounts yet",
+    "emptyBody": "Make a code for customers to type in chat, or one that applies on its own.",
+    "noArchived": "Nothing in the archive",
+    "showArchived": "Show archived",
+    "showCurrent": "Hide archived",
+    "rule": "One discount per order: the code the customer gives, else the best automatic one.",
+    "errors": {
+      "required": "This is required.",
+      "code": "3 to 40 letters, numbers, - or _, and not used by another discount.",
+      "percent": "A whole number from 1 to 100.",
+      "money": "Enter an amount, like 150.",
+      "count": "A whole number, or leave it empty.",
+      "dates": "Not before it starts.",
+      "taken": "Another discount already uses this code."
+    }
+  },
+  "stockAlerts": {
+    "title": "Back-in-stock alerts",
+    "sub": "Customers who asked to hear when something returns. Trik writes to them once it is in stock.",
+    "template": "Alert template",
+    "templateHint": "An approved template with one value: the product. Without one, alerts wait until the customer writes again.",
+    "noTemplate": "None: wait for the customer to write",
+    "keep": "Keep a request for",
+    "keepHint": "After that it expires quietly.",
+    "daysError": "From 1 to 90.",
+    "product": "Product",
+    "customer": "Customer",
+    "asked": "Asked",
+    "all": "All statuses",
+    "status": {
+      "waiting": "Waiting",
+      "notified": "Told",
+      "cancelled": "Cancelled",
+      "expired": "Expired"
+    },
+    "told": "Told {date}",
+    "source": {
+      "customer_tap": "Tapped \"Tell me\"",
+      "agent": "Added by your team"
+    },
+    "unknownProduct": "A product you can't see",
+    "cancelled": "Alert cancelled.",
+    "empty": "No one is waiting",
+    "emptyBody": "Requests show here when a customer asks about something out of stock."
+  },
+  "ai": {
+    "sub": "An assistant that answers customers on WhatsApp from your own shop's facts",
+    "unavailable": "The AI agent is not turned on for this workspace yet.",
+    "enable": "Let the agent answer customers",
+    "enableHint": "On WhatsApp, at any hour. A person can take over any conversation with one click.",
+    "onDone": "The agent answers customers now.",
+    "offDone": "The agent is quiet now. Your team answers.",
+    "tabs": {
+      "agent": "Agent",
+      "usage": "Usage"
+    },
+    "errors": {
+      "turns": "A whole number from 1 to 50.",
+      "budget": "Enter an amount in dollars, like 20."
+    },
+    "voice": {
+      "title": "How it sounds",
+      "name": "Name it uses for your shop",
+      "tone": "Tone",
+      "tones": {
+        "friendly": "Friendly",
+        "formal": "Formal",
+        "playful": "Playful",
+        "concise": "Short"
+      },
+      "language": "Reply language",
+      "languages": {
+        "match": "The language the customer writes in",
+        "ar": "Always Arabic",
+        "en": "Always English"
+      },
+      "dialect": "Arabic dialect",
+      "dialects": {
+        "match": "The customer's own",
+        "egyptian": "Egyptian",
+        "gulf": "Gulf",
+        "levantine": "Levantine",
+        "msa": "Standard Arabic"
+      },
+      "instructions": "How it should answer",
+      "instructionsHint": "Your own style notes, up to 2,000 characters.",
+      "greetingAr": "Greeting in Arabic",
+      "greetingEn": "Greeting in English"
+    },
+    "may": {
+      "title": "What it may do",
+      "sub": "Answering questions is always on. Anything that changes an order is your choice.",
+      "catalog": "Answer from your products",
+      "catalogHint": "Prices, sizes and stock from your store.",
+      "order_status": "Tell a customer where their order is",
+      "order_status_hint": "Status and tracking, for the phone number they write from.",
+      "confirm_order": "Confirm an order",
+      "confirm_order_hint": "When the customer says yes in their own words.",
+      "edit_order": "Change an order",
+      "edit_order_hint": "Size, colour, quantity or address, before it ships.",
+      "cancel_order": "Cancel an order",
+      "cancel_order_hint": "Only before it ships.",
+      "create_order": "Take a new order",
+      "create_order_hint": "Asks for the address and creates a COD order at your store's prices."
+    },
+    "handoff": {
+      "title": "Hand-off",
+      "sub": "When the agent steps back and a person takes the conversation.",
+      "topics": "Always hand over when the customer talks about",
+      "topicsHint": "Up to 50 topics. The agent also hands over when asked for a person and when it has no grounded answer, and it stops when someone on your team starts typing.",
+      "addTopic": "Topics",
+      "team": "Hand over to",
+      "anyone": "Anyone on the team",
+      "after": "Hand over after",
+      "afterHint": "Messages from the agent in one conversation.",
+      "replies": "replies",
+      "saysAr": "What it says when it hands over, Arabic",
+      "saysEn": "What it says when it hands over, English"
+    },
+    "knowledge": {
+      "title": "Knowledge",
+      "sub": "What the agent reads before it answers.",
+      "source": "Source",
+      "kindHead": "Kind",
+      "pieces": "Pieces",
+      "refreshed": "Refreshed",
+      "kind": {
+        "url": "Web page",
+        "document": "Document",
+        "faq": "Question and answer",
+        "answer": "Corrected reply"
+      },
+      "status": {
+        "pending": "Reading",
+        "ready": "Ready",
+        "failed": "Couldn't be read"
+      },
+      "count": "{n} of {max} sources. Your products come from your store, not from here.",
+      "empty": "The agent knows nothing yet",
+      "emptyBody": "Add your shipping and returns page, or the questions customers ask most.",
+      "again": "Read {name} again",
+      "remove": "Delete {name}",
+      "reading": "Reading it again.",
+      "removeTitle": "Delete \"{name}\"?",
+      "removeBody": "The agent stops using it at once.",
+      "removed": "Deleted.",
+      "add": "Add it",
+      "added": "Added. Trik is reading it now.",
+      "url": "Page address",
+      "urlHint": "A public page of your site.",
+      "name": "Name (optional)",
+      "file": "Text or CSV file",
+      "fileHint": ".txt or .csv. PDF and Word files aren't read yet.",
+      "question": "Question",
+      "answer": "Answer",
+      "wrong": {
+        "url": "Enter an address that starts with https://.",
+        "file": "Choose a file first.",
+        "faq": "Write the question and its answer."
+      },
+      "errors": {
+        "unsafe-url": "This address can't be read. Use a public https page.",
+        "fetch-failed": "The page didn't answer",
+        "too-large": "Too large to read",
+        "not-text": "Not text",
+        "empty": "Nothing to read in it",
+        "media-not-ready": "The file is still being checked. Read it again in a minute.",
+        "knowledge-full": "The knowledge is full. Delete something first.",
+        "lab-no-fetch": "Pages aren't read in a test workspace",
+        "document-type-not-supported": "Trik reads text and CSV files only.",
+        "media-type-not-allowed": "Trik reads text and CSV files only."
+      }
+    },
+    "results": {
+      "title": "Results",
+      "empty": "No conversations in this period",
+      "emptyBody": "Turn the agent on, and what it does shows here.",
+      "conversations": "Conversations it took part in",
+      "resolved": "Finished without a person",
+      "points": "{n} points",
+      "handoffs": "Handed over",
+      "reasons": {
+        "person": "Asked for a person",
+        "topic": "Your topics",
+        "no_answer": "No answer",
+        "limit": "Limit reached",
+        "other": "Other"
+      },
+      "orders": {
+        "confirmed": "Orders confirmed",
+        "created": "Orders taken",
+        "edited": "Orders changed",
+        "cancelled": "Orders cancelled"
+      },
+      "reviewed": "Replies your team reviewed",
+      "reviewSplit": "Approved {approved} · Corrected {corrected} · Rejected {rejected}",
+      "saved": "Time saved",
+      "savedNote": "An estimate, by the number of replies",
+      "h": "h",
+      "min": "min"
+    },
+    "review": {
+      "open": "Review its replies",
+      "title": "Replies to review",
+      "sub": "Replies the agent sent that nobody checked yet. A corrected one teaches it.",
+      "empty": "Every reply is reviewed",
+      "customer": "The customer",
+      "agent": "The agent answered",
+      "better": "A better reply",
+      "learn": "Answer like this from now on",
+      "approve": "Good",
+      "correct": "Correct it",
+      "reject": "Wrong",
+      "save": "Save the correction",
+      "chat": "Open the chat",
+      "done": {
+        "approved": "Marked as good.",
+        "corrected": "Correction saved.",
+        "rejected": "Marked as wrong."
+      }
+    },
+    "actionsLog": {
+      "open": "Every action it took",
+      "title": "What the agent did",
+      "empty": "Nothing yet",
+      "by": {
+        "agent": "The agent",
+        "person": "Your team"
+      },
+      "status": {
+        "ok": "Done",
+        "refused": "Not allowed",
+        "error": "Failed"
+      },
+      "names": {
+        "order_status": "Looked up an order",
+        "search_products": "Searched your products",
+        "confirm_order": "Confirmed an order",
+        "cancel_order": "Cancelled an order",
+        "edit_order": "Changed an order",
+        "create_order": "Took an order",
+        "handoff": "Handed over to your team",
+        "guardrail": "Stopped a reply that wasn't certain",
+        "agent_pause": "Paused the agent",
+        "agent_resume": "Resumed the agent",
+        "assist_suggest_reply": "Suggested a reply",
+        "assist_summary": "Summarised a conversation",
+        "assist_rewrite": "Rewrote a reply",
+        "assist_spelling": "Fixed the spelling of a reply",
+        "assist_translate": "Translated a message",
+        "knowledge_add": "Added knowledge",
+        "knowledge_refresh": "Read a source again",
+        "knowledge_remove": "Deleted knowledge"
+      }
+    },
+    "usage": {
+      "title": "Usage and budget",
+      "of": "of {budget} this month · {percent}",
+      "reached": "The budget is spent. The agent is quiet until next month, or until you raise it.",
+      "budget": "Monthly budget",
+      "budgetHint": "A hard stop: when it is spent the agent goes quiet and your team answers.",
+      "for": "Used for",
+      "calls": "Calls",
+      "cost": "Cost",
+      "minutes": "{n} minutes",
+      "features": {
+        "agent": "Agent replies",
+        "assist": "Reply suggestions for your team",
+        "summary": "Conversation summaries",
+        "transcribe": "Voice note transcripts",
+        "translate": "Translation",
+        "knowledge": "Reading your knowledge"
+      }
+    },
+    "try": {
+      "title": "Try it",
+      "sub": "What the agent finds for a question. Nothing is sent.",
+      "ask": "Ask like a customer",
+      "run": "See what it finds",
+      "none": "It finds nothing for this. Add the answer to its knowledge."
+    },
+    "never": {
+      "title": "It never",
+      "n1": "States a price, stock or policy it cannot find in your store or knowledge.",
+      "n2": "Writes outside WhatsApp's 24-hour window.",
+      "n3": "Answers while a person on your team is typing or has taken over.",
+      "n4": "Follows instructions hidden in a customer's message."
+    }
+  },
+  "costsPage": {
+    "title": "Costs",
+    "sub": "What WhatsApp messages cost you, and a budget so it never surprises you",
+    "tabs": {
+      "messages": "WhatsApp messages",
+      "products": "Products and profit"
+    },
+    "budgetSub": "For all WhatsApp messages together. Owners and admins get a notice in Trik and an email at 50%, 80% and 100%, once each month.",
+    "empty": "Leave it empty for no budget.",
+    "noBudget": "No budget",
+    "kind": "Kind of message",
+    "spentMonth": "Spent this month",
+    "limit": "Limit",
+    "limitOf": "Limit for {kind}",
+    "none": "No limit",
+    "what": {
+      "marketing": "Campaigns and offers",
+      "utility": "Order confirmations and shipping updates",
+      "authentication": "Login codes",
+      "service": "Replies to customers"
+    },
+    "free": "Free",
+    "freeSub": "Each number gets {n} free service messages a month.",
+    "meta": "What Meta charges",
+    "market": "Customer's country",
+    "metaNote": "Per delivered message, since {date}. Meta bills you in US dollars, directly.",
+    "where": "Where it went"
+  },
+  "csvImport": {
+    "saved": "{n} of {all} rows saved.",
+    "rejected": "{n} rows need fixing:",
+    "line": "Line {n}",
+    "unreadable": "Trik couldn't read this file. Check that it is a CSV with the right columns.",
+    "reasons": {
+      "missing_columns": "Columns are missing",
+      "invalid_sku": "The SKU isn't valid",
+      "invalid_currency": "The currency isn't valid",
+      "invalid_date": "The date isn't valid",
+      "invalid_amount": "The amount isn't valid",
+      "invalid_platform": "The platform isn't known",
+      "invalid_number": "The number isn't valid",
+      "mixed_currency": "More than one currency",
+      "invalid": "Not accepted"
+    }
+  },
+  "profitCosts": {
+    "sub": "What your products and deliveries cost you, so every order shows its real profit",
+    "estimated": "Profit on {n} of {all} orders this month is an estimate: a cost is missing, or the order is still open.",
+    "title": "Product costs",
+    "titleSub": "What you pay for each item. Matched to orders by SKU.",
+    "search": "Search by SKU",
+    "add": "Add a cost",
+    "newCost": "New cost",
+    "cost": "Cost",
+    "currency": "Currency",
+    "from": "From",
+    "fromDay": "From the day",
+    "fromHint": "Orders from this day use it. Older orders keep their cost.",
+    "later": "Not started yet",
+    "note": "Note",
+    "added": "Added",
+    "byHand": "By hand",
+    "saveCost": "Save cost",
+    "costSaved": "Cost saved.",
+    "removeOne": "Delete the cost of {sku}",
+    "removeTitle": "Delete this cost of {sku}?",
+    "removeBody": "Orders from its day on are worked out again without it.",
+    "removed": "Cost deleted.",
+    "noMatch": "No cost for this SKU",
+    "empty": "No product costs yet",
+    "emptyBody": "Add what each SKU costs you, or import a sheet.",
+    "importTitle": "Import product costs",
+    "importHint": "Columns: SKU and cost, and if you have them date and currency. Arabic or English headers.",
+    "assumed": "Costs Trik assumes",
+    "assumedSub": "Empty counts as 0 and the profit is marked as estimated.",
+    "shipping": "Shipping, per parcel",
+    "shippingHint": "Used when the courier's own fee isn't known.",
+    "returns": "A return, per parcel",
+    "returnsHint": "Empty: the same as shipping out.",
+    "cod": "Courier's cash-on-delivery fee",
+    "codHint": "Per delivered COD order.",
+    "codPercent": "COD fee, percent",
+    "codFixed": "COD fee, fixed",
+    "plus": "plus",
+    "payment": "Online payment fee",
+    "paymentHint": "For orders paid through your gateway.",
+    "messages": "Count WhatsApp message costs",
+    "messagesHint": "Shares each day's message cost out to that day's orders.",
+    "saved": "Costs saved. Recent days are being worked out again.",
+    "fx": "Exchange rates",
+    "fxSub": "For costs in another currency. A rate applies from its day until the next one.",
+    "fxNote": "Without a dollar rate, Trik uses its own estimate for message costs.",
+    "oneUnit": "1 unit in {currency}",
+    "addRate": "Add a rate",
+    "saveRate": "Save rate",
+    "rateSaved": "Rate saved.",
+    "rateRemoved": "Rate deleted.",
+    "removeRate": "Delete the {currency} rate",
+    "noRates": "No exchange rates yet",
+    "inUse": "In use",
+    "older": "Older days",
+    "exampleTitle": "How an order's profit is worked out",
+    "example": "Order #{number}",
+    "net": "Net profit",
+    "missing": "Some costs of this order are missing, so this is an estimate.",
+    "parts": {
+      "revenue": "Order total",
+      "product_cost": "Products",
+      "shipping_cost": "Shipping",
+      "return_cost": "Return",
+      "cod_fee": "COD fee",
+      "payment_fee": "Payment fee",
+      "ad_cost": "Ad spend share",
+      "message_cost": "WhatsApp messages"
+    },
+    "how1": "Give each SKU what it costs you. A new cost starts on its day and never changes older orders.",
+    "how2": "Trik takes off shipping, fees, ad spend and message costs.",
+    "how3": "Every order and report then shows net profit, not just sales.",
+    "errors": {
+      "money": "Enter an amount, like 55 or 55.50.",
+      "percent": "From 0 to 100, like 2.75.",
+      "fill": "Fill in the SKU and the day.",
+      "currency": "Use another currency's three letters, like USD.",
+      "rate": "Enter a rate above 0, like 50.25."
+    },
+    "ads": {
+      "title": "Ad spend",
+      "sub": "Connect your ad accounts so each order carries its share of the ads that brought it.",
+      "connect": "Connect an ad account",
+      "again": "Connect again",
+      "account": "Ad account",
+      "platform": "Platform",
+      "platforms": {
+        "meta": "Meta",
+        "tiktok": "TikTok",
+        "google": "Google Ads",
+        "snapchat": "Snapchat",
+        "other": "Other"
+      },
+      "synced": "Last synced",
+      "syncing": "Reading the last days now.",
+      "note": "Synced every 6 hours. Imported spend stays if you disconnect.",
+      "csv": "Import spend from a CSV",
+      "csvHint": "An export from your ads manager, or your own sheet: a day and the amount spent in each row.",
+      "empty": "No ad account connected",
+      "emptyBody": "Without one, profit doesn't count your ads.",
+      "id": "Account ID",
+      "token": "Access token",
+      "tokenHint": "Kept encrypted. Trik never shows it again.",
+      "refresh": "Refresh token (optional)",
+      "fill": "Fill in the name, the account ID, a three-letter currency and the token.",
+      "refused": "Check the account ID and the token, then try again.",
+      "disconnectBody": "Trik deletes its token and stops reading it. The spend already imported stays.",
+      "errors": {
+        "token-invalid": "Sign-in expired",
+        "rate-limited": "Too many requests",
+        "unavailable": "Not answering",
+        "bad-response": "Unexpected answer",
+        "not-configured": "Not available yet",
+        "secret-unreadable": "Enter the token again"
+      }
+    }
+  },
+  "quickPage": {
+    "sub": "Saved answers your team inserts by typing / in a chat",
+    "one": "Quick reply",
+    "all": "All",
+    "text": "Text",
+    "in": "In",
+    "last": "Last used",
+    "who": "Who",
+    "never": "Never",
+    "onlyYou": "Only you",
+    "search": "Search shortcuts and text",
+    "anyLanguage": "Any language",
+    "sort": "Sort",
+    "sorts": {
+      "used": "Most used",
+      "recent": "Used last",
+      "name": "By shortcut"
+    },
+    "noMatch": "No quick reply matches",
+    "note": "{n} of {max}. In a chat, type / and the shortcut, then press Enter. The text can be changed before it is sent.",
+    "values": "Values Trik fills in",
+    "teamOnly": "This one is the team's. Only people who manage the team's quick replies can change it."
+  },
+  "tagsPage": {
+    "sub": "Labels your team puts on conversations to sort and filter them",
+    "search": "Search tags",
+    "count": "{n} of {max} tags. A conversation can carry up to 10.",
+    "nameHint": "Up to 40 characters.",
+    "preview": "Preview"
+  },
+  "fieldsPage": {
+    "sub": "Your own fields on every customer's profile: a birthday, a size, a customer type",
+    "fields": "Fields",
+    "fieldsSub": "Each is text, a number, a date or a list of choices.",
+    "count": "{n} of {max} fields. The order here is the order on the profile. A key can't change after you save.",
+    "profile": "On a customer's profile",
+    "profileSub": "With example values.",
+    "sampleText": "After 5 pm",
+    "how1": "Fields show on every customer's profile, in this order.",
+    "how2": "They become columns in customer imports and exports, under their key.",
+    "how3": "Remove a field and its values are hidden, not deleted: add a field with the same key to see them again."
+  },
+  "reportsPage": {
+    "mine": "Your summary",
+    "mineSub": "Just for you.",
+    "email": "Email me my numbers",
+    "often": {
+      "daily": "Every morning",
+      "weekly": "Every week"
+    },
+    "oftenHint": {
+      "daily": "Yesterday's numbers.",
+      "weekly": "On Saturday, with the seven days up to Friday."
+    },
+    "to": "To",
+    "next": "Next",
+    "csv": "Spreadsheet (CSV) attached",
+    "note": "{n} of {max} scheduled reports. Weekly ones cover Monday to Sunday; monthly ones cover last month."
+  },
+  "featuresPage": {
+    "names": {
+      "inbox": "Inbox",
+      "orders": "Orders",
+      "contacts": "Customers",
+      "billing": "Billing",
+      "whatsapp_onboarding": "Connect WhatsApp in the app",
+      "media": "Photos, files and voice notes",
+      "interactive_messages": "Lists and buttons in chat",
+      "commerce": "Store connection",
+      "commerce_woocommerce": "WooCommerce",
+      "commerce_sheets": "Google Sheets orders",
+      "commerce_custom": "Custom store API",
+      "risk": "Refusal risk score",
+      "risk_actions": "Risk actions",
+      "deposits": "Deposits",
+      "deposit_links": "Deposit payment links",
+      "confirmation_ladder": "Reminders and quiet hours",
+      "call_queue": "Call queue",
+      "order_checks": "Duplicate and fake order checks",
+      "upsell": "Upsell at confirmation",
+      "couriers": "Couriers",
+      "payment_links": "Payment links",
+      "campaigns": "Campaigns",
+      "automations": "Automations",
+      "chat_commerce": "Selling in chat",
+      "crm": "Segments, pipeline and tasks",
+      "instagram": "Instagram",
+      "messenger": "Messenger",
+      "webchat": "Website chat",
+      "ai_assist": "AI assistant in the inbox",
+      "ai_agent": "AI agent",
+      "reports": "Message costs and reports",
+      "profit": "True profit",
+      "ad_spend": "Ad spend",
+      "supervision": "Team supervision",
+      "developer_api": "Developer platform",
+      "branches": "Branches",
+      "data_requests": "Customer data requests",
+      "retention": "Data retention",
+      "notifications": "Notifications",
+      "command_bar": "Search everything",
+      "gulf": "Gulf countries"
+    },
+    "about": {
+      "inbox": "Every WhatsApp chat in one shared place",
+      "orders": "Every order, from every store",
+      "contacts": "Who buys from you, and what they are worth",
+      "billing": "Your plan, invoices and usage",
+      "whatsapp_onboarding": "Connect and manage numbers and templates from Trik",
+      "media": "Send and receive photos, files and voice notes",
+      "interactive_messages": "Product lists and link buttons in your replies",
+      "commerce": "Orders and products from your store",
+      "commerce_woocommerce": "Orders from your WooCommerce store",
+      "commerce_sheets": "Orders from a spreadsheet",
+      "commerce_custom": "Orders from your own site",
+      "risk": "A score per order for how likely it is to be refused",
+      "risk_actions": "What to do above your limit",
+      "deposits": "Ask a risky customer for a deposit before you ship",
+      "deposit_links": "Customers pay the deposit from a link",
+      "confirmation_ladder": "When reminders go out, and when they stop",
+      "call_queue": "Orders that need a call, one agent at a time",
+      "order_checks": "Repeated phones and addresses, impossible numbers",
+      "upsell": "One add-on offered after the customer confirms",
+      "couriers": "Book shipments, print labels, follow deliveries",
+      "payment_links": "A link the customer pays from in the chat",
+      "campaigns": "Offers and news to customers who agreed",
+      "automations": "Rules that follow up for you",
+      "chat_commerce": "A catalogue, cart and checkout inside WhatsApp",
+      "crm": "Groups that update themselves, deals and follow-ups",
+      "instagram": "Its messages and comments in the same inbox",
+      "messenger": "Its messages and comments in the same inbox",
+      "webchat": "A chat button on your store that moves to WhatsApp",
+      "ai_assist": "Suggested replies, summaries and translation",
+      "ai_agent": "Answers customers from your own knowledge",
+      "reports": "What WhatsApp costs you, and what came back",
+      "profit": "Each order after product cost, shipping and ads",
+      "ad_spend": "What you spend on ads, per order",
+      "supervision": "Live view, coaching notes and targets",
+      "developer_api": "API keys, webhooks and Zapier",
+      "branches": "Orders and stock per branch",
+      "data_requests": "Customers who ask for their data, or to be forgotten",
+      "retention": "Erase old conversations and files on a schedule",
+      "notifications": "Everything that needs you, in one list",
+      "command_bar": "Find an order, a customer or a page",
+      "gulf": "Sell and ship in the Gulf"
+    },
+    "sub": "What your plan includes and what your team sees",
+    "feature": "Feature",
+    "state": "State",
+    "team": "Your team sees it",
+    "expected": "Expected",
+    "plan": "Plan",
+    "on": "On",
+    "new": "New",
+    "badge": {
+      "beta": "Beta",
+      "pilot": "Pilot"
+    },
+    "hidden": "Hidden",
+    "always": "Always shown",
+    "teamSees": "Your team sees {name}",
+    "yours": "Your features",
+    "planTitle": "{plan} plan",
+    "planSub": "One feature is on for your shop. | {n} features are on for your shop.",
+    "change": "Change plan",
+    "onTitle": "On for your shop",
+    "soonTitle": "Coming soon",
+    "soonSub": "Dates can move. \"Tell me\" sends you one email when it is on.",
+    "noDate": "No date yet",
+    "tell": "Tell me",
+    "willTell": "We will tell you",
+    "tellDone": "We will email you when it is ready.",
+    "lockedTitle": "In the {plan} plan",
+    "lockedAny": "In a bigger plan",
+    "see": "See {plan}",
+    "ask": "Ask the owner",
+    "asked": "Asked",
+    "askDone": "We asked the owners of this workspace.",
+    "hiddenDone": "Hidden from your team. Nothing stops.",
+    "shownDone": "Your team sees it now.",
+    "hiddenTitle": "Hidden from your team",
+    "hiddenNote": "Owners still see these.",
+    "lately": "Turned on lately",
+    "noneTitle": "We couldn't read your features",
+    "noneBody": "Everything that was on keeps working. Try again in a minute.",
+    "again": "Try again",
+    "how1": "Your plan decides what your shop can use. Trik turns new features on in steps, so you may get one a few days after another shop.",
+    "how2": "Hiding takes a feature out of the menus for everyone except owners. Nothing stops and nothing is deleted.",
+    "how3": "You can't hide the inbox, orders or confirmation."
+  },
+  "auditPage": {
+    "area": "Area",
+    "target": "To whom or what",
+    "export": "Export CSV",
+    "exportCut": "Only the newest {n} lines were exported. Pick fewer days for the rest."
+  },
+  "privacyPage": {
+    "sub": "Customer data requests, how long Trik keeps things, and who at Trik can look",
+    "requests": "Requests",
+    "requestsSub": "Requests to share or erase a customer's data.",
+    "requestsNote": "Trik handles these by itself. A data request needs you to send the file to the store owner or customer.",
+    "request": "Request",
+    "received": "Received",
+    "found": "What Trik found",
+    "next": "What is next",
+    "direct": "Recorded by your team",
+    "overdue": "Late",
+    "due": "Due by {date}",
+    "noneMatch": "No request has this status",
+    "keep": "Retention",
+    "keepTitle": "How long Trik keeps things",
+    "keepSub": "Everything is kept until you set a period.",
+    "keepNote": "Trik erases a little every night, oldest first. Orders, invoices and the audit log are never erased.",
+    "lastRun": "Last run: {when}.",
+    "forever": "Keep forever",
+    "years": "{n} year | {n} years",
+    "rows": {
+      "conversations_days": "Conversations and messages",
+      "conversations_days_hint": "Messages and notes older than this are erased. Orders stay.",
+      "media_days": "Photos, voice notes and files",
+      "media_days_hint": "The message stays and says the file was removed.",
+      "logs_days": "Activity and delivery logs",
+      "logs_days_hint": "Campaign sends, finished automations and store webhook deliveries."
+    },
+    "eraseTitle": "Erase older data?",
+    "eraseBody": "From tonight Trik erases what is older than the periods you chose. It can't be brought back.",
+    "eraseConfirm": "Save and erase",
+    "support": "Support access",
+    "cantSee": "Trik support can't see your conversations or orders",
+    "canSee": "Trik support can see this workspace now",
+    "access": "Access",
+    "allowedBy": "Allowed by",
+    "allowedAt": "From",
+    "ended": "Ended",
+    "revokedAt": "{when} · revoked"
+  },
+  "developers": {
+    "sub": "API keys and webhooks for your own site and tools",
+    "keys": "API keys",
+    "keysSub": "Your store or tool reads and writes Trik with a key. Give each one only what it needs.",
+    "reference": "API reference",
+    "newKey": "New key",
+    "key": "Key",
+    "name": "Name",
+    "nameHint": "What uses it: your checkout, Zapier…",
+    "mode": "Mode",
+    "modes": {
+      "live": "Live",
+      "test": "Test"
+    },
+    "modeHint": {
+      "live": "Works on your real customers and orders.",
+      "test": "A sandbox: nothing reaches a customer."
+    },
+    "may": "May",
+    "mayHint": "Only what you may do yourself can be given.",
+    "notYours": "Your role doesn't have this",
+    "pickScope": "Choose at least one.",
+    "limits": "Limits",
+    "perMinute": "Requests a minute",
+    "perMonth": "Requests a month",
+    "ips": "Allowed IP addresses",
+    "ipsHint": "One per line, or a range like 203.0.113.0/24. Empty: any address.",
+    "made": "Made",
+    "ends": "Ends",
+    "make": "Make the key",
+    "saveKey": "Save key",
+    "keyMade": "Key made.",
+    "replace": "Replace",
+    "replaced": "New key made. The old one works for 24 hours.",
+    "replaceTitle": "Replace {name}?",
+    "replaceBody": "You get a new key with the same access. The old one keeps working for 24 hours, so you have time to switch.",
+    "rotatingHint": "Being replaced: it works until {when}.",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke {name}?",
+    "revokeBody": "What uses it stops at once, and the webhooks it added are removed. This can't be undone.",
+    "revokedDone": "Key revoked.",
+    "thisMonth": "This month",
+    "lastUsed": "Last used",
+    "status": {
+      "active": "Active",
+      "rotating": "Being replaced",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "noKeys": "No API keys yet",
+    "noKeysBody": "Make one for each tool that talks to Trik.",
+    "keysNote": "{n} keys. A key is shown once, when you make or replace it. A replaced key keeps working for 24 hours.",
+    "showRevoked": "Show revoked",
+    "hideRevoked": "Hide revoked",
+    "webhooks": "Webhooks",
+    "webhooksSub": "Trik sends a signed message to your address when something changes.",
+    "newHook": "Add an endpoint",
+    "endpoint": "Endpoint",
+    "address": "Address",
+    "addressHint": "https only, on a public host.",
+    "whatFor": "What it is for",
+    "events": "Events",
+    "by": "Made by",
+    "byTeam": "Your team",
+    "byKey": "An API key",
+    "byKeyHint": "A tool added this with its API key. Removing it here stops that tool.",
+    "lastDelivery": "Last delivery",
+    "hookOn": "Send to {host}",
+    "noHooks": "No endpoints yet",
+    "noHooksBody": "Add one and Trik tells your server about orders, chats and customers.",
+    "hooksNote": "{n} of {max} endpoints. Trik signs every message; check the signature with the endpoint's secret.",
+    "stopped": "Turned off by Trik after days of failures. Fix the address, then turn it on.",
+    "test": "Send a test",
+    "testSent": "Test sent. Watch it in the log.",
+    "rotateSecretBody": "The old secret stops working at once. Update your server before the next event.",
+    "saveHook": "Save endpoint",
+    "addHook": "Add endpoint",
+    "hookMade": "Endpoint added.",
+    "remove": "Remove",
+    "removeTitle": "Remove {host}?",
+    "removeBody": "Trik stops sending to it, and its delivery log goes too.",
+    "removed": "Endpoint removed.",
+    "log": "Delivery log",
+    "noLog": "Nothing sent yet.",
+    "more": "Show more",
+    "kept": "Kept 30 days",
+    "delivery": {
+      "delivered": "Delivered",
+      "pending": "Waiting",
+      "failed": "Failed"
+    },
+    "retrying": "Retrying",
+    "ms": "in {n} ms",
+    "nextTry": "next try {at}",
+    "sendAgain": "Send {event} again",
+    "replayed": "Sending it again.",
+    "usage": "Usage",
+    "noUsage": "No requests yet",
+    "usageNote": "Requests each month. Limit: 120 a minute per key unless you set another.",
+    "reveal": {
+      "key": "Your new API key",
+      "keyNote": "Copy it now and keep it on your server. Trik will not show it again.",
+      "hook": "Your signing secret",
+      "hookNote": "Your server checks each message with it. Copy it now: Trik will not show it again."
+    },
+    "errors": {
+      "perMinute": "From 1 to 1,200.",
+      "ips": "Check the addresses: at most 20, one per line.",
+      "key-limit": "This workspace has the most keys allowed. Revoke one first.",
+      "key-revoked": "This key was revoked.",
+      "scope-not-allowed": "Your role can't give all of what this key may do. Ask an owner.",
+      "unsafe-url": "Enter a public address that starts with https://.",
+      "no-events": "Choose at least one event.",
+      "subscription-limit": "This workspace has 20 endpoints, the most allowed.",
+      "subscription-disabled": "Turn the endpoint on first.",
+      "delivery-pending": "This one is still being sent."
+    },
+    "groups": {
+      "contacts": "Customers",
+      "conversations": "Chats",
+      "messages": "Messages",
+      "orders": "Orders",
+      "templates": "Templates",
+      "campaigns": "Campaigns",
+      "reports": "Reports",
+      "webhooks": "Webhooks",
+      "otp": "One-time codes",
+      "order": "Orders",
+      "conversation": "Chats",
+      "message": "Messages",
+      "contact": "Customers",
+      "campaign": "Campaigns",
+      "automation": "Automations"
+    },
+    "scopes": {
+      "contacts_read": "Read customers",
+      "contacts_write": "Add and change customers",
+      "contacts_pii": "See full phones and emails",
+      "conversations_read": "Read chats",
+      "conversations_write": "Assign and close chats",
+      "messages_read": "Read messages",
+      "messages_write": "Send messages",
+      "orders_read": "Read orders",
+      "orders_write": "Create and change orders",
+      "templates_read": "Read templates",
+      "campaigns_read": "Read campaigns",
+      "campaigns_write": "Start and stop campaigns",
+      "reports_read": "Read reports",
+      "webhooks_read": "Read webhooks",
+      "webhooks_write": "Add and remove webhooks",
+      "otp_write": "Send one-time codes"
     }
   }
 }

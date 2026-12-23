@@ -64,7 +64,7 @@ defineExpose({ start })
         <div class="mt-3 flex flex-wrap items-center gap-2 md:ms-12">
           <UiButton v-if="action === 'billing'" to="/settings/billing">{{ t('whatsapp.onboard.actions.billing') }}</UiButton>
           <UiButton v-else-if="action === 'support'" to="/support">{{ t('whatsapp.onboard.actions.support') }}</UiButton>
-          <UiButton v-else-if="action === 'account'" to="/settings">{{ t('whatsapp.onboard.email.action') }}</UiButton>
+          <UiButton v-else-if="action === 'account'" to="/settings/profile">{{ t('whatsapp.onboard.email.action') }}</UiButton>
           <UiButton v-else :disabled="!emailVerified || full" data-connect-again @click="stage === 'failed' ? again() : start()"><UiIcon name="refresh" :size="16" />{{ t(stage === 'failed' && action === 'retry' ? 'whatsapp.onboard.actions.retry' : 'whatsapp.onboard.actions.restart') }}</UiButton>
           <UiButton v-if="stage === 'failed'" variant="secondary" @click="back">{{ t('ui.back') }}</UiButton>
           <NuxtLink v-if="!plain" :to="{ path: '/settings/whatsapp-problems', query: { code: shown } }" class="relative ms-auto text-caption text-indigo hit-44 hover:underline">{{ t('whatsapp.onboard.problemsGuide') }}</NuxtLink>

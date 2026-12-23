@@ -10,6 +10,7 @@ const { t } = useI18n()
 const { other, set: setLanguage } = useLanguage()
 const route = useRoute()
 const { can } = usePermissions()
+const adding = ref(false)
 const { enabled, view, isNew } = useFeatures()
 
 const items = computed(() => shellNav(can, enabled, (f) => ({ view: view(f), isNew: isNew(f) })).more)
@@ -66,6 +67,8 @@ const tile = 'flex min-h-11 w-full items-center justify-center gap-2 rounded-con
     <section :aria-label="t('shell.workspace')">
       <h3 :class="heading">{{ t('shell.workspace') }}</h3>
       <WorkspaceList class="-mx-2.5" @picked="emit('picked')" />
+      <button type="button" :class="row" @click="adding = true"><UiIcon name="plus" :size="20" class="text-muted" /><span class="flex-1 text-start">{{ t('shell.addWorkspace') }}</span></button>
+      <AddWorkspace v-model="adding" />
     </section>
 
     <section :aria-label="t('nav.help')">

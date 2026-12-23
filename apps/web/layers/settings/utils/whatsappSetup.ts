@@ -345,27 +345,9 @@ export function healthLevel(health: NumberHealth | components['schemas']['Number
 export const ALERT_KINDS = ['tier_limit_near', 'quality_dropped', 'number_flagged', 'number_restricted', 'name_declined'] as const
 export const alertTone = (kind: string): 'warning' | 'danger' => (kind === 'number_restricted' || kind === 'name_declined' ? 'danger' : 'warning')
 
-// Dismissed alerts are remembered in this browser (the API has no "dismiss" yet): a new alert always shows.
-const DISMISSED_KEY = (workspaceId: string) => `trik.wa.alerts.dismissed.${workspaceId}`
-
-export function readDismissed(store: Store, workspaceId: string): string[] {
-  try {
-    const v: unknown = JSON.parse(store?.getItem(DISMISSED_KEY(workspaceId)) ?? '[]')
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
-  } catch {
-    return []
-  }
+/** Every number's alerts this person has not dismissed (#556: the API keeps that, for all their devices), newest first. */
+export function openAlerts<N extends Pick<WaNumber, 'id'>>(numbers: readonly N[], health: Readonly<Record<string, Pick<NumberHealth, 'alerts'>>>): { alert: NumberAlert; number: N }[] {
+  return numbers
+    .flatMap((number) => (health[number.id ?? '']?.alerts ?? []).filter((a) => !a.dismissed).map((alert) => ({ alert, number })))
+    .sort((a, b) => String(b.alert.created_at ?? '').localeCompare(String(a.alert.created_at ?? '')))
 }
-
-/** Adds an alert to the dismissed list (the newest 200 are kept). */
-export function dismissAlert(store: Store, workspaceId: string, id: string): string[] {
-  const next = [...readDismissed(store, workspaceId).filter((x) => x !== id), id].slice(-200)
-  try {
-    store?.setItem(DISMISSED_KEY(workspaceId), JSON.stringify(next))
-  } catch {
-    // hidden for this visit only
-  }
-  return next
-}
-
-export const visibleAlerts = (alerts: readonly NumberAlert[] | null | undefined, dismissed: readonly string[]): NumberAlert[] => (alerts ?? []).filter((a) => !dismissed.includes(a.id))

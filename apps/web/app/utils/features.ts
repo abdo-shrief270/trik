@@ -107,3 +107,9 @@ export function featureMark(view: FeatureView, isNew: boolean): 'new' | 'locked'
 export function turnedOffInUse(viewAtOpen: FeatureView | null, viewNow: FeatureView): boolean {
   return viewAtOpen === 'on' && viewNow !== 'on'
 }
+
+/**
+ * An owner hid it from the team (Settings › Features): everyone else's screens leave it out. Display only: the API
+ * still answers, rules keep running. An unknown role counts as the team.
+ */
+export const hiddenFromMe = (detail: FeatureDetail | undefined, role: string | null | undefined): boolean => !!detail?.hiddenForTeam && role !== 'owner'

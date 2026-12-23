@@ -12,6 +12,7 @@ import { AGENT_STATUSES } from '../utils/agentStatus'
  */
 const { t, locale } = useI18n()
 const session = useSessionStore()
+const mayLeave = useWorkspaceLeave()
 const { can } = usePermissions()
 const { enabled, view, isNew } = useFeatures()
 // The organisation page: only for someone in the people list of this workspace's organisation (as in SettingsNav).
@@ -39,7 +40,7 @@ const items = computed<CommandItem[]>(() => {
     if (!w.id || w.id === session.workspaceId) continue
     list.push({
       id: `do:workspace:${w.id}`, kind: 'action', group: actions, label: t('shell.command.switchTo', { workspace: w.name ?? '' }), icon: 'store', keywords: ['workspace'],
-      run: () => { session.selectWorkspace(w.id!); refreshNuxtData(); toast.success(t('shell.switched', { workspace: w.name ?? '' })) },
+      run: async () => { if (!(await mayLeave())) return; session.selectWorkspace(w.id!); refreshNuxtData(); toast.success(t('shell.switched', { workspace: w.name ?? '' })) },
     })
   }
   if (agent.available.value) {
