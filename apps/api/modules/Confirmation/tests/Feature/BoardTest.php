@@ -26,6 +26,7 @@ use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Domain\Template;
 use Modules\WhatsApp\Infrastructure\Models\Message;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
 use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
@@ -165,6 +166,8 @@ it('reads bare dates as whole days of the shop, on the board and in its export',
 
 it('refuses a confirmation template in a language it isn\'t approved in', function (): void {
     app(FakeWhatsApp::class)->templates['order_confirmation'] = new Template('order_confirmation', 'en', 'APPROVED', 'UTILITY', []);
+    $number = inWs($this->ws, fn () => WhatsAppNumber::query()->value('id'));
+    inboxAs($this->owner['headers'])->getJson("/v1/whatsapp/numbers/{$number}/templates")->assertOk(); // the screen's picker
     $put = fn (array $body) => inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', $body);
     $put(['template_name' => 'order_confirmation', 'template_language' => 'ar_EG'])->assertUnprocessable()->assertJsonPath('code', 'template-language-not-approved')
         ->assertJsonPath('templates.0.approved_languages', ['en']);

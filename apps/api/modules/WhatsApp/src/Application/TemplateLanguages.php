@@ -11,13 +11,14 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
  * Settings that name a template and its language (confirmation, shipping updates, stock alerts) are checked when they are
  * saved: Meta matches the language exactly, so a template approved only in `ar` never goes out as `ar_EG`, and the seller
  * would find out from messages that didn't arrive. Refused only when Trik knows: the template is approved in another language
- * and not in this one, on every number that may send it. A name nothing is known about, a template still in review and a
- * provider that doesn't answer are accepted as before.
+ * and not in this one, on every number that may send it, in the number's last list of templates (the settings screens read
+ * it for their picker; NumberTemplates keeps it 5 minutes). Saving never asks the provider: a name nothing is known about, a
+ * template still in review and a number without a recent list are accepted as before.
  */
 final class TemplateLanguages
 {
-    /** What saving settings may wait for the provider, per number. */
-    private const int BUDGET_SECONDS = 5;
+    /** With more numbers than this Trik can't tell. */
+    private const int MAX_NUMBERS = 20;
 
     public function __construct(private readonly NumberTemplates $templates) {}
 
@@ -36,11 +37,14 @@ final class TemplateLanguages
         if ($changed === []) {
             return;
         }
-        $numbers = WhatsAppNumber::query()->where('status', 'active')->when($numberId !== null, fn ($q) => $q->whereKey($numberId))->orderBy('created_at')->limit(5)->get();
+        $numbers = WhatsAppNumber::query()->where('status', 'active')->when($numberId !== null, fn ($q) => $q->whereKey($numberId))->orderBy('created_at')->limit(self::MAX_NUMBERS + 1)->pluck('id');
+        if ($numbers->count() > self::MAX_NUMBERS) {
+            return;
+        }
         $wrong = $changed;
         $approved = [];
         foreach ($numbers as $number) {
-            $known = $this->templates->approvedLanguages($number, array_values(array_map(fn (array $t): array => [(string) $t[0], $t[1]], $wrong)), self::BUDGET_SECONDS);
+            $known = $this->templates->approvedLanguages((string) $number, array_values(array_map(fn (array $t): string => (string) $t[0], $wrong)));
             foreach ($wrong as $field => [$name, $language]) {
                 $languages = $known[(string) $name] ?? [];
                 if ($languages === [] || in_array($language, $languages, true)) {
