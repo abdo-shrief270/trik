@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Sharding\Catalog;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
@@ -68,11 +69,19 @@ describe('workspaces list (H2)', function (): void {
 
     it('finds them on their own shard (ADR 0015)', function (): void {
         useSecondShard();
+        $before = config('shards.placement');
         try {
+            config(['shards.placement' => 2]);
             $other = ownerWithWorkspace('On Shard Two');
             hqSubscription($other['workspace'], 'active');
-            expect(paAs($this->admin)->getJson('/v1/admin/workspaces?state=active')->json('data.*.id'))->toContain($other['workspace']);
+            expect(Catalog::table('workspaces')->where('id', $other['workspace'])->value('shard'))->toBe(2)
+                ->and(paAs($this->admin)->getJson('/v1/admin/workspaces?state=active')->json('data.*.id'))->toContain($other['workspace']);
         } finally {
+            config(['shards.placement' => $before]);
+            app(TenantContext::class)->forget();
+            if (! secondShardIsConfigured()) { // its rows are committed there: remove them
+                DB::connection('shard_2_owner')->statement('truncate workspaces, workspaces_organizations cascade');
+            }
             leaveSecondShard();
         }
     });
