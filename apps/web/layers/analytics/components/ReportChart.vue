@@ -79,6 +79,7 @@ function point(e: PointerEvent) {
 }
 function onKey(e: KeyboardEvent) {
   const last = props.days.length - 1
+  if (last < 0) return
   const to = { ArrowLeft: (at.value ?? last + 1) - 1, ArrowRight: (at.value ?? -1) + 1, Home: 0, End: last }[e.key]
   if (e.key === 'Escape') at.value = null
   if (to === undefined) return
@@ -132,7 +133,7 @@ const rows = computed(() => [...props.days].reverse().map((d) => ({ id: d.date, 
           <rect v-for="p in parts" :key="p.s" :x="x(i)" :y="p.y" :width="bar" :height="p.h" :rx="Math.min(3, bar / 4)" :class="FILL[series[p.s]?.fill ?? 'indigo']" />
           <rect v-if="total(days[i]!) === 0" :x="x(i)" :y="y(0) - 2" :width="bar" height="2" class="fill-line" />
         </g>
-        <text v-if="peak && total(days[top]!) > 0" :x="Math.min(width - 24, Math.max(LEFT + 20, x(top) + bar / 2))" :y="y(total(days[top]!)) - 6" text-anchor="middle" class="fill-ink text-micro font-semibold tabular-nums">{{ axisText(total(days[top]!)) }}</text>
+        <text v-if="peak && days.length && total(days[top]!) > 0" :x="Math.min(width - 24, Math.max(LEFT + 20, x(top) + bar / 2))" :y="y(total(days[top]!)) - 6" text-anchor="middle" class="fill-ink text-micro font-semibold tabular-nums">{{ axisText(total(days[top]!)) }}</text>
         <text v-for="i in labels" :key="`l${i}`" :x="Math.min(width - 2, x(i) + bar / 2)" :y="TOP + H + 18" :text-anchor="i === days.length - 1 && days.length > 1 ? 'end' : 'middle'" class="fill-muted text-micro">{{ own(day(days[i]!.date)) }}</text>
       </svg>
     </div>

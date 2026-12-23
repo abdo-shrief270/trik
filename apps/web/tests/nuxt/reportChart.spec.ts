@@ -21,6 +21,12 @@ describe('ReportChart', () => {
     await svg.trigger('keydown', { key: 'Escape' })
     expect(chart.get('[aria-live]').text()).toBe('')
   })
+  it('draws nothing, and does not break, without a single day', async () => {
+    const chart = await mountSuspended(ReportChart, { props: { title: 'Day by day', label: 'Orders per day', days: [], series: series.slice(0, 1), format: String, peak: true } })
+    expect(chart.get('svg[role=img]').findAll('text')).toHaveLength(1)
+    await chart.get('svg[role=img]').trigger('keydown', { key: 'ArrowRight' })
+    expect(chart.get('[aria-live]').text()).toBe('')
+  })
   it('names its series, and shows the same days as a table', async () => {
     const chart = await mount()
     expect(chart.text()).toContain('Cancelled')

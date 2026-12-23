@@ -1385,6 +1385,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (state === 'loading') return // never answers: the page stays on its skeletons
     if (state === 'error') return json(500, { type: 'about:blank', code: 'server-error', status: 500, title: 'Server error', request_id: 'req_demo_123' })
 
+    const insights = app === 'web' ? insightsPack(pathname, req.method(), state, req.url()) : null
+    if (insights) return json(insights.status, insights.body)
     const orders = app === 'web' ? ordersPack(pathname, req.method(), state, req.url()) : null
     if (orders?.png) return route.fulfill({ status: 200, contentType: 'image/png', body: orders.png })
     if (orders) return json(orders.status, orders.body)
@@ -1394,8 +1396,6 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (state === 'empty' && app === 'admin' && Array.isArray(billing.data)) billing.data = []
       return json(200, billing)
     }
-    const insights = app === 'web' ? insightsPack(pathname, req.method(), state, req.url()) : null
-    if (insights) return json(insights.status, insights.body)
     const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state)) : null
     if (tools) return json(tools.status, tools.body)
     const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null
