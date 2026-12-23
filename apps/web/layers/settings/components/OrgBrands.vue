@@ -58,7 +58,7 @@ const exportCsv = () => run('csv', async () => {
       <UiDateRange v-model="range" :label="t('settingsUi.org.period')" :today="todayIn(timeZone)" :max="todayIn(timeZone)" />
       <UiButton size="sm" variant="secondary" :loading="busy === 'csv'" @click="exportCsv"><UiIcon name="download" :size="14" />{{ t('settingsUi.exportCsv') }}</UiButton>
     </template>
-    <UiAlert v-if="error" tone="danger" class="m-3">{{ t('settingsUi.org.reportFailed') }}<template #action><UiButton size="sm" variant="secondary" @click="refresh()">{{ t('ui.retry') }}</UiButton></template></UiAlert>
+    <UiAlert v-if="error" tone="danger" class="m-3">{{ t('settingsUi.org.reportFailed') }}<template #action><UiButton size="sm" variant="secondary" @click="refresh()">{{ t('ui.error.retry') }}</UiButton></template></UiAlert>
     <SettingsTable :caption="t('settingsUi.org.brands')" :columns="columns" :rows="rows" :stack-below="860">
       <template #cell-name="{ row }">
         <span class="flex min-w-0 items-center gap-2.5">

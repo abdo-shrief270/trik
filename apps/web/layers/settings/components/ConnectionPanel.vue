@@ -41,7 +41,7 @@ function explain(e: unknown): true {
 async function save() {
   errors.value = {}
   problem.value = ''
-  if (replacing.value && (!props.account || typed.value)) for (const f of missingCredentials(fields.value, credentials.value)) errors.value[f] = t('errors.fields.required')
+  if (replacing.value && (!props.account || typed.value)) for (const f of missingCredentials(fields.value, credentials.value)) errors.value[f] = t('forms.required')
   if (Object.keys(errors.value).length) return void nextTick(() => focusFirstInvalid(document))
   const sent = replacing.value && typed.value ? { credentials: Object.fromEntries(fields.value.map((f) => [f, credentials.value[f]!.trim()])) } : {}
   await run('save', async () => {

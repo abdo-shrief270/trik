@@ -6,7 +6,7 @@ import UiSheet from './UiSheet.vue'
  * A date range: quick ranges (today, last 7 days, this month…) and two months to pick any other. Analytics,
  * orders, the audit log, exports (M4).
  *
- *   <UiDateRange v-model="range" :label="t('reports.period')" :today="todayIn(zone)" :max="todayIn(zone)" />
+ *   <UiDateRange v-model="range" :label="t('reports.periodLabel')" :today="todayIn(zone)" :max="todayIn(zone)" />
  *
  * - The model is `{ from, to }` as "YYYY-MM-DD" (both ends included), or `null` for "any time" (`clearable`).
  *   Nothing changes until "Apply"; a quick range applies at once.

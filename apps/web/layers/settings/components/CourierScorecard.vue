@@ -42,7 +42,7 @@ const TONE = { ok: 'text-success', warn: 'text-warning', bad: 'text-danger', mut
   <SettingsCard id="scorecard" :title="t('shippingPage.score.title')" :description="t('shippingPage.score.sub')">
     <template #actions>
       <UiSegmented v-model="group" size="sm" :label="t('shippingPage.score.by')" :options="[{ value: 'courier', label: t('shippingPage.score.courier') }, { value: 'governorate', label: t('rates.governorate') }, { value: 'area', label: t('shippingPage.score.area') }]" />
-      <UiSelect v-model="period" class="w-36" :label="t('reports.period')" hide-label :options="periods" />
+      <UiSelect v-model="period" class="w-36" :label="t('reports.periodLabel')" hide-label :options="periods" />
     </template>
     <SettingsTable :caption="t('shippingPage.score.title')" :columns="columns" :rows="rows" :stack-below="700" :loading="status === 'pending' && !data" :error="!!error" :skeleton-rows="3">
       <template #cell-courier="{ row }"><bdi class="font-medium">{{ props.name(row.provider) }}</bdi></template>

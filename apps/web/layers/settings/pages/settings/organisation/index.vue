@@ -82,7 +82,7 @@ const sections = computed(() => [
         </SettingsRow>
         <SettingsRow :label="t('organisation.yourRole')" inline><UiChip>{{ roleName }}</UiChip></SettingsRow>
       </SettingsCard>
-      <UiAlert v-if="billingError" tone="danger">{{ t('settingsUi.org.billingFailed') }}<template #action><UiButton size="sm" variant="secondary" @click="refreshBilling()">{{ t('ui.retry') }}</UiButton></template></UiAlert>
+      <UiAlert v-if="billingError" tone="danger">{{ t('settingsUi.org.billingFailed') }}<template #action><UiButton size="sm" variant="secondary" @click="refreshBilling()">{{ t('ui.error.retry') }}</UiButton></template></UiAlert>
       <OrgBrands :billing="billing?.workspaces ?? null" :may-report="may('organization.reports.view')" />
       <OrgPeople v-if="mayPeople" :may-manage="may('organization.members.manage')" :may-place="may('organization.workspace_members.manage')" @count="counts.people = $event" />
       <OrgTransfers v-if="mayTransfer" @count="counts.transfers = $event" @moved="refreshBilling()" />

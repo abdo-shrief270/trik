@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import ar from '../../i18n/locales/ar.json'
@@ -23,5 +25,17 @@ describe('locale files', () => {
   it('has the same keys in Arabic and English', () => {
     const keys = (l: unknown) => messages(l).map(([k]) => k).sort()
     expect(keys(ar)).toEqual(keys(en))
+  })
+
+  // A key that is not in the files shows as itself ("reports.period") to the seller, and nothing else fails.
+  it('has every key the code asks for by name', () => {
+    const known = new Set(messages(en).flatMap(([k]) => k.split('.').map((_, i, all) => all.slice(0, i + 1).join('.'))))
+    const missing = ['app', 'layers'].flatMap((root) => (readdirSync(root, { recursive: true }) as string[])
+      .filter((f) => /\.(vue|ts)$/.test(f))
+      .flatMap((f) => {
+        const source = readFileSync(join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '') // examples in comments
+        return [...source.matchAll(/(?<![\w.])\$?t\(\s*'([\w-]+(?:\.[\w-]+)*)'/g)].map((m) => m[1]!).filter((k) => !known.has(k)).map((k) => `${k} (${join(root, f)})`)
+      }))
+    expect(missing).toEqual([])
   })
 })

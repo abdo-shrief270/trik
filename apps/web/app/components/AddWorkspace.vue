@@ -20,7 +20,7 @@ watch(open, (v) => {
 let once: { 'Idempotency-Key': string } = { 'Idempotency-Key': crypto.randomUUID() }
 watch([open, name, organization], () => { once = { 'Idempotency-Key': crypto.randomUUID() } })
 async function save() {
-  error.value = name.value.trim() ? '' : t('errors.fields.required')
+  error.value = name.value.trim() ? '' : t('forms.required')
   problem.value = ''
   if (error.value || saving.value) return
   saving.value = true
