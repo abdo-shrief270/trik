@@ -22,7 +22,8 @@
  * - `#aside`: the end panel (use UiEndPanel inside). `aside-label` names it.
  * - Widths: from `desk` (1200 px) all columns show. Below it the side panel opens from a button at the start of the
  *   top bar, and the end panel from a button at its end: as drawers on a tablet (768 to 1199, the rail stays), as
- *   bottom sheets on a phone (the bottom tabs stay). `v-model:side-open` / `v-model:aside-open` open and close
+ *   bottom sheets on a phone (the bottom tabs stay). On a phone the two buttons are icons only (their names stay for a
+ *   screen reader), so the page's title keeps its room. `v-model:side-open` / `v-model:aside-open` open and close
  *   those; at `desk` they are ignored (the columns are always there). Open the aside yourself when a row is picked:
  *   setting `asideOpen` before the row's details have loaded is fine, the panel opens when `#aside` has something.
  * - The page scrolls inside the frame; the top bar and the panels stay put. `flush` removes the page's own scroller
@@ -83,13 +84,13 @@ provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'
 
     <div class="flex min-w-0 flex-1 flex-col bg-surface">
       <header v-if="title || $slots.topbar" class="flex min-h-topbar shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line px-gutter py-2">
-        <UiButton v-if="$slots.side && layout.side !== 'inline'" size="sm" variant="secondary" aria-haspopup="dialog" :aria-expanded="sideOpen" data-ui-frame-side @click="sideOpen = true">
-          <UiIcon name="sidebar" :size="14" /><span class="max-w-32 truncate">{{ sideName }}</span>
+        <UiButton v-if="$slots.side && layout.side !== 'inline'" size="sm" variant="secondary" aria-haspopup="dialog" :aria-expanded="sideOpen" data-ui-frame-side class="max-md:px-2.5" @click="sideOpen = true">
+          <UiIcon name="sidebar" :size="16" /><span class="max-w-32 truncate max-md:sr-only">{{ sideName }}</span>
         </UiButton>
         <h1 v-if="title" class="font-display text-h1 font-bold tracking-[-0.01em]">{{ title }}</h1>
         <slot name="topbar" />
         <UiButton v-if="$slots.aside && layout.aside !== 'inline'" size="sm" variant="secondary" :class="$slots.topbar ? '' : 'ms-auto'" aria-haspopup="dialog" :aria-expanded="asideOpen" data-ui-frame-aside @click="asideOpen = true">
-          <UiIcon name="sidebarEnd" :size="14" /><span class="max-w-32 truncate">{{ asideName }}</span>
+          <UiIcon name="sidebarEnd" :size="16" /><span class="max-w-32 truncate max-md:sr-only">{{ asideName }}</span>
         </UiButton>
       </header>
       <!-- relative (every scroller here): absolutely positioned bits (sr-only text) scroll with the content, not the shell -->
