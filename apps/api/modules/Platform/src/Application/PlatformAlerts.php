@@ -199,6 +199,14 @@ final class PlatformAlerts
             'held' => $closes !== null,
             'closes_after' => $closes?->toIso8601String(),
             'reading' => $unknown ? null : $source->present($reading),
+            // why it is in this state (ui-refresh H11): the reading over a line, an alert kept open by its hold, or no reading
+            'cause' => match (true) {
+                $unknown => 'unreadable',
+                $closes !== null => 'held',
+                $row->state === AlertLevel::Alert->value => 'over_alert_line',
+                $row->state === AlertLevel::Warn->value => 'over_warn_line',
+                default => null,
+            },
         ];
     }
 

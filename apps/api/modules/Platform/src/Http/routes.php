@@ -13,6 +13,7 @@ use Modules\Platform\Http\Controllers\LimitsController;
 use Modules\Platform\Http\Controllers\SessionController;
 use Modules\Platform\Http\Controllers\StatusController;
 use Modules\Platform\Http\Controllers\SupportAccessController;
+use Modules\Platform\Http\Controllers\WhatsNewController;
 
 /*
  * Platform administration (ADR 0013), under /v1/admin. No auth:sanctum here: `platform` resolves the admin token
@@ -36,6 +37,9 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('workspaces', [AccountsController::class, 'workspaces'])->middleware('can:platform.workspaces.view')->name('workspaces.index');
         Route::get('workspaces/{workspace}', [AccountsController::class, 'workspace'])->middleware('can:platform.workspaces.view')->name('workspaces.show');
         Route::get('workspaces/{workspace}/timeline', [AccountsController::class, 'timeline'])->middleware('can:platform.workspaces.view')->name('workspaces.timeline');
+        // the workspace's Audit and Support tabs (ui-refresh H27, H28): staff and team actions merged; access history
+        Route::get('workspaces/{workspace}/audit', [AccountsController::class, 'audit'])->middleware('can:platform.workspaces.view')->name('workspaces.audit');
+        Route::get('workspaces/{workspace}/support-access', [SupportAccessController::class, 'history'])->middleware('can:platform.workspaces.view')->name('workspaces.support-access');
         Route::get('workspaces/{workspace}/diagnostics', [AccountsController::class, 'diagnostics'])->middleware('can:platform.diagnostics.view')->name('workspaces.diagnostics');
         // the workspace's API keys and webhooks (#286): prefixes, scopes, usage, webhook hosts; never a secret
         Route::get('workspaces/{workspace}/developer', [AccountsController::class, 'developer'])->middleware('can:platform.diagnostics.view')->name('workspaces.developer');
@@ -53,7 +57,7 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             Route::post("workspaces/{workspace}/{$kind}/{id}/disconnect", [AccountsController::class, 'disconnect'])->defaults('kind', $kind)
                 ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("workspaces.{$kind}.disconnect");
         }
-        foreach (['revoke-sessions', 'resend-verification', 'reset-two-factor', 'change-email'] as $action) {
+        foreach (['revoke-sessions', 'resend-verification', 'reset-two-factor', 'change-email', 'unlock'] as $action) {
             Route::post("users/{user}/{$action}", [AccountsController::class, 'userAction'])->defaults('action', $action)
                 ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("users.{$action}");
         }
@@ -83,6 +87,12 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('announcements.store');
         Route::post('announcements/{announcement}/end', [AnnouncementsController::class, 'end'])
             ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('announcements.end');
+        // what's new for sellers (ui-refresh A11)
+        Route::get('whats-new', [WhatsNewController::class, 'index'])->middleware('can:platform.maintenance.manage')->name('whats-new.index');
+        Route::post('whats-new', [WhatsNewController::class, 'store'])
+            ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('whats-new.store');
+        Route::post('whats-new/{entry}/withdraw', [WhatsNewController::class, 'withdraw'])
+            ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('whats-new.withdraw');
         Route::get('maintenance', [AnnouncementsController::class, 'maintenance'])->middleware('can:platform.maintenance.manage')->name('maintenance.show');
         Route::put('maintenance', [AnnouncementsController::class, 'setMaintenance'])
             ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('maintenance.update');
@@ -100,6 +110,7 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
 
         // deleting a workspace (#427): two staff, 24 hours
         Route::get('deletions', [DeletionsController::class, 'index'])->middleware('can:platform.deletions.request')->name('deletions.index');
+        Route::get('deletions/{deletion}/impact', [DeletionsController::class, 'impact'])->middleware('can:platform.deletions.request')->name('deletions.impact');
         Route::post('workspaces/{workspace}/deletion', [DeletionsController::class, 'store'])
             ->middleware(['can:platform.deletions.request', 'platform.step-up'])->name('deletions.store');
         Route::post('deletions/{deletion}/approve', [DeletionsController::class, 'approve'])
@@ -113,7 +124,11 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('users/{user}/audit', [AuditController::class, 'user'])->middleware('can:platform.users.audit')->name('users.audit');
 
         Route::get('audit', [AuditController::class, 'index'])->middleware('can:platform.audit.view')->name('audit.index');
+        // the same filters as CSV (ui-refresh H19): a fresh code, and the export is itself audited
+        Route::get('audit/export', [AuditController::class, 'export'])->middleware(['can:platform.audit.view', 'platform.step-up'])->name('audit.export');
         Route::get('staff', [AuditController::class, 'staff'])->middleware('can:platform.staff.view')->name('staff.index');
+        // what each role may do, from the role map in code (ui-refresh H18)
+        Route::get('staff/roles', [AuditController::class, 'roles'])->middleware('can:platform.staff.view')->name('staff.roles');
 
         // System Lab (ADR 0014): synthetic webhooks into sandbox workspaces, traced through the pipeline
         Route::middleware('can:platform.lab.run')->prefix('lab')->name('lab.')->group(function (): void {
@@ -140,9 +155,16 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
 // What a signed-in seller sees: running announcements for them, and whether maintenance mode is on (#434)
 Route::get('announcements', [AnnouncementsController::class, 'mine'])->middleware('auth:sanctum')->name('platform.announcements.mine');
 
+// What's new in the help menu, with an unread count (ui-refresh A11); opening it marks everything read
+Route::get('whats-new', [WhatsNewController::class, 'mine'])->middleware('auth:sanctum')->name('platform.whats-new.mine');
+Route::post('whats-new/seen', [WhatsNewController::class, 'seen'])->middleware('auth:sanctum')->name('platform.whats-new.seen');
+
 // The public status page's data (#440, ADR 0014 §5): no sign-in; states and staff-written text only. Read by the status
 // Worker every minute; cached 30 s.
 Route::get('status', [StatusController::class, 'show'])->middleware('throttle:status')->name('platform.status');
+// its history and one incident (ui-refresh C10, C11): the same rules, cached 60 s
+Route::get('status/incidents', [StatusController::class, 'history'])->middleware('throttle:status')->name('platform.status.history');
+Route::get('status/incidents/{incident}', [StatusController::class, 'incident'])->middleware('throttle:status')->name('platform.status.incident');
 
 // The seller lets Trik support see their workspace (A3, #428, ADR 0013 §6.1): Settings → Team
 Route::middleware(['auth:sanctum', 'workspace', 'can:workspace.members.manage'])->prefix('workspace/support-access')->name('platform.support-access.')->group(function (): void {

@@ -21,9 +21,29 @@ final class StatusController
             ->header('Cache-Control', 'public, max-age=30');
     }
 
-    public function index(StatusPage $status): JsonResponse
+    public function index(Request $request, StatusPage $status): JsonResponse
     {
-        return response()->json(['data' => $status->recent(), 'computed' => $status->computed()]);
+        $kind = $request->validate(['kind' => ['sometimes', 'nullable', 'in:incident,maintenance']])['kind'] ?? null;
+
+        return response()->json(['data' => $status->recent($kind), 'computed' => $status->computed()]);
+    }
+
+    /** Public, no sign-in: every incident and maintenance of the last 12 months (ui-refresh C10), one kind or both. */
+    public function history(Request $request, StatusPage $status): JsonResponse
+    {
+        $kind = $request->validate(['kind' => ['sometimes', 'nullable', 'in:incident,maintenance']])['kind'] ?? null;
+
+        return response()->json(['data' => $status->history($kind)])->header('Cache-Control', 'public, max-age=60');
+    }
+
+    /** Public, no sign-in: one incident with its updates (ui-refresh C11). */
+    public function incident(string $incident, StatusPage $status): JsonResponse
+    {
+        if (! Str::isUuid($incident)) {
+            throw Problem::notFound();
+        }
+
+        return response()->json(['data' => $status->publicIncident($incident)])->header('Cache-Control', 'public, max-age=60');
     }
 
     public function store(Request $request, StatusPage $status): JsonResponse

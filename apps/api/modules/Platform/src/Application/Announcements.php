@@ -30,8 +30,9 @@ final class Announcements
      */
     public function create(array $in, string $reason): array
     {
-        $starts = isset($in['starts_at']) ? Carbon::parse($in['starts_at']) : now();
-        $ends = isset($in['ends_at']) ? Carbon::parse($in['ends_at']) : null;
+        // UTC: a bound date is written without its offset
+        $starts = isset($in['starts_at']) ? Carbon::parse($in['starts_at'])->utc() : now();
+        $ends = isset($in['ends_at']) ? Carbon::parse($in['ends_at'])->utc() : null;
         if ($ends !== null && $ends->lte($starts)) {
             throw Problem::invalid(['ends_at' => ['The end must be after the start.']]);
         }
