@@ -132,8 +132,8 @@ final class SupervisionController
             'interval' => ['sometimes', Rule::in(['week', 'month'])], 'agent_id' => ['sometimes', 'uuid'],
         ]);
         $tz = $locale->timezone(app(TenantContext::class)->require());
-        $to = isset($data['to']) ? CarbonImmutable::parse($data['to'], $tz)->addDay() : CarbonImmutable::now($tz)->addDay()->startOfDay();
-        $from = isset($data['from']) ? CarbonImmutable::parse($data['from'], $tz) : $to->subWeeks(12);
+        $to = (isset($data['to']) ? CarbonImmutable::parse($data['to'], $tz) : CarbonImmutable::now($tz))->addDay()->startOfDay();
+        $from = isset($data['from']) ? CarbonImmutable::parse($data['from'], $tz) : $to->subWeeks(12)->startOfDay();
         if ($from->diffInDays($to) > 366) {
             throw Problem::invalid(['from' => ['At most a year.']]);
         }

@@ -63,7 +63,7 @@ final class BoardFilters
             'min_risk' => $data['min_risk'] ?? null,
             'placed_from' => isset($data['placed_from']) ? ($this->day((string) $data['placed_from']) ?? Carbon::parse((string) $data['placed_from']))->utc()->toDateTimeString() : null,
             'placed_to' => isset($data['placed_to']) && $this->day((string) $data['placed_to']) === null ? Carbon::parse((string) $data['placed_to'])->utc()->toDateTimeString() : null,
-            'placed_before' => isset($data['placed_to']) ? $this->day((string) $data['placed_to'])?->addDay()->utc()->toDateTimeString() : null,
+            'placed_before' => isset($data['placed_to']) ? $this->day((string) $data['placed_to'])?->addDay()->startOfDay()->utc()->toDateTimeString() : null,
         ], fn (mixed $v): bool => $v !== null && $v !== '');
         if (isset($data['risk'])) {
             if (! Features::enabled('risk', $this->tenant->require())) {

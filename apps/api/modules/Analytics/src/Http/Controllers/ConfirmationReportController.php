@@ -41,7 +41,8 @@ final class ConfirmationReportController
 
         return response()->json(['data' => [
             'from' => $from->toDateString(), 'to' => $to->toDateString(), 'timezone' => $tz,
-            ...$stats->report($from->copy()->utc(), $to->copy()->utc(), $tz),
+            // to the start of the next day, not included: an order of the day's last second counts
+            ...$stats->report($from->copy()->utc(), $to->copy()->addDay()->startOfDay()->utc(), $tz),
         ]]);
     }
 }

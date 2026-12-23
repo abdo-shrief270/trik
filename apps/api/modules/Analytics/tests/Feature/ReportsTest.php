@@ -18,6 +18,7 @@ use Modules\Orders\Domain\OrderStatus;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Provider;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -221,3 +222,20 @@ it('pages the campaigns report, and the CSV has every campaign', function (): vo
     $csv = inboxAs($h)->get('/v1/analytics/exports/campaigns')->assertOk();
     expect(substr_count((string) ($csv->baseResponse instanceof StreamedResponse ? $csv->streamedContent() : $csv->getContent()), 'completed'))->toBe(130);
 });
+
+it('counts the same day as SQL when the clocks go forward, in Cairo and in Riyadh', function (string $tz, int $expected): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['timezone' => $tz], null);
+    // Cairo's 24 April 2026 starts at 01:00 (+03); Riyadh is +03 all year
+    foreach (['2026-04-23 20:59:59', '2026-04-23 21:59:59', '2026-04-23 22:00:00', '2026-04-24 20:59:59', '2026-04-24 21:00:00', '2026-04-24 21:30:00'] as $at) {
+        $id = rpOrder($this->ws, 1);
+        inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $id)->update(['placed_at' => $at.'+00']));
+    }
+    $sql = (int) inWs($this->ws, fn () => DB::table('orders_orders')->whereRaw("(placed_at at time zone ?)::date = '2026-04-24'", [$tz])->count());
+    $h = $this->owner['headers'];
+    $q = 'from=2026-04-24&to=2026-04-24';
+    expect($sql)->toBe($expected)
+        ->and(inboxAs($h)->getJson('/v1/analytics/confirmation?'.$q)->assertOk()->json('data.totals.placed'))->toBe($sql)
+        ->and((int) collect(inboxAs($h)->getJson('/v1/analytics/funnel?by=source&'.$q)->assertOk()->json('data.rows'))->sum('placed'))->toBe($sql)
+        ->and(inboxAs($h)->getJson('/v1/orders?placed_from=2026-04-24&placed_to=2026-04-24')->assertOk()->json('data'))->toHaveCount($sql)
+        ->and((int) array_sum(inboxAs($h)->getJson('/v1/orders/board?placed_from=2026-04-24&placed_to=2026-04-24')->assertOk()->json('counts')))->toBe($sql);
+})->with([['Africa/Cairo', 2], ['Asia/Riyadh', 3]]);

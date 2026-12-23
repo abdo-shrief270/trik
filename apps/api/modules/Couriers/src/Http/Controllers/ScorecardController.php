@@ -29,8 +29,8 @@ final class ScorecardController
         ]);
         // the shop's own days and currency (its settings, #92)
         ['timezone' => $tz, 'currency' => $currency] = $locale->get($tenant->require());
-        $to = isset($data['to']) ? CarbonImmutable::parse($data['to'], $tz)->addDay() : CarbonImmutable::now($tz)->addDay()->startOfDay();
-        $from = isset($data['from']) ? CarbonImmutable::parse($data['from'], $tz) : $to->subDays(90);
+        $to = (isset($data['to']) ? CarbonImmutable::parse($data['to'], $tz) : CarbonImmutable::now($tz))->addDay()->startOfDay(); // midnight again: a day can start at 01:00 (Cairo, the last Friday of April)
+        $from = isset($data['from']) ? CarbonImmutable::parse($data['from'], $tz) : $to->subDays(90)->startOfDay();
         if ($from >= $to || $from->diffInDays($to) > 366) {
             throw Problem::invalid(['from' => ['The period is a day to a year.']]);
         }
