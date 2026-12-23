@@ -60,3 +60,10 @@ Owners and admins manage the settings; agents see each order's risk.
 Confirmation's `RiskActions` reads the score (scoring the order then if it has none) against the seller's three lines in
 Settings › Confirmation (`risk_actions`: deposit, call, hold; flag `risk_actions`, and `risk` must be on). The score
 itself is unchanged.
+
+## Estimate before the order exists (W7)
+
+`POST /v1/risk/estimate` (`orders.orders.create`, flag `risk`, 60 a minute): the phone, the amount, how it is paid and
+optionally the address so far. The same rules and the seller's own weights (`ScoreOrder::estimate`), from the
+customer's history with this seller; nothing is stored. The answer has the score, the threshold, the reasons and the
+history counts.

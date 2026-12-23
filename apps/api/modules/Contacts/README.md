@@ -307,3 +307,16 @@ take about 50 statements.
 | Emits | Listens to |
 |---|---|
 | — (timeline entries in `contacts_events`, audit entries `contacts.*`) | `WhatsApp\MessagesLogged` (stop words, in the transaction) |
+
+## The customers screens (UI refresh: W10, W11, W33)
+
+- `POST /v1/contacts` (`contacts.contacts.update`, an `Idempotency-Key`): add a customer by phone (with name, email,
+  language). It needs `contacts.pii.view` too (403 `pii-required`), like a phone search: the answer tells whether the
+  number is a customer (409 `contact-exists` with `contact_id`).
+- `GET /v1/contacts?tag=` filters by an inbox tag on the customer's conversation, and every row has `tag_ids` (one query
+  per page, `Inbox\Application\ConversationReader::tagIdsForContacts`).
+- `POST /v1/crm/segments` takes `filters` (the list's `blocked`, `tier`, `flag`, `tag`, `consent`) instead of
+  `definition`: `Domain\SegmentDefinition::fromListFilters` turns them into the same rules.
+- `GET /v1/contacts/consent/summary` (`contacts.consent.view`, flag `campaigns`): per purpose granted, revoked and never
+  answered (the newest record per customer, on `contacts_consents_current_idx`), and the 20 latest changes with the
+  customer's name and phone (masked without `contacts.pii.view`) (`Application\ConsentSummary`).

@@ -156,3 +156,11 @@ records the contact id, never the phone. Clicks and attributed orders come from 
 | Emits | Listens to |
 |---|---|
 | — (audit log entries) | — (reads WhatsApp's counters, which `BroadcastProgressed`'s batch moves) |
+
+## Failures by cause (W32)
+
+`GET /v1/campaigns/{campaign}/failures` (`campaigns.campaigns.view`): the failed sends grouped by cause, biggest first,
+each with its codes (`WhatsApp\Application\BroadcastFailures`: one grouped query on `(broadcast_id, status)`, the
+monthly partitions pruned by the campaign's creation). Causes: `not_on_whatsapp`, `marketing_limit`, `opted_out`,
+`window_closed`, `rate_limit`, `template`, `media`, `account`, `blocked`, `not_sent`, `other`.
+`Application\CampaignDirectory::names` gives names and creators to the notifications feed.
