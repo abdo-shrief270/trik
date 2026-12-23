@@ -9,9 +9,11 @@ use Illuminate\Support\Facades\DB;
 use Modules\Billing\Application\Contracts\CheckoutRequest;
 use Modules\Billing\Application\Contracts\GatewayEvent;
 use Modules\Billing\Application\Contracts\GatewayUnavailable;
+use Modules\Billing\Domain\InvoiceKind;
 use Modules\Billing\Domain\InvoiceStatus;
 use Modules\Billing\Domain\Money;
 use Modules\Billing\Domain\PaymentStatus;
+use Modules\Billing\Domain\SubscriptionStatus;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\Payment;
 use Modules\Billing\Infrastructure\Models\PaymentMethod;
@@ -195,12 +197,23 @@ final class Payments
 
         if ($outcome === 'paid' || $outcome === 'failed') {
             try {
-                $invoice = Invoice::query()->whereKey(Payment::query()->whereKey($paymentId)->value('invoice_id'))->first();
-                if ($invoice !== null) {
-                    $grace = $this->subscriptions->current()?->past_due_since?->addDays((int) config('billing.dunning.grace_days', 7))->toDateString() ?? '';
-                    $this->notifier->tell($invoice->workspace_id, $outcome === 'paid' ? 'payment_received' : 'payment_failed', [
-                        'number' => $invoice->number, 'amount' => Money::format($invoice->total, $invoice->currency), 'grace_ends' => $grace,
-                    ]);
+                $payment = Payment::query()->find($paymentId);
+                $invoice = $payment === null ? null : Invoice::query()->find($payment->invoice_id);
+                if ($payment !== null && $invoice !== null) {
+                    $sub = $this->subscriptions->current();
+                    // the card that was charged, when it is known: the saved one, or the one just saved
+                    $method = $payment->method === 'saved' || $saved !== null ? PaymentMethod::query()->where('is_default', true)->first() : null;
+                    $data = [...$this->invoices->forMail($invoice), 'card' => (string) $method?->last4];
+                    if ($outcome === 'paid') {
+                        // the term that is running, for an invoice that pays one
+                        $term = $sub !== null && $sub->status === SubscriptionStatus::Active && in_array($invoice->kind, [InvoiceKind::Start, InvoiceKind::Subscription], true);
+                        $this->notifier->tell($invoice->workspace_id, 'payment_received', [...$data, 'amount_minor' => $payment->amount,
+                            'next' => $term ? $sub->term_ends_at->toIso8601String() : '', 'renews' => $sub !== null && $sub->cancel_at_period_end ? 0 : 1]);
+                    } else {
+                        $this->notifier->tell($invoice->workspace_id, 'payment_failed', [...$data,
+                            'retry' => (string) $sub?->next_retry_at?->toIso8601String(),
+                            'grace_ends' => $sub?->past_due_since?->addDays((int) config('billing.dunning.grace_days', 7))->toDateString() ?? '']);
+                    }
                 }
             } catch (Throwable $e) {
                 report($e); // the payment is settled; an email that can't be queued must not undo that

@@ -217,7 +217,7 @@ describe('alerting', function (): void {
         // the email: the newest error's class only, never its message
         Notification::assertSentOnDemand(PlatformAlertNotice::class, function (PlatformAlertNotice $n, array $channels, AnonymousNotifiable $to): bool {
             $text = implode("\n", [$n->toMail($to)->subject, ...$n->toMail($to)->introLines, ...$n->toMail($to)->outroLines]);
-            expect($text)->toContain('Jobs are failing')->toContain('Newest error: RuntimeException (')->not->toContain('send to')->toContain(FJW_JOB_A)
+            expect($text)->toContain('Failed jobs are above the limit')->toContain('Newest error: RuntimeException')->not->toContain('send to')->toContain(FJW_JOB_A)
                 ->not->toContain('201012345678')->not->toContain('mona@example.com');
 
             return true;
@@ -393,7 +393,7 @@ describe('alerting', function (): void {
         expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert')->and(fjwAlert()->state)->toBe('ok')
             ->and(fjwPings())->toBe(['fail'])->and(array_column(fjwMails(), 'kind'))->toBe(['opened']);
         Notification::assertSentOnDemand(PlatformAlertNotice::class, fn (PlatformAlertNotice $n): bool => $n->key === PlatformAlerts::TOTAL
-            && str_contains(implode("\n", $n->toMail(new AnonymousNotifiable)->introLines), 'about 150,000'));
+            && str_contains(implode("\n", $n->toMail(new AnonymousNotifiable)->introLines), 'About 150,000'));
 
         $this->travel(23)->hours();
         fjwWatch();
@@ -533,7 +533,7 @@ describe('data exposure (security review)', function (): void {
             $mail = $n->toMail($to);
             $text = implode("\n", [$mail->subject, ...$mail->introLines, ...$mail->outroLines]);
             $html = (string) $mail->render();
-            expect($text)->toContain('Newest error: PDOException (its message is in Trik HQ only).')
+            expect($text)->toContain('Newest error: PDOException')
                 ->not->toContain('Mona Adel')->not->toContain('Tahrir')->not->toContain('SQLSTATE')->not->toContain('insert into')
                 ->and($html)->not->toContain('evil.example')->not->toContain('Mona Adel');
 

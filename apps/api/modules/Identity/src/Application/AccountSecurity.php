@@ -69,7 +69,7 @@ final class AccountSecurity
             $url = rtrim((string) config('app.frontend_url'), '/').'/account/email/confirm?'.http_build_query(['token' => $token]);
             // a taken address: the same answer and state, but its owner gets a note and nobody a link that could work
             $mail = $taken ? new AccountNotice('email_in_use') : new ConfirmNewEmail($url, self::EMAIL_LINK_MINUTES);
-            Notification::route('mail', $email)->notify($mail->locale($user->preferredLocale()));
+            Notification::route('mail', $email)->notify($mail->to($taken ? '' : $user->name, $user->preferredLocale()));
             $user->notify(new AccountNotice('email_change_requested', $email));
         });
 
@@ -106,7 +106,7 @@ final class AccountSecurity
                 $old = $user->email;
                 $user->forceFill(['email' => $new, 'email_verified_at' => now(), ...User::NO_PENDING_EMAIL])->save();
                 event(new EmailChanged($user->id));
-                Notification::route('mail', $old)->notify((new AccountNotice('email_changed_self', $new))->locale($user->preferredLocale()));
+                Notification::route('mail', $old)->notify((new AccountNotice('email_changed_self', $new))->to($user->name, $user->preferredLocale()));
 
                 return $user;
             });

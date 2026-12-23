@@ -103,7 +103,7 @@ final class DeliverWebhooks implements ShouldBeUniqueUntilProcessing, ShouldQueu
         if ($sub->consecutive_failures >= (int) config('developer.webhooks.disable_after_failures', 10)
             && $sub->failing_since !== null && $sub->failing_since->lte(now()->subHours((int) config('developer.webhooks.disable_after_hours', 72)))) {
             $webhooks->disable($sub, 'failing');
-            $notifier->tell($sub);
+            $notifier->tell($sub, $attempt->status);
         }
     }
 }

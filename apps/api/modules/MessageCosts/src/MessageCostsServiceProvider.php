@@ -22,6 +22,7 @@ final class MessageCostsServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'message_costs');
         if ($this->app->runningInConsole()) {
             $this->commands([SetRateCommand::class]);
         }

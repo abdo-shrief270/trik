@@ -47,6 +47,8 @@ final class Invitations
         private readonly EmailVerifier $verifier,
         private readonly AuditLog $audit,
         private readonly AccountLimits $limits,
+        private readonly WorkspaceLocale $locale,
+        private readonly MailRecipients $recipients,
     ) {}
 
     /**
@@ -105,7 +107,13 @@ final class Invitations
 
         $workspace = Workspace::query()->findOrFail($workspaceId);
         $inviter = $this->users->find([$actorId])[$actorId]['name'] ?? '';
-        Notification::route('mail', $email)->notify(new WorkspaceInvitationMail($workspace->name, $inviter, self::url($token), $invitation->expires_at));
+        $mail = new WorkspaceInvitationMail($workspace->name, $inviter, self::url($token), $invitation->expires_at);
+        $mail->role = $role->value;
+        $mail->customRole = (string) $invitation->customRole?->name;
+        $mail->timezone = $this->locale->timezone($workspaceId);
+        foreach ($this->recipients->of($workspaceId, [$email]) as $to) {
+            Notification::route('mail', $to->email)->notify($mail->to($to->name, $to->locale));
+        }
 
         return [$invitation, self::url($token)];
     }

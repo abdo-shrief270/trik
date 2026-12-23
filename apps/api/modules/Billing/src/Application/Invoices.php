@@ -37,6 +37,7 @@ final class Invoices
         private readonly TenantContext $tenant,
         private readonly Credits $credits,
         private readonly BillingContacts $contacts,
+        private readonly Plans $plans,
     ) {}
 
     /**
@@ -226,6 +227,24 @@ final class Invoices
     public function oldestOpen(): ?Invoice
     {
         return Invoice::query()->where('status', InvoiceStatus::Open)->orderBy('issued_at')->orderBy('id')->first();
+    }
+
+    /**
+     * What an email about the invoice says, in minor units: what it is for, tax, credit used and what is left to pay.
+     *
+     * @return array<string, string|int>
+     */
+    public function forMail(Invoice $i): array
+    {
+        $of = fn (string $type): int => array_sum(array_map(fn (array $l): int => $l['type'] === $type ? $l['amount'] : 0, $i->lines));
+
+        return [
+            'invoice' => $i->id, 'number' => $i->number, 'currency' => $i->currency, 'interval' => $i->interval->value,
+            'plan' => $this->plans->find($i->plan)->name ?? ucfirst($i->plan),
+            'plan_minor' => $of('plan'), 'overage_minor' => $of('overage'), 'proration_minor' => $of('proration'),
+            'discount_minor' => $i->discount, 'tax_minor' => $i->tax, 'tax_rate' => $i->tax_rate_basis_points,
+            'credit_minor' => $i->credit_applied, 'amount_minor' => $i->amount_due, 'due' => $i->due_at->toIso8601String(),
+        ];
     }
 
     /** @return array<string, mixed> */

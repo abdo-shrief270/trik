@@ -11,6 +11,8 @@ use Modules\Platform\Domain\PlatformRole;
 use Modules\Platform\Infrastructure\Models\AuditEvent;
 use Modules\Platform\Infrastructure\Models\Staff;
 use Modules\Platform\Infrastructure\PlatformGate;
+use Modules\Workspaces\Application\MailRecipient;
+use stdClass;
 
 /**
  * Who is platform staff (ADR 0013 §2). Granting and revoking happen only through `trik:staff` on the server; no HTTP
@@ -123,12 +125,23 @@ final class StaffDirectory
      */
     public function ownerEmails(?string $exceptUserId = null): array
     {
+        return array_map(fn (MailRecipient $r): string => $r->email, $this->ownerRecipients($exceptUserId));
+    }
+
+    /**
+     * The same people with their name and language, for the emails themselves.
+     *
+     * @return list<MailRecipient>
+     */
+    public function ownerRecipients(?string $exceptUserId = null): array
+    {
         $ids = Staff::query()->whereNull('revoked_at')->where('role', PlatformRole::Owner)
             ->when($exceptUserId !== null, fn ($q) => $q->where('user_id', '!=', $exceptUserId))->pluck('user_id')->all();
         if ($ids === []) {
             return [];
         }
 
-        return array_values(Catalog::table('users')->whereIn('id', $ids)->orderBy('email')->pluck('email')->map(fn ($e): string => (string) $e)->all());
+        return array_values(Catalog::table('users')->whereIn('id', $ids)->orderBy('email')->get(['email', 'name', 'locale'])
+            ->map(fn (stdClass $u): MailRecipient => new MailRecipient((string) $u->email, (string) $u->name, $u->locale === 'en' ? 'en' : 'ar'))->all());
     }
 }

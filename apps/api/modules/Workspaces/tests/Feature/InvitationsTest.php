@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Mail\MailText;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
@@ -227,8 +228,8 @@ it('withdraws invitations that offered a deleted custom role', function (): void
 });
 
 it('reduces names in the email to plain words', function (): void {
-    expect(WorkspaceInvitationMail::plain('[Click here](https://evil.example/login) <b>x</b> ![img](x)'))
+    expect(MailText::plain('[Click here](https://evil.example/login) <b>x</b> ![img](x)'))
         ->not->toContain('[')->not->toContain('](')->not->toContain('<')->not->toContain('evil.example')
-        ->and(WorkspaceInvitationMail::plain('متجر نور'))->toBe('متجر نور')
-        ->and(WorkspaceInvitationMail::plain("Nour's Store & Co."))->toBe("Nour's Store & Co.");
+        ->and(MailText::plain('متجر نور'))->toBe('متجر نور')
+        ->and(MailText::plain("Nour's Store & Co."))->toBe("Nour's Store & Co.");
 });

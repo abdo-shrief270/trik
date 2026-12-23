@@ -47,17 +47,17 @@ final class AlertChannels
     public function notify(string $kind, string $key, string $since, array $reading, Closure $latestError): bool
     {
         $url = $this->url();
-        $emails = $this->staff->ownerEmails();
+        $people = $this->staff->ownerRecipients();
         $sent = 0;
         // recovery needs no /fail: the next good run pings the URL
         if ($url !== null && $kind !== 'recovered') {
             $sent += (int) $this->post(rtrim($url, '/').'/fail', ['alert' => $key, 'event' => $kind, 'since' => $since, ...$reading]);
         }
-        if ($emails !== []) {
-            $notice = new PlatformAlertNotice($kind, $key, $since, $reading, $kind === 'recovered' ? null : $latestError());
-            foreach ($emails as $email) {
+        if ($people !== []) {
+            $error = $kind === 'recovered' ? null : $latestError();
+            foreach ($people as $to) {
                 try {
-                    Notification::route('mail', $email)->notifyNow($notice);
+                    Notification::route('mail', $to->email)->notifyNow((new PlatformAlertNotice($kind, $key, $since, $reading, $error))->to($to->name, $to->locale));
                     $sent++;
                 } catch (Throwable $e) {
                     Log::warning('platform:watch could not email an alert', ['alert' => $key, 'event' => $kind, 'error' => $e::class]);
@@ -65,7 +65,7 @@ final class AlertChannels
             }
         }
 
-        return $sent > 0 || ($url === null && $emails === []);
+        return $sent > 0 || ($url === null && $people === []);
     }
 
     /** @param array<string, mixed> $body */
