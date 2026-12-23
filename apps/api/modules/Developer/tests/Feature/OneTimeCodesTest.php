@@ -32,7 +32,7 @@ beforeEach(function (): void {
     $this->owner = ownerWithWorkspace('Nile Gadgets');
     $this->ws = $this->owner['workspace'];
     $this->number = inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-O1', ['api_key' => 'k']));
-    [, $this->key] = devKey($this->owner, ['otp:write']);
+    [$this->keyId, $this->key] = devKey($this->owner, ['otp:write']);
     $this->sms = new class implements SmsSender
     {
         /** @var list<array{0: string, 1: string}> */
@@ -83,6 +83,7 @@ it('sends a code through an authentication template and verifies it once', funct
 
     // never stored or logged in clear: the message log shows dots, the code row a keyed hash
     $logged = (string) inWs($this->ws, fn () => DB::table('whatsapp_messages')->value('body'));
+    expect(inWs($this->ws, fn () => DB::table('whatsapp_messages')->value('api_key_id')))->toBe($this->keyId);
     expect($logged)->not->toContain($code)->toContain('••••••')
         ->and(json_encode(inWs($this->ws, fn () => DB::table('developer_otp_codes')->first())))->not->toContain('"'.$code.'"');
     Log::shouldNotHaveReceived('info', [Mockery::any(), Mockery::on(fn (array $ctx): bool => str_contains((string) json_encode($ctx), $code))]);
@@ -156,4 +157,31 @@ it('uses 000000 in the sandbox and sends nothing; keys of other workspaces see n
 it('queues the SMS job encrypted', function (): void {
     expect(in_array(ShouldBeEncrypted::class, class_implements(SendCodeBySms::class), true))->toBeTrue()
         ->and(in_array(ShouldBeEncrypted::class, class_implements(SendOutgoingSecretMessage::class), true))->toBeTrue();
+});
+
+it('limits one-time codes per caller address across keys and workspaces, sends and checks', function (): void {
+    config(['developer.otp.per_ip_per_minute' => 2, 'developer.otp.verify_per_ip_per_minute' => 3]);
+    $other = ownerWithWorkspace('Delta Shop');
+    [, $otherKey] = devKey($other, ['otp:write']);
+
+    devCode($this->key, ['to' => '+201012345671', 'channel' => 'sms'])->assertAccepted();
+    $id = devCode($otherKey, ['to' => '+201012345672', 'channel' => 'sms'])->assertAccepted()->json('data.id');
+    // a third send from the same address, with yet another key and phone: refused
+    devCode($this->key, ['to' => '+201012345673', 'channel' => 'sms'])->assertStatus(429)->assertJsonPath('code', 'rate-limited')
+        ->assertHeader('Retry-After');
+    // another address is not affected
+    app('auth')->forgetGuards();
+    test()->flushHeaders()->withServerVariables(['REMOTE_ADDR' => '198.51.100.9'])
+        ->withHeaders(['Authorization' => 'Bearer '.$this->key, 'Idempotency-Key' => (string) Str::uuid()])
+        ->postJson('/v1/public/otp', ['to' => '+201012345674', 'channel' => 'sms'])->assertAccepted();
+    test()->withServerVariables(['REMOTE_ADDR' => '127.0.0.1']);
+
+    // checks: 3 a minute from one address, whatever the code
+    for ($i = 0; $i < 3; $i++) {
+        devApi($otherKey, 'POST', "otp/{$id}/verify", ['code' => '000001'])->assertUnprocessable();
+    }
+    devApi($otherKey, 'POST', "otp/{$id}/verify", ['code' => '000001'])->assertStatus(429)->assertJsonPath('code', 'rate-limited');
+
+    $this->travel(61)->seconds();
+    devCode($this->key, ['to' => '+201012345675', 'channel' => 'sms'])->assertAccepted();
 });

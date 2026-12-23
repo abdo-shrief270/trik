@@ -8,6 +8,7 @@ use App\Support\BotCheck\FakeBotCheck;
 use App\Support\BotCheck\TurnstileBotCheck;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Modules\Identity\Infrastructure\Models\User;
@@ -87,4 +88,29 @@ it('asks Cloudflare siteverify with the secret, the token and the address', func
 
     Http::assertSent(fn (Request $r): bool => $r->url() === TurnstileBotCheck::URL
         && $r['secret'] === 'test-secret' && $r['response'] === 'tok-1' && $r['remoteip'] === '198.51.100.7');
+});
+
+it('requires the exact configured action and logs Cloudflare error codes, never the token', function (): void {
+    config(['services.turnstile.secret_key' => 'test-secret']);
+    Http::fake([TurnstileBotCheck::URL => Http::sequence()
+        ->push(['success' => true]) // no action: a widget without data-action
+        ->push(['success' => true, 'action' => '']) // an empty action
+        ->push(['success' => true, 'action' => 'Register']) // not exactly the configured one
+        ->push(['success' => false, 'action' => 'register', 'error-codes' => ['invalid-input-response']])]);
+    Log::spy();
+    $check = new TurnstileBotCheck;
+
+    expect($check->verify('secret-token-1', null, 'register'))->toBeFalse()
+        ->and($check->verify('secret-token-2', null, 'register'))->toBeFalse()
+        ->and($check->verify('secret-token-3', null, 'register'))->toBeFalse()
+        ->and($check->verify('secret-token-4', '198.51.100.7', 'register'))->toBeFalse();
+
+    Log::shouldHaveReceived('info')->times(4)->withArgs(function (string $message, array $context): bool {
+        $flat = json_encode($context, JSON_THROW_ON_ERROR);
+
+        return $message === 'Turnstile refused a token.'
+            && $context['expected_action'] === 'register'
+            && ! str_contains($flat, 'secret-token') && ! str_contains($flat, 'test-secret') && ! str_contains($flat, '198.51.100.7');
+    });
+    Log::shouldHaveReceived('info')->withArgs(fn (string $m, array $c): bool => $c['error_codes'] === ['invalid-input-response']);
 });

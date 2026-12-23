@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Http;
 
 use App\Support\Cache\Durable;
+use App\Support\Cache\WindowCounter;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Contracts\Cache\LockProvider;
@@ -20,7 +21,8 @@ use Illuminate\Http\Request;
  * the evictable cache). The stored bytes count against the workspace's idempotency budget
  * (`trik.idempotency.budget.workspace_bytes_per_window`, as for members, #516) in the counter `$budget` names: with it
  * spent, a write is refused before it runs with 429 `idempotency-budget-exceeded`, so a key can't fill the durable
- * store. Call inside the caller's workspace.
+ * store. A multipart body is compared by its fields and files (RequestFingerprint), not its raw bytes. Call inside the
+ * caller's workspace.
  */
 final class KeyIdempotency
 {
@@ -45,7 +47,7 @@ final class KeyIdempotency
             throw Problem::badRequest('idempotency-key-invalid', 'Idempotency-Key must be 1 to 255 visible ASCII characters.');
         }
         $slot = $namespace.hash('sha256', $scope.'|'.$request->method().'|'.$request->path().'|'.$key);
-        $fingerprint = hash('sha256', $request->getContent());
+        $fingerprint = RequestFingerprint::of($request);
         $store = Durable::store();
 
         $seen = $store->get($slot);
@@ -73,8 +75,7 @@ final class KeyIdempotency
                 $body = (string) $response->getContent();
                 $store->put($slot, ['fingerprint' => $fingerprint, 'status' => $response->getStatusCode(), 'body' => $body], self::TTL_SECONDS);
                 if ($counter !== null) {
-                    $store->add($counter, 0, self::budgetWindow());
-                    $store->increment($counter, strlen($body) + self::ENTRY_OVERHEAD_BYTES);
+                    WindowCounter::add($store, $counter, strlen($body) + self::ENTRY_OVERHEAD_BYTES, self::budgetWindow());
                 }
             }
 

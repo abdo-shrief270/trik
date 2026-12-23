@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
+use Modules\WhatsApp\Application\Jobs\ResumeBroadcastDrain;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\MessageStatus;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -127,13 +128,15 @@ final class SendBroadcast
     }
 
     /**
-     * Queues drain jobs for a broadcast's queued sends: after a lost job or a worker restart (the Campaigns tick calls
-     * it for a broadcast that stopped moving). Parallel drains never take the same send (leases), so an extra one
-     * costs nothing.
+     * Wakes a broadcast whose counters stopped moving (a lost job, a worker restart; the Campaigns tick calls it): one
+     * drain per slot, unique per broadcast and slot (ResumeBroadcastDrain), so waking it every minute through a long
+     * outage doesn't pile up jobs. Parallel drains never take the same send (leases), so an extra one costs nothing.
      */
     public function resume(string $numberId, string $broadcastId, TemplateMessage $template): void
     {
-        $this->drain($numberId, $broadcastId, $template, self::CHUNK * self::drains());
+        foreach (range(1, self::drains()) as $slot) {
+            ResumeBroadcastDrain::dispatch($numberId, $broadcastId, $template, $slot)->afterCommit();
+        }
     }
 
     private function drain(string $numberId, string $broadcastId, TemplateMessage $template, int $sends): void

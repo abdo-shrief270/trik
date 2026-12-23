@@ -100,7 +100,8 @@ for `campaign.*` and Automations for `automation.*`).
 `POST /v1/public/messages`: a text inside the 24-hour window or an approved MARKETING / UTILITY template, from a
 chosen, the conversation's or the default number. Refused for blocked customers, without consent, in quiet hours
 (marketing) and past the budget's hard stop, like campaigns and automations. Queued through
-`WhatsApp\SendMessage::fromNumber` and marked automatic. `Idempotency-Key` required (`App\Support\Http\KeyIdempotency`,
+`WhatsApp\SendMessage::fromNumber` and marked automatic. The message row keeps the sending key's id
+(`whatsapp_messages.api_key_id`, also for one-time codes), so its cost can be split per key. `Idempotency-Key` required (`App\Support\Http\KeyIdempotency`,
 shared with the store API, scoped per workspace and key mode).
 
 ## One-time codes (`Application\OneTimeCodes`, #287)
@@ -109,7 +110,9 @@ shared with the store API, scoped per workspace and key mode).
 (`WhatsApp\SendMessage::secret`: the message log keeps a copy with dots, the real one travels in an encrypted job) or
 by SMS (`App\Support\Messaging\SmsSender`, the fake sender until a provider is connected, through the encrypted
 `SendCodeBySms` job). With `sms_fallback`, a failed WhatsApp send replaces the code with a new one by SMS. Limits: one
-code a phone every 30 s and 5 an hour (advisory lock per phone), 30 a minute per key. The code is never logged.
+code a phone every 30 s and 5 an hour (advisory lock per phone), 30 a minute per key, and per caller IP across every
+key and workspace 30 sends and 60 checks a minute (`developer.otp.per_ip_per_minute`,
+`verify_per_ip_per_minute`; 429 `rate-limited`). The code is never logged.
 
 ## Developer tools (#288)
 

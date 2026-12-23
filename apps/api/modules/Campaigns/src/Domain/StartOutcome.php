@@ -17,4 +17,6 @@ enum StartOutcome: string
     case Retry = 'retry';
     /** A big audience is being written in steps (#554): run again to go on. */
     case Preparing = 'preparing';
+    /** The day's part is queued a chunk per transaction and more of it is due now: run again at once. */
+    case Filling = 'filling';
 }

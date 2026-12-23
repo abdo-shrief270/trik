@@ -27,7 +27,7 @@ beforeEach(function (): void {
     $this->owner = ownerWithWorkspace('Nile Gadgets');
     $this->ws = $this->owner['workspace'];
     $this->number = inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-M1', ['api_key' => 'k']));
-    [, $this->key] = devKey($this->owner, ['messages:write']);
+    [$this->keyId, $this->key] = devKey($this->owner, ['messages:write']);
 });
 
 function devSend(string $key, array $body, ?string $idem = null): TestResponse
@@ -98,4 +98,16 @@ it('limits the messages one key sends a minute', function (): void {
     devSend($test, $body)->assertAccepted();
     devSend($test, $body)->assertStatus(429)->assertJsonPath('code', 'rate-limited')->assertHeader('Retry-After');
     devSend($this->key, ['to' => '+201012345678', 'type' => 'text', 'text' => ['body' => 'Hi']])->assertConflict()->assertJsonPath('code', 'window-closed');
+});
+
+it('records the key that sent each message, for the per-key cost split', function (): void {
+    [$secondId, $second] = devKey($this->owner, ['messages:write']);
+    deliver($this->number, customerWrites(id: 'wamid.'.Str::random(8), pnid: 'PNID-M1'));
+    $first = devSend($this->key, ['to' => '+201012345678', 'type' => 'text', 'text' => ['body' => 'One']])->assertAccepted()->json('data.id');
+    $other = devSend($second, ['to' => '+201012345678', 'type' => 'text', 'text' => ['body' => 'Two']])->assertAccepted()->json('data.id');
+
+    $keys = inWs($this->ws, fn () => DB::table('whatsapp_messages')->where('direction', 'out')->pluck('api_key_id', 'id')->all());
+    expect($keys[$first])->toBe($this->keyId)->and($keys[$other])->toBe($secondId)
+        // the customer's own message and the members' replies carry no key
+        ->and(inWs($this->ws, fn () => DB::table('whatsapp_messages')->where('direction', 'in')->value('api_key_id')))->toBeNull();
 });

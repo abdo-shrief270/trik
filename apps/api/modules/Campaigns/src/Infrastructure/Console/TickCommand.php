@@ -13,7 +13,9 @@ use Modules\Campaigns\Application\CampaignTick;
 /**
  * Every minute, on every shard (ADR 0015): queues the start of due scheduled campaigns, and completes (or wakes) the
  * ones sending. Reads ids across workspaces on the owner connection through the partial indexes, then works inside
- * each workspace. Suspended workspaces (#423) are skipped: their campaigns wait. Two ticks at once (onOneServer and
+ * each workspace. `--limit` campaigns per shard, taken in turns across workspaces (round-robin, the workspace order
+ * rotating every minute): one busy workspace can't starve the others. Suspended workspaces (#423) are skipped: their
+ * campaigns wait. Two ticks at once (onOneServer and
  * withoutOverlapping aside) can't start a campaign twice: StartCampaign locks its row.
  */
 final class TickCommand extends Command
@@ -28,11 +30,20 @@ final class TickCommand extends Command
         $totals = ['queued' => 0, 'completed' => 0, 'resumed' => 0, 'continued' => 0];
 
         foreach ($shards->shardOwners() as $connection) {
-            $rows = DB::connection($connection)->select(
-                'select c.id, c.workspace_id, c.status from campaigns_campaigns c join workspaces w on w.id = c.workspace_id and w.suspended_at is null'
-                ." where (c.status = 'scheduled' and c.schedule_at <= ?) or c.status = 'sending' order by c.workspace_id limit ?",
-                [now(), $limit],
-            );
+            // fair: round-robin across workspaces (each one's first campaign, then each one's second…), the workspaces in an
+            // order that turns every minute, so one workspace with thousands of campaigns can't keep later ones out of
+            // the limit, and the same workspaces don't always lose at its edge
+            $rows = DB::connection($connection)->select(<<<'SQL'
+                select id, workspace_id, status from (
+                    select c.id, c.workspace_id, c.status,
+                           row_number() over (partition by c.workspace_id order by c.status desc, c.schedule_at nulls first, c.id) as turn
+                      from campaigns_campaigns c
+                      join workspaces w on w.id = c.workspace_id and w.suspended_at is null
+                     where (c.status = 'scheduled' and c.schedule_at <= ?) or c.status = 'sending'
+                ) t
+                order by turn, md5(workspace_id::text || ?), id
+                limit ?
+                SQL, [now(), now()->format('YmdHi'), $limit]);
 
             $byWorkspace = [];
             foreach ($rows as $row) {

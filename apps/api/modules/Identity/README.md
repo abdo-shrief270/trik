@@ -38,11 +38,12 @@ one the person belongs to) and returned by `/v1/auth/me`.
 (`App\Http\Middleware\VerifyBotCheck`, actions `register` and `forgot_password`). Off unless both
 `TURNSTILE_ENABLED=true` and `TURNSTILE_SECRET_KEY` are set; then the form's Cloudflare Turnstile token must come as
 `cf-turnstile-response` and pass Cloudflare's siteverify (`App\Support\BotCheck\TurnstileBotCheck`: the secret, the
-token, the client's address; a token made for the other form is refused) **before** validation, so a script learns
+token, the client's address; the token's action must be exactly the route's action, so a token from the other form or
+from a widget without `data-action` is refused, and a refusal logs Cloudflare's `error-codes`, never the token) **before** validation, so a script learns
 nothing (not even that an email is taken) and no email goes out. Missing or refused: 422 `bot-check-failed`;
 Cloudflare not answering: 503 `bot-check-unavailable` (fail closed: the API is behind Cloudflare anyway). Tests bind
 `FakeBotCheck` (`pass`, `pass:<action>`, `unavailable`). Still to do: the widget on the web sign-up and forgot-password
-forms (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`), then turning it on; mobile will need an attestation alternative (no app yet).
+forms (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`, with `data-action` set to `register` / `forgot_password`), then turning it on; mobile will need an attestation alternative (no app yet).
 
 ## Events
 
