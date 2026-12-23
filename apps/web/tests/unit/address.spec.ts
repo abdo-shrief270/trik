@@ -75,6 +75,7 @@ describe('ask for address: errors', () => {
     expect(addressRequestErrorKey({ status: 409, code: 'window-closed' })).toBe('orders.ask.errors.window-closed')
     expect(addressRequestErrorKey({ status: 409, code: 'order-not-pending' })).toBe('orders.ask.errors.order-not-pending')
     expect(addressRequestErrorKey({ status: 409, code: 'no-number' })).toBe('orders.ask.errors.no-number')
+    expect(addressRequestErrorKey({ status: 409, code: 'address-request-busy' })).toBe('orders.ask.errors.address-request-busy')
     expect(addressRequestErrorKey({ status: 409, code: 'conflict' })).toBe('orders.ask.errors.order-not-pending')
     expect(addressRequestErrorKey({ status: 403, code: 'forbidden' })).toBe('orders.ask.errors.forbidden')
     expect(addressRequestErrorKey({ status: 429, code: 'rate-limited' })).toBe('orders.ask.errors.rate-limited')
@@ -88,7 +89,7 @@ describe('ask for address: errors', () => {
   })
 
   it('has every message in both languages', () => {
-    for (const code of ['window-closed', 'order-not-pending', 'no-number', 'forbidden', 'rate-limited']) {
+    for (const code of ['window-closed', 'order-not-pending', 'no-number', 'address-request-busy', 'forbidden', 'rate-limited']) {
       expect(at(en, `orders.ask.errors.${code}`), code).toBeTruthy()
       expect(at(ar, `orders.ask.errors.${code}`), code).toBeTruthy()
     }

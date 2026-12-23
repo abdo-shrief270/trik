@@ -128,7 +128,7 @@ const ready = computed(() => !!draft.value && loaded.value && numbers.value.leng
       <UiErrorState v-else :message="t(problem ? problemMessageKey(problem.problem) : 'errors.generic')" :request-id="problem?.problem.requestId" :retrying="status === 'pending'" @retry="refresh()" />
     </template>
     <template v-else-if="!draft || !loaded"><UiSkeleton class="h-20" /><UiSkeleton class="h-64" /><UiSkeleton class="h-64" /></template>
-    <UiEmptyState v-else-if="!numbers.length" variant="first-run" icon="chat" :title="t('rules.noNumber.title')" :body="t('rules.noNumber.body')">
+    <UiEmptyState v-else-if="!numbers.length" variant="first-run" icon="call" :title="t('rules.noNumber.title')" :body="t('rules.noNumber.body')">
       <UiButton to="/settings/whatsapp">{{ t('settingsNav.whatsapp') }}</UiButton>
     </UiEmptyState>
     <template v-else>

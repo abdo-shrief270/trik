@@ -3,41 +3,115 @@ import { resendConfirmation, useOpsError } from '../../../orders/composables/use
 import type { CancelReasonCode } from '../../../orders/utils/orders'
 import type { BoardOrder } from '../../composables/useBoard'
 import { useBoard, useGovernorates } from '../../composables/useBoard'
-import { STAGES, activeFilters, eligibleFor, emptyFilters, isStage, type BoardFilters } from '../../utils/board'
+import { STAGES, activeFilters, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, withPinned, type BoardFilters } from '../../utils/board'
+import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
+import type { DateRange } from '../../../ui/utils/daterange'
 
-// The confirmation board: stages · filters · orders with bulk actions. The stage lives in the URL (?stage=).
-const { t, locale } = useI18n()
+// The confirmation board (W3, W8): the queue and filters in the side panel, orders with bulk actions, and the open
+// order in the end panel. The stage lives in the URL (?stage=). Confirming plays the signature (M6): the request
+// goes out at the press, the row keeps its Trik'd chip for a moment, then leaves.
+const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const { can } = usePermissions()
-// the agents' call queue (#193), where Trik turned it on
-const { optIn } = useFeatures()
-const callQueueOn = computed(() => optIn('call_queue'))
+const session = useSessionStore()
+const { can, loaded: permsLoaded } = usePermissions()
+const { optIn, enabled } = useFeatures()
+const { timeZone } = useWorkspaceSettings()
 const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.confirmations')} · ${t('brand.name')}` })
 
 const filters = ref<BoardFilters>(emptyFilters(isStage(route.query.stage) ? route.query.stage : 'new'))
 watch(() => filters.value.stage, (stage) => router.replace({ query: { ...route.query, stage } }))
+// A link from Home or the rail changes the address, not the filter: follow it.
+watch(() => route.query.stage, (s) => { if (isStage(s) && s !== filters.value.stage) filters.value = { ...filters.value, stage: s } })
 const board = useBoard(filters)
+const desk = useMediaQuery(FRAME_QUERY.desk)
+const tablet = useMediaQuery(FRAME_QUERY.tablet)
+const phone = computed(() => !tablet.value)
 
-const stageGroups = computed(() => [{
-  id: 'stages',
-  label: t('board.queue'),
-  items: STAGES.map((s) => ({ id: s, label: t(`board.stage.${s}`), count: board.counts.value[s] ?? 0, tone: s === 'needs_call' && (board.counts.value[s] ?? 0) > 0 ? ('danger' as const) : undefined })),
-}])
-const stage = computed({ get: () => filters.value.stage, set: (s: string) => isStage(s) && (filters.value = { ...filters.value, stage: s }) })
+// ---- the confirm signature: a confirmed order keeps its row until its chip has been read ----
+const pinned = reactive(new Map<string, { row: BoardOrder; index: number }>())
+const list = ref<HTMLElement | null>(null)
+const trikd = useTrikdRows((id) => {
+  const at = rows.value.findIndex((o) => o.id === id)
+  const hadFocus = focusedId() === id
+  pinned.delete(id)
+  // The row leaves now: keep the keyboard on the order that takes its place.
+  if (hadFocus) void nextTick(() => focusRow(indexAfterRemoval(at, rows.value.length)))
+})
+const rows = computed(() => withPinned(board.rows.value, pinned))
+// a single confirm moves the counts at the press; a bulk one's rows are still in the list, and counted, until it is done
+const counts = computed(() => countsWithPinned(board.counts.value, filters.value.stage, [...pinned.keys()].filter((id) => !board.rows.value.some((o) => o.id === id)).length))
+// Another list (stage, filters, workspace): a row that was still showing its chip belongs to the old one.
+watch(() => [JSON.stringify(filters.value), session.workspaceId], () => { trikd.clear(); pinned.clear() })
+// A row that is on its way out can't be ticked: "select all, cancel" must not reach an order confirmed a second ago.
+const pick = (ids: Iterable<string>) => { board.selected.value = new Set([...ids].filter((id) => !pinned.has(id))) }
+const firstConfirm = useFirstConfirm()
+
+// ---- the side panel ----
+const sideOpen = ref(false)
+const stageItems = computed<SideItem[]>(() => STAGES.map((s) => ({ key: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0, tone: s === 'needs_call' && (counts.value[s] ?? 0) > 0 ? 'danger' : 'default', active: s === filters.value.stage })))
+const riskItems = computed<SideItem[]>(() => ([0, 40, 60] as const).map((n) => ({ key: String(n), label: n ? t('board.riskFrom', { n }) : t('board.any'), active: filters.value.minRisk === n })))
+const ownerItems = computed<SideItem[]>(() => ([['', 'ownerAll'], ['me', 'ownerMe'], ['unassigned', 'ownerNone']] as const).map(([key, label]) => ({ key: key || 'all', label: t(`board.${label}`), active: filters.value.owner === key })))
+const setStage = (s: string) => { if (isStage(s)) filters.value = { ...filters.value, stage: s } }
 const filterCount = computed(() => activeFilters(filters.value))
 function clearFilters() {
   filters.value = emptyFilters(filters.value.stage)
 }
-const minRisk = computed({ get: () => String(filters.value.minRisk), set: (v: string) => (filters.value.minRisk = Number(v) as BoardFilters['minRisk']) })
+const stageChip = chipModel(computed({ get: () => filters.value.stage as string, set: setStage }))
+const stageChips = computed(() => STAGES.map((s) => ({ id: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0 })))
 
-// From `2xl` the filter column carries the page title and the stages; below it the page does (title, stage chips, a filter sheet).
-const desktop = useBreakpoint('2xl')
-const filtersOpen = ref(false)
-const stageChip = chipModel(stage)
-const stageChips = computed(() => STAGES.map((s) => ({ id: s, label: t(`board.stage.${s}`), count: board.counts.value[s] ?? 0 })))
+// "Placed": one range instead of two date fields
+const placed = computed<DateRange | null>({
+  get: () => (filters.value.from && filters.value.to ? { from: filters.value.from, to: filters.value.to } : null),
+  set: (r) => (filters.value = { ...filters.value, from: r?.from ?? '', to: r?.to ?? '' }),
+})
+const today = computed(() => todayIn(timeZone.value))
+
+// ---- the numbers above the list: the confirmation report for the period (today unless a range is picked) ----
+const canReport = computed(() => permsLoaded.value && can('analytics.reports.view'))
+const { data: report, status: reportStatus } = useAsyncData(
+  () => `board-report:${session.workspaceId}:${placed.value?.from ?? today.value}:${placed.value?.to ?? today.value}`,
+  async () => {
+    if (!canReport.value) return null
+    try {
+      return (await call(useApi().GET('/analytics/confirmation', { params: { ...inWorkspace(), query: { from: placed.value?.from ?? today.value, to: placed.value?.to ?? today.value } } }))).data ?? null
+    } catch {
+      return null // the numbers are a courtesy: the board works without them
+    }
+  },
+  { watch: [canReport, placed, today, () => session.workspaceId] },
+)
+const kpis = computed(() => {
+  const r = report.value
+  if (!r) return null
+  const byCustomer = r.by_channel?.whatsapp ?? 0
+  const confirmed = r.totals?.confirmed ?? 0
+  return {
+    rate: r.confirmation_rate === null || r.confirmation_rate === undefined ? null : formatPercent(r.confirmation_rate, locale.value, 0),
+    rateHint: t('board.kpi.rateHint', { confirmed: formatNumber(confirmed, locale.value), placed: formatNumber(r.totals?.placed ?? 0, locale.value) }),
+    time: r.time_to_confirm?.median_minutes === null || r.time_to_confirm?.median_minutes === undefined ? null : formatDuration(r.time_to_confirm.median_minutes, locale.value, { h: t('board.unit.hShort'), min: t('board.unit.minShort') }),
+    timeHint: r.time_to_confirm?.within_hour_share === null || r.time_to_confirm?.within_hour_share === undefined ? undefined : t('board.kpi.withinHour', { share: formatPercent(r.time_to_confirm.within_hour_share, locale.value, 0) }),
+    self: confirmed ? formatPercent(byCustomer / confirmed, locale.value, 0) : null,
+    selfHint: t('board.kpi.selfHint', { n: formatNumber(byCustomer, locale.value), total: formatNumber(confirmed, locale.value) }),
+  }
+})
+
+// ---- the call queue (#193), where Trik turned it on ----
+const callQueueOn = computed(() => optIn('call_queue') && can('confirmation.calls.work'))
+const { data: callsDue } = useAsyncData(
+  () => `board-calls:${session.workspaceId}`,
+  async () => {
+    if (!callQueueOn.value) return null
+    try {
+      return (await call(useApi().GET('/calls', { params: { ...inWorkspace(), query: { scope: 'due', per_page: 1 } } }))).meta?.due ?? null
+    } catch {
+      return null
+    }
+  },
+  { watch: [callQueueOn, () => session.workspaceId] },
+)
 
 // Why the list is empty decides what it says: filters hide it, nothing has ever arrived, or the queue is done.
 const emptyKind = computed<'filtered' | 'first-run' | 'done' | 'default'>(() => {
@@ -48,29 +122,44 @@ const emptyKind = computed<'filtered' | 'first-run' | 'done' | 'default'>(() => 
 
 const canConfirm = computed(() => can('orders.orders.confirm'))
 const canUpdate = computed(() => can('orders.orders.update'))
-const busyRow = ref<string | null>(null)
 const busyBulk = ref<'confirm' | 'cancel' | 'remind' | null>(null)
-const drawer = ref<BoardOrder | null>(null)
-const drawerBusy = ref<'confirm' | 'cancel' | 'resend' | null>(null)
 const explainOps = useOpsError()
 
-// A change was approved or rejected, or a shipment booked, in the drawer: show the order as it is now.
-async function drawerChanged(o: BoardOrder) {
+// ---- the open order (the end panel) ----
+const panel = ref<BoardOrder | null>(null)
+const asideOpen = ref(false)
+const panelBusy = ref<'cancel' | 'resend' | null>(null)
+function show(o: BoardOrder) {
+  panel.value = o
+  asideOpen.value = true
+}
+function closePanel() {
+  panel.value = null
+  asideOpen.value = false
+}
+watch(asideOpen, (open) => { if (!open && !desk.value) panel.value = null })
+// A change was approved or rejected, or a shipment booked, in the panel: show the order as it is now.
+async function panelChanged(o: BoardOrder) {
   void board.refresh()
   try {
     const res = await call(useApi().GET('/orders/{order}', { params: { ...inWorkspace(), path: { order: o.id } } }))
-    if (res.data && drawer.value?.id === o.id) drawer.value = { ...drawer.value, ...res.data }
+    if (res.data && panel.value?.id === o.id) panel.value = { ...panel.value, ...res.data }
   } catch {
     // the board's own refresh shows it
   }
 }
 // The same when it changes elsewhere (the customer wrote what to change, a teammate decided it).
-onRealtime((e) => e.type === 'change_request.updated' && drawer.value?.id === e.order_id && void drawerChanged(drawer.value))
+onRealtime((e) => {
+  const o = panel.value
+  if (o && ((e.type === 'change_request.updated' && e.order_id === o.id) || (e.type === 'order.updated' && e.id === o.id))) panelSoon()
+})
+const panelSoon = settle(() => panel.value && panelChanged(panel.value), 500)
+watch(() => session.workspaceId, closePanel)
 
 // "Resend confirmation" (#105): the confirmation message again, now.
 async function resendOne(o: BoardOrder) {
-  if (drawerBusy.value) return
-  drawerBusy.value = 'resend'
+  if (panelBusy.value) return
+  panelBusy.value = 'resend'
   try {
     const result = await resendConfirmation(o.id)
     if (result === 'sent') toast.success(t('ops.next.resent', { n: orderNo(o.number) }))
@@ -79,7 +168,7 @@ async function resendOne(o: BoardOrder) {
   } catch (e) {
     toast.error(explainOps(e))
   } finally {
-    drawerBusy.value = null
+    panelBusy.value = null
   }
 }
 
@@ -89,46 +178,82 @@ function explain(e: unknown) {
   return t(k) !== k ? t(k) : t(problemMessageKey(e.problem))
 }
 
-async function confirmOne(o: BoardOrder, fromDrawer = false) {
-  if (fromDrawer) drawerBusy.value = 'confirm'
-  else busyRow.value = o.id
-  // The row leaves at once: keep the keyboard on the order that takes its place.
-  const at = board.rows.value.findIndex((x) => x.id === o.id)
-  const hadFocus = !fromDrawer && focusedId() === o.id
+/** Confirm one order: the chip plays at once, the request goes out at once, and a refusal puts everything back. */
+async function confirmOne(o: BoardOrder) {
+  if (trikd.isPlaying(o.id) || confirmBlock(o)) return
+  const index = board.rows.value.findIndex((x) => x.id === o.id)
+  const hadFocusIn = focusedId() === o.id
+  if (index >= 0 && filters.value.stage !== 'confirmed') pinned.set(o.id, { row: o, index })
+  trikd.play(o.id)
+  // The button goes away with the press: the row itself keeps the keyboard until it leaves (not its number, which a
+  // second Enter would open).
+  if (hadFocusIn) void nextTick(() => {
+    const row = rowOf(o.id)
+    if (!row || row.contains(document.activeElement)) return
+    row.tabIndex = -1
+    row.focus({ preventScroll: true })
+  })
   try {
-    const done = board.single(o, 'confirm')
-    if (hadFocus) void nextTick(() => focusRow(indexAfterRemoval(at, board.rows.value.length)))
-    await done
-    toast.success(t('order.confirmedDone', { n: orderNo(o.number) }))
-    if (fromDrawer) drawer.value = null
+    if (!(await board.single(o, 'confirm'))) return
+    if (panel.value?.id === o.id) panel.value = { ...panel.value, status: 'confirmed', stage: 'confirmed', next_action: null }
+    void firstConfirm.celebrate()
   } catch (e) {
+    const hadFocus = focusedId() === o.id
+    trikd.fail(o.id)
+    pinned.delete(o.id)
     toast.error(explain(e))
-    // The failed confirm put the row back: give the keyboard back to it (focus had moved on to its neighbour).
+    // The failed confirm kept the row: give the keyboard back to it.
     if (hadFocus) void nextTick(() => {
       const row = rowOf(o.id)
-      if (row) {
-        row.querySelector<HTMLElement>('button, a')?.focus()
-        row.scrollIntoView({ block: 'nearest' })
-      }
+      row?.querySelector<HTMLElement>('button, a')?.focus()
+      row?.scrollIntoView({ block: 'nearest' })
     })
-  } finally {
-    busyRow.value = null
-    drawerBusy.value = null
   }
 }
 
+// ---- bulk ----
+const picked = computed(() => board.rows.value.filter((o) => board.selected.value.has(o.id)))
+const split = computed(() => splitForConfirm(picked.value))
+const numbers = (list: BoardOrder[]) => list.slice(0, 3).map((o) => `#${orderNo(o.number)}`).join(locale.value === 'ar' ? '، ' : ', ') + (list.length > 3 ? '…' : '')
+const bulkNote = computed(() => {
+  if (!eligibleFor('confirm', filters.value.stage) || filters.value.stage === 'confirmed') return ''
+  const s = split.value
+  const parts = [
+    s.change.length ? t('board.bulk.note.change', { orders: numbers(s.change) }, s.change.length) : '',
+    s.held.length ? t('board.bulk.note.held', { orders: numbers(s.held) }, s.held.length) : '',
+    s.deposit.length ? t('board.bulk.note.deposit', { orders: numbers(s.deposit) }, s.deposit.length) : '',
+    s.address.length ? t('board.bulk.note.address', { orders: numbers(s.address) }, s.address.length) : '',
+  ].filter(Boolean)
+  if (!parts.length) return ''
+  return `${s.ok.length ? t('board.bulk.note.only', { orders: numbers(s.ok) }, s.ok.length) : t('board.bulk.note.none')} ${parts.join(' ')}`
+})
+
+/** Why the API refused an order, in the person's words: never its code. */
+const whyNot = (code: string) => (te(`inbox.errors.${code}`) ? t(`inbox.errors.${code}`) : t(problemMessageKey({ status: 409, code } as ApiProblem)))
 async function runBulk(action: 'confirm' | 'cancel' | 'remind', reason?: string, code?: CancelReasonCode) {
+  if (busyBulk.value) return
   busyBulk.value = action
+  // Bulk confirm: the rows play the chip together (at most 8; the rest leave at once).
+  const playing = action === 'confirm' && filters.value.stage !== 'confirmed' ? split.value.ok.slice(0, 8) : []
+  for (const o of playing) {
+    pinned.set(o.id, { row: o, index: board.rows.value.findIndex((x) => x.id === o.id) })
+    trikd.play(o.id)
+  }
+  const stop = () => playing.forEach((o) => { trikd.fail(o.id); pinned.delete(o.id) })
   try {
-    const s = await board.bulk(action, reason, code)
-    if (!s) return
+    const s = await board.bulk(action, reason, code, action === 'confirm' ? split.value.ok.map((o) => o.id) : undefined)
+    if (!s) return stop()
+    for (const o of playing) if (!s.confirmed.includes(o.id)) { trikd.fail(o.id); pinned.delete(o.id) }
     const lines = [t(`board.bulk.done.${action}`, { n: s.done })]
     if (s.skipped) lines.push(t('board.bulk.skipped', { n: s.skipped }))
-    for (const [code, n] of Object.entries(s.errors)) lines.push(t('board.bulk.failed', { n, reason: t(`inbox.errors.${code}`, code) }))
+    for (const [code, n] of Object.entries(s.errors)) lines.push(t('board.bulk.failed', { n, reason: whyNot(code) }))
     if (s.notFound) lines.push(t('board.bulk.gone', { n: s.notFound }))
-    if (Object.keys(s.errors).length) toast.error(lines.join(' · '))
+    if (s.stopped) lines.push(t('board.bulk.stopped', { reason: explain(s.stopped) }))
+    if (s.confirmed.length && action === 'confirm') void firstConfirm.celebrate()
+    if (s.stopped || Object.keys(s.errors).length) toast.error(lines.join(' · '))
     else toast.success(lines.join(' · '))
   } catch (e) {
+    stop()
     toast.error(explain(e))
   } finally {
     busyBulk.value = null
@@ -149,162 +274,223 @@ async function doCancel() {
   cancelCode.value = ''
   if (target === 'bulk') return runBulk('cancel', reason, code)
   if (!target) return
-  drawerBusy.value = 'cancel'
+  panelBusy.value = 'cancel'
   try {
-    await board.single(target, 'cancel', reason, code)
+    if (!(await board.single(target, 'cancel', reason, code))) return
     toast.success(t('order.cancelledDone', { n: orderNo(target.number) }))
-    drawer.value = null
+    if (panel.value?.id === target.id) closePanel()
   } catch (e) {
     toast.error(explain(e))
   } finally {
-    drawerBusy.value = null
+    panelBusy.value = null
   }
 }
 
 // Keyboard: J / K move between orders (focus goes to the order's number, so Enter opens it), C confirms, X ticks,
 // / goes to the filters. Listed in the shortcuts sheet (`?`).
-const list = ref<HTMLElement | null>(null)
 const rowOf = (id: string) => list.value?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(id)}"]`) ?? null
 const focusedId = () => (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-row-key]')?.dataset.rowKey ?? null
-const focused = () => board.rows.value.find((o) => o.id === focusedId()) ?? null
+const focused = () => rows.value.find((o) => o.id === focusedId()) ?? null
 function focusRow(index: number) {
-  const o = board.rows.value[index]
+  const o = rows.value[index]
   const row = o && rowOf(o.id)
   if (!row) return false
   row.querySelector<HTMLElement>('button, a')?.focus()
   row.scrollIntoView({ block: 'nearest' })
 }
-const move = (delta: 1 | -1) => focusRow(moveIndex(board.rows.value.findIndex((o) => o.id === focusedId()), board.rows.value.length, delta))
+const move = (delta: 1 | -1) => focusRow(moveIndex(rows.value.findIndex((o) => o.id === focusedId()), rows.value.length, delta))
 useShortcuts({
   j: () => move(1),
   k: () => move(-1),
-  o: () => (focused() ? (drawer.value = focused()) : false),
-  enter: () => (focused() ? (drawer.value = focused()) : false),
+  o: () => (focused() ? show(focused()!) : false),
+  enter: () => (focused() ? show(focused()!) : false),
   c: () => {
     const o = focused()
-    if (!o || !canConfirm.value || busyRow.value || o.next_action === 'fix_address' || !eligibleFor('confirm', filters.value.stage) || filters.value.stage === 'confirmed') return false
+    if (!o || !canConfirm.value || !eligibleFor('confirm', filters.value.stage) || filters.value.stage === 'confirmed' || confirmBlock(o)) return false
     void confirmOne(o)
   },
   x: () => {
     const o = focused()
-    if (!o || !canConfirm.value) return false
+    if (!o || !canConfirm.value || pinned.has(o.id)) return false
     board.toggle(o.id)
   },
   '/': () => {
-    if (!desktop.value) return void (filtersOpen.value = true)
+    if (!desk.value) return void (sideOpen.value = true)
     document.querySelector<HTMLElement>('#board-filters select, #board-filters input')?.focus()
   },
 })
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1">
-    <AppFilterPanel v-model="stage" v-model:open="filtersOpen" heading-tag="h1" from="2xl" :title="t('nav.confirmations')" :groups="stageGroups" :count="filterCount" @clear="clearFilters">
-      <section id="board-filters" class="mt-6 space-y-4 border-t border-line px-2 pt-5" :aria-label="t('board.filters')">
-        <div class="flex min-h-6 items-center justify-between">
-          <h3 class="text-sm font-semibold text-muted">{{ t('board.filters') }}</h3>
-          <button v-if="filterCount" type="button" class="relative text-sm font-semibold text-indigo hit-44 hover:underline max-2xl:hidden" @click="clearFilters">{{ t('board.clear', { n: filterCount }) }}</button>
-        </div>
-        <UiSelect v-model="filters.owner" :label="t('board.owner')" :options="[{ value: '', label: t('board.ownerAll') }, { value: 'me', label: t('board.ownerMe') }, { value: 'unassigned', label: t('board.ownerNone') }]" />
+  <UiFrame v-model:side-open="sideOpen" v-model:aside-open="asideOpen" :title="t('nav.confirmations')" :side-label="t('board.filters')" :aside-label="t('board.panel.label')">
+    <template #side>
+      <div class="flex min-h-7 items-center justify-between px-2">
+        <p class="font-semibold">{{ t('board.filters') }}</p>
+        <button v-if="filterCount" type="button" class="relative text-caption font-medium text-indigo hit-44 hover:underline" @click="clearFilters">{{ t('board.reset') }}</button>
+      </div>
+      <UiSideGroup :title="t('board.queue')" :items="stageItems" collapsible @select="setStage" />
+      <UiSideGroup :title="t('board.minRisk')" :items="riskItems" collapsible @select="(k) => (filters.minRisk = Number(k) as BoardFilters['minRisk'])" />
+      <UiSideGroup :title="t('board.owner')" :items="ownerItems" collapsible @select="(k) => (filters.owner = (k === 'all' ? '' : k) as BoardFilters['owner'])" />
+      <section id="board-filters" class="mt-3.5 space-y-3 px-2" :aria-label="t('board.more')">
         <UiSelect v-model="filters.governorate" :label="t('board.governorate')" :options="[{ value: '', label: t('board.anyGovernorate') }, ...governorates.options.value]" />
-        <div>
-          <p class="mb-1.5 text-sm font-semibold" aria-hidden="true">{{ t('board.minRisk') }}</p>
-          <UiSegmented v-model="minRisk" block size="sm" :label="t('board.minRisk')" :options="[{ value: '0', label: t('board.any') }, { value: '40', label: '40+' }, { value: '60', label: '60+' }]" />
-        </div>
         <div class="grid grid-cols-2 gap-2">
           <UiInput v-model="filters.minTotal" :label="t('board.minTotal')" inputmode="decimal" dir="ltr" />
           <UiInput v-model="filters.maxTotal" :label="t('board.maxTotal')" inputmode="decimal" dir="ltr" />
         </div>
-        <div class="grid gap-2">
-          <UiDateField v-model="filters.from" :label="t('board.from')" :max="filters.to || undefined" />
-          <UiDateField v-model="filters.to" :label="t('board.to')" :min="filters.from || undefined" />
-        </div>
       </section>
-    </AppFilterPanel>
+      <UiSideGroup
+        class="mt-3.5"
+        :title="t('board.also')"
+        :items="[
+          ...(callQueueOn ? [{ key: 'calls', label: t('calls.title'), icon: 'call' as const, to: '/confirmations/calls', count: callsDue }] : []),
+          { key: 'rules', label: t('board.rules'), icon: 'sliders' as const, to: '/confirmations/settings' },
+          ...(can('analytics.reports.view') ? [{ key: 'report', label: t('board.report'), icon: 'results' as const, to: '/reports/confirmation' }] : []),
+        ]"
+      />
+    </template>
 
-    <section class="flex min-w-0 flex-1 flex-col px-gutter pt-5 pb-6 lg:pt-6" :aria-label="t(`board.stage.${filters.stage}`)">
-      <AppListHeader :title="desktop ? t(`board.stage.${filters.stage}`) : t('nav.confirmations')" :tag="desktop ? 'h2' : 'h1'" :help-href="helpUrl('confirmation-board', locale)">
-        <template #badge>
-          <UiBadge v-if="desktop" :count="board.counts.value[filters.stage] ?? 0" :max="9999" />
-          <UiHelp :title="t(`board.stage.${filters.stage}`)" :text="t(`help.stage.${filters.stage}`)" :href="helpUrl('board-stages', locale)" />
-        </template>
-        <template #actions>
-          <AppFilterButton from="2xl" :count="filterCount" @click="filtersOpen = true" />
-          <UiButton v-if="callQueueOn && can('confirmation.calls.work')" to="/confirmations/calls" variant="secondary" size="sm"><UiIcon name="phone" :size="16" />{{ t('calls.title') }}</UiButton>
-          <UiButton to="/confirmations/settings" variant="secondary" size="sm"><UiIcon name="rules" :size="16" />{{ t('board.rules') }}</UiButton>
-        </template>
-        <UiFilterChips v-if="!desktop" v-model="stageChip" :label="t('board.queue')" :chips="stageChips" />
-      </AppListHeader>
+    <template #topbar>
+      <UiDateRange v-model="placed" clearable :label="t('board.placed')" :today="today" :max="today" />
+      <div class="ms-auto flex items-center gap-2">
+        <UiButton v-if="callQueueOn" to="/confirmations/calls" variant="secondary" size="sm"><UiIcon name="call" :size="14" />{{ t('calls.title') }}<UiBadge v-if="callsDue" tone="alert" :count="callsDue" /></UiButton>
+        <UiButton to="/confirmations/settings" variant="secondary" size="sm" class="max-md:hidden"><UiIcon name="sliders" :size="14" />{{ t('board.rules') }}</UiButton>
+        <UiHelp :title="t(`board.stage.${filters.stage}`)" :text="t(`help.stage.${filters.stage}`)" :href="helpUrl('board-stages', locale)" />
+      </div>
+    </template>
 
-      <!-- Bulk actions: stays in view while the list scrolls -->
-      <Transition enter-active-class="transition duration-base" enter-from-class="opacity-0 -translate-y-2">
-        <div v-if="board.selected.value.size && canConfirm" class="z-sticky mb-3 flex flex-wrap items-center gap-2 rounded-card border border-indigo/20 bg-indigo-soft px-4 py-3 max-md:sticky max-md:top-2 max-md:shadow-1" role="region" :aria-label="t('board.bulk.label')">
-          <span class="me-2 font-semibold text-indigo-strong">{{ t('board.bulk.selected', { n: board.selected.value.size }) }}</span>
-          <UiButton v-if="eligibleFor('confirm', filters.stage)" size="sm" :loading="busyBulk === 'confirm'" :disabled="!!busyBulk" @click="runBulk('confirm')"><UiIcon name="check" :size="16" />{{ t('board.confirm') }}</UiButton>
-          <UiButton v-if="eligibleFor('remind', filters.stage)" size="sm" variant="secondary" :loading="busyBulk === 'remind'" :disabled="!!busyBulk" @click="runBulk('remind')">{{ t('board.bulk.remind') }}</UiButton>
-          <UiButton v-if="eligibleFor('cancel', filters.stage)" size="sm" variant="secondary" class="!text-danger" :disabled="!!busyBulk" @click="cancelTarget = 'bulk'">{{ t('board.bulk.cancel') }}</UiButton>
-          <span class="flex-1" />
-          <button v-if="!board.allSelected.value" type="button" class="relative text-sm font-semibold text-indigo-strong hit-44 hover:underline" @click="board.toggleAll()">{{ t(board.hasMore.value ? 'board.bulk.allLoaded' : 'board.bulk.all', { n: board.rows.value.length }) }}</button>
-          <button type="button" class="relative text-sm font-semibold text-muted hit-44 hover:text-ink" @click="board.selected.value = new Set()">{{ t('board.bulk.clear') }}</button>
-        </div>
-      </Transition>
+    <UiProblemState v-if="permsLoaded && !can('orders.orders.view')" kind="permission" centered class="m-gutter" :title="t('board.denied.title')" :body="t('board.denied.body')" />
+
+    <div v-else class="flex min-h-full flex-col gap-3 py-4 md:px-gutter">
+      <!-- The period's numbers, for people who see reports -->
+      <div v-if="canReport && (kpis || reportStatus === 'pending') && enabled('orders')" class="grid gap-3 px-gutter sm:grid-cols-3 md:px-0 max-md:hidden">
+        <UiKpi :label="t('board.kpi.rate')" :value="kpis?.rate ?? null" :hint="kpis?.rateHint" :loading="!kpis" to="/reports/confirmation" />
+        <UiKpi :label="t('board.kpi.time')" :value="kpis?.time ?? null" :hint="kpis?.timeHint" :loading="!kpis" />
+        <UiKpi :label="t('board.kpi.self')" :value="kpis?.self ?? null" :hint="kpis?.selfHint" :loading="!kpis" />
+      </div>
+
+      <UiFilterChips v-if="phone" v-model="stageChip" class="px-gutter" :label="t('board.queue')" :chips="stageChips" />
+
+      <div v-if="filterCount || !phone" class="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 px-gutter text-caption md:px-0">
+        <h2 class="font-semibold text-ink max-md:sr-only">{{ t(`board.stage.${filters.stage}`) }}</h2>
+        <button v-if="filterCount" type="button" class="relative font-medium text-indigo hit-44 hover:underline" @click="clearFilters">{{ t('board.clear', { n: filterCount }) }}</button>
+        <p class="ms-auto flex items-center gap-1.5 text-muted max-desk:hidden" aria-hidden="true">
+          <UiKbd>J</UiKbd><UiKbd>K</UiKbd>{{ t('board.keys.move') }}<UiKbd>X</UiKbd>{{ t('board.keys.select') }}<UiKbd>C</UiKbd>{{ t('board.keys.confirm') }}<UiKbd>?</UiKbd>
+        </p>
+      </div>
+
+      <!-- Bulk actions: above the table; at the bottom of the screen on a phone -->
+      <UiBulkBar
+        v-if="board.selected.value.size && canConfirm"
+        class="sticky z-sticky md:top-0 md:rounded-card md:border md:border-line max-md:bottom-0 max-md:order-last max-md:mt-auto max-md:-mb-4 max-md:border-t max-md:border-line"
+        :count="board.selected.value.size"
+        :total="board.rows.value.length"
+        @clear="board.selected.value = new Set()"
+        @select-all="board.toggleAll()"
+      >
+        <UiButton v-if="eligibleFor('confirm', filters.stage) && filters.stage !== 'confirmed'" size="sm" :loading="busyBulk === 'confirm'" :disabled="!!busyBulk || !split.ok.length" @click="runBulk('confirm')"><UiIcon name="check" :size="14" />{{ t('board.bulk.confirmN', { n: split.ok.length }) }}</UiButton>
+        <UiButton v-if="eligibleFor('remind', filters.stage)" size="sm" variant="secondary" :loading="busyBulk === 'remind'" :disabled="!!busyBulk" @click="runBulk('remind')"><UiIcon name="bell" :size="14" />{{ t('board.bulk.remind') }}</UiButton>
+        <UiButton v-if="eligibleFor('cancel', filters.stage)" size="sm" variant="danger-quiet" :disabled="!!busyBulk" @click="cancelTarget = 'bulk'">{{ t('board.bulk.cancel') }}</UiButton>
+        <template v-if="bulkNote" #note>{{ bulkNote }}</template>
+      </UiBulkBar>
 
       <div ref="list" class="contents">
-      <BoardTable
-        :rows="board.rows.value"
-        :stage="filters.stage"
-        :selected="board.selected.value"
+        <BoardCards
+          v-if="phone && rows.length"
+          :rows="rows"
+          :stage="filters.stage"
+          :selected="board.selected.value"
+          :can-confirm="canConfirm"
+          :can-update="canUpdate"
+          :playing="trikd.playing.value"
+          :governorate="governorates.nameOf"
+          :has-more="board.hasMore.value"
+          :loading-more="board.loading.value && board.rows.value.length > 0"
+          :total="counts[filters.stage] ?? null"
+          @toggle="(id) => !pinned.has(id) && board.toggle(id)"
+          @open="show"
+          @confirm="confirmOne"
+          @cancel="cancelTarget = $event"
+          @resend="resendOne"
+          @hold="(id, on) => trikd.hold(id, on)"
+          @load-more="board.loadMore()"
+        />
+        <BoardTable
+          v-else
+          :class="phone ? 'mx-gutter' : ''"
+          :rows="rows"
+          :stage="filters.stage"
+          :selected="board.selected.value"
+          :can-confirm="canConfirm"
+          :can-update="canUpdate"
+          :playing="trikd.playing.value"
+          :current="panel?.id ?? null"
+          :compact="desk && !!panel"
+          :governorate="governorates.nameOf"
+          :loading="board.loading.value && !rows.length"
+          :failed="!!board.error.value"
+          :has-more="board.hasMore.value"
+          :loading-more="board.loading.value && board.rows.value.length > 0"
+          :total="counts[filters.stage] ?? null"
+          @update:selected="pick"
+          @open="show"
+          @confirm="confirmOne"
+          @load-more="board.loadMore()"
+        >
+          <template #error>
+            <UiErrorState :message="explain(board.error.value)" :request-id="board.error.value?.problem.requestId" :retrying="board.loading.value" support-to="/support" @retry="board.reload()" />
+          </template>
+          <template #empty>
+            <UiEmptyState v-if="emptyKind === 'filtered'" variant="filtered" :title="t('board.emptyFiltered')" :body="t('board.emptyFilteredBody')">
+              <UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('board.clear', { n: filterCount }) }}</UiButton>
+            </UiEmptyState>
+            <UiEmptyState
+              v-else-if="emptyKind === 'first-run'"
+              variant="first-run"
+              art="parcel"
+              :title="t('board.firstRun.title')"
+              :body="t('board.firstRun.body')"
+              :steps="[t('board.firstRun.step1'), t('board.firstRun.step2'), t('board.firstRun.step3')]"
+              :learn-more-href="helpUrl('confirmation-board', locale)"
+              :learn-more-label="t('board.firstRun.guide')"
+            >
+              <SetupHint :needs="['whatsapp', 'template', 'store', 'confirmation']">
+                <UiButton v-if="can('commerce.stores.manage')" to="/settings/stores" size="sm">{{ t('board.firstRun.connect') }}</UiButton>
+              </SetupHint>
+              <UiButton v-if="can('orders.orders.create')" to="/orders/new" variant="secondary" size="sm"><UiIcon name="plus" :size="14" />{{ t('orders.new') }}</UiButton>
+            </UiEmptyState>
+            <UiEmptyState v-else :variant="emptyKind" :art="emptyKind === 'done' ? 'mark' : undefined" :icon="emptyKind === 'done' ? undefined : 'orders'" :title="t(`board.empty.${filters.stage}.title`)" :body="t(`board.empty.${filters.stage}.body`)" />
+          </template>
+        </BoardTable>
+      </div>
+
+      <UiModal v-model="cancelOpen" size="sm" :title="cancelTarget === 'bulk' ? t('board.bulk.cancelTitle', { n: board.selected.value.size }) : t('order.cancelTitle', { n: orderNo((cancelTarget as BoardOrder | null)?.number) })">
+        <p class="text-body text-muted">{{ t('order.cancelBody') }}</p>
+        <div class="mt-4"><CancelReasonSelect v-model="cancelCode" /></div>
+        <div class="mt-3"><UiInput v-model="cancelReason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>
+        <template #footer>
+          <UiButton variant="secondary" @click="cancelTarget = null">{{ t('order.keep') }}</UiButton>
+          <UiButton variant="danger" @click="doCancel">{{ t('order.cancelYes') }}</UiButton>
+        </template>
+      </UiModal>
+      <FirstConfirmMoment />
+    </div>
+
+    <template v-if="panel" #aside>
+      <BoardOrderPanel
+        :order="panel"
         :can-confirm="canConfirm"
         :can-update="canUpdate"
-        :busy="busyRow"
+        :can-reply="can('inbox.conversations.reply')"
+        :can-book="can('couriers.shipments.create')"
+        :busy="panelBusy"
+        :playing="trikd.isPlaying(panel.id)"
         :governorate="governorates.nameOf"
-        :loading="board.loading.value && !board.rows.value.length"
-        :failed="!!board.error.value"
-        :has-more="board.hasMore.value"
-        :loading-more="board.loading.value && board.rows.value.length > 0"
-        @update:selected="board.selected.value = $event"
-        @open="drawer = $event"
-        @confirm="confirmOne($event)"
-        @load-more="board.loadMore()"
-      >
-        <template #error>
-          <UiErrorState :message="explain(board.error.value)" :request-id="board.error.value?.problem.requestId" :retrying="board.loading.value" support-to="/support" @retry="board.reload()" />
-        </template>
-        <template #empty>
-          <UiEmptyState v-if="emptyKind === 'filtered'" variant="filtered" :title="t('board.emptyFiltered')" :body="t('board.emptyFilteredBody')">
-            <UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('board.clear', { n: filterCount }) }}</UiButton>
-          </UiEmptyState>
-          <UiEmptyState
-            v-else-if="emptyKind === 'first-run'"
-            variant="first-run"
-            icon="orders"
-            :title="t('board.firstRun.title')"
-            :body="t('board.firstRun.body')"
-            :steps="[t('board.firstRun.step1'), t('board.firstRun.step2'), t('board.firstRun.step3')]"
-            :learn-more-href="helpUrl('confirmation-board', locale)"
-            :learn-more-label="t('board.firstRun.guide')"
-          >
-            <SetupHint :needs="['whatsapp', 'template', 'store', 'confirmation']">
-              <UiButton v-if="can('commerce.stores.manage')" to="/settings/stores" size="sm">{{ t('board.firstRun.connect') }}</UiButton>
-            </SetupHint>
-            <UiButton v-if="can('orders.orders.create')" to="/orders/new" variant="secondary" size="sm"><UiIcon name="plus" :size="16" />{{ t('orders.new') }}</UiButton>
-          </UiEmptyState>
-          <UiEmptyState v-else :variant="emptyKind" :icon="emptyKind === 'done' ? 'checkCircle' : 'orders'" :title="t(`board.empty.${filters.stage}.title`)" :body="t(`board.empty.${filters.stage}.body`)" />
-        </template>
-      </BoardTable>
-      </div>
-    </section>
-
-    <OrderDrawer :order="drawer" :can-confirm="canConfirm" :can-update="canUpdate" :can-reply="can('inbox.conversations.reply')" :can-book="can('couriers.shipments.create')" :busy="drawerBusy" @close="drawer = null" @confirm="confirmOne($event, true)" @cancel="cancelTarget = $event" @resend="resendOne" @changed="drawerChanged" />
-
-    <UiModal v-model="cancelOpen" size="sm" :title="cancelTarget === 'bulk' ? t('board.bulk.cancelTitle', { n: board.selected.value.size }) : t('order.cancelTitle', { n: orderNo((cancelTarget as BoardOrder | null)?.number) })">
-      <p class="text-body leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
-      <div class="mt-4"><CancelReasonSelect v-model="cancelCode" /></div>
-      <div class="mt-3"><UiInput v-model="cancelReason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>
-      <template #footer>
-        <UiButton variant="secondary" @click="cancelTarget = null">{{ t('order.keep') }}</UiButton>
-        <UiButton variant="danger" @click="doCancel">{{ t('order.cancelYes') }}</UiButton>
-      </template>
-    </UiModal>
-  </div>
+        @close="closePanel"
+        @confirm="confirmOne"
+        @cancel="cancelTarget = $event"
+        @resend="resendOne"
+        @changed="panelChanged"
+      />
+    </template>
+  </UiFrame>
 </template>

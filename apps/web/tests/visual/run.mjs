@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The visual checks: screenshots of every page of the seller app, Trik HQ and the landing site, in Arabic and
 // English, at 1440 and 390 px, from static builds with the API mocked from the contract (invented data only).
-// The run FAILS when a page scrolls sideways, cuts content off at the edge, has a control without a name or a
-// field without a label. How to run it and read the result: docs/frontend/visual-checks.md.
+// The run FAILS when a page does not come up (never mounts, is empty, crashed), scrolls sideways, cuts content off at
+// the edge, has a control without a name or a field without a label. How to run it and read the result: docs/frontend/visual-checks.md.
 //
 //   pnpm visual                       all three apps (builds them first)
 //   pnpm visual web --no-build        one app, reusing its last `pnpm generate`
@@ -14,14 +14,16 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
-import { audit, failures } from './audit.mjs'
+import { audit, crash, failures, mounted } from './audit.mjs'
 import { FIRST_ID, mockApi, uuid, WA_STATE, WORKSPACES } from './mock.mjs'
-import { jobsFor, KNOWN_FAILURES } from './pages.mjs'
+import { EXPECTED_ERRORS, jobsFor, KNOWN_FAILURES } from './pages.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const APPS_DIR = path.resolve(HERE, '../../..')
 const APPS = ['web', 'admin', 'landing']
 const PARALLEL = 4
+// How long an app may take to mount after `load`: seconds of slack for a busy machine, then the shot fails.
+const MOUNT_TIMEOUT = 30_000
 
 // ---------- arguments ----------
 const args = process.argv.slice(2)
@@ -202,7 +204,7 @@ async function act(page, job) {
     await page.waitForTimeout(300)
   }
   // customers: the edit form, the block dialog, a new custom field, and a file checked by the import wizard
-  if (job.name === 'contact-edit') await click('main [data-edit]')
+  if (job.name === 'contact-edit') await click('main [data-edit]:visible')
   // WhatsApp setup
   // with room on the plan, start the signup: the mock answers the demo provider (no real provider in a mock)
   if (job.name === 'settings-whatsapp-connect' && job.state === 'wasingle') await click('main [data-connect-start]:not([disabled])')
@@ -230,7 +232,22 @@ async function act(page, job) {
       await page.waitForTimeout(300)
     }
   }
-  if (job.name === 'contact-block') await click('main [data-block]')
+  if (job.name === 'contacts-panel') await click('main [data-row-key] td button')
+  if (job.name === 'contacts-add') await click('main [data-add-customer]')
+  if (job.name === 'contacts-save-segment') await click('main [data-save-segment]')
+  if (job.name === 'deal-new') await click('main [data-new-deal]')
+  if (job.name === 'deals-pipeline') await click('main [data-pipeline]')
+  if (job.name === 'product') await click('main [data-row-key] td button, main li > button[aria-expanded]')
+  if (job.name === 'product-new') await click('main [data-add-product]')
+  if (job.name === 'products-collections') await click('main [data-collections]')
+  // flag and block: buttons on a desktop, in the More menu on a phone
+  if (job.name === 'contact-flag' || job.name === 'contact-block') {
+    const flag = job.name === 'contact-flag'
+    if (job.viewport.phone) {
+      await click('main header button[aria-haspopup=menu]:visible')
+      await click(`main [role=menu] [role=menuitem]:${flag ? 'first' : 'last'}-child`)
+    } else await click(flag ? 'main [data-flag]' : 'main [data-block]')
+  }
   if (job.name === 'settings-custom-fields-new') await click('main [data-add-field]')
   // reports: the custom dates of a report, the schedule dialog, and a campaign walked to its review step (the cost estimate)
   if (job.name === 'reports-costs-custom') {
@@ -266,8 +283,27 @@ async function act(page, job) {
     if (await search.count()) await search.fill('٠١٠')
     await page.waitForTimeout(600)
   }
-  if (job.name === 'confirmations-selected') {
+  // orders and home
+  if (job.name === 'orders-selected') {
     const boxes = page.locator('main tbody input[type=checkbox]')
+    if ((await boxes.count()) > 0) await boxes.first().check({ force: true })
+    await page.waitForTimeout(300)
+  }
+  if (job.name === 'order-new-filled') {
+    await page.locator('#new-order input[type=tel]').fill('01012345680')
+    const cells = page.locator('#new-items ~ * li').first().locator('input')
+    for (const [n, v] of ['فستان كتان', 'بيج · S', '1', '1190'].entries()) await cells.nth(n).fill(v)
+    await page.waitForTimeout(1700)
+  }
+  if (job.name === 'order-new-invalid') {
+    await page.locator('#new-order button[type=submit]:visible').first().click()
+    await page.waitForTimeout(300)
+  }
+  if (job.name === 'order-new-picker') await click('#new-items ~ * button[aria-haspopup=dialog]')
+  if (job.name === 'returns-record') await click('main header button.ms-auto, main header div.ms-auto > button:last-child')
+  if (job.name === 'returns-reschedule') await click('main [data-row-key] button.stacked\\:w-full')
+  if (job.name === 'confirmations-selected') {
+    const boxes = page.locator('main tbody input[type=checkbox], main li[data-row-key] input[type=checkbox]')
     if ((await boxes.count()) > 1) {
       await boxes.nth(0).check({ force: true })
       await boxes.nth(1).check({ force: true })
@@ -323,6 +359,13 @@ async function shoot(browser, base, job) {
   let result
   try {
     await page.goto(base + job.url, { waitUntil: 'load', timeout: 30_000 })
+    // `load` says the files arrived, not that the app is on screen: the pause below starts only when it is
+    const alive = await page.waitForFunction(mounted, null, { timeout: MOUNT_TIMEOUT }).then(() => true, () => false)
+    if (!alive) {
+      fs.mkdirSync(path.join(OUT, app), { recursive: true })
+      await page.screenshot({ path: path.join(OUT, file), fullPage: true })
+      throw new Error(`the app did not mount in ${MOUNT_TIMEOUT / 1000} s`)
+    }
     await page.waitForTimeout(state === 'loading' ? 1500 : 1800)
     if (app === 'landing') {
       // Scroll through once so everything revealed on scroll is in the picture.
@@ -339,8 +382,11 @@ async function shoot(browser, base, job) {
     fs.mkdirSync(path.join(OUT, app), { recursive: true })
     await page.screenshot({ path: path.join(OUT, file), fullPage: true })
     result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid' }
+    const crashed = await page.evaluate(crash)
+    const expected = EXPECTED_ERRORS[job.name]
+    if (expected ? !crashed.startsWith(String(expected)) : crashed) result.failed = expected ? `no ${expected} page: ${crashed || 'the app shows something else'}` : `the app crashed: ${crashed}`
   } catch (e) {
-    result = { failed: String(e).slice(0, 200) }
+    result = { failed: String(e).replace(/^Error: /, '').slice(0, 200) }
   }
   await context.close()
   return { app, file, state, ...result, errors: [...new Set(errors)].slice(0, 4) }

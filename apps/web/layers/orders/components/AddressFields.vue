@@ -9,9 +9,10 @@ import { applyParsed, districtName, districtOptions, matchDistrict, type Address
  *
  *   <AddressFields v-model="address" :missing="missing" />
  *
+ * `wide`: two columns from tablet width (a page of its own, not a card or a sheet).
  * `missing`: the required fields to mark as empty (after a save attempt).
  */
-const props = withDefaults(defineProps<{ missing?: readonly string[]; required?: boolean }>(), { missing: () => [], required: false })
+const props = withDefaults(defineProps<{ missing?: readonly string[]; required?: boolean; wide?: boolean }>(), { missing: () => [], required: false, wide: false })
 const form = defineModel<AddressForm>({ required: true })
 const { t, locale } = useI18n()
 const governorates = useGovernorates()
@@ -119,41 +120,45 @@ function pick(d: DistrictLike) {
 
 <template>
   <div class="space-y-3">
-    <div class="rounded-xl bg-paper p-3">
+    <div class="rounded-control bg-surface-sunken p-3">
       <UiTextarea v-model="pasted" dir="auto" :rows="2" :maxlength="500" :label="t('orders.paste.label')" :hint="t('orders.paste.hint')" />
       <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <UiButton size="sm" variant="secondary" :loading="parsing" :disabled="!pasted.trim()" @click="parse()">{{ t('orders.paste.button') }}</UiButton>
         <UiButton v-if="canReplace" size="sm" variant="ghost" :disabled="parsing" @click="parse(true)">{{ t('orders.paste.replaceAll') }}</UiButton>
         <AddressConfidence v-if="parsed" :address="{ check: parsed }" />
       </div>
-      <p v-if="pasteNote" role="status" class="mt-2 text-sm" :class="TONE_TEXT[pasteNote.tone]">{{ pasteNote.text }}</p>
+      <p v-if="pasteNote" role="status" class="mt-2 text-caption" :class="TONE_TEXT[pasteNote.tone]">{{ pasteNote.text }}</p>
     </div>
 
-    <UiSelect v-model="governorate" :required="required" :label="t('board.governorate')" :options="[{ value: '', label: t('orders.chooseGovernorate') }, ...governorates.options.value]" :error="requiredError('governorate')" />
-    <UiSelect
-      v-if="districts.length"
-      v-model="district"
-      :required="required"
-      :label="t('orders.district.label')"
-      :options="[{ value: '', label: t('orders.district.choose') }, ...options]"
-      :error="typing ? undefined : requiredError('area')"
-    />
-    <div v-if="typing">
-      <UiInput v-model="area" dir="auto" :required="required" :label="districts.length ? t('orders.district.type') : t('orders.area')" :hint="form.governorate ? undefined : t('orders.district.pickGovernorate')" :error="requiredError('area')" />
-      <p v-if="suggestions.length" class="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-muted">
-        {{ t('orders.district.didYouMean') }}
-        <button v-for="d in suggestions" :key="d.code" type="button" class="relative rounded-chip border border-line-strong bg-surface px-2.5 py-1 font-medium text-ink hit-44 hover:border-indigo hover:text-indigo" @click="pick(d)">
-          <bdi>{{ districtName(d, locale) }}</bdi><span v-if="d.governorate !== form.governorate" class="text-muted"> · {{ governorates.nameOf(d.governorate) }}</span>
-        </button>
-      </p>
+    <div class="grid gap-3" :class="wide ? 'md:grid-cols-2' : ''">
+      <UiSelect v-model="governorate" :required="required" :label="t('board.governorate')" :options="[{ value: '', label: t('orders.chooseGovernorate') }, ...governorates.options.value]" :error="requiredError('governorate')" />
+      <UiSelect
+        v-if="districts.length"
+        v-model="district"
+        :required="required"
+        :label="t('orders.district.label')"
+        :options="[{ value: '', label: t('orders.district.choose') }, ...options]"
+        :error="typing ? undefined : requiredError('area')"
+      />
+      <div v-if="typing">
+        <UiInput v-model="area" dir="auto" :required="required" :label="districts.length ? t('orders.district.type') : t('orders.area')" :hint="form.governorate ? undefined : t('orders.district.pickGovernorate')" :error="requiredError('area')" />
+        <p v-if="suggestions.length" class="mt-2 flex flex-wrap items-center gap-1.5 text-caption text-muted">
+          {{ t('orders.district.didYouMean') }}
+          <button v-for="d in suggestions" :key="d.code" type="button" class="relative rounded-chip border border-line-strong bg-surface px-2.5 py-1 font-medium text-ink hit-44 hover:border-indigo hover:text-indigo" @click="pick(d)">
+            <bdi>{{ districtName(d, locale) }}</bdi><span v-if="d.governorate !== form.governorate" class="text-muted"> · {{ governorates.nameOf(d.governorate) }}</span>
+          </button>
+        </p>
+      </div>
     </div>
-    <UiInput v-model="street" dir="auto" :required="required" :label="t('orders.street')" :error="requiredError('street')" />
-    <div class="grid grid-cols-3 gap-3">
-      <UiInput v-model="building" dir="auto" :label="t('order.building')" />
-      <UiInput v-model="floor" dir="auto" :label="t('order.floor')" />
-      <UiInput v-model="apartment" dir="auto" :label="t('orders.apartment')" />
+    <div class="grid gap-3" :class="wide ? 'md:grid-cols-2' : ''">
+      <UiInput v-model="street" dir="auto" :required="required" :label="t('orders.street')" :error="requiredError('street')" />
+      <div class="grid grid-cols-3 gap-3">
+        <UiInput v-model="building" dir="auto" :label="t('order.building')" />
+        <UiInput v-model="floor" dir="auto" :label="t('order.floor')" />
+        <UiInput v-model="apartment" dir="auto" :label="t('orders.apartment')" />
+      </div>
+      <UiInput v-model="landmark" dir="auto" :label="t('orders.landmark')" />
+      <UiInput v-model="raw" dir="auto" :label="t('orders.raw')" :hint="t('orders.rawHint')" />
     </div>
-    <UiInput v-model="landmark" dir="auto" :label="t('orders.landmark')" />
-    <UiInput v-model="raw" dir="auto" :label="t('orders.raw')" :hint="t('orders.rawHint')" />
   </div>
 </template>
