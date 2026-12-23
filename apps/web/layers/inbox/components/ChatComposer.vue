@@ -373,7 +373,7 @@ defineExpose({
     <!-- Who else is here: a teammate writing a reply is the thing to know before writing one -->
     <div v-if="presence?.typing.length" class="mb-2 flex items-center gap-2 rounded-control bg-warning-bg px-2.5 py-1.5 text-caption text-warning" data-presence="typing">
       <span class="ui-typing shrink-0" aria-hidden="true"><span /><span /><span /></span>
-      <p class="min-w-0 flex-1"><span class="font-semibold">{{ t(presence.typing.length > 1 ? 'inbox.presence.typingMany' : 'inbox.presence.typing', { names: names(presence.typing) }) }}</span><template v-if="canReply && !mine"> {{ t('inbox.typingWait') }}</template></p>
+      <p class="min-w-0 flex-1"><span class="font-semibold">{{ t(presence.typing.length > 1 ? 'inbox.presence.typingMany' : 'inbox.presence.typing', { names: names(presence.typing) }) }}</span><span v-if="canReply && !mine">{{ ` ${t('inbox.typingWait')}` }}</span></p>
       <button v-if="canReply && !mine" type="button" class="relative shrink-0 font-medium text-indigo hit-44 hover:underline" data-take-over @click="emit('takeOver')">{{ t('inbox.takeOver') }}</button>
     </div>
     <p v-else-if="presence?.viewing.length" class="mb-1.5 flex items-center gap-1.5 text-caption text-muted" data-presence="viewing">

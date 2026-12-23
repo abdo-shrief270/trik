@@ -244,7 +244,7 @@ useShortcuts({ j: () => move(1), k: () => move(-1), r: () => composer.value?.foc
     </div>
 
     <template v-if="allowed && (md || comment)" #aside>
-      <UiEndPanel :title="comment ? author : t('comments.rules.title')" :subtitle="comment ? t('comments.commentOn', { channel: t(`comments.channel.${channelOf(comment)}`) }) : undefined" :closable="false">
+      <UiEndPanel :title="comment ? author : t('comments.title')" :subtitle="comment ? t('comments.commentOn', { channel: t(`comments.channel.${channelOf(comment)}`) }) : undefined" :closable="false">
         <CommentFacts v-if="comment" :comment="comment" :rule="rule" :now="now" />
         <CommentRules :rules="rules.rules.value" :loading="rules.loading.value" :failed="!!rules.error.value" :can-manage="mayRules" :matched="comment?.rule_id ?? null" :accounts="accounts" :busy="busyRule" @create="editRule(null)" @edit="editRule" @toggle="(r, on) => ruleAct(r, (id) => rules.update(id, { active: on }))" @move="(r, d) => ruleAct(r, (id) => rules.move(id, d))" @remove="removeRule" @retry="rules.load()" />
       </UiEndPanel>
