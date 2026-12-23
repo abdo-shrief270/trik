@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Channels\Application;
 
+use App\Support\Features\Features;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use DateTimeImmutable;
@@ -29,7 +30,44 @@ final class Comments
     /** A public reply is sent only while its claim has this much time left (the Graph client's 15 s, and some). */
     private const int SEND_MARGIN_SECONDS = 20;
 
-    public function __construct(private readonly TenantContext $tenant, private readonly MetaClients $clients, private readonly Identities $identities) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly MetaClients $clients, private readonly Identities $identities, private readonly Posts $posts) {}
+
+    /** Are comments on for the workspace (Instagram or Messenger)? */
+    public function visible(): bool
+    {
+        $ws = $this->tenant->require();
+
+        return Features::enabled('instagram', $ws) || Features::enabled('messenger', $ws);
+    }
+
+    /** The comments waiting for someone (W16). */
+    public function openCount(): int
+    {
+        return Comment::query()->where('status', 'open')->count();
+    }
+
+    /**
+     * Comments with the post they are on (W16).
+     *
+     * @param  list<Comment>  $comments
+     * @return array<string, array<string, mixed>> comment id => its API shape
+     */
+    public function present(array $comments): array
+    {
+        $posts = $this->posts->forComments($comments);
+        $out = [];
+        foreach ($comments as $c) {
+            $out[$c->id] = [...$c->toApi(), 'post' => $posts[$c->id] ?? null];
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, mixed> */
+    public function one(Comment $comment): array
+    {
+        return $this->present([$comment])[$comment->id];
+    }
 
     /**
      * New comments (each once), then their rules on the queue.

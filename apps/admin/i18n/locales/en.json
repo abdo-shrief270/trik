@@ -189,7 +189,8 @@
       "audit": "Audit log",
       "staff": "Staff",
       "billing": "Billing",
-      "other": "Other"
+      "other": "Other",
+      "plans": "Plans"
     },
     "permissions": {
       "desk": {
@@ -242,21 +243,35 @@
         "manage": "Add staff and change their roles"
       },
       "billing": {
-        "manage": "Manage billing"
+        "manage": "Manage billing",
+        "currency": "Override the currency a workspace is billed in"
       },
       "plans": {
         "manage": "Change plan prices, bundles and limits"
       }
     },
     "name": "Trik HQ",
-    "rail": "Shortcuts"
+    "rail": "Shortcuts",
+    "account": "Your account",
+    "accountOf": "Account of {name}",
+    "staffRole": "Staff · {role}",
+    "search": "Search",
+    "searchHint": "Workspace, user, phone",
+    "waiting": "waiting",
+    "command": {
+      "jump": "Jump to",
+      "actions": "Actions",
+      "theme": "Theme: {theme}"
+    },
+    "noAccessTitle": "This page is not part of your role",
+    "noAccessBody": "Your role in Trik HQ does not open it. \"Your access\" in the account menu lists what it does open."
   },
   "nav": {
     "main": "Admin",
     "overview": "Overview",
     "audit": "Audit log",
     "staff": "Staff",
-    "lab": "System Lab",
+    "lab": "Message lab",
     "workspaces": "Workspaces",
     "users": "Users",
     "deletions": "Deletions",
@@ -264,14 +279,17 @@
     "operations": "Operations",
     "announcements": "Announcements",
     "status": "Status page",
-    "desk": "Desk",
+    "desk": "Support desk",
     "groups": {
-      "support": "Support",
-      "platform": "Platform",
-      "governance": "Governance"
+      "customers": "Customers",
+      "system": "System",
+      "money": "Money",
+      "company": "Company"
     },
-    "coupons": "Codes",
-    "plans": "Plans and prices"
+    "coupons": "Coupons",
+    "plans": "Plans",
+    "features": "Features",
+    "releases": "Releases"
   },
   "roles": {
     "owner": "Owner",
@@ -281,20 +299,38 @@
     "finance": "Finance"
   },
   "signIn": {
-    "title": "Trik admin",
+    "title": "Sign in to Trik HQ",
     "sub": "For Trik staff. Every action here is recorded.",
     "email": "Email",
     "password": "Password",
     "code": "Code from your authenticator app",
     "submit": "Sign in",
     "fillAll": "Enter your email, password and code.",
-    "failed": "Those details aren't right.",
-    "tooMany": "Too many tries. Wait a few minutes."
+    "failed": "Those details aren't right. Start again with your password.",
+    "tooMany": "Too many tries. Wait a few minutes.",
+    "steps": "Two steps: your password, then a code from your authenticator app.",
+    "emailPassword": "Email and password",
+    "change": "Change",
+    "continue": "Continue",
+    "codeHint": "6 digits, a new one every 30 seconds",
+    "fillBoth": "Enter your email and password.",
+    "fillCode": "Enter the 6 digits from your authenticator app.",
+    "lost": "Lost your phone? Another owner resets your two-step sign-in on the server. Too many tries lock sign-in for a few minutes.",
+    "staffOnly": "For Trik staff only.",
+    "recorded": "Every action here is recorded in the audit log: who, what, on whom and from where.",
+    "promises": {
+      "twoStep": "Two-step sign-in is required for every staff account.",
+      "closed": "Customer chats and orders stay closed until the seller lets you in.",
+      "fresh": "Dangerous actions ask for a fresh code."
+    },
+    "selling": "Selling with Trik?",
+    "toShop": "Sign in to your shop"
   },
   "stepUp": {
     "title": "Confirm it's you",
     "body": "This action needs a fresh code from your authenticator app.",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "wrong": "That code isn't right. Wait for the next one and try again."
   },
   "overview": {
     "hello": "Hello, {name}.",
@@ -303,11 +339,11 @@
     "role": "Role: {role}",
     "soon": "Workspaces, users, diagnostics and controls arrive in the next phases (epic #414).",
     "dash": {
-      "sub": "Trik at a glance, the last 14 days (System Lab workspaces left out).",
-      "signups": "Sign-ups (14 days)",
-      "active": "Active workspaces (7 days)",
-      "connected": "Numbers · stores connected",
-      "failures": "Send failures (24 h)",
+      "sub": "All workspaces, System Lab left out",
+      "signups": "New sign-ups",
+      "active": "Active workspaces, 7 days",
+      "connected": "Numbers · stores",
+      "failures": "Failed messages, 24 hours",
       "orders": "Orders per day",
       "ordersHint": "{n} orders in {days} days (Cairo days).",
       "confirmations": "Confirmations per day",
@@ -321,13 +357,19 @@
       "system": "System",
       "backlog": "Webhook backlog",
       "failedJobs": "Failed jobs (24 h)",
-      "cached": "Updated every 5 minutes."
-    }
+      "cached": "Updated every 5 minutes.",
+      "now": "Connected now"
+    },
+    "look": "Workspaces that need a look",
+    "lookNone": "No workspace needs a look",
+    "allWorkspaces": "All of them",
+    "why": "Why",
+    "release": "Last release"
   },
   "audit": {
-    "sub": "Every admin request and action, newest first. Nobody can edit or delete it.",
+    "sub": "What staff did, newest first, Cairo time · nobody can edit or delete it",
     "action": "Action",
-    "actionHint": "e.g. session.started, request, staff.granted",
+    "actionHint": "Action, e.g. staff.granted",
     "filter": "Filter",
     "when": "When",
     "who": "Who",
@@ -342,7 +384,14 @@
     "noneFiltered": "Nothing matches this filter.",
     "targets": {
       "user": "User",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "feature": "Feature",
+      "coupon": "Coupon",
+      "announcement": "Announcement",
+      "status_incident": "Status page",
+      "workspace_deletion": "Deletion",
+      "whatsapp_number": "WhatsApp number",
+      "lab_environment": "Lab environment"
     },
     "detail": {
       "change": "From {from} to {to}",
@@ -356,17 +405,41 @@
     "checks": {
       "email_code": "email code",
       "whatsapp_code": "WhatsApp code"
-    }
+    },
+    "export": "Export",
+    "exported": "Exported. The export is in the log too.",
+    "exportNeedsCode": "The export needs a fresh code. Nothing was downloaded.",
+    "lastDay": "Last 24 hours",
+    "needed": "Needed step-up",
+    "requests": "Page views too",
+    "stepUp": "Step-up",
+    "stepUpYes": "Asked for",
+    "stepUpNo": "Not needed",
+    "around": "Around it",
+    "sameStaff": "same staff",
+    "sameTarget": "same target",
+    "byWorkspace": "Filter by this workspace"
   },
   "staff": {
-    "sub": "Who has access to this area. Granted and revoked only on the server:"
+    "sub": "Access is granted and revoked only on the server:",
+    "subLong": "Who has access to Trik HQ, and what each role may do",
+    "needs2fa": "every staff account needs two-step sign-in",
+    "you": "(you)",
+    "roles": "Roles",
+    "rolesSub": "Roles are fixed in code; this is the current table",
+    "rolesPick": "Roles are fixed in code; pick one to see what it may do",
+    "permission": "Permission",
+    "may": "Yes",
+    "mayNot": "No",
+    "holds": "{role} may do {n} of {of} things.",
+    "someone": "Someone on the Trik team"
   },
   "errors": {
     "generic": "That didn't work. Try again.",
     "network": "We can't reach Trik. Check your connection."
   },
   "lab": {
-    "sub": "Send realistic, correctly signed webhooks from WhatsApp, Shopify and EasyOrders through the real intake, and follow each one through the pipeline. Lab environments are sandbox workspaces: their numbers and stores never call WhatsApp, Shopify or EasyOrders, and they are left out of every metric.",
+    "sub": "Real intake, sandbox workspaces: nothing reaches WhatsApp or a store",
     "environment": "Lab environment",
     "noEnvironment": "No lab environment yet: create one to start.",
     "newName": "New environment",
@@ -455,14 +528,21 @@
         "failed": "Failed"
       },
       "keptUp": "Kept up"
-    }
+    },
+    "newShort": "New environment",
+    "send": "Send one scenario",
+    "scenario": "Scenario",
+    "result": "Result",
+    "answer": "Answer",
+    "traceOf": "Trace · {what}",
+    "sentAt": "Sent {when}"
   },
   "workspaces": {
-    "sub": "Every seller workspace, newest first. Metadata only: no customer messages or data.",
+    "sub": "account details only, never customer messages",
     "search": "Search",
     "searchHint": "Name, id, a member’s email, or a WhatsApp number’s digits",
     "find": "Find",
-    "includeLab": "Include System Lab workspaces",
+    "includeLab": "Include lab",
     "name": "Workspace",
     "owner": "Owner",
     "connected": "Connected",
@@ -475,8 +555,44 @@
       "many": "{n} members",
       "other": "{n} members"
     },
-    "numbersStores": "{n} number(s) · {s} store(s)",
-    "none": "No workspace matches."
+    "none": "No workspace matches.",
+    "count": "{n} workspaces",
+    "nameOwner": "Workspace and owner",
+    "numbersStoresCol": "Numbers · stores",
+    "state": "State",
+    "needsLook": "Needs a look",
+    "noPlan": "No plan",
+    "trialLeft": "Trial · days left: {n}",
+    "open": "Open workspace",
+    "why": "Why it needs a look",
+    "conversations": "Conversations",
+    "openOf": "{open} open of {n}",
+    "id": "Id",
+    "states": {
+      "trial": "Trial",
+      "trial_ended": "Trial ended",
+      "active": "Active",
+      "past_due": "Past due",
+      "cancelled": "Cancelled",
+      "expired": "Expired",
+      "no_plan": "No plan",
+      "suspended": "Suspended",
+      "lab": "Lab"
+    },
+    "look": {
+      "past_due": "Payment overdue",
+      "number_quality_low": "Number quality low",
+      "no_number": "No number yet",
+      "no_recent_orders": "No recent orders",
+      "trial_ending": "Trial ending"
+    },
+    "lookLong": {
+      "past_due": "A payment is overdue: access gets limited when the grace period ends.",
+      "number_quality_low": "WhatsApp rates one of its numbers low: messages may be held back.",
+      "no_number": "No WhatsApp number is connected, so nothing can be confirmed.",
+      "no_recent_orders": "It had orders before, and none lately.",
+      "trial_ending": "The trial ends soon and no plan is chosen."
+    }
   },
   "workspace": {
     "created": "created {when}",
@@ -538,22 +654,99 @@
       "summary": "Summary",
       "timeline": "Timeline",
       "diagnostics": "Diagnostics",
-      "billing": "Billing"
+      "billing": "Billing",
+      "members": "Members",
+      "channels": "Channels and stores",
+      "features": "Features",
+      "support": "Support",
+      "audit": "Audit"
     },
     "connected": "Connected",
-    "notConnected": "–"
+    "notConnected": "–",
+    "joined": "joined {when}",
+    "ownerIs": "owner {name}",
+    "account": "Account",
+    "kpi": {
+      "orders": "Orders, 30 days",
+      "ordersHint": "{cod} cash on delivery · {total} in all",
+      "runs": "Confirmations, 30 days",
+      "messages": "Messages sent, 24 hours",
+      "failed": "{p} failed",
+      "noSends": "Nothing sent",
+      "no2fa": "{n} without two-step sign-in",
+      "all2fa": "All with two-step sign-in"
+    },
+    "confirmationOnShort": "Confirmation on",
+    "connection": "Connection",
+    "noConnections": "Nothing connected yet",
+    "diagnose": "Diagnose",
+    "recent": "Recent activity",
+    "openBilling": "Open billing",
+    "allFeatures": "All {n}",
+    "ids": "Ids",
+    "stepsDone": "{n} of {of}",
+    "statuses": {
+      "active": "Connected",
+      "pending": "Pending",
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "uninstalled": "Uninstalled",
+      "error": "Error"
+    },
+    "runs": {
+      "pending": "Waiting",
+      "active": "Running",
+      "waiting": "Waiting",
+      "confirmed": "Trik'd",
+      "cancelled": "Cancelled",
+      "escalated": "Needs a call",
+      "failed": "Failed",
+      "expired": "No answer"
+    },
+    "member": "Member",
+    "findMember": "Name or email",
+    "invitations": "Open invitations",
+    "noInvitations": "No open invitations",
+    "invitedBy": "Invited by",
+    "sentAt": "Sent",
+    "ends": "Ends",
+    "inviteOwner": "Only the workspace's own admins can cancel an invitation.",
+    "staffNever": "Trik staff never appear as members. Support gets in only through the access the seller grants, on the Support tab.",
+    "staffCan": "What staff can do",
+    "staffCanBody": "Roles and removals belong to the owner. Staff act on the account, on the user page.",
+    "openUser": "Open user",
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "manager": "Manager",
+      "agent": "Agent",
+      "confirmer": "Confirmation agent",
+      "marketer": "Marketer",
+      "accountant": "Accountant",
+      "viewer": "Viewer",
+      "member": "Member"
+    },
+    "parked": "Parked webhooks",
+    "waitingWebhooks": "{n} waiting",
+    "errorsN": "{n} errors",
+    "skippedWaiting": "{s} skipped · {b} waiting",
+    "provider": "At WhatsApp",
+    "providerHint": "What WhatsApp last said about each number.",
+    "quality": "Quality",
+    "tier": "Messaging tier",
+    "checked": "Checked"
   },
   "users": {
-    "sub": "Everyone with a Trik account, newest first. Never passwords, codes or tokens.",
+    "sub": "Everyone with a Trik account, newest first · never passwords, codes or tokens",
     "search": "Search",
     "searchHint": "Email, name or id",
     "name": "Name",
     "email": "Email",
     "security": "Security",
     "joined": "Joined",
-    "verified": "verified",
-    "unverified": "not verified",
-    "no2fa": "no 2FA",
+    "verified": "Verified",
+    "unverified": "Not verified",
+    "no2fa": "No 2FA",
     "none": "No user matches.",
     "staff": "Trik staff · {role}",
     "verifiedAt": "verified {when}",
@@ -586,41 +779,158 @@
       "noHistory": "No security changes recorded.",
       "failed": "We couldn't load the history.",
       "retry": "Try again",
-      "system": "System"
-    }
+      "system": "System",
+      "noPermission": "Your role can't read this account's history. The dates of the last changes are beside it."
+    },
+    "nameEmail": "Name and email",
+    "workspaceRole": "Workspace and role",
+    "lastActive": "Last active",
+    "everyone": "Everyone",
+    "filters": {
+      "unverified": "Not verified",
+      "no_two_factor": "No 2FA",
+      "locked": "Locked or suspended",
+      "staff": "Trik staff"
+    },
+    "andMore": "and {n} more",
+    "lockedShort": "Locked",
+    "lockedUntil": "Locked after too many failed attempts. It unlocks on its own: {when}.",
+    "unlocksAt": "it unlocks on its own: {when}",
+    "openAccount": "Open account",
+    "quick": "Quick actions",
+    "actions": "Account actions",
+    "verification": "Email check",
+    "failedKpi": "Failed attempts",
+    "thisHour": "This hour",
+    "device": "Device",
+    "session": "Session",
+    "token": "App token",
+    "created": "Created",
+    "lastUsedCol": "Last used",
+    "id": "User id"
   },
   "timeline": {
     "none": "Nothing yet.",
     "hint": "Newest first, in Cairo time. Problems are grouped per day; team and staff events come from the audit logs.",
     "kinds": {
-      "workspace.created": "Workspace created",
-      "owner.signed_up": "Owner signed up",
-      "number.connected": "WhatsApp number connected",
-      "number.disconnected": "WhatsApp number disconnected",
-      "store.connected": "Store connected",
-      "store.uninstalled": "Store uninstalled",
-      "store.backfill": "Store backfill finished",
-      "order.first": "First order",
-      "confirmation.first": "First order confirmed on WhatsApp",
-      "confirmation.failed": "Confirmations failed",
-      "messages.failed": "Messages failed",
-      "store.problems": "Store webhook problems",
-      "team.member.invited": "Teammate invited",
-      "team.member.joined": "Teammate joined",
-      "team.member.added": "Teammate added",
-      "team.member.removed": "Teammate removed",
-      "team.member.left": "Teammate left",
-      "team.member.role_changed": "Role changed",
-      "team.role.created": "Custom role created",
-      "team.role.updated": "Custom role changed",
-      "team.role.deleted": "Custom role deleted",
-      "team.compliance.request_received": "Privacy request received",
-      "team.compliance.data_exported": "Customer data exported",
-      "team.compliance.data_redacted": "Customer data erased",
-      "staff.flags.changed": "Staff changed a feature",
-      "staff.lab.environment.created": "Lab environment created",
-      "staff.lab.run": "Lab scenario sent"
-    }
+      "workspace": {
+        "created": "Workspace created"
+      },
+      "owner": {
+        "signed_up": "Owner signed up"
+      },
+      "number": {
+        "connected": "WhatsApp number connected",
+        "disconnected": "WhatsApp number disconnected"
+      },
+      "store": {
+        "connected": "Store connected",
+        "uninstalled": "Store uninstalled",
+        "backfill": "Store backfill finished",
+        "problems": "Store webhook problems"
+      },
+      "order": {
+        "first": "First order"
+      },
+      "confirmation": {
+        "first": "First order confirmed on WhatsApp",
+        "failed": "Confirmations failed"
+      },
+      "messages": {
+        "failed": "Messages failed"
+      },
+      "team": {
+        "member": {
+          "invited": "Teammate invited",
+          "joined": "Teammate joined",
+          "added": "Teammate added",
+          "removed": "Teammate removed",
+          "left": "Teammate left",
+          "role_changed": "Role changed"
+        },
+        "role": {
+          "created": "Custom role created",
+          "updated": "Custom role changed",
+          "deleted": "Custom role deleted"
+        },
+        "compliance": {
+          "request_received": "Privacy request received",
+          "data_exported": "Customer data exported",
+          "data_redacted": "Customer data erased"
+        }
+      },
+      "staff": {
+        "flags": {
+          "changed": "Staff changed a feature",
+          "override_expired": "A feature override ended"
+        },
+        "lab": {
+          "environment": {
+            "created": "Lab environment created"
+          },
+          "run": "Lab scenario sent"
+        },
+        "note": {
+          "added": "Internal note added"
+        },
+        "support_access": {
+          "requested": "Trik asked for support access"
+        },
+        "workspace": {
+          "suspended": "Workspace suspended",
+          "reactivated": "Workspace reactivated",
+          "deletion_requested": "Deletion requested",
+          "deletion_approved": "Deletion approved",
+          "deletion_cancelled": "Deletion cancelled"
+        },
+        "webhooks": {
+          "replayed": "Webhooks replayed"
+        },
+        "number": {
+          "disconnected": "Staff disconnected a number"
+        },
+        "store": {
+          "disconnected": "Staff disconnected a store"
+        },
+        "limit": {
+          "changed": "A limit changed"
+        },
+        "billing": {
+          "trial_extended": "Trial extended",
+          "plan_changed": "Plan changed by staff",
+          "credit_granted": "Credit granted"
+        },
+        "features": {
+          "picked": "Picked for a feature",
+          "unpicked": "No longer picked for a feature"
+        },
+        "ticket": {
+          "updated": "Ticket updated"
+        }
+      }
+    },
+    "everything": "Everything",
+    "show": "Show",
+    "newest": "Newest first, in Cairo time",
+    "count": "Showing {n} events.",
+    "groups": {
+      "problem": "Problems",
+      "staff": "Staff",
+      "team": "Team",
+      "setup": "Setup"
+    },
+    "sections": {
+      "today": "Today",
+      "week": "This week",
+      "thisMonth": "Earlier this month"
+    },
+    "legend": "Shown here",
+    "legendOf": {
+      "staff": "Done by Trik staff",
+      "problem": "A problem, grouped per day",
+      "rest": "Everything else"
+    },
+    "privacy": "Created {day}. Message text is never shown."
   },
   "diagnostics": {
     "lastWebhook": "last webhook {when}",
@@ -632,11 +942,32 @@
     "noProblems": "No problem deliveries.",
     "stuck": "stuck",
     "error": "error",
-    "attempts": "{n} attempt(s)",
     "confirmations": "Confirmations (30 days)",
     "noConfirmationProblems": "No failed or escalated confirmations.",
-    "runCounts": "{m} message(s), {r} reminder(s)",
-    "privacy": "Recipients are masked and message text is never shown. Number quality and template review status live at the provider."
+    "runCounts": "{m}, {r}",
+    "privacy": "Recipients are masked and message text is never shown. Number quality and template review status live at the provider.",
+    "title": "Diagnostics",
+    "sections": {
+      "sends": "Sends",
+      "webhooks": "Webhooks",
+      "confirmations": "Confirmations"
+    },
+    "topCode": "Top Meta code",
+    "times": "{n} times",
+    "escalated": "Confirmations that needed a call, 30 days",
+    "of": "{n} of {of}",
+    "onlyFailed": "Only failed sends",
+    "outcome": "Outcome",
+    "sentCounts": "Sent",
+    "lastFifty": "The last 50 sends of this number. Recipients are masked and message text is never shown.",
+    "send": {
+      "failed": "Failed",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "queued": "Queued",
+      "pending": "Pending"
+    }
   },
   "actions": {
     "reason": "Reason",
@@ -652,7 +983,8 @@
       "suspend": "Suspend workspace",
       "suspendHint": "Its pages answer “suspended”, nothing is sent from it, and its confirmations wait. Incoming messages are still kept. You can undo this.",
       "reactivate": "Reactivate workspace",
-      "reactivateHint": "Everything works again; waiting confirmations continue."
+      "reactivateHint": "Everything works again; waiting confirmations continue.",
+      "suspendTitle": "Suspend {name}?"
     },
     "disconnect": {
       "short": "Disconnect",
@@ -680,13 +1012,32 @@
       "change-email": "Change email",
       "change-emailHint": "The new address must be verified; {email} is told about the change.",
       "change-emailDone": "Email changed; a verification link was sent.",
-      "resendThrottled": "The verification email was resent to this account {n} times in the last hour. Try again later."
+      "resendThrottled": "The verification email was resent to this account {n} times in the last hour. Try again later.",
+      "unlock": "Unlock now",
+      "unlockHint": "{email} can try to sign in again at once. The failed attempts are cleared.",
+      "unlockDone": "Unlocked.",
+      "unlockShort": "Ends the sign-in lock before its time",
+      "revoke-sessionsShort": "Every session and token ends now",
+      "resend-verificationShort": "A new link goes to their email",
+      "reset-two-factorShort": "Only after both identity checks",
+      "change-emailShort": "The new address must be verified",
+      "suspendShort": "Signed out everywhere until reactivated",
+      "reactivateShort": "They can sign in again"
     },
     "ownAccount": "You can’t do this to your own account: ask another admin.",
-    "staffAccount": "Only the owner can do this to a staff member’s account."
+    "staffAccount": "Only the owner can do this to a staff member’s account.",
+    "recordedAs": "Recorded as {name}",
+    "suspendShort": "Suspend",
+    "reactivateShort": "Reactivate",
+    "impact": {
+      "conversations": "open conversations",
+      "members": "members will see “suspended”"
+    },
+    "target": "For",
+    "unsure": "Trik didn't answer, so we don't know if it was saved. Close this and check before you try again."
   },
   "deletions": {
-    "sub": "Deleting a workspace takes two people: one asks, an owner approves, and it runs 24 hours later unless cancelled.",
+    "sub": "Two people: one asks, an owner approves, and it runs 24 hours later unless cancelled",
     "request": "Delete workspace",
     "requestHint": "This asks for {name} and everything in it to be deleted. An owner has to approve it; the seller is told when it is approved.",
     "approve": "Approve deletion",
@@ -712,7 +1063,34 @@
       "scheduled": "Scheduled",
       "cancelled": "Cancelled",
       "done": "Deleted"
-    }
+    },
+    "one": "Request",
+    "by": "Deletion requested by {by}",
+    "approvedBy": "approved by {by}",
+    "after": "24 h after approval",
+    "how": "A request is made from the workspace page. You can't approve your own request.",
+    "what": "What will be deleted",
+    "impact": {
+      "conversations": "Conversations",
+      "orders": "Orders",
+      "contacts": "Contacts",
+      "members": "Members",
+      "numbers": "WhatsApp numbers",
+      "stores": "Stores"
+    },
+    "impactFailed": "The counts couldn't be read. Open the request again before you approve.",
+    "invoicesKept": "Invoices kept, as the law asks: {n}. Nothing else can be brought back.",
+    "before": "Before you approve",
+    "noOpenInvoices": "No open invoice",
+    "openInvoices": "Open invoices: {n}",
+    "happens": "What happens",
+    "happened": "What happened",
+    "approveStep": "Approve",
+    "approvedAt": "Approved by {by}, {when}",
+    "approveStepHint": "Suspended at once; owners are emailed",
+    "later": "24 hours later",
+    "laterHint": "Deleted for good, unless cancelled",
+    "cancelRequest": "Cancel request"
   },
   "health": {
     "updated": "updated {when}",
@@ -730,10 +1108,14 @@
       "off": "off",
       "evicted": "{n} evicted",
       "pending": "{n} jobs waiting",
-      "shared": "same server as the queue"
+      "shared": "same server as the queue",
+      "waiting": "jobs waiting",
+      "usedOf": "{used} of {max}",
+      "noLimit": "no limit",
+      "clients": "{n} clients"
     },
     "disk": "Disk",
-    "free": "{free} free of {total}",
+    "free": "{n} free",
     "queues": "Queues",
     "queue": "Queue",
     "pending": "Waiting",
@@ -788,7 +1170,7 @@
     "jobs": {
       "title": "Failed jobs",
       "filter": "Job name",
-      "filterHint": "Part of the class name, case-sensitive · last 14 days",
+      "filterHint": "Job name, part of the class",
       "filterTimeout": "That search took too long. Try a longer part of the class name (it's case-sensitive).",
       "all": "Select all",
       "job": "Job",
@@ -805,7 +1187,9 @@
       "searchedBack": "Searched back to {when}.",
       "noMatchBack": "No match back to {when}.",
       "keepSearching": "Keep searching",
-      "noneWindow": "None in the last 14 days."
+      "noneWindow": "None in the last 14 days.",
+      "stored": "about {n} stored ({size})",
+      "fixFirst": "Fix the cause first, then retry or forget."
     },
     "alerts": {
       "heading": "Operational alerts",
@@ -884,10 +1268,37 @@
         "warn": "Warning: {list}.",
         "ok": "Operational alerts: all clear."
       }
+    },
+    "quality": {
+      "green": "Good",
+      "yellow": "Medium",
+      "red": "Low",
+      "unknown": "Not known"
+    },
+    "numbers": "WhatsApp numbers",
+    "numbersLine": "{green} good · {yellow} medium · {red} low · {unknown} not known",
+    "numbersOk": "No number has low quality or a failed check",
+    "connectionsOf": "{n} of {max}",
+    "failedLine": "{n} failed in 24 hours",
+    "overdueN": "{n} late or failed",
+    "onTime": "On time",
+    "task": "Task",
+    "runs": "Runs",
+    "lastRun": "Last run",
+    "source": "Source",
+    "parked": "Parked",
+    "query": "Query",
+    "average": "Average",
+    "calls": "Calls",
+    "noSlow": "No slow queries recorded",
+    "every": {
+      "minute": "every minute",
+      "minutes": "every {n} minutes",
+      "hour": "hourly"
     }
   },
   "ops": {
-    "sub": "Backups and releases, as the server last reported them.",
+    "sub": "Failed jobs, backups, releases and maintenance mode",
     "backups": "Backups",
     "ok": "Healthy",
     "problem": "Problem",
@@ -933,10 +1344,27 @@
       "pull_failed": "Pull failed",
       "migration_failed": "Migration failed",
       "unknown": "Unknown"
+    },
+    "backupsN": "Backups",
+    "staleBody": "The backup check last reported {when}, so what you see below may be old.",
+    "release": "Release",
+    "migrationsCol": "Migrations",
+    "releasesHow": "Production changes only through a GitHub release: there is no release or rollback button here.",
+    "shortcuts": "Shortcuts",
+    "before": {
+      "title": "Before a release",
+      "backups": "Backups healthy",
+      "queues": "Queues under 100 waiting",
+      "queuesN": "Queues under 100 waiting · now {n}",
+      "incident": "No open incident on the status page",
+      "check": "Full system check passed",
+      "checkAt": "Full system check passed · last run {when}",
+      "unknown": "not known",
+      "how": "Read from the system just now."
     }
   },
   "ann": {
-    "sub": "Banners above the app for sellers, and read-only maintenance mode.",
+    "sub": "Banners above the seller app, for everyone or the workspaces you pick",
     "maintenance": "Maintenance mode",
     "maintenanceHint": "While on, sellers can look but not change anything: every write answers “under maintenance” with your message. Trik HQ, signing in and webhooks keep working. Takes effect within 10 seconds.",
     "on": "On since {when}",
@@ -956,8 +1384,8 @@
     },
     "bodyAr": "Text (Arabic)",
     "bodyEn": "Text (English)",
-    "starts": "Starts (empty = now)",
-    "ends": "Ends (empty = until you end it)",
+    "starts": "Starts",
+    "ends": "Ends",
     "workspaces": "Only these workspaces",
     "workspacesHint": "Workspace ids, separated by commas or spaces. Empty = everyone.",
     "publish": "Publish",
@@ -969,15 +1397,28 @@
       "ended": "Ended"
     },
     "forAll": "Everyone",
-    "forN": "{n} workspaces",
     "window": "{from} → {to}",
     "untilEnded": "until ended",
-    "none": "No announcements yet."
+    "none": "No announcements yet.",
+    "maintenanceWhere": "Read-only for sellers while on. Turn it on, with the message sellers will see, from",
+    "turnOffHint": "Sellers can change things again within 10 seconds.",
+    "text": "Text",
+    "for": "For",
+    "windowCol": "When",
+    "to": "to {when}",
+    "startsHint": "Cairo time. Empty: now.",
+    "endsHint": "Cairo time. Empty: until you end it.",
+    "endsBefore": "It ends before it starts.",
+    "workspacesFind": "Search by name. Nobody picked: everyone.",
+    "preview": "How sellers see it",
+    "previewEmpty": "Your text shows here.",
+    "previewHint": "Sellers can dismiss it, except an incident. It shows in the seller's language.",
+    "countLine": "{running} showing · {scheduled} scheduled"
   },
   "st": {
-    "sub": "What the public status page shows, and the incidents and maintenance you publish there.",
-    "signals": "What the signals say now",
-    "signalsHint": "Computed from the system (lab workspaces excluded), before any incident you publish. The website, web app and API are checked by the status page itself, from outside.",
+    "sub": "What sellers see at status.trikhq.cloud",
+    "signals": "Components",
+    "signalsHint": "Signals are computed from the system, before anything you publish",
     "publish": "Publish an incident or maintenance",
     "kind": "Kind",
     "k": {
@@ -1029,6 +1470,19 @@
       "scheduled": "Scheduled",
       "in_progress": "In progress",
       "completed": "Completed"
+    },
+    "component": "Component",
+    "shown": "Shown to sellers",
+    "signalNow": "The signals say now",
+    "fromYours": "from what you published",
+    "openPublic": "Open the public page",
+    "noneOpen": "Nothing open right now",
+    "since": "since {when}",
+    "earlier": "Earlier",
+    "title": "Title",
+    "short": {
+      "incident": "Incident",
+      "maintenance": "Maintenance"
     }
   },
   "notes": {
@@ -1062,10 +1516,32 @@
     "create": "Create the link",
     "linkHint": "Send this to the seller on WhatsApp or by email. It opens their grant screen, filled in, and works once, for 48 hours.",
     "copy": "Copy link",
-    "done": "Done"
+    "done": "Done",
+    "requestTo": "Request access to {name}",
+    "never": "Never: passwords, email, two-step sign-in, people or billing.",
+    "created": "Link created",
+    "once": "works once, until {when}",
+    "again": "Ask again",
+    "askAgain": "Ask again",
+    "notAnswered": "Asked, not answered",
+    "asked": "Asked: {mode}, {duration}",
+    "granted": "Granted: {mode}",
+    "untilShort": "until {when}",
+    "states": {
+      "answered": "answered",
+      "expired": "expired",
+      "open": "not answered yet"
+    },
+    "ended": {
+      "revoked": "ended by the seller, {when}",
+      "expired": "ended {when}"
+    },
+    "history": "Access history",
+    "noHistory": "Nobody has asked for access yet.",
+    "historyHint": "Everything staff did during access is on the Audit tab."
   },
   "desk": {
-    "sub": "Sellers’ requests to Trik support. Reply in the seller’s language; notes stay internal.",
+    "sub": "Reply in the seller's language; notes stay internal",
     "views": {
       "mine": "Mine",
       "unassigned": "Unassigned",
@@ -1113,14 +1589,54 @@
     "nobody": "Nobody",
     "take": "Take this ticket",
     "sellerPanel": "Seller",
-    "openUser": "Open the account →",
-    "openWorkspace": "Open the workspace →",
+    "openUser": "Open the account",
+    "openWorkspace": "Open the workspace",
     "ticketsCount": "{n} tickets in total",
     "context": "From the app",
     "event": {
       "assignment": "{by} changed the assignee",
-      "change": "{by} set {field} to {to}"
-    }
+      "change": "{by} set {field} to {to}",
+      "status": "{by} set the status to {to}",
+      "priority": "{by} set the priority to {to}",
+      "access": "{by} asked for support access: {mode}, {duration}"
+    },
+    "pickTitle": "Pick a ticket",
+    "pickBody": "The conversation, triage and the seller's account open here.",
+    "details": "Details",
+    "opened": "opened {when}",
+    "firstReply": {
+      "min": "first reply in {n} min",
+      "hour": "first reply in {n} h",
+      "day": "first reply in {n} days"
+    },
+    "solve": "Mark solved",
+    "fromTrik": "Trik support",
+    "closedNote": "This ticket is closed. Change its status to write again.",
+    "you": "{name} (you)",
+    "tickets": "Tickets",
+    "ticketsLine": "{n} · {open} open",
+    "noTickets": "No tickets from this workspace",
+    "openDesk": "Open in the support desk",
+    "contextKeys": {
+      "page": "page",
+      "version": "version",
+      "error": "last error"
+    },
+    "saved": "Saved replies",
+    "noSaved": "No saved replies yet",
+    "manageSaved": "Edit saved replies",
+    "newSaved": "New saved reply",
+    "savedTitle": "Title",
+    "savedLanguage": "Language",
+    "anyLanguage": "Any language",
+    "savedBody": "Text",
+    "savedDone": "Saved.",
+    "editSaved": "Edit “{title}”",
+    "removeOne": "Remove “{title}”",
+    "removeSaved": "Remove saved reply",
+    "removeSavedBody": "“{title}” is removed for everyone on the desk.",
+    "notSent": "The message for ticket #{n} wasn't confirmed. Open that ticket and check.",
+    "notChanged": "The change to ticket #{n} wasn't confirmed. Open that ticket and check."
   },
   "limits": {
     "title": "Limits",
@@ -1209,13 +1725,13 @@
       "sep": " · ",
       "legend": "Legend",
       "bars": "{title}: one bar per day",
-      "hint": "Hover a bar, or focus the chart and use the arrow keys, to see a day.",
+      "hint": "Point at a bar, or focus the chart and use the arrow keys, to see a day.",
       "showTable": "Show as a table",
       "hideTable": "Hide the table",
       "day": "Day"
     },
     "error": {
-      "overview": "We couldn't load the numbers. Your access is listed below.",
+      "overview": "We couldn't load the numbers. The rest of HQ still works.",
       "list": "We couldn't load this list. Check your connection and try again.",
       "more": "We couldn't load more. Try again.",
       "workspace": "We couldn't load this workspace.",
@@ -1278,9 +1794,13 @@
       "stale": "The watch has stopped: the alerts may be old. Check the scheduler.",
       "never": "The watch hasn't run yet.",
       "quiet": "All quiet: queues, webhooks, scheduled tasks, backups and Redis.",
-      "summary": "{alerts} alert(s) · {warnings} warning(s) · {unknown} unknown",
       "more": "and {n} more on Health",
-      "checked": "Checked {when}"
+      "checked": "Checked {when}",
+      "count": {
+        "alert": "open alerts: {n}",
+        "warn": "warnings: {n}",
+        "unknown": "not readable: {n}"
+      }
     },
     "overview": {
       "ordersSeries": "Orders",
@@ -1302,7 +1822,9 @@
       "showPermissions": "Show my permissions",
       "hidePermissions": "Hide my permissions",
       "accessHint": "Your role decides what you see in the menu and what you may change. Roles are granted on the server; the Staff page lists who has access and their role.",
-      "noPermissions": "Your role has no permissions yet."
+      "noPermissions": "Your role has no permissions yet.",
+      "cod": "Cash on delivery",
+      "prepaid": "Prepaid"
     },
     "labels": {
       "organization": "Organization",
@@ -1407,7 +1929,7 @@
     "noUsage": "No usage period yet.",
     "creditBalance": "Credit balance",
     "creditHint": "Pays open invoices first, then the next ones.",
-    "creditHistory": "Credit history",
+    "creditHistory": "Credit",
     "noCredit": "No credit granted or used yet",
     "invoices": "Invoices",
     "noInvoices": "No invoices yet",
@@ -1466,8 +1988,8 @@
       "grantCredit": "Grant credit",
       "grantCreditHint": "Credit pays this workspace's open invoices first (oldest first); the rest waits for the next invoices. It cannot be taken back here.",
       "amount": "Amount",
-      "amountHint": "In EGP, up to 100,000. Piastres after a dot: 250.50",
-      "amountInvalid": "Enter an amount in EGP above zero, up to 100,000, with at most two decimals.",
+      "amountHint": "In the workspace's billing currency, up to 100,000. Two decimals after a dot: 250.50",
+      "amountInvalid": "Enter an amount above zero, up to 100,000, with at most two decimals.",
       "applyCoupon": "Apply code",
       "applyCouponHint": "Redeems the code for this workspace by its own rules, and replaces the code it had.",
       "code": "Code",
@@ -1493,7 +2015,7 @@
       }
     },
     "coupons": {
-      "sub": "Partner and promotion codes. They come off the plan price only, never the orders over the bundle, and work once per workspace.",
+      "sub": "Partner and promotion codes · off the plan price only, once per workspace",
       "new": "New code",
       "empty": "No codes yet",
       "emptyBody": "Create one for a partner or a promotion, then give it to the seller or apply it from the workspace's Billing tab.",
@@ -1532,14 +2054,14 @@
           "fixed": "Fixed amount off"
         },
         "valuePercent": "Percent",
-        "valueFixed": "Amount",
+        "valueFixed": "Amount off",
         "duration": "Applies to",
         "months": "How many invoices",
         "monthsHint": "1 to 36 plan invoices.",
         "maxUses": "Maximum uses (optional)",
         "maxUsesHint": "How many workspaces can take it. Empty: no limit.",
         "expires": "Expires (optional)",
-        "expiresHint": "Your local time. Empty: never.",
+        "expiresHint": "Cairo time. Empty: never.",
         "plans": "Plans",
         "plansHint": "Tick none for every plan.",
         "create": "Create code"
@@ -1551,8 +2073,45 @@
         "maxUses": "A whole number above zero.",
         "expires": "Pick a time in the future.",
         "reason": "Say why, in 3 to 500 characters."
-      }
-    }
+      },
+      "search": "Code or partner",
+      "countLine": "{n} codes · {active} active · {uses} uses",
+      "none": "No code matches",
+      "stopShort": "Stop",
+      "latest": "Latest uses",
+      "noUses": "No code used yet",
+      "how": "How",
+      "bySeller": "Entered by the seller",
+      "byStaff": "Applied by {who} from the Billing tab"
+    },
+    "billedIn": "Billed in",
+    "billIn": "Bill this workspace in",
+    "byCountry": "{currency} · by country",
+    "currency": "Currency",
+    "currencyRule": "A change applies from the next term. The running term and open invoices keep their currency.",
+    "currencyTitle": "Bill in {currency}",
+    "currencyClear": "Go back to the country's currency",
+    "currencyDone": "Billing currency changed.",
+    "why": "Why",
+    "currencySource": {
+      "override": "Set by staff",
+      "locked": "Its first payment",
+      "previous": "Billed in it before",
+      "country": "Its country"
+    },
+    "workspaceCountry": "Workspace country",
+    "numberCountry": "WhatsApp number",
+    "unknownCountry": "Unknown",
+    "mismatch": "Country mismatch",
+    "mismatchBody": "the workspace says {country} and is billed in {currency}, but its WhatsApp numbers are from: {numbers}.",
+    "ofBundle": "of {n} in the bundle",
+    "overagePrice": "Each order over the bundle costs {price}",
+    "over": "over by {n}",
+    "openLine": "{n} open · {amount} due",
+    "balance": "Balance {amount}",
+    "noCoupon": "No code on this subscription.",
+    "methodsN": "Saved methods: {n}",
+    "cardExpires": "Expires"
   },
   "plans": {
     "sub": "The plans sellers choose from: prices, bundles, people, WhatsApp numbers and the daily broadcast limit.",
@@ -1603,7 +2162,8 @@
       "annual_discount_percent": "A whole number from 0 to 100.",
       "sort_order": "A whole number from 0 to 10,000.",
       "active": "Choose on or off.",
-      "reason": "Write a reason (3 to 500 characters)."
+      "reason": "Write a reason (3 to 500 characters).",
+      "price": "Enter both prices, or leave both empty."
     },
     "noChanges": "Nothing changed.",
     "review": "Review changes",
@@ -1619,6 +2179,669 @@
       "trialHidden": "This is the trial plan: it stays on sale.",
       "forbidden": "Only the owner can change plans.",
       "notFound": "This plan no longer exists. Reload the page."
+    },
+    "listTitle": "Plans",
+    "totals": "{n} subscriptions",
+    "revenue": "{amount} a month before codes",
+    "onSaleShort": "On sale",
+    "currencies": "A workspace is billed in its country's currency unless an owner overrides it on its Billing tab.",
+    "annualNow": "Paid yearly in EGP: {price}",
+    "other": "Prices in other currencies",
+    "otherHint": "Leave both empty and the plan isn't sold in that currency.",
+    "monthlyIn": "Monthly, {currency}",
+    "overageIn": "Per order over, {currency}",
+    "priceIn": "Price in {currency}",
+    "notSold": "not sold",
+    "nextVersion": "version {v} · the next save makes version {next}",
+    "changedMeanwhile": "Someone else changed this plan while you were writing. Its values are up to date now: check them and save again."
+  },
+  "when": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "cairo": "Cairo time"
+  },
+  "wa": {
+    "who": {
+      "all": "Everything",
+      "staff": "Trik staff",
+      "team": "The seller's team"
+    },
+    "action": "Action",
+    "actionHint": "Action, e.g. flags.changed",
+    "period": "Period",
+    "lastDays": "Last {n} days",
+    "inLog": "Open in the audit log",
+    "network": "Network",
+    "event": "Event",
+    "cairo": "{when} · Cairo time",
+    "changed": "What changed",
+    "nothing": "Nothing else was recorded.",
+    "copy": "Copy as text",
+    "none": "Nothing in this period",
+    "noneBody": "Staff actions and the team's own changes show here.",
+    "hint": "Staff actions come from the HQ audit log, team actions from the workspace's own. Nothing here can be edited or deleted.",
+    "fact": {
+      "from": "From",
+      "to": "To",
+      "mode": "Access",
+      "duration": "Duration"
+    }
+  },
+  "find": {
+    "placeholder": "Add a workspace by name",
+    "results": "Matching workspaces",
+    "failed": "The search didn't work. Try again."
+  },
+  "meta": {
+    "131049": "Not delivered to keep the ecosystem healthy",
+    "131026": "Recipient cannot receive the message",
+    "131048": "Spam rate limit reached",
+    "131047": "More than 24 hours since the customer's last message",
+    "131056": "Too many messages to the same customer",
+    "130429": "Sending too fast",
+    "131042": "A payment problem on the WhatsApp account",
+    "131031": "The WhatsApp account is locked",
+    "132001": "The template doesn't exist in this language",
+    "132015": "The template is paused for low quality",
+    "132016": "The template is disabled"
+  },
+  "ff": {
+    "title": "Features",
+    "sub": "{n} features · {w} workspaces",
+    "panel": "Feature",
+    "filters": "Filters",
+    "search": "Feature name or key",
+    "all": "All",
+    "area": "Area",
+    "stage": "Stage",
+    "plan": "Plan",
+    "sellersSee": "Sellers see",
+    "hasScheduled": "Has a scheduled change",
+    "none": "No feature matches",
+    "noneBody": "Nothing matches these filters.",
+    "empty": "No features",
+    "review": "Review",
+    "stoppedOne": "1 feature is stopped for everyone",
+    "stoppedMany": "{n} features are stopped for everyone",
+    "stoppedSince": "{feature}, since {when}",
+    "order": "Who wins, in order: the emergency off for the whole app, the workspace's own override, then the feature's rule (its plans, picked customers, everyone). The Running switch is the emergency off: it needs a reason and your sign-in code.",
+    "cols": {
+      "feature": "Feature",
+      "where": "Where it stands",
+      "on": "On for",
+      "without": "Without it, sellers see",
+      "next": "Next change",
+      "running": "Running"
+    },
+    "runningOf": "{feature} is running",
+    "areaLine": {
+      "everyone": "{n} for everyone",
+      "plans": "{n} by plan",
+      "picked": "{n} picked",
+      "off": "{n} off",
+      "default": "{n} on the server's setting",
+      "scheduled": "{n} scheduled"
+    },
+    "areas": {
+      "core": "Core",
+      "stores": "Stores",
+      "confirmation": "Confirmation and risk",
+      "delivery": "Delivery and payments",
+      "growth": "Growth",
+      "channels": "Channels",
+      "ai": "AI",
+      "reports": "Reports",
+      "team": "Team and control",
+      "other": "Other"
+    },
+    "names": {
+      "inbox": "Inbox",
+      "orders": "Orders",
+      "contacts": "Customers",
+      "billing": "Billing",
+      "whatsapp_onboarding": "Connect WhatsApp in the app",
+      "media": "Photos, files and voice notes",
+      "interactive_messages": "Lists and buttons in chat",
+      "commerce": "Store connection",
+      "commerce_woocommerce": "WooCommerce",
+      "commerce_sheets": "Google Sheets orders",
+      "commerce_custom": "Custom store API",
+      "risk": "Refusal risk score",
+      "risk_actions": "Risk actions",
+      "deposits": "Deposits",
+      "deposit_links": "Deposit payment links",
+      "confirmation_ladder": "Reminders and quiet hours",
+      "call_queue": "Call queue",
+      "order_checks": "Duplicate and fake order checks",
+      "upsell": "Upsell at confirmation",
+      "couriers": "Couriers",
+      "payment_links": "Payment links",
+      "campaigns": "Campaigns",
+      "automations": "Automations",
+      "chat_commerce": "Selling in chat",
+      "crm": "Segments, pipeline and tasks",
+      "instagram": "Instagram",
+      "messenger": "Messenger",
+      "webchat": "Website chat",
+      "ai_assist": "AI assistant in the inbox",
+      "ai_agent": "AI agent",
+      "reports": "Message costs and reports",
+      "profit": "True profit",
+      "ad_spend": "Ad spend",
+      "supervision": "Team supervision",
+      "developer_api": "Developer platform",
+      "branches": "Branches",
+      "data_requests": "Customer data requests",
+      "retention": "Data retention",
+      "notifications": "Notifications",
+      "command_bar": "Search everything",
+      "gulf": "Gulf countries",
+      "outbox": "Event outbox"
+    },
+    "where": {
+      "off": "Off",
+      "picked": "Picked customers",
+      "plans": "By plan",
+      "everyone": "Everyone",
+      "default": "The server's setting",
+      "default_all": "Server's setting: everyone",
+      "default_none": "Server's setting: off",
+      "default_list": "Server's setting: some workspaces",
+      "stopped": "Stopped for everyone"
+    },
+    "short": {
+      "off": "Off",
+      "picked": "Picked",
+      "plans": "By plan",
+      "everyone": "Everyone",
+      "default": "Server's setting"
+    },
+    "stateHint": {
+      "off": "Nobody, except a workspace with its own override. The server refuses it.",
+      "picked": "Only the workspaces you name, on any plan.",
+      "plans": "Plans you tick, plus picked customers.",
+      "everyone": "Every workspace, whatever the plan.",
+      "default_all": "Nothing is decided here: the server's own setting turns it on for everyone.",
+      "default_none": "Nothing is decided here: the server's own setting keeps it off, except where a workspace has its own override.",
+      "default_list": "Nothing is decided here: the server's own setting names the workspaces that have it."
+    },
+    "trial": "Trial",
+    "byPlans": "By plan: {plans}",
+    "atPercent": "{p} of them so far",
+    "inSteps": "in steps",
+    "paused": "paused",
+    "held": "On hold",
+    "onFor": "on for {n}",
+    "onOf": "On for {n} of {w} workspaces.",
+    "next": "Next: {what}.",
+    "nextHeld": "Next, waiting until it is resumed: {what}.",
+    "since": "since {when}",
+    "pausedSince": "The rollout is paused since {when}",
+    "stages": {
+      "none": "No label",
+      "internal": "Internal",
+      "pilot": "Pilot",
+      "beta": "Beta",
+      "live": "Live"
+    },
+    "stageLabel": "Stage label",
+    "views": {
+      "hidden": "Hidden",
+      "locked": "Locked, upgrade",
+      "coming_soon": "Coming soon"
+    },
+    "viewLong": {
+      "hidden": "Hidden",
+      "locked": "Locked, with upgrade",
+      "coming_soon": "Coming soon"
+    },
+    "viewCard": {
+      "hidden": "Nothing in menus or settings.",
+      "locked": "Visible with a lock. Explains the value and names the plan.",
+      "coming_soon": "Visible, greyed, with “Tell me”."
+    },
+    "viewHint": {
+      "hidden": "Workspaces without it see nothing of it.",
+      "locked": "It stays in the menu with a lock. The page explains it and offers the plan.",
+      "coming_soon": "It stays in the menu as coming soon, with “Tell me”."
+    },
+    "viewDemo": "Not in the menu",
+    "who": "Who has it now",
+    "without": "What sellers see without it",
+    "withoutSub": "{n} workspaces today",
+    "withoutHint": "Whatever the screen shows, the server refuses the feature for a workspace that does not have it.",
+    "expected": "Expected on",
+    "expectedHint": "Sellers see the day. Empty: no date.",
+    "last": "Last changes",
+    "noHistory": "No changes yet",
+    "open": "Open feature",
+    "failed": "We couldn't load this feature.",
+    "missing": "No such feature",
+    "missingBody": "This key isn't one the app knows. It may have been removed.",
+    "rules": {
+      "emergency": "Stopped for everyone",
+      "override": "Set on the workspace itself",
+      "lab": "System Lab",
+      "everyone": "On for everyone",
+      "plan": "From their plan",
+      "picked": "Picked customers",
+      "default": "The server's setting",
+      "rollout_waiting": "Waiting for a later step",
+      "not_in_plan": "Their plan doesn't include it",
+      "not_picked": "Not picked",
+      "needs": "Something it needs is off",
+      "off": "Off"
+    },
+    "why": {
+      "emergency": "Stopped for everyone, whatever is set here",
+      "overrideOn": "Turned on here",
+      "overrideOff": "Turned off here",
+      "lab": "A lab workspace: everything is on",
+      "everyone": "On for everyone",
+      "plan": "{plan} includes it",
+      "not_in_plan": "{plan} does not include it",
+      "noPlan": "The plan",
+      "picked": "A picked customer",
+      "not_picked": "Not a picked customer",
+      "rollout_waiting": "Not in the {p} step yet",
+      "needs": "{feature} is off, and this needs it",
+      "off": "Off for everyone",
+      "defaultOn": "The server's setting: on",
+      "defaultOff": "The server's setting: off"
+    },
+    "needs": {
+      "title": "Needs and needed by",
+      "needs": "Needs",
+      "neededBy": "Needed by",
+      "featureNeeds": "{feature} needs",
+      "hint": "A workspace that gets this feature without what it needs gets nothing useful. When you widen it past what it needs, Trik asks to turn both on in one change."
+    },
+    "needsOff": "It would stay off for some of them, because of: {list}.",
+    "needsOffOne": "{feature} ({n})",
+    "withNeeds": "Turn on what it needs in the same change",
+    "gets": "Who gets it",
+    "getsSub": "One state at a time",
+    "plans": "Plans",
+    "seePlans": "See all plans and features",
+    "removedPlan": "Taking out {plans} changes what its customers have: do it on Plans and features, which asks what they keep.",
+    "picks": {
+      "title": "Also these customers",
+      "sub": "on any plan, outside the steps",
+      "none": "Nobody picked.",
+      "find": "Pick a customer",
+      "hint": "A workspace's own override still wins over this list.",
+      "add": "Pick",
+      "addTitle": "Pick {workspace}",
+      "addBody": "It gets {feature} whatever its plan, unless it has an override of its own or something the feature needs is off there.",
+      "remove": "Remove",
+      "removeTitle": "Remove {workspace}",
+      "removeBody": "It follows the feature's rule again and may lose {feature}. No data is deleted.",
+      "no": {
+        "default": "Picked customers have no effect yet: this feature still follows the server's setting. Choose Picked customers, By plan or Everyone and save, and they count.",
+        "off": "Picked customers have no effect while the feature is off. Choose Picked customers, By plan or Everyone and save, and they count.",
+        "stopped": "Picked customers have no effect while the feature is stopped for everyone."
+      }
+    },
+    "rollout": "Rollout and schedule",
+    "rolloutSub": "Of the workspaces this rule allows",
+    "timing": {
+      "title": "When the change above starts",
+      "now": "Now",
+      "date": "On a date",
+      "steps": "In steps",
+      "hint": "It starts at its minute, Cairo time. Until you save, nothing changes.",
+      "stepsHint": "Each step needs a higher percent and a later time. A workspace that is in a step stays in."
+    },
+    "steps": {
+      "n": "Step {n}",
+      "done": "Done",
+      "running": "Running",
+      "scheduled": "Scheduled",
+      "held": "On hold",
+      "percent": "Percent of workspaces",
+      "stepPercent": "Step {n}",
+      "stepAt": "Starts",
+      "firstAt": "Starts (empty: now)",
+      "percentInvalid": "A whole number above {p}, up to 100.",
+      "remove": "Remove step {n}",
+      "addRow": "Add a step",
+      "add": "Add a step",
+      "addBody": "More of the workspaces the rule allows get it at that time.",
+      "full": "Go to 100% now",
+      "fullTitle": "Go to 100% now",
+      "fullBody": "Every workspace the rule allows gets it at once. Steps still scheduled change nothing after this.",
+      "idle": "Changes nothing: it is not above what runs by then."
+    },
+    "pause": {
+      "pause": "Pause rollout",
+      "pauseBody": "Changes made ahead of their time wait. Whoever has the feature keeps it.",
+      "resume": "Resume rollout",
+      "resumeBody": "Waiting changes move later by the length of the pause, so the steps keep their spacing."
+    },
+    "rollback": {
+      "title": "Roll back to {p}",
+      "body": "It goes down from {from} now, and the rollout pauses so the next step waits. Workspaces outside the lower percent lose it. No data is deleted.",
+      "percent": "Percent to go back to",
+      "hint": "0 turns it off for everyone but picked customers and overrides.",
+      "invalid": "A whole number below {p}.",
+      "submit": "Roll back"
+    },
+    "offOn": {
+      "title": "Turn off again on",
+      "never": "Never",
+      "set": "Set a date",
+      "date": "Turn off on",
+      "body": "The feature goes off for everyone at that time, picked customers included. A workspace's own override still wins. No data is deleted."
+    },
+    "now": "Now",
+    "save": {
+      "title": "Save your changes",
+      "none": "Nothing changed yet.",
+      "one": "1 change",
+      "many": "{n} changes",
+      "reasonHint": "Kept in the audit log and shown in History.",
+      "wide": "This changes the whole app, so Trik asks for your sign-in code.",
+      "labelsNow": "The stage label, what sellers see and the expected date change as soon as you save, not on the date above.",
+      "held": "The rollout is paused: a change with a date waits until it is resumed.",
+      "heldAll": "All releases are paused: a change with a date waits until they are resumed.",
+      "review": "Review and save"
+    },
+    "changed": {
+      "state": "Who gets it",
+      "plans": "Plans",
+      "steps": "Steps",
+      "stage": "Stage label",
+      "seller_view": "What sellers see",
+      "expected_at": "Expected date"
+    },
+    "problems": {
+      "plans": "Tick at least one plan.",
+      "at": "Choose the date and time.",
+      "atPast": "That time has passed.",
+      "steps": "Give every step a percent from 1 to 100 and, after the first, a time.",
+      "stepsOrder": "Each step needs a higher percent and a later time than the one before.",
+      "expected": "That expected date isn't a date."
+    },
+    "effect": {
+      "title": "What it does",
+      "none": "No workspace gains or loses anything.",
+      "on": "Turns on for {n}",
+      "off": "Turns off for {n}",
+      "at": "Once it has fully applied: {when}.",
+      "failed": "We couldn't count the workspaces, so nothing can be saved yet.",
+      "offRenewal": "Leaves the plan of {n}: they keep it until their term ends",
+      "offForever": "Leaves the plan of {n}: they keep it for good",
+      "moved": "The numbers changed while you were writing. Look at them again, then save.",
+      "edited": "Someone changed this feature while you were writing. Your changes are still here: look at what they do now, then save.",
+      "first": "Choose the value first: then you see how many workspaces it touches."
+    },
+    "history": "History",
+    "historyChange": "Change",
+    "historyCount": "The last {n} changes.",
+    "historyAll": "Show all",
+    "actions": {
+      "changed": "Rule or labels changed",
+      "picked": "Customer picked",
+      "unpicked": "Picked customer removed",
+      "paused": "Rollout paused",
+      "resumed": "Rollout resumed",
+      "rolled_back": "Rolled back to a lower percent",
+      "emergency_off": "Stopped for everyone",
+      "emergency_lifted": "Emergency off lifted",
+      "rescheduled": "A change was moved",
+      "cancelled": "A scheduled change was cancelled",
+      "release_ran": "A scheduled change happened",
+      "plans_changed": "Plans changed"
+    },
+    "emergency": {
+      "off": "Emergency off",
+      "title": "Stop {feature} for everyone?",
+      "body": "It stops for every workspace at once and beats every plan, pick and override, System Lab included.",
+      "also": "These stop too, and whatever needs them, because they need it: {list}.",
+      "waiting": "Work already waiting stays where it is.",
+      "data": "No data is deleted. Lifting it restores everything.",
+      "asks": "Needs a reason and your sign-in code.",
+      "note": "Emergency off stops the feature for every workspace at once. It asks for a reason and your sign-in code. No data is deleted.",
+      "lose": "workspaces lose it now",
+      "lift": "Lift the emergency off",
+      "liftTitle": "Lift the emergency off on {feature}?",
+      "liftBody": "The feature follows its rule again at once: plans, picks and overrides count."
+    },
+    "done": {
+      "saved": "{feature}: saved.",
+      "stopped": "{feature} is stopped for everyone.",
+      "lifted": "{feature} follows its rule again.",
+      "paused": "{feature}: rollout paused.",
+      "resumed": "{feature}: rollout resumed.",
+      "rolledBack": "{feature}: rolled back.",
+      "picked": "{feature}: customer picked.",
+      "unpicked": "{feature}: customer removed.",
+      "moved": "{feature}: moved.",
+      "cancelled": "{feature}: scheduled change cancelled."
+    },
+    "errors": {
+      "feature-needs": "Something it needs is off for some of the workspaces it would reach. Turn both on in one change.",
+      "choice-required": "Some customers would lose a feature their plan includes. Do it on Plans and features, which asks what they keep.",
+      "steps-out-of-order": "Each step needs a higher percent and a later time than the one before.",
+      "date-in-past": "That time has passed.",
+      "feature-paused": "It is already paused.",
+      "feature-not-paused": "It is not paused.",
+      "nothing-to-roll-back": "It is not above that percent any more.",
+      "feature-stopped": "It is already stopped for everyone.",
+      "feature-not-stopped": "It is not stopped.",
+      "change-applied": "That change has already happened. The page behind this box is up to date now: close it and look again.",
+      "unknown-change": "That change no longer exists: someone cancelled it. Close this box and look again.",
+      "not-picked": "That workspace is not a picked customer any more.",
+      "releases-paused": "All releases are already paused.",
+      "releases-not-paused": "Releases are not paused.",
+      "step-up-required": "This needs a fresh code from your authenticator app. Nothing was saved.",
+      "feature-not-by-plan": "That feature isn't sold by plan any more. Reload the page.",
+      "unknown-plan": "That plan no longer exists. Reload the page."
+    }
+  },
+  "rel": {
+    "title": "Releases",
+    "sub": "{n} scheduled · Cairo time",
+    "one": "Release",
+    "view": "View",
+    "calendar": "Calendar",
+    "calendarOf": "Releases by day",
+    "list": "List",
+    "upcoming": "Upcoming",
+    "done": "Done",
+    "schedule": "Schedule a release",
+    "scheduleSave": "Schedule",
+    "scheduled": "{feature}: release scheduled.",
+    "stepsHint": "For a rollout in several steps, open the feature.",
+    "choose": "Choose a feature",
+    "pauseAll": "Pause all releases",
+    "pauseAllBody": "No change made ahead of its time happens until you resume. Changes made now still apply, and nobody loses anything.",
+    "pausedAll": "All releases are paused.",
+    "resumeAll": "Resume releases",
+    "resumeAllBody": "Waiting changes move later by the length of the pause. A feature paused on its own stays paused.",
+    "resumedAll": "Releases resumed.",
+    "pausedSince": "All releases are paused since {when}. Scheduled changes wait.",
+    "earlier": "Earlier weeks",
+    "laterWeeks": "Later weeks",
+    "range": "{from} to {to}",
+    "legend": {
+      "done": "Done",
+      "scheduled": "Scheduled",
+      "stopped": "Emergency off"
+    },
+    "dragHint": "Drag a release to another day to move it, or open it and choose Move; Trik asks for a reason before it saves. A release runs at its time unless its feature or all releases are paused.",
+    "later": "Later",
+    "none": "Nothing scheduled",
+    "noneDone": "Nothing happened in these weeks",
+    "noneBody": "Changes with a date show here.",
+    "entry": "{feature} · {what}",
+    "what": "What happens",
+    "when": "When",
+    "who": "For whom",
+    "setBy": "Set by",
+    "hasNow": "Now",
+    "othersSee": "Others see",
+    "percentStep": "A percent step",
+    "before": "Before it runs",
+    "check": {
+      "stopped": "The feature is stopped for everyone: this release turns nothing on until that is lifted.",
+      "paused": "It is paused: this release waits until it is resumed.",
+      "needOn": "Needs {feature}: on for {n}",
+      "needOff": "Needs {feature}, which is off for everyone",
+      "clear": "Nothing stands in its way"
+    },
+    "move": "Move",
+    "moveTitle": "Move {feature}: {what}",
+    "moveBody": "Now set for {when}.",
+    "newDate": "Date and time",
+    "cancel": "Cancel release",
+    "cancelTitle": "Cancel {feature}: {what}",
+    "cancelBody": "This change won't happen. What workspaces have now stays.",
+    "now": "Release now",
+    "nowTitle": "Release {feature} now: {what}",
+    "nowBody": "It was set for {when}. It happens within a minute.",
+    "nowDone": "{feature}: it happens within a minute.",
+    "status": {
+      "done": "Done",
+      "scheduled": "Scheduled",
+      "held": "On hold",
+      "cancelled": "Cancelled"
+    },
+    "nowHeld": "It was set for {when}. It is paused: moving it to now changes nothing until it is resumed.",
+    "nowHeldDone": "{feature}: moved to now. It happens when it is resumed."
+  },
+  "pf": {
+    "title": "Plans and features",
+    "sub": "What each plan includes, and its limits",
+    "prices": "Prices and plans",
+    "unsaved": "{n} changes not saved",
+    "unsavedOne": "1 change not saved",
+    "readOnly": "Only an owner can change what plans include. You can look.",
+    "noneByPlan": "No feature is sold by plan yet. Set one to “By plan” on its page and it shows up here.",
+    "limits": "Plan limits",
+    "limitsSub": "apply whatever the features",
+    "limit": {
+      "included_orders": "Orders a month",
+      "seats": "Team members",
+      "numbers": "WhatsApp numbers",
+      "daily_broadcast_limit": "Campaign messages a day"
+    },
+    "limitHint": {
+      "included_orders": "Extra orders are billed per order",
+      "seats": "People in one workspace",
+      "numbers": "In one workspace",
+      "daily_broadcast_limit": "A bigger campaign continues the next day"
+    },
+    "limitOf": "{limit}, {plan}",
+    "number": "A whole number in range",
+    "was": "was {n}",
+    "in": "{feature} in {plan}",
+    "needs": "Needs on the same plans: {list}",
+    "added": "Added",
+    "removed": "Removed",
+    "addedTo": "{feature} added to {plan}",
+    "removedFrom": "{feature} removed from {plan}",
+    "limitChange": "{limit} on {plan}: {from} to {to}",
+    "limitRule": "New limits count for new subscriptions now, and for current ones at their next renewal.",
+    "before": "Before you save",
+    "keepTitle": "What current customers keep",
+    "keep": {
+      "renewal": "Keep it until they renew, then lock it",
+      "forever": "Keep it for good",
+      "lock": "Lock it for all of them when I save"
+    },
+    "keepHint": "Work already waiting stays either way. No data is deleted.",
+    "why": "Why are the plans changing?",
+    "saveOne": "Save 1 change",
+    "saveN": "Save {n} changes",
+    "saved": "Plans saved.",
+    "partly": "Part of it was saved; the rest is still here: {why}",
+    "hint": "A tick puts the feature in the plan. One customer can still get more or less on their workspace page.",
+    "everyone": "On for everyone",
+    "everyoneBody": "{n} features every plan has. They are not set here.",
+    "notSold": "Not sold by plan yet",
+    "notSoldBody": "{n} features are off, or only for picked customers. Set one to “By plan” on its page and it shows up here.",
+    "needsOff": "{list} is not on the same plans, so nobody there would get it. Tick it too, then save both in one change."
+  },
+  "wf": {
+    "title": "Override for this workspace",
+    "now": "Now",
+    "count": "{on} of {n} on",
+    "onOf": "{on} of {n} on",
+    "overridden": "Overridden",
+    "follows": "Follows the rules",
+    "set": "Set here",
+    "onUntil": "On until {day}",
+    "offUntil": "Off until {day}",
+    "override": "Override",
+    "edit": "Edit",
+    "lab": "This is a lab workspace: every feature is on, unless one is stopped for everyone or turned off here.",
+    "beaten": "Stopped for the whole app, whatever is set here: {list}.",
+    "hint": "An override here beats the plan and everyone's setting. Two things beat an override: the emergency off, and something the feature needs being off here. Every change needs a reason and is in the audit log.",
+    "whyOn": "Why it is on",
+    "whyOff": "Why it is off",
+    "until": "Set until {when}",
+    "rules": "Follow the rules",
+    "rulesHint": "The plan, picked customers and everyone's setting decide.",
+    "whatever": "Whatever the plan says.",
+    "stopped": "It is stopped for the whole app. An override here only counts once that is lifted.",
+    "ends": "Ends on",
+    "endsHint": "Cairo time. Then it follows the rules again. Empty: no end.",
+    "save": "Save override",
+    "saved": "{feature}: saved for this workspace.",
+    "openFeature": "Open the feature page",
+    "needsOff": "It needs {feature}, which is off here: turning this on does nothing until that one is on.",
+    "unknown": "There is an override here, but it decides nothing right now, so what it says is not shown. Choose what it should be."
+  },
+  "count": {
+    "workspaces": {
+      "one": "{n} workspace",
+      "two": "{n} workspaces",
+      "few": "{n} workspaces",
+      "many": "{n} workspaces",
+      "other": "{n} workspaces"
+    },
+    "numbers": {
+      "one": "{n} number",
+      "two": "{n} numbers",
+      "few": "{n} numbers",
+      "many": "{n} numbers",
+      "other": "{n} numbers"
+    },
+    "stores": {
+      "one": "{n} store",
+      "two": "{n} stores",
+      "few": "{n} stores",
+      "many": "{n} stores",
+      "other": "{n} stores"
+    },
+    "features": {
+      "one": "{n} feature",
+      "two": "{n} features",
+      "few": "{n} features",
+      "many": "{n} features",
+      "other": "{n} features"
+    },
+    "attempts": {
+      "one": "{n} attempt",
+      "two": "{n} attempts",
+      "few": "{n} attempts",
+      "many": "{n} attempts",
+      "other": "{n} attempts"
+    },
+    "messages": {
+      "one": "{n} message",
+      "two": "{n} messages",
+      "few": "{n} messages",
+      "many": "{n} messages",
+      "other": "{n} messages"
+    },
+    "reminders": {
+      "one": "{n} reminder",
+      "two": "{n} reminders",
+      "few": "{n} reminders",
+      "many": "{n} reminders",
+      "other": "{n} reminders"
     }
   }
 }

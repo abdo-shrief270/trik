@@ -18,5 +18,7 @@ final readonly class OrderDeliveryChanged
         public DeliveryStatus $status,
         // who said so: "courier:<provider>", a store ("shopify"…), or "agent"
         public string $by,
+        // the teammate who moved it; null: a courier or a store
+        public ?string $actorId = null,
     ) {}
 }

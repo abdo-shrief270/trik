@@ -31,6 +31,7 @@ final class MetaInbound
         private readonly RecordChannelActivity $inbox,
         private readonly MetaClients $clients,
         private readonly Comments $comments,
+        private readonly Posts $posts,
     ) {}
 
     public function process(MetaEvent $event): string
@@ -50,6 +51,9 @@ final class MetaInbound
         }
         if ($parsed['receipts'] !== []) {
             $this->receipts($account, $parsed['receipts']);
+        }
+        if ($parsed['posts'] !== []) {
+            $this->posts->remember($account, $parsed['posts']); // before the comments: they are read with their post
         }
         if ($parsed['comments'] !== []) {
             $this->comments->ingest($account, $parsed['comments']);

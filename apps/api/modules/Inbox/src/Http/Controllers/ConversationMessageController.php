@@ -14,6 +14,7 @@ use InvalidArgumentException;
 use Modules\Channels\Application\ChannelMessages;
 use Modules\Channels\Application\ChannelReplies;
 use Modules\Contacts\Application\ContactDirectory;
+use Modules\Inbox\Application\ConversationTimeline;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Inbox\Infrastructure\Models\Note;
 use Modules\WhatsApp\Application\MessageComposer;
@@ -31,9 +32,9 @@ final class ConversationMessageController
     /**
      * The customer's messages across the workspace's numbers, newest first, with the internal notes (#62) of the
      * page's time span: newer than the page's oldest message (unless it is the last page) and not newer than where
-     * the page starts (the cursor), so each note shows on exactly one page.
+     * the page starts (the cursor), so each note shows on exactly one page. Order events and payment requests (W1) the same.
      */
-    public function index(Request $request, string $conversation, ContactDirectory $contacts, MessageHistory $history, ChannelMessages $channelMessages): JsonResponse
+    public function index(Request $request, string $conversation, ContactDirectory $contacts, MessageHistory $history, ChannelMessages $channelMessages, ConversationTimeline $timeline): JsonResponse
     {
         $model = Conversation::query()->findOrFail($conversation);
         $cursor = CursorPage::cursor($request, MessageHistory::CURSOR);
@@ -57,6 +58,8 @@ final class ConversationMessageController
         /** @var array<string, mixed> $body */
         $body = $response->getData(true);
         $body['notes'] = $notes->map(fn (Note $n): array => $n->toApi())->values()->all();
+        // what happened to the customer's orders and payments in the same time span (W1), for people who see orders
+        $body = [...$body, ...$timeline->page($model, is_string($from) ? $from : null, is_string($to) ? $to : null, $fromPrevious)];
 
         return response()->json($body);
     }

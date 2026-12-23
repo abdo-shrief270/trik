@@ -82,6 +82,9 @@ are saved in the request, bigger files on the queue (`ApplyContactImport`, file 
 marketing consent through `ContactConsents::grantPhones` (needs `contacts.consent.manage`, the `campaigns` feature and
 `attested`; numbers that opted out are never granted again). `GET /contacts/imports`: the last 20.
 
+**Duplicates page (W63).** `GET /crm/duplicates` answers `meta.totals` (open, merged, dismissed) and `meta.last_scan` (when, and
+how many customers it looked at: `contacts_duplicate_scans`, one row per workspace, written by the scan).
+
 **Export (#78).** `POST /contacts/exports` (`contacts.contacts.export`: owners and admins; filters `blocked`, `phone`):
 built in the queue (`BuildContactExport`, id order, chunks of 1,000), UTF-8 with a byte-order mark, one column per
 attribute; the requester is emailed a link to the contacts page and downloads it signed in

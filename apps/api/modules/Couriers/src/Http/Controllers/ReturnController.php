@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Modules\Couriers\Application\ReturnQueue;
 use Modules\Couriers\Application\Returns;
 use Modules\Couriers\Domain\ReturnReason;
 use Modules\Couriers\Domain\ReturnStatus;
@@ -21,15 +22,30 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Returns and exchanges (#197). */
 final class ReturnController
 {
-    public function index(Request $request, Returns $returns): JsonResponse
+    /**
+     * The returns queue, newest first, with each order's number and customer name (never the phone), and in `counts` how
+     * many returns each status, kind, reason and courier has under the other filters.
+     */
+    public function index(Request $request, Returns $returns, ReturnQueue $queue, OrderReader $orders): JsonResponse
     {
-        $request->validate(['status' => ['sometimes', Rule::in(ReturnStatus::values())]]);
-        $page = ReturnRequest::query()
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
+        /** @var array<string, string> $filters */
+        $filters = $request->validate(ReturnQueue::rules());
+        $page = $queue->filtered($filters)
             ->orderByDesc('id')
             ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['id' => 'uuid']));
 
-        return CursorPage::response($page, fn (ReturnRequest $r): array => $returns->toApi($r));
+        /** @var list<ReturnRequest> $rows */
+        $rows = array_values($page->items());
+        $shown = $returns->many($rows);
+        $found = $orders->many(array_map(fn (ReturnRequest $r): string => $r->order_id, $rows));
+        $response = CursorPage::response($page, fn (ReturnRequest $r): array => [
+            ...$shown[$r->id],
+            'order_number' => isset($found[$r->order_id]) ? $found[$r->order_id]->number : null,
+            'customer_name' => isset($found[$r->order_id]) ? $found[$r->order_id]->customerName : null,
+            'courier' => isset($found[$r->order_id]) ? $found[$r->order_id]->courier : null,
+        ]);
+
+        return $response->setData([...(array) $response->getData(true), 'counts' => $queue->counts($filters)]);
     }
 
     public function forOrder(string $order, OrderReader $orders, Returns $returns): JsonResponse
