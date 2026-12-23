@@ -5780,5 +5780,90 @@
         "anyone": "Anyone who may call"
       }
     }
+  },
+  "notify": {
+    "title": "Notifications",
+    "readAll": "Mark all as read",
+    "allReadDone": "All notifications are marked as read.",
+    "readFailed": "Couldn't mark it as read. Try again.",
+    "settings": "Notification settings",
+    "show": "Show",
+    "seeAll": "See all",
+    "kept": "Notifications are kept for {n} days.",
+    "keptChoose": "Kept for {n} days. Choose what reaches you in your profile.",
+    "choose": "Choose what reaches you in your profile.",
+    "unreadOne": "Unread",
+    "incoming": "{n} new · Show",
+    "tabs": {
+      "all": "All",
+      "mention": "Mentions",
+      "assignment": "Assigned",
+      "order": "Orders",
+      "system": "System"
+    },
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "empty": {
+      "all": {
+        "title": "Nothing new",
+        "body": "Mentions, conversations assigned to you and order problems show here."
+      },
+      "mention": {
+        "title": "No mentions yet",
+        "body": "When a teammate mentions you in a note, it shows here."
+      },
+      "assignment": {
+        "title": "Nothing assigned yet",
+        "body": "Conversations assigned to you show here."
+      },
+      "order": {
+        "title": "No order alerts",
+        "body": "Delivery problems on your orders show here."
+      },
+      "system": {
+        "title": "Nothing from the system",
+        "body": "A campaign you made shows here when it finishes."
+      }
+    },
+    "off": {
+      "title": "Notifications aren't turned on here",
+      "body": "Trik turns notifications on workspace by workspace. Write to support if you need them."
+    },
+    "event": {
+      "mentioned": {
+        "by": "{name} mentioned you in a note",
+        "someone": "A teammate mentioned you in a note"
+      },
+      "assigned": "A conversation was assigned to you",
+      "customerReplied": {
+        "named": "{customer} replied",
+        "someone": "A customer replied"
+      },
+      "orderNeedsCall": "An order needs a call",
+      "deliveryFailed": "Delivery problem",
+      "campaignFinished": {
+        "named": "Campaign “{name}” finished",
+        "unnamed": "A campaign finished"
+      },
+      "campaignFailed": {
+        "named": "Campaign “{name}” failed",
+        "unnamed": "A campaign failed"
+      },
+      "dailySummary": "Your daily summary",
+      "other": "Something new"
+    },
+    "detail": {
+      "quoteFrom": "{customer}: “{quote}”",
+      "quote": "“{quote}”",
+      "inChat": "In {customer}'s chat",
+      "by": "by {name}",
+      "auto": "assigned automatically",
+      "failedAttempt": "the courier couldn't deliver it"
+    },
+    "action": {
+      "openOrder": "Open order"
+    }
   }
 }
