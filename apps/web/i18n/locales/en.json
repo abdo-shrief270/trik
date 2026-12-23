@@ -6385,7 +6385,8 @@
           "mixed_currency": "two currencies in one ad and day",
           "invalid": "the row can't be read"
         }
-      }
+      },
+      "lineFree": "Revenue {r} · no spend"
     },
     "fx": {
       "title": "Exchange rates",
