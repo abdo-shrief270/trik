@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { audit, crash, failures, mounted } from './audit.mjs'
 import { FIRST_ID, mockApi, uuid, WA_STATE, WORKSPACES } from './mock.mjs'
-import { jobsFor, KNOWN_FAILURES } from './pages.mjs'
+import { EXPECTED_ERRORS, jobsFor, KNOWN_FAILURES } from './pages.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const APPS_DIR = path.resolve(HERE, '../../..')
@@ -331,7 +331,8 @@ async function shoot(browser, base, job) {
     await page.screenshot({ path: path.join(OUT, file), fullPage: true })
     result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid' }
     const crashed = await page.evaluate(crash)
-    if (crashed) result.failed = `the app crashed: ${crashed}`
+    const expected = EXPECTED_ERRORS[job.name]
+    if (expected ? !crashed.startsWith(String(expected)) : crashed) result.failed = expected ? `no ${expected} page: ${crashed || 'the app shows something else'}` : `the app crashed: ${crashed}`
   } catch (e) {
     result = { failed: String(e).replace(/^Error: /, '').slice(0, 200) }
   }

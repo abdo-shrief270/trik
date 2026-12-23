@@ -123,6 +123,9 @@ export const LANDING = [
  */
 export const KNOWN_FAILURES = []
 
+/** Error pages that are looked at on purpose: name → the status they must show (anywhere else an error page fails the shot). */
+export const EXPECTED_ERRORS = { 'not-found': 404 }
+
 /** The kit preview pages (development pages: the visual build includes them). */
 export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-motion', '/dev/motion']]
 

@@ -182,16 +182,17 @@ function explain(e: unknown) {
 async function confirmOne(o: BoardOrder) {
   if (trikd.isPlaying(o.id) || confirmBlock(o)) return
   const index = board.rows.value.findIndex((x) => x.id === o.id)
+  const hadFocusIn = focusedId() === o.id
+  if (index >= 0 && filters.value.stage !== 'confirmed') pinned.set(o.id, { row: o, index })
+  trikd.play(o.id)
   // The button goes away with the press: the row itself keeps the keyboard until it leaves (not its number, which a
   // second Enter would open).
-  if (focusedId() === o.id) void nextTick(() => {
+  if (hadFocusIn) void nextTick(() => {
     const row = rowOf(o.id)
     if (!row || row.contains(document.activeElement)) return
     row.tabIndex = -1
     row.focus({ preventScroll: true })
   })
-  if (index >= 0 && filters.value.stage !== 'confirmed') pinned.set(o.id, { row: o, index })
-  trikd.play(o.id)
   try {
     if (!(await board.single(o, 'confirm'))) return
     if (panel.value?.id === o.id) panel.value = { ...panel.value, status: 'confirmed', stage: 'confirmed', next_action: null }
