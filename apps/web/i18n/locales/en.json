@@ -786,7 +786,8 @@
       "mention-not-member": "Someone you mentioned can't see the inbox, so they can't be mentioned.",
       "not-note-author": "Only the person who wrote a note can change or delete it.",
       "unknown-tag": "One of these tags no longer exists. Open the tags again and retry.",
-      "conversation-closed": "A closed conversation can't be snoozed. Reopen it first."
+      "conversation-closed": "A closed conversation can't be snoozed. Reopen it first.",
+      "orders-not-visible": "Your role can't see orders, so conversations can't be filtered by them."
     },
     "templates": {
       "pick": "Pick an approved template",
@@ -892,7 +893,8 @@
         "too-many-views": "You have 20 saved views, the most allowed. Delete one first."
       },
       "count": "{n} of {max}",
-      "noChannel": "The channel filter is not kept in a saved view."
+      "noChannel": "The channel filter is not kept in a saved view.",
+      "noSort": "The sort is not kept in a saved view."
     },
     "notes": {
       "mode": "Note",
@@ -1217,7 +1219,8 @@
       "you": "{name} (you)",
       "teams": "Teams",
       "tags": "Tags",
-      "views": "Saved views"
+      "views": "Saved views",
+      "orders": "Orders"
     },
     "narrow": {
       "status": "Status",
@@ -1234,7 +1237,11 @@
     },
     "row": {
       "blocked": "Blocked",
-      "flagged": "Flagged"
+      "flagged": "Flagged",
+      "noOrder": "No order yet",
+      "depositPaid": "Deposit paid",
+      "risk": "Risk {n}",
+      "shippedBy": "Shipped · {courier}"
     },
     "order": {
       "open": "Open the order",
@@ -1399,6 +1406,87 @@
       "riskAbout": "Risk about {n}: {level}",
       "riskHint": "An estimate before the order exists.",
       "riskOver": "Above your line ({n})."
+    },
+    "byOrder": {
+      "label": "Order",
+      "filter": "Filter by order",
+      "all": "Any order state",
+      "any": "Has order",
+      "none": "No open order",
+      "awaiting_confirmation": "Awaiting confirmation",
+      "awaiting_deposit": "Awaiting deposit",
+      "high_risk": "High risk",
+      "no_reply": "No reply",
+      "delivery_issue": "Delivery issue",
+      "notVisible": "Your role can't see orders, so conversations can't be filtered by them."
+    },
+    "sort": {
+      "label": "Sort",
+      "newest": "Newest",
+      "oldest_waiting": "Longest wait",
+      "hint": "Only customers who are waiting for a reply, the longest wait first.",
+      "empty": {
+        "title": "Nobody is waiting for a reply",
+        "body": "\"Longest wait\" lists only customers a person still has to answer."
+      }
+    },
+    "event": {
+      "on": "{what} · {order}",
+      "by": "{what} · {name}",
+      "created": "Order placed",
+      "status": {
+        "confirmed": "Order confirmed",
+        "cancelled": "Order cancelled",
+        "shipped": "Order shipped",
+        "delivered": "Order delivered",
+        "returned": "Order refused"
+      },
+      "items_changed": "Items changed",
+      "items_variant": "{title}: {from} changed to {to}",
+      "items_quantity": "{title}: quantity {from} changed to {to}",
+      "risk_deposit": "Risk score {score} is at or above your limit ({limit}). Deposit asked for automatically",
+      "risk_call": "Risk score {score} is at or above your limit ({limit}). Sent to the call queue",
+      "risk_hold": "Risk score {score} is at or above your limit ({limit}). Order held",
+      "risk_deposit_plain": "High refusal risk. Deposit asked for automatically",
+      "risk_call_plain": "High refusal risk. Sent to the call queue",
+      "risk_hold_plain": "High refusal risk. Order held",
+      "order_held": "Order held",
+      "hold_released": "Hold released",
+      "needs_call": "Needs a call",
+      "address_fixed": "Address fixed",
+      "address_captured": "Address saved from the customer's reply",
+      "deposit_requested": "Deposit asked for",
+      "deposit_requested_amount": "Deposit of {amount} asked for",
+      "deposit_paid": "Deposit received",
+      "deposit_paid_amount": "Deposit of {amount} received",
+      "deposit_waived": "Deposit waived",
+      "deposit_expired": "Deposit not paid in time",
+      "payment_link_sent": "Payment link sent",
+      "payment_link_cancelled": "Payment link cancelled",
+      "payment_link_expired": "Payment link expired",
+      "paid_online": "Paid online",
+      "paid_online_amount": "{amount} paid online",
+      "payment_refunded": "Payment refunded",
+      "payment_refunded_amount": "{amount} refunded",
+      "shipment_created": "Shipment booked",
+      "shipment_courier": "Shipment booked with {courier}",
+      "delivery": {
+        "picked_up": "Courier picked up the parcel",
+        "in_transit": "Parcel in transit",
+        "out_for_delivery": "Parcel out for delivery",
+        "failed_attempt": "Delivery attempt failed",
+        "delivered": "Parcel delivered",
+        "returned": "Parcel returned"
+      },
+      "return_requested": "Return requested"
+    },
+    "payment": {
+      "link": "Payment link",
+      "linkBy": "Payment link · {provider}",
+      "depositLink": "Deposit link",
+      "depositLinkBy": "Deposit link · {provider}",
+      "transfer": "Deposit by transfer",
+      "waived": "Waived"
     }
   },
   "board": {

@@ -1173,6 +1173,7 @@ function polish(pathname, body, state, url = '') {
   if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
     body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text: i === 1 ? 'أهلاً بيك في بيت القطن! وصلتنا رسالتك وهنرد عليك في أقرب وقت.' : text }, automatic: i === 1 }))
     // internal notes between the messages: a teammate's with a mention, and one of the signed-in person's own (editable)
+    if (state !== 'empty') Object.assign(body, chatActivity(body.data))
     body.notes = state === 'empty' ? [] : [
       NOTE(1, 1.6, uuid('user', 1), 'كلمت شركة الشحن: الأوردر هيتسلم بكرة قبل الضهر.', [], true),
       NOTE(0, 3.9, member(2), '@كريم عبد الله العميلة طلبت تغيير العنوان، راجع قبل ما نشحن <b>مهم</b>', [member(1)]),
@@ -1197,6 +1198,8 @@ function polish(pathname, body, state, url = '') {
       o.assignment_source = i % 7 === 0 ? 'person' : 'auto'
       o.response = i % 7 === 0 ? { awaiting_since: ago(1.4), due_at: ago(0.9), overdue: true, breached_at: ago(0.9) } : i % 7 === 5 ? { awaiting_since: ago(0.1), due_at: new Date(Date.now() + 8 * 60_000).toISOString(), overdue: false, breached_at: null } : { awaiting_since: null, due_at: null, overdue: false, breached_at: null }
       if (o.last_message) o.last_message.automatic = i % 7 === 4
+      // the customer's open order on the row (W1): one of each story, one customer without an order
+      o.order = ROW_ORDERS[i % ROW_ORDERS.length]
       if (i % 7 === 4 && o.last_message) Object.assign(o.last_message, { direction: 'out', preview: 'أهلاً بيك في بيت القطن! وصلتنا رسالتك.' })
       // only a search says where it matched (#548): a message (its words around the match), else the name
       const q = pathname === '/inbox/conversations' && url ? new URL(url).searchParams.get('q') : null
@@ -1342,6 +1345,46 @@ function ordersPack(pathname, method, state, url) {
   return null
 }
 
+// ---------- API round 2: what the screens were joined to ----------
+const ROW_ORDER = (n, status, over = {}) => ({ id: uuid('id', n), number: `#${1041 + n}`, status, delivery_status: null, courier: null, deposit: null, needs_deposit: false, needs_call: null, on_hold: false, risk: null, ...over })
+const ROW_ORDERS = [
+  ROW_ORDER(0, 'awaiting_deposit', { deposit: { status: 'requested', due: EGP(200) }, needs_deposit: true, risk: { score: 72, band: 'high' } }),
+  ROW_ORDER(2, 'confirming', { risk: { score: 18, band: 'low' } }),
+  ROW_ORDER(9, 'shipped', { courier: 'Bosta', delivery_status: 'out_for_delivery' }),
+  null,
+  ROW_ORDER(4, 'confirming', { deposit: { status: 'paid', due: EGP(150) }, risk: { score: 48, band: 'medium' }, needs_call: 'no_reply' }),
+  ROW_ORDER(7, 'confirmed'),
+  ROW_ORDER(10, 'shipped', { courier: 'Mylerz', delivery_status: 'failed_attempt' }),
+]
+/** The open chat's order story: lines between the messages, and the payment under the message that asked for it. */
+const CHAT_EVENT = (i, type, data, h, actor = null) => ({ id: uuid('event', i), type, order_id: SHOP_DAY[0].id, order_number: '#1041', actor_id: actor, data, at: ago(h) })
+function chatActivity(page) {
+  const messages = [...page].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  const at = (n) => (Date.now() - Date.parse(messages[Math.min(n, messages.length - 1)]?.created_at ?? ago(1))) / 3_600_000
+  const item = (variant) => ({ items: [{ title: 'فستان كتان', variant, quantity: 1, unit_price: 119000 }], total: 125000 })
+  return {
+    order_events: [
+      CHAT_EVENT(0, 'items_changed', { before: item('بيج · M'), after: item('بيج · L') }, at(1) - 0.01, member(2)),
+      CHAT_EVENT(1, 'risk_action', { action: 'deposit', score: 72, threshold: 60 }, at(1) - 0.011),
+      CHAT_EVENT(2, 'deposit_requested', { amount: 20000, channel: 'link' }, at(1) - 0.012),
+    ],
+    payments: [{ id: uuid('plink', 0), order_id: SHOP_DAY[0].id, method: 'link', purpose: 'deposit', provider: 'paymob', amount: EGP(200), status: 'open', message_id: messages.find((m) => m.direction === 'out')?.id ?? null, expires_at: new Date(Date.now() + 20 * 3_600_000).toISOString(), paid_at: null, at: ago(at(0)) }],
+  }
+}
+function roundTwo(pathname, method, state) {
+  const blank = state === 'empty' || state === 'firstrun'
+  const ok = (data, more = {}) => ({ status: 200, body: { data, ...more } })
+  const n = (x) => (blank ? 0 : x)
+  if (pathname === '/inbox/counts') {
+    return ok({
+      queues: { open: n(47), mine: n(7), unassigned: n(3), mentions: n(1), snoozed: n(4) }, channels: { whatsapp: n(37), messenger: n(2), instagram: n(7), webchat: n(1) },
+      numbers: blank ? [] : [31, 6].map((count, i) => ({ number_id: WA_NUMBER(i), count })), teammates: blank ? [] : [7, 9, 5, 4].map((count, i) => ({ user_id: member(i), count })),
+      orders: { any: n(38), awaiting_confirmation: n(23), awaiting_deposit: n(5), high_risk: n(4), no_reply: n(9), delivery_issue: n(2) }, comments: n(12),
+    }, { meta: { refresh_after: 5 } })
+  }
+  return null
+}
+
 /**
  * Answer every API request of a page from the contract.
  *
@@ -1370,6 +1413,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (state === 'loading') return // never answers: the page stays on its skeletons
     if (state === 'error') return json(500, { type: 'about:blank', code: 'server-error', status: 500, title: 'Server error', request_id: 'req_demo_123' })
 
+    const round2 = app === 'web' ? roundTwo(pathname, req.method(), state, req.url()) : null
+    if (round2) return json(round2.status, round2.body)
     // the products page has its own catalogue (customerScreens)
     const orders = app === 'web' && !(pathname.startsWith('/catalog') && new URL(page.url()).pathname === '/products') ? ordersPack(pathname, req.method(), state, req.url()) : null
     if (orders?.png) return route.fulfill({ status: 200, contentType: 'image/png', body: orders.png })

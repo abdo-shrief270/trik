@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Message, Note, Order } from '../../composables/useInbox'
 import { useConversation, useConversationList } from '../../composables/useInbox'
+import { useInboxCounts } from '../../composables/useInboxCounts'
 import { useInboxPeople } from '../../composables/useInboxPeople'
 import { useInboxSearch } from '../../composables/useInboxSearch'
 import { bulkAct, useInboxTags, usePresence, useSavedViews, type BulkBody, type InboxView } from '../../composables/useInboxTools'
@@ -8,6 +9,7 @@ import { attachErrorKey, type MediaFile } from '../../utils/attachments'
 import type { Collision } from '../../components/ChatComposer.vue'
 import { quietFocus } from '../../utils/focus'
 import { leaveByGoingBack, matchesConversation, messageView } from '../../utils/inbox'
+import { ORDER_FILTERS, allowedOrder } from '../../utils/orders'
 import { BULK_MAX, bulkSummary, clearedView, mentionIds, sameFilters, savableFilters, searchTerm, selectRange, stateFromFilters, untilLabel, viewFilters, viewFromQuery, viewQuery, type InboxChannel, type InboxViewState, type Priority, type SnoozeChoice } from '../../utils/tools'
 import type { TemplatePayload } from '../../utils/templates'
 import { resendConfirmation, useOpsError } from '../../../orders/composables/useOrderOps'
@@ -28,7 +30,13 @@ const toast = useToast()
 const { can, loaded: permsLoaded } = usePermissions()
 useHead({ title: () => `${t('nav.inbox')} · ${t('brand.name')}` })
 
-const state = computed<InboxViewState>(() => viewFromQuery(route.query))
+const { enabled, optIn, loaded: featuresLoaded } = useFeatures()
+const seesOrders = computed(() => can('orders.orders.view') && enabled('orders'))
+const state = computed<InboxViewState>(() => {
+  const s = viewFromQuery(route.query)
+  // an order filter this person may not use is left out (the API would refuse the whole list) once that is known
+  return s.order && permsLoaded.value && featuresLoaded.value ? { ...s, order: allowedOrder(s.order, { orders: seesOrders.value, risk: enabled('risk') }) } : s
+})
 const queue = computed(() => state.value.queue)
 function setState(patch: Partial<InboxViewState>) {
   const next = { ...state.value, ...patch }
@@ -119,7 +127,6 @@ const numberLabel = (id: string) => {
   return n ? n.label?.trim() || n.display_phone_number || n.external_id || t('inbox.number.one') : t('inbox.number.one')
 }
 // The other channels, where they are turned on (WP26).
-const { optIn } = useFeatures()
 const channels = computed<InboxChannel[]>(() => (['instagram', 'messenger', 'webchat'] as const).filter((c) => optIn(c)))
 const showComments = computed(() => can('channels.comments.view') && (optIn('instagram') || optIn('messenger')))
 const activeView = computed(() => saved.views.value.find((v) => sameFilters(v.filters ?? {}, savableFilters(filters.value)))?.id ?? null)
@@ -132,7 +139,7 @@ const viewError = (e: unknown) => (e instanceof ApiError && (e.code === 'view-ex
 async function saveView(name: string) {
   try {
     await saved.create(name, savableFilters(filters.value))
-    toast.success(t('inbox.views.savedDone', { name }) + (state.value.channel?.length ? ` ${t('inbox.views.noChannel')}` : ''))
+    toast.success(t('inbox.views.savedDone', { name }) + (state.value.channel?.length ? ` ${t('inbox.views.noChannel')}` : '') + (state.value.sort ? ` ${t('inbox.views.noSort')}` : ''))
     return null
   } catch (e) {
     return viewError(e)
@@ -164,11 +171,16 @@ const applied = computed(() => [
   ...(state.value.number ? [{ id: 'number', label: numberLabel(state.value.number) }] : []),
   ...(state.value.channel?.length ? [{ id: 'channel', label: state.value.channel.map((c) => t(`inbox.channel.${c}`)).join(locale.value === 'ar' ? '، ' : ', ') }] : []),
   ...(state.value.assignee && queue.value !== 'mine' && queue.value !== 'unassigned' ? [{ id: 'assignee', label: nameOf(state.value.assignee) ?? t('inbox.teammate') }] : []),
+  ...(state.value.order ? [{ id: 'order', label: t(`inbox.byOrder.${state.value.order}`) }] : []),
+  ...(state.value.sort ? [{ id: 'sort', label: t(`inbox.sort.${state.value.sort}`) }] : []),
 ])
 const DROP: Record<string, Partial<InboxViewState>> = {
-  unread: { unread: false }, priority: { priority: [] }, team: { team: null }, overdue: { overdue: false }, number: { number: null }, tag: { tag: null }, channel: { channel: [] }, assignee: { assignee: null },
+  unread: { unread: false }, priority: { priority: [] }, team: { team: null }, overdue: { overdue: false }, number: { number: null }, tag: { tag: null }, channel: { channel: [] }, assignee: { assignee: null }, order: { order: null }, sort: { sort: null },
 }
 const dropFilter = (id: string) => setState(DROP[id] ?? {})
+// The side panel's numbers, also in the order filter and the phone's chips.
+const { counts, changed: countsChanged } = useInboxCounts()
+const orderChoices = computed(() => (seesOrders.value ? ORDER_FILTERS.filter((o) => o !== 'high_risk' || enabled('risk')) : []).map((id) => ({ id: id as string, label: t(`inbox.byOrder.${id}`), count: id === 'none' ? undefined : counts.value?.orders?.[id] })))
 const clearFilters = () => setState(clearedView(state.value))
 
 // Keep the open conversation's row up to date (read, assignment, status).
@@ -299,6 +311,7 @@ async function snooze(choice: SnoozeChoice) {
     const c = await chat.snooze(choice)
     toast.success(t('inbox.snooze.done', { until: untilLabel(c?.snoozed_until, locale.value, timeZone.value) }))
     void list.refresh()
+    countsChanged()
   } catch (e) {
     toast.error(explain(e))
   }
@@ -308,6 +321,7 @@ async function unsnooze() {
     await chat.unsnooze()
     toast.success(t('inbox.snooze.woken'))
     void list.refresh()
+    countsChanged()
   } catch (e) {
     toast.error(explain(e))
   }
@@ -356,6 +370,7 @@ async function runBulk(action: Omit<BulkBody, 'conversation_ids'>) {
     void list.refresh()
     void chat.refresh()
     void session.load()
+    countsChanged()
   } catch (e) {
     // a definite refusal: the next try is a new request; a network or gateway failure keeps the key
     if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) bulkAttempt = null
@@ -375,6 +390,7 @@ async function assign(userId: string | null) {
     await chat.update({ assignee_id: userId })
     toast.success(userId ? t('inbox.assignedTo', { name: nameOf(userId) ?? t('inbox.teammate') }) : t('inbox.unassignedDone'))
     void session.load()
+    countsChanged()
   } catch (e) {
     toast.error(explain(e))
   }
@@ -395,6 +411,7 @@ async function setStatus(status: 'open' | 'closed') {
     await chat.update({ status })
     toast.success(status === 'closed' ? t('inbox.closedDone') : t('inbox.reopenedDone'))
     void list.refresh()
+    countsChanged()
   } catch (e) {
     toast.error(explain(e))
   }
@@ -549,7 +566,7 @@ useShortcuts({
 const canReply = computed(() => can('inbox.conversations.reply'))
 const filterProps = computed(() => ({
   state: state.value, tags: tags.value, teams: teams.value, numbers: manyNumbers.value ? waNumbers.value : [], channels: channels.value, people: people.value,
-  views: saved.views.value, activeView: activeView.value, saveView, renameView, wide: desk.value,
+  orders: orderChoices.value, views: saved.views.value, activeView: activeView.value, saveView, renameView, wide: desk.value,
 }))
 const canMoveTeam = computed(() => canReply.value && (can('inbox.conversations.assign') || !chat.conversation.value?.assignee_id || chat.conversation.value.assignee_id === session.user?.id))
 const panelProps = computed(() => ({
@@ -605,6 +622,8 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
         :tags="tags"
         :teams="teams"
         :channels="channels"
+        :orders="orderChoices"
+        :counts="counts"
         :time-zone="timeZone"
         :mention-count="mentionCount"
         :news-count="newsCount"
@@ -657,6 +676,8 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
             :conversation="loadedChat"
             :messages="chat.messages.value"
             :notes="chat.notes.value"
+            :order-events="chat.orderEvents.value"
+            :payments="chat.payments.value"
             :tags="tags"
             :can-manage-tags="can('inbox.tags.manage')"
             :presence="presence.others.value"

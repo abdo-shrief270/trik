@@ -786,7 +786,8 @@
       "mention-not-member": "حد من اللي أشرت لهم مش بيشوف الرسايل، فمينفعش تشيرله.",
       "not-note-author": "اللي كتب الملاحظة بس هو اللي يقدر يعدّلها أو يمسحها.",
       "unknown-tag": "تاج من دول مبقاش موجود. افتح التاجات تاني وجرّب.",
-      "conversation-closed": "المحادثة المقفولة مينفعش تتأجل. افتحها الأول."
+      "conversation-closed": "المحادثة المقفولة مينفعش تتأجل. افتحها الأول.",
+      "orders-not-visible": "دورك مش بيشوف الطلبات، فمينفعش تفلتر المحادثات بيها."
     },
     "templates": {
       "pick": "اختار قالب معتمد",
@@ -892,7 +893,8 @@
         "too-many-views": "عندك 20 عرض محفوظ وده الحد الأقصى. امسح واحد الأول."
       },
       "count": "{n} من {max}",
-      "noChannel": "فلتر القناة مش بيتحفظ في العرض."
+      "noChannel": "فلتر القناة مش بيتحفظ في العرض.",
+      "noSort": "الترتيب مش بيتحفظ في العرض."
     },
     "notes": {
       "mode": "ملاحظة",
@@ -1217,7 +1219,8 @@
       "you": "{name} (انت)",
       "teams": "الفرق",
       "tags": "التاجات",
-      "views": "العروض المحفوظة"
+      "views": "العروض المحفوظة",
+      "orders": "الطلبات"
     },
     "narrow": {
       "status": "الحالة",
@@ -1234,7 +1237,11 @@
     },
     "row": {
       "blocked": "محظور",
-      "flagged": "عليه علامة"
+      "flagged": "عليه علامة",
+      "noOrder": "لسه مفيش طلب",
+      "depositPaid": "العربون اتدفع",
+      "risk": "خطورة {n}",
+      "shippedBy": "اتشحن · {courier}"
     },
     "order": {
       "open": "افتح الطلب",
@@ -1399,6 +1406,87 @@
       "riskAbout": "الخطر حوالي {n}: {level}",
       "riskHint": "تقدير قبل ما الطلب يتعمل.",
       "riskOver": "أعلى من خطك ({n})."
+    },
+    "byOrder": {
+      "label": "الطلب",
+      "filter": "فلتر بالطلب",
+      "all": "أي حالة طلب",
+      "any": "عنده طلب",
+      "none": "مفيش طلب مفتوح",
+      "awaiting_confirmation": "مستني التأكيد",
+      "awaiting_deposit": "مستني العربون",
+      "high_risk": "خطورة عالية",
+      "no_reply": "مردّش",
+      "delivery_issue": "مشكلة في التوصيل",
+      "notVisible": "دورك مش بيشوف الطلبات، فمينفعش تفلتر المحادثات بيها."
+    },
+    "sort": {
+      "label": "الترتيب",
+      "newest": "الأحدث",
+      "oldest_waiting": "الأطول انتظارًا",
+      "hint": "العملاء اللي مستنيين رد بس، والأطول انتظارًا الأول.",
+      "empty": {
+        "title": "مفيش حد مستني رد",
+        "body": "\"الأطول انتظارًا\" بيعرض بس العملاء اللي لسه محتاجين رد من حد."
+      }
+    },
+    "event": {
+      "on": "{what} · {order}",
+      "by": "{what} · {name}",
+      "created": "الطلب اتعمل",
+      "status": {
+        "confirmed": "الطلب اتأكد",
+        "cancelled": "الطلب اتلغى",
+        "shipped": "الطلب اتشحن",
+        "delivered": "الطلب اتسلّم",
+        "returned": "الطلب اترفض"
+      },
+      "items_changed": "المنتجات اتغيرت",
+      "items_variant": "{title}: {from} اتغيّر لـ {to}",
+      "items_quantity": "{title}: الكمية اتغيرت من {from} لـ {to}",
+      "risk_deposit": "الخطورة {score} وصلت لحدّك ({limit}) أو أعلى. العربون اتطلب تلقائي",
+      "risk_call": "الخطورة {score} وصلت لحدّك ({limit}) أو أعلى. راح لطابور المكالمات",
+      "risk_hold": "الخطورة {score} وصلت لحدّك ({limit}) أو أعلى. الطلب اتوقف",
+      "risk_deposit_plain": "خطر الرفض عالي. العربون اتطلب تلقائي",
+      "risk_call_plain": "خطر الرفض عالي. راح لطابور المكالمات",
+      "risk_hold_plain": "خطر الرفض عالي. الطلب اتوقف",
+      "order_held": "الطلب متوقف",
+      "hold_released": "الطلب اتفك من الإيقاف",
+      "needs_call": "محتاج مكالمة",
+      "address_fixed": "العنوان اتصلّح",
+      "address_captured": "العنوان اتسجّل من رد العميل",
+      "deposit_requested": "اتطلب عربون",
+      "deposit_requested_amount": "اتطلب عربون {amount}",
+      "deposit_paid": "العربون وصل",
+      "deposit_paid_amount": "العربون وصل: {amount}",
+      "deposit_waived": "العربون اتلغى",
+      "deposit_expired": "العربون ماتدفعش في وقته",
+      "payment_link_sent": "لينك الدفع اتبعت",
+      "payment_link_cancelled": "لينك الدفع اتلغى",
+      "payment_link_expired": "لينك الدفع انتهى",
+      "paid_online": "اتدفع أونلاين",
+      "paid_online_amount": "اتدفع {amount} أونلاين",
+      "payment_refunded": "الدفعة رجعت للعميل",
+      "payment_refunded_amount": "{amount} رجعوا للعميل",
+      "shipment_created": "الشحنة اتحجزت",
+      "shipment_courier": "الشحنة اتحجزت مع {courier}",
+      "delivery": {
+        "picked_up": "شركة الشحن استلمت الشحنة",
+        "in_transit": "الشحنة في الطريق",
+        "out_for_delivery": "الشحنة خارجة للتوصيل",
+        "failed_attempt": "محاولة توصيل فشلت",
+        "delivered": "الشحنة اتسلّمت",
+        "returned": "الشحنة رجعت"
+      },
+      "return_requested": "اتطلب مرتجع"
+    },
+    "payment": {
+      "link": "لينك دفع",
+      "linkBy": "لينك دفع · {provider}",
+      "depositLink": "لينك عربون",
+      "depositLinkBy": "لينك عربون · {provider}",
+      "transfer": "عربون بتحويل",
+      "waived": "اتلغى"
     }
   },
   "board": {

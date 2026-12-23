@@ -53,7 +53,7 @@ describe('heldRows', () => {
 
 describe('the view in the URL', () => {
   it('round-trips every filter', () => {
-    const s: InboxViewState = { queue: 'closed', tag: 't1', priority: ['urgent', 'low'], unread: true, team: 'none', overdue: true, number: 'n1', channel: ['instagram', 'webchat'], assignee: 'u1' }
+    const s: InboxViewState = { queue: 'closed', tag: 't1', priority: ['urgent', 'low'], unread: true, team: 'none', overdue: true, number: 'n1', channel: ['instagram', 'webchat'], assignee: 'u1', order: 'high_risk', sort: 'oldest_waiting' }
     expect(viewFromQuery(viewQuery(s))).toEqual(s)
   })
   it('falls back to the open queue on anything odd', () => {
