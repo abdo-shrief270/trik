@@ -11,6 +11,7 @@
     "contacts": "العملاء",
     "settings": "الإعدادات",
     "campaigns": "الحملات",
+    "automations": "الأتمتة",
     "results": "النتايج",
     "help": "المساعدة",
     "more": "المزيد",
@@ -22,6 +23,7 @@
       "orders": "الطلبات",
       "contacts": "العملاء",
       "campaigns": "الحملات",
+      "automations": "الأتمتة",
       "results": "النتايج",
       "reports": "التقارير"
     },
@@ -5780,5 +5782,14 @@
         "anyone": "أي حد مسموحله يتصل"
       }
     }
+  },
+  "automations": {
+    "title": "الأتمتة"
+  },
+  "onboarding": {
+    "title": "البداية"
+  },
+  "featurePage": {
+    "title": "المزايا"
   }
 }

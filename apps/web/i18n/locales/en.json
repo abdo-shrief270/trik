@@ -11,6 +11,7 @@
     "contacts": "Contacts",
     "settings": "Settings",
     "campaigns": "Campaigns",
+    "automations": "Automations",
     "results": "Results",
     "help": "Help",
     "more": "More",
@@ -22,6 +23,7 @@
       "orders": "Orders",
       "contacts": "Contacts",
       "campaigns": "Campaigns",
+      "automations": "Automations",
       "results": "Results",
       "reports": "Reports"
     },
@@ -5780,5 +5782,14 @@
         "anyone": "Anyone who may call"
       }
     }
+  },
+  "automations": {
+    "title": "Automations"
+  },
+  "onboarding": {
+    "title": "Getting started"
+  },
+  "featurePage": {
+    "title": "Features"
   }
 }
