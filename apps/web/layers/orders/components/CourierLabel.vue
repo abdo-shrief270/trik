@@ -24,14 +24,14 @@ const { t } = useI18n()
     <dl class="row to">
       <dt>العميل · Customer</dt>
       <dd class="name"><bdi>{{ label.name || '—' }}</bdi></dd>
-      <dd class="phone" dir="ltr">{{ formatPhone(label.phone) }}</dd>
+      <dd class="phone"><bdi dir="ltr">{{ formatPhone(label.phone) }}</bdi></dd>
       <dt>العنوان · Address</dt>
       <dd v-for="(line, i) in label.lines" :key="i" class="line" dir="auto">{{ line }}</dd>
     </dl>
     <dl class="cells">
       <div class="cell wide"><dt>المطلوب تحصيله · COD</dt><dd class="money"><bdi dir="ltr">{{ formatMoney(label.cod ? label.amount : { amount: 0, currency: label.amount?.currency ?? 'EGP' }, 'en') }}</bdi></dd></div>
-      <div class="cell"><dt>رقم الطلب · Order</dt><dd dir="ltr">#{{ orderNo(label.number) }}</dd></div>
-      <div class="cell"><dt>القطع · Pieces</dt><dd dir="ltr">{{ label.pieces }}</dd></div>
+      <div class="cell"><dt>رقم الطلب · Order</dt><dd><bdi dir="ltr">#{{ orderNo(label.number) }}</bdi></dd></div>
+      <div class="cell"><dt>القطع · Pieces</dt><dd><bdi>{{ label.pieces }}</bdi></dd></div>
     </dl>
     <p class="foot"><span><strong><bdi>{{ shop }}</bdi></strong><template v-if="shopPhone"> · <bdi dir="ltr">{{ formatPhone(shopPhone) }}</bdi></template></span><span dir="ltr">{{ date }}</span></p>
   </section>
@@ -39,7 +39,7 @@ const { t } = useI18n()
 
 <style scoped>
 /* Millimetres and pure black: this is paper (a thermal printer has no greys), not a themed surface. */
-.courier-label { box-sizing: border-box; display: flex; flex-direction: column; width: 100mm; height: 150mm; overflow: hidden; border: 1px solid black; background: white; color: black; line-height: 1.35; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.courier-label { box-sizing: border-box; display: flex; flex: none; flex-direction: column; width: 100mm; height: 150mm; overflow: hidden; border: 1px solid black; background: white; color: black; line-height: 1.35; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .row { border-block-end: 1px solid black; padding: 2mm 3mm; }
 .head { display: flex; align-items: center; gap: 2.5mm; }
 .courier { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6mm; font-weight: 700; }
@@ -58,7 +58,7 @@ dt { font-size: 2.9mm; font-weight: 500; }
 .cells { display: flex; border-block-end: 1px solid black; }
 .cell { flex: 1; min-width: 0; padding: 2mm 3mm; font-size: 5.2mm; font-weight: 700; }
 .cell + .cell { border-inline-start: 1px solid black; }
-.wide { flex: 1.8; }
+.wide { flex: 1.5; }
 .money { font-size: 6.6mm; white-space: nowrap; }
 .cell dd { text-align: start; }
 .foot { display: flex; justify-content: space-between; gap: 3mm; padding: 1.5mm 3mm; font-size: 3mm; white-space: nowrap; overflow: hidden; }

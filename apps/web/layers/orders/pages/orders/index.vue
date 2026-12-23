@@ -200,7 +200,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
         <template v-else-if="shippable.length < selected.length" #note>{{ t('orders.ship.onlyReady', { n: shippable.length, total: selected.length }) }}</template>
       </UiBulkBar>
 
-      <OrderCards v-if="!tablet && rows.length" :rows="rows" :city="city" :has-more="!!next" :loading-more="loading && rows.length > 0" @load-more="loadMore" />
+      <OrderCards v-if="!tablet && rows.length" v-model:selected="selected" :selecting="canShip && selected.length > 0" :rows="rows" :city="city" :has-more="!!next" :loading-more="loading && rows.length > 0" @load-more="loadMore" />
       <UiTable
         v-else
         v-model:selected="selected"

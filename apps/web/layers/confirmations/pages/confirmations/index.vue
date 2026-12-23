@@ -203,6 +203,7 @@ const bulkNote = computed(() => {
   const parts = [
     s.change.length ? t('board.bulk.note.change', { orders: numbers(s.change) }, s.change.length) : '',
     s.held.length ? t('board.bulk.note.held', { orders: numbers(s.held) }, s.held.length) : '',
+    s.deposit.length ? t('board.bulk.note.deposit', { orders: numbers(s.deposit) }, s.deposit.length) : '',
     s.address.length ? t('board.bulk.note.address', { orders: numbers(s.address) }, s.address.length) : '',
   ].filter(Boolean)
   if (!parts.length) return ''
@@ -219,7 +220,7 @@ async function runBulk(action: 'confirm' | 'cancel' | 'remind', reason?: string,
   }
   const stop = () => playing.forEach((o) => { trikd.fail(o.id); pinned.delete(o.id) })
   try {
-    const s = await board.bulk(action, reason, code)
+    const s = await board.bulk(action, reason, code, action === 'confirm' ? split.value.ok.map((o) => o.id) : undefined)
     if (!s) return stop()
     for (const o of playing) if (!s.confirmed.includes(o.id)) { trikd.fail(o.id); pinned.delete(o.id) }
     const lines = [t(`board.bulk.done.${action}`, { n: s.done })]
@@ -318,7 +319,7 @@ useShortcuts({
         class="mt-3.5"
         :title="t('board.also')"
         :items="[
-          ...(callQueueOn ? [{ key: 'calls', label: t('calls.title'), icon: 'phone' as const, to: '/confirmations/calls', count: callsDue }] : []),
+          ...(callQueueOn ? [{ key: 'calls', label: t('calls.title'), icon: 'call' as const, to: '/confirmations/calls', count: callsDue }] : []),
           { key: 'rules', label: t('board.rules'), icon: 'sliders' as const, to: '/confirmations/settings' },
           ...(can('analytics.reports.view') ? [{ key: 'report', label: t('board.report'), icon: 'results' as const, to: '/reports/confirmation' }] : []),
         ]"
@@ -328,7 +329,7 @@ useShortcuts({
     <template #topbar>
       <UiDateRange v-model="placed" clearable :label="t('board.placed')" :today="today" :max="today" />
       <div class="ms-auto flex items-center gap-2">
-        <UiButton v-if="callQueueOn" to="/confirmations/calls" variant="secondary" size="sm"><UiIcon name="phone" :size="14" />{{ t('calls.title') }}<UiBadge v-if="callsDue" tone="alert" :count="callsDue" /></UiButton>
+        <UiButton v-if="callQueueOn" to="/confirmations/calls" variant="secondary" size="sm"><UiIcon name="call" :size="14" />{{ t('calls.title') }}<UiBadge v-if="callsDue" tone="alert" :count="callsDue" /></UiButton>
         <UiButton to="/confirmations/settings" variant="secondary" size="sm" class="max-md:hidden"><UiIcon name="sliders" :size="14" />{{ t('board.rules') }}</UiButton>
         <UiHelp :title="t(`board.stage.${filters.stage}`)" :text="t(`help.stage.${filters.stage}`)" :href="helpUrl('board-stages', locale)" />
       </div>
@@ -357,7 +358,7 @@ useShortcuts({
       <!-- Bulk actions: above the table; at the bottom of the screen on a phone -->
       <UiBulkBar
         v-if="board.selected.value.size && canConfirm"
-        class="sticky z-sticky md:top-0 md:rounded-card md:border md:border-line max-md:bottom-0 max-md:order-last max-md:border-t max-md:border-line"
+        class="sticky z-sticky md:top-0 md:rounded-card md:border md:border-line max-md:bottom-0 max-md:order-last max-md:mt-auto max-md:-mb-4 max-md:border-t max-md:border-line"
         :count="board.selected.value.size"
         :total="board.rows.value.length"
         @clear="board.selected.value = new Set()"
@@ -400,6 +401,7 @@ useShortcuts({
           :can-update="canUpdate"
           :playing="trikd.playing.value"
           :current="panel?.id ?? null"
+          :compact="desk && !!panel"
           :governorate="governorates.nameOf"
           :loading="board.loading.value && !rows.length"
           :failed="!!board.error.value"

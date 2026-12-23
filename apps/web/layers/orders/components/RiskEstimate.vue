@@ -42,7 +42,7 @@ const reasons = computed(() => (data.value?.reasons ?? []).filter((r) => r.point
 
 <template>
   <section v-if="data" class="rounded-card border border-line bg-surface p-4" aria-labelledby="estimate">
-    <h2 id="estimate" class="flex items-baseline gap-2 text-title">{{ t('create.estimate.title') }}<span class="text-caption font-normal text-muted">{{ t('create.estimate.tag') }}</span></h2>
+    <h2 id="estimate" class="flex items-baseline gap-2 text-title font-semibold">{{ t('create.estimate.title') }}<span class="text-caption font-normal text-muted">{{ t('create.estimate.tag') }}</span></h2>
     <p class="mt-2 flex justify-between gap-3"><span class="text-muted">{{ t('orderRisk.title') }}</span><span class="font-semibold" :class="{ high: 'text-danger', medium: 'text-warning', low: 'text-success' }[band]"><bdi dir="ltr">{{ data.score }} / 100</bdi> · {{ t(`orderRisk.level.${band}`) }}</span></p>
     <UiProgress class="mt-1.5" :value="data.score" :label="t('orderRisk.title')" :tone="band === 'high' ? 'danger' : band === 'medium' ? 'warning' : 'success'" />
     <ul class="mt-2.5 space-y-1.5">

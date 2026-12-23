@@ -67,7 +67,7 @@ const reasonItems = computed<SideItem[]>(() => {
 watch(reasonItems, (items) => { if (reason.value && !items.some((i) => i.key === reason.value)) reason.value = null })
 const queue = computed(() => data.value.calls.filter((c) => c.id !== current.value?.id && (!reason.value || reasonOf(c) === reason.value)))
 const scopeItems = computed<SideItem[]>(() => [
-  { key: 'due', label: t('calls.scope.due'), icon: 'phone', count: data.value.due, active: scope.value === 'due' },
+  { key: 'due', label: t('calls.scope.due'), icon: 'call', count: data.value.due, active: scope.value === 'due' },
   { key: 'all', label: t('calls.scope.all'), icon: 'menu', count: data.value.open, active: scope.value === 'all' },
   { key: 'mine', label: t('calls.scope.mine'), icon: 'user', active: scope.value === 'mine' },
 ])
@@ -199,16 +199,16 @@ const asideOpen = ref(false)
     <UiProblemState v-else-if="blocked?.team" kind="permission" centered class="m-gutter" :title="t('calls.off.title')" :body="blocked.text" />
     <UiErrorState v-else-if="blocked" class="m-gutter" :message="blocked.text" :retrying="status === 'pending'" support-to="/support" @retry="refresh()" />
 
-    <div v-else class="relative grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[20rem_minmax(0,1fr)] lg:overflow-hidden">
+    <div v-else class="relative flex min-h-0 flex-1 flex-col overflow-y-auto lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:overflow-hidden">
       <!-- The queue -->
-      <section class="flex min-h-0 flex-col border-line max-lg:order-last max-lg:border-t lg:border-e" :aria-label="t('calls.queue')">
+      <section class="flex min-w-0 flex-col border-line max-lg:order-last max-lg:shrink-0 max-lg:border-t lg:min-h-0 lg:border-e" :aria-label="t('calls.queue')">
         <header class="flex min-h-11 shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-2">
           <h2 class="font-semibold">{{ current ? t('calls.nextCalls') : t(`calls.scope.${scope}`) }} <span class="font-normal text-muted tabular-nums">{{ formatNumber(queue.length, locale) }}</span></h2>
           <span class="text-caption text-muted">{{ t('calls.order1') }}</span>
         </header>
         <div class="relative min-h-0 flex-1 lg:overflow-y-auto">
           <UiSkeletonRows v-if="waiting" shape="list" :rows="5" class="p-4" />
-          <UiEmptyState v-else-if="!queue.length && status !== 'pending'" compact :art="!current && scope !== 'mine' ? 'mark' : undefined" :icon="current || scope === 'mine' ? 'phone' : undefined" :variant="reason ? 'filtered' : 'done'" :title="reason ? t('calls.noneFor') : t('calls.listEmpty')" class="p-4">
+          <UiEmptyState v-else-if="!queue.length && status !== 'pending'" compact :art="!current && scope !== 'mine' ? 'mark' : undefined" :icon="current || scope === 'mine' ? 'call' : undefined" :variant="reason ? 'filtered' : 'done'" :title="reason ? t('calls.noneFor') : t('calls.listEmpty')" class="p-4">
             <UiButton v-if="reason" size="sm" variant="secondary" @click="reason = null">{{ t('ui.filters.clear') }}</UiButton>
           </UiEmptyState>
           <CallQueueList v-else :calls="queue" :can-take="!current" :busy="busy" :reason-text="reasonText" :reason-tone="reasonTone" @take="claim" />
@@ -216,17 +216,16 @@ const asideOpen = ref(false)
       </section>
 
       <!-- The call in hand -->
-      <section class="flex min-h-0 min-w-0 flex-col lg:overflow-y-auto" :aria-label="t('calls.current')">
+      <section class="flex min-w-0 flex-col max-lg:shrink-0 lg:min-h-0 lg:overflow-y-auto" :aria-label="t('calls.current')">
         <template v-if="current">
           <header class="flex flex-wrap items-center gap-2.5 border-b border-line px-gutter py-2.5">
             <UiAvatar :id="current.order?.contact_id" :name="current.order?.customer_name || '?'" size="md" />
-            <div class="min-w-0 flex-1">
+            <div class="min-w-48 flex-1">
               <h2 class="truncate font-semibold"><bdi>{{ name(current) }}</bdi></h2>
               <p class="text-caption text-muted">{{ t('calls.yourCall') }} · {{ t('calls.attempts', { n: (current.attempts ?? 0) + 1 }) }}</p>
             </div>
             <UiButton v-if="current.order?.contact_id && can('contacts.contacts.view')" size="sm" variant="secondary" :to="`/contacts/${current.order.contact_id}`"><UiIcon name="user" :size="14" />{{ t('calls.customer') }}</UiButton>
             <UiButton size="sm" variant="secondary" :disabled="!!busy" :loading="busy === 'release'" @click="letGo(current)">{{ t('calls.release') }}</UiButton>
-            <UiButton size="sm" variant="secondary" class="desk:hidden" @click="asideOpen = true"><UiIcon name="orders" :size="14" />{{ t('calls.order') }}</UiButton>
           </header>
 
           <div class="flex flex-col gap-4 px-gutter py-4">
@@ -236,7 +235,7 @@ const asideOpen = ref(false)
                 <p v-if="isMaskedPhone(current.order?.phone)" class="text-caption text-muted">{{ t('calls.masked') }}</p>
               </div>
               <UiButton v-if="!isMaskedPhone(current.order?.phone)" icon="copy" :label="t('calls.copy')" variant="secondary" @click="copyNumber(current)" />
-              <UiButton class="max-md:hidden" :loading="busy === 'dial'" @click="dial(current)"><UiIcon name="phone" :size="16" />{{ t('calls.dial') }}</UiButton>
+              <UiButton class="max-md:hidden" :loading="busy === 'dial'" @click="dial(current)"><UiIcon name="call" :size="16" />{{ t('calls.dial') }}</UiButton>
             </div>
 
             <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -280,14 +279,14 @@ const asideOpen = ref(false)
           </div>
 
           <UiBottomBar :label="t('calls.current')" phone-only>
-            <UiButton size="lg" :loading="busy === 'dial'" @click="dial(current)"><UiIcon name="phone" :size="18" />{{ t('calls.dialName', { name: name(current) }) }}</UiButton>
+            <UiButton size="lg" :loading="busy === 'dial'" @click="dial(current)"><UiIcon name="call" :size="18" />{{ t('calls.dialName', { name: isolate(name(current)) }) }}</UiButton>
           </UiBottomBar>
         </template>
 
         <div v-else class="m-auto flex max-w-sm flex-col items-center gap-3 px-gutter py-10 text-center">
           <UiSegmented v-model="scope" class="desk:hidden" :label="t('calls.queue')" :options="scopes" size="sm" />
           <p class="text-body text-muted">{{ data.due ? t('calls.waiting', { n: data.due }) : t('calls.none') }}</p>
-          <UiButton size="lg" class="max-sm:w-full" :disabled="!data.due" :loading="busy === 'next'" @click="next"><UiIcon name="phone" :size="18" />{{ t('calls.next') }}</UiButton>
+          <UiButton size="lg" class="max-sm:w-full" :disabled="!data.due" :loading="busy === 'next'" @click="next"><UiIcon name="call" :size="18" />{{ t('calls.next') }}</UiButton>
         </div>
       </section>
     </div>

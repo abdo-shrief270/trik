@@ -108,7 +108,7 @@ function pick(item: DraftItem) {
       <div class="mx-auto grid w-full max-w-[75rem] flex-1 content-start items-start gap-3 px-gutter py-4 md:gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] desk:grid-cols-[minmax(0,1fr)_23.75rem]">
         <div class="flex min-w-0 flex-col gap-3 md:gap-4">
           <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="new-customer">
-            <h2 id="new-customer" class="flex flex-wrap items-baseline gap-x-2 text-title">{{ t('inbox.customer') }}<span class="text-caption font-normal text-muted">{{ t('create.customerSub') }}</span></h2>
+            <h2 id="new-customer" class="flex flex-wrap items-baseline gap-x-2 text-title font-semibold">{{ t('inbox.customer') }}<span class="text-caption font-normal text-muted">{{ t('create.customerSub') }}</span></h2>
             <div class="mt-3 grid gap-3 sm:grid-cols-2">
               <UiInput v-model="phone" type="tel" dir="ltr" autocomplete="off" required :label="t('create.phone')" :hint="t('create.phoneHint')" :error="err('phone')" />
               <UiInput v-model="name" dir="auto" autocomplete="off" :label="t('create.name')" />
@@ -117,14 +117,14 @@ function pick(item: DraftItem) {
           </section>
 
           <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="new-items">
-            <h2 id="new-items" class="text-title">{{ t('orders.items') }}</h2>
+            <h2 id="new-items" class="text-title font-semibold">{{ t('orders.items') }}</h2>
             <OrderItemsEditor v-model="items" :errors="errors" class="mt-3">
               <template v-if="canPick" #actions><UiButton variant="secondary" size="sm" aria-haspopup="dialog" @click="picking = true"><UiIcon name="box" :size="14" />{{ t('create.pick') }}</UiButton></template>
             </OrderItemsEditor>
           </section>
 
           <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="new-address">
-            <h2 id="new-address" class="flex flex-wrap items-baseline gap-x-2 text-title">{{ t('order.address') }}<span class="text-caption font-normal text-muted">{{ t('create.optional') }} {{ t('create.addressSub') }}</span></h2>
+            <h2 id="new-address" class="flex flex-wrap items-baseline gap-x-2 text-title font-semibold">{{ t('order.address') }}<span class="text-caption font-normal text-muted">{{ t('create.optional') }} {{ t('create.addressSub') }}</span></h2>
             <div class="mt-3">
               <AddressFields v-model="address" wide />
               <p v-if="tried && !addressLooksComplete(address)" class="mt-3 text-caption text-warning">{{ t('create.addressLater') }}</p>
@@ -134,7 +134,7 @@ function pick(item: DraftItem) {
 
         <div class="flex min-w-0 flex-col gap-3 md:gap-4 lg:sticky lg:top-4">
           <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="new-payment">
-            <h2 id="new-payment" class="text-title">{{ t('create.payment') }}</h2>
+            <h2 id="new-payment" class="text-title font-semibold">{{ t('create.payment') }}</h2>
             <fieldset class="mt-3 grid grid-cols-2 gap-2">
               <legend class="sr-only">{{ t('create.payment') }}</legend>
               <label v-for="m in (['cod', 'prepaid'] as const)" :key="m" class="flex min-h-9 cursor-pointer items-center gap-2 rounded-control border px-2.5 py-1.5 transition-colors duration-fast max-md:min-h-11" :class="method === m ? 'border-indigo bg-surface-selected font-medium' : 'border-outline hover:bg-surface-hover'">

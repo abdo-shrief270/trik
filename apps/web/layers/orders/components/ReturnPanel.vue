@@ -65,7 +65,7 @@ const stepAt = (id: string) => ({ requested: props.item.created_at, decision: pr
   <UiEndPanel :title="t('returns.panel.title', { kind: t(`returns.kind.${item.kind}`), n: orderNo(order?.number ?? '') || '…' })" @close="emit('close')">
     <template #avatar><UiAvatar :id="order?.contact_id ?? item.order_id" :name="order?.customer?.name || '?'" size="md" /></template>
     <template #subtitle>
-      <bdi v-if="order?.customer">{{ order.customer.name || formatPhone(order.customer.phone) }}</bdi><template v-if="order?.customer"> · </template><NuxtLink :to="`/orders/${item.order_id}`" class="font-medium text-indigo hover:underline">{{ t('orders.openPage') }}</NuxtLink>
+      <bdi v-if="order?.customer">{{ order.customer.name || formatPhone(order.customer.phone) }}</bdi><template v-if="order?.customer"> · </template><NuxtLink :to="`/orders/${item.order_id}`" class="font-medium text-indigo hover:underline">{{ t('board.panel.page') }}</NuxtLink>
     </template>
     <template #actions><UiButton v-if="order?.conversation_id" icon="chat" :label="t('board.openChat')" variant="ghost" size="sm" :to="{ path: '/inbox', query: { c: order.conversation_id } }" /></template>
 

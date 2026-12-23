@@ -34,7 +34,7 @@ function changed() {
     <template #avatar><UiAvatar :id="order.contact_id" :name="order.customer?.name || '?'" size="md" /></template>
     <template #subtitle>
       {{ t(`board.source.${order.source ?? 'chat'}`) }}<template v-if="placed"> · {{ placed }}</template> ·
-      <NuxtLink :to="`/orders/${order.id}`" class="font-medium text-indigo hover:underline">{{ t('orders.openPage') }}</NuxtLink>
+      <NuxtLink :to="`/orders/${order.id}`" class="font-medium text-indigo hover:underline">{{ t('board.panel.page') }}</NuxtLink>
     </template>
     <template #actions>
       <UiButton v-if="order.conversation_id" icon="chat" :label="t('board.openChat')" variant="ghost" size="sm" :to="{ path: '/inbox', query: { c: order.conversation_id } }" />
@@ -52,12 +52,12 @@ function changed() {
     <ChangeRequestCard :order="order" :can-update="canUpdate" :can-reply="canReply" narrow :level="3" class="rounded-card border border-indigo bg-surface px-3 py-2.5" @changed="changed" />
 
     <!-- Held, deposit, the confirmation ladder -->
-    <OrderPowerups :order="order" compact class="rounded-card border border-line bg-surface px-3 py-2.5 empty:hidden" @changed="changed" />
+    <OrderPowerups :order="order" compact @changed="changed" />
 
     <OrderRisk :order-id="order.id" class="rounded-card border border-line bg-surface px-3 py-2.5 empty:hidden" />
 
     <UiEndPanelSection :title="t('board.panel.address')">
-      <template #end><AddressConfidence :address="order.address" /><UiChip v-if="needsFix" tone="warn" icon="alert">{{ t('orders.needsFix') }}</UiChip></template>
+      <template #end><AddressConfidence :address="order.address" brief /><UiChip v-if="needsFix" tone="warn" icon="alert">{{ t('orders.needsFix') }}</UiChip></template>
       <p v-if="addressLine"><bdi>{{ addressLine }}</bdi></p>
       <p v-else class="text-muted">{{ t('orders.noAddress') }}</p>
       <p v-if="order.address?.landmark && !order.address?.line" class="text-caption text-muted"><bdi>{{ order.address.landmark }}</bdi></p>
@@ -76,7 +76,7 @@ function changed() {
       <UiButton v-else-if="block === 'address' && canUpdate" size="sm" :to="{ path: `/orders/${order.id}`, query: { edit: 'address' } }">{{ t('orders.fixAddress') }}</UiButton>
       <UiButton v-if="canResendConfirmation(order)" size="sm" variant="secondary" :loading="busy === 'resend'" :disabled="playing || !!busy" @click="emit('resend', order)">{{ t('ops.next.resend') }}</UiButton>
       <UiButton size="sm" variant="danger-quiet" :loading="busy === 'cancel'" :disabled="playing || !!busy" @click="emit('cancel', order)">{{ t('order.cancel') }}</UiButton>
-      <p v-if="block === 'change' || block === 'held'" class="basis-full text-caption text-muted">{{ t(`board.panel.blocked.${block}`) }}</p>
+      <p v-if="block === 'change' || block === 'held' || block === 'deposit'" class="basis-full text-caption text-muted">{{ t(`board.panel.blocked.${block}`) }}</p>
     </template>
   </UiEndPanel>
 </template>

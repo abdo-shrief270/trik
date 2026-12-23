@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BoardOrder } from '../composables/useBoard'
-import { waiting, type Stage } from '../utils/board'
+import { confirmBlock, waiting, type Stage } from '../utils/board'
 import type { TableColumn } from '../../ui/components/UiTable.vue'
 
 /**
@@ -17,6 +17,8 @@ const props = defineProps<{
   canUpdate: boolean
   playing: string[]
   current: string | null
+  /** The end panel is open beside it: it carries the actions, and the columns get narrower. */
+  compact?: boolean
   governorate: (code?: string | null) => string | null
   loading: boolean
   failed: boolean
@@ -35,7 +37,7 @@ const columns = computed<TableColumn[]>(() => [
   { id: 'risk', label: t('board.col.risk') },
   { id: 'step', label: t('board.col.step') },
   { id: 'waiting', label: t('board.col.waiting'), class: 'whitespace-nowrap' },
-  ...(actionable.value ? [{ id: 'actions', label: t('board.col.actions'), hideLabel: true, align: 'end' as const }] : []),
+  ...(actionable.value && !props.compact ? [{ id: 'actions', label: t('board.col.actions'), hideLabel: true, align: 'end' as const }] : []),
 ])
 const picked = computed({ get: () => [...props.selected], set: (ids: string[]) => emit('update:selected', new Set(ids)) })
 const waitTone = { muted: 'text-ink', warning: 'font-medium text-warning', danger: 'font-medium text-danger' } as const
@@ -66,10 +68,10 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
     @load-more="emit('loadMore')"
   >
     <template #head-amount="{ column }">
-      {{ column.label }}<UiHelp :title="t('help.payment.title')" :text="t('help.payment.body')" :href="helpUrl('board-row', locale)" />
+      {{ column.label }}<UiHelp v-if="!compact" :title="t('help.payment.title')" :text="t('help.payment.body')" :href="helpUrl('board-row', locale)" />
     </template>
     <template #head-risk="{ column }">
-      {{ column.label }}<UiHelp :title="t('help.risk.title')" :text="t('help.risk.body')" :href="helpUrl('refusal-risk', locale)" />
+      {{ column.label }}<UiHelp v-if="!compact" :title="t('help.risk.title')" :text="t('help.risk.body')" :href="helpUrl('refusal-risk', locale)" />
     </template>
     <template #cell-order="{ row: o }">
       <button type="button" class="relative rounded-chip font-semibold text-indigo hit-44 hover:underline" :aria-label="t('board.openOrder', { n: orderNo(o.number) })" @click.stop="emit('open', o)"><bdi dir="ltr">#{{ orderNo(o.number) }}</bdi></button>
@@ -79,8 +81,8 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
       <span class="flex items-center gap-2.5 stacked:justify-end">
         <UiAvatar :id="o.contact_id" :name="o.customer?.name || '?'" size="sm" class="stacked:hidden" />
         <span class="block min-w-0">
-          <span class="block max-w-48 truncate font-medium" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</span>
-          <span class="block max-w-48 truncate text-caption text-muted" dir="auto">{{ city(o) }}</span>
+          <span class="block truncate font-medium" :class="compact ? 'max-w-28' : 'max-w-48'"><bdi :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
+          <span class="block truncate text-caption text-muted" :class="compact ? 'max-w-28' : 'max-w-48'"><bdi>{{ city(o) }}</bdi></span>
         </span>
       </span>
     </template>
@@ -88,7 +90,7 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
       <bdi class="font-medium">{{ formatMoney(o.total, locale) }}</bdi>
       <span v-if="o.payment_method === 'prepaid'" class="block text-caption text-success">{{ t('board.prepaid') }}</span>
     </template>
-    <template #cell-risk="{ row: o }"><RiskMeter :score="o.risk_score" /></template>
+    <template #cell-risk="{ row: o }"><RiskMeter :score="o.risk_score" :words="!compact" /></template>
     <template #cell-step="{ row: o }"><BoardStep :order="o" :stage="stage" :playing="playing.includes(o.id)" /></template>
     <template #cell-waiting="{ row: o }">
       <span :class="waitTone[waited(o).tone]">{{ waited(o).parts.map((p) => t(`board.unit.${p.unit}`, { n: p.n })).join(' ') }}</span>
@@ -97,6 +99,7 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
       <span v-if="playing.includes(o.id)" class="sr-only">{{ t('ui.trikd') }}</span>
       <UiButton v-else-if="o.change_request?.status === 'pending'" size="sm" variant="secondary" class="stacked:w-full" :aria-label="t('board.reviewOne', { n: orderNo(o.number) })" @click.stop="emit('open', o)">{{ t('ops.change.review') }}</UiButton>
       <UiButton v-else-if="o.next_action === 'fix_address' && canUpdate" :to="{ path: `/orders/${o.id}`, query: { edit: 'address' } }" size="sm" variant="secondary" class="stacked:w-full" :aria-label="t('board.fixOne', { n: orderNo(o.number) })">{{ t('orders.fixAddress') }}</UiButton>
+      <UiButton v-else-if="canConfirm && (confirmBlock(o) === 'held' || confirmBlock(o) === 'deposit')" size="sm" variant="secondary" class="stacked:w-full" :aria-label="t('board.openOrder', { n: orderNo(o.number) })" @click.stop="emit('open', o)">{{ t('board.open') }}</UiButton>
       <UiButton v-else-if="o.next_action !== 'fix_address' && canConfirm" size="sm" variant="secondary" class="stacked:w-full" :aria-label="t('board.confirmOne', { n: orderNo(o.number) })" @click.stop="emit('confirm', o)">
         <UiIcon name="check" :size="14" />{{ t('board.confirm') }}
       </UiButton>

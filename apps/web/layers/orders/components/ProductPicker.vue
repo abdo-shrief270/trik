@@ -42,7 +42,7 @@ const stock = (n: number | null, inStock: boolean) => (n === null ? t(inStock ? 
     <ul v-else class="mt-3 divide-y divide-line-soft">
       <li v-for="p in found" :key="p.id" class="py-2.5">
         <div class="flex items-center gap-3">
-          <span class="min-w-0 flex-1"><bdi class="block truncate font-medium">{{ p.title }}</bdi><span class="block text-caption text-muted"><bdi>{{ [price(p), stock(p.stock, p.in_stock)].filter(Boolean).join(' · ') }}</bdi></span></span>
+          <span class="min-w-0 flex-1"><span class="block truncate font-medium"><bdi>{{ p.title }}</bdi></span><span class="block text-caption text-muted"><bdi>{{ [price(p), stock(p.stock, p.in_stock)].filter(Boolean).join(' · ') }}</bdi></span></span>
           <UiButton v-if="!p.variants.length" size="sm" variant="secondary" icon="plus" :label="t('create.pickAdd', { name: p.title })" @click="emit('pick', pickedItem(p))" />
         </div>
         <div v-if="p.variants.length" class="mt-2 flex flex-wrap gap-1.5">

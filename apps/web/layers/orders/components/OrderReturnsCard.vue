@@ -23,7 +23,7 @@ const { data } = useAsyncData(
 
 <template>
   <section v-if="data.length" class="rounded-card border border-line bg-surface p-4" aria-labelledby="order-returns">
-    <h2 id="order-returns" class="text-title">{{ t('order.page.returns') }}</h2>
+    <h2 id="order-returns" class="text-title font-semibold">{{ t('order.page.returns') }}</h2>
     <ul class="mt-2 divide-y divide-line-soft">
       <li v-for="r in data" :key="r.id">
         <NuxtLink :to="{ path: '/orders/returns', query: { r: r.id } }" class="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 hover:text-indigo">

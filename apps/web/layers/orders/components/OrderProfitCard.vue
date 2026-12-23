@@ -32,7 +32,7 @@ const missing = computed(() => (data.value?.missing ?? []).map((m) => t(`order.p
 <template>
   <section v-if="data" class="rounded-card border border-line bg-surface p-4" aria-labelledby="order-profit">
     <div class="flex items-center justify-between gap-3">
-      <h2 id="order-profit" class="text-title">{{ t(`order.profit.title.${data.outcome ?? 'open'}`) }}</h2>
+      <h2 id="order-profit" class="text-title font-semibold">{{ t(`order.profit.title.${data.outcome ?? 'open'}`) }}</h2>
       <UiChip v-if="data.estimated" tone="mute">{{ t('order.profit.estimate') }}</UiChip>
     </div>
     <dl class="mt-3 space-y-2">

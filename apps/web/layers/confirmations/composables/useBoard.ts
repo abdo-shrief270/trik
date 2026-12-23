@@ -83,16 +83,17 @@ export function useBoard(filters: Ref<BoardFilters>) {
     selected.value = allSelected.value ? new Set() : new Set(rows.value.map((o) => o.id))
   }
 
-  /** Runs a bulk action on the selected orders the action applies to (max 100 per call). */
-  async function bulk(action: 'confirm' | 'cancel' | 'remind', reason?: string, reasonCode?: CancelReasonCode) {
+  /** Runs a bulk action on the selected orders the action applies to (max 100 per call), or on `only` some of them. */
+  async function bulk(action: 'confirm' | 'cancel' | 'remind', reason?: string, reasonCode?: CancelReasonCode, only?: readonly string[]) {
     if (!eligibleFor(action, filters.value.stage)) return null
-    const ids = [...selected.value].slice(0, 100)
+    const ids = [...selected.value].filter((id) => !only || only.includes(id)).slice(0, 100)
     if (!ids.length) return null
     const res = await call(useApi().POST('/confirmation/bulk', {
       params: { header: { ...inWorkspace().header, 'Idempotency-Key': crypto.randomUUID() } },
       body: { action, order_ids: ids, ...(reason ? { reason } : {}), ...(reasonCode ? { reason_code: reasonCode } : {}) },
     }))
-    selected.value = new Set()
+    // what was left out (a change to decide, an unpaid deposit) stays selected
+    selected.value = new Set([...selected.value].filter((id) => !ids.includes(id)))
     await refresh()
     // which orders the action went through for: the page plays the confirm signature on those
     return { ...summarizeBulk(res.data ?? []), confirmed: (res.data ?? []).filter((r) => r.result === 'ok').map((r) => r.order_id ?? '') }

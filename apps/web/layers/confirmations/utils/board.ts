@@ -221,20 +221,22 @@ export function powerupFlags(o: { hold?: { reason?: string } | null; deposit?: {
 const OPEN_STATUSES = ['new', 'confirming', 'awaiting_deposit']
 
 /**
- * Why an order cannot be confirmed right now, or null when it can: it is not open any more, its address needs
- * fixing, a change is waiting for a decision, or it is held. The API refuses these too (409).
+ * Why an order cannot be confirmed from the board right now, or null when it can: it is not open any more, a change is
+ * waiting for a decision, it is held, its deposit is not in yet, or its address needs fixing. The API refuses all of
+ * these too (409) except a waiting change: confirming then would confirm what the customer no longer wants.
  */
-export function confirmBlock(o: { status?: string; next_action?: string | null; change_request?: { status?: string } | null; hold?: unknown } | null | undefined): 'closed' | 'address' | 'change' | 'held' | null {
+export function confirmBlock(o: { status?: string; next_action?: string | null; change_request?: { status?: string } | null; hold?: unknown; deposit?: { status?: string } | null } | null | undefined): 'closed' | 'address' | 'change' | 'held' | 'deposit' | null {
   if (!o || !o.status || !OPEN_STATUSES.includes(o.status)) return 'closed'
   if (o.change_request?.status === 'pending') return 'change'
   if (o.hold) return 'held'
+  if (o.deposit?.status === 'requested') return 'deposit'
   if (o.next_action === 'fix_address') return 'address'
   return null
 }
 
 /** A selection split by what Confirm would do: the orders it can confirm, and the others by reason (W8's note under the bar). */
-export function splitForConfirm<T extends { id: string; number?: string }>(orders: (T & Parameters<typeof confirmBlock>[0])[]): { ok: T[]; change: T[]; held: T[]; address: T[] } {
-  const out = { ok: [] as T[], change: [] as T[], held: [] as T[], address: [] as T[] }
+export function splitForConfirm<T extends { id: string; number?: string }>(orders: (T & Parameters<typeof confirmBlock>[0])[]): { ok: T[]; change: T[]; held: T[]; deposit: T[]; address: T[] } {
+  const out = { ok: [] as T[], change: [] as T[], held: [] as T[], deposit: [] as T[], address: [] as T[] }
   for (const o of orders) {
     const why = confirmBlock(o)
     if (why === null) out.ok.push(o)
@@ -261,7 +263,7 @@ export function countsWithPinned(counts: Partial<Record<Stage, number>>, stage: 
 }
 
 /** The icon and tone of a timeline event (UiTimeline): messages are chats, money is a card, a problem is red. */
-export function eventLook(type: string | undefined, data?: Record<string, unknown> | null): { icon: 'orders' | 'chat' | 'phone' | 'card' | 'alert' | 'edit' | 'truck' | 'check' | 'x' | 'flag' | 'user' | 'store' | 'star' | 'undo' | 'clock'; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' } {
+export function eventLook(type: string | undefined, data?: Record<string, unknown> | null): { icon: 'orders' | 'chat' | 'call' | 'card' | 'alert' | 'edit' | 'truck' | 'check' | 'x' | 'flag' | 'user' | 'store' | 'star' | 'undo' | 'clock'; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' } {
   const kind = type ?? ''
   if (kind === 'created') return { icon: 'orders', tone: 'neutral' }
   if (kind === 'status_changed') {
@@ -279,7 +281,7 @@ export function eventLook(type: string | undefined, data?: Record<string, unknow
   if (kind.startsWith('shipment_') || kind.startsWith('shipping_') || kind.startsWith('delivery_')) return { icon: 'truck', tone: 'info' }
   if (kind.startsWith('return_')) return { icon: 'undo', tone: 'warning' }
   if (kind.startsWith('review_')) return { icon: 'star', tone: 'neutral' }
-  if (kind === 'needs_call' || kind === 'needs_call_cleared' || kind === 'confirmation_escalated') return { icon: 'phone', tone: kind === 'needs_call_cleared' ? 'success' : 'warning' }
+  if (kind === 'needs_call' || kind === 'needs_call_cleared' || kind === 'confirmation_escalated') return { icon: 'call', tone: kind === 'needs_call_cleared' ? 'success' : 'warning' }
   if (/^(risk_|order_held|order_checks|address_flagged)/.test(kind)) return { icon: 'alert', tone: 'warning' }
   if (kind === 'address_captured' || kind === 'address_fixed' || kind === 'hold_released' || kind === 'change_approved') return { icon: 'check', tone: 'success' }
   if (kind === 'owner_changed') return { icon: 'user', tone: 'neutral' }

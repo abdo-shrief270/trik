@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting } from '../../layers/confirmations/utils/board'
+import { withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned } from '../../layers/confirmations/utils/board'
 
 describe('boardQuery', () => {
   it('sends only what is set, amounts in minor units', () => {
@@ -73,5 +73,28 @@ describe('optimistic confirm or cancel of one order', () => {
     expect(same.rows).toEqual(rows)
     expect(same.counts).toEqual({ new: 3 })
     expect(same.index).toBe(-1)
+  })
+})
+
+describe('confirming from the board (W8, M6)', () => {
+  const o = (id: string, over = {}) => ({ id, status: 'confirming', next_action: 'confirm', ...over })
+  it('splits a selection by what stops it, as the API would refuse it', () => {
+    const list = [o('ok'), o('change', { change_request: { status: 'pending' }, hold: {} }), o('held', { hold: { reason: 'risk_hold' } }), o('deposit', { deposit: { status: 'requested' } }), o('paid', { deposit: { status: 'paid' } }), o('address', { next_action: 'fix_address' }), o('gone', { status: 'shipped' })]
+    const s = splitForConfirm(list)
+    expect([s.ok, s.change, s.held, s.deposit, s.address].map((l) => l.map((x) => x.id))).toEqual([['ok', 'paid'], ['change'], ['held'], ['deposit'], ['address']])
+    expect(confirmBlock(null)).toBe('closed')
+  })
+  it('keeps a confirmed row in its place until its chip was read, and moves the count with it', () => {
+    const pinned = new Map([['b', { row: { id: 'b' }, index: 1 }]])
+    expect(withPinned([{ id: 'a' }, { id: 'c' }], pinned).map((x) => x.id)).toEqual(['a', 'b', 'c'])
+    // a refresh that still holds it does not draw it twice; a list that got shorter keeps it at the end
+    expect(withPinned([{ id: 'a' }, { id: 'b' }], pinned).map((x) => x.id)).toEqual(['a', 'b'])
+    expect(withPinned([], pinned).map((x) => x.id)).toEqual(['b'])
+    expect(countsWithPinned({ new: 22, confirmed: 62 }, 'new', 1)).toEqual({ new: 23, confirmed: 61 })
+  })
+  it('gives each event an icon that says what it was', () => {
+    expect(eventLook('delivery_status', { status: 'failed_attempt' })).toEqual({ icon: 'truck', tone: 'danger' })
+    expect(eventLook('status_changed', { to: 'confirmed' })).toEqual({ icon: 'check', tone: 'success' })
+    expect(eventLook('something_new')).toEqual({ icon: 'edit', tone: 'neutral' })
   })
 })

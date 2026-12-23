@@ -47,7 +47,7 @@ const items = computed<TimelineItem[]>(() => [...(data.value?.timeline ?? [])].r
   return {
     id: `${list.length - i}:${e.type}`,
     title: t(v.key, { ...v.params, from: statusName(v.params.from ?? ''), to: statusName(v.params.to ?? ''), store: storeName(v.params.store) }),
-    meta: [when(e.at), who ? t('order.page.by', { name: who }) : ''].filter(Boolean).join(' '),
+    meta: [when(e.at), who ? t('order.page.by', { name: isolate(who) }) : ''].filter(Boolean).join(' '),
     ...eventLook(e.type, e.data),
   }
 }))
@@ -57,7 +57,7 @@ const shown = computed(() => (all.value ? items.value : items.value.slice(0, SHO
 <template>
   <section :aria-label="t('board.timeline')">
     <div class="flex min-h-7 flex-wrap items-center justify-between gap-2">
-      <component :is="level === 2 ? 'h2' : 'h3'" :class="level === 2 ? 'text-title' : 'font-semibold'">{{ t('board.timeline') }}</component>
+      <component :is="level === 2 ? 'h2' : 'h3'" :class="level === 2 ? 'text-title font-semibold' : 'font-semibold'">{{ t('board.timeline') }}</component>
       <slot name="actions" />
     </div>
     <slot name="note" />

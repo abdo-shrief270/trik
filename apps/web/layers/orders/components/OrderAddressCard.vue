@@ -53,7 +53,7 @@ const fields = computed(() => {
 <template>
   <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="order-address">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 id="order-address" class="text-title">{{ t('order.address') }}</h2>
+      <h2 id="order-address" class="text-title font-semibold">{{ t('order.address') }}</h2>
       <span class="flex flex-wrap gap-1">
         <AddressConfidence :address="order.address" />
         <UiChip v-if="needsFix" tone="warn" icon="alert">{{ t('orders.needsFix') }}</UiChip>

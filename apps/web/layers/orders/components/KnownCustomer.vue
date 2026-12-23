@@ -50,7 +50,7 @@ const facts = computed(() => {
   <div role="status">
     <div v-if="known" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-line bg-surface-page px-3 py-2.5">
       <UiAvatar :id="known.id" :name="known.name || '?'" size="sm" />
-      <span class="min-w-0 flex-1"><span class="block font-medium"><bdi>{{ known.name ? t('create.known', { name: known.name }) : t('create.knownNoName') }}</bdi></span><span class="block text-caption text-muted">{{ facts }}</span></span>
+      <span class="min-w-0 flex-1"><span class="block font-medium">{{ known.name ? t('create.known', { name: isolate(known.name) }) : t('create.knownNoName') }}</span><span class="block text-caption text-muted">{{ facts }}</span></span>
       <UiChip v-if="known.blocked" tone="bad">{{ t('create.history.blocked') }}</UiChip>
       <UiChip v-if="known.value.refusal_rate" tone="bad">{{ t('create.history.refused', { share: formatPercent(known.value.refusal_rate, locale, 0) }) }}</UiChip>
       <UiChip v-else-if="known.value.refusal_rate === 0" tone="ok">{{ t('create.history.noRefusals') }}</UiChip>

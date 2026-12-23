@@ -159,11 +159,12 @@ async function openProof() {
 
 const depositOpen = computed(() => deposit.value?.status === 'requested' || deposit.value?.status === 'expired')
 const visible = computed(() => !!props.order.hold || (depositsOn.value && (!!props.order.deposit || (pending.value && props.order.payment_method === 'cod' && can('payments.deposits.record')))) || attempts.value.list.length > 0)
+const outcomeName = (a: Attempt) => (!a.outcome ? '' : te(`powerups.outcome.${a.outcome}`) ? t(`powerups.outcome.${a.outcome}`) : te(`board.callReason.${a.outcome}`) ? t(`board.callReason.${a.outcome}`) : '')
 const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`)
 </script>
 
 <template>
-  <section v-if="visible" class="space-y-4" :aria-label="t('powerups.title')">
+  <section v-if="visible" class="flex flex-col gap-3" :aria-label="t('powerups.title')">
     <!-- Held: nothing goes out and it can't be confirmed until someone releases it -->
     <div v-if="order.hold" class="rounded-control bg-danger-bg px-3 py-2.5 text-danger">
       <p class="flex items-start gap-2 font-semibold"><UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" />{{ t(`powerups.hold.reason.${order.hold.reason === 'duplicate' ? 'duplicate' : 'risk_hold'}`) }}</p>
@@ -172,7 +173,7 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
     </div>
 
     <!-- Deposit -->
-    <div v-if="depositsOn && (order.deposit || (pending && order.payment_method === 'cod' && can('payments.deposits.record')))" class="rounded-control border border-line p-4">
+    <div v-if="depositsOn && (order.deposit || (pending && order.payment_method === 'cod' && can('payments.deposits.record')))" class="rounded-card border border-line bg-surface" :class="compact ? 'px-3 py-2.5' : 'p-4'">
       <h3 class="flex items-center gap-1 font-semibold">{{ t('powerups.deposit.title') }}<UiHelp :title="t('powerups.deposit.title')" :text="t('powerups.deposit.help')" :href="helpUrl('confirmation-rules', locale)" /></h3>
       <template v-if="deposit">
         <p class="mt-2 flex flex-wrap items-center gap-2 text-body">
@@ -222,16 +223,16 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
     </div>
 
     <!-- The ladder: each step and what it cost (#194) -->
-    <div v-if="!compact && attempts.list.length" class="rounded-control border border-line p-4">
+    <div v-if="!compact && attempts.list.length" class="rounded-card border border-line bg-surface" :class="compact ? 'px-3 py-2.5' : 'p-4'">
       <h3 class="flex items-center justify-between gap-2 font-semibold">
         <span>{{ t('powerups.attempts.title') }}</span>
         <span class="text-caption font-normal text-muted tabular-nums" dir="ltr">{{ t('powerups.attempts.cost', { egp: attempts.costEgp.toFixed(2) }) }}</span>
       </h3>
       <ol class="mt-3 space-y-1.5 text-caption">
         <li v-for="a in attempts.list" :key="a.id" class="flex flex-wrap items-center gap-x-2">
-          <UiIcon :name="a.channel === 'call' ? 'phone' : 'inbox'" :size="14" class="text-muted" />
+          <UiIcon :name="a.channel === 'call' ? 'call' : 'inbox'" :size="14" class="text-muted" />
           <span class="font-medium">{{ stepName(a) }}</span>
-          <span v-if="a.outcome" class="text-muted">· {{ te(`powerups.outcome.${a.outcome}`) ? t(`powerups.outcome.${a.outcome}`) : te(`board.callReason.${a.outcome}`) ? t(`board.callReason.${a.outcome}`) : '' }}</span>
+          <span v-if="outcomeName(a)" class="text-muted">· {{ outcomeName(a) }}</span>
           <span class="ms-auto text-caption text-muted">{{ a.created_at ? clockTime(a.created_at, locale) : '' }}</span>
         </li>
       </ol>

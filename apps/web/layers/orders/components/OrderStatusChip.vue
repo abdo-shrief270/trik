@@ -8,5 +8,5 @@ const tone = computed(() => statusTone(props.status))
 </script>
 
 <template>
-  <UiChip :tone="tone"><BrandMark v-if="tone === 'trik'" tone="current" :size="16" />{{ tone === 'trik' ? t('ui.trikd') : t(`order.status.${status ?? 'new'}`) }}</UiChip>
+  <UiChip :tone="tone">{{ tone === 'trik' ? t('ui.trikd') : t(`order.status.${status ?? 'new'}`) }}</UiChip>
 </template>

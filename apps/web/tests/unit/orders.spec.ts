@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addressBody, addressForm, addressLooksComplete, draftTotals, emptyAddress, itemsSummary, missingAddressFields, parsePounds, validateDraft } from '../../layers/orders/utils/orders'
+import { addPicked, addressBody, addressForm, addressLooksComplete, draftTotals, emptyAddress, itemsSummary, missingAddressFields, needsCourier, parsePounds, paymentKind, phoneBody, phoneComplete, pickedItem, statusTone, validateDraft } from '../../layers/orders/utils/orders'
 
 describe('parsePounds', () => {
   it.each([
@@ -56,5 +56,39 @@ describe('cancellation reasons (#142)', () => {
       const labels = (await import(`../../i18n/locales/${lang}.json`)).default.cancelReasons as Record<string, string>
       for (const code of [...CANCEL_REASONS, 'customer_cancelled', 'unspecified']) expect(labels[code], `${lang}.${code}`).toBeTruthy()
     }
+  })
+})
+
+describe('the orders list', () => {
+  it('only a confirmed order is lime', () => {
+    expect(statusTone('confirmed')).toBe('trik')
+    for (const s of ['new', 'confirming', 'awaiting_deposit', 'ready_to_ship', 'shipped', 'delivered', 'returned', 'cancelled', undefined]) expect(statusTone(s)).not.toBe('trik')
+  })
+  it('says how it is paid', () => {
+    expect(paymentKind({ payment_method: 'cod' })).toBe('cod')
+    expect(paymentKind({ payment_method: 'cod', deposit: { status: 'requested' } })).toBe('deposit_cod')
+    expect(paymentKind({ payment_method: 'cod', deposit: { status: 'waived' } })).toBe('cod')
+    expect(paymentKind({ payment_method: 'prepaid', deposit: { status: 'paid' } })).toBe('prepaid')
+  })
+  it('hands over only confirmed orders without a shipment', () => {
+    expect(needsCourier({ status: 'confirmed', delivery: null })).toBe(true)
+    expect(needsCourier({ status: 'confirmed', delivery: { tracking_number: 'X' } })).toBe(false)
+    expect(needsCourier({ status: 'confirming' })).toBe(false)
+  })
+})
+
+describe('a new order from the catalogue', () => {
+  const dress = { title: 'Dress', sku: 'D', price: 119000, stock: 6, variants: [] }
+  it('fills the first empty row, then counts the same line up', () => {
+    const empty = { title: '', variant: '', quantity: '1', price: '' }
+    const one = addPicked([empty], pickedItem(dress))
+    expect(one).toEqual([{ title: 'Dress', variant: '', quantity: '1', price: '1190', sku: 'D', stock: 6 }])
+    expect(addPicked(one, pickedItem(dress))[0]!.quantity).toBe('2')
+    expect(addPicked(one, pickedItem(dress, { title: 'L', sku: null, price: 99950, stock: 0 }))[1]).toEqual({ title: 'Dress', variant: 'L', quantity: '1', price: '999.5', sku: 'D', stock: 0 })
+  })
+  it('reads a typed phone', () => {
+    expect(phoneBody('+٢٠ ١٠ 1234-5678')).toBe('+201012345678')
+    expect(phoneComplete('0101234567')).toBe(true)
+    expect(phoneComplete('01012')).toBe(false)
   })
 })

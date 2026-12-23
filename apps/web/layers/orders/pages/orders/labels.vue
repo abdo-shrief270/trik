@@ -22,7 +22,7 @@ const ready = computed(() => permsLoaded.value && !featuresPending.value)
 const allowed = computed(() => view('couriers') === 'on' && can('couriers.shipments.create') && can('orders.orders.view'))
 const ids = computed(() => labelIds(route.query.ids))
 const orders = useOrdersById(() => (ready.value && allowed.value && session.workspaceId ? ids.value : []))
-const words = computed(() => ({ building: t('order.building'), floor: t('order.floor'), apartment: t('orders.apartment') }))
+const words = computed(() => ({ building: t('order.building'), floor: t('order.floor'), apartment: t('orders.apartment'), comma: locale.value === 'ar' ? '، ' : ', ' }))
 const all = computed<Label[]>(() => ids.value.map((id) => orders.get(id)).filter((o) => !!o).map((o) => labelOf(o!, words.value)))
 const labels = computed(() => all.value.filter((l) => l.tracking))
 const skipped = computed(() => all.value.filter((l) => !l.tracking))
@@ -56,7 +56,7 @@ async function download() {
   <main class="label-page min-h-dvh bg-surface-sunken">
     <header class="flex min-h-topbar flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-gutter py-2 print:hidden">
       <UiButton to="/orders" variant="ghost" size="sm" icon="arrowStart" :label="t('labels.back')" />
-      <h1 class="text-title">{{ labels.length ? t('labels.count', { n: labels.length }, labels.length) : t('labels.title') }}</h1>
+      <h1 class="text-title font-semibold">{{ labels.length ? t('labels.count', { n: labels.length }, labels.length) : t('labels.title') }}</h1>
       <p class="text-caption text-muted max-md:order-last max-md:basis-full">{{ t('labels.size') }}</p>
       <div class="ms-auto flex gap-2">
         <UiButton size="sm" variant="secondary" :disabled="!labels.length || waiting" :loading="downloading" @click="download"><UiIcon name="download" :size="14" />{{ t('labels.pdf') }}</UiButton>
@@ -74,7 +74,7 @@ async function download() {
     <UiProblemState v-else-if="!allowed" :kind="view('couriers') === 'on' ? 'permission' : 'feature-off'" centered class="m-gutter" :title="view('couriers') === 'on' ? t('labels.denied') : t('returns.off.title')" :body="view('couriers') === 'on' ? undefined : t('returns.off.body')"><UiButton to="/orders" size="sm" variant="secondary">{{ t('labels.back') }}</UiButton></UiProblemState>
     <UiEmptyState v-else-if="!labels.length" centered class="m-gutter" icon="print" :title="t('labels.empty')" :body="t('labels.emptyBody')"><UiButton to="/orders" size="sm" variant="secondary">{{ t('labels.back') }}</UiButton></UiEmptyState>
     <!-- a label is wider than a small phone: it scrolls inside its own box, never the page -->
-    <div v-else class="label-sheet relative flex flex-wrap justify-center gap-5 overflow-x-auto p-3 md:p-5">
+    <div v-else class="label-sheet relative flex flex-wrap gap-5 overflow-x-auto p-3 md:justify-center md:p-5">
       <CourierLabel v-for="(l, i) in labels" :key="l.id" :label="l" :index="i + 1" :total="labels.length" :shop="session.workspace?.name ?? ''" :shop-phone="numbers[0]?.display_phone_number ?? null" :governorate="governorates.nameOf(l.governorate)" :date="date" />
     </div>
   </main>

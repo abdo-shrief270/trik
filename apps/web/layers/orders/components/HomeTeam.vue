@@ -31,7 +31,7 @@ const chats = (n: number) => t('home.team.chats', { n: formatNumber(n, locale.va
     <ul class="mt-2.5 space-y-2.5">
       <li v-for="a in agents" :key="a.user_id" class="flex items-center gap-2.5">
         <UiAvatar :id="a.user_id" :name="a.name || '?'" size="xs" />
-        <span class="min-w-0 flex-1 truncate"><bdi>{{ a.user_id === session.user?.id ? t('home.team.you', { name: a.name }) : a.name }}</bdi></span>
+        <span class="min-w-0 flex-1 truncate">{{ a.user_id === session.user?.id ? t('home.team.you', { name: isolate(a.name) }) : isolate(a.name) }}</span>
         <span class="text-caption text-muted">{{ a.status === 'online' ? chats(a.open_conversations) : t(`agentStatus.${a.status}`) }}</span>
         <span class="size-2 shrink-0 rounded-pill" :class="dot(a.status)" aria-hidden="true" />
         <span v-if="a.status === 'online'" class="sr-only">{{ t('agentStatus.online') }}</span>

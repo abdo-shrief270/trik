@@ -43,13 +43,13 @@ const status = computed({
 const returns = useStatusPages<Return>(() => ({ statuses: [status.value], on: on.value }), (s, cursor) =>
   call(useApi().GET('/returns', { params: { ...inWorkspace(), query: { per_page: 20, ...(s === 'all' ? {} : { status: s as NonNullable<Return['status']> }), ...(cursor ? { cursor } : {}) } } })))
 const returnCount = computed(() => (returns.loaded.value && !returns.error.value && !returns.hasMore.value ? returns.rows.value.length : null))
-const orders = useOrdersById(() => [...new Set([...returns.rows.value.map((r) => r.order_id), ...(picked.value ? [picked.value.order_id] : [])])])
 
 // ---- the open return (?r=): from the list, or read on its own when the list does not hold it ----
 const asideOpen = ref(false)
 const single = ref<Return | null>(null)
 const pickedId = computed(() => (typeof route.query.r === 'string' ? route.query.r : null))
 const picked = computed<Return | null>(() => (pickedId.value ? returns.rows.value.find((r) => r.id === pickedId.value) ?? (single.value?.id === pickedId.value ? single.value : null) : null))
+const orders = useOrdersById(() => [...new Set([...returns.rows.value.map((r) => r.order_id), ...(picked.value ? [picked.value.order_id] : [])])])
 async function readPicked(id: string | null) {
   if (!id || !on.value) return
   try {
@@ -150,7 +150,7 @@ watch(() => session.workspaceId, () => { acting.value = null; single.value = nul
 
       <!-- Delivery rescue -->
       <section v-if="!phone || tab === 'rescue'" class="min-w-0" aria-labelledby="rescue-title">
-        <div class="mb-2 flex flex-wrap items-baseline gap-x-2"><h2 id="rescue-title" class="text-title">{{ t('returns.rescue.title') }}</h2><p class="text-caption text-muted">{{ phone ? t('returns.rescue.sub') : t(`returns.rescue.view.${rescueTab}`) }}</p></div>
+        <div class="mb-2 flex flex-wrap items-baseline gap-x-2"><h2 id="rescue-title" class="text-title font-semibold">{{ t('returns.rescue.title') }}</h2><p class="text-caption text-muted">{{ phone ? t('returns.rescue.sub') : t(`returns.rescue.view.${rescueTab}`) }}</p></div>
         <UiFilterChips v-if="phone" v-model="rescueChip" class="mb-3" :label="t('returns.rescue.title')" :chips="RESCUE_VIEWS.map((v) => ({ id: v, label: t(`returns.rescue.view.${v}`), count: v === rescueTab ? rescueCount ?? undefined : undefined }))" />
         <UiTable
           :caption="t('returns.rescue.title')" :columns="rescueColumns" :rows="rescues.rows.value" stack :stack-below="720" :skeleton-rows="3"
@@ -177,7 +177,7 @@ watch(() => session.workspaceId, () => { acting.value = null; single.value = nul
 
       <!-- Returns and exchanges -->
       <section v-if="!phone || tab === 'returns'" class="min-w-0" aria-labelledby="returns-title">
-        <div class="mb-2 flex flex-wrap items-baseline gap-x-2"><h2 id="returns-title" class="text-title">{{ t('returns.list.title') }}</h2><p v-if="!phone" class="text-caption text-muted">{{ t(`returns.view.${status}`) }}</p></div>
+        <div class="mb-2 flex flex-wrap items-baseline gap-x-2"><h2 id="returns-title" class="text-title font-semibold">{{ t('returns.list.title') }}</h2><p v-if="!phone" class="text-caption text-muted">{{ t(`returns.view.${status}`) }}</p></div>
         <UiFilterChips v-if="phone" v-model="returnChip" class="mb-3" :label="t('returns.tabs.returns')" :chips="RETURN_VIEWS.map((v) => ({ id: v, label: t(`returns.view.${v}`), count: v === status ? returnCount ?? undefined : undefined }))" />
         <UiTable
           :caption="t('returns.list.title')" :columns="returnColumns" :rows="returns.rows.value" stack :stack-below="720" clickable :current="pickedId"
@@ -189,9 +189,9 @@ watch(() => session.workspaceId, () => { acting.value = null; single.value = nul
             <UiSkeleton v-if="orders.get(r.order_id) === undefined" class="h-4 w-14" />
             <button v-else type="button" class="relative font-semibold text-indigo hit-44 hover:underline" :aria-label="t('returns.open', { n: orderNo(orders.get(r.order_id)?.number ?? '') })" @click.stop="show(r)"><bdi dir="ltr">#{{ orderNo(orders.get(r.order_id)?.number ?? '') || '—' }}</bdi></button>
           </template>
-          <template #cell-customer="{ row: r }"><UiSkeleton v-if="orders.get(r.order_id) === undefined" class="h-4 w-24" /><bdi v-else class="block max-w-44 truncate font-medium">{{ orders.get(r.order_id)?.customer?.name || formatPhone(orders.get(r.order_id)?.customer?.phone) || '—' }}</bdi></template>
+          <template #cell-customer="{ row: r }"><UiSkeleton v-if="orders.get(r.order_id) === undefined" class="h-4 w-24" /><span v-else class="block max-w-44 truncate font-medium"><bdi>{{ orders.get(r.order_id)?.customer?.name || formatPhone(orders.get(r.order_id)?.customer?.phone) || '—' }}</bdi></span></template>
           <template #cell-kind="{ row: r }"><UiChip :tone="r.kind === 'exchange' ? 'info' : 'mute'">{{ t(`returns.kind.${r.kind}`) }}</UiChip></template>
-          <template #cell-reason="{ row: r }"><span>{{ t(`returns.reason.${r.reason_code}`) }}</span><bdi class="block max-w-56 truncate text-caption text-muted">{{ items(r) }}</bdi></template>
+          <template #cell-reason="{ row: r }"><span>{{ t(`returns.reason.${r.reason_code}`) }}</span><span class="block max-w-56 truncate text-caption text-muted"><bdi>{{ items(r) }}</bdi></span></template>
           <template #cell-status="{ row: r }"><UiChip :tone="returnTone(r.status)">{{ t(`returns.status.${r.status}`) }}</UiChip></template>
           <template #cell-asked="{ row: r }"><span class="text-muted">{{ relativeTime(r.created_at ?? '', locale) }}</span></template>
           <template #cell-action="{ row: r }"><UiButton v-if="can('couriers.returns.manage') && returnActions(r.status).length" size="sm" variant="secondary" class="stacked:w-full" @click.stop="show(r)">{{ t(r.status === 'requested' ? 'returns.review' : `returns.act.${returnActions(r.status)[0]}`) }}</UiButton></template>

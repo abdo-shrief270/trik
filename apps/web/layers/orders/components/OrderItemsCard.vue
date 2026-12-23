@@ -36,14 +36,14 @@ const lineStock = (n: number, title?: string) => {
 <template>
   <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="order-items">
     <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-      <h2 id="order-items" class="text-title">{{ t('orders.items') }}</h2>
+      <h2 id="order-items" class="text-title font-semibold">{{ t('orders.items') }}</h2>
       <p class="text-caption text-muted">{{ t('order.page.source', { store: t(`board.source.${order.source ?? 'chat'}`), at: placed }) }}</p>
     </div>
     <ul class="mt-2 divide-y divide-line-soft border-b border-line-soft">
       <li v-for="(i, n) in order.items" :key="n" class="flex items-start gap-3 py-2.5">
         <span class="min-w-0 flex-1">
-          <bdi class="block font-medium break-words">{{ i.title }}</bdi>
-          <bdi v-if="i.variant || i.sku" class="block text-caption text-muted">{{ [i.variant, i.sku && `SKU ${i.sku}`].filter(Boolean).join(' · ') }}</bdi>
+          <span class="block font-medium break-words"><bdi>{{ i.title }}</bdi></span>
+          <span v-if="i.variant || i.sku" class="block text-caption text-muted"><bdi v-if="i.variant">{{ i.variant }}</bdi><template v-if="i.variant && i.sku"> · </template><bdi v-if="i.sku" dir="ltr">SKU {{ i.sku }}</bdi></span>
           <UiChip v-if="lineStock(n, i.title)" class="mt-1" :tone="lineStock(n, i.title)!.available && lineStock(n, i.title)!.in_stock ? 'ok' : 'bad'">{{ lineStock(n, i.title)!.stock ? t('create.stock', { n: formatNumber(lineStock(n, i.title)!.stock!, locale) }) : t(lineStock(n, i.title)!.in_stock ? 'create.stockIn' : 'create.stockOut') }}</UiChip>
         </span>
         <bdi class="shrink-0 text-muted tabular-nums" dir="ltr">{{ i.quantity }} × {{ money(i.unit_price) }}</bdi>

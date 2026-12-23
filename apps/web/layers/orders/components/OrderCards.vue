@@ -4,7 +4,9 @@ import { paymentKind } from '../utils/orders'
 
 /** The orders list on a phone (W5-M): who and how much, where and when, then the status, how it is paid and the courier. */
 type Order = components['schemas']['Order']
-defineProps<{ rows: Order[]; city: (o: Order) => string; hasMore: boolean; loadingMore: boolean }>()
+defineProps<{ rows: Order[]; city: (o: Order) => string; hasMore: boolean; loadingMore: boolean; /** Rows carry a checkbox (while orders are being handed to couriers). */ selecting?: boolean }>()
+const selected = defineModel<string[]>('selected', { default: () => [] })
+const toggle = (id: string) => (selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id])
 const emit = defineEmits<{ loadMore: [] }>()
 const { t, locale } = useI18n()
 </script>
@@ -12,10 +14,11 @@ const { t, locale } = useI18n()
 <template>
   <div>
     <ul class="divide-y divide-line-soft border-y border-line-soft">
-      <li v-for="o in rows" :key="o.id">
-        <NuxtLink :to="`/orders/${o.id}`" class="block px-gutter py-3 transition-colors duration-fast hover:bg-surface-hover">
+      <li v-for="o in rows" :key="o.id" class="flex" :class="selected.includes(o.id) ? 'bg-surface-selected' : ''">
+        <UiCheckbox v-if="selecting" class="ms-4 mt-3" :model-value="selected.includes(o.id)" :label="t('board.rowLabel', { n: orderNo(o.number) })" hide-label @update:model-value="toggle(o.id)" />
+        <NuxtLink :to="`/orders/${o.id}`" class="block min-w-0 flex-1 px-gutter py-3 transition-colors duration-fast hover:bg-surface-hover">
           <span class="flex items-baseline justify-between gap-3">
-            <span class="min-w-0 truncate font-medium"><bdi :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi> <bdi dir="ltr" class="ms-1 font-semibold text-indigo">#{{ orderNo(o.number) }}</bdi></span>
+            <span class="flex min-w-0 gap-1.5 font-medium"><bdi class="min-w-0 truncate" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi><bdi dir="ltr" class="shrink-0 font-semibold text-indigo">#{{ orderNo(o.number) }}</bdi></span>
             <bdi class="shrink-0 font-semibold">{{ formatMoney(o.total, locale) }}</bdi>
           </span>
           <span class="block truncate text-caption text-muted"><bdi>{{ city(o) }}</bdi><template v-if="city(o)"> · </template>{{ shortTime(o.placed_at, locale) }}</span>

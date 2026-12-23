@@ -44,7 +44,7 @@ function reset() {
   initial = JSON.stringify(draft.items)
   shipping.value = minorToText(props.order.shipping?.amount)
   discount.value = minorToText(props.order.discount?.amount)
-  editing.value = kind.value === 'items'
+  editing.value = kind.value === 'items' && !proposed.value
   notify.value = props.canReply
   errors.value = {}
   tried.value = false
@@ -117,7 +117,7 @@ const statusName = (s: unknown) => t(`ops.change.status.${changeStatus(s) ?? 'ot
 <template>
   <section v-if="open || history.length" :aria-label="t('ops.change.title')">
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <component :is="level === 2 ? 'h2' : 'h3'" class="flex items-center gap-1" :class="level === 2 ? 'text-title' : 'font-semibold'">
+      <component :is="level === 2 ? 'h2' : 'h3'" class="flex items-center gap-1" :class="level === 2 ? 'text-title font-semibold' : 'font-semibold'">
         {{ t('ops.change.title') }}
         <UiHelp :title="t('ops.change.title')" :text="t('help.changeRequest.body')" :href="helpUrl('change-requests', locale)" />
       </component>
@@ -152,12 +152,12 @@ const statusName = (s: unknown) => t(`ops.change.status.${changeStatus(s) ?? 'ot
             <UiInput v-model="shipping" dir="ltr" inputmode="decimal" :disabled="busy" :label="t('orders.shipping')" :error="err('shipping')" />
             <UiInput v-model="discount" dir="ltr" inputmode="decimal" :disabled="busy" :label="t('orders.discount')" :error="err('discount')" />
           </div>
-          <dl class="space-y-1 rounded-control bg-surface-sunken px-3 py-2.5 text-body">
-            <div class="flex justify-between"><dt class="text-muted">{{ t('ops.change.oldTotal') }}</dt><dd class="tabular-nums"><bdi>{{ money(order.total?.amount) }}</bdi></dd></div>
-            <div class="flex justify-between font-semibold"><dt>{{ t('ops.change.newTotal') }}</dt><dd class="tabular-nums"><bdi>{{ money(totals.total) }}</bdi></dd></div>
-          </dl>
         </template>
         <UiButton v-else variant="secondary" size="sm" @click="editing = true"><UiIcon name="rules" :size="15" />{{ t('ops.change.editItems') }}</UiButton>
+        <dl v-if="editing || proposed" class="space-y-1 rounded-control bg-surface-sunken px-3 py-2.5 text-body">
+          <div class="flex justify-between"><dt class="text-muted">{{ t('ops.change.oldTotal') }}</dt><dd class="tabular-nums"><bdi>{{ money(order.total?.amount) }}</bdi></dd></div>
+          <div class="flex justify-between font-semibold"><dt>{{ t('ops.change.newTotal') }}</dt><dd class="tabular-nums"><bdi>{{ money(totals.total) }}</bdi></dd></div>
+        </dl>
 
         <UiSwitch v-model="notify" :label="t('ops.change.notify')" :description="canReply ? t('ops.change.notifyHint') : t('ops.change.notifyDenied')" :disabled="!canReply || busy" />
 

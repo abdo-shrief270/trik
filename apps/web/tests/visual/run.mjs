@@ -249,7 +249,7 @@ async function act(page, job) {
   if (job.name === 'returns-record') await click('main header button.ms-auto, main header div.ms-auto > button:last-child')
   if (job.name === 'returns-reschedule') await click('main [data-row-key] button.stacked\\:w-full')
   if (job.name === 'confirmations-selected') {
-    const boxes = page.locator('main tbody input[type=checkbox]')
+    const boxes = page.locator('main tbody input[type=checkbox], main li[data-row-key] input[type=checkbox]')
     if ((await boxes.count()) > 1) {
       await boxes.nth(0).check({ force: true })
       await boxes.nth(1).check({ force: true })
@@ -319,6 +319,9 @@ async function shoot(browser, base, job) {
     fs.mkdirSync(path.join(OUT, app), { recursive: true })
     await page.screenshot({ path: path.join(OUT, file), fullPage: true })
     result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid' }
+    // a page that crashed shows Nuxt's own error page, which passes every layout check
+    const crashed = await page.evaluate(() => (/^\s*(404|500)\s*$/.test(document.querySelector('h1')?.textContent ?? '') ? document.body.innerText.replace(/\s+/g, ' ').slice(0, 160) : ''))
+    if (crashed) result.failed = `the app crashed: ${crashed}`
   } catch (e) {
     result = { failed: String(e).slice(0, 200) }
   }

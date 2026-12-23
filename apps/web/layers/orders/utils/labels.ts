@@ -36,9 +36,9 @@ export interface Label {
 }
 
 /** What one label prints, from the order. An order without a tracking number has no label (`tracking: null`). */
-export function labelOf(o: LabelOrder, words: { building: string; floor: string; apartment: string }): Label {
+export function labelOf(o: LabelOrder, words: { building: string; floor: string; apartment: string; comma?: string }): Label {
   const a = o.address ?? {}
-  const first = [a.building && `${words.building} ${a.building}`, a.street, a.floor && `${words.floor} ${a.floor}`, a.apartment && `${words.apartment} ${a.apartment}`].filter(Boolean).join(', ')
+  const first = [a.building && `${words.building} ${a.building}`, a.street, a.floor && `${words.floor} ${a.floor}`, a.apartment && `${words.apartment} ${a.apartment}`].filter(Boolean).join(words.comma ?? ', ')
   const lines = [first, a.landmark ?? ''].filter(Boolean)
   return {
     id: o.id,

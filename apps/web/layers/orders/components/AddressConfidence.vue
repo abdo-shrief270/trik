@@ -4,9 +4,10 @@ import { CONFIDENCE_TONE, addressConfidence, type ScoredAddress } from '../utils
 /**
  * How sure Trik is about a delivery address (0–100, from the normaliser's `address.check`). As a badge (lists, the
  * board), or with `detail` the score, the seller's line and what was read (the order page, the board drawer).
+ * `brief` keeps the level for screen readers only (a narrow panel's title row).
  * Renders nothing until the address is scored. The level is always written out, never colour alone.
  */
-const props = defineProps<{ address: ScoredAddress | null | undefined; detail?: boolean }>()
+const props = defineProps<{ address: ScoredAddress | null | undefined; detail?: boolean; brief?: boolean }>()
 const { t, locale } = useI18n()
 const c = computed(() => addressConfidence(props.address))
 const barTone = { low: 'warning', fair: 'indigo', good: 'success' } as const
@@ -33,5 +34,5 @@ const barTone = { low: 'warning', fair: 'indigo', good: 'success' } as const
         </li>
       </ul>
   </section>
-  <UiChip v-else-if="c" :tone="({ low: 'warn', fair: 'mute', good: 'ok' } as const)[c.level]" :icon="c.level === 'good' ? 'check' : undefined">{{ t('orders.confidence.short', { n: c.score }) }} · {{ t(`orders.confidence.level.${c.level}`) }}</UiChip>
+  <UiChip v-else-if="c" :tone="({ low: 'warn', fair: 'mute', good: 'ok' } as const)[c.level]" :icon="c.level === 'good' ? 'check' : undefined">{{ t('orders.confidence.short', { n: c.score }) }}<span :class="brief ? 'sr-only' : ''"> · {{ t(`orders.confidence.level.${c.level}`) }}</span></UiChip>
 </template>

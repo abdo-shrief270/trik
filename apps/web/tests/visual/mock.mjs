@@ -993,7 +993,7 @@ function dayOrder(i) {
     address: { raw: `${street} ${area} جنب المسجد الدور 3`, country: 'EG', region: governorate, governorate, area, street, building: '14', floor: '3', apartment: null, landmark: 'جنب المسجد', line: `${street}، عمارة 14، ${area}`, needs_fix: !!x.fix, fixed_at: null, confidence,
       check: { confidence, low: confidence < 60, low_below: 60, reasons: [{ code: 'street_present', points: 20, ar: 'فيه اسم شارع', en: 'Street name found' }, { code: 'area_unknown', points: -15, ar: 'المنطقة مش معروفة', en: 'Area not recognised' }] } },
     delivery: x.delivery ?? { courier: null, tracking_number: null, tracking_url: null, status: null, status_at: null }, delivered_at: x.delivered_at ?? null,
-    note: i === 0 ? 'العميلة طلبت التوصيل قبل الجمعة. كلمها قبل ما المندوب يتحرك.' : null, placed_at: ago(1 + i * 5), confirmed_at: null, cancelled_at: null, shipped_at: null, owner_id: i % 3 ? null : uuid('user', 1), conversation_id: id, items_edited_at: null,
+    note: i === 0 ? 'العميلة طلبت التوصيل قبل الجمعة. كلمها قبل ما المندوب يتحرك.' : null, placed_at: ago(1 + i * 5), confirmed_at: null, cancelled_at: null, shipped_at: null, owner_id: i % 3 ? null : member(2), conversation_id: id, items_edited_at: null,
     needs_call: x.needs_call ?? null, hold: x.hold ?? null, deposit: x.deposit ?? null, checks: x.checks ?? [], risk_action: null, change_request: x.change ? changeRequest(id) : null, branch_id: null,
   }
 }
@@ -1033,6 +1033,10 @@ function ordersPack(pathname, method, state, url) {
       const rows = SHOP_DAY.filter((o) => o.stage === stage).sort((a, b) => b.waiting_seconds - a.waiting_seconds)
       return { status: 200, body: { stage, counts: { new: 6, awaiting_customer: 14, needs_call: 9, confirmed: 61, cancelled: 7 }, data: rows.map(mask), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
     }
+    if (/^\/orders\/[^/]+\/change-requests$/.test(pathname) && state !== 'shipped' && state !== 'book' && pathname.split('/')[2] !== FIRST_ID) return ok([])
+    if (/^\/orders\/[^/]+\/deposit$/.test(pathname)) return ok({ id: uuid('deposit', 1), order_id: FIRST_ID, status: 'requested', method: 'manual', amount: EGP(200), expires_at: new Date(Date.now() + 12 * 3_600_000).toISOString(), gateway: null, link_url: null, received_via: null, waive_reason: null, has_proof: false })
+    if (/^\/orders\/[^/]+\/attempts$/.test(pathname)) return ok([['whatsapp', 'first', 'sent', 1], ['whatsapp', 'reminder', 'sent', 0.7], ['call', 'call', 'no_answer', 0.4]].map(([channel, step, outcome, h], i) => ({ id: uuid('attempt', i), channel, step, outcome, message_id: null, cost_micros: 3600, agent_id: null, note: null, callback_at: null, created_at: ago(h) })), { meta: { cost_micros: 7200, cost_egp: { currency: 'EGP', amount_minor: 36, estimate: true } } })
+    if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
     if (/^\/orders\/[^/]+\/timeline$/.test(pathname)) return ok(ORDER_TIMELINE)
     if (/^\/orders\/[^/]+\/risk$/.test(pathname)) return ok({ order_id: SHOP_DAY[0].id, score: 72, threshold: 60, flagged: true, top: REASONS.slice(0, 2), reasons: REASONS, model: 'rules-1', computed_at: ago(1) })
     if (/^\/orders\/[^/]+\/returns$/.test(pathname)) return ok([])
@@ -1052,6 +1056,8 @@ function ordersPack(pathname, method, state, url) {
   if (/^\/returns\/[^/]+\/photos\//.test(pathname)) return { png: PIXEL }
   if (/^\/returns\/[^/]+/.test(pathname)) return ok(RETURNS[0])
   if (pathname === '/risk/estimate') return ok({ score: 34, threshold: 60, flagged: false, top: REASONS.slice(0, 2), reasons: [REASONS[1], REASONS[2], REASONS[3]], history: { orders: 2, delivered: 2, refused: 0, cancelled: 0 }, model: 'rules-1', estimate: true })
+  // the numbers above the board and on Home; the report's own page asks for a longer period and keeps its generated story
+  if (pathname === '/analytics/confirmation' && q.get('from') === q.get('to') && !blank) return ok({ from: dayOf(0), to: dayOf(0), timezone: 'Africa/Cairo', totals: { placed: 84, confirmed: 61, cancelled: 10, open: 13 }, confirmation_rate: 0.86, cancellation_rate: 0.14, time_to_confirm: { median_minutes: 14, p90_minutes: 160, within_hour_share: 0.72 }, by_channel: { whatsapp: 44, agent: 17 }, cancellation_reasons: [], daily: [] })
   if (pathname === '/analytics/profit') {
     const totals = { orders: 214, delivered: 160, refused: 12, cancelled: 20, open: 22, estimated_orders: 22, units: 260, revenue: 21400000, product_cost: 9800000, shipping_cost: 1284000, return_cost: 72000, cod_fee: 214000, payment_fee: 0, message_cost: 41000, ad_cost: 2563000, unallocated_cost: 0, profit: blank ? 0 : 7426000, margin: 0.35 }
     return ok({ from: dayOf(20), to: dayOf(0), timezone: 'Africa/Cairo', by: 'day', currency: 'EGP', totals, groups: [], refreshed_at: ago(2) })

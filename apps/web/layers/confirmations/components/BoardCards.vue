@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BoardOrder } from '../composables/useBoard'
-import { waiting, type Stage } from '../utils/board'
+import { confirmBlock, waiting, type Stage } from '../utils/board'
 
 /**
  * The board on a phone (W3-M): one row per order with its checkbox, amount, how long it has waited, its chips and
@@ -43,9 +43,9 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
         <UiCheckbox v-if="canConfirm" class="mt-0.5" :model-value="selected.has(o.id)" :label="t('board.rowLabel', { n: orderNo(o.number) })" hide-label @update:model-value="emit('toggle', o.id)" />
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline justify-between gap-3">
-            <button type="button" class="relative min-w-0 truncate text-start font-medium hit-44" :aria-label="t('board.openOrder', { n: orderNo(o.number) })" @click="emit('open', o)">
-              <bdi :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi>
-              <bdi dir="ltr" class="ms-1.5 font-semibold text-indigo">#{{ orderNo(o.number) }}</bdi>
+            <button type="button" class="relative flex min-w-0 gap-1.5 text-start font-medium hit-44" :aria-label="t('board.openOrder', { n: orderNo(o.number) })" @click="emit('open', o)">
+              <bdi class="min-w-0 truncate" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi>
+              <bdi dir="ltr" class="shrink-0 font-semibold text-indigo">#{{ orderNo(o.number) }}</bdi>
             </button>
             <bdi class="shrink-0 font-semibold">{{ formatMoney(o.total, locale) }}</bdi>
           </div>
@@ -62,10 +62,11 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
               <template v-if="actionable">
                 <UiButton v-if="o.change_request?.status === 'pending'" variant="secondary" :aria-label="t('board.reviewOne', { n: orderNo(o.number) })" @click="emit('open', o)">{{ t('ops.change.review') }}</UiButton>
                 <UiButton v-else-if="o.next_action === 'fix_address' && canUpdate" variant="secondary" :to="{ path: `/orders/${o.id}`, query: { edit: 'address' } }" :aria-label="t('board.fixOne', { n: orderNo(o.number) })">{{ t('orders.fixAddress') }}</UiButton>
+                <UiButton v-else-if="canConfirm && (confirmBlock(o) === 'held' || confirmBlock(o) === 'deposit')" variant="secondary" :aria-label="t('board.openOrder', { n: orderNo(o.number) })" @click="emit('open', o)">{{ t('board.open') }}</UiButton>
                 <UiButton v-else-if="o.next_action !== 'fix_address' && canConfirm" variant="secondary" :aria-label="t('board.confirmOne', { n: orderNo(o.number) })" @click="emit('confirm', o)"><UiIcon name="check" :size="16" />{{ t('board.confirm') }}</UiButton>
               </template>
               <UiMenu :label="t('board.moreFor', { n: orderNo(o.number) })" placement="end" width="w-56">
-                <template #trigger="{ toggle, attrs }"><UiButton icon="dots" :label="t('board.moreFor', { n: orderNo(o.number) })" variant="secondary" v-bind="attrs" @click="toggle" /></template>
+                <template #trigger="{ toggle, attrs }"><UiButton icon="more" :label="t('board.moreFor', { n: orderNo(o.number) })" variant="secondary" v-bind="attrs" @click="toggle" /></template>
                 <template #default="{ close }">
                   <UiMenuItem icon="orders" :to="`/orders/${o.id}`">{{ t('orders.openPage') }}</UiMenuItem>
                   <UiMenuItem v-if="o.conversation_id" icon="chat" :to="{ path: '/inbox', query: { c: o.conversation_id } }">{{ t('board.openChat') }}</UiMenuItem>

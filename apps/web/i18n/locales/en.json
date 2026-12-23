@@ -1300,7 +1300,8 @@
         "none": "None of these can be confirmed yet.",
         "change": "{orders} has a change to decide. | {orders} have changes to decide.",
         "held": "{orders} is held. | {orders} are held.",
-        "address": "{orders} needs its address fixed. | {orders} need their addresses fixed."
+        "address": "{orders} needs its address fixed. | {orders} need their addresses fixed.",
+        "deposit": "{orders} waits for its deposit. | {orders} wait for their deposits."
       }
     },
     "reason": "Reason (optional)",
@@ -1440,8 +1441,10 @@
       "address": "Delivery address",
       "blocked": {
         "change": "You can confirm once the change request is approved or rejected.",
-        "held": "You can confirm once the hold is released."
-      }
+        "held": "You can confirm once the hold is released.",
+        "deposit": "You can confirm once the deposit is recorded or waived."
+      },
+      "page": "Order page"
     },
     "more": "More filters",
     "also": "Go to",
@@ -1461,7 +1464,8 @@
       "confirm": "confirm"
     },
     "timelineAll": "Show all {n}",
-    "timelineLess": "Show less"
+    "timelineLess": "Show less",
+    "open": "Open"
   },
   "rules": {
     "title": "Confirmation rules",

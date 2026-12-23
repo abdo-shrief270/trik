@@ -90,7 +90,7 @@ const waitingItems = computed<SideItem[]>(() => [
 const orderItems = computed<SideItem[]>(() => [
   { key: 'new', label: t('board.stage.new'), icon: 'orders', to: board('new'), count: counts.value?.new },
   { key: 'awaiting', label: t('home.kpi.awaiting'), icon: 'confirm', to: board('awaiting_customer'), count: counts.value?.awaiting_customer },
-  { key: 'calls', label: t('board.stage.needs_call'), icon: 'phone', to: board('needs_call'), count: counts.value?.needs_call, tone: counts.value?.needs_call ? 'danger' : 'default' },
+  { key: 'calls', label: t('board.stage.needs_call'), icon: 'call', to: board('needs_call'), count: counts.value?.needs_call, tone: counts.value?.needs_call ? 'danger' : 'default' },
   { key: 'fix', label: t('orders.needsFix'), icon: 'alert', to: { path: '/orders', query: { fix: '1' } } },
   ...(work.seesRescues.value ? [{ key: 'rescue', label: t('home.side.issues'), icon: 'truck' as const, to: '/orders/returns', count: work.data.value?.rescueCount }] : []),
 ])
@@ -130,7 +130,7 @@ const loadError = computed(() => work.data.value?.failed ?? null)
     </template>
 
     <template #topbar>
-      <span class="text-caption text-muted max-md:order-last max-md:basis-full">{{ date }}</span>
+      <span class="text-caption text-muted">{{ date }}</span>
       <UiMenu v-if="canReport" class="ms-auto" :label="t('home.period.label')" placement="end" width="w-44">
         <template #trigger="{ toggle, attrs }">
           <UiButton size="sm" variant="secondary" v-bind="attrs" @click="toggle"><UiIcon name="clock" :size="14" />{{ t(`home.period.${period}`) }}<UiIcon name="chevronDown" :size="14" /></UiButton>
@@ -165,7 +165,7 @@ const loadError = computed(() => work.data.value?.failed ?? null)
         <div class="flex min-w-0 flex-col gap-5">
           <section class="overflow-hidden rounded-card border border-line bg-surface" aria-labelledby="do-next" :aria-busy="work.loading.value || undefined">
             <header class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-line px-4 py-3">
-              <h2 id="do-next" class="text-title">{{ t('home.next.title') }}</h2>
+              <h2 id="do-next" class="text-title font-semibold">{{ t('home.next.title') }}</h2>
               <p class="text-caption text-muted max-md:order-last max-md:basis-full">{{ t('home.next.sub') }}</p>
               <NuxtLink v-if="work.seesOrders.value" to="/confirmations" class="relative ms-auto text-caption font-medium text-indigo hit-44 hover:underline">{{ t('home.next.all') }}</NuxtLink>
             </header>

@@ -223,7 +223,7 @@ const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
           <UiButton v-if="canUpdate && !editing" size="sm" variant="secondary" class="max-desk:hidden" @click="startEdit"><UiIcon name="edit" :size="14" />{{ t('order.page.edit') }}</UiButton>
           <UiButton v-if="canAct" size="sm" variant="danger-quiet" class="max-desk:hidden" :disabled="!!busy" @click="cancelOpen = true">{{ t('order.cancel') }}</UiButton>
           <UiMenu v-if="chat || canLabel || canUpdate || canAct || canReturn || tel" :label="t('order.page.more')" placement="end" width="w-60" :class="canReturn || canResendConfirmation(order) ? '' : 'desk:hidden'">
-            <template #trigger="{ toggle, attrs }"><UiButton size="sm" variant="secondary" icon="dots" :label="t('order.page.more')" v-bind="attrs" @click="toggle" /></template>
+            <template #trigger="{ toggle, attrs }"><UiButton size="sm" variant="secondary" icon="more" :label="t('order.page.more')" v-bind="attrs" @click="toggle" /></template>
             <template #default="{ close }">
               <UiMenuItem v-if="canAct && canResendConfirmation(order)" icon="send" :disabled="resending || !!busy" @click="close(); resend()">{{ t('ops.next.resend') }}</UiMenuItem>
               <UiMenuItem v-if="canReturn" icon="undo" @click="close(); recording = true">{{ t('order.page.recordReturn') }}</UiMenuItem>
@@ -308,7 +308,7 @@ const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
               </div>
               <OrderCustomerCard v-else-if="card === 'customer'" v-model:owner="owner" :order="order" :owner-options="ownerOptions" :can-update="canUpdate" />
               <!-- Hold, deposit and the confirmation ladder (#190–#194) -->
-              <OrderPowerups v-else-if="card === 'powerups'" :order="order" class="rounded-card border border-line bg-surface p-4 empty:hidden" @changed="opsChanged" />
+              <OrderPowerups v-else-if="card === 'powerups'" :order="order" @changed="opsChanged" />
               <OrderRisk v-else-if="card === 'risk'" :order-id="order.id" :refresh-key="activityKey" :level="2" all class="rounded-card border border-line bg-surface p-4" />
               <OrderProfitCard v-else-if="card === 'profit'" :order-id="order.id" :refresh-key="activityKey" />
               <OrderReturnsCard v-else-if="card === 'returns'" :order-id="order.id" :refresh-key="activityKey" />
@@ -319,7 +319,7 @@ const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
 
       <UiBottomBar v-if="chat || tel || (canAct && !playing)" :label="t('order.page.actions')" phone-only>
         <UiButton v-if="chat" class="!flex-none" size="lg" variant="secondary" icon="chat" :label="t('board.openChat')" :to="chat" />
-        <UiButton v-if="tel" class="!flex-none" size="lg" variant="secondary" icon="phone" :label="t('order.page.call')" :to="tel" />
+        <UiButton v-if="tel" class="!flex-none" size="lg" variant="secondary" icon="call" :label="t('order.page.call')" :to="tel" />
         <template v-if="canAct && !playing">
           <UiButton v-if="!needsFix" size="lg" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="18" />{{ t('order.confirm') }}</UiButton>
           <UiButton v-else-if="canUpdate && !editing" size="lg" @click="startEdit">{{ t('orders.fixAddress') }}</UiButton>

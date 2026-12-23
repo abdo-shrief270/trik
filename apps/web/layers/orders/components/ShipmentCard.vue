@@ -64,7 +64,7 @@ const dot = { done: 'border-success bg-success text-white', current: 'border-ind
 <template>
   <section :aria-label="t('ops.shipment.title')">
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <component :is="level === 2 ? 'h2' : 'h3'" class="flex items-center gap-1" :class="level === 2 ? 'text-title' : 'font-semibold'">
+      <component :is="level === 2 ? 'h2' : 'h3'" class="flex items-center gap-1" :class="level === 2 ? 'text-title font-semibold' : 'font-semibold'">
         {{ t('ops.shipment.title') }}
         <UiHelp :title="t('ops.shipment.title')" :text="t('help.shipment.body')" :href="helpUrl('order-shipping', locale)" />
       </component>

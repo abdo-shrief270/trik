@@ -38,7 +38,7 @@ const addressLine = computed(() => {
       <UiEndPanelSection :title="t('orders.items')">
         <ul class="space-y-1.5">
           <li v-for="(i, n) in order.items" :key="n" class="flex items-start justify-between gap-3">
-            <span class="min-w-0"><bdi class="block truncate">{{ i.title }}</bdi><span class="block text-caption text-muted"><bdi>{{ [i.variant, `×${i.quantity}`].filter(Boolean).join(' · ') }}</bdi></span></span>
+            <span class="min-w-0"><span class="block truncate"><bdi>{{ i.title }}</bdi></span><span class="block text-caption text-muted"><bdi>{{ [i.variant, `×${i.quantity}`].filter(Boolean).join(' · ') }}</bdi></span></span>
             <bdi class="shrink-0 tabular-nums">{{ money(i.total) }}</bdi>
           </li>
         </ul>
@@ -54,10 +54,10 @@ const addressLine = computed(() => {
       </UiEndPanelSection>
 
       <OrderRisk :order-id="order.id" class="rounded-card border border-line bg-surface px-3 py-2.5 empty:hidden" />
-      <OrderPowerups :order="order" compact class="rounded-card border border-line bg-surface px-3 py-2.5 empty:hidden" />
+      <OrderPowerups :order="order" compact />
 
       <UiEndPanelSection :title="t('board.panel.address')">
-        <template #end><AddressConfidence :address="order.address" /></template>
+        <template #end><AddressConfidence :address="order.address" brief /></template>
         <p v-if="addressLine"><bdi>{{ addressLine }}</bdi></p>
         <p v-else class="text-muted">{{ t('orders.noAddress') }}</p>
         <p v-if="order.delivery?.courier" class="mt-1 text-caption text-muted"><bdi>{{ order.delivery.courier }}</bdi></p>

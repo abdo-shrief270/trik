@@ -146,3 +146,6 @@ export const phoneBody = (typed: string): string => typed.replace(/[٠-٩]/g, (d
 
 /** Enough of a phone to look its customer up or to score its risk (POST /orders' own limits). */
 export const phoneComplete = (typed: string): boolean => { const n = phoneBody(typed).replace(/\D/g, '').length; return n >= 10 && n <= 15 }
+
+/** A name inside a sentence of the other direction: Unicode isolates keep the words around it in their places. */
+export const isolate = (text: string | null | undefined): string => (text ? `\u2068${text}\u2069` : '')
