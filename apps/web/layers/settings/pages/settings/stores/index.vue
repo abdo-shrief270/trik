@@ -241,7 +241,7 @@ const broken = computed(() => stores.value.filter((s) => s.status === 'active' &
 const columns = computed<TableColumn[]>(() => [
   { id: 'store', label: t('settingsUi.stores.store'), primary: true },
   { id: 'status', label: t('settingsUi.status') },
-  { id: 'import', label: t('stores.import'), class: 'max-w-32' },
+  { id: 'import', label: t('stores.import'), class: 'unstacked:max-w-32' },
   { id: 'heard', label: t('settingsUi.stores.heard'), class: 'whitespace-nowrap' },
   { id: 'counts', label: t('stores.counts.title') },
 ])

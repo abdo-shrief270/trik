@@ -746,6 +746,15 @@ const LOCALE_EN = JSON.parse(fs.readFileSync(new URL('../../i18n/locales/en.json
 const permissionKeys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [`${p}${k}`] : permissionKeys(v, `${p}${k}.`)))
 function settingsScreens(pathname, method) {
   const ok = (data, meta) => ({ status: method === 'POST' ? 201 : 200, body: meta ? { data, meta } : { data } })
+  // three stores, one of each kind that has its own page: Shopify, a Google Sheet that is set up, and a custom store
+  if (pathname === '/commerce/stores' && method === 'GET') {
+    const store = (i, platform, name, shop, over = {}) => ({ id: uuid('store', i), platform, shop_domain: shop, name, account: null, status: 'active', scopes: [], installed_at: ago(900), uninstalled_at: null, last_webhook_at: ago(1), backfill: { status: 'done', since: ago(2400), imported: 1284, skipped: 6, started_at: ago(900), finished_at: ago(899), error: null }, settings: {}, capabilities: ['orders_in', 'status_out', 'backfill'], url: null, health: { last_sync_at: ago(1), last_error: null, last_error_detail: null, last_error_at: null }, counts: { products: 0, customers: 0, open_carts: 0 }, sheet: null, ...over })
+    return ok([
+      store(1, 'shopify', 'بيت القطن', 'cotton-house.myshopify.com', { settings: { tag_orders: true, write_address: true, cancel_in_store: false, write_fulfillment: false }, capabilities: ['orders_in', 'status_out', 'backfill', 'products', 'customers', 'carts', 'fulfillment_out'], counts: { products: 148, customers: 2310, open_carts: 12 } }),
+      store(2, 'sheets', 'طلبات الموقع', 'demo-spreadsheet-id-000000000000000', { account: 'orders@example.test', url: 'https://docs.google.com/spreadsheets/d/demo-spreadsheet-id-000000000000000', settings: { write_orders: true, read_status: true }, capabilities: ['orders_out', 'status_in'], sheet: { spreadsheet_id: 'demo-spreadsheet-id-000000000000000', title: 'طلبات بيت القطن', sheet: 'Orders', language: 'ar', columns: { order_number: 'A', placed_at: 'B', customer_name: 'C', phone: 'D', address: 'E', governorate: 'F', items: 'G', total: 'H', payment: 'I', status: 'J', tracking: 'K' } } }),
+      store(3, 'custom', 'متجر الموقع', 'custom-000003', { backfill: { status: 'unsupported', since: null, imported: 0, skipped: 0, started_at: null, finished_at: null, error: null }, capabilities: ['orders_in', 'api_keys', 'webhooks_out'] }),
+    ])
+  }
   if (pathname === '/notifications/preferences') {
     const row = (event, kind, sound) => ({ event, kind, in_app: true, sound, email: false, push: false })
     return ok({ events: [row('assigned', 'assignment', true), row('mentioned', 'mention', true), row('customer_replied', 'assignment', false), row('order_needs_call', 'order', false), row('delivery_failed', 'order', false), row('campaign_finished', 'system', false), row('daily_summary', 'system', false)], channels: ['in_app', 'sound', 'email', 'push'], delivered_channels: ['in_app', 'sound'] })

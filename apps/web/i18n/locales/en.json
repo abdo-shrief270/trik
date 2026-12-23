@@ -2068,7 +2068,8 @@
         "delivery-pending": "This delivery is still being retried.",
         "key-revoked": "This key was revoked.",
         "store-not-connected": "Connect the store again first."
-      }
+      },
+      "signature": "Check the Trik-Signature header with your signing secret, so you know a message really came from Trik."
     },
     "claim": {
       "expired": "This install from Shopify has expired or was started in another browser. Connect again to finish.",
