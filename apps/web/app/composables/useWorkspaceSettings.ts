@@ -15,7 +15,8 @@ export function useWorkspaceSettings() {
         return null
       }
     },
-    { watch: [() => session.workspaceId] },
+    // defer: every price and time on a page that asks shares one request (as in usePermissions)
+    { watch: [() => session.workspaceId], dedupe: 'defer' },
   )
   return {
     currency: computed(() => data.value?.currency ?? 'EGP'),

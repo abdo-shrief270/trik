@@ -1,6 +1,6 @@
 // What the visual checks open: every page of the three apps, plus the states that only show with the right data.
 // A page is [name, url]; the screenshot is <app>/<name>[.<variant>]-<ar|en>-<1440|390>.png.
-import { FIRST_ID, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
+import { FIRST_ID, uuid, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
 
 const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
@@ -51,6 +51,11 @@ export const WEB = [
   ['inbox-template', `/inbox?c=${CONVERSATION}`], ['inbox-tools', `/inbox?c=${CONVERSATION}`], ['inbox-assist', `/inbox?c=${CONVERSATION}`], ['inbox-payment', `/inbox?c=${CONVERSATION}`], ['inbox-block', `/inbox?c=${CONVERSATION}&p=customer`], ['inbox-merge', `/inbox?c=${CONVERSATION}&p=customer`],
   ['comments', '/inbox/comments'], ['comment', `/inbox/comments?c=${CONVERSATION}`], ['comment-rule-new', `/inbox/comments?c=${CONVERSATION}`],
   ['duplicates', '/contacts/duplicates'], ['notifications', '/notifications'], ['notifications-panel', '/inbox'], ['widget', `/widget/${WIDGET_KEY}`],
+  // orders and home: an order from the board that asks for a change, a new order being typed (with its catalogue), delivery
+  // rescue and returns (the list, one open, recording one), and the courier labels to print
+  ['orders-selected', '/orders?status=confirmed'], ['order-delivered', `/orders/${uuid('id', 10)}`], ['order-address', `/orders/${uuid('id', 5)}?edit=address`], ['order-new-filled', '/orders/new'], ['order-new-invalid', '/orders/new'], ['order-new-picker', '/orders/new'],
+  ['returns', '/orders/returns'], ['returns-open', `/orders/returns?r=${uuid('return', 0)}`], ['returns-record', '/orders/returns'], ['returns-reschedule', '/orders/returns'],
+  ['order-labels', `/orders/labels?ids=${[8, 9, 7].map((n) => uuid('id', n)).join(',')}`],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
   // automations (W40 to W42): the list with the recipes, the builder with a step open, its phone sheet, runs, a test and versions
   ['automations', '/automations'], ['automations-recipes', '/automations?recipes=all'], ['automation', `/automations/${ORDER}`], ['automation-step', `/automations/${ORDER}`], ['automation-add', `/automations/${ORDER}`],
@@ -81,18 +86,18 @@ export const WEB_STATES = {
   // a teammate is typing, and the reply meets 409 conversation-changed
   collision: ['inbox-chat'],
   // phones masked (#85: no search, no copy), team settings read-only; and a blocked customer (profile and inbox panel)
-  masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours'],
+  masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours', 'confirmations-calls', 'order-labels'],
   blocked: ['contact', 'inbox-customer'],
+  empty: ['reports-profit', 'reports-couriers', 'reports-ads', 'reports-live', 'reports-quality', 'report-confirmation', 'settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support', 'returns', 'confirmations-calls', 'comments', 'duplicates', 'notifications', 'automations', 'automation-runs', 'campaign-consent'],
   notifyoff: ['notifications'],
   gone: ['widget'],
-  empty: ['reports-profit', 'reports-couriers', 'reports-ads', 'reports-live', 'reports-quality', 'report-confirmation', 'comments', 'duplicates', 'notifications', 'settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support', 'automations', 'automation-runs', 'campaign-consent'],
   firstrun: ['home', 'setup', 'setup-store'],
   // reports: an agent sees only their own numbers; the month's budget nearly spent with the hard stop on (the meter,
   // the settings, and a campaign the budget refuses before it is sent)
   agentown: ['reports-agents', 'reports-quality', 'home'],
   budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
-  error: ['comments', 'duplicates', 'notifications', 'reports', 'reports-costs', 'reports-profit', 'reports-live', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'campaigns', 'automations', 'automation'],
-  loading: ['comments', 'reports', 'reports-agents', 'reports-profit', 'reports-live', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'campaigns', 'campaign', 'automations', 'automation'],
+  error: ['home', 'order', 'returns', 'confirmations-calls', 'reports', 'reports-costs', 'reports-profit', 'reports-live', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'comments', 'duplicates', 'notifications', 'campaigns', 'automations', 'automation'],
+  loading: ['reports', 'reports-agents', 'reports-profit', 'reports-live', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'returns', 'confirmations-calls', 'order-labels', 'comments', 'campaigns', 'campaign', 'automations', 'automation'],
   closed: ['inbox-chat', 'inbox-template'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
@@ -137,6 +142,9 @@ export const LANDING = [
  */
 export const KNOWN_FAILURES = []
 
+/** Error pages that are looked at on purpose: name → the status they must show (anywhere else an error page fails the shot). */
+export const EXPECTED_ERRORS = { 'not-found': 404 }
+
 /** The kit preview pages (development pages: the visual build includes them). */
 export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-motion', '/dev/motion']]
 
@@ -145,7 +153,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'reports-profit', 'report-confirmation', 'reports-funnel', 'reports-couriers', 'reports-agents', 'reports-live-agent', 'reports-quality-review', 'reports-campaigns', 'reports-campaign', 'reports-ads', 'reports-costs', 'results', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems'],
+  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'confirmations-selected', 'confirmations-drawer', 'confirmations-calls', 'orders', 'order', 'order-new-filled', 'returns-open', 'order-labels', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'reports-profit', 'report-confirmation', 'reports-funnel', 'reports-couriers', 'reports-agents', 'reports-live-agent', 'reports-quality-review', 'reports-campaigns', 'reports-campaign', 'reports-ads', 'reports-costs', 'results', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
   landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }
