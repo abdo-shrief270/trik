@@ -6593,5 +6593,70 @@
       "note3": "If they leave, \"Continue on WhatsApp\" keeps the conversation going.",
       "note4": "The button opens WhatsApp with your chat link's message already written."
     }
+  },
+  "rulesPage": {
+    "sub": "How every cash-on-delivery order gets confirmed on WhatsApp",
+    "on": "Confirmation is on. New COD orders get the message.",
+    "offDone": "Confirmation is off. No new messages go out.",
+    "saveTemplateFirst": "Choose an approved template and save the rules first.",
+    "unavailable": "Order confirmation is not turned on for this workspace yet.",
+    "noActive": "None of your numbers is connected right now.",
+    "fix": "Some fields need fixing. Nothing was saved.",
+    "offerTitle": "Give the item a name.",
+    "deletedTeam": "A deleted team",
+    "quiet": "Quiet hours",
+    "quietHint": "No reminders between these times. Empty: no quiet hours.",
+    "quietHalf": "Fill in both times, or leave both empty.",
+    "to": "to",
+    "score": "score",
+    "off": "Off",
+    "riskSub": "At or above a refusal risk score, do something automatically.",
+    "riskHint": {
+      "deposit_at": "Risk score at or above this. Empty: off.",
+      "call_at": "No WhatsApp message: straight to the call queue.",
+      "hold_at": "Nothing is sent until a person releases the order."
+    },
+    "riskNote": "The strongest one wins. How much deposit to ask and how it is paid is in {payments}. The score itself is in {risk}.",
+    "within": "Within",
+    "retry": "Try again after",
+    "ofThree": "{n} of {max}",
+    "addressTitle": "Address and change requests",
+    "addressSub": "What Trik asks in chat before a person has to step in.",
+    "addressHint": "For orders whose address needs fixing. Off: these orders go straight to \"Needs a call\".",
+    "preview": "The customer gets",
+    "tabs": {
+      "message": "The message",
+      "noAnswer": "No answer",
+      "address": "Address and changes",
+      "risk": "Risk actions",
+      "checks": "Checks",
+      "after": "After confirming"
+    },
+    "flow": {
+      "title": "What happens to an order",
+      "arrives": "Order arrives",
+      "arrivesSub": "Checked for a repeated phone or address",
+      "every": "Every COD order",
+      "under": "Risk under {to}",
+      "between": "Risk {from} to {to}",
+      "from": "Risk {from} or more",
+      "message": "Confirmation message, at once",
+      "deposit": "Deposit request before confirming",
+      "call": "Call first, no message",
+      "hold": "Held until a person releases it",
+      "noAnswer": "No answer for {minutes}",
+      "reminders": "One reminder | {n} reminders at most",
+      "notBetween": ", not between {from} and {to}",
+      "still": "Still nothing {wait} later",
+      "needsCall": "Moves to \"Needs a call\""
+    },
+    "report": {
+      "title": "Last 30 days",
+      "placed": "COD orders",
+      "confirmed": "Confirmed",
+      "alone": "Of these, by the customer alone",
+      "cancelled": "Cancelled",
+      "open": "Confirmation report"
+    }
   }
 }
