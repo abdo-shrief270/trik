@@ -17,6 +17,7 @@ const props = defineProps<{ contact: SafetyContact | null }>()
 const emit = defineEmits<{ done: [profile: ContactProfile] }>()
 const open = defineModel<boolean>({ default: false })
 const { t, locale } = useI18n()
+const formId = useId() // more than one of these can be in the document: the button must send its own form
 const toast = useToast()
 const { can } = usePermissions()
 const actions = useCustomerSafety(() => props.contact?.id)
@@ -90,7 +91,7 @@ async function unblock() {
     </div>
 
     <!-- block -->
-    <form v-else id="customer-block-form" class="space-y-3.5" novalidate @submit.prevent="submit">
+    <form v-else :id="formId" class="space-y-3.5" novalidate @submit.prevent="submit">
       <ul class="space-y-1.5">
         <li v-for="line in ['stops', 'hides']" :key="line" class="flex gap-2.5">
           <UiIcon name="x" :size="16" class="mt-0.5 shrink-0 text-danger" />
@@ -119,7 +120,7 @@ async function unblock() {
       <p v-if="!unblocking" class="order-last w-full text-center text-caption text-muted md:order-none md:me-auto md:w-auto md:self-center md:text-start">{{ t('customerSafety.block.canUnblock') }}</p>
       <UiButton variant="ghost" :disabled="actions.busy.value" @click="open = false">{{ t('ui.cancel') }}</UiButton>
       <UiButton v-if="unblocking" class="max-md:flex-1" :loading="actions.busy.value" data-confirm @click="unblock">{{ t('customers.block.undo') }}</UiButton>
-      <UiButton v-else class="max-md:flex-1" type="submit" form="customer-block-form" variant="danger" :loading="actions.busy.value" data-confirm>{{ t('customers.block.confirm') }}</UiButton>
+      <UiButton v-else class="max-md:flex-1" type="submit" :form="formId" variant="danger" :loading="actions.busy.value" data-confirm>{{ t('customers.block.confirm') }}</UiButton>
     </template>
   </CustomerToolDialog>
 </template>

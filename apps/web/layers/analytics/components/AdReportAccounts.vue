@@ -83,6 +83,7 @@ async function save() {
     else problem.value = failure(e)
   }
 }
+const formId = useId() // more than one of these can be in the document
 </script>
 
 <template>
@@ -109,7 +110,7 @@ async function save() {
     <p class="mt-2 text-caption text-muted">{{ t('reports.ads.readsOnly') }}</p>
 
     <UiModal v-model="open" :title="t(again ? 'reports.ads.reconnectTitle' : 'reports.ads.connect')" :dismissible="!saving">
-      <form id="ad-account" class="space-y-3.5" novalidate @submit.prevent="save">
+      <form :id="formId" class="space-y-3.5" novalidate @submit.prevent="save">
         <p class="text-muted">{{ t('reports.ads.form.intro') }}</p>
         <UiAlert v-if="problem" tone="danger" live="assertive">{{ problem }}</UiAlert>
         <UiSelect v-model="form.platform" :label="t('reports.ads.form.platform')" :options="platformOptions" :disabled="again" />
@@ -118,7 +119,7 @@ async function save() {
         <UiSelect v-model="form.currency" :label="t('reports.ads.form.currency')" :hint="t('reports.ads.form.currencyHint')" :options="currencyOptions" />
         <UiInput v-model="form.access_token" type="password" :label="t('reports.ads.form.token')" :hint="t('reports.ads.form.tokenHint')" :error="errors.access_token" dir="ltr" autocomplete="off" />
       </form>
-      <template #footer><UiButton variant="ghost" :disabled="saving" @click="open = false">{{ t('ui.cancel') }}</UiButton><UiButton type="submit" form="ad-account" :loading="saving">{{ t('reports.ads.form.save') }}</UiButton></template>
+      <template #footer><UiButton variant="ghost" :disabled="saving" @click="open = false">{{ t('ui.cancel') }}</UiButton><UiButton type="submit" :form="formId" :loading="saving">{{ t('reports.ads.form.save') }}</UiButton></template>
     </UiModal>
   </section>
 </template>
