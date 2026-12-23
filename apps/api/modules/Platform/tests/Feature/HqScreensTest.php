@@ -194,7 +194,7 @@ describe('users (H6, H7)', function (): void {
         $support = paSignIn(paUser(PlatformRole::Support));
         paAs($support)->postJson("/v1/admin/users/{$user->id}/unlock", ['reason' => 'ticket'])->assertForbidden();
         $admin = paSignIn($this->staffUser);
-        paAs($admin)->postJson("/v1/admin/users/{$this->staffUser['user']->id}/unlock", ['reason' => 'me'])->assertStatus(409)->assertJsonPath('code', 'own-account');
+        paAs($admin)->postJson("/v1/admin/users/{$this->staffUser['user']->id}/unlock", ['reason' => 'my own account'])->assertStatus(409)->assertJsonPath('code', 'own-account');
     });
 
     it('never puts the lock column in the seller\'s own account', function (): void {

@@ -69,7 +69,7 @@ final class AuditController
             throw Problem::invalid(['from' => ['An export covers at most '.self::EXPORT_DAYS.' days.']]);
         }
         $filters['from'] = $from->toIso8601String();
-        $filters['to'] = $to->toIso8601String();
+        // no `to`: up to now, unbounded (an ISO string drops the microseconds of this very second)
         $audit->record('audit.exported', (string) $staff->email(), null, null, null, null, ['filters' => $filters, 'limit' => self::EXPORT_ROWS]);
         $query = $this->query($filters)->orderByDesc('at')->orderByDesc('id')->limit(self::EXPORT_ROWS);
 

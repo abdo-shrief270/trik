@@ -39,6 +39,11 @@ final class BillingStats
             }
         }
 
+        foreach ($out as &$figures) {
+            ksort($figures['monthly_revenue']); // a stable order: by currency code
+        }
+        unset($figures);
+
         return $out;
     }
 

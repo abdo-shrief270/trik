@@ -88,6 +88,8 @@ final class AdminBillingController
             }
         }
 
+        ksort($revenue);
+
         return response()->json(['data' => $rows, 'meta' => [
             'workspaces' => array_sum(array_map(fn (array $f): int => $f['subscriptions']['trialing'] + $f['subscriptions']['active'] + $f['subscriptions']['past_due'], $figures)),
             'monthly_revenue' => (object) $revenue,
