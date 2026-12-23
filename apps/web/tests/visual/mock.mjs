@@ -4,6 +4,7 @@
 // (the signed-in user, permissions, a conversation's messages).
 import fs from 'node:fs'
 import { parse } from 'yaml'
+import { hqBilling, hqPack } from './hq.mjs'
 
 const SPEC = parse(fs.readFileSync(new URL('../../../../packages/contracts/openapi/trik.v1.yaml', import.meta.url), 'utf8'))
 
@@ -450,7 +451,7 @@ function whatsappPack(pathname, method, state, url) {
 export const waTemplateId = (name) => WA_TEMPLATES.find((t) => t.name === name)?.id
 
 const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'inbox.notes.create', 'inbox.tags.manage', 'inbox.quick_replies.manage', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view', 'workspace.teams.view', 'workspace.teams.manage', 'contacts.pii.view', 'channels.links.view', 'channels.links.manage', 'confirmation.calls.work', 'confirmation.holds.release', 'payments.deposits.record', 'payments.deposits.waive']
-const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage', 'platform.plans.manage']
+const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.audit', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage', 'platform.plans.manage', 'platform.billing.currency']
 
 /** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
 const SETTINGS_PERMS = ['workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
@@ -983,11 +984,14 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (state === 'error') return json(500, { type: 'about:blank', code: 'server-error', status: 500, title: 'Server error', request_id: 'req_demo_123' })
 
     const billing = app === 'web' ? sellerBilling(pathname, req.method(), state) : staffBilling(pathname, req.method())
+    if (billing && app === 'admin') hqBilling(pathname, billing)
     if (billing?.__html) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: billing.__html })
     if (billing) {
       if (state === 'empty' && app === 'admin' && Array.isArray(billing.data)) billing.data = []
       return json(200, billing)
     }
+    const hq = app === 'admin' ? hqPack(pathname, req.method(), state, req.url(), STAFF_PERMS) : null
+    if (hq) return json(hq.status, hq.body)
     const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state)) : null
     if (tools) return json(tools.status, tools.body)
     const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null

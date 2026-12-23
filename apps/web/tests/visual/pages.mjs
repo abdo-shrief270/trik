@@ -96,11 +96,25 @@ export const WEB_STATES = {
   book: ['order'],
 }
 
+const HQ_WS = `/workspaces/${ORDER}`
 export const ADMIN = [
-  ['overview', '/'], ['desk', '/desk'], ['desk-ticket', `/desk/${ORDER}`], ['workspaces', '/workspaces'], ['workspace', `/workspaces/${ORDER}`], ['workspace-billing', `/workspaces/${ORDER}?tab=billing`], ['workspace-billing-credit', `/workspaces/${ORDER}?tab=billing`], ['plans', '/plans'], ['plans-edit', '/plans'], ['plans-confirm', '/plans'], ['coupons', '/coupons'], ['coupons-new', '/coupons'], ['users', '/users'], ['user', `/users/${ORDER}`],
-  ['health', '/health'], ['operations', '/operations'], ['announcements', '/announcements'], ['status', '/status'], ['deletions', '/deletions'], ['audit', '/audit'], ['lab', '/lab'], ['staff', '/staff'],
+  ['overview', '/'], ['desk', '/desk'], ['desk-ticket', `/desk/${ORDER}`], ['workspaces', '/workspaces'], ['workspaces-panel', '/workspaces'],
+  // one workspace, a tab at a time (H4, H5, H25 to H29)
+  ['workspace', HQ_WS], ['workspace-billing', `${HQ_WS}?tab=billing`], ['workspace-billing-credit', `${HQ_WS}?tab=billing`], ['workspace-members', `${HQ_WS}?tab=members`], ['workspace-channels', `${HQ_WS}?tab=channels`],
+  ['workspace-features', `${HQ_WS}?tab=features`], ['workspace-features-override', `${HQ_WS}?tab=features`], ['workspace-support', `${HQ_WS}?tab=support`], ['workspace-audit', `${HQ_WS}?tab=audit`], ['workspace-timeline', `${HQ_WS}?tab=timeline`], ['workspace-suspend', HQ_WS],
+  // feature flags (H21 to H24): a rollout, picks that have no effect yet, a change being written, the emergency off
+  ['features', '/features'], ['features-panel', '/features'], ['feature', '/features/campaigns'], ['feature-picks-ignored', '/features/commerce_sheets'], ['feature-change', '/features/campaigns'], ['feature-emergency', '/features/campaigns'], ['feature-stopped', '/features/deposit_links'],
+  ['releases', '/releases'], ['releases-panel', '/releases'], ['releases-schedule', '/releases'], ['plans-features', '/plans/features'], ['plans-features-change', '/plans/features'],
+  ['plans', '/plans'], ['plans-edit', '/plans'], ['plans-confirm', '/plans'], ['coupons', '/coupons'], ['coupons-new', '/coupons'], ['users', '/users'], ['users-panel', '/users'], ['user', `/users/${ORDER}`],
+  ['health', '/health'], ['operations', '/operations'], ['announcements', '/announcements'], ['status', '/status'], ['deletions', '/deletions'], ['deletions-panel', '/deletions'], ['audit', '/audit'], ['audit-panel', '/audit'], ['lab', '/lab'], ['staff', '/staff'],
+  ['menu', '/'], ['search', '/'],
 ]
-export const ADMIN_STATES = { empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions', 'coupons', 'plans'], error: ['overview', 'workspaces', 'health'], loading: ['overview', 'workspaces'] }
+export const ADMIN_STATES = {
+  empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions', 'coupons', 'plans', 'features', 'releases', 'announcements', 'lab'], error: ['overview', 'workspaces', 'workspace', 'health', 'features', 'feature', 'releases', 'plans-features', 'desk'], loading: ['overview', 'workspaces', 'feature'],
+  // every release held: the banner on the list and on the calendar
+  paused: ['releases', 'features'],
+  ignored: ['feature-picks-ignored'],
+}
 
 /** Arabic at the root, English under /en. */
 export const LANDING = [
@@ -126,7 +140,10 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  */
 export const ALSO = {
   web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
-  admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
+  admin: [
+    'overview', 'desk', 'desk-ticket', 'workspaces', 'workspace', 'workspace-billing', 'workspace-members', 'workspace-channels', 'workspace-features', 'workspace-support', 'workspace-audit', 'workspace-timeline', 'features', 'feature', 'feature-change', 'releases', 'plans-features', 'plans', 'coupons',
+    'users', 'user', 'health', 'operations', 'announcements', 'status', 'deletions', 'audit', 'lab', 'staff', 'sign-in',
+  ],
 }
 export const TABLET = { width: 1024, height: 768, phone: false }
 
