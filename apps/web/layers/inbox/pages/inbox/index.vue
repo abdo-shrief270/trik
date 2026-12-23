@@ -385,11 +385,21 @@ function retry(m: Message) {
   if (m.local) void send(m.local.text, m.local.file ?? null, m.local.key, m.local.force === true)
 }
 
+/** The choice that is still on its way. */
+let choosing: { cid: string; userId: string | null } | null = null
 async function assign(userId: string | null) {
-  // who this screen shows it with: when that isn't true any more, nothing changes and the person hears who has it
-  const seen = chat.conversation.value?.assignee_id ?? null
+  const c = chat.conversation.value
+  if (!c?.id) return
+  const [cid, before] = [c.id, choosing]
+  const mine = choosing = { cid, userId }
+  const set = (expected: string | null) => chat.update({ assignee_id: userId, expected_user_id: expected }, cid)
   try {
-    await chat.update({ assignee_id: userId, expected_user_id: seen })
+    // who this screen shows it with: when that isn't true any more, nothing changes and the person hears who has it
+    await set(c.assignee_id ?? null).catch((e: unknown) => {
+      // picked again before the first pick was answered: who has it now is this person's own first pick, not a surprise
+      if (before?.cid === cid && assigneeNow(e) === before.userId) return set(before.userId)
+      throw e
+    })
     toast.success(userId ? t('inbox.assignedTo', { name: nameOf(userId) ?? t('inbox.teammate') }) : t('inbox.unassignedDone'))
     void session.load()
     countsChanged()
@@ -399,6 +409,8 @@ async function assign(userId: string | null) {
     toast.error(now === null ? t('inbox.assigneeChanged.nobody') : now === session.user?.id ? t('inbox.assigneeChanged.you') : t('inbox.assigneeChanged.person', { name: nameOf(now) ?? t('inbox.teammate') }))
     void session.load()
     countsChanged()
+  } finally {
+    if (choosing === mine) choosing = null
   }
 }
 

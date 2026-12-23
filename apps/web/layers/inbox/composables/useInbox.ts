@@ -306,8 +306,7 @@ export function useConversation(id: Ref<string | null>) {
     messages.value = messages.value.filter((m) => m.id !== localId)
   }
 
-  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null; expected_user_id?: string | null; priority?: Priority; tag_ids?: string[]; team_id?: string | null }) {
-    const cid = id.value
+  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null; expected_user_id?: string | null; priority?: Priority; tag_ids?: string[]; team_id?: string | null }, cid = id.value) {
     if (!cid) return null
     try {
       return show(cid, (await call(useApi().PATCH('/inbox/conversations/{conversation}', { params: path(cid), body }))).data)
