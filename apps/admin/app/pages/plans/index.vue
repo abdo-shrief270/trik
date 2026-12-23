@@ -56,6 +56,7 @@ const columns = computed<HqColumn[]>(() => [
 const editing = ref<AdminPlan | null>(null)
 const open = computed({ get: () => editing.value !== null, set: (v: boolean) => { if (!v) editing.value = null } })
 const desk = useDesk()
+const { count } = useWhen()
 const shell = computed(() => (desk.value ? HqCard : UiSheet))
 const shellProps = computed(() => {
   const p = editing.value
@@ -115,15 +116,28 @@ const yearly = computed(() => {
 async function save() {
   const p = editing.value
   if (!p || !pending.value || busy.value) return
+  const body = pending.value.body // what the confirm step shows is what is sent, whatever is opened meanwhile
   busy.value = true
   error.value = null
   try {
-    const saved = (await adminCall(() => api.PATCH('/admin/billing/plans/{plan}', { params: { path: { plan: p.key } }, body: pending.value!.body }))).data
+    // "before → after" was read when the editor opened: someone else's change since then has to be seen first
+    const rows = (await adminCall(() => api.GET('/admin/billing/plans'))).data
+    const latest = rows.find((x) => x.key === p.key)
+    if (latest && latest.version !== p.version && editing.value?.key === p.key) {
+      plans.value = rows
+      edit(latest)
+      form.reason = body.reason
+      error.value = t('plans.changedMeanwhile')
+      return
+    }
+    const saved = (await adminCall(() => api.PATCH('/admin/billing/plans/{plan}', { params: { path: { plan: p.key } }, body }))).data
     plans.value = plans.value.map((x) => (x.key === saved.key ? { ...x, ...saved } : x))
-    editing.value = null
+    if (editing.value?.key === p.key) editing.value = null
     toast.success(t('plans.saved', { plan: name(saved) }))
   } catch (e) {
-    if (e instanceof ApiError) {
+    if (editing.value?.key !== p.key) toast.error(`${name(p)}: ${t('errors.generic')}`)
+    else if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) error.value = t('actions.unsure')
+    else if (e instanceof ApiError) {
       const key = planErrorKey(e.problem)
       error.value = key ? t(key) : (Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic'))
     } else {
@@ -144,7 +158,7 @@ const annualNow = computed(() => { const m = parseMinorUnits(form.monthly_price 
       <HqCard :title="t('plans.listTitle')" :sub="totals ? [t('plans.totals', { n: n(totals.workspaces) }), ...(revenue(totals.monthly_revenue) ? [t('plans.revenue', { amount: revenue(totals.monthly_revenue) })] : [])].join(' · ') : undefined" flush>
         <div class="min-w-0">
           <HqTable :caption="t('nav.plans')" :columns="columns" :rows="plans" row-key="key" :stack-below="1000" :current="editing?.key" :loading="loading && !plans.length" :error="failed && !plans.length" :skeleton-rows="3" class="md:rounded-none md:border-0">
-            <template #phone="{ row }"><HqRow :title="name(row)" :lines="[[row.key, t('plans.version', { v: n(row.version) })], `${money(row.monthly_price)} · ${t('plans.yearly', { price: money(row.annual_price), pct: n(row.annual_discount_percent) })}`, OTHER_CURRENCIES.filter((c) => row.prices?.[c]).map((c) => priceIn(row, c)), [`${t('plans.columns.bundle')}: ${n(row.included_orders)}`, t('plans.overage', { price: money(row.overage_price) })], t('plans.seatsNumbers', { seats: n(row.seats), numbers: n(row.numbers) }), `${t('plans.columns.broadcast')}: ${n(row.daily_broadcast_limit)}`, [t('ff.countWorkspaces', { n: n(people(row)) }), revenue(row.monthly_revenue)]]"><template #end><UiChip :tone="row.active ? 'ok' : 'mute'">{{ t(row.active ? 'plans.onSaleShort' : 'plans.hidden') }}</UiChip></template><UiButton size="sm" variant="secondary" :aria-label="`${t('plans.edit')} · ${name(row)}`" @click="edit(row)">{{ t('plans.edit') }}</UiButton></HqRow></template>
+            <template #phone="{ row }"><HqRow :title="name(row)" :lines="[[row.key, t('plans.version', { v: n(row.version) })], `${money(row.monthly_price)} · ${t('plans.yearly', { price: money(row.annual_price), pct: n(row.annual_discount_percent) })}`, OTHER_CURRENCIES.filter((c) => row.prices?.[c]).map((c) => priceIn(row, c)), [`${t('plans.columns.bundle')}: ${n(row.included_orders)}`, t('plans.overage', { price: money(row.overage_price) })], t('plans.seatsNumbers', { seats: n(row.seats), numbers: n(row.numbers) }), `${t('plans.columns.broadcast')}: ${n(row.daily_broadcast_limit)}`, [count('workspaces', people(row)), revenue(row.monthly_revenue)]]"><template #end><UiChip :tone="row.active ? 'ok' : 'mute'">{{ t(row.active ? 'plans.onSaleShort' : 'plans.hidden') }}</UiChip></template><UiButton size="sm" variant="secondary" :aria-label="`${t('plans.edit')} · ${name(row)}`" @click="edit(row)">{{ t('plans.edit') }}</UiButton></HqRow></template>
             <template #cell-plan="{ row }">
               <span class="font-semibold"><bdi>{{ name(row) }}</bdi></span>
               <span class="block text-caption font-normal text-muted"><bdi dir="ltr" class="font-mono">{{ row.key }}</bdi> · {{ t('plans.version', { v: n(row.version) }) }}</span>

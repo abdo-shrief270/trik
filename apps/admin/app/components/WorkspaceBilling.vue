@@ -7,12 +7,13 @@ import type { ActionField, ActionInput } from './ActionDialog.vue'
  * credit, apply a code) need `platform.billing.manage`, a reason and a fresh code: ActionDialog and adminCall do
  * that part, as for every other HQ action.
  */
-const props = defineProps<{ workspaceId: string }>()
+const props = defineProps<{ workspaceId: string; workspaceName: string }>()
 const { t, te, locale } = useI18n()
 const w = useFeatureWords()
 onMounted(w.loadPlans)
 const session = useAdminSession()
 const toast = useToast()
+const staff = useStaffNames()
 const api = useAdminApi()
 
 const data = ref<AdminBilling | null>(null)
@@ -32,7 +33,8 @@ async function load() {
 onMounted(load)
 
 const sub = computed(() => data.value?.subscription ?? null)
-const currency = computed(() => sub.value?.plan.currency ?? data.value?.invoices[0]?.currency ?? 'EGP')
+// the subscription's own currency, as the API says it: what a credit is granted in
+const currency = computed(() => data.value?.credit.currency ?? sub.value?.plan.currency ?? data.value?.invoices[0]?.currency ?? 'EGP')
 const egp = (v: number | null | undefined, c?: string) => hqMoney(v, locale.value, c ?? currency.value)
 const n = (v: number | null | undefined) => formatNumber(v ?? 0, locale.value)
 const day = (iso?: string | null) => (iso ? formatDate(iso, locale.value, 'medium', 'Africa/Cairo') : '–')
@@ -40,46 +42,52 @@ const when = (iso?: string | null) => (iso ? dateTime(iso, locale.value) : '–'
 const mayManage = computed(() => session.can('platform.billing.manage'))
 const explain = (p: ApiProblem) => { const key = hqBillingErrorKey(p); return key ? t(key) : null }
 
-type Dialog = { title: string; description: string; fields: ActionField; run: (input: ActionInput) => Promise<void> }
+type Dialog = { title: string; target: string; description: string; fields: ActionField; run: (input: ActionInput) => Promise<void> }
 const dialog = ref<Dialog | null>(null)
-const path = computed(() => ({ path: { workspace: props.workspaceId } }))
 
 function extendTrial() {
+  const params = { path: { workspace: props.workspaceId } }
   dialog.value = {
     title: t('billing.actions.extendTrial'),
+    target: props.workspaceName,
     description: t(sub.value?.status === 'expired' ? 'billing.actions.reopenTrialHint' : 'billing.actions.extendTrialHint'),
     fields: { value: { label: t('billing.actions.days'), hint: t('billing.actions.daysHint'), inputmode: 'numeric', valid: (v) => parseTrialDays(v) !== null, invalid: t('billing.actions.daysInvalid') } },
     run: async ({ reason, value }) => {
       const days = parseTrialDays(value ?? '')
       if (days === null) return
-      data.value = (await adminCall(() => api.POST('/admin/workspaces/{workspace}/billing/trial', { params: path.value, body: { days, reason } }))).data
+      data.value = (await adminCall(() => api.POST('/admin/workspaces/{workspace}/billing/trial', { params, body: { days, reason } }))).data
       toast.success(t('billing.actions.done.trial', { n: n(days) }))
     },
   }
 }
 function grantCredit() {
+  const params = { path: { workspace: props.workspaceId } }
+  const c = currency.value as 'EGP' // the one on screen is the one sent
   dialog.value = {
     title: t('billing.actions.grantCredit'),
+    target: props.workspaceName,
     description: t('billing.actions.grantCreditHint'),
-    fields: { value: { label: t('billing.actions.amount'), hint: t('billing.actions.amountHint'), suffix: currencyLabel(currency.value, locale.value), inputmode: 'decimal', valid: (v) => parseCredit(v) !== null, invalid: t('billing.actions.amountInvalid') } },
+    fields: { value: { label: t('billing.actions.amount'), hint: t('billing.actions.amountHint'), suffix: currencyLabel(c, locale.value), inputmode: 'decimal', valid: (v) => parseCredit(v) !== null, invalid: t('billing.actions.amountInvalid') } },
     run: async ({ reason, value }) => {
       // whole piastres, parsed from the text: never a float
       const amount = parseCredit(value ?? '')
       if (amount === null) return
-      data.value = (await adminCall(() => api.POST('/admin/workspaces/{workspace}/billing/credits', { params: path.value, body: { amount, reason } }))).data
-      toast.success(t('billing.actions.done.credit', { amount: egp(amount) }))
+      data.value = (await adminCall(() => api.POST('/admin/workspaces/{workspace}/billing/credits', { params, body: { amount, currency: c, reason } }))).data
+      toast.success(t('billing.actions.done.credit', { amount: egp(amount, c) }))
     },
   }
 }
 function applyCoupon() {
+  const params = { path: { workspace: props.workspaceId } }
   dialog.value = {
     title: t('billing.actions.applyCoupon'),
+    target: props.workspaceName,
     description: t('billing.actions.applyCouponHint'),
     fields: { value: { label: t('billing.actions.code'), hint: t('billing.actions.codeHint'), inputmode: 'text', valid: (v) => parseCode(v) !== null, invalid: t('billing.actions.codeInvalid') } },
     run: async ({ reason, value }) => {
       const code = parseCode(value ?? '')
       if (code === null) return
-      data.value = (await adminCall(() => api.POST('/admin/workspaces/{workspace}/billing/coupon', { params: path.value, body: { code, reason } }))).data
+      data.value = (await adminCall(() => api.POST('/admin/workspaces/{workspace}/billing/coupon', { params, body: { code, reason } }))).data
       toast.success(t('billing.actions.done.coupon', { code }))
     },
   }
@@ -95,18 +103,25 @@ const country = (code?: string | null) => { if (!code) return t('billing.unknown
 const dueText = computed(() => Object.entries(openInvoices.value.reduce<Record<string, number>>((all, x) => ({ ...all, [x.currency]: (all[x.currency] ?? 0) + x.amount_due }), {})).map(([c, v]) => egp(v, c)).join(' + '))
 const coin = (c?: string | null) => (c ? currencyLabel(c, locale.value) : '')
 const currencyOptions = computed(() => [{ value: '', label: t('billing.byCountry', { currency: coin(money.value?.country_currency) }) }, ...CURRENCIES.map((c) => ({ value: c, label: coin(c) }))])
+// the select shows the currency being asked for only while its dialog is open: cancelled, it is back to what is saved
+const billIn = ref('')
+watch([() => money.value?.override, dialog], () => { if (!dialog.value) billIn.value = money.value?.override ?? '' }, { immediate: true })
 function setCurrency(to: string) {
   if (to === (money.value?.override ?? '')) return
+  const params = { path: { workspace: props.workspaceId } }
   dialog.value = {
     title: to ? t('billing.currencyTitle', { currency: coin(to) }) : t('billing.currencyClear'),
+    target: props.workspaceName,
     description: t('billing.currencyRule'),
     fields: {},
     run: async ({ reason }) => {
-      data.value = (await adminCall(() => api.PUT('/admin/workspaces/{workspace}/billing/currency', { params: path.value, body: { currency: (to || null) as 'EGP' | null, reason } }))).data
+      data.value = (await adminCall(() => api.PUT('/admin/workspaces/{workspace}/billing/currency', { params, body: { currency: (to || null) as 'EGP' | null, reason } }))).data
       toast.success(t('billing.currencyDone'))
     },
   }
 }
+/** credit left, per currency: credit pays only invoices in its own */
+const balances = computed(() => { const c = data.value?.credit; const all = { ...(c?.balances ?? {}), [currency.value]: c?.balance ?? 0 }; return Object.entries(all).filter(([k, v]) => v || k === currency.value).map(([k, v]) => egp(v, k)).join(' + ') })
 const openInvoices = computed(() => (data.value?.invoices ?? []).filter((x) => x.status === 'open'))
 const used = computed(() => { const u = data.value?.usage; return u ? { ...u, over: Math.max(0, u.used - u.included) } : null })
 
@@ -182,14 +197,14 @@ const creditColumns = computed<HqColumn[]>(() => [
         </div>
       </HqCard>
 
-      <HqCard :title="t('billing.creditHistory')" :sub="t('billing.balance', { amount: egp(data.credit.balance) })" flush>
+      <HqCard :title="t('billing.creditHistory')" :sub="t('billing.balance', { amount: balances })" flush>
         <template v-if="mayManage" #end><UiButton size="sm" variant="secondary" data-billing-action="credit" @click="grantCredit">{{ t('billing.actions.grantCredit') }}</UiButton></template>
         <UiEmptyState v-if="!data.credit.entries.length" compact icon="info" :title="t('billing.noCredit')" />
         <div v-else class="min-w-0">
           <HqTable :caption="t('billing.creditHistory')" :columns="creditColumns" :rows="data.credit.entries" class="md:rounded-none md:border-0">
-            <template #phone="{ row }"><HqRow :title="row.reason" :lines="[[when(row.created_at), row.created_by?.split('@')[0] ?? t('users.sec.system')]]"><template #end><bdi class="text-body font-semibold text-ink">{{ egp(row.amount) }}</bdi></template></HqRow></template>
+            <template #phone="{ row }"><HqRow :title="row.reason" :lines="[[when(row.created_at), staff.name(row.created_by)]]"><template #end><bdi class="text-body font-semibold text-ink">{{ egp(row.amount, row.currency) }}</bdi></template></HqRow></template>
             <template #cell-created_at="{ row }"><span class="font-normal">{{ when(row.created_at) }}</span></template>
-            <template #cell-amount="{ row }"><bdi class="whitespace-nowrap" :class="row.amount < 0 ? 'text-muted' : 'font-semibold'">{{ egp(row.amount) }}</bdi></template>
+            <template #cell-amount="{ row }"><bdi class="whitespace-nowrap" :class="row.amount < 0 ? 'text-muted' : 'font-semibold'">{{ egp(row.amount, row.currency) }}</bdi></template>
             <template #cell-reason="{ row }"><span class="break-words"><bdi>{{ row.reason }}</bdi></span></template>
             <template #cell-created_by="{ row }"><HqPerson :name="row.created_by" /></template>
           </HqTable>
@@ -213,7 +228,7 @@ const creditColumns = computed<HqColumn[]>(() => [
 
     <template v-if="data" #side>
       <HqCard v-if="money" :title="t('billing.currency')">
-        <UiSelect v-if="mayCurrency" :model-value="money.override ?? ''" :label="t('billing.billIn')" :options="currencyOptions" @update:model-value="setCurrency" />
+        <UiSelect v-if="mayCurrency" v-model="billIn" :label="t('billing.billIn')" :options="currencyOptions" @update:model-value="setCurrency" />
         <p class="mt-2 mb-1 text-caption text-muted">{{ t('billing.currencyRule') }}</p>
         <HqFacts>
           <HqFact :label="t('billing.billedIn')" :value="coin(money.currency)" />
@@ -238,5 +253,5 @@ const creditColumns = computed<HqColumn[]>(() => [
       <NotesPanel subject-type="workspace" :subject-id="workspaceId" />
     </template>
   </WsTab>
-  <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
+  <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" @stale="load()" />
 </template>

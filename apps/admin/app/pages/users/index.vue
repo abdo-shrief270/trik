@@ -123,6 +123,6 @@ const actions = computed(() => (detail.value ? allowed({ ...detail.value, locked
         </template>
       </UiEndPanel>
     </template>
-    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
+    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" @stale="load()" />
   </UiFrame>
 </template>

@@ -19,11 +19,13 @@ async function create() {
   if (!ready.value || busy.value) return
   busy.value = true
   error.value = null
+  // no workspace named means every seller: what is sent is what was on screen when the button was pressed
+  const body = {
+    tone: form.tone, body_ar: form.body_ar.trim(), body_en: form.body_en.trim(), reason: form.reason.trim(), starts_at: starts.value, ends_at: ends.value,
+    ...(workspaces.value.length ? { workspace_ids: workspaces.value.map((w) => w.id) } : {}),
+  }
   try {
-    const created = (await adminCall(() => api.POST('/admin/announcements', { body: {
-      tone: form.tone, body_ar: form.body_ar.trim(), body_en: form.body_en.trim(), reason: form.reason.trim(), starts_at: starts.value, ends_at: ends.value,
-      ...(workspaces.value.length ? { workspace_ids: workspaces.value.map((w) => w.id) } : {}),
-    } }))).data
+    const created = (await adminCall(() => api.POST('/admin/announcements', { body }))).data
     useToast().success(t('states.done.announcementPublished'))
     Object.assign(form, empty())
     workspaces.value = []

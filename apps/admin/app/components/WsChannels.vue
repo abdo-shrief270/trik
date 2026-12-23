@@ -14,7 +14,7 @@ const emit = defineEmits<{ disconnect: [kind: 'numbers' | 'stores', id: string, 
 const { t, te, locale } = useI18n()
 const session = useAdminSession()
 const api = useAdminApi()
-const { when, ago, day, num } = useWhen()
+const { when, ago, day, num, count } = useWhen()
 const statusWord = useStatusWord()
 
 const mayDiagnose = computed(() => session.can('platform.diagnostics.view'))
@@ -148,7 +148,7 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
         <p v-if="!problems.length" class="p-4 text-success">{{ t('diagnostics.noProblems') }}</p>
         <ul v-else class="divide-y divide-line-soft">
           <li v-for="p in problems" :key="p.key" class="px-4 py-2.5">
-            <p class="flex flex-wrap items-center gap-x-2.5 gap-y-1"><HqCode :value="p.topic" /><UiChip :tone="p.stuck ? 'warn' : 'bad'">{{ p.stuck ? t('diagnostics.stuck') : (p.outcome ?? t('diagnostics.error')) }}</UiChip><span class="text-caption text-muted"><bdi dir="ltr">{{ p.store }}</bdi> · {{ t('diagnostics.attempts', { n: num(p.attempts) }) }} · {{ when(p.at) }}</span></p>
+            <p class="flex flex-wrap items-center gap-x-2.5 gap-y-1"><HqCode :value="p.topic" /><UiChip :tone="p.stuck ? 'warn' : 'bad'">{{ p.stuck ? t('diagnostics.stuck') : (p.outcome ?? t('diagnostics.error')) }}</UiChip><span class="text-caption text-muted"><bdi dir="ltr">{{ p.store }}</bdi> · {{ count('attempts', p.attempts) }} · {{ when(p.at) }}</span></p>
             <p v-if="p.error" class="mt-1 font-mono text-xs break-all text-danger" dir="ltr">{{ p.error }}</p>
           </li>
         </ul>
@@ -157,11 +157,11 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
         <p v-if="!data.confirmation_problems.length" class="p-4 text-success">{{ t('diagnostics.noConfirmationProblems') }}</p>
         <div v-else class="min-w-0">
           <HqTable :caption="t('diagnostics.sections.confirmations')" :columns="runColumns" :rows="data.confirmation_problems.map((r, i) => ({ ...r, id: String(i) }))" class="md:rounded-none md:border-0">
-            <template #phone="{ row }"><HqRow :end="when(row.at)" :lines="[[row.outcome, t('diagnostics.runCounts', { m: num(row.messages_sent), r: num(row.reminders_sent) })]]"><template #title><UiChip :tone="row.status === 'failed' ? 'bad' : 'warn'">{{ te(`workspace.runs.${row.status}`) ? t(`workspace.runs.${row.status}`) : row.status }}</UiChip></template></HqRow></template>
+            <template #phone="{ row }"><HqRow :end="when(row.at)" :lines="[[row.outcome, t('diagnostics.runCounts', { m: count('messages', row.messages_sent), r: count('reminders', row.reminders_sent) })]]"><template #title><UiChip :tone="row.status === 'failed' ? 'bad' : 'warn'">{{ te(`workspace.runs.${row.status}`) ? t(`workspace.runs.${row.status}`) : row.status }}</UiChip></template></HqRow></template>
             <template #cell-at="{ row }">{{ when(row.at) }}</template>
             <template #cell-status="{ row }"><UiChip :tone="row.status === 'failed' ? 'bad' : 'warn'">{{ te(`workspace.runs.${row.status}`) ? t(`workspace.runs.${row.status}`) : row.status }}</UiChip></template>
             <template #cell-outcome="{ row }"><HqCode v-if="row.outcome" :value="row.outcome" /><span v-else class="text-muted">–</span></template>
-            <template #cell-counts="{ row }">{{ t('diagnostics.runCounts', { m: num(row.messages_sent), r: num(row.reminders_sent) }) }}</template>
+            <template #cell-counts="{ row }">{{ t('diagnostics.runCounts', { m: count('messages', row.messages_sent), r: count('reminders', row.reminders_sent) }) }}</template>
           </HqTable>
         </div>
       </template>
@@ -188,7 +188,7 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
     </HqCard>
 
     <template #side>
-      <LimitsCard :workspace-id="ws.id" :organization="ws.organization" />
+      <LimitsCard :workspace-id="ws.id" :workspace-name="ws.name" :organization="ws.organization" />
       <HqCard v-if="quality.length" :title="t('workspace.provider')">
         <p class="text-caption text-muted">{{ t('workspace.providerHint') }}</p>
         <div v-for="n in quality" :key="n.number_id" class="mt-2.5 border-t border-line-soft pt-2.5">

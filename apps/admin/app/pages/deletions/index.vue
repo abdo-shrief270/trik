@@ -46,6 +46,7 @@ const mayApprove = (d: Deletion) => d.status === 'requested' && session.can('pla
 function approve(d: Deletion) {
   dialog.value = {
     title: t('deletions.approve'),
+    target: d.workspace_name,
     description: t('deletions.approveHint', { name: d.workspace_name }),
     danger: true,
     impact: impact.value ? [{ n: num(impact.value.conversations), label: t('deletions.impact.conversations') }, { n: num(impact.value.orders), label: t('deletions.impact.orders') }, { n: num(impact.value.contacts), label: t('deletions.impact.contacts') }] : undefined,
@@ -59,6 +60,7 @@ function approve(d: Deletion) {
 function cancel(d: Deletion) {
   dialog.value = {
     title: t('deletions.cancel'),
+    target: d.workspace_name,
     description: t('deletions.cancelHint', { name: d.workspace_name }),
     run: async ({ reason }) => {
       replace((await adminCall(() => api.POST('/admin/deletions/{deletion}/cancel', { params: { path: { deletion: d.id } }, body: { reason } }))).data)
@@ -106,7 +108,7 @@ const IMPACT = ['conversations', 'orders', 'contacts', 'members', 'numbers', 'st
       <UiEndPanel :title="picked.workspace_name" :subtitle="t('deletions.by', { by: picked.requested_by.split('@')[0] })" @close="picked = null">
         <template #avatar><UiAvatar :id="picked.workspace_id" :name="picked.workspace_name" square /></template>
         <UiEndPanelSection v-if="isOpen(picked)" :title="t('deletions.what')">
-          <p v-if="impactFailed" class="text-muted">{{ t('deletions.impactFailed') }}</p>
+          <UiErrorState v-if="impactFailed" compact :message="t('deletions.impactFailed')" @retry="pick(picked)" />
           <UiSkeletonRows v-else-if="!impact" shape="lines" :rows="5" />
           <template v-else>
             <HqFacts><HqFact v-for="k in IMPACT" :key="k" :label="t(`deletions.impact.${k}`)" :value="num(impact[k])" /></HqFacts>
@@ -133,12 +135,12 @@ const IMPACT = ['conversations', 'orders', 'contacts', 'members', 'numbers', 'st
           </HqFacts>
         </UiEndPanelSection>
         <div v-if="isOpen(picked)" class="flex flex-col gap-2">
-          <UiButton v-if="mayApprove(picked)" variant="danger" block @click="approve(picked)">{{ t('deletions.approve') }}</UiButton>
+          <UiButton v-if="mayApprove(picked)" variant="danger" block :disabled="!impact" @click="approve(picked)">{{ t('deletions.approve') }}</UiButton>
           <UiButton variant="secondary" block @click="cancel(picked)">{{ t(picked.status === 'requested' ? 'deletions.cancelRequest' : 'deletions.cancel') }}</UiButton>
           <UiButton v-if="session.can('platform.workspaces.view')" variant="ghost" block :to="`/workspaces/${picked.workspace_id}`">{{ t('workspaces.open') }}</UiButton>
         </div>
       </UiEndPanel>
     </template>
-    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
+    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" @stale="load()" />
   </UiFrame>
 </template>

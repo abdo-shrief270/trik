@@ -4,7 +4,7 @@
  * an override, when and why. Staff with platform.accounts.manage change one through LimitDialog (reason always;
  * above the ceiling only the owner); everyone else reads.
  */
-const props = defineProps<{ workspaceId: string; organization?: { id: string; name: string } | null }>()
+const props = defineProps<{ workspaceId: string; workspaceName: string; organization?: { id: string; name: string } | null }>()
 
 const { t, locale } = useI18n()
 const session = useAdminSession()
@@ -91,6 +91,6 @@ onMounted(() => {
         </li>
       </ul>
     </section>
-    <LimitDialog v-if="editing" :limit="editing.limit" :label="editing.label" :run="(body) => put(editing!.limit, body)" @close="editing = null" @done="done" />
+    <LimitDialog v-if="editing" :target="editing.limit.scope === 'workspace' ? workspaceName : organization?.name ?? ''" :limit="editing.limit" :label="editing.label" :run="(body) => put(editing!.limit, body)" @close="editing = null" @done="done" />
   </HqCard>
 </template>

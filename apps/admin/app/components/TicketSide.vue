@@ -15,6 +15,9 @@ const priorities = computed(() => (['low', 'normal', 'high', 'urgent'] as const)
 const assignees = computed(() => [{ value: '', label: t('desk.nobody') }, ...props.agents.map((a) => ({ value: a.id, label: a.id === props.me ? t('desk.you', { name: a.name ?? '' }) : a.name ?? a.id }))])
 const roleWord = (r?: string | null) => (r && te(`workspace.roles.${r}`) ? t(`workspace.roles.${r}`) : r ?? '')
 const asking = ref(false)
+/** The selects show a choice while it is being saved; one that was refused goes back to what the ticket has. */
+const pick = reactive({ status: '', priority: '', assignee: '' })
+watch([() => props.ticket, () => props.error], () => Object.assign(pick, { status: props.ticket.status, priority: props.ticket.priority, assignee: props.ticket.assignee?.id ?? '' }), { immediate: true })
 const access = computed(() => props.ticket.seller.workspace?.support_access ?? null)
 const changedReason = computed(() => (reason.value.trim() || null) !== (props.ticket.reason ?? null))
 </script>
@@ -23,9 +26,9 @@ const changedReason = computed(() => (reason.value.trim() || null) !== (props.ti
   <UiEndPanel :title="t('desk.details')" :closable="false">
     <UiEndPanelSection :title="t('desk.triage')">
       <div v-if="session.can('platform.desk.reply')" class="flex flex-col gap-3">
-        <UiSelect :model-value="ticket.status" :label="t('desk.status')" :options="statuses" @update:model-value="(v) => emit('update', { status: v as Detail['status'] })" />
-        <UiSelect :model-value="ticket.priority" :label="t('desk.priority')" :options="priorities" @update:model-value="(v) => emit('update', { priority: v as Detail['priority'] })" />
-        <UiSelect v-if="session.can('platform.desk.assign')" :model-value="ticket.assignee?.id ?? ''" :label="t('desk.assignee')" :options="assignees" @update:model-value="(v) => emit('update', { assignee_id: v || null })" />
+        <UiSelect v-model="pick.status" :label="t('desk.status')" :options="statuses" @update:model-value="(v) => emit('update', { status: v as Detail['status'] })" />
+        <UiSelect v-model="pick.priority" :label="t('desk.priority')" :options="priorities" @update:model-value="(v) => emit('update', { priority: v as Detail['priority'] })" />
+        <UiSelect v-if="session.can('platform.desk.assign')" v-model="pick.assignee" :label="t('desk.assignee')" :options="assignees" @update:model-value="(v) => emit('update', { assignee_id: v || null })" />
         <template v-else><HqFact :label="t('desk.assignee')" :value="ticket.assignee?.name ?? t('desk.nobody')" /><UiButton v-if="ticket.assignee?.id !== me" size="sm" variant="secondary" @click="emit('update', { assignee_id: me ?? null })">{{ t('desk.take') }}</UiButton></template>
         <form class="flex items-end gap-2" @submit.prevent="emit('update', { reason: reason.trim() || null })">
           <div class="min-w-0 flex-1"><UiInput v-model="reason" :label="t('desk.reason')" :hint="t('desk.reasonHint')" dir="ltr" /></div>

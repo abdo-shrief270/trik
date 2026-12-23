@@ -18,10 +18,11 @@ const dialog = ref<ActionRequest | null>(null)
 const ready = computed(() => form.message_ar.trim().length >= 3 && form.message_en.trim().length >= 3)
 function toggle() {
   const enabled = !state.value!.enabled
+  const message = enabled ? { message_ar: form.message_ar.trim(), message_en: form.message_en.trim() } : {}
   dialog.value = {
     title: t(enabled ? 'ann.turnOn' : 'ann.turnOff'), description: t(enabled ? 'ann.maintenanceHint' : 'ann.turnOffHint'), danger: enabled,
     run: async ({ reason }) => {
-      state.value = (await adminCall(() => api.PUT('/admin/maintenance', { body: enabled ? { enabled, message_ar: form.message_ar.trim(), message_en: form.message_en.trim(), reason } : { enabled, reason } }))).data
+      state.value = (await adminCall(() => api.PUT('/admin/maintenance', { body: { enabled, ...message, reason } }))).data
       useToast().success(t(enabled ? 'states.done.maintenanceOn' : 'states.done.maintenanceOff'))
     },
   }
@@ -48,5 +49,5 @@ function toggle() {
       </div>
     </template>
   </HqCard>
-  <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
+  <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" @stale="load()" />
 </template>

@@ -28,10 +28,11 @@ async function save() {
   busy.value = true
   error.value = null
   const body = { title: form.title.trim(), body: form.body.trim(), language: (form.language || null) as Reply['language'] }
+  const id = editing.value!
   try {
-    if (editing.value === 'new') replies.value = [...replies.value, (await adminCall(() => api.POST('/admin/desk/saved-replies', { body }))).data]
+    if (id === 'new') replies.value = [...replies.value, (await adminCall(() => api.POST('/admin/desk/saved-replies', { body }))).data]
     else {
-      const next = (await adminCall(() => api.PATCH('/admin/desk/saved-replies/{reply}', { params: { path: { reply: editing.value! } }, body }))).data
+      const next = (await adminCall(() => api.PATCH('/admin/desk/saved-replies/{reply}', { params: { path: { reply: id } }, body }))).data
       replies.value = replies.value.map((r) => (r.id === next.id ? next : r))
     }
     editing.value = null

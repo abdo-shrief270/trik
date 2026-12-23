@@ -24,8 +24,9 @@ async function create() {
   if (!built.ok) return void (invalid.value = built.fields)
   invalid.value = []
   busy.value = true
+  const body = { ...built.body, ...(form.kind === 'fixed' ? { currency: currency.value as 'EGP' } : {}) }
   try {
-    const made = (await adminCall(() => api.POST('/admin/billing/coupons', { body: { ...built.body, ...(form.kind === 'fixed' ? { currency: currency.value as 'EGP' } : {}) } }))).data
+    const made = (await adminCall(() => api.POST('/admin/billing/coupons', { body }))).data
     Object.assign(form, emptyCoupon())
     emit('created', made)
     toast.success(t('billing.coupons.created', { code: made.code }))

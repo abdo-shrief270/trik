@@ -144,5 +144,5 @@ const sub = computed(() => (props.watch ? t('health.jobs.stored', { n: props.wat
       <UiButton v-if="next" size="sm" variant="secondary" :loading="jobsLoading" @click="loadJobs(next)">{{ t(searchLine ? 'health.jobs.keepSearching' : 'audit.more') }}</UiButton>
     </div>
   </HqCard>
-  <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
+  <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" @stale="loadJobs()" />
 </template>

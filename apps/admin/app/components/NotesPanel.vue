@@ -25,13 +25,14 @@ onMounted(async () => {
 })
 
 async function add() {
-  if (body.value.trim().length < 2) return
+  if (body.value.trim().length < 2 || busy.value) return
   busy.value = true
   error.value = null
+  const typed = body.value
   try {
-    const note = (await adminCall(() => api.POST('/admin/notes', { params: { query: query.value }, body: { body: body.value.trim() } }))).data
+    const note = (await adminCall(() => api.POST('/admin/notes', { params: { query: { subject_type: props.subjectType, subject_id: props.subjectId } }, body: { body: typed.trim() } }))).data
     notes.value = [note, ...notes.value]
-    body.value = ''
+    if (body.value === typed) body.value = ''
   } catch {
     error.value = t('errors.generic')
   } finally {

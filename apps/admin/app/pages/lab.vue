@@ -67,7 +67,8 @@ async function openReport(id: string) {
 }
 
 const runCheck = () => guarded('check', async () => {
-  const check = (await adminCall(() => api.POST('/admin/lab/checks', { body: { environment_id: selected.value! } }))).data
+  const body = { environment_id: selected.value! }
+  const check = (await adminCall(() => api.POST('/admin/lab/checks', { body }))).data
   checks.value = [check, ...checks.value]
   await openReport(check.id)
 })
@@ -82,14 +83,14 @@ async function loadLatest() {
 }
 
 const startLoad = () => guarded('load', async () => {
-  const started = (await adminCall(() => api.POST('/admin/lab/loads', { body: {
-    environment_id: selected.value!, rate: Number(loadForm.rate), seconds: Number(loadForm.seconds), mix: mixes[loadForm.mix]!,
-  } }))).data
+  const body = { environment_id: selected.value!, rate: Number(loadForm.rate), seconds: Number(loadForm.seconds), mix: mixes[loadForm.mix]! }
+  const started = (await adminCall(() => api.POST('/admin/lab/loads', { body }))).data
   await openLoad(started.id)
 })
 
 const stopLoad = () => guarded('stop', async () => {
-  await adminCall(() => api.POST('/admin/lab/loads/{load}/stop', { params: { path: { load: load.value!.id } } }))
+  const params = { path: { load: load.value!.id } }
+  await adminCall(() => api.POST('/admin/lab/loads/{load}/stop', { params }))
   toast.success(t('states.done.labLoadStopping'))
 })
 
@@ -113,7 +114,8 @@ async function guarded(key: string, fn: () => Promise<void>) {
 }
 
 const create = () => guarded('create', async () => {
-  const created = (await adminCall(() => api.POST('/admin/lab/environments', { body: { name: name.value.trim() } }))).data
+  const body = { name: name.value.trim() }
+  const created = (await adminCall(() => api.POST('/admin/lab/environments', { body }))).data
   name.value = ''
   naming.value = false
   await loadEnvironments()
@@ -134,7 +136,8 @@ async function remove() {
 }
 
 const send = (scenario: string) => guarded(scenario, async () => {
-  const run = (await adminCall(() => api.POST('/admin/lab/runs', { body: { environment_id: selected.value!, scenario } }))).data
+  const body = { environment_id: selected.value!, scenario }
+  const run = (await adminCall(() => api.POST('/admin/lab/runs', { body }))).data
   runs.value = [run, ...runs.value]
   open.value = run.id
   panel.value = true

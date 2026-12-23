@@ -143,6 +143,6 @@ const workspaceColumns = computed<HqColumn[]>(() => [
       </div>
     </template>
     <template v-if="desk && user" #aside><div class="flex flex-col gap-3 p-3.5"><UserSide :user="user" :actions="actions" :changes="changes" :audit-link="auditLink" @act="(a) => act(a, user!)" /></div></template>
-    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
+    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" @stale="load()" />
   </UiFrame>
 </template>

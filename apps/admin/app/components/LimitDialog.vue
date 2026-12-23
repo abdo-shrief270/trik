@@ -4,7 +4,7 @@
  * default" when an override is set. A stale code makes adminCall ask for a fresh one and retry, so step-up is not
  * handled here; a cancelled step-up, the ceiling (only the owner goes above it) and validation are explained.
  */
-const props = defineProps<{ limit: LimitView; label: string; run: (body: { value: number | null; reason: string }) => Promise<void> }>()
+const props = defineProps<{ limit: LimitView; label: string; target: string; run: (body: { value: number | null; reason: string }) => Promise<void> }>()
 const emit = defineEmits<{ close: []; done: [reset: boolean] }>()
 const open = ref(true)
 watch(open, (v) => { if (!v) emit('close') })
@@ -44,6 +44,7 @@ function save() {
 <template>
   <UiModal v-model="open" :title="t('limits.dialog.title', { label })">
     <form class="flex flex-col gap-3" @submit.prevent="save">
+      <p><span class="text-muted">{{ t('actions.target') }}</span> <bdi class="font-semibold break-words">{{ target }}</bdi></p>
       <p class="text-muted">{{ limitText(limit.key) ? t(limitText(limit.key)!.hint) : limit.key }}</p>
       <p >
         {{ t('limits.dialog.current', { value: fmt(limit.value) }) }}

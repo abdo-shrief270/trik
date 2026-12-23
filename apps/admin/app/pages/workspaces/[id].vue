@@ -59,42 +59,47 @@ function workspaceAction(action: 'suspend' | 'reactivate') {
     impact: action === 'suspend' ? [{ n: num(w.inbox?.open), label: t('actions.impact.conversations') }, { n: num(w.members.length), label: t('actions.impact.members') }] : undefined,
     fields: action === 'suspend' ? { confirmText: w.name } : undefined,
     run: async ({ reason }) => {
-      const path = { params: { path: { workspace: id.value } }, body: { reason } }
+      const path = { params: { path: { workspace: w.id } }, body: { reason } }
       ws.value = (await adminCall(() => (action === 'suspend' ? api.POST('/admin/workspaces/{workspace}/suspend', path) : api.POST('/admin/workspaces/{workspace}/reactivate', path)))).data
     },
   }
 }
 function replay() {
+  const w = ws.value!
   dialog.value = {
     title: t('health.replay'),
+    target: w.name,
     description: t('health.replayHint'),
     run: async ({ reason }) => {
-      const res = await adminCall(() => api.POST('/admin/workspaces/{workspace}/webhooks/replay', { params: { path: { workspace: id.value } }, body: { source: 'all', reason } }))
+      const res = await adminCall(() => api.POST('/admin/workspaces/{workspace}/webhooks/replay', { params: { path: { workspace: w.id } }, body: { source: 'all', reason } }))
       toast.success(t('health.replayDone', { w: res.data.whatsapp, c: res.data.commerce }))
       await refresh()
     },
   }
 }
 function requestDeletion() {
-  const name = ws.value!.name
+  const { id: workspace, name } = ws.value!
   dialog.value = {
     title: t('deletions.request'),
+    target: name,
     description: t('deletions.requestHint', { name }),
     danger: true,
     fields: { confirmText: name },
     run: async ({ reason }) => {
-      await adminCall(() => api.POST('/admin/workspaces/{workspace}/deletion', { params: { path: { workspace: id.value } }, body: { reason, confirm_name: name } }))
+      await adminCall(() => api.POST('/admin/workspaces/{workspace}/deletion', { params: { path: { workspace } }, body: { reason, confirm_name: name } }))
       await refresh()
     },
   }
 }
 function disconnect(kind: 'numbers' | 'stores', target: string, label: string) {
+  const w = ws.value!
   dialog.value = {
     title: t(`actions.disconnect.${kind}`),
+    target: w.name,
     description: t(`actions.disconnect.${kind}Hint`, { name: label }),
     danger: true,
     run: async ({ reason }) => {
-      const args = { params: { path: { workspace: id.value, id: target } }, body: { reason } }
+      const args = { params: { path: { workspace: w.id, id: target } }, body: { reason } }
       ws.value = (await adminCall(() => (kind === 'numbers'
         ? api.POST('/admin/workspaces/{workspace}/numbers/{id}/disconnect', args)
         : api.POST('/admin/workspaces/{workspace}/stores/{id}/disconnect', args)))).data
@@ -157,7 +162,7 @@ onMounted(() => nextTick(() => document.getElementById(tabDomId('workspace', tab
         <WsSummary v-if="tab === 'summary'" :ws="ws" @go="go" />
         <WsMembers v-else-if="tab === 'members'" :ws="ws" />
         <WsChannels v-else-if="tab === 'channels'" :ws="ws" @disconnect="disconnect" @replay="replay" @go="go" />
-        <WorkspaceBilling v-else-if="tab === 'billing'" :workspace-id="ws.id" />
+        <WorkspaceBilling v-else-if="tab === 'billing'" :workspace-id="ws.id" :workspace-name="ws.name" />
         <WsFeatures v-else-if="tab === 'features'" :ws="ws" @changed="refresh" />
         <WsSupport v-else-if="tab === 'support'" :ws="ws" @changed="refresh" />
         <WsAudit v-else-if="tab === 'audit'" :ws="ws" />
@@ -169,6 +174,6 @@ onMounted(() => nextTick(() => document.getElementById(tabDomId('workspace', tab
       <p class="mb-3 text-muted">{{ t('access.hint') }}</p>
       <AccessForm v-if="asking && ws" :workspace-id="ws.id" @done="refresh" />
     </UiSheet>
-    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
+    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" @stale="refresh" />
   </UiFrame>
 </template>

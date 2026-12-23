@@ -33,13 +33,15 @@ const triageError = ref<string | null>(null)
 useHead({ title: () => `${ticket.value ? `#${ticket.value.number}` : t('nav.desk')} · Trik HQ` })
 const queue = useTemplateRef<{ refresh: () => void }>('queue')
 
+let written = 0 // a change saved while a refresh is on its way is newer than what the refresh brings
 async function load(background = false) {
   if (!background) loading.value = true
   const asked = id.value
+  const at = written
   try {
     const res = (await adminCall(() => api.GET('/admin/desk/tickets/{ticket}', { params: { path: { ticket: asked } } }))).data
     if (asked !== id.value) return // another ticket was opened meanwhile
-    ticket.value = res
+    if (at === written) ticket.value = res
     failed.value = false
     stale.value = false
   } catch {
@@ -75,16 +77,31 @@ onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible
 onBeforeUnmount(() => clearInterval(timer))
 
 const problem = (e: unknown) => (e instanceof ApiError ? (Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic')) : t('errors.generic'))
+/** Is this ticket still the one on screen? */
+const shown = (asked: string) => id.value === asked
+function put(res: Detail) {
+  written++
+  ticket.value = res
+}
 async function post() {
   if (!body.value.trim() || busy.value) return
   busy.value = true
   error.value = null
+  // one page serves every ticket: the answer belongs to the ticket it was written on, whichever is open when it arrives
+  const asked = id.value
+  const typed = body.value
+  const number = ticket.value?.number
+  const args = { params: { path: { ticket: asked } }, body: { body: typed.trim(), internal: internal.value } }
   try {
-    ticket.value = (await adminCall(() => api.POST('/admin/desk/tickets/{ticket}/messages', { params: { path: { ticket: id.value } }, body: { body: body.value.trim(), internal: internal.value } }))).data
-    body.value = ''
+    const res = (await adminCall(() => api.POST('/admin/desk/tickets/{ticket}/messages', args))).data
+    if (shown(asked)) {
+      put(res)
+      if (body.value === typed) body.value = ''
+    }
     queue.value?.refresh()
   } catch (e) {
-    error.value = problem(e)
+    if (shown(asked)) error.value = e instanceof ApiError && (e.status === 0 || e.status >= 500) ? t('actions.unsure') : problem(e)
+    else useToast().error(t('desk.notSent', { n: String(number ?? '') }))
   } finally {
     busy.value = false
   }
@@ -92,11 +109,15 @@ async function post() {
 type Change = { status?: Detail['status']; priority?: Detail['priority']; reason?: string | null; assignee_id?: string | null }
 async function update(change: Change) {
   triageError.value = null
+  const asked = id.value
+  const number = ticket.value?.number
   try {
-    ticket.value = (await adminCall(() => api.PATCH('/admin/desk/tickets/{ticket}', { params: { path: { ticket: id.value } }, body: change }))).data
+    const res = (await adminCall(() => api.PATCH('/admin/desk/tickets/{ticket}', { params: { path: { ticket: asked } }, body: change }))).data
+    if (shown(asked)) put(res)
     queue.value?.refresh()
   } catch (e) {
-    triageError.value = problem(e)
+    if (shown(asked)) triageError.value = problem(e)
+    else useToast().error(t('desk.notChanged', { n: String(number ?? '') }))
   }
 }
 const me = computed(() => session.staff.value?.id)
@@ -187,7 +208,7 @@ function insert(r: Reply) {
       </div>
     </div>
 
-    <template v-if="ticket" #aside><TicketSide :ticket="ticket" :agents="agents" :me="me" :error="triageError" @update="update" @ticket="(x) => (ticket = x)" /></template>
+    <template v-if="ticket" #aside><TicketSide :key="ticket.id" :ticket="ticket" :agents="agents" :me="me" :error="triageError" @update="update" @ticket="(x) => x.id === ticket?.id && put(x)" /></template>
     <SavedReplies v-if="managing" v-model:replies="saved" @close="managing = false" />
   </UiFrame>
 </template>

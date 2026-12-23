@@ -29,6 +29,7 @@ export function useUserActions(onUser: (u: AdminUser) => void) {
   function act(action: UserAction, u: Pick<AdminUser, 'id' | 'email'>) {
     dialog.value = {
       title: t(`actions.user.${action}`),
+      target: u.email,
       description: t(`actions.user.${action}Hint`, { email: u.email }),
       danger: ['suspend', 'reset-two-factor', 'change-email'].includes(action),
       fields: action === 'suspend' ? { confirmText: u.email } : action === 'change-email' ? { email: true } : action === 'reset-two-factor' ? { identityChecks: true } : undefined,

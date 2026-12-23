@@ -5,10 +5,10 @@ import type { ActionRequest } from '~/components/ActionDialog.vue'
 /** Announcements (#434; H17): the banners above the seller app, for everyone or some workspaces. Maintenance mode is on Operations. */
 type Announcement = components['schemas']['AdminAnnouncement']
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const api = useAdminApi()
 const desk = useDesk()
-const { when, num } = useWhen()
+const { when, num, count: countOf } = useWhen()
 useHead({ title: () => `${t('nav.announcements')} · Trik HQ` })
 
 const { items, next, loading, loadingMore, failed, load, more } = useCursorList<Announcement>((cursor) => adminCall(() => api.GET('/admin/announcements', { params: { query: { per_page: 30, ...(cursor ? { cursor } : {}) } } })))
@@ -21,6 +21,7 @@ const dialog = ref<ActionRequest | null>(null)
 function end(a: Announcement) {
   dialog.value = {
     title: t('ann.end'),
+    target: locale.value === 'ar' ? a.body_ar : a.body_en,
     description: t('ann.endHint'),
     run: async ({ reason }) => {
       const updated = (await adminCall(() => api.POST('/admin/announcements/{announcement}/end', { params: { path: { announcement: a.id } }, body: { reason } }))).data
@@ -58,10 +59,10 @@ function created(a: Announcement) {
       <HqCard :title="t('nav.announcements')" :sub="items.length ? t('ann.countLine', { running: num(count('running')), scheduled: num(count('scheduled')) }) : undefined" flush>
         <div class="min-w-0">
           <HqTable :caption="t('nav.announcements')" :columns="columns" :rows="items" :stack-below="680" :loading="loading" :error="failed" :skeleton-rows="3" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" class="md:rounded-none md:border-0" @load-more="more">
-            <template #phone="{ row }"><HqRow :end="row.workspace_ids?.length ? t('ann.forN', { n: num(row.workspace_ids.length) }) : t('ann.forAll')"><template #title><span class="flex flex-wrap gap-1.5"><UiChip :tone="toneChip[row.tone]">{{ t(`ann.tones.${row.tone}`) }}</UiChip><UiChip :tone="statusChip[row.status]">{{ t(`ann.status.${row.status}`) }}</UiChip></span></template><div class="w-full"><p dir="ltr" lang="en">{{ row.body_en }}</p><p class="mt-1 text-caption text-muted" dir="rtl" lang="ar">{{ row.body_ar }}</p></div><span class="flex w-full items-center justify-between gap-2 text-caption text-muted">{{ when(row.starts_at) }} {{ row.ends_at ? t('ann.to', { when: when(row.ends_at) }) : t('ann.untilEnded') }}<UiButton v-if="row.status !== 'ended'" size="sm" variant="secondary" @click="end(row)">{{ t('ann.end') }}</UiButton></span></HqRow></template>
+            <template #phone="{ row }"><HqRow :end="row.workspace_ids?.length ? countOf('workspaces', row.workspace_ids.length) : t('ann.forAll')"><template #title><span class="flex flex-wrap gap-1.5"><UiChip :tone="toneChip[row.tone]">{{ t(`ann.tones.${row.tone}`) }}</UiChip><UiChip :tone="statusChip[row.status]">{{ t(`ann.status.${row.status}`) }}</UiChip></span></template><div class="w-full"><p dir="ltr" lang="en">{{ row.body_en }}</p><p class="mt-1 text-caption text-muted" dir="rtl" lang="ar">{{ row.body_ar }}</p></div><span class="flex w-full items-center justify-between gap-2 text-caption text-muted">{{ when(row.starts_at) }} {{ row.ends_at ? t('ann.to', { when: when(row.ends_at) }) : t('ann.untilEnded') }}<UiButton v-if="row.status !== 'ended'" size="sm" variant="secondary" @click="end(row)">{{ t('ann.end') }}</UiButton></span></HqRow></template>
             <template #cell-tone="{ row }"><UiChip :tone="toneChip[row.tone]">{{ t(`ann.tones.${row.tone}`) }}</UiChip></template>
             <template #cell-text="{ row }"><span class="block font-normal break-words" dir="ltr" lang="en">{{ row.body_en }}</span><span class="mt-1 block text-caption font-normal break-words text-muted" dir="rtl" lang="ar">{{ row.body_ar }}</span></template>
-            <template #cell-for="{ row }">{{ row.workspace_ids?.length ? t('ann.forN', { n: num(row.workspace_ids.length) }) : t('ann.forAll') }}</template>
+            <template #cell-for="{ row }">{{ row.workspace_ids?.length ? countOf('workspaces', row.workspace_ids.length) : t('ann.forAll') }}</template>
             <template #cell-window="{ row }">{{ when(row.starts_at) }}<span class="block text-caption">{{ row.ends_at ? t('ann.to', { when: when(row.ends_at) }) : t('ann.untilEnded') }} · <HqPerson :name="row.created_by" plain /></span></template>
             <template #cell-status="{ row }"><UiChip :tone="statusChip[row.status]">{{ t(`ann.status.${row.status}`) }}</UiChip></template>
             <template #cell-actions="{ row }"><UiButton v-if="row.status !== 'ended'" size="sm" variant="secondary" @click="end(row)">{{ t('ann.end') }}</UiButton></template>
@@ -74,6 +75,6 @@ function created(a: Announcement) {
     <UiBottomBar v-if="!desk" :label="t('ann.new')"><UiButton @click="writing = true"><UiIcon name="plus" :size="16" />{{ t('ann.new') }}</UiButton></UiBottomBar>
     <template v-if="desk" #aside><div class="flex flex-col gap-3 p-3.5"><AnnouncementForm @created="created" /></div></template>
     <UiSheet v-model="writing" :title="t('ann.new')"><div v-if="writing" class="flex flex-col gap-3"><AnnouncementForm @created="created" /></div></UiSheet>
-    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
+    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" @stale="load()" />
   </UiFrame>
 </template>

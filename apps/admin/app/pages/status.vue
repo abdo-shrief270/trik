@@ -52,14 +52,14 @@ function next(i: Incident): string {
   return flow[Math.min(flow.indexOf(i.status) + 1, flow.length - 1)]!
 }
 async function postUpdate(i: Incident) {
+  if (updBusy.value) return
   updError.value = null
   updBusy.value = true
+  const body = { status: upd.status as Incident['status'], body_ar: upd.body_ar.trim(), body_en: upd.body_en.trim(), ...(upd.impact ? { impact: upd.impact } : {}) }
   try {
-    const updated = (await adminCall(() => api.POST('/admin/status/incidents/{incident}/updates', { params: { path: { incident: i.id } }, body: {
-      status: upd.status as Incident['status'], body_ar: upd.body_ar.trim(), body_en: upd.body_en.trim(), ...(upd.impact ? { impact: upd.impact } : {}),
-    } }))).data
+    const updated = (await adminCall(() => api.POST('/admin/status/incidents/{incident}/updates', { params: { path: { incident: i.id } }, body }))).data
     items.value = items.value.map((x) => (x.id === i.id ? updated : x))
-    updating.value = null
+    if (updating.value === i.id) updating.value = null
     useToast().success(t('states.done.statusUpdated'))
   } catch (e) {
     updError.value = problem(e)

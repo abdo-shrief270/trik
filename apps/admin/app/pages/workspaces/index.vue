@@ -8,7 +8,7 @@ type Detail = components['schemas']['AdminWorkspace']
 const { t } = useI18n()
 const route = useRoute()
 const session = useAdminSession()
-const { ago, num, day } = useWhen()
+const { ago, num, day, count } = useWhen()
 const w = useFeatureWords()
 useHead({ title: () => `${t('nav.workspaces')} · Trik HQ` })
 
@@ -85,7 +85,7 @@ const no2fa = computed(() => detail.value?.members.filter((m) => !m.two_factor).
         :caption="t('nav.workspaces')" :columns="columns" :rows="items" :stack-below="680" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
         :loading="loading" :error="failed" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="more" @row-click="pick"
       >
-        <template #phone="{ row }"><HqRow press :title="row.name" :end="ago(row.last_active_at)" :lines="[[row.owner_name ?? row.owner_email, row.plan && w.plan(row.plan)], [t('workspaces.numbersStores', { n: num(row.numbers_active), s: num(row.stores_active) }), `${t('workspaces.orders30')}: ${num(row.orders_30d)}`]]" @press="pick(row)"><template #lead><UiAvatar :id="row.id" :name="row.name" square size="sm" /></template><UiChip :tone="stateTone(row.state)">{{ stateWord(row) }}</UiChip><UiChip v-for="r in row.needs_look" :key="r" :tone="r === 'number_quality_low' || r === 'past_due' ? 'warn' : 'mute'">{{ t(`workspaces.look.${r}`) }}</UiChip></HqRow></template>
+        <template #phone="{ row }"><HqRow press :title="row.name" :end="ago(row.last_active_at)" :lines="[[row.owner_name ?? row.owner_email, row.plan && w.plan(row.plan)], [`${count('numbers', row.numbers_active)} · ${count('stores', row.stores_active)}`, `${t('workspaces.orders30')}: ${num(row.orders_30d)}`]]" @press="pick(row)"><template #lead><UiAvatar :id="row.id" :name="row.name" square size="sm" /></template><UiChip :tone="stateTone(row.state)">{{ stateWord(row) }}</UiChip><UiChip v-for="r in row.needs_look" :key="r" :tone="r === 'number_quality_low' || r === 'past_due' ? 'warn' : 'mute'">{{ t(`workspaces.look.${r}`) }}</UiChip></HqRow></template>
         <template #cell-name="{ row }">
           <span class="inline-flex max-w-full items-center gap-2.5"><UiAvatar :id="row.id" :name="row.name" square size="sm" />
             <span class="min-w-0"><NuxtLink :to="`/workspaces/${row.id}`" class="relative font-semibold text-indigo hit-44 hover:underline"><bdi>{{ row.name }}</bdi></NuxtLink><span class="block truncate text-caption font-normal text-muted"><bdi>{{ row.owner_name ?? row.owner_email ?? '–' }}</bdi></span></span></span>
@@ -118,7 +118,7 @@ const no2fa = computed(() => detail.value?.members.filter((m) => !m.two_factor).
             <HqFact v-if="picked.organization" :label="t('states.labels.organization')" :value="picked.organization.name" />
             <HqFact :label="t('billing.plan')" :value="picked.plan ? w.plan(picked.plan) : t('workspaces.noPlan')" />
             <HqFact :label="t('workspaces.state')"><UiChip :tone="stateTone(picked.state)">{{ stateWord(picked) }}</UiChip></HqFact>
-            <HqFact :label="t('workspaces.connected')" :value="t('workspaces.numbersStores', { n: num(picked.numbers_active), s: num(picked.stores_active) })" />
+            <HqFact :label="t('workspaces.connected')" :value="`${count('numbers', picked.numbers_active)} · ${count('stores', picked.stores_active)}`" />
             <HqFact :label="t('workspace.membersTitle')">{{ num(picked.members) }}<template v-if="no2fa"> · {{ t('workspace.kpi.no2fa', { n: num(no2fa) }) }}</template></HqFact>
             <HqFact v-if="detail" :label="t('workspaces.conversations')" :value="t('workspaces.openOf', { open: num(detail.inbox?.open), n: num(detail.inbox?.total) })" />
           </HqFacts>

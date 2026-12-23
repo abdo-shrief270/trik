@@ -18,17 +18,19 @@ const canPublish = computed(() => form.components.length > 0 && [form.title_ar, 
   && (form.kind === 'incident' || (form.scheduled_start && form.scheduled_end)))
 const problem = (e: unknown) => (e instanceof ApiError ? (Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic')) : t('errors.generic'))
 async function publish() {
-  if (!canPublish.value) return
+  if (!canPublish.value || busy.value) return
   busy.value = true
   error.value = null
+  const maintenance = form.kind === 'maintenance'
+  // public at once: what is published is what was on screen when the button was pressed
+  const body = {
+    kind: form.kind, status: maintenance ? 'scheduled' as const : 'investigating' as const, impact: form.impact, components: [...form.components],
+    title_ar: form.title_ar.trim(), title_en: form.title_en.trim(), body_ar: form.body_ar.trim(), body_en: form.body_en.trim(),
+    scheduled_start: maintenance ? fromCairoInput(form.scheduled_start) : null,
+    scheduled_end: maintenance ? fromCairoInput(form.scheduled_end) : null,
+  }
   try {
-    const maintenance = form.kind === 'maintenance'
-    const created = (await adminCall(() => api.POST('/admin/status/incidents', { body: {
-      kind: form.kind, status: maintenance ? 'scheduled' : 'investigating', impact: form.impact, components: [...form.components],
-      title_ar: form.title_ar.trim(), title_en: form.title_en.trim(), body_ar: form.body_ar.trim(), body_en: form.body_en.trim(),
-      scheduled_start: maintenance ? fromCairoInput(form.scheduled_start) : null,
-      scheduled_end: maintenance ? fromCairoInput(form.scheduled_end) : null,
-    } }))).data
+    const created = (await adminCall(() => api.POST('/admin/status/incidents', { body }))).data
     useToast().success(t('states.done.statusPublished'))
     Object.assign(form, { components: [], title_ar: '', title_en: '', body_ar: '', body_en: '', scheduled_start: '', scheduled_end: '' })
     emit('published', created)
