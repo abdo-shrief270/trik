@@ -1265,6 +1265,15 @@ function accessPack(pathname, method, state, origin) {
   if (state === 'guest' && pathname === '/auth/forgot-password') return { status: 200, body: { message: 'sent' } }
   if (/^\/invitations\/[^/]+$/.test(pathname)) return ok({ workspace: { name: 'بيت القطن' }, inviter: { name: 'ليلى حسن' }, email: 'hana@example.test', role: 'agent', custom_role: null, status: 'pending', expires_at: days(5) })
   if (pathname === '/status') return ok({ updated_at: ago(0), overall: 'operational', components: [], incidents: [] })
+  if (pathname.startsWith('/whats-new')) {
+    const entry = (i, kind, version, ar, en, link, unread) => ({ id: uuid('whatsnew', i), kind, version, title: { ar: ar[0], en: en[0] }, body: { ar: ar[1], en: en[1] }, link, published_at: ago(40 + i * 90), unread: unread && method === 'GET' })
+    const data = state === 'empty' ? [] : [
+      entry(0, 'new', '1.8.0', ['العربون بلينك دفع', 'اطلب عربون من عميل خطره عالي من الشات أو من صفحة الطلب.'], ['Deposits by payment link', 'Ask a risky customer for a deposit from the chat or the order page.'], '/orders', true),
+      entry(1, 'improved', '1.8.0', ['خطر الرفض بقى عارف منطقة شركة الشحن', 'الدرجة بقت بتبص على توصيل كل شركة شحن في منطقة العميل.'], ['Refusal risk knows the courier’s area', 'The score now looks at how each courier delivers in the customer’s area.'], null, true),
+      entry(2, 'fixed', '1.7.1', ['طلبات Shopify المتأخرة', 'الطلبات اللي اتأخرت وصلت كلها.'], ['Late Shopify orders', 'The orders that were late have all arrived.'], null, false),
+    ]
+    return { status: 200, body: { data, meta: { unread: data.filter((e) => e.unread).length, seen_at: ago(200) } } }
+  }
   const pay = /^\/pay\/([a-z]+)0+$/.exec(pathname)?.[1]
   if (pay) return pay === 'missing' ? { status: 404, body: { code: 'not-found', status: 404 } } : ok(PAYMENT(pay))
   const track = /^\/track\/([a-z]+)0+$/.exec(pathname)?.[1]

@@ -64,7 +64,9 @@
       },
       "shortcutsHint": "For a computer or a connected keyboard",
       "more": "Help and shortcuts",
-      "version": "Trik {version}"
+      "version": "Trik {version}",
+      "whatsNew": "What's new",
+      "whatsNewCount": "{n} new"
     },
     "filters": {
       "title": "Filters",
@@ -95,6 +97,17 @@
         "bodyMember": "Ask the workspace owner to change the plan.",
         "upgrade": "See plans"
       }
+    },
+    "whatsNew": {
+      "since": "One new since your last visit | {n} new since your last visit",
+      "none": "Nothing new since your last visit",
+      "kinds": {
+        "new": "New",
+        "improved": "Improved",
+        "fixed": "Fixed"
+      },
+      "unread": "Not read yet",
+      "show": "Show me"
     }
   },
   "roles": {
@@ -3787,7 +3800,8 @@
       "allow": "Allow access",
       "dismissed": "Nothing was allowed. The link still works until it expires.",
       "granted": "Access is on. You can revoke it in Settings.",
-      "ownerOnly": "Someone who manages the team in this workspace can answer this request."
+      "ownerOnly": "Someone who manages the team in this workspace can answer this request.",
+      "answered": "This request expired or was already answered. If you allowed it, the access shows under “Trik support access”."
     }
   },
   "sessionUnavailable": {
@@ -6280,7 +6294,10 @@
     "keep": "Keep it",
     "keptTitle": "Nothing changed",
     "keptBody": "You will keep getting the daily summary.",
-    "note": "You can turn it back on at any time in Settings › Report emails."
+    "note": "You can turn it back on at any time in Settings › Report emails.",
+    "weekly": "Send it weekly instead",
+    "weeklyTitle": "Done. Once a week from now on",
+    "weeklyBody": "You will get one summary every Saturday, for the seven days before it."
   },
   "reports": {
     "title": "Reports",
@@ -9170,7 +9187,8 @@
     "refundedTitle": "Refunded",
     "refundedBody": "{store} sent this payment back. Your bank or wallet may take a few days to show it.",
     "refundedRow": "Payment refunded",
-    "refundedChip": "Refunded"
+    "refundedChip": "Refunded",
+    "justPaid": "Just paid? It can take a minute to show here. This page checks by itself: don't pay twice."
   },
   "trackPage": {
     "title": "Your order",

@@ -339,6 +339,7 @@ async function act(page, job) {
   // the session is asked for three times (about six seconds) before the app says it cannot open
   if (job.state === 'down' || job.state === 'updating') await page.locator('main h1').waitFor({ timeout: 12_000 })
   if (job.name === 'help-menu') await click('nav [data-help]')
+  if (job.name === 'whats-new') await click('main [data-whats-new]')
   if (job.name === 'shortcuts') await click('main [data-shortcuts]')
   if (job.name === 'support-details' && job.viewport.width < 1200) await click('main [data-ui-frame-aside]')
   if (job.name === 'support-search') {

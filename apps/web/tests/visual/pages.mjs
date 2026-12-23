@@ -66,7 +66,7 @@ export const WEB = [
   ['automation-runs', `/automations/${ORDER}/runs`], ['automation-run', `/automations/${ORDER}/runs`],
   // access: a new request to support (its own screen on a phone), help, the shortcuts, an address that leads nowhere, the
   // steps after the email is confirmed
-  ['support-new', '/support?new=1&from=/orders'], ['support-details', `/support/${ORDER}`], ['support-search', '/support'], ['help', '/help'], ['help-menu', '/orders'], ['shortcuts', '/help'], ['unknown-page', '/orders/1048/old'], ['unknown-page-search', '/shop/1048'], ['verified-setup', '/verified'],
+  ['support-new', '/support?new=1&from=/orders'], ['support-details', `/support/${ORDER}`], ['support-search', '/support'], ['help', '/help'], ['help-menu', '/orders'], ['whats-new', '/help'], ['shortcuts', '/help'], ['unknown-page', '/orders/1048/old'], ['unknown-page-search', '/shop/1048'], ['verified-setup', '/verified'],
 ]
 
 /** Signed out. */
