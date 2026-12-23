@@ -266,3 +266,9 @@ currency, for the true profit of its order (#220).
 - Bosta checked against its live API (a sandbox account), and more couriers (Mylerz, Aramex, J&T).
 - Screens in the web app for accounts, handoff, labels, settlements, scorecard, rescue and returns (API only so far).
 - Refunds through a payment gateway for returns (recorded only).
+
+## Delivery rescues in one list (W9)
+
+`GET /v1/couriers/rescues` (`orders.orders.view`, flag `couriers`): the open rescues by default (scheduled, sent,
+waiting for the address, needing a person), or one `status`, newest first, with the order's number and customer name;
+never the phone or the address words. On `couriers_rescues_queue` (partial, open statuses).

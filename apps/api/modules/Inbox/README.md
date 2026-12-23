@@ -250,3 +250,10 @@ Agents get view and reply; they can take an unassigned conversation or let go of
 - Centrifugo's own presence (the heartbeat is in Redis); mentions by email or push notification.
 - Read receipts back to the customer (blue ticks) on `read`.
 - Signed Centrifugo subscription tokens (#98): set `CENTRIFUGO_API_URL` / `CENTRIFUGO_API_KEY` to publish.
+
+## For the notifications feed and the customers list (UI refresh)
+
+- `Application\Events\MentionsCreated` (workspace, conversation, note, author, the new mentions) is dispatched inside
+  the note's transaction; Notifications writes its rows there (one set-based insert: a documented in-transaction
+  listener, like `ConversationAssigned` for Team).
+- `ConversationReader::contactsOf` (conversation → customer, a batch) and `tagIdsForContacts` (customer → tags, a batch).

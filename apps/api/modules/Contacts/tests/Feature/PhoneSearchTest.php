@@ -53,7 +53,7 @@ it('refuses a phone search too short to be useful', function (): void {
 it('lists contacts newest first, a page at a time', function (): void {
     $first = inboxAs($this->owner['headers'])->getJson('/v1/contacts?per_page=2')->assertOk();
     expect($first->json('data'))->toHaveCount(2)
-        ->and(array_keys($first->json('data.0')))->toBe(['id', 'name', 'phone', 'email', 'blocked', 'conversation_id', 'value', 'flags', 'created_at'])
+        ->and(array_keys($first->json('data.0')))->toBe(['id', 'name', 'phone', 'email', 'blocked', 'conversation_id', 'tag_ids', 'value', 'flags', 'created_at'])
         ->and($first->json('meta.next_cursor'))->toBeString();
 
     $second = inboxAs($this->owner['headers'])->getJson('/v1/contacts?per_page=2&cursor='.$first->json('meta.next_cursor'))->assertOk();

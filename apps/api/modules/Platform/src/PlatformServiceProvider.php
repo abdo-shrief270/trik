@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use Modules\Identity\Application\Events\EmailChanged;
+use Modules\Identity\Application\Events\PasswordChanged;
 use Modules\Platform\Application\PlatformAccountLimits;
 use Modules\Platform\Application\ScheduleRecorder;
 use Modules\Platform\Application\SecurityChanges;
@@ -74,6 +76,8 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         }
         // a seller's password reset goes to the platform audit log (#515), inside the reset's transaction
         Event::listen(PasswordReset::class, [SecurityChanges::class, 'passwordReset']);
+        Event::listen(PasswordChanged::class, [SecurityChanges::class, 'passwordChanged']);
+        Event::listen(EmailChanged::class, [SecurityChanges::class, 'emailChanged']);
         // the scheduler's last run per task, for Trik HQ's health page (#425)
         Event::listen(ScheduledTaskStarting::class, [ScheduleRecorder::class, 'starting']);
         Event::listen(ScheduledTaskFinished::class, [ScheduleRecorder::class, 'finished']);

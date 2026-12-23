@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Contacts\Application\ConsentState;
+use Modules\Contacts\Application\ConsentSummary;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Domain\ConsentChannel;
 use Modules\Contacts\Domain\ConsentPurpose;
@@ -22,6 +23,12 @@ use Modules\Contacts\Infrastructure\Models\Contact;
 /** A contact's consent (#76): the current state per purpose, its history, and setting it by hand. */
 final class ConsentController
 {
+    /** The workspace's consent at a glance (W33): counts per purpose and the latest changes. */
+    public function summary(ConsentSummary $summary): JsonResponse
+    {
+        return response()->json(['data' => [...$summary->counts(), 'recent' => $summary->recent()]]);
+    }
+
     public function show(string $contact, ContactConsents $consents): JsonResponse
     {
         return response()->json(['data' => $this->present(Contact::query()->findOrFail($contact), $consents)]);

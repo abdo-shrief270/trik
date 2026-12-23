@@ -46,13 +46,15 @@ it('refuses a language Trik does not have', function (): void {
     ])->assertUnprocessable()->assertJsonValidationErrors('locale');
 });
 
-it('lets a person change their language, and only that', function (): void {
+it('lets a person change their language (and, since S1, their name), never their email', function (): void {
     $user = User::factory()->create();
     $token = $user->createToken('t')->plainTextToken;
 
     test()->withToken($token)->getJson('/v1/auth/me')->assertOk()->assertJsonPath('user.locale', 'ar');
+    // the email changes only through its own confirmed flow (POST /auth/email/change), never here
     test()->withToken($token)->patchJson('/v1/auth/me', ['locale' => 'en', 'email' => 'evil@example.com', 'email_verified_at' => null, 'name' => 'X'])
-        ->assertOk()->assertJsonPath('user.locale', 'en')->assertJsonPath('user.email', $user->email)->assertJsonPath('user.name', $user->name);
+        ->assertOk()->assertJsonPath('user.locale', 'en')->assertJsonPath('user.email', $user->email)->assertJsonPath('user.name', 'X')
+        ->assertJsonPath('user.email_verified', $user->hasVerifiedEmail());
     test()->withToken($token)->getJson('/v1/auth/me')->assertJsonPath('user.locale', 'en');
 
     test()->withToken($token)->patchJson('/v1/auth/me', ['locale' => 'de'])->assertUnprocessable()->assertJsonValidationErrors('locale');

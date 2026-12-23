@@ -46,7 +46,9 @@ it('lists every feature for any member, by the server defaults', function (): vo
             // the AI assistant and agent (WP22): the same
             'ai_assist' => true, 'ai_agent' => true,
             // more channels (WP26): the same
-            'instagram' => true, 'messenger' => true, 'webchat' => true]);
+            'instagram' => true, 'messenger' => true, 'webchat' => true,
+            // the UI refresh's seller APIs: the notifications feed and the command bar, the same
+            'notifications' => true, 'command_bar' => true]);
 });
 
 it('agrees with the routes it hides, and follows an HQ override at once', function (): void {

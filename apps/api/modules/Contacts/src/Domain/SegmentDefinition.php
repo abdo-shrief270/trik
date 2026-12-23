@@ -54,6 +54,38 @@ final class SegmentDefinition
     public const array FLAGS = ['manual', 'refusals', 'high_risk_order', 'any'];
 
     /**
+     * The customers list's filters (W10: `blocked`, `tier`, `flag`, `tag`, `consent[purpose]`) as a definition that
+     * matches the same customers (all of them). The list's `q` and `phone` are a search, not a rule: left out.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{match: string, rules: list<array<string, mixed>>}
+     */
+    public static function fromListFilters(array $filters): array
+    {
+        $rules = [];
+        if (array_key_exists('blocked', $filters) && $filters['blocked'] !== null) {
+            $rules[] = ['field' => 'blocked', 'op' => 'is', 'value' => filter_var($filters['blocked'], FILTER_VALIDATE_BOOLEAN)];
+        }
+        if (is_string($filters['tier'] ?? null)) {
+            $rules[] = ['field' => 'tier', 'op' => 'in', 'value' => [$filters['tier']]];
+        }
+        if (is_string($filters['flag'] ?? null)) {
+            $rules[] = ['field' => 'flag', 'op' => 'has', 'value' => $filters['flag']];
+        }
+        if (is_string($filters['tag'] ?? null)) {
+            $rules[] = ['field' => 'tag', 'op' => 'has', 'value' => strtolower($filters['tag'])];
+        }
+        foreach (['marketing', 'utility'] as $purpose) {
+            $state = is_array($filters['consent'] ?? null) ? ($filters['consent'][$purpose] ?? null) : null;
+            if (is_string($state)) {
+                $rules[] = ['field' => 'consent.'.$purpose, 'op' => 'is', 'value' => $state];
+            }
+        }
+
+        return ['match' => 'all', 'rules' => $rules];
+    }
+
+    /**
      * What is wrong with a definition, by path (`rules.0.value`), empty when valid.
      *
      * @return array<string, string>
