@@ -3,7 +3,7 @@
  * readable names of permissions, and the scale of the overview charts. No Vue here, so it is unit-tested.
  */
 
-export type NavIcon = 'tag' | 'home' | 'inbox' | 'building' | 'user' | 'users' | 'results' | 'settings' | 'globe' | 'bell' | 'devices' | 'trash' | 'book' | 'eye' | 'link' | 'store' | 'activity' | 'card' | 'megaphone' | 'shield' | 'flask' | 'lock' | 'check'
+export type NavIcon = 'home' | 'store' | 'users' | 'chat' | 'trash' | 'activity' | 'flag' | 'calendar' | 'settings' | 'check' | 'flask' | 'card' | 'coin' | 'megaphone' | 'shield' | 'lock'
 
 export interface NavItem {
   to: string
@@ -14,43 +14,54 @@ export interface NavItem {
   permission: string | null
   /** Also an icon of the rail (the places staff open most). */
   rail?: boolean
+  /** Which number of `useHqCounts()` sits beside it. */
+  count?: HqCountKey
 }
+
+export type HqCountKey = 'workspaces' | 'desk' | 'alerts' | 'features' | 'releases'
 
 export interface NavGroup {
   /** i18n key under `nav.groups.*` */
-  id: 'support' | 'platform' | 'governance'
+  id: 'customers' | 'system' | 'money' | 'company'
   items: NavItem[]
 }
 
 /** Every HQ destination, grouped by the job it serves. The order is the order on screen. */
 export const NAV: readonly NavGroup[] = [
   {
-    id: 'support',
+    id: 'customers',
     items: [
       { to: '/', key: 'overview', icon: 'home', permission: null, rail: true },
-      { to: '/desk', key: 'desk', icon: 'inbox', permission: 'platform.desk.view', rail: true },
-      { to: '/workspaces', key: 'workspaces', icon: 'store', permission: 'platform.workspaces.view', rail: true },
+      { to: '/workspaces', key: 'workspaces', icon: 'store', permission: 'platform.workspaces.view', rail: true, count: 'workspaces' },
       { to: '/users', key: 'users', icon: 'users', permission: 'platform.users.view' },
+      { to: '/desk', key: 'desk', icon: 'chat', permission: 'platform.desk.view', rail: true, count: 'desk' },
+      { to: '/deletions', key: 'deletions', icon: 'trash', permission: 'platform.deletions.request' },
     ],
   },
   {
-    id: 'platform',
+    id: 'system',
     items: [
-      { to: '/health', key: 'health', icon: 'activity', permission: 'platform.maintenance.manage', rail: true },
+      { to: '/health', key: 'health', icon: 'activity', permission: 'platform.maintenance.manage', rail: true, count: 'alerts' },
+      { to: '/features', key: 'features', icon: 'flag', permission: 'platform.workspaces.view', rail: true, count: 'features' },
+      { to: '/releases', key: 'releases', icon: 'calendar', permission: 'platform.workspaces.view', count: 'releases' },
       { to: '/operations', key: 'operations', icon: 'settings', permission: 'platform.maintenance.manage' },
       { to: '/status', key: 'status', icon: 'check', permission: 'platform.maintenance.manage' },
-      { to: '/announcements', key: 'announcements', icon: 'megaphone', permission: 'platform.maintenance.manage', rail: true },
-      { to: '/plans', key: 'plans', icon: 'card', permission: 'platform.plans.manage', rail: true },
-      { to: '/coupons', key: 'coupons', icon: 'link', permission: 'platform.billing.manage' },
       { to: '/lab', key: 'lab', icon: 'flask', permission: 'platform.lab.run' },
     ],
   },
   {
-    id: 'governance',
+    id: 'money',
     items: [
-      { to: '/deletions', key: 'deletions', icon: 'trash', permission: 'platform.deletions.request' },
-      { to: '/audit', key: 'audit', icon: 'lock', permission: 'platform.audit.view' },
+      { to: '/plans', key: 'plans', icon: 'card', permission: 'platform.plans.manage', rail: true },
+      { to: '/coupons', key: 'coupons', icon: 'coin', permission: 'platform.billing.manage' },
+    ],
+  },
+  {
+    id: 'company',
+    items: [
+      { to: '/announcements', key: 'announcements', icon: 'megaphone', permission: 'platform.maintenance.manage', rail: true },
       { to: '/staff', key: 'staff', icon: 'shield', permission: 'platform.staff.view', rail: true },
+      { to: '/audit', key: 'audit', icon: 'lock', permission: 'platform.audit.view' },
     ],
   },
 ]
@@ -65,7 +76,7 @@ export function railItems(can: (permission: string) => boolean): NavItem[] {
   return navGroups(can).flatMap((g) => g.items).filter((i) => i.rail)
 }
 
-/** The `nav.*` key of the page a path belongs to (a detail page belongs to its list), for the phone top bar. */
+/** The `nav.*` key of the page a path belongs to (a detail page belongs to its list). */
 export function navKeyFor(path: string): string | null {
   const items = NAV.flatMap((g) => g.items)
   const hit = items.filter((i) => (i.to === '/' ? path === '/' : path === i.to || path.startsWith(`${i.to}/`))).sort((a, b) => b.to.length - a.to.length)[0]

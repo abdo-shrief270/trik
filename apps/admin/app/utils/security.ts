@@ -68,21 +68,42 @@ export function auditTargetLink(target: { type?: string; id?: string } | null | 
   return `${page.path}/${encodeURIComponent(target.id)}`
 }
 
-export interface AuditFilters { action: string; targetType: string; targetId: string }
+export interface AuditFilters { action: string; targetType: string; targetId: string; staff: string; workspace: string; days: string; stepUp: boolean; everything: boolean }
+
+/** The periods the log can be read back over; '' is everything. */
+export const AUDIT_DAYS = ['1', '7', '30', '90'] as const
 
 const one = (v: unknown): string => text(Array.isArray(v) ? v[0] : v)
 
 /** The audit filters as the URL carries them (`?target_type=user&target_id=…&action=…`). */
 export function auditFiltersFromQuery(query: Record<string, unknown>): AuditFilters {
-  return { action: one(query.action).slice(0, 80), targetType: one(query.target_type).slice(0, 40), targetId: one(query.target_id).slice(0, 64) }
+  return { action: one(query.action).slice(0, 80), targetType: one(query.target_type).slice(0, 40), targetId: one(query.target_id).slice(0, 64),
+    staff: one(query.staff_user_id).slice(0, 64), workspace: one(query.workspace_id).slice(0, 64), days: (AUDIT_DAYS as readonly string[]).includes(one(query.days)) ? one(query.days) : '', stepUp: one(query.step_up) === '1', everything: one(query.requests) === '1' }
 }
 
-/** The same filters back as a query: only the ones set, under the API's own names (the page sends them as they are). */
-export function auditQuery(f: Partial<AuditFilters>): { action?: string; target_type?: string; target_id?: string } {
-  const action = text(f.action)
-  const targetType = text(f.targetType)
-  const targetId = text(f.targetId)
-  return { ...(action ? { action } : {}), ...(targetType ? { target_type: targetType } : {}), ...(targetId ? { target_id: targetId } : {}) }
+/** The same filters back as the page's own query: only the ones set. */
+export function auditQuery(f: Partial<AuditFilters>): Record<string, string> {
+  const set: [string, string][] = [['action', text(f.action)], ['target_type', text(f.targetType)], ['target_id', text(f.targetId)], ['staff_user_id', text(f.staff)], ['workspace_id', text(f.workspace)], ['days', text(f.days)], ['step_up', f.stepUp ? '1' : ''], ['requests', f.everything ? '1' : '']]
+  return Object.fromEntries(set.filter(([, v]) => v))
+}
+
+/** The filters as the API takes them. Plain page views (`request` rows) are left out unless asked for. */
+export function auditParams(f: AuditFilters, now: Date = new Date()): { action?: string; target_type?: string; target_id?: string; staff_user_id?: string; workspace_id?: string; step_up?: boolean; actions_only?: boolean; from?: string } {
+  return {
+    ...(f.action ? { action: f.action } : {}), ...(f.targetType ? { target_type: f.targetType } : {}), ...(f.targetId ? { target_id: f.targetId } : {}),
+    ...(f.staff ? { staff_user_id: f.staff } : {}), ...(f.workspace ? { workspace_id: f.workspace } : {}),
+    ...(f.stepUp ? { step_up: true } : {}), ...(f.everything ? {} : { actions_only: true }),
+    ...(f.days ? { from: new Date(now.getTime() - Number(f.days) * 86_400_000).toISOString() } : {}),
+  }
+}
+
+/** A network as HQ shows it: the first two parts of an address, never the whole of it. */
+export function networkOf(ip: unknown): string | null {
+  if (typeof ip !== 'string' || !ip) return null
+  const v4 = /^(\d{1,3})\.(\d{1,3})\./.exec(ip)
+  if (v4) return `${v4[1]}.${v4[2]}.*.*`
+  const v6 = ip.split(':')
+  return v6.length > 2 ? `${v6[0]}:${v6[1] || '0'}:*` : null
 }
 
 /** The security changes the user endpoint lists (`secActions.*` keys are the action without its `user.` prefix). */

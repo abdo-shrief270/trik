@@ -24,7 +24,7 @@ export interface ChartPoint {
  * - A legend when there is more than one series, so colour is never the only key; segments keep a 2 px gap.
  * - A text alternative: "Show as a table" opens the same numbers as a real table.
  *
- *   <HqBarChart :title="t('x.orders')" :series="[{ id: 'count', label: t('x.orders'), color: 'bg-indigo' }]" :points="points" />
+ *   <HqBarChart :title="t('states.overview.ordersSeries')" :series="[{ id: 'count', label: t('states.overview.ordersSeries'), color: 'bg-indigo' }]" :points="points" />
  */
 const props = defineProps<{ title: string; series: ChartSeries[]; points: ChartPoint[]; emptyText: string }>()
 const { t, locale } = useI18n()
