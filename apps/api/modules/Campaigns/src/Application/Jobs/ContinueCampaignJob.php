@@ -41,8 +41,11 @@ final class ContinueCampaignJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(CampaignParts $parts): void
     {
-        if ($parts->handle($this->campaignId) === StartOutcome::Retry) {
+        $outcome = $parts->handle($this->campaignId);
+        if ($outcome === StartOutcome::Retry) {
             $this->release(60);
+        } elseif ($outcome === StartOutcome::Filling) {
+            $this->release(1); // a big day's part, a chunk per transaction: go on (the job stays unique meanwhile)
         }
     }
 }

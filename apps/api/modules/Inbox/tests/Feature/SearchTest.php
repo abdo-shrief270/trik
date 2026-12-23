@@ -43,6 +43,21 @@ it('finds conversations by name, phone and message text, whatever the Arabic let
     'nobody' => ['zzzz', []],
 ]);
 
+it('finds message text written with Arabic-Indic digits, from either kind of digit', function (): void {
+    $n = $this->inbox['number'];
+    // digits no customer's phone holds, so only the message text can match
+    deliver($n, customerWrites(from: '201055555555', text: 'رقم الطلب ٧٣٨٢٤ لو سمحت', id: 'wamid.s5', pnid: $n->external_id));
+    deliver($n, customerWrites(from: '201066666666', text: 'order 98765 please', id: 'wamid.s6', pnid: $n->external_id));
+
+    expect(searchInbox($this->inbox['headers'], '٧٣٨٢'))->toBe(['201055555555'])
+        ->and(searchInbox($this->inbox['headers'], '73824'))->toBe(['201055555555'])
+        ->and(searchInbox($this->inbox['headers'], '٩٨٧٦'))->toBe(['201066666666']);
+    $match = collect(inboxAs($this->inbox['headers'])->getJson('/v1/inbox/conversations?q='.urlencode('٧٣٨'))->json('data'))->firstWhere('contact.phone', '201055555555')['match'];
+    expect($match['in'])->toBe('message')->and($match['snippet']['text'])->toBe('٧٣٨');
+    // the database keeps the digits too
+    expect(inWs($this->ws, fn () => DB::selectOne("select trik_search_normalize('طلب ٠١٢') as t")->t))->toBe('طلب 012');
+});
+
 it('combines the search with the other filters', function (): void {
     inboxAs($this->inbox['headers'])->patchJson('/v1/inbox/conversations/'.$this->inbox['conversation'], ['status' => 'closed'])->assertOk();
 

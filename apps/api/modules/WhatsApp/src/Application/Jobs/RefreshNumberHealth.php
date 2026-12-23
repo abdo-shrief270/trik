@@ -8,7 +8,6 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\DB;
 use Modules\WhatsApp\Application\NumberHealth;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
@@ -31,11 +30,10 @@ final class RefreshNumberHealth implements ShouldQueue
 
     public function handle(NumberHealth $health): void
     {
-        DB::transaction(function () use ($health): void {
-            $number = WhatsAppNumber::query()->whereKey($this->numberId)->where('status', 'active')->lockForUpdate()->first();
-            if ($number !== null && ! $number->is_test) {
-                $health->refresh($number);
-            }
-        });
+        // the provider is asked outside any transaction; refresh() records the result under the number's lock
+        $number = WhatsAppNumber::query()->whereKey($this->numberId)->where('status', 'active')->first();
+        if ($number !== null && ! $number->is_test) {
+            $health->refresh($number);
+        }
     }
 }

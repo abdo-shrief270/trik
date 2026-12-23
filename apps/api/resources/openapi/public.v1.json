@@ -546,7 +546,7 @@
           }
         ],
         "x-api-scope": "otp:write",
-        "description": "A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "description": "A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key and 30 a minute per caller IP across every key and workspace (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
         "requestBody": {
           "required": true,
           "content": {
@@ -673,7 +673,7 @@
           }
         ],
         "x-api-scope": "otp:write",
-        "description": "`code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "description": "`code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). 60 checks a minute per caller IP across every key and workspace (429 `rate-limited`). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
         "requestBody": {
           "required": true,
           "content": {
@@ -2715,12 +2715,37 @@
             ],
             "maxLength": 500
           },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "EG",
+              "SA",
+              "AE",
+              "KW",
+              "QA",
+              "BH",
+              "OM",
+              null
+            ],
+            "description": "Optional (#296): the region says its own country; without either, the customer's phone decides (a Gulf number, where `gulf` is on). Must match the region. A Gulf country needs the `gulf` feature (422)."
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 8,
+            "description": "The same as `governorate` (its country-neutral name, #296): send either; both must agree."
+          },
           "governorate": {
             "type": [
               "string",
               "null"
             ],
-            "description": "ISO 3166-2:EG code, see GET /addresses/governorates"
+            "description": "Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`."
           },
           "area": {
             "type": [
@@ -2955,7 +2980,8 @@
             "type": "object",
             "required": [
               "purpose",
-              "count"
+              "count",
+              "segment_id"
             ],
             "properties": {
               "purpose": {
@@ -2967,6 +2993,14 @@
                   "null"
                 ],
                 "description": "Frozen when the campaign started; null before."
+              },
+              "segment_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "A dynamic segment (the `crm` feature): only its customers among the opted-in ones."
               }
             }
           },
@@ -3386,6 +3420,107 @@
                 "$ref": "#/components/schemas/PublicOrder"
               }
             }
+          }
+        }
+      },
+      "MediaFile": {
+        "type": "object",
+        "description": "A stored file (#94): private, typed by its bytes, scanned for viruses before it is served or sent.",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "mime_type",
+          "size",
+          "filename",
+          "source",
+          "voice",
+          "sent_as"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null while an inbound file is not stored (see status)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "document",
+              "sticker"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "clean",
+              "infected",
+              "failed",
+              "deleted",
+              "downloading",
+              "expired",
+              "too_large",
+              "quota_reached",
+              "not_downloaded"
+            ],
+            "description": "pending: being scanned; clean: shown and sent; infected: quarantined, never shown; failed: the scan (or the download) failed for good; deleted: removed by retention. Inbound files not stored: downloading (queued), expired (the provider no longer has it: its media ids expire after 30 days), too_large (over the limit for its kind), quota_reached (the workspace's storage is full), not_downloaded (the `media` flag was off)."
+          },
+          "mime_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "From the bytes (never the sender's word)."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bytes"
+          },
+          "filename": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sanitised: no path, control or direction characters; the extension of what the bytes are."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "inbound"
+            ]
+          },
+          "voice": {
+            "type": "boolean",
+            "description": "An Ogg/Opus voice note (a browser recording converted, or a customer's voice message)."
+          },
+          "sent_as": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "document",
+              "sticker"
+            ],
+            "description": "How WhatsApp gets it: a WebM recording that ffmpeg could not convert goes as a document."
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -4113,6 +4248,46 @@
           }
         }
       },
+      "QuotedMessage": {
+        "type": "object",
+        "description": "The message a reply quotes or a reaction is on (#65).",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null when Trik does not have it (older than its history)."
+          },
+          "provider_message_id": {
+            "type": "string"
+          },
+          "direction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "in",
+              "out",
+              null
+            ]
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Template": {
         "type": "object",
         "properties": {
@@ -4204,8 +4379,28 @@
           "id": {
             "type": "string"
           },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "whatsapp",
+              "messenger",
+              "instagram",
+              "webchat"
+            ],
+            "description": "WP26. Messenger, Instagram and website chat messages have no `number_id` or `contact_phone` (null), and `account_id` instead."
+          },
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "number_id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "direction": {
             "type": "string",
@@ -4221,7 +4416,10 @@
             ]
           },
           "contact_phone": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85)."
           },
           "type": {
@@ -4283,11 +4481,44 @@
           },
           "content": {
             "type": "object",
-            "description": "What the message says. Inbound: parsed fields (text, media_id, mime_type, reply_id, context_message_id, contact_name). Outbound: the Cloud API content object (text, template, interactive or media)."
+            "description": "What the message says. Inbound: parsed fields (text, media_id, mime_type, reply_id, context_message_id, contact_name, attachment_id) and, by type: `location` {latitude, longitude, name, address, url}; `contacts` [{name, phones [{phone, type}], emails, organization}] (phones and emails masked without `contacts.pii.view`); `reaction` {emoji, message_id}; `reply` {id, title, description} for a reply button, list row or template quick reply. Outbound: the Cloud API content object (text, template, interactive, reaction or media)."
           },
           "automatic": {
             "type": "boolean",
             "description": "Sent by Trik on its own (a welcome or away message, #132), not typed by a person (#553)."
+          },
+          "attachment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The file it carries (images, video, audio and voice notes, documents, stickers). Get its bytes with GET /media/{id}/url once `status` is clean."
+          },
+          "quoted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuotedMessage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The message this one quotes (a reply) or reacts to."
+          },
+          "tag": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "human_agent",
+              null
+            ],
+            "description": "Messenger and Instagram: sent with Meta's human agent tag."
           }
         }
       }

@@ -56,7 +56,7 @@ final class SearchSnippet
     public static function fold(string $text): string
     {
         $text = mb_strtolower((string) (Normalizer::normalize($text, Normalizer::FORM_KC) ?: $text));
-        $text = (string) preg_replace('/[\x{064B}-\x{0670}\x{0640}]/u', '', $text);
+        $text = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '', $text);
 
         return strtr($text, array_combine(mb_str_split(self::FOLD_FROM), mb_str_split(self::FOLD_TO)));
     }

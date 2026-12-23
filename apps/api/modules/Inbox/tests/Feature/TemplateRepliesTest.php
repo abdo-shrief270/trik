@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\ResolveWorkspace;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\LabNumbers;
@@ -181,7 +182,7 @@ it('refuses authentication templates from the inbox and sends marketing ones', f
     // the picker's list fills the cache first: creating templates through Trik must forget it
     inboxAs($this->headers)->getJson("/v1/whatsapp/numbers/{$this->number->id}/templates")->assertOk();
     foreach ([['login_code', 'AUTHENTICATION', '{{1}} is your verification code.'], ['eid_offer', 'marketing', 'Eid offer for {{1}}']] as [$name, $category, $text]) {
-        inboxAs($this->headers)->postJson("/v1/whatsapp/numbers/{$this->number->id}/templates", [
+        inboxAs($this->headers + ['Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/whatsapp/numbers/{$this->number->id}/templates", [
             'name' => $name, 'language' => 'en', 'category' => $category, 'components' => [['type' => 'BODY', 'text' => $text]],
         ])->assertCreated();
     }

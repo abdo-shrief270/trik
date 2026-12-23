@@ -12,6 +12,7 @@ use Modules\WhatsApp\Application\CancelBroadcast;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
+use Modules\WhatsApp\Application\Jobs\ResumeBroadcastDrain;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Application\SendRate;
@@ -238,4 +239,24 @@ it('keeps to the number\'s throughput: high throughput numbers send faster', fun
     expect(SendRate::messagesPerSecond($this->number))->toBe(1000);
     inWs($this->ws, fn () => $this->number->forceFill(['throughput_level' => 'STANDARD'])->save());
     expect(SendRate::messagesPerSecond($this->number))->toBe(80);
+});
+
+it('wakes a stalled broadcast with one unique drain per slot, which sends like any drain and hands off to a plain one', function (): void {
+    config(['whatsapp.broadcast_run_seconds' => 0, 'whatsapp.broadcast_drains' => 2]); // one send per run
+    Queue::fake([DrainBroadcast::class, ResumeBroadcastDrain::class]);
+    drainQueue(3);
+    Queue::assertPushed(DrainBroadcast::class, 1);
+
+    config(['queue.default' => 'database']); // a real queue: the wake's drains are unique there (not on sync)
+    // woken twice (the tick, a minute apart, during an outage): the slots' drains are still queued, nothing piles up
+    inWs($this->ws, fn () => app(SendBroadcast::class)->resume($this->number->id, $this->broadcast, $this->template));
+    inWs($this->ws, fn () => app(SendBroadcast::class)->resume($this->number->id, $this->broadcast, $this->template));
+    Queue::assertPushed(ResumeBroadcastDrain::class, 2);
+
+    inWs($this->ws, fn () => (new ResumeBroadcastDrain($this->number->id, $this->broadcast, $this->template, 1))->handle(app(ProviderRegistry::class)));
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(1);
+    Queue::assertPushed(DrainBroadcast::class, 2); // out of time: the rest goes to a plain drain
+    $leased = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->where('status', 'queued')->whereNotNull('lease_until')->count());
+    expect($leased)->toBe(0) // handed back (the lease cleared within the sends' partition range)
+        ->and(drainCounts())->toBe(['queued' => 2, 'sent' => 1]);
 });

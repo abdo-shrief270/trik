@@ -17,6 +17,8 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // behind a long transaction on a referenced table this fails (run it again) instead of queueing every reader
+        DB::statement("set local lock_timeout = '5s'");
         DB::statement(<<<'SQL'
             create table if not exists workspaces_feature_marks (
                 id uuid primary key,

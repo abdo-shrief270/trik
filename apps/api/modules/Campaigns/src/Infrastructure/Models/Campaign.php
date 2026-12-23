@@ -33,6 +33,7 @@ use Modules\Campaigns\Domain\CampaignStatus;
  * @property bool $deferred_for_daily_limit
  * @property array{purpose: string, after: string|null, count: int, done: bool, at?: string}|null $prepare_state a start writing its audience in steps (#554)
  * @property int $skipped_count recipients frozen at the start, left out of a later part (consent re-checked)
+ * @property bool $part_filling the current part is queued a chunk per transaction and has more to queue today
  * @property array{code: string, detail: string}|null $failure
  * @property Carbon|null $scheduled_at
  * @property Carbon|null $started_at
@@ -73,6 +74,7 @@ final class Campaign extends Model
             'deferred_for_daily_limit' => 'boolean',
             'prepare_state' => 'array',
             'skipped_count' => 'integer',
+            'part_filling' => 'boolean',
             'schedule_at' => 'datetime',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',

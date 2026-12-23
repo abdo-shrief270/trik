@@ -23,6 +23,8 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // behind a long transaction on a referenced table this fails (run it again) instead of queueing every reader
+        DB::statement("set local lock_timeout = '5s'");
         DB::statement(<<<'SQL'
             create table if not exists platform_feature_rules (
                 feature varchar(40) primary key check (feature ~ '^[a-z_]{1,40}$'),
