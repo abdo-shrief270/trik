@@ -7,7 +7,7 @@ import { CURRENCIES } from '../../settings/utils/workspace'
  * token is typed once, sent once and never shown again: the API stores it encrypted and never returns it.
  */
 type Account = components['schemas']['AdAccount']
-const props = defineProps<{ accounts: Account[] | null; loading?: boolean }>()
+const props = defineProps<{ accounts: Account[] | null; loading?: boolean; /** Trik can read the ad platforms here (`meta.can_connect`). */ connectable?: boolean }>()
 const list = computed(() => props.accounts ?? [])
 const emit = defineEmits<{ changed: [] }>()
 const LIMIT = 20
@@ -92,7 +92,7 @@ const formId = useId() // more than one of these can be in the document
     <!-- "none is connected" is only true when the list was read -->
     <UiSkeletonRows v-if="!accounts && loading" shape="list" :rows="2" class="mt-2" />
     <p v-else-if="!accounts" class="mt-1.5 text-danger">{{ t('errors.generic') }} <button type="button" class="relative text-indigo hit-44" @click="emit('changed')">{{ t('inbox.retry') }}</button></p>
-    <p v-else-if="!list.length" class="mt-1.5 text-muted">{{ t('reports.ads.noAccounts') }}</p>
+    <p v-else-if="!list.length" class="mt-1.5 text-muted">{{ t(connectable ? 'reports.ads.noAccounts' : 'reports.ads.unavailable') }}</p>
     <ul class="divide-y divide-line-soft">
       <li v-for="a in list" :key="a.id" class="py-3">
         <p class="flex items-start justify-between gap-2"><bdi class="min-w-0 font-semibold break-words">{{ a.name }}</bdi><UiChip class="shrink-0" :tone="a.status === 'active' ? 'ok' : a.last_error === 'token-invalid' ? 'bad' : 'warn'">{{ t(a.status === 'active' ? 'reports.ads.state.active' : a.last_error === 'token-invalid' ? 'reports.ads.state.signIn' : 'reports.ads.state.error') }}</UiChip></p>
@@ -100,13 +100,13 @@ const formId = useId() // more than one of these can be in the document
         <p v-if="a.last_error" class="mt-1 text-caption text-danger">{{ t(`reports.ads.problem.${a.last_error}`) }}<template v-if="a.last_error_at"> ({{ formatDate(a.last_error_at, locale, 'short') }})</template></p>
         <p class="mt-1 text-caption text-muted">{{ a.last_synced_at ? t('reports.ads.synced', { ago: relativeTime(a.last_synced_at, locale) }) : t('reports.ads.neverSynced') }}</p>
         <div v-if="manage" class="mt-2 flex gap-2 max-md:[&>*:first-child]:flex-1">
-          <UiButton v-if="a.last_error === 'token-invalid' || a.last_error === 'secret-unreadable'" size="sm" class="max-md:h-10" @click="start(a)">{{ t('reports.ads.reconnect') }}</UiButton>
-          <UiButton v-else size="sm" variant="secondary" class="max-md:h-10" :loading="syncing === a.id" @click="sync(a)"><UiIcon name="refresh" :size="14" />{{ t('reports.ads.sync') }}</UiButton>
+          <UiButton v-if="connectable && (a.last_error === 'token-invalid' || a.last_error === 'secret-unreadable')" size="sm" class="max-md:h-10" @click="start(a)">{{ t('reports.ads.reconnect') }}</UiButton>
+          <UiButton v-else-if="connectable" size="sm" variant="secondary" class="max-md:h-10" :loading="syncing === a.id" @click="sync(a)"><UiIcon name="refresh" :size="14" />{{ t('reports.ads.sync') }}</UiButton>
           <UiButton size="sm" variant="ghost" class="!text-danger max-md:h-10" @click="disconnect(a)">{{ t('reports.ads.disconnect') }}</UiButton>
         </div>
       </li>
     </ul>
-    <UiButton v-if="manage" block variant="secondary" :disabled="!accounts || list.length >= LIMIT" @click="start()"><UiIcon name="plus" :size="14" />{{ t('reports.ads.connect') }}</UiButton>
+    <UiButton v-if="manage && connectable" block variant="secondary" :disabled="!accounts || list.length >= LIMIT" @click="start()"><UiIcon name="plus" :size="14" />{{ t('reports.ads.connect') }}</UiButton>
     <p class="mt-2 text-caption text-muted">{{ t('reports.ads.readsOnly') }}</p>
 
     <UiModal v-model="open" :title="t(again ? 'reports.ads.reconnectTitle' : 'reports.ads.connect')" :dismissible="!saving">

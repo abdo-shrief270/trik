@@ -148,7 +148,7 @@ const fxRates = computed(() => fx.data.value?.data ?? [])
         </UiCard>
         <UiCard v-if="tight && list.length > 1" :title="count('ads', list.length)"><ReportFacts :items="allFacts" /></UiCard>
 
-        <template v-if="phone"><AdReportAccounts :accounts="accounts.data.value?.data ?? null" :loading="accounts.pending.value" @changed="changed" /><FxRates :rates="fxRates" :currency="cur" :missing="missing" @changed="changed" /></template>
+        <template v-if="phone"><AdReportAccounts :accounts="accounts.data.value?.data ?? null" :connectable="accounts.data.value?.meta?.can_connect !== false" :loading="accounts.pending.value" @changed="changed" /><FxRates :rates="fxRates" :currency="cur" :missing="missing" @changed="changed" /></template>
 
         <UiCard flush class="overflow-hidden" :title="t('reports.ads.daily')">
           <template #actions><ReportChip v-model="platform" :label="t('reports.ads.form.platform')" :options="spendPlatforms" /><UiButton v-if="can('profit.ad_spend.manage')" size="sm" variant="secondary" @click="importing = true"><UiIcon name="upload" :size="14" />{{ t('reports.ads.import.title') }}</UiButton></template>
@@ -178,7 +178,7 @@ const fxRates = computed(() => fx.data.value?.data ?? [])
     </ReportBody>
     <AdSpendImport v-if="can('profit.ad_spend.manage')" v-model="importing" @imported="changed" />
     <template v-if="!phone && data" #aside>
-      <UiEndPanel :title="t('reports.ads.panel')" :closable="false"><AdReportAccounts :accounts="accounts.data.value?.data ?? null" :loading="accounts.pending.value" @changed="changed" /><FxRates :rates="fxRates" :currency="cur" :missing="missing" @changed="changed" /></UiEndPanel>
+      <UiEndPanel :title="t('reports.ads.panel')" :closable="false"><AdReportAccounts :accounts="accounts.data.value?.data ?? null" :connectable="accounts.data.value?.meta?.can_connect !== false" :loading="accounts.pending.value" @changed="changed" /><FxRates :rates="fxRates" :currency="cur" :missing="missing" @changed="changed" /></UiEndPanel>
     </template>
   </ReportsFrame>
 </template>

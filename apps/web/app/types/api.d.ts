@@ -8967,7 +8967,7 @@ export interface paths {
         put?: never;
         /**
          * Connect an ad account
-         * @description Connects (or reconnects: 200) an account with a token from the platform, encrypted at rest, and queues its first sync. Meta `act_<digits>` or digits, TikTok advertiser id, Google customer id (with or without dashes), Snapchat account uuid. 20 accounts per workspace (422 `ad-account-limit`). Lab workspaces, and installations without `PROFIT_AD_SPEND_DRIVER=live`, read deterministic fake spend. Behind the `profit` and `ad_spend` features.
+         * @description Connects (or reconnects: 200) an account with a token from the platform, encrypted at rest, and queues its first sync. Meta `act_<digits>` or digits, TikTok advertiser id, Google customer id (with or without dashes), Snapchat account uuid. 20 accounts per workspace (422 `ad-account-limit`). 409 `ad-platforms-unavailable` where no ad platform can be read (production without `PROFIT_AD_SPEND_DRIVER=live`). Lab workspaces, and installations outside production without it, read deterministic fake spend. Behind the `profit` and `ad_spend` features.
          */
         post: operations["connectAdAccount"];
         delete?: never;
@@ -42554,6 +42554,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AdAccount"][];
+                        meta: {
+                            /** @description False: no ad platform can be read on this installation yet. Connecting and syncing answer 409 `ad-platforms-unavailable`; the CSV import works. */
+                            can_connect: boolean;
+                        };
                     };
                 };
             };
@@ -42690,6 +42694,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };

@@ -7313,6 +7313,7 @@
       },
       "accounts": "Ad accounts",
       "accountsOf": "{n} of {max}",
+      "unavailable": "Connecting ad accounts isn't available yet. Import the spend from a CSV.",
       "noAccounts": "No ad account is connected yet.",
       "accountLimit": "You can connect {n} ad accounts at most. Disconnect one first.",
       "state": {
@@ -11709,6 +11710,7 @@
       "rate": "Enter a rate above 0, like 50.25."
     },
     "ads": {
+      "unavailable": "Connecting ad accounts isn't available yet. Import the spend from a CSV.",
       "title": "Ad spend",
       "sub": "Connect your ad accounts so each order carries its share of the ads that brought it.",
       "connect": "Connect an ad account",

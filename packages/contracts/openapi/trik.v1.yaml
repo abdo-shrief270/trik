@@ -27676,8 +27676,17 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/AdAccount'
+                  meta:
+                    type: object
+                    required:
+                    - can_connect
+                    properties:
+                      can_connect:
+                        type: boolean
+                        description: 'False: no ad platform can be read on this installation yet. Connecting and syncing answer 409 `ad-platforms-unavailable`; the CSV import works.'
                 required:
                 - data
+                - meta
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -27690,7 +27699,7 @@ paths:
       operationId: connectAdAccount
       summary: Connect an ad account
       x-permission: profit.ad_spend.manage
-      description: 'Connects (or reconnects: 200) an account with a token from the platform, encrypted at rest, and queues its first sync. Meta `act_<digits>` or digits, TikTok advertiser id, Google customer id (with or without dashes), Snapchat account uuid. 20 accounts per workspace (422 `ad-account-limit`). Lab workspaces, and installations without `PROFIT_AD_SPEND_DRIVER=live`, read deterministic fake spend. Behind the `profit` and `ad_spend` features.'
+      description: 'Connects (or reconnects: 200) an account with a token from the platform, encrypted at rest, and queues its first sync. Meta `act_<digits>` or digits, TikTok advertiser id, Google customer id (with or without dashes), Snapchat account uuid. 20 accounts per workspace (422 `ad-account-limit`). 409 `ad-platforms-unavailable` where no ad platform can be read (production without `PROFIT_AD_SPEND_DRIVER=live`). Lab workspaces, and installations outside production without it, read deterministic fake spend. Behind the `profit` and `ad_spend` features.'
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - $ref: '#/components/parameters/IdempotencyKeyRequired'
@@ -27856,6 +27865,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
