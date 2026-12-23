@@ -45,6 +45,13 @@ export class ApiError extends Error {
   }
 }
 
+/** The problem inside whatever a failed read left (useAsyncData wraps what was thrown as `cause`). */
+export function apiProblem(e: unknown): ApiProblem {
+  if (e instanceof ApiError) return e.problem
+  const cause = e && typeof e === 'object' && 'cause' in e ? (e as { cause: unknown }).cause : undefined
+  return cause instanceof ApiError ? cause.problem : { status: 500, code: 'server-error' }
+}
+
 /** Builds the problem from a failed response's status and parsed body (anything, even HTML from a proxy). */
 export function toProblem(status: number, body: unknown): ApiProblem {
   if (body && typeof body === 'object' && 'code' in body && typeof (body as { code: unknown }).code === 'string') {
@@ -155,4 +162,12 @@ export async function withRetry<T>(
       await sleep(Math.max(delay, after))
     }
   }
+}
+
+/** Which "Trik cannot open" card a failed session read gets (C8): being updated, no connection here, no answer, asked to wait, or a fault of ours. */
+export function cantLoadKind(p: Pick<ApiProblem, 'status' | 'code'>, online: boolean): 'updating' | 'offline' | 'unreachable' | 'busy' | 'fault' {
+  if (p.status === 0) return online ? 'unreachable' : 'offline'
+  if (p.status === 503) return 'updating'
+  if (p.status === 429) return 'busy'
+  return p.status === 502 || p.status === 504 ? 'unreachable' : 'fault'
 }

@@ -149,6 +149,7 @@ onBeforeUnmount(() => clearInterval(timer))
     <AppTabBar v-model:more="more" class="md:hidden" />
     <AppMoreSheet v-model="more" />
     <ShortcutsSheet />
+    <WhatsNewSheet />
     <AppCommandBar />
     <NotificationsDrawer v-model="news.open.value" :initial-kind="news.kind.value" />
     <UiToaster />
