@@ -30,7 +30,7 @@ const inSection = (to: string) => route.path === to || route.path.startsWith(`${
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-3 focus:z-10 focus:rounded-control focus:bg-indigo focus:px-4 focus:py-2 focus:text-white">{{ t('nav.skip') }}</a>
     <nav class="wrap flex min-h-15 items-center gap-3.5 md:min-h-18 md:gap-7" :aria-label="t('nav.menu')">
       <!-- The mark sits left of the word in both languages (brand book, logo). -->
-      <NuxtLink :to="localePath('/')" class="flex items-center gap-2.5 text-[21px] font-bold tracking-[-0.02em] text-text" dir="ltr" :aria-label="t('brand.name')">
+      <NuxtLink :to="localePath('/')" class="flex items-center gap-2.5 text-[21px] font-bold tracking-[-0.02em] text-text" dir="ltr">
         <BrandMark tone="tile" :size="32" />
         <span lang="en" class="font-sans">Trik</span>
       </NuxtLink>

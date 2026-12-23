@@ -12,7 +12,7 @@ const contact = computed(() => startLink())
     <div class="wrap pt-10 pb-7 md:pt-14">
       <div class="grid grid-cols-1 gap-8 md:grid-cols-[2fr_1fr_1fr] md:gap-12">
         <div>
-          <NuxtLink :to="localePath('/')" class="inline-flex items-center gap-2.5 text-[21px] font-bold tracking-[-0.02em] text-text" dir="ltr" :aria-label="t('brand.name')">
+          <NuxtLink :to="localePath('/')" class="inline-flex items-center gap-2.5 text-[21px] font-bold tracking-[-0.02em] text-text" dir="ltr">
             <BrandMark tone="tile" :size="32" />
             <span lang="en" class="font-sans">Trik</span>
           </NuxtLink>
