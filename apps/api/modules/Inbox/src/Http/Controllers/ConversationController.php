@@ -30,12 +30,13 @@ final class ConversationController
     /**
      * The inbox list, newest activity first. Filters (ConversationFilters): status=open|closed|all (default open),
      * assignee=me|unassigned|{user id}, unread=1, tag, priority, snoozed=exclude|only|include, mentioned=1, q,
-     * team={team id}|none (#84), overdue=1 (#231).
+     * team={team id}|none (#84), overdue=1 (#231), order=any|none|{group} (W1). `sort=oldest_waiting` lists only the
+     * conversations a customer waits in, the longest wait first.
      */
     public function index(Request $request, ConversationPresenter $presenter, ConversationFilters $filters, InboxLimits $limits, TenantContext $tenant, ContactDirectory $contacts, MessageHistory $messages): JsonResponse
     {
         /** @var array<string, mixed> $data */
-        $data = $request->validate(ConversationFilters::rules());
+        $data = $request->validate([...ConversationFilters::rules(), 'sort' => ['sometimes', Rule::in(['newest', 'oldest_waiting'])]]);
         ConversationFilters::check($data);
         $userId = self::userId($request);
 
@@ -43,10 +44,13 @@ final class ConversationController
             $limits->hit('search', $tenant->require(), $userId, InboxLimits::SEARCHES_PER_MINUTE);
         }
 
-        $page = $filters->apply(Conversation::query(), $data, $userId)
-            ->orderByDesc('last_message_at')
-            ->orderByDesc('id')
-            ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['last_message_at' => 'datetime', 'id' => 'uuid']));
+        $query = $filters->apply(Conversation::query(), $data, $userId);
+        [$column, $direction] = ($data['sort'] ?? 'newest') === 'oldest_waiting' ? ['awaiting_since', 'asc'] : ['last_message_at', 'desc'];
+        $page = $query
+            ->when($column === 'awaiting_since', fn ($q) => $q->whereNotNull('awaiting_since'))
+            ->orderBy($column, $direction)
+            ->orderBy('id', $direction)
+            ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, [$column => 'datetime', 'id' => 'uuid']));
 
         /** @var list<Conversation> $items */
         $items = array_values($page->items());

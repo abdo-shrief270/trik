@@ -6,7 +6,9 @@ namespace Modules\Channels\Application;
 
 use App\Support\Features\Features;
 use App\Support\Http\Problem;
+use App\Support\Identity\UserLookup;
 use App\Support\Realtime\ConnectionToken;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Workspaces\WorkspaceStatus;
 use DateTimeImmutable;
@@ -15,6 +17,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Modules\Channels\Domain\AllowedOrigin;
 use Modules\Channels\Domain\Channel;
+use Modules\Channels\Domain\FirstName;
 use Modules\Channels\Domain\LinkCode;
 use Modules\Channels\Domain\RefToken;
 use Modules\Channels\Domain\VisitorToken;
@@ -25,6 +28,7 @@ use Modules\Channels\Infrastructure\Models\ChatLink;
 use Modules\Channels\Infrastructure\Models\Handoff;
 use Modules\Channels\Infrastructure\Models\Identity;
 use Modules\Inbox\Application\ChannelActivity;
+use Modules\Inbox\Application\ConversationReader;
 use Modules\Inbox\Application\RecordChannelActivity;
 use Modules\WhatsApp\Application\NumberDirectory;
 
@@ -48,6 +52,8 @@ final class Webchat
         private readonly TenantContext $tenant,
         private readonly RecordChannelActivity $inbox,
         private readonly NumberDirectory $numbers,
+        private readonly ConversationReader $conversations,
+        private readonly UserLookup $users,
     ) {}
 
     public static function channel(string $visitorId): string
@@ -56,15 +62,18 @@ final class Webchat
     }
 
     /**
-     * What the visitor sees of a message: no team member ids, no provider ids.
+     * What the visitor sees of a message: no team member ids, no provider ids; of who answered, the first name only
+     * (`agent`, null for the visitor's own and automatic messages).
      *
-     * @return array{id: string, from: string, text: string|null, created_at: string}
+     * @param  string|null  $sender  the full name of the teammate who sent it
+     * @return array{id: string, from: string, text: string|null, agent: string|null, created_at: string}
      */
-    public static function visitorMessage(ChannelMessage $m): array
+    public static function visitorMessage(ChannelMessage $m, ?string $sender = null): array
     {
         $text = $m->body['text'] ?? null;
 
-        return ['id' => $m->id, 'from' => $m->direction === 'in' ? 'visitor' : 'business', 'text' => is_string($text) ? $text : null, 'created_at' => $m->created_at->toIso8601String()];
+        return ['id' => $m->id, 'from' => $m->direction === 'in' ? 'visitor' : 'business', 'text' => is_string($text) ? $text : null,
+            'agent' => $m->direction === 'in' || $m->automatic || $sender === null ? null : FirstName::of($sender), 'created_at' => $m->created_at->toIso8601String()];
     }
 
     /**
@@ -114,7 +123,11 @@ final class Webchat
             // real time not configured: the widget polls GET /messages
         }
 
+        $logo = $widget->settings['logo_url'] ?? null;
+
         return [
+            // whose chat it is (A15)
+            'shop' => ['name' => $this->shopName($widget), 'logo_url' => is_string($logo) ? $logo : null],
             'visitor_token' => VisitorToken::issue(self::secret(), $widget->id, $visitorId, $expires),
             'expires_at' => (new DateTimeImmutable('@'.$expires))->format(DATE_ATOM),
             'greeting' => ['ar' => $widget->settings['greeting']['ar'] ?? null, 'en' => $widget->settings['greeting']['en'] ?? null],
@@ -123,24 +136,35 @@ final class Webchat
         ];
     }
 
-    /** @return list<array{id: string, from: string, text: string|null, created_at: string}> the visitor's messages, oldest first */
+    /**
+     * The visitor's messages, oldest first, and `seen_up_to`: the newest of their own messages the team has seen (every
+     * earlier one is seen too), read from the conversation's unread count.
+     *
+     * @return array{messages: list<array{id: string, from: string, text: string|null, agent: string|null, created_at: string}>, seen_up_to: string|null}
+     */
     public function messages(Account $widget, string $token, ?string $after): array
     {
         $visitor = $this->visitor($widget, $token);
         $identity = Identity::query()->where('account_id', $widget->id)->where('external_id', $visitor)->first();
         if ($identity === null) {
-            return [];
+            return ['messages' => [], 'seen_up_to' => null];
         }
         $afterAt = $after !== null && Str::isUuid($after) ? ChannelMessage::query()->where('identity_id', $identity->id)->whereKey($after)->value('created_at') : null;
-
-        $rows = ChannelMessage::query()->where('identity_id', $identity->id)
+        /** @var list<ChannelMessage> $rows */
+        $rows = array_values(ChannelMessage::query()->where('identity_id', $identity->id)
             ->when($afterAt !== null, fn ($q) => $q->whereRaw('(created_at, id) > (?::timestamptz, ?::uuid)', [$afterAt, $after]))
-            ->orderByDesc('created_at')->orderByDesc('id')->limit(50)->get()->all();
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(50)->get()->all());
+        $people = $this->users->find(array_values(array_unique(array_filter(array_map(fn (ChannelMessage $m): ?string => $m->sent_by, $rows)))));
+        $seen = ChannelMessage::query()->where('identity_id', $identity->id)->where('direction', 'in')
+            ->orderByDesc('created_at')->orderByDesc('id')->offset($this->conversations->unreadForIdentity($identity->id))->limit(1)->value('id');
 
-        return array_map(fn (ChannelMessage $m): array => self::visitorMessage($m), array_reverse(array_values($rows)));
+        return [
+            'messages' => array_map(fn (ChannelMessage $m): array => self::visitorMessage($m, $people[$m->sent_by ?? '']['name'] ?? null), array_reverse($rows)),
+            'seen_up_to' => $seen === null ? null : (string) $seen,
+        ];
     }
 
-    /** @return array{id: string, from: string, text: string|null, created_at: string} */
+    /** @return array{id: string, from: string, text: string|null, agent: string|null, created_at: string} */
     public function send(Account $widget, string $token, string $text, ?string $name, bool $honeypot, string $ip): array
     {
         $visitor = $this->visitor($widget, $token);
@@ -156,7 +180,7 @@ final class Webchat
         self::limit("webchat-widget:{$widget->id}", (int) config('channels.webchat.widget_messages_per_minute', 600), 60);
         if ($honeypot) {
             // a bot filled the hidden field: it looks accepted, nothing is kept
-            return ['id' => (string) Str::uuid7(), 'from' => 'visitor', 'text' => $text, 'created_at' => now()->toIso8601String()];
+            return ['id' => (string) Str::uuid7(), 'from' => 'visitor', 'text' => $text, 'agent' => null, 'created_at' => now()->toIso8601String()];
         }
 
         $identity = $this->identity($widget, $visitor, $ip, $name);
@@ -199,6 +223,14 @@ final class Webchat
         $url = WhatsAppLink::to($phone, RefToken::append($message, $handoff->code)) ?? throw Problem::conflict('handoff-unavailable', 'This chat can\'t continue on WhatsApp.');
 
         return ['url' => $url, 'expires_at' => $handoff->expires_at->toIso8601String()];
+    }
+
+    /** The workspace's name; the widget's own when that can't be read. */
+    private function shopName(Account $widget): string
+    {
+        $name = Catalog::table('workspaces')->where('id', $widget->workspace_id)->value('name');
+
+        return is_string($name) && trim($name) !== '' ? trim($name) : $widget->name;
     }
 
     private function visitor(Account $widget, string $token): string

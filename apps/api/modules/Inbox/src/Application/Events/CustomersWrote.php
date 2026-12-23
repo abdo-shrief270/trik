@@ -10,6 +10,11 @@ namespace Modules\Inbox\Application\Events;
  */
 final readonly class CustomersWrote
 {
-    /** @param list<CustomerWrote> $conversations */
-    public function __construct(public string $workspaceId, public array $conversations) {}
+    /**
+     * @param  list<CustomerWrote>  $conversations
+     * @param  array<string, string>  $assignees  conversation id => whose it was as the message was logged (before any automatic
+     *                                            assignment); here, not on CustomerWrote: those are serialized into jobs a
+     *                                            worker of the release before may still run
+     */
+    public function __construct(public string $workspaceId, public array $conversations, public array $assignees = []) {}
 }

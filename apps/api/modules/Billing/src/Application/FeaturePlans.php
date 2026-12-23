@@ -60,6 +60,16 @@ final class FeaturePlans implements WorkspacePlans
         return self::cheapestFirst(array_values(array_filter($this->plans->all(), static fn (Plan $p): bool => $p->active)));
     }
 
+    public function names(): array
+    {
+        $names = [];
+        foreach ($this->plans->all() as $plan) {
+            $names[$plan->key] = ['ar' => $plan->nameAr !== '' ? $plan->nameAr : $plan->name, 'en' => $plan->name];
+        }
+
+        return $names;
+    }
+
     /**
      * @param  list<Plan>  $plans
      * @return list<string>

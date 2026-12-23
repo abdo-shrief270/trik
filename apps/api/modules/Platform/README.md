@@ -562,3 +562,7 @@ and each runs once: nothing breaks. They are **not** renamed: the `migrations` t
 production, so a rename would run a table's creation again. Use the prefix range you were given for new migrations
 (e.g. `2026_12_31_0012xx`), and check for a clash before adding one:
 `ls apps/api/database/migrations apps/api/modules/*/database/migrations | grep -o '^[0-9_]\{17\}' | sort | uniq -d`.
+
+**"What is safe" on an incident (C11).** `safe_ar` and `safe_en` (both or neither, 3–500 characters) when an incident is opened
+or updated; shown as `safe: {ar, en}` in HQ and on `/v1/status` and `/v1/status/incidents`. An update that doesn't name them leaves
+them; null in both clears them.

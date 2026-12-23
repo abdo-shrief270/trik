@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Orders\Application;
+
+use App\Support\Features\Features;
+use App\Support\Http\Problem;
+use App\Support\Risk\RiskThreshold;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Modules\Addresses\Application\RegionRule;
+use Modules\Orders\Domain\RiskBand;
+use Modules\Orders\Infrastructure\Models\Order;
+
+/**
+ * The confirmation board's filters (#107, W3), shared by the board and its export: `owner` (me, unassigned, a person),
+ * `governorate` (the city), the order's value, `min_risk` or `risk` (the band, relative to the seller's own limit),
+ * and when it was placed.
+ */
+final class BoardFilters
+{
+    public function __construct(private readonly TenantContext $tenant, private readonly RiskThreshold $threshold) {}
+
+    /** @return array<string, mixed> validation rules */
+    public static function rules(): array
+    {
+        return [
+            'owner' => ['sometimes', 'string'],
+            'governorate' => ['sometimes', 'string', 'max:8', new RegionRule('')], // a governorate or a Gulf region (#296)
+            'min_total' => ['sometimes', 'integer', 'min:0'],
+            'max_total' => ['sometimes', 'integer', 'min:0'],
+            'min_risk' => ['sometimes', 'integer', 'between:0,100'],
+            'risk' => ['sometimes', Rule::enum(RiskBand::class)],
+            'placed_from' => ['sometimes', 'date'],
+            'placed_to' => ['sometimes', 'date'],
+        ];
+    }
+
+    /**
+     * The validated request as plain filters, `me` as the person's id and the band as scores.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function normalize(array $data, ?string $userId): array
+    {
+        $owner = (string) ($data['owner'] ?? '');
+        if ($owner !== '' && ! in_array($owner, ['me', 'unassigned'], true) && ! Str::isUuid($owner)) {
+            throw Problem::invalid(['owner' => ['Use "me", "unassigned" or a user id.']]);
+        }
+
+        $filters = array_filter([
+            'owner' => $owner === 'me' ? $userId : ($owner === '' ? null : $owner),
+            'governorate' => $data['governorate'] ?? null,
+            'min_total' => $data['min_total'] ?? null,
+            'max_total' => $data['max_total'] ?? null,
+            'min_risk' => $data['min_risk'] ?? null,
+            'placed_from' => isset($data['placed_from']) ? Carbon::parse((string) $data['placed_from'])->utc()->toDateTimeString() : null,
+            'placed_to' => isset($data['placed_to']) ? Carbon::parse((string) $data['placed_to'])->utc()->toDateTimeString() : null,
+        ], fn (mixed $v): bool => $v !== null && $v !== '');
+        if (isset($data['risk'])) {
+            if (! Features::enabled('risk', $this->tenant->require())) {
+                throw Problem::invalid(['risk' => ['The refusal risk score is not on for this workspace.']]);
+            }
+            $filters['risk'] = RiskBand::from((string) $data['risk'])->range($this->threshold->high());
+        }
+
+        return $filters;
+    }
+
+    /**
+     * @param  Builder<Order>  $q
+     * @param  array<string, mixed>  $filters  normalized
+     * @return Builder<Order>
+     */
+    public function apply(Builder $q, array $filters): Builder
+    {
+        [$from, $to] = is_array($filters['risk'] ?? null) ? array_values($filters['risk']) : [null, null];
+
+        return $q
+            ->when(($filters['owner'] ?? null) === 'unassigned', fn ($q) => $q->whereNull('owner_id'))
+            ->when(Str::isUuid($filters['owner'] ?? null), fn ($q) => $q->where('owner_id', $filters['owner']))
+            ->when(isset($filters['governorate']), fn ($q) => $q->whereRaw("address->>'governorate' = ?", [$filters['governorate']]))
+            ->when(isset($filters['min_total']), fn ($q) => $q->where('total', '>=', (int) $filters['min_total']))
+            ->when(isset($filters['max_total']), fn ($q) => $q->where('total', '<=', (int) $filters['max_total']))
+            ->when(isset($filters['min_risk']), fn ($q) => $q->where('risk_score', '>=', (int) $filters['min_risk']))
+            ->when($from !== null, fn ($q) => $q->where('risk_score', '>=', $from))
+            ->when($to !== null, fn ($q) => $q->where('risk_score', '<', $to))
+            ->when(isset($filters['placed_from']), fn ($q) => $q->where('placed_at', '>=', $filters['placed_from']))
+            ->when(isset($filters['placed_to']), fn ($q) => $q->where('placed_at', '<=', $filters['placed_to']));
+    }
+}

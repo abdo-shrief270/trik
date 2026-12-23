@@ -113,7 +113,7 @@ final class StatusPage
     }
 
     /**
-     * @param  array{kind: string, status: string, impact: string, components: list<string>, title_ar: string, title_en: string, body_ar: string, body_en: string, scheduled_start?: string|null, scheduled_end?: string|null}  $in
+     * @param  array{kind: string, status: string, impact: string, components: list<string>, title_ar: string, title_en: string, body_ar: string, body_en: string, scheduled_start?: string|null, scheduled_end?: string|null, safe_ar?: string|null, safe_en?: string|null}  $in
      * @return array<string, mixed>
      */
     public function open(array $in): array
@@ -137,6 +137,7 @@ final class StatusPage
                 'components' => json_encode(array_values(array_unique($in['components']))), 'title_ar' => trim($in['title_ar']), 'title_en' => trim($in['title_en']),
                 'scheduled_start' => $maintenance ? $start : null, 'scheduled_end' => $end, 'started_at' => $start,
                 'resolved_at' => in_array($in['status'], ['resolved', 'completed'], true) ? now() : null, 'created_by' => (string) $this->staff->email(),
+                ...self::safeColumns($in),
             ]);
             $this->addUpdate($id, $in['status'], $in['body_ar'], $in['body_en']);
         });
@@ -148,7 +149,7 @@ final class StatusPage
     }
 
     /**
-     * @param  array{status: string, body_ar: string, body_en: string, impact?: string|null, components?: list<string>|null}  $in
+     * @param  array{status: string, body_ar: string, body_en: string, impact?: string|null, components?: list<string>|null, safe_ar?: string|null, safe_en?: string|null}  $in
      * @return array<string, mixed>
      */
     public function update(string $id, array $in): array
@@ -165,7 +166,7 @@ final class StatusPage
                 'components' => isset($in['components']) ? json_encode(array_values(array_unique($in['components']))) : null,
                 'resolved_at' => in_array($in['status'], ['resolved', 'completed'], true) ? now() : null,
                 'updated_at' => now(),
-            ], fn ($v): bool => $v !== null));
+            ], fn ($v): bool => $v !== null) + self::safeColumns($in));
             $this->addUpdate($id, $in['status'], $in['body_ar'], $in['body_en']);
         });
         $this->audit->record('status.updated', (string) $this->staff->email(), ['status_incident', $id], null, null, (string) $row->title_en, ['status' => $in['status']]);
@@ -261,6 +262,8 @@ final class StatusPage
             'id' => (string) $r->id, 'kind' => (string) $r->kind, 'status' => (string) $r->status, 'impact' => (string) $r->impact,
             'components' => array_values((array) json_decode((string) $r->components, true)),
             'title' => ['ar' => (string) $r->title_ar, 'en' => (string) $r->title_en],
+            // what customers don't have to worry about (C11), when staff wrote it
+            'safe' => $r->safe_ar === null || $r->safe_en === null ? null : ['ar' => (string) $r->safe_ar, 'en' => (string) $r->safe_en],
             'started_at' => self::iso($r->started_at), 'resolved_at' => self::iso($r->resolved_at),
             'scheduled_start' => self::iso($r->scheduled_start), 'scheduled_end' => self::iso($r->scheduled_end),
             // how long it lasted (ui-refresh C10, C11): to its resolution, or so far while open; null before it starts
@@ -290,6 +293,22 @@ final class StatusPage
     private function find(string $id): array
     {
         return $this->incidents(Catalog::table('platform_status_incidents')->where('id', $id)->get(), staff: true)[0] ?? throw Problem::notFound();
+    }
+
+    /**
+     * The "what is safe" text as sent: left as it is when not named, cleared when null.
+     *
+     * @param  array<string, mixed>  $in
+     * @return array<string, string|null>
+     */
+    private static function safeColumns(array $in): array
+    {
+        if (! array_key_exists('safe_ar', $in) && ! array_key_exists('safe_en', $in)) {
+            return [];
+        }
+        $text = fn (mixed $v): ?string => is_string($v) && trim($v) !== '' ? trim($v) : null;
+
+        return ['safe_ar' => $text($in['safe_ar'] ?? null), 'safe_en' => $text($in['safe_en'] ?? null)];
     }
 
     private function addUpdate(string $id, string $status, string $ar, string $en): void
