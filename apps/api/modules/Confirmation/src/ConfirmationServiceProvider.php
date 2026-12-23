@@ -7,10 +7,12 @@ namespace Modules\Confirmation;
 use App\Support\Messaging\FakeSmsSender;
 use App\Support\Messaging\SmsSender;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Orders\ConfirmationLadders;
 use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Confirmation\Application\AddressRequestsPersonalData;
+use Modules\Confirmation\Application\BoardLadders;
 use Modules\Confirmation\Application\Listeners;
 use Modules\Confirmation\Infrastructure\Console\TickCommand;
 use Modules\Orders\Application\Events\OrderChanged;
@@ -37,6 +39,7 @@ final class ConfirmationServiceProvider extends ModuleServiceProvider
     {
         // no SMS provider yet (#198): the fake one sends nothing; a real one is bound here instead
         $this->app->bindIf(SmsSender::class, FakeSmsSender::class);
+        $this->app->bind(ConfirmationLadders::class, BoardLadders::class); // the board's rows (W3)
     }
 
     protected function bootModule(): void

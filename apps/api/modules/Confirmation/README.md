@@ -148,6 +148,9 @@ admin) releases a held order (audited as `orders.hold_released`).
 | `RiskActions`, `OrderChecks`, `DepositFlow`, `Upsell`, `UpsellStats` | the power-ups above |
 | `ActiveConfirmations` | which customers (by phone) are in the middle of a confirmation: a run pending, sent, awaiting their address or change, escalated by their reply in the last day, or an open address request; one query a webhook batch. Automations (WP21) never answer them |
 
+`BoardLadders` gives the board each order's step (`Domain\LadderStep`: whatsapp, reminder, call, sms, address, change,
+deposit, done…) in one query for the page.
+
 ## Events
 
 | Emits | Listens to |
@@ -166,11 +169,12 @@ admin) releases a held order (audited as `orders.hold_released`).
 | GET / PUT | `/v1/confirmation/settings` | `confirmation.settings.view` / `confirmation.settings.manage` |
 | GET | `/v1/orders/{id}/confirmation` | `orders.orders.view` |
 | GET / POST | `/v1/orders/{id}/address-request` | `orders.orders.view` / `orders.orders.update` |
-| POST | `/v1/confirmation/bulk` (`confirm`, `cancel`, `remind`; up to 100; per-order results; audit log) | `orders.orders.confirm` |
+| GET | `/v1/confirmation/summary` (open orders by risk band and city, deposits collected today; cached 10 s, W3) | `orders.orders.view` |
+| POST | `/v1/confirmation/bulk` (`confirm`, `cancel`, `remind`, `call`: into the call queue with the reason `team_request`, reminders stop, W3; up to 100; per-order results; audit log) | `orders.orders.confirm` |
 | GET | `/v1/orders/{id}/attempts` | `orders.orders.view` |
 | POST | `/v1/orders/{id}/hold/release` | `confirmation.holds.release` |
 | POST | `/v1/orders/{id}/deposit` (`deposits` flag; idempotent) | `payments.deposits.record` |
-| GET | `/v1/calls?scope=due\|all\|mine` (`call_queue` flag, as the rest) | `confirmation.calls.work` |
+| GET | `/v1/calls?scope=due\|all\|mine&reason=` (`meta.reasons`: the scope's calls per reason; `call_queue` flag, as the rest) | `confirmation.calls.work` |
 | POST | `/v1/calls/next`, `/v1/calls/{id}/claim`, `…/release`, `…/dial`, `…/outcome` | `confirmation.calls.work` |
 
 ## Not yet

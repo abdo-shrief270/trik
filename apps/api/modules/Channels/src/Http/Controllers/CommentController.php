@@ -19,7 +19,7 @@ use Modules\Channels\Infrastructure\Models\CommentRule;
 /** The comments queue (#274) and comment-to-message rules (#254). */
 final class CommentController
 {
-    public function index(Request $request, TenantContext $tenant): JsonResponse
+    public function index(Request $request, Comments $comments, TenantContext $tenant): JsonResponse
     {
         self::requireMeta($tenant);
         $data = $request->validate([
@@ -37,24 +37,32 @@ final class CommentController
             ->orderByDesc('commented_at')->orderByDesc('id')
             ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['commented_at' => 'datetime', 'id' => 'uuid']));
 
-        return CursorPage::response($page, fn (Comment $c): array => $c->toApi());
+        /** @var list<Comment> $rows */
+        $rows = array_values($page->items());
+        $shown = $comments->present($rows);
+        $response = CursorPage::response($page, fn (Comment $c): array => $shown[$c->id]);
+        /** @var array{data: list<array<string, mixed>>, meta: array<string, mixed>} $body */
+        $body = $response->getData(true);
+
+        // every open comment of the workspace, whatever the filters: the number next to "Comments" (W16)
+        return $response->setData([...$body, 'meta' => [...$body['meta'], 'open' => $comments->openCount()]]);
     }
 
-    public function show(string $comment, TenantContext $tenant): JsonResponse
+    public function show(string $comment, Comments $comments, TenantContext $tenant): JsonResponse
     {
         self::requireMeta($tenant);
 
-        return response()->json(['data' => (Comment::query()->find($comment) ?? throw Problem::notFound())->toApi()]);
+        return response()->json(['data' => $comments->one(Comment::query()->find($comment) ?? throw Problem::notFound())]);
     }
 
-    public function update(Request $request, string $comment, TenantContext $tenant): JsonResponse
+    public function update(Request $request, string $comment, Comments $comments, TenantContext $tenant): JsonResponse
     {
         self::requireMeta($tenant);
         $data = $request->validate(['status' => ['required', Rule::in(['open', 'done'])]]);
         $model = Comment::query()->find($comment) ?? throw Problem::notFound();
         $model->update(['status' => $data['status']]);
 
-        return response()->json(['data' => $model->toApi()]);
+        return response()->json(['data' => $comments->one($model)]);
     }
 
     public function reply(Request $request, string $comment, Comments $comments, TenantContext $tenant): JsonResponse
@@ -62,7 +70,7 @@ final class CommentController
         self::requireMeta($tenant);
         $data = $request->validate(['text' => ['required', 'string', 'min:1', 'max:1000']]);
 
-        return response()->json(['data' => $comments->reply($comment, trim($data['text']), AccountController::userId($request))->toApi()]);
+        return response()->json(['data' => $comments->one($comments->reply($comment, trim($data['text']), AccountController::userId($request)))]);
     }
 
     public function privateReply(Request $request, string $comment, Comments $comments, TenantContext $tenant): JsonResponse
@@ -70,7 +78,7 @@ final class CommentController
         self::requireMeta($tenant);
         $data = $request->validate(['text' => ['required', 'string', 'min:1', 'max:1000']]);
 
-        return response()->json(['data' => $comments->privateReply($comment, trim($data['text']), AccountController::userId($request))->toApi()]);
+        return response()->json(['data' => $comments->one($comments->privateReply($comment, trim($data['text']), AccountController::userId($request)))]);
     }
 
     public function hide(Request $request, string $comment, Comments $comments, TenantContext $tenant): JsonResponse
@@ -78,7 +86,7 @@ final class CommentController
         self::requireMeta($tenant);
         $data = $request->validate(['hidden' => ['required', 'boolean']]);
 
-        return response()->json(['data' => $comments->hide($comment, (bool) $data['hidden'])->toApi()]);
+        return response()->json(['data' => $comments->one($comments->hide($comment, (bool) $data['hidden']))]);
     }
 
     public function rules(TenantContext $tenant): JsonResponse

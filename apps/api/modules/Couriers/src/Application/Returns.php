@@ -220,10 +220,36 @@ final class Returns
         return ['disk' => self::disk(), 'path' => $photo['path'], 'mime' => $photo['mime']];
     }
 
+    /**
+     * A page of returns, their pickups loaded in one query.
+     *
+     * @param  list<ReturnRequest>  $returns
+     * @return array<string, array<string, mixed>> return id => its API shape
+     */
+    public function many(array $returns): array
+    {
+        $ids = array_values(array_filter(array_map(fn (ReturnRequest $r): ?string => $r->pickup_shipment_id, $returns)));
+        $pickups = [];
+        foreach ($ids === [] ? [] : Shipment::query()->whereIn('id', $ids)->get() as $shipment) {
+            $pickups[$shipment->id] = $shipment;
+        }
+        $out = [];
+        foreach ($returns as $r) {
+            $out[$r->id] = $this->shape($r, $r->pickup_shipment_id === null ? null : ($pickups[$r->pickup_shipment_id] ?? null));
+        }
+
+        return $out;
+    }
+
     /** @return array<string, mixed> */
     public function toApi(ReturnRequest $r): array
     {
-        $pickup = $r->pickup_shipment_id === null ? null : Shipment::query()->find($r->pickup_shipment_id);
+        return $this->shape($r, $r->pickup_shipment_id === null ? null : Shipment::query()->find($r->pickup_shipment_id));
+    }
+
+    /** @return array<string, mixed> */
+    private function shape(ReturnRequest $r, ?Shipment $pickup): array
+    {
 
         return [
             'id' => $r->id,

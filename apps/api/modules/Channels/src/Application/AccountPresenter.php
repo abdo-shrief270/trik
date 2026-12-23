@@ -33,6 +33,7 @@ final class AccountPresenter
                 'allowed_origins' => $a->allowedOrigins(),
                 'chat_link_id' => is_string($s['chat_link_id'] ?? null) ? $s['chat_link_id'] : null,
                 'greeting' => ['ar' => $s['greeting']['ar'] ?? null, 'en' => $s['greeting']['en'] ?? null],
+                'logo_url' => is_string($s['logo_url'] ?? null) ? $s['logo_url'] : null,
             ];
         }
 

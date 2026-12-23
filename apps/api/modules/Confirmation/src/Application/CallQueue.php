@@ -109,19 +109,30 @@ final class CallQueue
         throw Problem::forbidden('not-in-call-team', 'The call queue is worked by another team.');
     }
 
+    /** Does this order have a call waiting (or in someone's hands)? */
+    public function isOpen(string $orderId): bool
+    {
+        return Call::query()->where('order_id', $orderId)->where('status', '!=', 'done')->exists();
+    }
+
     /**
      * @param  'due'|'all'|'mine'  $scope
-     * @return array{calls: list<Call>, due: int, open: int, next: int|null}
+     * @param  list<string>  $reasons  only the calls with one of these reasons (none: every call)
+     * @return array{calls: list<Call>, due: int, open: int, reasons: array<string, int>, next: int|null} `reasons`: how many calls of the scope each reason has, whatever $reasons is
      */
-    public function list(string $scope, string $userId, int $perPage, int $offset): array
+    public function list(string $scope, string $userId, int $perPage, int $offset, array $reasons = []): array
     {
-        $query = Call::query()->select('*')->selectRaw(self::PRIORITY_SQL.' as priority')->where('status', '!=', 'done');
+        $scoped = Call::query()->where('status', '!=', 'done');
         match ($scope) {
-            'mine' => $query->where('status', 'claimed')->where('claimed_by', $userId),
-            'due' => $query->where('due_at', '<=', now()),
+            'mine' => $scoped->where('status', 'claimed')->where('claimed_by', $userId),
+            'due' => $scoped->where('due_at', '<=', now()),
             'all' => null,
         };
-        $rows = $query->orderByDesc('priority')->orderBy('queued_at')->orderBy('id')->offset($offset)->limit($perPage + 1)->get();
+        $byReason = [];
+        foreach ((clone $scoped)->toBase()->selectRaw('reason, count(*) as n')->groupBy('reason')->orderByRaw('count(*) desc, reason')->get() as $r) {
+            $byReason[(string) $r->reason] = (int) $r->n;
+        }
+        $rows = $scoped->select('*')->selectRaw(self::PRIORITY_SQL.' as priority')->when($reasons !== [], fn ($q) => $q->whereIn('reason', $reasons))->orderByDesc('priority')->orderBy('queued_at')->orderBy('id')->offset($offset)->limit($perPage + 1)->get();
         // the same clock as the list's `due` scope (the app's now(), not the database's: they differ under a test's travel)
         $counts = DB::selectOne("select count(*) filter (where due_at <= ?::timestamptz) as due, count(*) as open from confirmation_calls where status <> 'done'", [now()->toIso8601String()]);
 
@@ -129,6 +140,7 @@ final class CallQueue
             'calls' => array_values($rows->take($perPage)->all()),
             'due' => (int) ($counts->due ?? 0),
             'open' => (int) ($counts->open ?? 0),
+            'reasons' => $byReason,
             'next' => $rows->count() > $perPage ? $offset + $perPage : null,
         ];
     }

@@ -24,8 +24,8 @@ use stdClass;
 /** Duplicate customers (#273, #236): suggested pairs, the scan, a customer's candidates, merge and undo. */
 final class DuplicateController
 {
-    /** Suggested pairs, best first (`status`: open by default, dismissed, merged). */
-    public function index(Request $request, CrmPresenter $presenter): JsonResponse
+    /** Suggested pairs, best first (`status`: open by default, dismissed, merged), with each tab's total and the last scan. */
+    public function index(Request $request, CrmPresenter $presenter, Duplicates $duplicates): JsonResponse
     {
         $data = $request->validate(['status' => ['sometimes', Rule::in(['open', 'dismissed', 'merged'])]]);
         $page = DB::table('contacts_duplicates')->where('workspace_id', app(TenantContext::class)->require())
@@ -39,7 +39,7 @@ final class DuplicateController
         }
         $customers = $presenter->customers($ids);
 
-        return CursorPage::response($page, fn (stdClass $r): array => [
+        $response = CursorPage::response($page, fn (stdClass $r): array => [
             'id' => (string) $r->id,
             'contacts' => [$customers[(string) $r->contact_a] ?? ['id' => (string) $r->contact_a, 'name' => null, 'phone' => null],
                 $customers[(string) $r->contact_b] ?? ['id' => (string) $r->contact_b, 'name' => null, 'phone' => null]],
@@ -49,6 +49,10 @@ final class DuplicateController
             'found_at' => CrmPresenter::at($r->found_at),
             'decided_at' => CrmPresenter::at($r->decided_at),
         ]);
+        /** @var array{data: list<array<string, mixed>>, meta: array<string, mixed>} $body */
+        $body = $response->getData(true);
+
+        return $response->setData([...$body, 'meta' => [...$body['meta'], ...$duplicates->overview()]]);
     }
 
     /** Queues a scan of the workspace (one at a time; at most one every 10 minutes). */
