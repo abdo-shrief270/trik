@@ -5048,7 +5048,7 @@
     "blocked": {
       "badge": "Blocked",
       "title": "This customer is blocked",
-      "body": "Blocked on {when}. Trik sends them no automatic messages: no confirmations, reminders or campaigns. Their messages still arrive, and a reply you write yourself still goes out.",
+      "body": "Blocked {when}. Trik sends them no automatic messages: no confirmations, reminders or campaigns. Their messages still arrive, and a reply you write yourself still goes out.",
       "panel": "No automatic messages go to them. A reply you write yourself still goes out.",
       "reason": "Reason: {reason}"
     },
@@ -6885,8 +6885,8 @@
     "denied": "Ask an owner or an admin to give you a role that can.",
     "show": "Show",
     "closed": "Closed",
-    "createdBy": "Created by {name} on {when}",
-    "createdOn": "Created on {when}",
+    "createdBy": "Created by {name}, {when}",
+    "createdOn": "Created {when}",
     "owner": {
       "label": "Owner",
       "none": "No one",
@@ -6930,7 +6930,7 @@
       "delete": "Delete segment",
       "deleted": "Segment deleted.",
       "deleteTitle": "Delete \"{name}\"?",
-      "deleteBody": "The customers stay. A campaign or an automation that uses this segment will match nobody.",
+      "deleteBody": "The customers stay. A campaign or an automation that already uses this segment keeps its audience: a scheduled campaign still goes out.",
       "leaveTitle": "Discard your changes?",
       "leaveBody": "This segment has changes that are not saved.",
       "who": "Customers who match",
@@ -7027,14 +7027,15 @@
       },
       "finish": "Finish the rules to see who matches.",
       "matches": "Matches now",
-      "was": "Was {n} when last counted on {when}",
+      "was": "Was {n} when last counted, {when}",
       "first": "First {n} who match",
       "seeAll": "See all",
       "nobody": "Nobody matches",
       "nobodyBody": "Loosen a rule to see customers here.",
       "use": "Use this segment",
       "campaign": "Start a campaign",
-      "useHint": "Choose this segment as the audience. Only customers who opted in get it."
+      "useHint": "Choose this segment as the audience. Only customers who opted in get it.",
+      "saveFirst": "Save your changes first: the campaign goes to the segment as it was saved."
     },
     "deals": {
       "pageTitle": "Deals",
@@ -7203,9 +7204,6 @@
         "open": "Task open again."
       },
       "doneAt": "Done {when}",
-      "todayAt": "Today {time}",
-      "tomorrowAt": "Tomorrow {time}",
-      "yesterdayAt": "Yesterday {time}",
       "you": "you",
       "notYours": "Only its owner, or someone who gives tasks, can change it.",
       "gone": "This task no longer exists.",
@@ -7337,7 +7335,7 @@
       "asked": "Asked in chat",
       "askedBy": "Asked in chat, {name}",
       "until": "until {when}",
-      "told": "told on {when}",
+      "told": "told {when}",
       "windowClosed": "back in stock, waiting for them to write",
       "status": {
         "waiting": "Waiting",
