@@ -5,7 +5,8 @@ import type { components } from '~/types/api'
 type Note = components['schemas']['AdminNote']
 const props = defineProps<{ subjectType: 'workspace' | 'user'; subjectId: string }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const { when } = useWhen()
 const session = useAdminSession()
 const api = useAdminApi()
 const notes = ref<Note[]>([])
@@ -40,18 +41,19 @@ async function add() {
 </script>
 
 <template>
-  <UiCard v-if="session.can('platform.notes.write')" :title="t('notes.title')" :description="t('notes.hint')" class="border-warning/30 bg-warning-bg/40">
-    <form class="flex flex-col gap-2" @submit.prevent="add">
-      <UiTextarea v-model="body" :label="t('notes.new')" hide-label :rows="2" :maxlength="4000" dir="auto" :placeholder="t('notes.placeholder')" />
-      <div class="flex justify-end"><UiButton type="submit" size="sm" :loading="busy" :disabled="body.trim().length < 2">{{ t('notes.add') }}</UiButton></div>
+  <HqCard v-if="session.can('platform.notes.write')" :title="t('notes.title')">
+    <p class="text-caption text-muted">{{ t('notes.hint') }}</p>
+    <form class="mt-2.5 flex flex-col gap-2" @submit.prevent="add">
+      <UiTextarea v-model="body" :label="t('notes.new')" :rows="2" :maxlength="4000" dir="auto" :placeholder="t('notes.placeholder')" />
+      <div><UiButton type="submit" size="sm" variant="secondary" :loading="busy" :disabled="body.trim().length < 2">{{ t('notes.add') }}</UiButton></div>
     </form>
     <UiAlert v-if="error" class="mt-2" tone="danger" live="assertive">{{ error }}</UiAlert>
-    <ul class="mt-3 flex flex-col gap-2 text-sm">
-      <li v-for="n in notes" :key="n.id" class="rounded-control bg-surface p-3">
-        <p class="break-words whitespace-pre-line" dir="auto">{{ n.body }}</p>
-        <p class="mt-1 text-caption text-muted"><span dir="auto">{{ n.author }}</span> · {{ relativeTime(n.created_at, locale) }}</p>
+    <ul class="mt-3 divide-y divide-line-soft border-t border-line-soft">
+      <li v-for="n in notes" :key="n.id" class="py-2.5 last:pb-0">
+        <p class="flex flex-wrap items-center gap-x-2 text-caption text-muted"><HqPerson :name="n.author" /> {{ when(n.created_at) }}</p>
+        <p class="mt-1 rounded-control bg-warning-bg px-3 py-2 break-words whitespace-pre-line text-warning" dir="auto">{{ n.body }}</p>
       </li>
-      <li v-if="!notes.length" class="text-muted">{{ t('notes.none') }}</li>
+      <li v-if="!notes.length" class="pt-2.5 text-caption text-muted">{{ t('notes.none') }}</li>
     </ul>
-  </UiCard>
+  </HqCard>
 </template>

@@ -44,16 +44,16 @@ function save() {
 <template>
   <UiModal v-model="open" :title="t('limits.dialog.title', { label })">
     <form class="flex flex-col gap-3" @submit.prevent="save">
-      <p class="text-[15px] text-muted">{{ limitText(limit.key) ? t(limitText(limit.key)!.hint) : limit.key }}</p>
-      <p class="text-sm">
+      <p class="text-muted">{{ limitText(limit.key) ? t(limitText(limit.key)!.hint) : limit.key }}</p>
+      <p >
         {{ t('limits.dialog.current', { value: fmt(limit.value) }) }}
         <span class="text-muted">· {{ t('limits.defaultCeiling', { d: fmt(limit.default), c: fmt(limit.ceiling) }) }}</span>
       </p>
       <UiInput v-model="value" :label="t('limits.dialog.value')" :hint="t('limits.dialog.valueHint')" :error="valueError" inputmode="numeric" dir="ltr" />
-      <p v-if="over && !message" role="status" class="rounded-xl bg-warning-bg px-3 py-2 text-sm text-warning">{{ t(owner ? 'limits.dialog.aboveCeilingOwner' : 'limits.dialog.aboveCeiling', { c: fmt(limit.ceiling) }) }}</p>
-      <p v-else-if="parsed.ok && parsed.value < limit.value" class="text-sm text-muted">{{ t('limits.dialog.lowering') }}</p>
+      <p v-if="over && !message" role="status" class="rounded-control bg-warning-bg px-3 py-2 text-warning">{{ t(owner ? 'limits.dialog.aboveCeilingOwner' : 'limits.dialog.aboveCeiling', { c: fmt(limit.ceiling) }) }}</p>
+      <p v-else-if="parsed.ok && parsed.value < limit.value" class="text-muted">{{ t('limits.dialog.lowering') }}</p>
       <UiInput v-model="reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" />
-      <p v-if="message" role="alert" class="text-sm text-danger">{{ message }}</p>
+      <p v-if="message" role="alert" class="text-danger">{{ message }}</p>
       <div class="flex flex-wrap justify-end gap-2">
         <UiButton variant="ghost" @click="emit('close')">{{ t('workspace.cancel') }}</UiButton>
         <UiButton

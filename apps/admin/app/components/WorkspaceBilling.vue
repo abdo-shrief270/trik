@@ -9,6 +9,8 @@ import type { ActionField, ActionInput } from './ActionDialog.vue'
  */
 const props = defineProps<{ workspaceId: string }>()
 const { t, te, locale } = useI18n()
+const w = useFeatureWords()
+onMounted(w.loadPlans)
 const session = useAdminSession()
 const toast = useToast()
 const api = useAdminApi()
@@ -59,7 +61,7 @@ function grantCredit() {
   dialog.value = {
     title: t('billing.actions.grantCredit'),
     description: t('billing.actions.grantCreditHint'),
-    fields: { value: { label: t('billing.actions.amount'), hint: t('billing.actions.amountHint'), suffix: 'EGP', inputmode: 'decimal', valid: (v) => parseCredit(v) !== null, invalid: t('billing.actions.amountInvalid') } },
+    fields: { value: { label: t('billing.actions.amount'), hint: t('billing.actions.amountHint'), suffix: currency.value, inputmode: 'decimal', valid: (v) => parseCredit(v) !== null, invalid: t('billing.actions.amountInvalid') } },
     run: async ({ reason, value }) => {
       // whole piastres, parsed from the text: never a float
       const amount = parseCredit(value ?? '')
@@ -82,6 +84,28 @@ function applyCoupon() {
     },
   }
 }
+
+// the billing currency (#147, owner staff): the country decides, an override wins, from the next term
+const CURRENCIES = ['EGP', 'SAR', 'AED', 'USD'] as const
+const mayCurrency = computed(() => session.can('platform.billing.currency'))
+const money = computed(() => data.value?.billing_currency ?? null)
+const check = computed(() => data.value?.country_check ?? null)
+const country = (code?: string | null) => { if (!code) return t('billing.unknownCountry'); try { return new Intl.DisplayNames([intlLocale(locale.value)], { type: 'region' }).of(code) ?? code } catch { return code } }
+const currencyOptions = computed(() => [{ value: '', label: t('billing.byCountry', { currency: money.value?.country_currency ?? '' }) }, ...CURRENCIES.map((c) => ({ value: c, label: c }))])
+function setCurrency(to: string) {
+  if (to === (money.value?.override ?? '')) return
+  dialog.value = {
+    title: to ? t('billing.currencyTitle', { currency: to }) : t('billing.currencyClear'),
+    description: t('billing.currencyRule'),
+    fields: {},
+    run: async ({ reason }) => {
+      data.value = (await adminCall(() => api.PUT('/admin/workspaces/{workspace}/billing/currency', { params: path.value, body: { currency: (to || null) as 'EGP' | null, reason } }))).data
+      toast.success(t('billing.currencyDone'))
+    },
+  }
+}
+const openInvoices = computed(() => (data.value?.invoices ?? []).filter((x) => x.status === 'open'))
+const used = computed(() => { const u = data.value?.usage; return u ? { ...u, over: Math.max(0, u.used - u.included) } : null })
 
 const label = (group: string, value: string) => (te(`billing.${group}.${value}`) ? t(`billing.${group}.${value}`) : value)
 const invoiceColumns = computed<HqColumn[]>(() => [
@@ -107,90 +131,106 @@ const creditColumns = computed<HqColumn[]>(() => [
 </script>
 
 <template>
-  <UiCard v-if="failed && !data"><UiErrorState compact :message="t('billing.failed')" :retrying="loading" @retry="load" /></UiCard>
-  <div v-else-if="!data" class="flex flex-col gap-4" aria-busy="true"><UiSkeleton class="h-48 w-full !rounded-card" /><UiSkeleton class="h-40 w-full !rounded-card" /></div>
-  <div v-else class="flex flex-col gap-4">
-    <div class="grid gap-4 lg:grid-cols-3">
-      <UiCard :title="t('billing.subscription')" class="lg:col-span-2">
-        <template v-if="sub" #actions>
-          <UiBadge :tone="subscriptionTone(sub.status)">{{ label('status', sub.status) }}</UiBadge>
-          <UiBadge v-if="sub.access.state === 'limited'" tone="warning">{{ t('billing.limited') }}</UiBadge>
-        </template>
+  <WsTab>
+    <template #bar>
+      <HqStrip v-if="check?.mismatch" tone="warning">
+        <strong class="font-semibold">{{ t('billing.mismatch') }}</strong> · {{ t('billing.mismatchBody', { country: country(check.declared), currency: money?.currency ?? currency, numbers: [...new Set(check.numbers.map((x) => country(x.country)))].join(t('states.listSep')) }) }}
+      </HqStrip>
+    </template>
+    <UiErrorState v-if="failed && !data" compact :message="t('billing.failed')" :retrying="loading" @retry="load" />
+    <div v-else-if="!data" class="flex flex-col gap-4" aria-busy="true"><span class="sr-only">{{ t('ui.loading') }}</span><UiSkeleton class="h-48 w-full !rounded-card" /><UiSkeleton class="h-40 w-full !rounded-card" /></div>
+    <template v-else>
+      <HqCard :title="t('billing.subscription')">
+        <template v-if="sub" #chips><UiChip :tone="chipOf(subscriptionTone(sub.status))">{{ label('status', sub.status) }}</UiChip><UiChip :tone="sub.access.state === 'limited' ? 'warn' : 'mute'">{{ sub.access.state === 'limited' ? t('billing.limited') : t('billing.full') }}</UiChip></template>
+        <template v-if="mayManage" #end><UiButton size="sm" variant="secondary" :disabled="!canExtendTrial(sub)" @click="extendTrial">{{ t('billing.actions.extendTrial') }}</UiButton></template>
         <UiEmptyState v-if="!sub" compact icon="info" :title="t('billing.none')" :body="t('billing.noneBody')" />
-        <dl v-else class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-          <div><dt class="text-caption text-muted">{{ t('billing.plan') }}</dt><dd><bdi class="font-semibold">{{ sub.plan.name }}</bdi> · {{ label('interval', sub.interval) }}<span v-if="sub.status === 'trialing' && !sub.plan_chosen" class="text-muted"> · {{ t('billing.notChosen') }}</span></dd></div>
-          <div><dt class="text-caption text-muted">{{ t('billing.period') }}</dt><dd><bdi>{{ day(sub.period.start) }} – {{ day(sub.period.end) }}</bdi></dd></div>
-          <div v-if="sub.trial"><dt class="text-caption text-muted">{{ t('billing.trialEnds') }}</dt><dd>{{ day(sub.trial.ends_at) }} <span class="text-muted">· {{ t('billing.daysLeft', { n: n(sub.trial.days_left) }) }}</span></dd></div>
-          <div v-else><dt class="text-caption text-muted">{{ t('billing.termEnds') }}</dt><dd>{{ day(sub.term_ends_at) }}<span v-if="sub.cancel_at_period_end" class="text-warning"> · {{ t('billing.cancelAtEnd') }}</span></dd></div>
-          <div v-if="sub.access.state === 'limited' || sub.access.grace_ends_at"><dt class="text-caption text-muted">{{ t('billing.access') }}</dt><dd>{{ sub.access.reason ? label('reason', sub.access.reason) : t('billing.full') }}<span v-if="sub.access.grace_ends_at" class="text-muted"> · {{ t('billing.graceEnds', { date: day(sub.access.grace_ends_at) }) }}</span></dd></div>
-          <div v-if="sub.pending_change"><dt class="text-caption text-muted">{{ t('billing.pendingChange') }}</dt><dd><bdi>{{ sub.pending_change.plan }}</bdi> · {{ label('interval', sub.pending_change.interval) }} · {{ day(sub.pending_change.at) }}</dd></div>
-          <div v-if="sub.coupon"><dt class="text-caption text-muted">{{ t('billing.coupon') }}</dt><dd><bdi class="font-mono" dir="ltr">{{ sub.coupon.code }}</bdi> · <bdi>{{ couponValue(sub.coupon, locale) }}</bdi><span class="text-muted"> · {{ sub.coupon.invoices_left === null ? t('billing.everyInvoice') : t('billing.invoicesLeft', { n: n(sub.coupon.invoices_left) }) }}</span></dd></div>
-          <div v-if="sub.open_invoice"><dt class="text-caption text-muted">{{ t('billing.openInvoice') }}</dt><dd><bdi dir="ltr">{{ sub.open_invoice.number }}</bdi> · <bdi>{{ egp(sub.open_invoice.amount_due) }}</bdi> <span class="text-muted">· {{ t('billing.dueOn', { date: day(sub.open_invoice.due_at) }) }}</span></dd></div>
-          <div><dt class="text-caption text-muted">{{ t('billing.methods') }}</dt><dd class="tabular-nums">{{ n(data.payment_methods) }}</dd></div>
-        </dl>
-        <template #footer>
-          <div v-if="mayManage" class="flex flex-wrap gap-2">
-            <UiButton size="sm" variant="secondary" :disabled="!canExtendTrial(sub)" @click="extendTrial">{{ t('billing.actions.extendTrial') }}</UiButton>
-            <UiButton size="sm" variant="secondary" data-billing-action="credit" @click="grantCredit">{{ t('billing.actions.grantCredit') }}</UiButton>
-            <UiButton size="sm" variant="secondary" :disabled="!sub" @click="applyCoupon">{{ t('billing.actions.applyCoupon') }}</UiButton>
+        <template v-else>
+          <dl class="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
+            <div><dt class="text-caption text-muted">{{ t('billing.plan') }}</dt><dd><span class="font-semibold"><bdi>{{ w.plan(sub.plan.key) }}</bdi> · {{ label('interval', sub.interval) }}</span><span class="block text-caption text-muted"><bdi>{{ egp(sub.interval === 'year' ? sub.plan.annual_price : sub.plan.monthly_price, sub.plan.currency) }}</bdi><template v-if="sub.status === 'trialing' && !sub.plan_chosen"> · {{ t('billing.notChosen') }}</template></span></dd></div>
+            <div><dt class="text-caption text-muted">{{ t(sub.trial ? 'billing.trialEnds' : 'billing.termEnds') }}</dt><dd><span class="font-semibold">{{ day(sub.trial?.ends_at ?? sub.term_ends_at) }}</span><span class="block text-caption" :class="sub.cancel_at_period_end ? 'text-warning' : 'text-muted'">{{ sub.trial ? t('billing.daysLeft', { n: n(sub.trial.days_left) }) : sub.cancel_at_period_end ? t('billing.cancelAtEnd') : '' }}</span></dd></div>
+            <div><dt class="text-caption text-muted">{{ t('billing.coupon') }}</dt><dd><template v-if="sub.coupon"><span class="font-semibold"><bdi dir="ltr">{{ sub.coupon.code }}</bdi> · <bdi>{{ couponValue(sub.coupon, locale) }}</bdi></span><span class="block text-caption text-muted">{{ sub.coupon.invoices_left === null ? t('billing.everyInvoice') : t('billing.invoicesLeft', { n: n(sub.coupon.invoices_left) }) }}</span></template><span v-else class="font-semibold">–</span></dd></div>
+            <div><dt class="text-caption text-muted">{{ t('billing.pendingChange') }}</dt><dd><template v-if="sub.pending_change"><span class="font-semibold"><bdi>{{ w.plan(sub.pending_change.plan) }}</bdi> · {{ label('interval', sub.pending_change.interval) }}</span><span class="block text-caption text-muted">{{ day(sub.pending_change.at) }}</span></template><span v-else class="font-semibold">–</span></dd></div>
+          </dl>
+          <p v-if="sub.access.state === 'limited' || sub.access.grace_ends_at" class="mt-3 text-warning">{{ sub.access.reason ? label('reason', sub.access.reason) : t('billing.access') }}<template v-if="sub.access.grace_ends_at"> · {{ t('billing.graceEnds', { date: day(sub.access.grace_ends_at) }) }}</template></p>
+          <p v-if="sub.open_invoice" class="mt-2 text-warning">{{ t('billing.openInvoice') }}: <bdi dir="ltr">{{ sub.open_invoice.number }}</bdi> · <bdi>{{ egp(sub.open_invoice.amount_due, sub.currency) }}</bdi> · {{ t('billing.dueOn', { date: day(sub.open_invoice.due_at) }) }}</p>
+          <div class="mt-4 border-t border-line pt-3.5">
+            <template v-if="used">
+              <p class="flex flex-wrap items-baseline justify-between gap-2"><span>{{ t('billing.usage') }} <span class="text-caption text-muted">{{ t('billing.usagePeriod', { from: day(used.period.start), to: day(used.period.end) }) }}</span></span><bdi class="tabular-nums"><strong class="font-semibold">{{ n(used.used) }}</strong> <span class="text-muted">{{ t('billing.ofBundle', { n: n(used.included) }) }}</span></bdi></p>
+              <UiProgress class="mt-2" :label="t('billing.usage')" :value="Math.min(used.used, used.included)" :max="Math.max(used.included, 1)" :value-text="`${n(used.used)} / ${n(used.included)}`" :tone="used.over ? 'warning' : 'indigo'" />
+              <p class="mt-2 text-caption text-muted">{{ t('billing.overagePrice', { price: egp(sub.plan.overage_price, sub.plan.currency) }) }}<template v-if="used.over"> · {{ t('billing.over', { n: n(used.over) }) }}</template></p>
+            </template>
+            <p v-else class="text-muted">{{ t('billing.noUsage') }}</p>
           </div>
-          <p v-else class="text-caption text-muted">{{ t('billing.noManage') }}</p>
         </template>
-      </UiCard>
+      </HqCard>
 
-      <div class="flex flex-col gap-4">
-        <UiCard :title="t('billing.usage')">
-          <template v-if="data.usage">
-            <p class="font-display text-h2 font-bold tabular-nums"><bdi>{{ n(data.usage.used) }} / {{ n(data.usage.included) }}</bdi></p>
-            <p class="text-caption text-muted">{{ t('billing.usagePeriod', { from: day(data.usage.period.start), to: day(data.usage.period.end) }) }}</p>
-          </template>
-          <p v-else class="text-sm text-muted">{{ t('billing.noUsage') }}</p>
-        </UiCard>
-        <UiCard :title="t('billing.creditBalance')">
-          <p class="font-display text-h2 font-bold tabular-nums"><bdi>{{ egp(data.credit.balance) }}</bdi></p>
-          <p class="text-caption text-muted">{{ t('billing.creditHint') }}</p>
-        </UiCard>
-      </div>
-    </div>
+      <HqCard :title="t('billing.invoices')" :sub="openInvoices.length ? t('billing.openLine', { n: n(openInvoices.length), amount: egp(openInvoices.reduce((s, x) => s + x.amount_due, 0), openInvoices[0]!.currency) }) : undefined" flush>
+        <UiEmptyState v-if="!data.invoices.length" compact icon="orders" :title="t('billing.noInvoices')" />
+        <div v-else class="max-md:p-3">
+          <UiTable :caption="t('billing.invoices')" :columns="invoiceColumns" :rows="data.invoices" stack class="md:rounded-none md:border-0">
+            <template #cell-number="{ row }"><bdi class="font-semibold" dir="ltr">{{ row.number }}</bdi></template>
+            <template #cell-status="{ row }"><UiChip :tone="chipOf(hqInvoiceTone(row.status))">{{ label('invoiceStatus', row.status) }}</UiChip></template>
+            <template #cell-kind="{ row }">{{ label('invoiceKind', row.kind) }}</template>
+            <template #cell-issued_at="{ row }">{{ day(row.issued_at) }}</template>
+            <template #cell-total="{ row }"><bdi>{{ egp(row.total, row.currency) }}</bdi><span v-if="row.credit_applied > 0" class="block text-caption text-muted">{{ t('billing.invoice.fromCredit', { amount: egp(row.credit_applied, row.currency) }) }}</span></template>
+            <template #cell-amount_due="{ row }"><bdi>{{ egp(row.amount_due, row.currency) }}</bdi></template>
+          </UiTable>
+        </div>
+      </HqCard>
 
-    <UiCard :title="t('billing.invoices')" flush>
-      <UiEmptyState v-if="!data.invoices.length" compact icon="orders" :title="t('billing.noInvoices')" />
-      <div v-else class="max-md:p-4">
-        <UiTable :caption="t('billing.invoices')" :columns="invoiceColumns" :rows="data.invoices" stack class="md:rounded-none md:border-0">
-          <template #cell-number="{ row }"><bdi dir="ltr">{{ row.number }}</bdi></template>
-          <template #cell-status="{ row }"><UiBadge :tone="hqInvoiceTone(row.status)">{{ label('invoiceStatus', row.status) }}</UiBadge></template>
-          <template #cell-kind="{ row }">{{ label('invoiceKind', row.kind) }}</template>
-          <template #cell-issued_at="{ row }">{{ day(row.issued_at) }}</template>
-          <template #cell-total="{ row }"><bdi>{{ egp(row.total, row.currency) }}</bdi><span v-if="row.credit_applied > 0" class="block text-caption text-muted">{{ t('billing.invoice.fromCredit', { amount: egp(row.credit_applied, row.currency) }) }}</span></template>
-          <template #cell-amount_due="{ row }"><bdi>{{ egp(row.amount_due, row.currency) }}</bdi></template>
-        </UiTable>
-      </div>
-    </UiCard>
+      <HqCard :title="t('billing.creditHistory')" :sub="t('billing.balance', { amount: egp(data.credit.balance) })" flush>
+        <template v-if="mayManage" #end><UiButton size="sm" variant="secondary" data-billing-action="credit" @click="grantCredit">{{ t('billing.actions.grantCredit') }}</UiButton></template>
+        <UiEmptyState v-if="!data.credit.entries.length" compact icon="info" :title="t('billing.noCredit')" />
+        <div v-else class="max-md:p-3">
+          <UiTable :caption="t('billing.creditHistory')" :columns="creditColumns" :rows="data.credit.entries" stack class="md:rounded-none md:border-0">
+            <template #cell-created_at="{ row }"><span class="font-normal">{{ when(row.created_at) }}</span></template>
+            <template #cell-amount="{ row }"><bdi class="whitespace-nowrap" :class="row.amount < 0 ? 'text-muted' : 'font-semibold'">{{ egp(row.amount) }}</bdi></template>
+            <template #cell-reason="{ row }"><span class="break-words" dir="auto">{{ row.reason }}</span></template>
+            <template #cell-created_by="{ row }"><HqPerson :name="row.created_by" /></template>
+          </UiTable>
+        </div>
+        <template #footer>{{ t('billing.creditHint') }}</template>
+      </HqCard>
 
-    <div class="grid gap-4 lg:grid-cols-2">
-      <UiCard :title="t('billing.payments')" flush>
+      <HqCard :title="t('billing.payments')" flush>
         <UiEmptyState v-if="!data.payments.length" compact icon="info" :title="t('billing.noPayments')" />
-        <div v-else class="max-md:p-4">
+        <div v-else class="max-md:p-3">
           <UiTable :caption="t('billing.payments')" :columns="paymentColumns" :rows="data.payments" stack class="md:rounded-none md:border-0">
-            <template #cell-created_at="{ row }">{{ when(row.created_at) }}</template>
-            <template #cell-status="{ row }"><UiBadge :tone="paymentTone(row.status)">{{ label('paymentStatus', row.status) }}</UiBadge><bdi v-if="row.failure_code" class="ms-1 font-mono text-xs text-muted" dir="ltr">{{ row.failure_code }}</bdi></template>
+            <template #cell-created_at="{ row }"><span class="font-normal">{{ when(row.created_at) }}</span></template>
+            <template #cell-status="{ row }"><UiChip :tone="chipOf(paymentTone(row.status))">{{ label('paymentStatus', row.status) }}</UiChip><HqCode v-if="row.failure_code" class="ms-1.5" :value="row.failure_code" /></template>
             <template #cell-method="{ row }">{{ label('paymentMethod', row.method) }} <bdi class="text-caption text-muted" dir="ltr">{{ row.gateway }}</bdi></template>
             <template #cell-amount="{ row }"><bdi>{{ egp(row.amount, row.currency) }}</bdi></template>
           </UiTable>
         </div>
-      </UiCard>
-      <UiCard :title="t('billing.creditHistory')" flush>
-        <UiEmptyState v-if="!data.credit.entries.length" compact icon="info" :title="t('billing.noCredit')" />
-        <div v-else class="max-md:p-4">
-          <UiTable :caption="t('billing.creditHistory')" :columns="creditColumns" :rows="data.credit.entries" stack class="md:rounded-none md:border-0">
-            <template #cell-created_at="{ row }">{{ when(row.created_at) }}</template>
-            <template #cell-amount="{ row }"><bdi class="whitespace-nowrap" :class="row.amount < 0 ? 'text-muted' : 'font-semibold'">{{ egp(row.amount) }}</bdi></template>
-            <template #cell-reason="{ row }"><span class="break-words">{{ row.reason }}</span></template>
-            <template #cell-created_by="{ row }"><bdi class="break-all" dir="ltr">{{ row.created_by ?? '–' }}</bdi></template>
-          </UiTable>
-        </div>
-      </UiCard>
-    </div>
-    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
-  </div>
+      </HqCard>
+    </template>
+
+    <template v-if="data" #side>
+      <HqCard v-if="money" :title="t('billing.currency')">
+        <UiSelect v-if="mayCurrency" :model-value="money.override ?? ''" :label="t('billing.billIn')" :options="currencyOptions" @update:model-value="setCurrency" />
+        <p class="mt-2 mb-1 text-caption text-muted">{{ t('billing.currencyRule') }}</p>
+        <HqFacts>
+          <HqFact :label="t('billing.billedIn')" :value="money.currency" />
+          <HqFact :label="t('billing.why')" :value="t(`billing.currencySource.${money.source}`)" />
+          <HqFact :label="t('billing.workspaceCountry')" :value="country(money.country)" />
+          <HqFact v-for="(x, i) in check?.numbers ?? []" :key="i" :label="t('billing.numberCountry')"><UiChip v-if="x.country !== check!.declared" tone="warn">{{ country(x.country) }}</UiChip><template v-else>{{ country(x.country) }}</template></HqFact>
+        </HqFacts>
+      </HqCard>
+      <HqCard :title="t('billing.coupon')">
+        <p v-if="sub?.coupon"><HqCode :value="sub.coupon.code" /> <bdi class="text-caption text-muted">{{ couponValue(sub.coupon, locale) }}</bdi></p>
+        <p v-else class="text-muted">{{ t('billing.noCoupon') }}</p>
+        <UiButton v-if="mayManage" class="mt-2.5" size="sm" variant="secondary" :disabled="!sub" @click="applyCoupon">{{ t('billing.actions.applyCoupon') }}</UiButton>
+      </HqCard>
+      <HqCard :title="t('billing.methods')">
+        <HqFacts v-if="sub?.payment_method">
+          <HqFact :label="sub.payment_method.brand ?? sub.payment_method.gateway"><bdi dir="ltr">{{ sub.payment_method.last4 ? `•••• ${sub.payment_method.last4}` : '–' }}</bdi></HqFact>
+          <HqFact v-if="sub.payment_method.expires" :label="t('billing.cardExpires')"><bdi dir="ltr">{{ sub.payment_method.expires }}</bdi></HqFact>
+        </HqFacts>
+        <p v-else class="text-muted">{{ t('billing.methodsN', { n: n(data.payment_methods) }) }}</p>
+      </HqCard>
+      <p v-if="!mayManage" class="text-caption text-muted">{{ t('billing.noManage') }}</p>
+      <NotesPanel subject-type="workspace" :subject-id="workspaceId" />
+    </template>
+  </WsTab>
+  <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
 </template>
