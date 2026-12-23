@@ -663,6 +663,11 @@ describe('what must never happen', function (): void {
             {
                 return [];
             }
+
+            public function names(): array
+            {
+                return [];
+            }
         };
         $billing = app(WorkspacePlans::class);
         app()->instance(WorkspacePlans::class, $down);

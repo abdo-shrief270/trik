@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Orders\Http\Controllers\BoardController;
 use Modules\Orders\Http\Controllers\ChangeRequestController;
+use Modules\Orders\Http\Controllers\ExportController;
 use Modules\Orders\Http\Controllers\OrderController;
 use Modules\Orders\Http\Controllers\TrackingController;
 use Modules\Orders\Http\PublicApi\PublicOrdersController;
@@ -12,7 +13,15 @@ use Modules\Orders\Http\PublicApi\PublicOrdersController;
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:orders'])->prefix('orders')->name('orders.')->group(function (): void {
     Route::get('/', [OrderController::class, 'index'])->middleware('can:orders.orders.view')->name('index');
     Route::get('board', [BoardController::class, 'index'])->middleware('can:orders.orders.view')->name('board');
+    Route::get('counts', [OrderController::class, 'counts'])->middleware('can:orders.orders.view')->name('counts');
     Route::post('/', [OrderController::class, 'store'])->middleware(['can:orders.orders.create', 'idempotency:required'])->name('store');
+
+    // CSV exports of the list and the board (W3, W5), behind `order_exports`
+    Route::middleware(['feature:order_exports', 'can:orders.orders.export'])->prefix('exports')->name('exports.')->group(function (): void {
+        Route::get('/', [ExportController::class, 'index'])->name('index');
+        Route::post('/', [ExportController::class, 'store'])->middleware('idempotency:required')->name('store');
+        Route::get('{export}/download', [ExportController::class, 'download'])->whereUuid('export')->name('download');
+    });
 
     Route::prefix('{order}')->whereUuid('order')->group(function (): void {
         Route::get('/', [OrderController::class, 'show'])->middleware('can:orders.orders.view')->name('show');

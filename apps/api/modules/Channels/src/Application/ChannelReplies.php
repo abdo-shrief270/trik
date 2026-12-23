@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Channels\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Identity\UserLookup;
 use App\Support\Realtime\Realtime;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
@@ -97,7 +98,7 @@ final class ChannelReplies
             $this->inbox->record($account->workspace_id, [new ChannelActivity($identity->id, $account->kind->value, 'out', $message->created_at->toDateTimeImmutable(), 'text', $text, false, $userId)]);
 
             if ($webchat) {
-                $payload = Webchat::visitorMessage($message);
+                $payload = Webchat::visitorMessage($message, $userId === null ? null : (app(UserLookup::class)->find([$userId])[$userId]['name'] ?? null));
                 $channel = Webchat::channel($identity->external_id);
                 DB::afterCommit(fn () => $this->realtime->publish([['channel' => $channel, 'data' => ['type' => 'message.created', 'message' => $payload]]]));
             } else {

@@ -16,6 +16,8 @@ use DateTimeInterface;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\Channels\Application\WebchatVisitors;
+use Modules\Channels\Domain\Channel;
 use Modules\Inbox\Application\Events\ConversationAssigned;
 use Modules\Inbox\Domain\ConversationStatus;
 use Modules\Inbox\Domain\Priority;
@@ -33,6 +35,7 @@ final class ManageConversation
         private readonly Dispatcher $events,
         private readonly TeamDirectory $teams,
         private readonly ConversationTags $tags,
+        private readonly WebchatVisitors $visitors,
     ) {}
 
     /**
@@ -110,7 +113,15 @@ final class ManageConversation
 
     public function markRead(Conversation $conversation): Conversation
     {
-        return $conversation->unread_count === 0 ? $conversation : $this->save($conversation, ['unread_count' => 0]);
+        if ($conversation->unread_count === 0) {
+            return $conversation;
+        }
+        $conversation = $this->save($conversation, ['unread_count' => 0]);
+        if ($conversation->channel === Channel::Webchat->value && $conversation->identity_id !== null) {
+            $this->visitors->seen($conversation->identity_id); // the visitor's "Seen" (A15)
+        }
+
+        return $conversation;
     }
 
     public function setPriority(Conversation $conversation, Priority $priority): Conversation
