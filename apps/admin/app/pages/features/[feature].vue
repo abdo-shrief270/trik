@@ -138,6 +138,13 @@ async function save() {
   }
 }
 
+const saveBox = useTemplateRef<HTMLElement>('saveBox')
+function toSave() {
+  const reasonBox = saveBox.value?.querySelector<HTMLElement>('textarea')
+  ;(reasonBox ?? saveBox.value)?.scrollIntoView({ block: 'center' })
+  reasonBox?.focus({ preventScroll: true })
+}
+
 const side = computed(() => ({
   f: f.value!, changes: draft.value.changes, problems: draft.value.problems, effect: effect.effect.value, previewing: effect.busy.value, previewFailed: effect.failed.value, previewWhy: effect.why.value, notes: notes.value,
   removed: removed.value, mayChange: mayChange.value, saving: saving.value, canSave: canSave.value, error: error.value,
@@ -303,7 +310,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
           <p class="mt-3 text-caption text-muted">{{ t('ff.withoutHint') }}</p>
         </HqCard>
 
-        <div v-if="!desk" class="flex flex-col gap-4"><FeatureSide v-model:reason="reason" v-model:with-needs="withNeeds" v-bind="side" @save="save" @discard="discard" @again="effect.again()" @emergency="emergency(f!)" /></div>
+        <div v-if="!desk" ref="saveBox" class="flex scroll-mt-4 flex-col gap-4"><FeatureSide v-model:reason="reason" v-model:with-needs="withNeeds" v-bind="side" @save="save" @discard="discard" @again="effect.again()" @emergency="emergency(f!)" /></div>
 
         <!-- history -->
         <HqCard :title="t('ff.history')" flush>
@@ -325,7 +332,9 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
       <UiBottomBar v-if="!desk && draft.changes.length && mayChange" :label="t('ff.save.title')">
         <template #note>{{ t(draft.changes.length === 1 ? 'ff.save.one' : 'ff.save.many', { n: w.num(draft.changes.length) }) }}</template>
         <UiButton variant="secondary" @click="discard">{{ t('ui.discard') }}</UiButton>
-        <UiButton :loading="saving" :disabled="!canSave" @click="save">{{ t('ui.save') }}</UiButton>
+        <!-- the count and the reason are further down: until they are there, this goes to them instead of being a dead button -->
+        <UiButton v-if="canSave || saving" :loading="saving" @click="save">{{ t('ui.save') }}</UiButton>
+        <UiButton v-else @click="toSave">{{ t('ff.save.review') }}</UiButton>
       </UiBottomBar>
     </template>
 

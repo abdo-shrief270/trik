@@ -2542,7 +2542,8 @@
       "wide": "This changes the whole app, so Trik asks for your sign-in code.",
       "labelsNow": "The stage label, what sellers see and the expected date change as soon as you save, not on the date above.",
       "held": "The rollout is paused: a change with a date waits until it is resumed.",
-      "heldAll": "All releases are paused: a change with a date waits until they are resumed."
+      "heldAll": "All releases are paused: a change with a date waits until they are resumed.",
+      "review": "Review and save"
     },
     "changed": {
       "state": "Who gets it",
