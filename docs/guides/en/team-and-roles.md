@@ -65,9 +65,9 @@ someone else an owner first.
 ## Let Trik support see your workspace
 
 Trik support sees only account details (numbers, stores, errors). To look at your conversations and orders, they need
-your permission. This section is at the bottom of **Settings** › **Team** (owners and admins).
+your permission. This is **Settings** › **Privacy** › **Support access** (owners and admins).
 
-1. When support asks, they send you a link, or you open **Let Trik support see this workspace**.
+1. When support asks, they send you a link, or you open **Support access**.
 2. Choose **Allow access**, then:
    - **For how long**: **One hour**, **24 hours** or **7 days**;
    - **What they may do**: **View only** (recommended) or **View and act** (they can also fix settings for you).
@@ -78,7 +78,7 @@ change your password, email or two-step sign-in, add or remove people, or change
 
 ## Protect your account
 
-In **Settings** › **Account**:
+In **Settings** › **Security** (your language is in **Settings** › **Profile**):
 
 - **Two-step sign-in**: choose **Turn on**, confirm your password, scan the QR code with an authenticator app, type the
   **6-digit code**, and save the recovery codes (**Copy** or **Download**, then **I've saved them**). Recommended for

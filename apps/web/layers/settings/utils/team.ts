@@ -75,7 +75,7 @@ export function roleChoices(roles: readonly ApiRole[], me: Chooser, locale: stri
 }
 
 /** The areas of the product a permission belongs to (its first part), in the order the summary lists them. */
-export const PERMISSION_AREAS = ['inbox', 'orders', 'confirmation', 'couriers', 'campaigns', 'contacts', 'analytics', 'whatsapp', 'commerce', 'risk', 'compliance', 'workspace', 'billing'] as const
+export const PERMISSION_AREAS = ['inbox', 'orders', 'confirmation', 'couriers', 'campaigns', 'contacts', 'analytics', 'whatsapp', 'channels', 'automations', 'ai', 'commerce', 'selling', 'payments', 'profit', 'message_costs', 'risk', 'compliance', 'team', 'workspace', 'developer', 'billing'] as const
 
 export interface PermissionSummary {
   /** The role has everything ("*"), minus `except`. */
@@ -134,3 +134,34 @@ export function canManageMember(
   if (!me.canManage || member.user_id === me.id) return false
   return member.role !== 'owner' || me.role === 'owner'
 }
+
+/** One permission of the catalogue (GET /workspace/permissions/catalog). */
+export interface CatalogPermission { key: string; description: string }
+
+/** Does a list of grants ("*", "orders.*", "!billing.*", "orders.orders.view") include this permission? */
+export function grantsInclude(grants: readonly string[], key: string): boolean {
+  const match = (g: string) => g === '*' || g === key || (g.endsWith('.*') && key.startsWith(g.slice(0, -1)))
+  return !grants.some((g) => g.startsWith('!') && match(g.slice(1))) && grants.some((g) => !g.startsWith('!') && match(g))
+}
+
+/** The catalogue by area (the first part of the key), in the order the app lists areas. */
+export function catalogAreas(catalog: readonly { permissions?: readonly { key?: string; description?: string }[] }[]): { area: string; permissions: CatalogPermission[] }[] {
+  const by = new Map<string, CatalogPermission[]>()
+  for (const p of catalog.flatMap((m) => m.permissions ?? [])) {
+    if (!p.key) continue
+    const area = p.key.split('.')[0]!
+    by.set(area, [...(by.get(area) ?? []), { key: p.key, description: p.description ?? '' }])
+  }
+  const order = (a: string) => { const i = (PERMISSION_AREAS as readonly string[]).indexOf(a); return i < 0 ? PERMISSION_AREAS.length : i }
+  return [...by.entries()].sort((a, b) => order(a[0]) - order(b[0])).map(([area, permissions]) => ({ area, permissions }))
+}
+
+/** How many members have each role, keyed like `choiceValue`. */
+export function peopleByRole(members: readonly { role: RoleName; custom_role: { id: string } | null }[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const m of members) { const k = choiceValue(m.role, m.custom_role?.id); out[k] = (out[k] ?? 0) + 1 }
+  return out
+}
+
+/** Only an owner has these: the API refuses them in a custom role (ManageRoles::FORBIDDEN_GRANTS), whoever makes it. */
+export const OWNER_ONLY: readonly string[] = ['workspace.workspace.delete', 'billing.subscription.manage', 'billing.exports.create']

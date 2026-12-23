@@ -165,6 +165,7 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/settings/quick-replies')) return 'quick-replies'
   if (under('/settings/tags')) return 'inbox-tags'
   if (under('/settings/custom-fields')) return 'customer-fields'
+  if (under('/settings/developers')) return 'developer-api'
   if (under('/settings/message-costs')) return 'costs-and-budget'
   if (under('/settings/report-emails')) return 'reports-email'
   if (under('/contacts/import')) return 'customer-import'

@@ -22,30 +22,8 @@ const price = computed(() => money(props.sub.interval === 'year' ? props.sub.pla
 const coupon = computed(() => (props.sub.coupon ? couponLine(props.sub.coupon, locale.value) : null))
 const planName = (key: string) => (() => { const p = props.plans?.find((x) => x.key === key); return p ? planLabel(p, locale.value) : key })()
 const ended = computed(() => props.sub.status === 'cancelled' || props.sub.status === 'expired')
-// a trial with no plan chosen has nothing to cancel: it simply ends
-const canCancel = computed(() => props.canManage && !props.sub.cancel_at_period_end && (props.sub.status === 'active' || props.sub.status === 'past_due' || (props.sub.status === 'trialing' && props.sub.plan_chosen)))
 
-const busy = ref<'cancel' | 'resume' | 'method' | null>(null)
-async function cancel() {
-  const ok = await confirm({
-    title: t('billing.cancel.title'),
-    body: t('billing.cancel.body', { date: date(cancelDate(props.sub)) }),
-    confirmLabel: t('billing.cancel.confirm'),
-    cancelLabel: t('billing.cancel.keep'),
-    tone: 'danger',
-  })
-  if (!ok || busy.value) return
-  busy.value = 'cancel'
-  try {
-    await call(useApi().POST('/billing/subscription/cancel', { params: inWorkspace() }))
-    toast.success(t('billing.cancel.done', { date: date(cancelDate(props.sub)) }))
-  } catch (e) {
-    toast.error(explain(e))
-  } finally {
-    busy.value = null
-    emit('changed')
-  }
-}
+const busy = ref<'resume' | 'method' | null>(null)
 async function resume() {
   if (busy.value) return
   busy.value = 'resume'
@@ -78,18 +56,10 @@ async function removeMethod() {
 </script>
 
 <template>
-  <UiCard :title="t('billing.plan.title')">
-    <template #help><UiHelp :title="t('help.billing.title')" :text="t('help.billing.body')" :href="helpUrl('billing', locale)" /></template>
-    <template #actions><UiBadge :tone="statusTone(sub.status)">{{ t(`billing.statusName.${sub.status}`) }}</UiBadge></template>
+  <SettingsCard id="plan" :title="t('billing.plan.title')">
+    <template #actions><UiHelp :title="t('help.billing.title')" :text="t('help.billing.body')" :href="helpUrl('billing', locale)" /><UiChip :tone="CHIP[statusTone(sub.status)] ?? 'mute'">{{ t(`billing.statusName.${sub.status}`) }}</UiChip></template>
 
-    <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <span class="font-display text-h2 font-bold"><bdi>{{ planLabel(sub.plan, locale) }}</bdi></span>
-      <span v-if="showsPrice" class="text-body text-muted"><bdi>{{ price }}</bdi> {{ t(`billing.per.${sub.interval}`) }}</span>
-      <span v-else class="text-body text-muted">{{ t('billing.trial.free') }}</span>
-    </p>
-    <p class="mt-1 text-body text-muted">{{ t(`billing.status.${line.key}`, { date: date(line.date), plan: planLabel(sub.plan, locale) }) }}</p>
-
-    <div class="mt-4 flex flex-col gap-3 empty:hidden">
+    <div v-if="(trialing && sub.trial) || (sub.cancel_at_period_end && !ended) || sub.open_invoice" class="flex flex-col gap-3 p-4">
       <UiAlert v-if="trialing && sub.trial" tone="info" :title="t(`billing.trial.daysLeft.${pluralForm(sub.trial.days_left, locale)}`, { n: formatNumber(sub.trial.days_left, locale) })">
         {{ t('billing.trial.included', { n: formatNumber(sub.trial.included_orders, locale), date: date(sub.trial.ends_at) }) }}
         <UiHelp :title="t('help.billingTrial.title')" :text="t('help.billingTrial.body')" :href="helpUrl('billing-trial', locale)" />
@@ -107,45 +77,30 @@ async function removeMethod() {
       </UiAlert>
     </div>
 
-    <dl class="mt-5 grid gap-x-6 gap-y-4 text-body sm:grid-cols-2">
-      <div v-if="!ended">
-        <dt class="text-caption text-muted">{{ t('billing.plan.period') }}</dt>
-        <dd><bdi>{{ formatDate(sub.period.start, locale, 'long') }} – {{ formatDate(sub.period.end, locale, 'long') }}</bdi></dd>
-      </div>
-      <div v-if="sub.status === 'active' || sub.status === 'past_due'">
-        <dt class="text-caption text-muted">{{ t(sub.cancel_at_period_end ? 'billing.plan.endsOn' : 'billing.plan.renewsOn') }}</dt>
-        <dd>{{ date(sub.term_ends_at) }}</dd>
-      </div>
-      <div v-if="sub.pending_change">
-        <dt class="text-caption text-muted">{{ t('billing.plan.pending') }}</dt>
-        <dd>{{ t('billing.plan.pendingLine', { plan: planName(sub.pending_change.plan), interval: t(`billing.interval.${sub.pending_change.interval}`), date: date(sub.pending_change.at) }) }}</dd>
-      </div>
-      <div v-if="sub.coupon && coupon">
-        <dt class="text-caption text-muted">{{ t('billing.coupon.label') }}</dt>
-        <dd>
-          <bdi class="font-mono" dir="ltr">{{ sub.coupon.code }}</bdi> · {{ t(`billing.coupon.${coupon.key}`, { value: coupon.value }) }}
-          <span class="text-muted">· {{ sub.coupon.invoices_left === null ? t('billing.coupon.forever') : t('billing.coupon.invoicesLeft', { n: formatNumber(sub.coupon.invoices_left, locale) }) }}</span>
-        </dd>
-      </div>
-      <div v-if="sub.credit_balance > 0">
-        <dt class="text-caption text-muted">{{ t('billing.plan.credit') }}</dt>
-        <dd><bdi>{{ money(sub.credit_balance, locale, sub.plan.currency) }}</bdi> <span class="text-muted">· {{ t('billing.plan.creditHint') }}</span></dd>
-      </div>
-      <div>
-        <dt class="text-caption text-muted">{{ t('billing.method.title') }}</dt>
-        <dd v-if="sub.payment_method" class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span><bdi dir="ltr">{{ sub.payment_method.brand ?? sub.payment_method.gateway }}<template v-if="sub.payment_method.last4"> •••• {{ sub.payment_method.last4 }}</template></bdi><template v-if="sub.payment_method.expires"> · {{ t('billing.method.expires', { date: sub.payment_method.expires }) }}</template></span>
-          <UiButton v-if="canManage" size="sm" variant="ghost" :loading="busy === 'method'" @click="removeMethod">{{ t('billing.method.remove') }}</UiButton>
-        </dd>
-        <dd v-else class="text-muted">{{ t('billing.method.none') }}</dd>
-      </div>
-    </dl>
-
-    <template v-if="canCancel || !canManage" #footer>
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p class="text-caption text-muted">{{ t(canManage ? 'billing.cancel.hint' : 'billing.ownerOnly') }}</p>
-        <UiButton v-if="canCancel" size="sm" variant="ghost" class="text-danger" :loading="busy === 'cancel'" @click="cancel">{{ t('billing.cancel.action') }}</UiButton>
-      </div>
-    </template>
-  </UiCard>
+    <SettingsRow :label="`${planLabel(sub.plan, locale)} · ${showsPrice ? `${price} ${t(`billing.per.${sub.interval}`)}` : t('billing.trial.free')}`" auto>
+      <template #hint>
+        {{ t(`billing.status.${line.key}`, { date: date(line.date), plan: planLabel(sub.plan, locale) }) }}
+        <span v-if="sub.pending_change" class="block text-warning">{{ t('billing.plan.pending') }}: {{ t('billing.plan.pendingLine', { plan: planName(sub.pending_change.plan), interval: t(`billing.interval.${sub.pending_change.interval}`), date: date(sub.pending_change.at) }) }}</span>
+        <span v-if="sub.renewal_note" class="block text-warning">{{ t('settingsUi.billing.keptPlan', { kept: planName(sub.renewal_note.kept), plan: planName(sub.renewal_note.plan), currency: sub.renewal_note.currency }) }}</span>
+      </template>
+      <UiButton v-if="canManage" variant="secondary" to="/settings/billing/plan">{{ t(ended || (trialing && !sub.plan_chosen) ? 'billing.plans.action.start' : 'settingsUi.billing.change') }}</UiButton>
+    </SettingsRow>
+    <SettingsRow :label="t('billing.method.title')" auto>
+      <template #hint>
+        <template v-if="sub.payment_method"><bdi dir="ltr">{{ sub.payment_method.brand ?? sub.payment_method.gateway }}<template v-if="sub.payment_method.last4"> •••• {{ sub.payment_method.last4 }}</template></bdi><template v-if="sub.payment_method.expires"> · {{ t('billing.method.expires', { date: sub.payment_method.expires }) }}</template></template>
+        <template v-else>{{ t('billing.method.none') }}</template>
+      </template>
+      <UiButton v-if="canManage && sub.payment_method" size="sm" variant="danger-quiet" :loading="busy === 'method'" @click="removeMethod">{{ t('billing.method.remove') }}</UiButton>
+    </SettingsRow>
+    <SettingsRow :label="t('settingsUi.billing.coupon')">
+      <template #hint>
+        <template v-if="sub.coupon && coupon">
+          <bdi class="font-mono" dir="ltr">{{ sub.coupon.code }}</bdi> · {{ t(`billing.coupon.${coupon.key}`, { value: coupon.value }) }} · {{ sub.coupon.invoices_left === null ? t('billing.coupon.forever') : t('billing.coupon.invoicesLeft', { n: formatNumber(sub.coupon.invoices_left, locale) }) }}
+        </template>
+        <template v-else>{{ t(canManage ? 'settingsUi.billing.noCouponOwner' : 'settingsUi.billing.noCoupon') }}</template>
+      </template>
+    </SettingsRow>
+    <SettingsRow :label="t('billing.plan.credit')" :hint="t('settingsUi.billing.credit', { amount: money(sub.credit_balance, locale, sub.plan.currency) })" />
+    <template v-if="!canManage" #footer>{{ t('billing.ownerOnly') }}</template>
+  </SettingsCard>
 </template>

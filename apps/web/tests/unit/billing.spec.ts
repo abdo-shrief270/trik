@@ -7,7 +7,7 @@ import {
   ACCESS_REASONS, BILLING_ERROR_CODES, COUPON_REASONS, EXPORT_STATUSES, INVOICE_KINDS, INVOICE_LINE_TYPES, INVOICE_STATUSES, SUBSCRIPTION_STATUSES,
   accessNotice, annualDiscount, annualSaving, billingErrorKey, billingRequiredReason, canChoose, cancelDate, chartTop, contactBody, contactForm, couponLine,
   exportPending, exportStatus, fileSize, forgetCheckout, isCouponProblem, isFakeCheckout, mayOrganisationBilling, money, payable, planChange, planLabel, planPrice,
-  rememberCheckout, safeCheckoutUrl, statusLine, subscriptionBody, taxPercent, usageBars, usageMeter, type Plan, type Subscription,
+  rememberCheckout, safeCheckoutUrl, statusLine, subscriptionBody, taxPercent, usageBars, usageMeter, canCancel, overageBody, planDifferences, type Plan, type Subscription,
 } from '../../layers/billing/utils/billing'
 import { campaignError } from '../../layers/campaigns/utils/campaigns'
 import { attemptKeys } from '../../layers/orders/utils/ops'
@@ -354,5 +354,22 @@ describe('billing in the settings menu', () => {
     expect(settingsSection('/settings/billing/fake-checkout')).toBe('billing')
     expect(settingsSection('/settings/organisation/billing')).toBe('organisation')
     both('settingsNav.billing')
+  })
+})
+
+describe('cancelling, overage and the plan change (S7, S33)', () => {
+  it('offers to cancel only what can be cancelled', () => {
+    expect(canCancel({ status: 'active', cancel_at_period_end: false, plan_chosen: true })).toBe(true)
+    expect(canCancel({ status: 'active', cancel_at_period_end: true, plan_chosen: true })).toBe(false)
+    expect(canCancel({ status: 'trialing', cancel_at_period_end: false, plan_chosen: false })).toBe(false)
+  })
+  it('sends a cap only with its mode, and only a whole number', () => {
+    expect(overageBody('allow', 'x')).toEqual({ mode: 'allow' })
+    expect(overageBody('cap', '١,٠٠٠')).toEqual({ mode: 'cap', cap: 1000 })
+    expect([overageBody('cap', ''), overageBody('cap', '1.5'), overageBody('cap', '-1')]).toEqual([null, null, null])
+  })
+  it('lists only what differs between two plans', () => {
+    const a = { included_orders: 300, seats: 1, numbers: 1, daily_broadcast_limit: 10 }
+    expect(planDifferences(a as never, { ...a, seats: 5 } as never)).toEqual([{ key: 'seats', from: 1, to: 5 }])
   })
 })

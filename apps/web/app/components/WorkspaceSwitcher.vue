@@ -8,11 +8,15 @@ const props = withDefaults(defineProps<{ variant?: 'side' | 'rail' | 'bar' }>(),
 const session = useSessionStore()
 const { t } = useI18n()
 const menu = ref<{ close: (refocus?: boolean) => void } | null>(null)
+const adding = ref(false)
+const inOrganisation = computed(() => session.organizations.some((o) => o.id === session.workspace?.organization_id))
 const name = computed(() => session.workspace?.name ?? '')
 </script>
 
 <template>
-  <UiMenu ref="menu" :label="t('shell.switchWorkspace')" :placement="props.variant === 'rail' ? 'side' : 'start'" width="w-80 max-w-[calc(100vw-2rem)]">
+  <div class="min-w-0">
+  <!-- `side`: the panel it sits in scrolls, and would cut the menu off; `fixed` without a place keeps it under its button -->
+  <UiMenu ref="menu" :label="t('shell.switchWorkspace')" :placement="props.variant === 'rail' ? 'side' : 'start'" :width="`w-80 max-w-[calc(100vw-2rem)] ${props.variant === 'side' ? 'fixed! top-auto! start-auto!' : ''}`">
     <template #trigger="{ toggle, attrs }">
       <UiTooltip v-if="props.variant === 'rail'" :text="name || t('shell.workspace')" side="end" :describe="false">
         <button type="button" v-bind="attrs" class="relative grid size-10 place-items-center rounded-card hit-44 hover:bg-surface-hover" :aria-label="t('shell.workspaceLabel', { name })" @click="toggle">
@@ -37,6 +41,14 @@ const name = computed(() => session.workspace?.name ?? '')
       </button>
     </template>
 
-    <WorkspaceList menu class="max-h-[70dvh] overflow-y-auto" @picked="menu?.close()" />
+    <WorkspaceList menu class="max-h-[60dvh] overflow-y-auto" @picked="menu?.close()" />
+    <UiMenuDivider />
+    <UiMenuItem v-if="inOrganisation" icon="building" to="/settings/organisation" @click="menu?.close(false)">{{ t('shell.organisation') }}</UiMenuItem>
+    <UiMenuItem icon="plus" @click="menu?.close(false); adding = true">{{ t('shell.addWorkspace') }}</UiMenuItem>
+    <p v-if="session.workspaces.length > 1" class="flex items-center gap-1 px-2.5 pt-1.5 pb-1 text-caption text-muted max-md:hidden">
+      <i18n-t keypath="shell.jump" scope="global"><template #keys><UiKbd>Ctrl</UiKbd> <UiKbd>2</UiKbd></template></i18n-t>
+    </p>
   </UiMenu>
+  <AddWorkspace v-model="adding" />
+  </div>
 </template>

@@ -1,24 +1,23 @@
 <script setup lang="ts">
+import type { SettingsColumn } from '../../utils/phoneTable'
 import type { components } from '~/types/api'
 
-// Settings › Chat links (#139, #243): tracked wa.me links with their QR codes and numbers, and the website button.
+/**
+ * S13, chat links (#139, #243): tracked wa.me links with their numbers; one opens in the end panel with its form and
+ * QR code. The website button moved to Website chat (S12): the older ?tab=button leads there.
+ */
 type ChatLink = components['schemas']['ChatLink']
 
 const { t, locale } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
 const session = useSessionStore()
-const { can, loaded: permsLoaded } = usePermissions()
+const { can } = usePermissions()
 useHead({ title: () => `${t('settingsNav.chatLinks')} · ${t('brand.name')}` })
 const canView = computed(() => can('channels.links.view'))
 const canManage = computed(() => can('channels.links.manage'))
 
-const route = useRoute()
-const tab = ref<'links' | 'button'>(route.query.tab === 'button' ? 'button' : 'links')
-const tabs = computed(() => [
-  { id: 'links', label: t('chatLinks.tabs.links') },
-  { id: 'button', label: t('chatLinks.tabs.button') },
-])
+if (useRoute().query.tab === 'button') void navigateTo('/settings/website-chat#button', { replace: true })
 
 const links = ref<ChatLink[]>([])
 const loading = ref(false)
@@ -47,23 +46,42 @@ async function load() {
 }
 watch([() => session.workspaceId, canView], () => void load(), { immediate: true })
 
-const editing = ref<ChatLink | null>(null)
-const formOpen = ref(false)
-function start(link: ChatLink | null) {
-  editing.value = link
-  formOpen.value = true
-}
-function saved(link: ChatLink) {
+const { item: current, panel, dirty, open } = useDirtyPanel<ChatLink>()
+async function saved(link: ChatLink) {
   const i = links.value.findIndex((l) => l.id === link.id)
   if (i >= 0) links.value.splice(i, 1, link)
   else links.value.unshift(link)
+  await open(link, true)
 }
 
-const qrFor = ref<ChatLink | null>(null)
-const qrOpen = ref(false)
-function showQr(link: ChatLink) {
-  qrFor.value = link
-  qrOpen.value = true
+const search = ref('')
+const source = ref('all')
+const sources = computed(() => [{ value: 'all', label: t('settingsUi.links.anywhere') }, ...[...new Set(links.value.map((l) => l.source ?? ''))].map((s) => ({ value: s, label: sourceLabel(s) }))])
+const shown = computed(() => {
+  const q = search.value.trim().toLocaleLowerCase()
+  return links.value.filter((l) => (source.value === 'all' || (l.source ?? '') === source.value) && (!q || `${l.name} ${l.url}`.toLocaleLowerCase().includes(q)))
+})
+const totals = computed(() => ({ clicks: shown.value.reduce((n, l) => n + l.stats.clicks, 0), orders: shown.value.reduce((n, l) => n + l.stats.orders, 0) }))
+const columns = computed<SettingsColumn[]>(() => [
+  { id: 'link', label: t('settingsUi.links.link'), primary: true },
+  { id: 'source', phone: 'chip', label: t('settingsUi.links.where') },
+  ...(['clicks', 'visitors', 'conversations', 'orders'] as const).map((s) => ({ id: s, label: t(`chatLinks.stats.${s}`), numeric: true })),
+  { id: 'revenue', phone: 'line', phoneLabel: true, label: t('chatLinks.stats.revenue'), numeric: true },
+  { id: 'on', phone: 'end', label: t('settingsUi.social.onHead') },
+  { id: 'copy', label: t('chatLinks.copy'), hideLabel: true, align: 'end', class: 'w-px' },
+])
+const saving = ref<string | null>(null)
+async function toggle(link: ChatLink, active: boolean) {
+  saving.value = link.id
+  try {
+    const res = await call(useApi().PATCH('/chat-links/{link}', { params: { ...inWorkspace(), path: { link: link.id } }, body: { active } }))
+    links.value = links.value.map((l) => (l.id === link.id ? res.data : l))
+    toast.success(t('chatLinks.saved'))
+  } catch (e) {
+    toast.error(t(e instanceof ApiError && e.code === 'chat-link-in-use' ? 'chatLinks.errors.inUse' : e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
+  } finally {
+    saving.value = null
+  }
 }
 
 async function copy(link: ChatLink) {
@@ -80,6 +98,7 @@ async function remove(link: ChatLink) {
   try {
     await call(useApi().DELETE('/chat-links/{link}', { params: { ...inWorkspace(), path: { link: link.id } } }))
     links.value = links.value.filter((l) => l.id !== link.id)
+    await open(undefined, true)
     toast.success(t('chatLinks.deleted'))
   } catch (e) {
     toast.error(t(e instanceof ApiError && e.code === 'chat-link-in-use' ? 'chatLinks.errors.inUse' : e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
@@ -91,66 +110,30 @@ const revenue = (l: ChatLink) => (l.stats.currency ? formatMoney({ amount: l.sta
 </script>
 
 <template>
-  <SettingsFrame>
-    <UiCard v-if="permsLoaded && !canView"><UiEmptyState icon="eyeOff" :title="t('chatLinks.denied.title')" :body="t('chatLinks.denied.body')" /></UiCard>
+  <SettingsFrame v-model:aside-open="panel" :subtitle="t('settingsUi.links.sub')" wide panel permission="channels.links.view" :aside-label="t('settingsUi.links.link')">
+    <template v-if="canManage" #actions><UiButton data-new-link @click="open(null)"><UiIcon name="plus" :size="16" />{{ t('chatLinks.new') }}</UiButton></template>
+    <UiErrorState v-if="error" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" :retrying="loading" @retry="load" />
+    <UiEmptyState v-else-if="!loading && !links.length" variant="first-run" icon="link" :title="t('chatLinks.emptyTitle')" :body="t('chatLinks.emptyBody')" :learn-more-href="helpUrl('chat-links', locale)">
+      <UiButton v-if="canManage" @click="open(null)">{{ t('chatLinks.new') }}</UiButton>
+    </UiEmptyState>
     <template v-else>
-      <header class="flex flex-wrap items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h2 class="flex items-center gap-1 text-h2 font-bold max-md:sr-only">{{ t('chatLinks.title') }}<UiHelp class="max-md:hidden" :title="t('help.chatLinks.title')" :text="t('help.chatLinks.body')" :href="helpUrl('chat-links', locale)" /></h2>
-          <p class="text-body text-muted md:mt-1">{{ t('chatLinks.sub') }}<UiHelp class="ms-1 align-middle md:hidden" :title="t('help.chatLinks.title')" :text="t('help.chatLinks.body')" :href="helpUrl('chat-links', locale)" /></p>
-        </div>
-        <UiButton v-if="canManage && tab === 'links' && links.length" @click="start(null)"><UiIcon name="plus" :size="16" />{{ t('chatLinks.new') }}</UiButton>
-      </header>
-
-      <UiTabs id="chat-links" v-model="tab" class="mt-5" :label="t('chatLinks.tabs.label')" :tabs="tabs" />
-      <div :id="tabPanelId('chat-links', tab)" role="tabpanel" :aria-labelledby="tabDomId('chat-links', tab)" class="mt-6">
-        <template v-if="tab === 'links'">
-          <UiErrorState v-if="error" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" :retrying="loading" @retry="load" />
-          <UiSkeleton v-else-if="loading && !links.length" class="h-40 w-full !rounded-card" />
-          <UiCard v-else-if="!links.length">
-            <UiEmptyState variant="first-run" icon="link" :title="t('chatLinks.emptyTitle')" :body="t('chatLinks.emptyBody')" :learn-more-href="helpUrl('chat-links', locale)">
-              <UiButton v-if="canManage" @click="start(null)">{{ t('chatLinks.new') }}</UiButton>
-            </UiEmptyState>
-          </UiCard>
-          <ul v-else class="space-y-3">
-            <li v-for="link in links" :key="link.id" class="rounded-card border border-line bg-surface p-4 sm:p-5" data-chat-link>
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <p class="flex flex-wrap items-center gap-2">
-                    <span class="truncate text-body font-semibold" dir="auto">{{ link.name }}</span>
-                    <UiBadge>{{ sourceLabel(link.source) }}</UiBadge>
-                    <UiBadge v-if="!link.active" tone="warning">{{ t('chatLinks.off') }}</UiBadge>
-                  </p>
-                  <p class="mt-1 truncate text-caption text-muted" dir="ltr">{{ link.url }}</p>
-                </div>
-                <div class="flex shrink-0 items-center gap-1">
-                  <UiButton variant="secondary" size="sm" @click="copy(link)"><UiIcon name="copy" :size="16" />{{ t('chatLinks.copy') }}</UiButton>
-                  <UiButton variant="ghost" size="sm" data-qr-button @click="showQr(link)">{{ t('chatLinks.qr') }}</UiButton>
-                  <template v-if="canManage">
-                    <UiButton variant="ghost" size="sm" :aria-label="t('chatLinks.editOne', { name: link.name })" @click="start(link)">{{ t('chatLinks.edit') }}</UiButton>
-                    <UiButton icon="trash" variant="ghost" size="sm" :label="t('chatLinks.deleteOne', { name: link.name })" @click="remove(link)" />
-                  </template>
-                </div>
-              </div>
-              <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5" data-chat-link-stats>
-                <div v-for="s in (['clicks', 'visitors', 'conversations', 'orders'] as const)" :key="s">
-                  <dt class="text-caption text-muted">{{ t(`chatLinks.stats.${s}`) }}</dt>
-                  <dd class="text-body font-semibold tabular-nums">{{ formatNumber(link.stats[s], locale) }}</dd>
-                </div>
-                <div>
-                  <dt class="text-caption text-muted">{{ t('chatLinks.stats.revenue') }}</dt>
-                  <dd class="text-body font-semibold tabular-nums">{{ revenue(link) }}</dd>
-                </div>
-              </dl>
-            </li>
-          </ul>
-          <p v-if="links.length" class="mt-3 text-caption text-muted">{{ t('chatLinks.window', { days: formatNumber(7, locale) }) }}</p>
-        </template>
-        <WebsiteButtonPanel v-else :links="links" :can-manage="canManage" @new-link="start(null)" />
+      <div class="flex flex-wrap items-center gap-2.5">
+        <UiSearchField v-model="search" class="w-full md:w-72" :label="t('settingsUi.links.search')" :placeholder="t('settingsUi.links.search')" />
+        <UiSelect v-model="source" class="w-full md:w-44" :label="t('settingsUi.links.where')" hide-label :options="sources" />
+        <p v-if="links.length" class="text-caption text-muted md:ms-auto">{{ t('settingsUi.links.totals', { links: formatNumber(shown.length, locale), clicks: formatNumber(totals.clicks, locale), orders: formatNumber(totals.orders, locale) }) }}</p>
       </div>
-
-      <ChatLinkFormModal v-model="formOpen" :link="editing" @saved="saved" />
-      <ChatLinkQrModal v-model="qrOpen" :link="qrFor" />
+      <SettingsTable card :caption="t('chatLinks.title')" :columns="columns" :rows="shown" :stack-below="700" clickable :current="current?.id" :loading="loading && !links.length" :skeleton-rows="4" @row-click="open($event)">
+        <template #cell-link="{ row }"><button type="button" class="relative block text-start font-medium hit-44 hover:text-indigo" data-chat-link @click="open(row)"><bdi>{{ row.name }}</bdi></button><span class="block text-caption font-normal text-muted" dir="ltr">{{ row.url.replace(/^https?:\/\//, '') }}</span></template>
+        <template #cell-source="{ row }"><UiChip>{{ sourceLabel(row.source) }}</UiChip></template>
+        <template v-for="s in (['clicks', 'visitors', 'conversations', 'orders'] as const)" :key="s" #[`cell-${s}`]="{ row }">{{ formatNumber(row.stats[s], locale) }}</template>
+        <template #cell-revenue="{ row }"><bdi>{{ revenue(row) }}</bdi></template>
+        <template #cell-on="{ row }"><UiSwitch :model-value="!!row.active" :label="t('settingsUi.links.onOne', { name: row.name })" hide-label :disabled="!canManage" :loading="saving === row.id" @update:model-value="toggle(row, $event)" /></template>
+        <template #cell-copy="{ row }"><UiButton icon="copy" size="sm" variant="ghost" :label="`${t('chatLinks.copy')}: ${row.name}`" @click="copy(row)" /></template>
+        <template #empty><UiEmptyState variant="filtered" compact :title="t('settingsUi.links.noMatch')"><UiButton size="sm" variant="secondary" @click="search = ''; source = 'all'">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState></template>
+      </SettingsTable>
+      <p class="text-caption text-muted">{{ t('chatLinks.window', { days: formatNumber(7, locale) }) }}</p>
+      <UiAlert tone="info">{{ t('settingsUi.links.button') }}<template #action><UiButton size="sm" variant="secondary" to="/settings/website-chat">{{ t('settingsUi.links.setUp') }}</UiButton></template></UiAlert>
     </template>
+    <template v-if="current !== undefined" #aside><ChatLinkPanel :key="current?.id ?? 'new'" :link="current" :may-edit="canManage" @close="open(undefined)" @saved="saved" @remove="remove" @dirty="dirty = $event" /></template>
   </SettingsFrame>
 </template>

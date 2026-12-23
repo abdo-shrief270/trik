@@ -279,3 +279,27 @@ export const defaultDialect = (locale: string): (typeof LIBRARY_DIALECTS)[number
 export function filterLibrary(all: readonly LibraryTemplate[], use: string | null, dialect: string | null): LibraryTemplate[] {
   return all.filter((t) => (!use || t.use_case === use) && (!dialect || t.dialect === dialect))
 }
+
+/** What the editor shows beside it (S9): the message as the customer sees it, and what still stops it. */
+export interface EditorSide { preview: TemplatePreview; errors: string[]; warnings: string[] }
+
+/**
+ * The preview of a template as WhatsApp lists it (GET /whatsapp/numbers/{number}/templates): Meta's components, whose
+ * types come in capitals from Meta and in small letters from other providers. Anything it doesn't know is left out.
+ */
+export function previewFromComponents(components: readonly unknown[] | null | undefined, language: string): TemplatePreview {
+  const list = (components ?? []).filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+  const part = (type: string) => list.find((c) => String(c.type ?? '').toLowerCase() === type)
+  const text = (v: unknown) => (typeof v === 'string' ? v : '')
+  const strings = (v: unknown): string[] => (Array.isArray(v) ? (Array.isArray(v[0]) ? strings(v[0]) : v.map(text)) : [])
+  const example = (c: Record<string, unknown> | undefined, key: string) => strings((c?.example as Record<string, unknown> | undefined)?.[key])
+  const [header, body, footer, buttons] = [part('header'), part('body'), part('footer'), part('buttons')]
+  const format = HEADER_FORMATS.find((f) => f === text(header?.format).toLowerCase()) ?? (header?.text ? 'text' : 'none')
+  return previewTemplate({
+    language, headerFormat: format, headerText: text(header?.text), headerExample: example(header, 'header_text')[0] ?? '', body: text(body?.text), examples: example(body, 'body_text'), footer: text(footer?.text),
+    buttons: (Array.isArray(buttons?.buttons) ? buttons.buttons : []).flatMap((b: Record<string, unknown> | null) => {
+      const type = BUTTON_TYPES.find((x) => x === text(b?.type).toLowerCase())
+      return type ? [{ ...emptyButton(type), text: text(b?.text) }] : []
+    }),
+  })
+}
