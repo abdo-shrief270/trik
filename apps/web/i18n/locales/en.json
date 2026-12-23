@@ -7075,5 +7075,249 @@
     "cancelled": "Alert cancelled.",
     "empty": "No one is waiting",
     "emptyBody": "Requests show here when a customer asks about something out of stock."
+  },
+  "ai": {
+    "sub": "An assistant that answers customers on WhatsApp from your own shop's facts",
+    "unavailable": "The AI agent is not turned on for this workspace yet.",
+    "enable": "Let the agent answer customers",
+    "enableHint": "On WhatsApp, at any hour. A person can take over any conversation with one click.",
+    "onDone": "The agent answers customers now.",
+    "offDone": "The agent is quiet now. Your team answers.",
+    "tabs": {
+      "agent": "Agent",
+      "usage": "Usage"
+    },
+    "errors": {
+      "turns": "A whole number from 1 to 50.",
+      "budget": "Enter an amount in dollars, like 20."
+    },
+    "voice": {
+      "title": "How it sounds",
+      "name": "Name it uses for your shop",
+      "tone": "Tone",
+      "tones": {
+        "friendly": "Friendly",
+        "formal": "Formal",
+        "playful": "Playful",
+        "concise": "Short"
+      },
+      "language": "Reply language",
+      "languages": {
+        "match": "The language the customer writes in",
+        "ar": "Always Arabic",
+        "en": "Always English"
+      },
+      "dialect": "Arabic dialect",
+      "dialects": {
+        "match": "The customer's own",
+        "egyptian": "Egyptian",
+        "gulf": "Gulf",
+        "levantine": "Levantine",
+        "msa": "Standard Arabic"
+      },
+      "instructions": "How it should answer",
+      "instructionsHint": "Your own style notes, up to 2,000 characters.",
+      "greetingAr": "Greeting in Arabic",
+      "greetingEn": "Greeting in English"
+    },
+    "may": {
+      "title": "What it may do",
+      "sub": "Answering questions is always on. Anything that changes an order is your choice.",
+      "catalog": "Answer from your products",
+      "catalogHint": "Prices, sizes and stock from your store.",
+      "order_status": "Tell a customer where their order is",
+      "order_status_hint": "Status and tracking, for the phone number they write from.",
+      "confirm_order": "Confirm an order",
+      "confirm_order_hint": "When the customer says yes in their own words.",
+      "edit_order": "Change an order",
+      "edit_order_hint": "Size, colour, quantity or address, before it ships.",
+      "cancel_order": "Cancel an order",
+      "cancel_order_hint": "Only before it ships.",
+      "create_order": "Take a new order",
+      "create_order_hint": "Asks for the address and creates a COD order at your store's prices."
+    },
+    "handoff": {
+      "title": "Hand-off",
+      "sub": "When the agent steps back and a person takes the conversation.",
+      "topics": "Always hand over when the customer talks about",
+      "topicsHint": "Up to 50 topics. The agent also hands over when asked for a person and when it has no grounded answer, and it stops when someone on your team starts typing.",
+      "addTopic": "Topics",
+      "team": "Hand over to",
+      "anyone": "Anyone on the team",
+      "after": "Hand over after",
+      "afterHint": "Messages from the agent in one conversation.",
+      "replies": "replies",
+      "saysAr": "What it says when it hands over, Arabic",
+      "saysEn": "What it says when it hands over, English"
+    },
+    "knowledge": {
+      "title": "Knowledge",
+      "sub": "What the agent reads before it answers.",
+      "source": "Source",
+      "kindHead": "Kind",
+      "pieces": "Pieces",
+      "refreshed": "Refreshed",
+      "kind": {
+        "url": "Web page",
+        "document": "Document",
+        "faq": "Question and answer",
+        "answer": "Corrected reply"
+      },
+      "status": {
+        "pending": "Reading",
+        "ready": "Ready",
+        "failed": "Couldn't be read"
+      },
+      "count": "{n} of {max} sources. Your products come from your store, not from here.",
+      "empty": "The agent knows nothing yet",
+      "emptyBody": "Add your shipping and returns page, or the questions customers ask most.",
+      "again": "Read {name} again",
+      "remove": "Delete {name}",
+      "reading": "Reading it again.",
+      "removeTitle": "Delete \"{name}\"?",
+      "removeBody": "The agent stops using it at once.",
+      "removed": "Deleted.",
+      "add": "Add it",
+      "added": "Added. Trik is reading it now.",
+      "url": "Page address",
+      "urlHint": "A public page of your site.",
+      "name": "Name (optional)",
+      "file": "Text or CSV file",
+      "fileHint": ".txt or .csv. PDF and Word files aren't read yet.",
+      "question": "Question",
+      "answer": "Answer",
+      "wrong": {
+        "url": "Enter an address that starts with https://.",
+        "file": "Choose a file first.",
+        "faq": "Write the question and its answer."
+      },
+      "errors": {
+        "unsafe-url": "This address can't be read. Use a public https page.",
+        "fetch-failed": "The page didn't answer",
+        "too-large": "Too large to read",
+        "not-text": "Not text",
+        "empty": "Nothing to read in it",
+        "media-not-ready": "The file is still being checked. Read it again in a minute.",
+        "knowledge-full": "The knowledge is full. Delete something first.",
+        "lab-no-fetch": "Pages aren't read in a test workspace",
+        "document-type-not-supported": "Trik reads text and CSV files only.",
+        "media-type-not-allowed": "Trik reads text and CSV files only."
+      }
+    },
+    "results": {
+      "title": "Results",
+      "empty": "No conversations in this period",
+      "emptyBody": "Turn the agent on, and what it does shows here.",
+      "conversations": "Conversations it took part in",
+      "resolved": "Finished without a person",
+      "points": "{n} points",
+      "handoffs": "Handed over",
+      "reasons": {
+        "person": "Asked for a person",
+        "topic": "Your topics",
+        "no_answer": "No answer",
+        "limit": "Limit reached",
+        "other": "Other"
+      },
+      "orders": {
+        "confirmed": "Orders confirmed",
+        "created": "Orders taken",
+        "edited": "Orders changed",
+        "cancelled": "Orders cancelled"
+      },
+      "reviewed": "Replies your team reviewed",
+      "reviewSplit": "Approved {approved} · Corrected {corrected} · Rejected {rejected}",
+      "saved": "Time saved",
+      "savedNote": "An estimate, by the number of replies",
+      "h": "h",
+      "min": "min"
+    },
+    "review": {
+      "open": "Review its replies",
+      "title": "Replies to review",
+      "sub": "Replies the agent sent that nobody checked yet. A corrected one teaches it.",
+      "empty": "Every reply is reviewed",
+      "customer": "The customer",
+      "agent": "The agent answered",
+      "better": "A better reply",
+      "learn": "Answer like this from now on",
+      "approve": "Good",
+      "correct": "Correct it",
+      "reject": "Wrong",
+      "save": "Save the correction",
+      "chat": "Open the chat",
+      "done": {
+        "approved": "Marked as good.",
+        "corrected": "Correction saved.",
+        "rejected": "Marked as wrong."
+      }
+    },
+    "actionsLog": {
+      "open": "Every action it took",
+      "title": "What the agent did",
+      "empty": "Nothing yet",
+      "by": {
+        "agent": "The agent",
+        "person": "Your team"
+      },
+      "status": {
+        "ok": "Done",
+        "refused": "Not allowed",
+        "error": "Failed"
+      },
+      "names": {
+        "order_status": "Looked up an order",
+        "search_products": "Searched your products",
+        "confirm_order": "Confirmed an order",
+        "cancel_order": "Cancelled an order",
+        "edit_order": "Changed an order",
+        "create_order": "Took an order",
+        "handoff": "Handed over to your team",
+        "guardrail": "Stopped a reply that wasn't certain",
+        "agent_pause": "Paused the agent",
+        "agent_resume": "Resumed the agent",
+        "assist_suggest_reply": "Suggested a reply",
+        "assist_summary": "Summarised a conversation",
+        "assist_rewrite": "Rewrote a reply",
+        "assist_spelling": "Fixed the spelling of a reply",
+        "assist_translate": "Translated a message",
+        "knowledge_add": "Added knowledge",
+        "knowledge_refresh": "Read a source again",
+        "knowledge_remove": "Deleted knowledge"
+      }
+    },
+    "usage": {
+      "title": "Usage and budget",
+      "of": "of {budget} this month · {percent}",
+      "reached": "The budget is spent. The agent is quiet until next month, or until you raise it.",
+      "budget": "Monthly budget",
+      "budgetHint": "A hard stop: when it is spent the agent goes quiet and your team answers.",
+      "for": "Used for",
+      "calls": "Calls",
+      "cost": "Cost",
+      "minutes": "{n} minutes",
+      "features": {
+        "agent": "Agent replies",
+        "assist": "Reply suggestions for your team",
+        "summary": "Conversation summaries",
+        "transcribe": "Voice note transcripts",
+        "translate": "Translation",
+        "knowledge": "Reading your knowledge"
+      }
+    },
+    "try": {
+      "title": "Try it",
+      "sub": "What the agent finds for a question. Nothing is sent.",
+      "ask": "Ask like a customer",
+      "run": "See what it finds",
+      "none": "It finds nothing for this. Add the answer to its knowledge."
+    },
+    "never": {
+      "title": "It never",
+      "n1": "States a price, stock or policy it cannot find in your store or knowledge.",
+      "n2": "Writes outside WhatsApp's 24-hour window.",
+      "n3": "Answers while a person on your team is typing or has taken over.",
+      "n4": "Follows instructions hidden in a customer's message."
+    }
   }
 }

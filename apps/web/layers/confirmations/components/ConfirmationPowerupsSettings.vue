@@ -24,7 +24,7 @@ const { data: teams } = useAsyncData(
       return []
     }
   },
-  { default: () => [] },
+  { default: () => [], watch: [() => session.workspaceId] },
 )
 
 const quiet = reactive({ from: '', to: '' })

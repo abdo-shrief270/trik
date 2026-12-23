@@ -97,7 +97,7 @@ const { data: report } = useAsyncData(
     if (!can('analytics.reports.view')) return null
     try { return (await call(useApi().GET('/analytics/confirmation', { params: inWorkspace() }))).data ?? null } catch { return null }
   },
-  { watch: [() => session.workspaceId] },
+  { watch: [() => session.workspaceId, () => can('analytics.reports.view')] },
 )
 const facts = computed(() => {
   const r = report.value

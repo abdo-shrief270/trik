@@ -25,7 +25,7 @@ export function useApprovedTemplates(number: () => string | null | undefined) {
         return { rows: [] as ApprovedTemplate[], failed: true }
       }
     },
-    { watch: [numberId] },
+    { watch: [numberId, () => can('whatsapp.templates.view')] },
   )
   const templates = computed(() => data.value?.rows ?? [])
   return {
