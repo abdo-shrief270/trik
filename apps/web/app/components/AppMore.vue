@@ -15,9 +15,8 @@ const { enabled, view, isNew } = useFeatures()
 const items = computed(() => shellNav(can, enabled, (f) => ({ view: view(f), isNew: isNew(f) })).more)
 const agent = useAgentStatus()
 const section = computed(() => shellSection(route.path))
-// Notes that mention this person (#62): the bell of the rail and of the older pages' top bar, for a page on UiFrame.
-const { count: mentions } = useMentionCount()
-const showMentions = computed(() => can('inbox.conversations.view') && enabled('inbox'))
+// Notifications (X5), or the mentions alone where they are not turned on: the rail's bell, for a phone.
+const { total: news, notificationsOn, mentionsOn } = useNotificationCount()
 // Everything lines up with the boxes; only a row's hover and current tint reach 8 px past them.
 const row = '-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center gap-3 rounded-control px-2 text-start hover:bg-surface-hover'
 const heading = 'pt-4 pb-1.5 text-caption font-semibold text-muted'
@@ -40,10 +39,10 @@ const tile = 'flex min-h-11 w-full items-center justify-center gap-2 rounded-con
             <UiIcon name="chevronRight" :size="16" class="text-muted" />
           </NuxtLink>
         </li>
-        <li v-if="showMentions">
-          <NuxtLink to="/inbox?mentions=1" :class="row">
-            <UiIcon name="bell" :size="20" class="text-muted" /><span class="flex-1">{{ t('inbox.mentions.title') }}</span>
-            <UiBadge v-if="mentions" tone="alert" :count="mentions" />
+        <li v-if="notificationsOn || mentionsOn">
+          <NuxtLink to="/notifications" :class="row">
+            <UiIcon name="bell" :size="20" class="text-muted" /><span class="flex-1">{{ t('notify.title') }}</span>
+            <UiBadge v-if="news" tone="alert" :count="news" />
             <UiIcon name="chevronRight" :size="16" class="text-muted" />
           </NuxtLink>
         </li>
