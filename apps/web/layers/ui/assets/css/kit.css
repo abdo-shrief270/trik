@@ -1,0 +1,140 @@
+/*
+ * The kit's own CSS, shared by the seller app and Trik HQ (both import it through apps/web/app/assets/css/main.css):
+ * the base, the older-class bridge, and the motion vocabulary (docs/frontend/ui-foundation.md, "Motion").
+ * Only transform and opacity move (and the SVG stroke of a tick). Reduced motion turns all of it off.
+ */
+
+/* ---------- Base ---------- */
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--trik-surface-card);
+  color: var(--trik-surface-text);
+  font-family: var(--font-sans);
+  font-size: var(--trik-text-body);
+  line-height: var(--trik-text-body-line-height);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+/* Arabic: Cairo for the whole line, so mixed lines look even. */
+html[dir="rtl"] body,
+html[dir="rtl"] .font-display,
+html[dir="rtl"] .font-sans { font-family: var(--font-arabic); letter-spacing: 0; }
+
+::selection { background: var(--trik-color-indigo); color: var(--trik-color-white); }
+:focus-visible { outline: 2px solid var(--trik-color-indigo-border); outline-offset: 2px; }
+/* The ring follows the element's own radius; plain links and other unrounded elements get a soft one. */
+:focus-visible:not([class*="rounded"]) { border-radius: var(--trik-radius-chip); }
+.on-dark :focus-visible { outline-color: var(--trik-color-lime); }
+
+/* Dialogs and sheets: one scrim. */
+dialog::backdrop { background: var(--trik-surface-scrim); }
+
+/* Printed pages (the courier label, invoices) are always light, whatever the theme. */
+@media print {
+  :root, [data-theme="dark"] { color-scheme: light; }
+}
+
+/*
+ * Screens that are not redrawn yet use `bg-paper` as a hover colour ("hover on white"). Paper is now nearly white,
+ * so those hovers follow the hover surface instead. New code writes `hover:bg-surface-hover`.
+ */
+.hover\:bg-paper:hover, .focus\:bg-paper:focus, .focus-within\:bg-paper:focus-within { background-color: var(--trik-surface-hover); }
+
+/* ---------- Motion ---------- */
+
+/*
+ * Page change: the page fades in and rises 6 px, 160 ms; the old page leaves at once; the shell stays still.
+ * The layout restarts the animation on its <main> when the path changes (usePageMotion): no <Transition>, so a
+ * page with several root nodes is as safe as before.
+ */
+.ui-page-in { animation: ui-page-in 160ms var(--trik-ease-out-expo) both; }
+@keyframes ui-page-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* Lists (UiListMotion): new rows slide in, moved rows glide (FLIP), done rows collapse. */
+.ui-list-move { transition: transform var(--trik-duration-glide) var(--trik-ease-out-expo); }
+.ui-list-enter-active { transition: opacity var(--trik-duration-glide) var(--trik-ease-out-expo), transform var(--trik-duration-glide) var(--trik-ease-out-expo); }
+.ui-list-enter-from { opacity: 0; transform: translateY(-8px); }
+.ui-list-leave-active { transition: opacity var(--trik-duration-glide) var(--trik-ease-out-expo), transform var(--trik-duration-glide) var(--trik-ease-out-expo); position: absolute; inset-inline: 0; }
+.ui-list-leave-to { opacity: 0; transform: scaleY(0.6); }
+.ui-list-still .ui-list-move, .ui-list-still .ui-list-enter-active, .ui-list-still .ui-list-leave-active { transition: none; }
+
+/* A new message: the bubble rises 8 px. */
+.ui-rise { animation: ui-rise var(--trik-duration-base) var(--trik-ease-out-expo) both; }
+@keyframes ui-rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* The typing dots. */
+.ui-typing { display: inline-flex; gap: 3px; align-items: center; }
+.ui-typing > span { inline-size: 5px; block-size: 5px; border-radius: 999px; background: currentColor; animation: ui-typing 1.2s ease-in-out infinite; }
+.ui-typing > span:nth-child(2) { animation-delay: .15s; }
+.ui-typing > span:nth-child(3) { animation-delay: .3s; }
+@keyframes ui-typing { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
+
+/* Menus and popovers scale from their edge; dialogs fade and rise 6 px; sheets and drawers slide from their edge. */
+.ui-pop-enter-active { transition: opacity var(--trik-duration-base) var(--trik-ease-out-expo), transform var(--trik-duration-base) var(--trik-ease-out-expo); }
+.ui-pop-leave-active { transition: opacity var(--trik-duration-fast) linear; }
+.ui-pop-enter-from { opacity: 0; transform: scale(.97); }
+.ui-pop-leave-to { opacity: 0; }
+dialog.ui-dialog[open] > * { animation: ui-dialog-in var(--trik-duration-base) var(--trik-ease-out-expo); }
+dialog.ui-dialog[open]::backdrop { animation: ui-fade-in var(--trik-duration-base) linear; }
+@keyframes ui-dialog-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ui-fade-in { from { opacity: 0; } }
+dialog.ui-sheet[open] > * { animation: ui-sheet-up var(--trik-duration-base) var(--trik-ease-out-expo); }
+dialog.ui-sheet[open]::backdrop { animation: ui-fade-in var(--trik-duration-base) linear; }
+@keyframes ui-sheet-up { from { transform: translateY(100%); } }
+@keyframes ui-drawer-end { from { transform: translateX(100%); } }
+@keyframes ui-drawer-start { from { transform: translateX(-100%); } }
+@media (width >= 48rem) {
+  dialog.ui-sheet[data-desktop="drawer"][open] > * { animation-name: ui-drawer-end; }
+  [dir="rtl"] dialog.ui-sheet[data-desktop="drawer"][open] > * { animation-name: ui-drawer-start; }
+  dialog.ui-sheet[data-desktop="modal"][open] > * { animation-name: ui-dialog-in; }
+}
+dialog.ui-drawer-end[open] > * { animation: ui-drawer-end var(--trik-duration-base) var(--trik-ease-out-expo); }
+[dir="rtl"] dialog.ui-drawer-end[open] > * { animation-name: ui-drawer-start; }
+dialog.ui-drawer-start[open] > * { animation: ui-drawer-start var(--trik-duration-base) var(--trik-ease-out-expo); }
+[dir="rtl"] dialog.ui-drawer-start[open] > * { animation-name: ui-drawer-end; }
+/* The end panel, inline beside the page: slides in from the end edge. */
+.ui-aside-enter-active { transition: opacity var(--trik-duration-base) var(--trik-ease-out-expo), transform var(--trik-duration-base) var(--trik-ease-out-expo); }
+.ui-aside-leave-active { transition: opacity var(--trik-duration-fast) linear; }
+.ui-aside-enter-from { opacity: 0; transform: translateX(16px); }
+[dir="rtl"] .ui-aside-enter-from { transform: translateX(-16px); }
+.ui-aside-leave-to { opacity: 0; }
+
+/* Skeletons pulse between two greys, 1.2 s. No shimmer sweeping across the page. */
+.ui-skeleton { background: var(--trik-surface-skeleton); animation: ui-skeleton 1.2s ease-in-out infinite alternate; }
+@keyframes ui-skeleton { to { background: var(--trik-surface-sunken); } }
+/* Data replaces a skeleton with a 120 ms fade. */
+.ui-fade-in { animation: ui-fade-in var(--trik-duration-fast) linear both; }
+
+/* The confirm signature (UiTrikChip): three ticks draw themselves, the chip floods lime, one short ring. */
+.ui-trik-tick { stroke-dasharray: 40; stroke-dashoffset: 0; }
+.ui-trik-play .ui-trik-tick { stroke-dashoffset: 40; animation: ui-tick-draw 120ms ease-out forwards; }
+.ui-trik-play .ui-trik-tick:nth-child(1) { animation-delay: 80ms; }
+.ui-trik-play .ui-trik-tick:nth-child(2) { animation-delay: 160ms; }
+.ui-trik-play .ui-trik-tick:nth-child(3) { animation-delay: 240ms; animation-duration: 240ms; animation-timing-function: var(--trik-ease-out-expo); }
+@keyframes ui-tick-draw { to { stroke-dashoffset: 0; } }
+.ui-trik-play { animation: ui-trik-flood 200ms ease-out 400ms both; }
+@keyframes ui-trik-flood { from { background-color: var(--trik-surface-sunken); color: var(--trik-surface-text-soft); } }
+.ui-trik-play::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px var(--trik-color-lime); opacity: 0; pointer-events: none; animation: ui-trik-ring 300ms ease-out 480ms; }
+@keyframes ui-trik-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.25, 1.6); } }
+/* A row that is done collapses: UiCollapseRow animates the wrapper's grid track. */
+.ui-press:active { transform: scale(.97); }
+
+/* Charts draw once: bars grow from the baseline, 30 ms apart (set --i on each); lines draw their stroke. */
+.ui-draw-bar { transform-origin: bottom; animation: ui-bar var(--trik-duration-draw) var(--trik-ease-out-expo) both; animation-delay: calc(var(--i, 0) * 30ms); }
+@keyframes ui-bar { from { transform: scaleY(0); } }
+.ui-draw-line { stroke-dasharray: var(--len, 1000); stroke-dashoffset: var(--len, 1000); animation: ui-tick-draw var(--trik-duration-draw) var(--trik-ease-out-expo) forwards; }
+
+/* Cards on home and onboarding tilt toward a pointer (useTilt sets --tilt-x / --tilt-y). Never on tables or chat. */
+.ui-tilt { transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transition: transform var(--trik-duration-fast) ease-out; will-change: transform; }
+
+/* The 3 px line under the top bar while a page takes longer than 300 ms. */
+.ui-page-line { position: fixed; inset-inline: 0; inset-block-start: 0; block-size: 3px; z-index: var(--trik-z-toast); background: var(--trik-color-indigo); transform-origin: left; animation: ui-page-line 8s cubic-bezier(.1, .7, .1, 1) both; }
+[dir="rtl"] .ui-page-line { transform-origin: right; }
+@keyframes ui-page-line { from { transform: scaleX(0); } to { transform: scaleX(.92); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+  .ui-skeleton { animation: none; }
+  .ui-tilt { transform: none; }
+  .ui-trik-play::after { display: none; }
+}

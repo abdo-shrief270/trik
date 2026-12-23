@@ -21,14 +21,12 @@ export default defineNuxtConfig({
   },
 
   // Self-hosted at build time: no request to Google from the visitor's browser. Only what the UI draws: upright styles, the
-  // Latin and Arabic subsets, and the weights the classes use (font-normal / medium / semibold / bold; the display
-  // face is bold, with one semibold use). A weight or subset added here costs every visitor a download: check the usage first.
+  // Latin and Arabic subsets (Geist and Cairo), and the weights the classes use (font-normal / medium / semibold / bold). A weight or subset added here costs every visitor a download: check the usage first.
   fonts: {
     defaults: { styles: ['normal'] },
     families: [
-      { name: 'Space Grotesk', weights: [600, 700], subsets: ['latin', 'latin-ext'] },
-      { name: 'Inter', weights: [400, 500, 600, 700], subsets: ['latin', 'latin-ext'] },
-      { name: 'IBM Plex Sans Arabic', weights: [400, 500, 600, 700], subsets: ['arabic', 'latin'] },
+      { name: 'Geist', weights: [400, 500, 600, 700], subsets: ['latin', 'latin-ext'] },
+      { name: 'Cairo', weights: [400, 500, 600, 700], subsets: ['arabic', 'latin'] },
     ],
   },
 
