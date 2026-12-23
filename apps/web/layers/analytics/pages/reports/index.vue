@@ -5,7 +5,7 @@ import type { ReportDeltaText } from '../../composables/useReportText'
 import { previousRange } from '../../../ui/utils/daterange'
 import { adTotals, amountDelta, courierTotals, MIN_SAMPLE, pointsDelta, relativeDelta } from '../../utils/charts'
 import { courierName } from '../../utils/couriers'
-import { barWidth, formatUsd, shareOf, wholeDays } from '../../utils/reports'
+import { barWidth, formatUsd, profitKnown, shareOf, wholeDays } from '../../utils/reports'
 import { reportTabs, type ReportId } from '../../utils/tabs'
 
 /**
@@ -81,6 +81,7 @@ const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !=
     case 'profit': {
       const r = profit.data.value?.data
       if (!r) return { ...base, loading: profit.pending.value }
+      if (!profitKnown(r.totals)) return { ...base, note: t('orders.noCosts') }
       return { ...base, value: round(r.totals.profit, r.currency), note: r.totals.margin == null ? '' : t('reports.line.margin', { p: pct(r.totals.margin) }), delta: whole.value ? amount(amountDelta(r.groups.filter((g) => g.key <= whole.value!.to).reduce((n, g) => n + g.profit, 0), profitWas.data.value?.data.totals.profit), r.currency) : null, spark: r.groups.map((g) => Math.max(0, g.profit)) }
     }
     case 'confirmation': {
@@ -100,10 +101,10 @@ const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !=
       const all = courierTotals(rows)
       const was = courierTotals(couriersWas.data.value?.data ?? [])
       if (all.rate === null) return { ...base, value: count('parcels', all.shipments) }
-      return { ...base, value: t('reports.line.delivered', { p: pct(all.rate) }), note: [all.days === null ? '' : t('reports.couriers.days', { n: num(all.days, 1) }), ...[...rows].sort((a, b) => b.shipments - a.shipments).slice(0, 2).filter((r) => r.delivery_rate != null && reached(r) >= MIN_SAMPLE).map((r) => `${courierName(r.provider)} ${pct(r.delivery_rate)}`)].filter(Boolean).join(' · '), delta: points(pointsDelta(all.rate, was.rate, false, [reached(all), reached(was)])) }
+      return { ...base, value: t('reports.line.delivered', { p: pct(all.rate) }), note: [all.days === null ? '' : t('reports.couriers.days', { n: num(all.days, 1) }, all.days), ...[...rows].sort((a, b) => b.shipments - a.shipments).slice(0, 2).filter((r) => r.delivery_rate != null && reached(r) >= MIN_SAMPLE).map((r) => `${courierName(r.provider)} ${pct(r.delivery_rate)}`)].filter(Boolean).join(' · '), delta: points(pointsDelta(all.rate, was.rate, false, [reached(all), reached(was)])) }
     }
     case 'agents':
-      return p ? { ...base, value: t('reports.line.firstReply', { v: time(p.conversations.first_response_avg_seconds) }), note: t('reports.line.chats', { n: num(p.conversations.started), late: num(lateCount(p.conversations.targets_missed)) }) } : base
+      return p ? { ...base, value: t('reports.line.firstReply', { v: time(p.conversations.first_response_avg_seconds) }), note: t('reports.line.chats', { n: num(p.conversations.started), late: num(lateCount(p.conversations.targets_missed)) }, p.conversations.started) } : base
     case 'campaigns': {
       const rows = campaigns.data.value?.data
       if (!rows) return { ...base, loading: campaigns.pending.value }
@@ -117,7 +118,7 @@ const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !=
       const all = adTotals(r.ads)
       const past = adsWas.data.value?.data ? adTotals(adsWas.data.value.data.ads) : null
       const was = all.complete && past?.complete ? past.roas : null
-      return { ...base, value: all.roas === null ? t('reports.ads.noSpend') : t('reports.line.roas', { n: num(all.roas, 2) }), note: [t('reports.line.spent', { v: round(all.spend, r.currency), n: num(all.orders) }), all.complete ? '' : t('reports.ads.incomplete')].filter(Boolean).join(' · '), delta: delta(amountDelta(all.roas, was), (n) => num(n, 2)) }
+      return { ...base, value: all.roas === null ? t('reports.ads.noSpend') : t('reports.line.roas', { n: num(all.roas, 2) }), note: [t('reports.line.spent', { v: round(all.spend, r.currency), n: num(all.orders) }, all.orders), all.complete ? '' : t('reports.ads.incomplete')].filter(Boolean).join(' · '), delta: delta(amountDelta(all.roas, was), (n) => num(n, 2)) }
     }
     case 'costs': {
       const r = costs.data.value?.data
@@ -148,7 +149,7 @@ const kpis = computed<ReportKpi[]>(() => {
     { id: 'orders', label: t('reports.dash.orders'), value: p.orders.placed, hint: t('reports.dash.ordersHint', { n: num(p.orders.open) }), delta: share(relativeDelta(placedBefore.value, was?.stages.placed, false, MIN_SAMPLE)), to: open('/reports/funnel') },
     { id: 'confirmed', label: t('reports.dash.confirmation'), value: pct(p.confirmation_rate), hint: decided ? t('reports.dash.confirmationHint', { c: num(p.orders.confirmed), n: num(decided) }) : t('reports.dash.nothingYet'), delta: points(pointsDelta(p.confirmation_rate, was?.rates.confirmed, false, [decided, settledOrders(was?.stages)])), to: open(enabled('orders') ? '/reports/confirmation' : '/reports/funnel') },
     { id: 'refused', label: t('reports.dash.refusal'), value: pct(p.refusal_rate), hint: atDoor ? t('reports.dash.refusalHint', { r: num(p.orders.refused), n: num(atDoor) }) : t('reports.dash.nothingYet'), delta: points(pointsDelta(p.refusal_rate, was?.rates.refused, true, [atDoor, reached(was?.stages)])), to: open('/reports/funnel') },
-    { id: 'cost', label: t('reports.dash.cost'), value: usd(p.message_costs.cost_micros), hint: t('reports.dash.costHint', { n: num(p.message_costs.messages), free: num(p.message_costs.free) }), to: open('/reports/costs') },
+    { id: 'cost', label: t('reports.dash.cost'), value: usd(p.message_costs.cost_micros), hint: t('reports.dash.costHint', { n: num(p.message_costs.messages), free: num(p.message_costs.free) }, p.message_costs.messages), to: open('/reports/costs') },
   ]
 })
 const quiet = computed(() => !!data.value && data.value.periods.every((p) => !p.orders.placed && !p.conversations.started && !p.message_costs.messages))

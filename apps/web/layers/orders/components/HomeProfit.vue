@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { profitKnown } from '../../analytics/utils/reports'
+
 /** Home: this month's real profit (#223). Only where profit is on and for people who may see finance; nothing otherwise. */
 const { t, locale } = useI18n()
 const session = useSessionStore()
@@ -21,13 +23,21 @@ const { data } = useAsyncData(
   { watch: [allowed, today, () => session.workspaceId] },
 )
 const profit = computed(() => data.value?.totals.profit ?? 0)
+const known = computed(() => !data.value || profitKnown(data.value.totals))
 </script>
 
 <template>
   <HomeCard v-if="data" :title="t('home.profit.title')">
-    <p class="mt-1.5 font-display text-display font-bold" :class="profit < 0 ? 'text-danger' : 'text-success'"><bdi>{{ formatMoney({ amount: profit, currency: data.currency }, locale) }}</bdi></p>
-    <p class="text-caption text-muted">{{ t('home.profit.sub') }}</p>
-    <p v-if="data.totals.estimated_orders" class="text-caption text-muted">{{ t('home.profit.estimated', { n: formatNumber(data.totals.estimated_orders, locale) }) }}</p>
+    <template v-if="!known">
+      <p class="mt-1.5 font-display text-display font-bold text-muted">–</p>
+      <p class="text-caption text-muted">{{ t('orders.noCosts') }}</p>
+      <NuxtLink v-if="can('profit.costs.manage')" to="/settings/message-costs/products" class="relative mt-1.5 inline-block text-caption font-medium text-indigo hit-44 hover:underline">{{ t('orders.addCosts') }}</NuxtLink>
+    </template>
+    <template v-else>
+      <p class="mt-1.5 font-display text-display font-bold" :class="profit < 0 ? 'text-danger' : 'text-success'"><bdi>{{ formatMoney({ amount: profit, currency: data.currency }, locale) }}</bdi></p>
+      <p class="text-caption text-muted">{{ t('home.profit.sub') }}</p>
+      <p v-if="data.totals.estimated_orders" class="text-caption text-muted">{{ t('home.profit.estimated', { n: formatNumber(data.totals.estimated_orders, locale) }, data.totals.estimated_orders) }}</p>
+    </template>
     <NuxtLink v-if="can('analytics.reports.view')" to="/reports" class="relative mt-1.5 inline-block text-caption font-medium text-indigo hit-44 hover:underline">{{ t('home.profit.open') }}</NuxtLink>
   </HomeCard>
 </template>

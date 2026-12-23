@@ -5,7 +5,7 @@ import { asEvent } from '../../app/utils/realtime'
 import { featureForPath, navLabel, reportsHome, settingsNav, shellNav } from '../../app/utils/shell'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
-import {
+import { profitKnown,
   alertsSent, barWidth, durationUnit, exportFilename, formatLocalEstimate, formatUsd, funnelSteps, isDay, meterTone, microsToLocalMinor, presetRange, rangeDays,
   rangeFromQuery, rangeProblem, rangeQuery, resolveRange, scheduleProblems, shareOf, shiftDay, spentPercent, unsubscribeQuery, wholeDays,
 } from '../../layers/analytics/utils/reports'
@@ -383,5 +383,14 @@ describe('scheduled reports and the unsubscribe link', () => {
     expect(unsubscribeQuery({ u: 'me', w, signature })).toBeNull()
     expect(unsubscribeQuery({ u, w, signature: 'not hex!' })).toBeNull()
     expect(unsubscribeQuery({ u: [u, u], w, signature })).toBeNull()
+  })
+})
+
+describe('is it a profit?', () => {
+  it('is not while no product has a cost: the sales would read as profit', () => {
+    expect(profitKnown({ revenue: 960_00, product_cost: 0, estimated_orders: 3 })).toBe(false)
+    expect(profitKnown({ revenue: 960_00, product_cost: 100, estimated_orders: 2 })).toBe(true)
+    expect(profitKnown({ revenue: 960_00, product_cost: 0, estimated_orders: 0 })).toBe(true) // a cost of 0 was entered
+    expect(profitKnown({ revenue: 0, product_cost: 0, estimated_orders: 0 })).toBe(true) // nothing sold: ads and messages only
   })
 })
