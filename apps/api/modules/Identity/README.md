@@ -10,6 +10,13 @@ Users, teams, roles and permissions, two-step sign-in, single sign-on, audit log
 |---|---|
 | _to be defined_ | |
 
+## The sign-in lock, for Trik HQ (ui-refresh H6, H7)
+
+Twenty failed sign-ins in an hour, from any address, lock the account (`LoginRequest`, the limiter key
+`AccountAdministration::signInLockKey()`). The limiter in Redis decides; when the lock starts, `users.sign_in_locked_until`
+mirrors its end so HQ can list locked accounts. `AccountAdministration::unlockSignIn()` clears both (HQ's "unlock",
+audited by Platform as `user.unlocked`). The column is hidden from the user's own JSON.
+
 ## Language (#89)
 
 `users.locale` is `ar` or `en` (default `ar`). Sign-up takes `locale` from the body, else the first of ar/en in

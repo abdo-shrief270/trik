@@ -1189,6 +1189,8 @@ for method, body in [("PATCH", {"enabled": False}), ("DELETE", None)]:
 for q in [f"u={A['id']}&w={A['ws']}", f"u={A['id']}&w={A['ws']}&signature=" + "0" * 64, ""]:
     r = patient("POST", f"/v1/analytics/digest/unsubscribe?{q}")
     check(f"the digest unsubscribe needs a valid signature ({q[-20:] or 'none'})", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/analytics/digest/unsubscribe?u={A['id']}&w={A['ws']}", body={"frequency": "weekly"})
+check("\"send it weekly instead\" needs the signature too", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 # this section spends a good part of alice's and the outsider's per-user API budget (120/min) and one more sign-up of
 # the per-IP auth budget (20/min): let both windows pass so the sections below start fresh (no 429s, no checks relaxed)
 time.sleep(61)
@@ -1425,7 +1427,15 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 # announcements and maintenance mode (#434)
                 ("GET", "/v1/admin/announcements"), ("POST", "/v1/admin/announcements"), ("POST", f"/v1/admin/announcements/{uuid.uuid4()}/end"),
                 ("GET", "/v1/admin/maintenance"), ("PUT", "/v1/admin/maintenance"), ("GET", "/v1/admin/failed-jobs"), ("POST", "/v1/admin/failed-jobs/retry"),
-                ("POST", "/v1/admin/failed-jobs/forget"), ("POST", f"/v1/admin/workspaces/{A['ws']}/webhooks/replay")]
+                ("POST", "/v1/admin/failed-jobs/forget"), ("POST", f"/v1/admin/workspaces/{A['ws']}/webhooks/replay"),
+                # the refreshed HQ screens (ui-refresh API-HQ)
+                ("GET", f"/v1/admin/workspaces/{A['ws']}/audit"), ("GET", f"/v1/admin/workspaces/{A['ws']}/support-access"),
+                ("POST", f"/v1/admin/users/{A['id']}/unlock"), ("GET", "/v1/admin/audit/export"), ("GET", "/v1/admin/staff/roles"),
+                ("GET", f"/v1/admin/deletions/{uuid.uuid4()}/impact"), ("GET", "/v1/admin/billing/coupons/uses"),
+                ("GET", "/v1/admin/whats-new"), ("POST", "/v1/admin/whats-new"), ("POST", f"/v1/admin/whats-new/{uuid.uuid4()}/withdraw"),
+                ("POST", f"/v1/admin/desk/tickets/{uuid.uuid4()}/support-access"), ("GET", "/v1/admin/desk/saved-replies"),
+                ("POST", "/v1/admin/desk/saved-replies"), ("PATCH", f"/v1/admin/desk/saved-replies/{uuid.uuid4()}"),
+                ("DELETE", f"/v1/admin/desk/saved-replies/{uuid.uuid4()}")]
 for who, token in (("signed out", None), ("a seller", A["token"]), ("another workspace", B["token"])):
     statuses = {f"{m} {path}": patient(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
     check(f"the admin API answers 404 to {who}", set(statuses.values()) == {404}, statuses)
@@ -1434,6 +1444,23 @@ r = call("GET", "/v1/status")
 body = r.text.lower()
 check("the public status answers signed out, cacheable", r.status_code == 200 and "max-age=30" in r.headers.get("Cache-Control", ""), r.status_code)
 check("the public status shows no internals", not any(x in body for x in ("@", "exception", "sqlstate", "127.0.0.1", "redis", "postgres", "trik_app")), body[:200])
+# its history and one incident (ui-refresh C10, C11): public, staff-written text only, strict filters
+r = call("GET", "/v1/status/incidents")
+check("the public incident history answers signed out, cacheable, with no internals",
+      r.status_code == 200 and "max-age=60" in r.headers.get("Cache-Control", "") and not any(x in r.text.lower() for x in ("@", "created_by", "sqlstate", "127.0.0.1")), f"{r.status_code} {r.text[:160]}")
+for bad in ("kind=incident'%20or%201=1--", "kind=all"):
+    r = call("GET", f"/v1/status/incidents?{bad}")
+    check(f"the incident history refuses a forged kind ({bad[:20]})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+for path in (f"/v1/status/incidents/{uuid.uuid4()}", "/v1/status/incidents/1%20or%201=1"):
+    r = call("GET", path)
+    check(f"an unknown or forged incident id is a 404 ({path[-12:]})", r.status_code == 404 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:120]}")
+# what's new (ui-refresh A11): any signed-in user reads it; marking it read touches only the caller, whatever the body says
+r = call("GET", "/v1/whats-new")
+check("what's new needs a sign-in", r.status_code == 401, r.status_code)
+r = call("POST", "/v1/whats-new/seen", A["token"], A["ws"], {"user_id": B["id"], "seen_at": "1999-01-01"})
+check("marking what's new read ignores a forged user and time", r.status_code == 200 and r.json()["meta"]["unread"] == 0
+      and sql(f"select count(*) from platform_whats_new_reads where user_id = '{B['id']}'") == "0"
+      and sql(f"select count(*) from platform_whats_new_reads where user_id = '{A['id']}' and seen_at > now() - interval '1 hour'") == "1", f"{r.status_code} {r.text[:120]}")
 # System Lab fence: sellers can't pick the lab provider
 r = call("POST", "/v1/whatsapp/numbers", A["token"], A["ws"], {"provider": "lab", "external_id": f"lab-{uuid.uuid4().hex[:6]}", "credentials": {}})
 check("a seller cannot connect a number on the System Lab's provider", r.status_code == 422, f"{r.status_code} {r.text[:160]}")
@@ -1714,6 +1741,35 @@ for bad in ("note.added", "request", "staff.granted"):
     check(f"a user's security changes refuse the action filter {bad}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = patient("GET", f"/v1/admin/users/{uuid.uuid4()}/audit", HQ_SUPPORT["admin"])
 check("a user's security changes answer 404 for an unknown user", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+# the refreshed HQ screens (ui-refresh API-HQ): permissions, strict filters, one workspace's rows only, no full IPs
+statuses = {f"{m} {path}": patient(m, path, HQ_SUPPORT["admin"], body=body).status_code for m, path, body in [
+    ("GET", "/v1/admin/audit/export", None), ("GET", "/v1/admin/staff/roles", None), ("GET", "/v1/admin/billing/coupons/uses", None),
+    ("GET", "/v1/admin/whats-new", None), ("POST", "/v1/admin/whats-new", {"kind": "new", "title_ar": "xxx", "title_en": "xxx", "body_ar": "xxx", "body_en": "xxx", "reason": "probe"}),
+    ("POST", f"/v1/admin/users/{C['id']}/unlock", REASON), ("DELETE", f"/v1/admin/desk/saved-replies/{uuid.uuid4()}", None),
+    ("GET", f"/v1/admin/deletions/{uuid.uuid4()}/impact", None)]}
+check("support staff cannot export the audit, read the role map, coupon uses or what's new, publish, unlock, remove saved replies or count a deletion",
+      set(statuses.values()) == {403}, statuses)
+r = patient("POST", f"/v1/admin/desk/tickets/{uuid.uuid4()}/support-access", HQ_ADMIN["admin"], body={"mode": "view", "duration": "1h"})
+check("an admin without support sessions cannot put an access link on a ticket", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+FORGED_PLAN = requests.utils.quote("growth' or 1=1--")
+for path in (f"/v1/admin/workspaces?plan={FORGED_PLAN}", "/v1/admin/workspaces?state=everything",
+             "/v1/admin/users?filter=all", f"/v1/admin/workspaces/{C['ws']}/audit?who=everyone", f"/v1/admin/workspaces/{C['ws']}/audit?action=x'%20or%201=1",
+             f"/v1/admin/workspaces/{C['ws']}/timeline?group=x", "/v1/admin/audit?step_up=maybe"):
+    r = patient("GET", path, HQ_ADMIN["admin"])
+    check(f"HQ refuses a forged filter ({path.split('/v1/admin/')[1][:40]})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+for path in (f"/v1/admin/workspaces/{uuid.uuid4()}/audit", f"/v1/admin/workspaces/{uuid.uuid4()}/support-access", "/v1/admin/workspaces/not-a-uuid/audit"):
+    r = patient("GET", path, HQ_ADMIN["admin"])
+    check(f"an unknown workspace's HQ tab is a 404 ({path.split('/')[-1]})", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/admin/workspaces/{C['ws']}/audit?per_page=100", HQ_ADMIN["admin"])
+check("a workspace's audit list holds its own rows only, with networks, never a full IP or user agent",
+      r.status_code == 200 and "127.0.0.1" not in r.text and "user_agent" not in r.text
+      and all(x["source"] in ("staff", "team") for x in r.json()["data"]), f"{r.status_code} {r.text[:160]}")
+r = patient("GET", "/v1/admin/staff/roles", HQ_ADMIN["admin"])
+perms = {p["key"]: p["roles"] for p in r.json()["data"]["permissions"]} if r.status_code == 200 else {}
+check("the role map matches the gate: support may not manage plans, the owner may do everything",
+      r.status_code == 200 and perms.get("platform.plans.manage", {}).get("support") is False and all(v.get("owner") for v in perms.values()), f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/admin/workspaces/{C['ws']}/support-access", HQ_SUPPORT["admin"])
+check("the support access history shows no token", r.status_code == 200 and "token" not in r.text.lower(), f"{r.status_code} {r.text[:120]}")
 r = patient("GET", f"/v1/admin/users/{C['id']}", HQ_SUPPORT["admin"])
 check("the user page shows the last password reset, email change and two-step reset",
       r.status_code == 200 and all(k in r.json()["data"] for k in ("password_reset_at", "email_changed_at", "two_factor_reset_at")), f"{r.status_code} {r.text[:120]}")

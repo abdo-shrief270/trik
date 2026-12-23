@@ -238,6 +238,21 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   country read as Egypt). Chat address capture, the delivery rescue, the parse endpoint (`country`), shipping rates and
   quotes (Selling), courier shipments, scorecard, suggestions and labels (Couriers), the risk score, the board filter and
   the Shopify write-back use the Gulf regions. Egyptian addresses are unchanged.
+- **Trik HQ and status page APIs for the UI refresh** (ui-refresh `API-HQ.md`, backend only; staff routes behind their
+  existing `platform.*` permissions, writes behind a fresh code and audited). Workspaces list: plan, state, last
+  activity and "needs a look" reasons (payment overdue, number quality low, no number, no recent orders, trial ending),
+  with filters. Workspace tabs: members' last activity and open invitations, the support access history (grants, how
+  they ended, requests), one merged audit list (staff and team, filtered) and timeline groups. Users: filters (not
+  verified, no two-step, locked or suspended, staff), last activity, and unlocking a locked account with a reason
+  (`user.unlocked`; the sign-in lock is mirrored on `users.sign_in_locked_until`). Desk: first reply time, saved replies,
+  a support access link put on the ticket. Audit: "needed step-up", actions-only and time filters, and a CSV export
+  (fresh code, itself audited as `audit.exported`). Deletions: what a deletion removes, counted before approval. Staff:
+  the role map read from the code, two-step state and last activity. Plans: subscriptions and monthly revenue per plan;
+  coupons: the latest uses. Health: each connected number's provider state and the cause of each alert. Status page:
+  a public 12-month history and one incident (`GET /v1/status/incidents`, `/{id}`), each with its duration and a kind
+  filter. Sellers: what's new with an unread count (`GET /v1/whats-new`, `POST /v1/whats-new/seen`; staff publish in HQ)
+  and "send it weekly instead" on the digest's unsubscribe page (weekly digests on Saturday). Never message text; no new
+  way to act as a seller; no release or rollback from HQ.
 ### Fixed (channels, selling, profit and AI, #592 and #593 review follow-ups; behind flags that are `none` in production)
 - **Facebook comment authors** (Channels): a Page's comment names its author by an id that is not their Messenger
   (Page-scoped) id, so the block and opt-out check on automatic comment answers only matched on Instagram. Meta's answer

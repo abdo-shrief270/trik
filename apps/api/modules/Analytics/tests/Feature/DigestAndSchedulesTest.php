@@ -80,6 +80,36 @@ describe('daily digest', function (): void {
     });
 });
 
+describe('weekly digest (ui-refresh A12)', function (): void {
+    it('switches to weekly from the signed link or the settings, and sends the week on Saturday only', function (): void {
+        Notification::fake();
+        $admin = teammate($this->ws, WorkspaceRole::Admin);
+        $query = Digest::unsubscribeQuery($this->ws, $this->owner['user']->id);
+        test()->flushHeaders()->postJson('/v1/analytics/digest/unsubscribe?'.$query, ['frequency' => 'weekly'])->assertOk()
+            ->assertJsonPath('data.enabled', true)->assertJsonPath('data.frequency', 'weekly');
+        inboxAs($this->owner['headers'])->getJson('/v1/analytics/digest')->assertOk()->assertJsonPath('data.frequency', 'weekly')->assertJsonPath('data.enabled', true);
+        test()->flushHeaders()->postJson('/v1/analytics/digest/unsubscribe?'.$query, ['frequency' => 'daily'])->assertUnprocessable(); // the link only offers weekly
+        inboxAs($admin['headers'])->putJson('/v1/analytics/digest', ['enabled' => true, 'frequency' => 'monthly'])->assertUnprocessable();
+        inboxAs($admin['headers'])->putJson('/v1/analytics/digest', ['enabled' => true])->assertOk()->assertJsonPath('data.frequency', 'daily');
+
+        dgOrder($this->ws, 8520); // Wednesday 9 December
+        dgOrder($this->ws, 6900); // Thursday 10 December
+
+        // Thursday's digest: the daily member only
+        expect(inWs($this->ws, fn () => app(Digest::class)->send($this->ws, '2026-12-10')))->toBe(1);
+        Notification::assertSentOnDemandTimes(DailyDigestNotice::class, 1);
+        // Friday (sent on Saturday): nothing happened that day, but the weekly member gets Saturday to Friday
+        expect(inWs($this->ws, fn () => app(Digest::class)->send($this->ws, '2026-12-11')))->toBe(1);
+        Notification::assertSentOnDemand(DailyDigestNotice::class, function (DailyDigestNotice $n, array $channels, object $notifiable): bool {
+            return $n->weekly && $n->numbers['from'] === '2026-12-05' && $n->numbers['day'] === '2026-12-11' && $n->numbers['orders']['placed'] === 2
+                && str_contains((string) $n->toMail($notifiable)->subject, 'Weekly summary');
+        });
+
+        // the one-click header's body has no frequency: it turns the digest off
+        test()->flushHeaders()->post('/v1/analytics/digest/unsubscribe?'.$query, ['List-Unsubscribe' => 'One-Click'])->assertOk()->assertJsonPath('data.enabled', false);
+    });
+});
+
 describe('scheduled reports', function (): void {
     it('are managed by owners and admins, for members who may see reports', function (): void {
         $admin = teammate($this->ws, WorkspaceRole::Admin);
