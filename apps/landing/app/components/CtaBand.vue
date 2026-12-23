@@ -1,22 +1,21 @@
 <script setup lang="ts">
+/** The closing band. On the home page it carries the 3D mark and its own headline. */
+defineProps<{ home?: boolean }>()
 const { t } = useI18n()
 </script>
 
 <template>
-  <section class="px-5 py-24 sm:px-8">
-    <div class="on-dark relative mx-auto max-w-7xl overflow-hidden rounded-[32px] bg-indigo px-6 py-16 text-white sm:px-14 sm:py-20">
-      <div class="glow -start-24 -bottom-32 size-96 bg-ink/40" aria-hidden="true" />
-      <div class="glow -end-16 -top-24 size-80 bg-white/20" aria-hidden="true" />
-      <div class="relative grid grid-cols-1 items-center gap-10 lg:grid-cols-[1.2fr_1fr]">
-        <div>
-          <BrandMark tone="indigo" :size="56" class="mb-6" />
-          <h2 v-reveal class="font-display text-[clamp(34px,5vw,60px)] leading-[1.05] font-bold tracking-[-0.03em]">{{ t('ctaBand.title') }}</h2>
-          <p v-reveal="80" class="mt-4 max-w-xl text-lg leading-relaxed text-indigo-soft">{{ t('ctaBand.sub') }}</p>
-        </div>
-        <div v-reveal="160" class="flex flex-col items-start gap-4 lg:items-end">
-          <StartButton variant="dark" size="lg" magnetic arrow />
-          <p class="text-sm text-indigo-soft">{{ t('ctaBand.note') }}</p>
-        </div>
+  <section class="on-indigo bg-indigo text-white">
+    <div class="wrap flex flex-wrap items-center gap-x-10 gap-y-7 py-12 md:py-15">
+      <TrikMark3D v-if="home" tone="indigo" :size="208" class="max-md:hidden" />
+      <div class="min-w-0 flex-[1_1_420px]">
+        <TrikMark3D v-if="home" tone="indigo" :size="104" still class="mb-3 md:hidden" />
+        <h2 v-reveal class="max-w-[16em] font-display text-[29px] leading-[1.2] font-bold md:text-[38px] md:leading-[1.12]">{{ home ? t('ctaBand.homeTitle') : t('ctaBand.title') }}</h2>
+        <p v-reveal="80" class="mt-3 max-w-[34em] text-white/85">{{ t('ctaBand.sub') }}</p>
+      </div>
+      <div v-reveal="160" class="flex flex-none flex-col items-start gap-2.5 max-md:w-full">
+        <StartButton variant="light" size="lg" magnetic class="max-md:w-full" />
+        <p class="text-[14.5px] text-white/85">{{ t('ctaBand.note') }}</p>
       </div>
     </div>
   </section>

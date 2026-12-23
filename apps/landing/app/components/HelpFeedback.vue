@@ -17,7 +17,7 @@ function answer(helpful: boolean) {
 
 <template>
   <ClientOnly v-if="endpoint">
-    <div class="flex flex-wrap items-center gap-3 border-t border-line pt-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
       <template v-if="!sent">
         <p id="help-feedback" class="font-semibold">{{ t('help.feedback.question') }}</p>
         <div class="flex gap-2" role="group" aria-labelledby="help-feedback">
