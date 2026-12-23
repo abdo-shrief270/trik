@@ -65,7 +65,7 @@ final class Campaigns
             $this->lifecycle->record($campaign, 'created', $actorId, ['template' => $campaign->template_name, 'category' => $campaign->template_category]);
         });
 
-        return $campaign;
+        return $campaign->refresh(); // with the database's defaults: the answer has every field, as a later read does
     }
 
     /**
