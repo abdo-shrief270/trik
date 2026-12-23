@@ -119,6 +119,7 @@ export const LANDING = [
   ['how-it-works', '/how-it-works'], ['pricing', '/pricing'], ['privacy', '/privacy'], ['terms', '/terms'],
   // The Help Center, built from docs/guides: the list, a guide with tables and a guide with anchors the app links to.
   ['help', '/help'], ['help-confirmation-board', '/help/confirmation-board'], ['help-message-templates', '/help/message-templates'],
+  ['not-found', '/404.html'],
 ]
 
 /**
@@ -138,6 +139,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
 export const ALSO = {
   web: ['home', 'inbox', 'inbox-chat', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'confirmations', 'orders', 'order', 'contacts', 'contacts-panel', 'contact', 'contacts-import', 'contacts-import-check', 'segments', 'deals', 'deals-list', 'tasks', 'task', 'products', 'product', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
+  landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }
 export const TABLET = { width: 1024, height: 768, phone: false }
 
@@ -172,7 +174,7 @@ export function jobsFor(app) {
         add('sign-in', '/sign-in', 'signedout')
         for (const [state, names] of Object.entries(ADMIN_STATES)) for (const n of names) add(n, ADMIN.find((p) => p[0] === n)[1], state, state)
       } else {
-        for (const [n, u] of LANDING) add(n, locale === 'en' ? `/en${u === '/' ? '' : u}` : u, 'data')
+        for (const [n, u] of LANDING) if (n !== 'not-found' || locale === 'ar') add(n, locale === 'en' ? `/en${u === '/' ? '' : u}` : u, 'data')
       }
     }
   }

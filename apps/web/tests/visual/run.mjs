@@ -288,6 +288,8 @@ async function shoot(browser, base, job) {
     viewport: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: 1,
     reducedMotion: 'reduce',
+    // the landing has no theme switch: it follows the device
+    ...(app === 'landing' ? { colorScheme: job.theme ?? 'light' } : {}),
     locale: locale === 'ar' ? 'ar-EG' : 'en-GB',
     timezoneId: 'Africa/Cairo',
     isMobile: viewport.phone,

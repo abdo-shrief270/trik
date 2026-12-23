@@ -34,14 +34,32 @@ export function formatPercent(ratio: number | null | undefined, locale: string, 
   return new Intl.NumberFormat(intlLocale(locale), { style: 'percent', maximumFractionDigits }).format(ratio).replace(/[\u200e\u200f\u061c]/g, '')
 }
 
-/** "EGP 1,250" from minor units (piastres); whole amounts drop the decimals; null → "—". */
+/** How Arabic screens write a currency (as drawn). Any other one keeps its code: "USD 41.00". */
+const ARABIC_CURRENCY: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ' }
+
+/** A currency next to a field or in a column title: "ج.م" in Arabic, "EGP" in English. */
+export function currencyLabel(currency: string, locale: string): string {
+  return (locale === 'ar' && ARABIC_CURRENCY[currency]) || currency
+}
+
+/**
+ * Minor units (piastres) as money: "EGP 1,250" in English, "1,250 ج.م" in Arabic. Whole amounts drop the decimals;
+ * null → "—". The Arabic form carries its own direction (invisible isolates), so the currency and a minus sign stay on
+ * the right side of the number inside `dir="ltr"` and next to Latin text too.
+ */
 export function formatMoney(money: { amount: number; currency: string } | null | undefined, locale: string): string {
   if (!money) return '—'
+  const maximumFractionDigits = money.amount % 100 === 0 ? 0 : 2
+  const label = currencyLabel(money.currency, locale)
+  if (label !== money.currency) {
+    const n = new Intl.NumberFormat('en-GB', { minimumFractionDigits: maximumFractionDigits, maximumFractionDigits }).format(money.amount / 100)
+    return `\u2067${money.amount < 0 ? `\u2066${n}\u2069` : n} ${label}\u2069`
+  }
   return new Intl.NumberFormat(intlLocale(locale), {
     style: 'currency',
     currency: money.currency,
     currencyDisplay: 'code',
-    maximumFractionDigits: money.amount % 100 === 0 ? 0 : 2,
+    maximumFractionDigits,
   }).format(money.amount / 100)
 }
 
