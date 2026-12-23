@@ -7,6 +7,7 @@ import { changedFields, knownTimelineType, mergeTimeline, timelineLink, timeline
  */
 const props = defineProps<{ contactId: string; refreshKey?: number; members?: { id?: string; name?: string | null }[] }>()
 const { t, locale } = useI18n()
+const { timeZone } = useWorkspaceSettings()
 
 const events = ref<TimelineEvent[]>([])
 const next = ref<string | null>(null)
@@ -81,18 +82,17 @@ const actor = (e: TimelineEvent) => (e.actor_id ? props.members?.find((m) => m.i
     <UiErrorState v-else-if="error && !events.length" compact :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" :retrying="loading" @retry="reload" />
     <UiEmptyState v-else-if="!events.length" compact icon="clock" :title="t('customers.timeline.emptyTitle')" :body="t('customers.timeline.emptyBody')" />
     <template v-else>
-      <ol class="relative space-y-5 before:absolute before:inset-y-2 before:start-4 before:w-px before:bg-line" data-timeline>
+      <ol class="relative space-y-4 before:absolute before:inset-y-2 before:start-3.5 before:w-px before:bg-line" data-timeline>
         <li v-for="e in events" :key="`${e.type}:${e.id}`" class="relative flex items-start gap-3">
-          <span class="relative grid size-8 shrink-0 place-items-center rounded-full ring-4 ring-surface" :class="TONE[timelineLook(e.type).tone]"><UiIcon :name="timelineLook(e.type).icon" :size="15" /></span>
-          <div class="min-w-0 flex-1 pt-1">
-            <p class="text-body">
-              <span class="font-semibold">{{ title(e) }}</span>
-              <span v-if="actor(e)" class="text-muted"> · <bdi>{{ actor(e) }}</bdi></span>
+          <span class="relative grid size-7 shrink-0 place-items-center rounded-full ring-4 ring-surface" :class="TONE[timelineLook(e.type).tone]"><UiIcon :name="timelineLook(e.type).icon" :size="14" /></span>
+          <div class="min-w-0 flex-1 pt-0.5">
+            <p class="flex flex-wrap items-baseline gap-x-3">
+              <span class="min-w-0 flex-1"><span class="font-medium">{{ title(e) }}</span><span v-if="actor(e)" class="text-caption text-muted"> · <bdi>{{ actor(e) }}</bdi></span></span>
+              <time class="text-caption text-muted" :datetime="e.at" :title="formatDateTime(e.at, locale, timeZone)">{{ relativeTime(e.at, locale) }}</time>
             </p>
-            <p v-if="detail(e)" class="mt-0.5 text-body text-muted" :class="e.type === 'note' ? 'rounded-control bg-warning-bg/60 px-3 py-2 text-ink' : ''" dir="auto">{{ detail(e) }}</p>
-            <p class="mt-0.5 flex flex-wrap items-center gap-x-3 text-caption text-muted">
-              <time :datetime="e.at" :title="formatDateTime(e.at, locale)">{{ relativeTime(e.at, locale) }}</time>
-              <NuxtLink v-if="timelineLink(e)" :to="timelineLink(e)!.to" class="font-semibold text-indigo hover:underline">{{ t(`customers.timeline.open.${timelineLink(e)!.kind}`) }}<span class="sr-only">: {{ title(e) }}</span></NuxtLink>
+            <p v-if="detail(e)" class="mt-0.5 text-caption text-muted" :class="e.type === 'note' ? 'rounded-control bg-warning-bg/60 px-3 py-2 text-ink' : ''" dir="auto">{{ detail(e) }}</p>
+            <p v-if="timelineLink(e)" class="mt-0.5 text-caption">
+              <NuxtLink :to="timelineLink(e)!.to" class="relative font-medium text-indigo hit-44 hover:underline">{{ t(`customers.timeline.open.${timelineLink(e)!.kind}`) }}<span class="sr-only">: {{ title(e) }}</span></NuxtLink>
             </p>
           </div>
         </li>
