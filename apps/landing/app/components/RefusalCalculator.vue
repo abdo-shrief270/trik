@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { TransitionPresets, useTransition } from '@vueuse/core'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const reduced = useReducedMotion()
 
 // Example values only; the visitor moves them to their own numbers.
@@ -16,8 +16,7 @@ const refused = useTransition(() => cost.value.refused, opts)
 const shipping = useTransition(() => cost.value.shipping, opts)
 const ads = useTransition(() => cost.value.ads, opts)
 
-// "EGP 60" in English, "60 جنيه" in Arabic.
-const money = (n: number) => (locale.value === 'ar' ? `${formatNumber(n)} ${t('calc.currency')}` : `${t('calc.currency')} ${formatNumber(n)}`)
+const money = useMoney()
 
 const sliders = computed(() => [
   { key: 'orders' as const, label: t('calc.orders'), min: 50, max: 10000, step: 50, show: (n: number) => formatNumber(n) },

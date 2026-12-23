@@ -41,19 +41,25 @@ const categories = computed(() => HELP_CATEGORIES.map((c) => ({ id: c.id, guides
 
     <section class="wrap pt-12 pb-4 lg:pt-22" aria-labelledby="help-browse">
       <h2 id="help-browse" class="font-display text-[26px] font-bold lg:text-[34px]">{{ t('help.browse') }}</h2>
-      <div class="mt-7 grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2 lg:mt-11 lg:gap-y-14 desk:grid-cols-4">
-        <section v-for="c in categories" :key="c.id" :aria-labelledby="`help-cat-${c.id}`">
-          <h3 :id="`help-cat-${c.id}`" class="text-[19px] font-semibold tracking-normal">{{ t(`help.categories.${c.id}.title`) }} <span class="text-[14.5px] font-normal text-muted" dir="ltr" aria-hidden="true">{{ c.guides.length }}</span></h3>
-          <p class="mt-1 text-[14.5px] text-muted desk:min-h-[4.8em]">{{ t(`help.categories.${c.id}.body`) }}</p>
-          <ul class="mt-3 border-t border-line">
-            <li v-for="g in c.guides" :key="g.slug" class="border-b border-line">
-              <NuxtLink :to="guideLink(g.slug)" class="flex min-h-11 items-center justify-between gap-3 py-2 text-[16px] font-medium text-text transition-colors hover:text-indigo">
-                {{ g.title }}
-                <svg class="size-4 flex-none text-muted rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-              </NuxtLink>
-            </li>
-          </ul>
-        </section>
+      <div class="mt-4 max-sm:border-b max-sm:border-line sm:mt-7 sm:grid sm:grid-cols-2 sm:gap-x-10 sm:gap-y-10 lg:mt-11 lg:gap-y-14 desk:grid-cols-4">
+        <div v-for="(c, i) in categories" :id="`topic-${c.id}`" :key="c.id">
+          <!-- a phone: one row a topic, its guides folded (native, so it works without JavaScript) -->
+          <details :open="i === 0" class="group border-t border-line sm:hidden">
+            <summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-2.5 [&::-webkit-details-marker]:hidden">
+              <span class="min-w-0">
+                <span class="block text-[17px] font-semibold">{{ t(`help.categories.${c.id}.title`) }} <span class="text-[14.5px] font-normal text-muted" aria-hidden="true">{{ c.guides.length }}</span></span>
+                <span class="block text-[14.5px] text-muted">{{ t(`help.categories.${c.id}.body`) }}</span>
+              </span>
+              <span class="grid size-8 flex-none place-items-center rounded-full border border-outline text-soft"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" class="group-open:hidden" /></svg></span>
+            </summary>
+            <HelpGuideList :guides="c.guides" />
+          </details>
+          <section class="max-sm:hidden" :aria-labelledby="`help-cat-${c.id}`">
+            <h3 :id="`help-cat-${c.id}`" class="text-[19px] font-semibold tracking-normal">{{ t(`help.categories.${c.id}.title`) }} <span class="text-[14.5px] font-normal text-muted" aria-hidden="true">{{ c.guides.length }}</span></h3>
+            <p class="mt-1 text-[14.5px] text-muted desk:min-h-[4.8em]">{{ t(`help.categories.${c.id}.body`) }}</p>
+            <HelpGuideList :guides="c.guides" class="mt-3" />
+          </section>
+        </div>
       </div>
     </section>
 

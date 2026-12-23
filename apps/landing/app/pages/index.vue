@@ -22,7 +22,7 @@ const eyebrow = computed(() => t('hero.eyebrow').split(' · '))
               <template v-for="(line, i) in eyebrow" :key="i"><br v-if="i">{{ line }}</template>
             </p>
           </div>
-          <h1 class="font-display text-[42px] leading-[1.25] font-bold tracking-[-0.04em] lg:text-[76px] lg:leading-[1.02] rtl:lg:leading-[1.25]">
+          <h1 class="font-display text-[42px] leading-[1.25] font-bold tracking-[-0.04em] lg:text-[76px] lg:leading-[1.02] rtl:lg:text-[68px] rtl:lg:leading-[1.25]">
             {{ t('hero.line1') }}<br>
             <span class="text-indigo">{{ t('hero.line2') }}</span>
           </h1>

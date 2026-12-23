@@ -46,12 +46,6 @@
     "ready": "Confirmed by the customer, ready to ship",
     "waiting": "Waiting for the customer"
   },
-  "ticker": {
-    "label": "Orders being confirmed",
-    "awaiting": "Awaiting",
-    "trikd": "Trik'd",
-    "deposit": "Deposit paid"
-  },
   "problem": {
     "eyebrow": "The problem",
     "title": "Sellers sell in the chat. Orders break after it.",
@@ -390,14 +384,15 @@
       "of": "of 100",
       "reasons": [
         "Refused 2 of 4 past orders",
-        "First order from this number",
-        "Address is missing a building number"
+        "Amount 40% above your average",
+        "The address is unclear"
       ],
       "deposit": "Deposit asked · EGP 200",
       "paid": "Deposit paid",
       "high": "High risk",
       "awaiting": "Awaiting deposit",
-      "cardLabel": "An example of an order with a high refusal risk and the reasons behind it"
+      "cardLabel": "An example of an order with a high refusal risk and the reasons behind it",
+      "limit": "Your limit is 60. An order above it asks for a deposit, taken off the amount due on delivery."
     },
     "inbox": {
       "mine": "Mine",
@@ -423,7 +418,9 @@
         "Deposit paid",
         "New chat"
       ],
-      "label": "An example of a shared team inbox"
+      "label": "An example of a shared team inbox",
+      "store2": "Laila Kids",
+      "allCount": "All · {n}"
     },
     "stores": {
       "whatsapp": "WhatsApp chat",
@@ -431,7 +428,8 @@
       "new": "New order",
       "from": "From {store}",
       "taken": "Taken in chat",
-      "label": "An example of orders from several stores arriving in one queue"
+      "label": "An example of orders from several stores arriving in one queue",
+      "once": "3 orders, each one once"
     },
     "confirm": {
       "cod": "cash on delivery",
@@ -451,9 +449,17 @@
         },
         {
           "title": "Confirmed on the call",
-          "body": "Your agent called; the order is ready to ship"
+          "body": "Karim called; the order is ready to ship"
         }
-      ]
+      ],
+      "change": {
+        "title": "The customer asked for size L",
+        "body": "Answered in the chat, and the order card updated",
+        "chip": "Changed"
+      },
+      "selected": "3 orders selected",
+      "remind": "Remind",
+      "call": "Call"
     }
   },
   "howVisual": {
@@ -799,6 +805,128 @@
       "yes": "Yes",
       "no": "No",
       "thanks": "Thanks for telling us."
+    }
+  },
+  "mock": {
+    "confirmOrder": "Confirm order",
+    "item": "Linen wrap dress",
+    "itemMeta": "Beige · L",
+    "deposit": "Deposit",
+    "collect": "Collect on delivery",
+    "inbox": {
+      "title": "Inbox",
+      "queues": [
+        "All open",
+        "Assigned to me",
+        "Unassigned",
+        "Mentions",
+        "Snoozed"
+      ],
+      "ordersTitle": "Orders",
+      "orderQueues": [
+        "Awaiting confirmation",
+        "Awaiting deposit",
+        "High risk",
+        "No reply"
+      ],
+      "team": "Team",
+      "search": "Search name, phone or order #",
+      "orders": "Orders",
+      "delivered": "Delivered",
+      "refused": "Refused",
+      "depositPending": "Deposit asked, not paid yet",
+      "change": "I want to change the size to L please.",
+      "changed": "Size changed M → L on the order",
+      "answer": "Sure Mona, size changed to L. Please pay the EGP 200 deposit; it is taken off the amount on delivery.",
+      "note": "internal note",
+      "noteBody": "If the deposit isn't paid by noon, move her to the call queue.",
+      "reply": "Reply",
+      "placeholder": "Type a reply, or / for saved replies",
+      "send": "Send"
+    },
+    "board": {
+      "label": "An example of the confirmation board, with three orders selected",
+      "title": "Confirmations",
+      "filters": "Filters",
+      "queueTitle": "Queue",
+      "queue": [
+        "Awaiting confirmation",
+        "Awaiting deposit",
+        "High risk",
+        "No reply",
+        "Confirmed today",
+        "Cancelled today"
+      ],
+      "selected": "{n} selected",
+      "actions": [
+        "Remind",
+        "Add to call queue",
+        "Cancel"
+      ],
+      "ladder": "Message → Reminder → Call",
+      "waiting": "Waiting",
+      "edited": "Size changed",
+      "waits": [
+        "7 h 12 min",
+        "12 min",
+        "38 min",
+        "3 h 40 min",
+        "2 h 5 min",
+        "2 h 40 min",
+        "54 min",
+        "6 min"
+      ]
+    },
+    "order": {
+      "openChat": "Open chat",
+      "items": "Items",
+      "subtotal": "Subtotal",
+      "shipping": "Shipping charged",
+      "timelineTitle": "Timeline",
+      "byRisk": "Orders by risk",
+      "timeline": [
+        {
+          "title": "Deposit link sent",
+          "meta": "10:44 · EGP 200 · not paid yet"
+        },
+        {
+          "title": "Deposit asked automatically",
+          "meta": "10:44 · risk 72 is above your limit of 60"
+        },
+        {
+          "title": "Size changed M → L",
+          "meta": "10:43"
+        },
+        {
+          "title": "The customer replied on WhatsApp",
+          "meta": "10:42"
+        },
+        {
+          "title": "Confirmation message delivered and read",
+          "meta": "10:30"
+        },
+        {
+          "title": "Order created",
+          "meta": "10:28 · Shopify"
+        }
+      ]
+    },
+    "orders": {
+      "title": "Orders",
+      "create": "Create order",
+      "allStores": "All stores",
+      "source": "Came from",
+      "city": "City",
+      "statusTitle": "Status",
+      "status": [
+        "All orders",
+        "New",
+        "Confirming",
+        "Awaiting deposit",
+        "Ready to ship",
+        "Delivered",
+        "Cancelled"
+      ]
     }
   }
 }

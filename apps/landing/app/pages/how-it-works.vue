@@ -27,9 +27,9 @@ const rules = computed(() => [
     <section class="wrap pt-8 pb-12 lg:pt-18 lg:pb-20">
       <ol class="border-t-2 border-indigo">
         <li v-for="(s, i) in steps" :key="i" v-reveal class="grid grid-cols-1 gap-x-10 gap-y-4 border-b border-line py-7 lg:grid-cols-[110px_1fr_minmax(0,440px)] lg:py-11">
-          <span class="text-[15px] font-semibold" :class="i === 0 ? 'text-indigo' : 'text-muted'" dir="ltr">{{ no(i + 1) }} / {{ no(steps.length) }}</span>
+          <span class="text-[15px] font-semibold" :class="i === 0 ? 'text-indigo' : 'text-muted'"><bdi dir="ltr">{{ no(i + 1) }} / {{ no(steps.length) }}</bdi></span>
           <div>
-            <h2 class="font-display text-[24px] leading-tight font-bold lg:text-[30px]">{{ s.title }}</h2>
+            <h2 class="font-display text-[24px] leading-tight font-bold lg:text-[32px]">{{ s.title }}</h2>
             <p class="mt-2.5 max-w-[30em] text-muted">{{ s.body }}</p>
           </div>
 

@@ -39,13 +39,15 @@ usePageSeo('features', {
     </section>
 
     <section class="band">
-      <div class="wrap grid grid-cols-1 items-center gap-7 py-9 lg:grid-cols-[1.1fr_1fr] lg:gap-14 lg:py-14">
+      <div class="wrap pt-9 pb-9 lg:pt-14 lg:pb-16">
         <figure>
-          <FeatureVisual :key="feature" :slug="feature" />
-          <figcaption class="mt-3 text-[14.5px] text-muted">{{ t('features.sampleNote') }}</figcaption>
+          <!-- a product screen from 1024 px, the compact card on a phone -->
+          <FeatureScreen :key="feature" :slug="feature" class="desk:-mx-8 max-lg:hidden" />
+          <FeatureVisual :key="`${feature}-card`" :slug="feature" pins class="lg:hidden" />
+          <figcaption class="mt-3 flex items-baseline gap-3 text-[14.5px] text-muted desk:-mx-8 desk:px-8"><span class="chip chip-out bg-surface max-lg:hidden">{{ t('board.sample') }}</span>{{ t('features.sampleNote') }}</figcaption>
         </figure>
-        <ol>
-          <li v-for="(p, i) in points" :key="i" v-reveal="i * 80" class="flex gap-3.5 border-t border-line py-4 first:border-t-0 max-lg:first:border-t lg:py-5">
+        <ol class="mt-6 grid grid-cols-1 border-line max-lg:border-b lg:mt-9 lg:grid-cols-3 lg:gap-10">
+          <li v-for="(p, i) in points" :key="i" v-reveal="i * 80" class="flex gap-3.5 max-lg:border-t max-lg:border-line max-lg:py-4">
             <span class="mt-0.5 grid size-7 flex-none place-items-center rounded-full bg-indigo text-[14px] font-bold text-white" dir="ltr" aria-hidden="true">{{ i + 1 }}</span>
             <div>
               <h2 class="font-display text-[19px] leading-snug font-bold lg:text-[21px]">{{ p.title }}</h2>
@@ -56,13 +58,14 @@ usePageSeo('features', {
       </div>
     </section>
 
-    <section class="wrap py-12 lg:py-20">
-      <h2 v-reveal class="h-section mb-6 lg:mb-8 lg:!text-[34px]">{{ t('features.title') }}</h2>
+    <section class="wrap py-9 lg:py-20">
+      <h2 v-reveal class="mb-4 font-display text-[24px] leading-[1.3] font-bold lg:mb-8 lg:text-[34px]">{{ t('features.title') }}</h2>
       <ul class="border-b border-line">
-        <li v-for="(s, i) in others" :key="s" v-reveal="i * 60" class="grid grid-cols-1 items-center gap-x-6 gap-y-1 border-t border-line py-4 lg:grid-cols-[1fr_1.6fr_auto] lg:py-3">
-          <h3 class="font-display text-[19px] font-bold lg:text-[21px]">{{ t(`features.items.${s}.title`) }}</h3>
-          <p class="text-[16px] text-muted">{{ t(`features.items.${s}.short`) }}</p>
-          <MoreLink :to="localePath(`/features/${s}`)" :about="t(`features.items.${s}.about`)">{{ t('cta.learnMore') }}</MoreLink>
+        <li v-for="(s, i) in others" :key="s" v-reveal="i * 60" class="relative grid grid-cols-[1fr_auto] items-center gap-x-6 border-t border-line py-3 lg:grid-cols-[1fr_1.6fr_auto]">
+          <h3 class="text-[17px] font-semibold lg:font-display lg:text-[21px] lg:font-bold">{{ t(`features.items.${s}.title`) }}</h3>
+          <p class="text-[14.5px] text-muted max-lg:col-start-1 lg:text-[16px]">{{ t(`features.items.${s}.short`) }}</p>
+          <!-- on a phone the whole row is the link, with a chevron -->
+          <MoreLink :to="localePath(`/features/${s}`)" :about="t(`features.items.${s}.about`)" class="max-lg:col-start-2 max-lg:row-span-2 max-lg:row-start-1 max-lg:static max-lg:after:absolute max-lg:after:inset-0"><span class="max-lg:sr-only">{{ t('cta.learnMore') }}</span></MoreLink>
         </li>
       </ul>
     </section>

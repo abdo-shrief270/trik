@@ -21,6 +21,8 @@ const links = computed(() => [
   { to: localePath('/pricing'), label: t('nav.pricing') },
   { to: localePath('/help'), label: t('nav.help') },
 ])
+/** A section stays marked on the pages under it: Features on a feature's page, Help on a guide. */
+const inSection = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 </script>
 
 <template>
@@ -38,8 +40,8 @@ const links = computed(() => [
           v-for="l in links"
           :key="l.to"
           :to="l.to"
-          class="flex items-center border-b-2 border-transparent pt-0.5 text-soft transition-colors hover:text-text"
-          active-class="!border-indigo font-semibold !text-text"
+          class="flex items-center border-b-2 pt-0.5 transition-colors hover:text-text"
+          :class="inSection(l.to) ? 'border-indigo font-semibold text-text' : 'border-transparent text-soft'"
         >
           {{ l.label }}
         </NuxtLink>
@@ -83,7 +85,7 @@ const links = computed(() => [
         <div class="wrap">
           <ul>
             <li v-for="l in links" :key="l.to" class="border-b border-line">
-              <NuxtLink :to="l.to" class="flex min-h-14 items-center text-[19px] font-semibold text-text" active-class="!text-indigo">{{ l.label }}</NuxtLink>
+              <NuxtLink :to="l.to" class="flex min-h-14 items-center text-[19px] font-semibold" :class="inSection(l.to) ? 'text-indigo' : 'text-text'">{{ l.label }}</NuxtLink>
             </li>
           </ul>
           <StartButton size="lg" class="mt-6 w-full" />

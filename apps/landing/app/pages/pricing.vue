@@ -41,11 +41,11 @@ const open = ref<number | null>(0)
         <li
           v-for="(p, i) in plans"
           :key="i"
-          class="relative flex flex-col border-t-2 p-6 transition-colors duration-glide max-lg:rounded-card max-lg:border-x max-lg:border-b lg:border-s lg:p-8 lg:first:border-s-0"
-          :class="pick === i ? 'border-t-indigo bg-surface-selected max-lg:border-x-indigo-soft max-lg:border-b-indigo-soft' : 'border-t-transparent max-lg:border-line max-lg:border-t-line max-lg:border-t lg:border-s-line'"
+          class="relative flex flex-col border-t-2 p-6 transition-colors duration-glide max-lg:rounded-card max-lg:border-x max-lg:border-b lg:border-s lg:p-8 lg:border-s-line lg:first:border-s-0"
+          :class="pick === i ? 'border-t-indigo bg-surface-selected max-lg:border-x-indigo max-lg:border-b-indigo' : 'border-t-transparent max-lg:border-line max-lg:border-t-line max-lg:border-t'"
         >
           <div class="flex items-center justify-between gap-3">
-            <h2 class="font-display text-[26px] font-bold">{{ p.name }}</h2>
+            <h2 class="font-display text-[24px] font-bold lg:text-[28px]">{{ p.name }}</h2>
             <span v-if="pick === i" class="chip rise bg-indigo text-white">{{ t('pricing.recommended') }}</span>
           </div>
           <p class="mt-1 text-muted">{{ p.for }}</p>

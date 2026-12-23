@@ -37,15 +37,8 @@ function onProseClick(event: MouseEvent) {
 }
 
 // The contents list marks the section being read.
-const current = ref(guide.headings[0]?.id ?? '')
 const article = useTemplateRef<HTMLElement>('article')
-function markCurrent() {
-  // the last heading that has reached the top of the reading area (under the fixed header)
-  const passed = [...(article.value?.querySelectorAll<HTMLElement>('h2[id], h3[id]') ?? [])].filter((el) => el.getBoundingClientRect().top <= 120)
-  current.value = passed.at(-1)?.id ?? guide?.headings[0]?.id ?? ''
-}
-useEventListener('scroll', useThrottleFn(markCurrent, 100, true), { passive: true })
-onMounted(markCurrent)
+const current = useCurrentSection(article, 'h2[id], h3[id]', guide.headings[0]?.id ?? '')
 
 // After "Previous"/"Next" the page changes under a keyboard or screen-reader user: move focus to the new h1 (not on
 // a first load, a search result or a link inside the text, where the browser's own behaviour is right).
@@ -67,13 +60,13 @@ onMounted(() => {
             <li><NuxtLink :to="localePath('/help')" class="inline-flex min-h-11 items-center font-semibold text-indigo hover:underline lg:min-h-8">{{ t('help.eyebrow') }}</NuxtLink></li>
             <template v-if="category">
               <li aria-hidden="true" class="text-muted">›</li>
-              <li class="font-semibold text-indigo-strong">{{ t(`help.categories.${category}.title`) }}</li>
+              <li><NuxtLink :to="`${localePath('/help')}#topic-${category}`" class="inline-flex min-h-11 items-center font-semibold text-indigo hover:underline lg:min-h-8">{{ t(`help.categories.${category}.title`) }}</NuxtLink></li>
             </template>
             <li aria-hidden="true" class="text-muted">›</li>
             <li class="text-muted" aria-current="page">{{ guide.title }}</li>
           </ol>
         </nav>
-        <h1 ref="heading" tabindex="-1" class="mt-2 max-w-[20em] font-display text-[30px] leading-[1.2] font-bold tracking-[-0.03em] focus:outline-none lg:text-[44px] lg:leading-[1.1]">{{ guide.title }}</h1>
+        <h1 ref="heading" tabindex="-1" class="mt-2 max-w-[20em] font-display text-[32px] leading-[1.35] font-bold tracking-[-0.03em] focus:outline-none lg:text-[48px] lg:leading-[1.1] rtl:lg:leading-[1.3]">{{ guide.title }}</h1>
         <p class="mt-3.5 max-w-[36em] text-[17px] text-soft lg:text-[19px]">{{ guide.description }}</p>
         <p class="mt-3.5 text-[14.5px] text-muted"><time :datetime="guide.updated">{{ t('help.guide.updated', { date }) }}</time></p>
       </div>
@@ -83,10 +76,10 @@ onMounted(() => {
       <div class="grid grid-cols-1 gap-7 lg:grid-cols-[240px_minmax(0,760px)] lg:gap-18">
         <!-- Contents: beside the text and sticky on wide screens, a closed fold above it on a phone. -->
         <nav :aria-label="t('help.guide.contents')" class="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto">
-          <details class="card group lg:hidden">
+          <details open class="card group lg:hidden">
             <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 font-semibold [&::-webkit-details-marker]:hidden">
               {{ t('help.guide.contents') }}
-              <svg class="size-4 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              <svg class="size-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" class="group-open:hidden" /></svg>
             </summary>
             <ol class="border-t border-line px-4 py-2">
               <li v-for="h in guide.headings" :key="h.id">

@@ -25,7 +25,7 @@ const { style, move, leave } = useMagnetic(0.2)
 const classes = computed(() => [
   'group relative inline-flex select-none items-center justify-center gap-2 rounded-card border font-semibold whitespace-nowrap',
   'transition-[background-color,border-color,color,transform] duration-base ease-out-expo disabled:cursor-not-allowed disabled:opacity-55',
-  props.size === 'lg' ? 'min-h-12 px-5 text-base' : 'min-h-11 px-4 text-[15px]',
+  props.size === 'lg' ? 'min-h-12 px-5 text-base max-sm:min-h-14' : 'min-h-11 px-4 text-[15px]',
   {
     primary: 'border-indigo bg-indigo text-white hover:border-indigo-strong hover:bg-indigo-strong',
     light: 'border-transparent bg-(--trik-color-white) text-(--trik-color-night) hover:bg-(--trik-color-indigo-soft)',
