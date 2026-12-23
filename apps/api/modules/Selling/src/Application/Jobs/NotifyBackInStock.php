@@ -12,10 +12,12 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Support\Facades\Log;
 use Modules\Selling\Application\StockAlerts;
+use Modules\Selling\Application\StockAlertsCarry;
 
 /**
  * Back-in-stock alerts of one workspace (#199), capped per run (`selling.stock_alerts_per_run`). One job per workspace
- * at a time (unique by workspace); the scheduler queues it again while alerts are due.
+ * at a time (unique by workspace); the scheduler queues it again while alerts are due. A run that stops at the cap
+ * carries the workspace to the scheduler's next run (StockAlertsCarry).
  */
 final class NotifyBackInStock implements ShouldBeUnique, ShouldQueue
 {
@@ -41,6 +43,10 @@ final class NotifyBackInStock implements ShouldBeUnique, ShouldQueue
             }
             $result = $alerts->notifyDue(max(1, (int) config('selling.stock_alerts_per_run', 200)));
             Log::info('selling.back_in_stock', $result);
+            if ($result['capped']) {
+                // more are due: the next five-minute run queues this workspace again (not only the next full sweep)
+                StockAlertsCarry::add($this->workspaceId);
+            }
         });
     }
 }

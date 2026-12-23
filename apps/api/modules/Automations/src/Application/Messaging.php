@@ -21,6 +21,7 @@ use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\WhatsApp\Domain\Template;
 
 /**
  * An automation's messages (#248), with the rules every automatic message follows:
@@ -38,6 +39,9 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  */
 final class Messaging
 {
+    /** @var array<string, Template|Problem> a template step's approval looked up before its transaction */
+    private array $prefetched = [];
+
     public function __construct(
         private readonly SendMessage $sender,
         private readonly NumberTemplates $templates,
@@ -140,7 +144,7 @@ final class Messaging
         $message = new TemplateMessage((string) ($template['name'] ?? ''), (string) ($template['language'] ?? ''), $params === [] ? [] : [['type' => 'body', 'parameters' => $params]]);
 
         try {
-            $approved = $this->templates->approvedTemplate($numberId, $message, ['marketing', 'utility']);
+            $approved = $this->approved($numberId, $message);
         } catch (Problem $e) {
             if ($e->status >= 500) {
                 throw $e; // the provider is down: the job is retried
@@ -167,6 +171,57 @@ final class Messaging
         return ['number_id' => $numberId, 'phone' => $contact['phone'], 'message' => $message, 'cost' => $cost,
             'outcome' => ['number_id' => $numberId, 'template' => $message->name, 'language' => $message->language, 'category' => $category,
                 'params' => array_column($params, 'text')]];
+    }
+
+    /**
+     * A template step's approval, looked up before the step's transaction (RunEngine): the provider may be asked when
+     * the number's cached list lacks it, which must never happen while the run's row is locked. The answer (or the
+     * refusal) is kept for that number and template only, and used once.
+     *
+     * @param  array<string, mixed>  $step
+     */
+    public function prefetchTemplate(array $step, RunFacts $facts): void
+    {
+        $this->prefetched = [];
+        $contact = $facts->contact();
+        if ($contact === null || $contact['blocked']) {
+            return;
+        }
+        $numberId = $this->number($step, $facts->window()['number_id']);
+        $template = is_array($step['template'] ?? null) ? $step['template'] : [];
+        if ($numberId === null) {
+            return;
+        }
+        $message = new TemplateMessage((string) ($template['name'] ?? ''), (string) ($template['language'] ?? ''), []);
+        $key = self::templateKey($numberId, $message);
+        try {
+            $this->prefetched[$key] = $this->templates->approvedTemplate($numberId, $message, ['marketing', 'utility']);
+        } catch (Problem $e) {
+            $this->prefetched[$key] = $e;
+        }
+    }
+
+    public function forgetPrefetched(): void
+    {
+        $this->prefetched = [];
+    }
+
+    /** @throws Problem */
+    private function approved(string $numberId, TemplateMessage $message): Template
+    {
+        $key = self::templateKey($numberId, $message);
+        $found = $this->prefetched[$key] ?? null;
+        unset($this->prefetched[$key]);
+        if ($found instanceof Problem) {
+            throw $found;
+        }
+
+        return $found ?? $this->templates->approvedTemplate($numberId, $message, ['marketing', 'utility']);
+    }
+
+    private static function templateKey(string $numberId, TemplateMessage $message): string
+    {
+        return $numberId."\n".$message->name."\n".$message->language;
     }
 
     /** @param StepOutcome|array{number_id: string, phone: string, message: OutgoingMessage, outcome: array<string, mixed>, cost: int} $plan */

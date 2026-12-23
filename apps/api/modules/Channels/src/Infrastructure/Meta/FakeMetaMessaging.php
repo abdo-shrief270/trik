@@ -15,7 +15,8 @@ use Modules\Channels\Domain\Meta\PrivateReplySent;
  * what was asked in `calls`, for tests. Bound per request (scoped), so nothing carries over under Octane.
  *
  * Failures on purpose: a code `fake-invalid` (token-invalid), text containing `[fail]` (meta-error), `[retry]`
- * (rate-limited, retryable), `[window]` (window-closed); a recipient or comment id `unavailable` (recipient-unavailable).
+ * (rate-limited, retryable), `[window]` (window-closed), `[timeout]` (meta-no-answer: sent, no answer), `[5xx]`
+ * (meta-unavailable after Meta got it: outcome unknown); a recipient or comment id `unavailable` (recipient-unavailable).
  */
 final class FakeMetaMessaging implements MetaMessagingClient
 {
@@ -122,6 +123,8 @@ final class FakeMetaMessaging implements MetaMessagingClient
             str_contains($text, '[fail]') => throw new MetaRequestFailed('Meta refused the message.'),
             str_contains($text, '[retry]') => throw new MetaRequestFailed('Meta asked to slow down.', 'rate-limited', true),
             str_contains($text, '[window]') => throw new MetaRequestFailed('Outside the allowed window.', 'window-closed'),
+            str_contains($text, '[timeout]') => throw new MetaRequestFailed('Meta did not answer.', 'meta-no-answer', true),
+            str_contains($text, '[5xx]') => throw new MetaRequestFailed('Meta failed.', 'meta-unavailable', true, outcomeUnknown: true),
             default => null,
         };
     }

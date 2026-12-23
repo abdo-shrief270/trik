@@ -74,6 +74,10 @@ final class Comments
      * Graph client's (15 s in all), and a claim that got old before Meta was asked (a stalled worker: Redis, the
      * database) is given back instead of posting: whoever may take it over next never posts next to a request still on
      * its way. A late failure gives back only its own claim, never a newer one.
+     *
+     * Only an answer that proves nothing was posted (a refusal, a connection never made, the limit) gives the claim back
+     * at once. When Meta got the request and the outcome is unknown (a read timeout, a 5xx, a success without an id)
+     * the claim stays until it gets stale (503 `meta-no-answer`), so a retry never posts twice.
      */
     public function reply(string $commentId, string $text, ?string $userId): Comment
     {
@@ -94,9 +98,17 @@ final class Comments
                 throw new MetaRequestFailed('The claim got old before Meta was asked.', 'meta-unavailable', true);
             }
             $id = $this->clients->for($account->workspace_id)->publicReply($this->kind($account), $token, $comment->comment_id, $text);
-        } catch (MetaRequestFailed|Problem $e) {
+        } catch (MetaRequestFailed $e) {
+            if ($e->mayHaveBeenCarriedOut()) {
+                // Meta got it and may have posted (a read timeout, a 5xx): the claim holds until it gets stale, so a
+                // retry in the meantime is refused instead of posting a second reply
+                throw new Problem(503, 'meta-no-answer', 'Service Unavailable', 'Meta did not confirm the reply: it may be on the post already. Check the post; you can try again in a few minutes.', [], ['Retry-After' => (string) self::claimSeconds()]);
+            }
             $giveBack();
-            throw $e instanceof Problem ? $e : self::problem($e);
+            throw self::problem($e);
+        } catch (Problem $e) {
+            $giveBack();
+            throw $e;
         }
         Comment::query()->whereKey($comment->id)->update(['public_reply_id' => $id, 'status' => 'done', 'updated_at' => now()]);
 

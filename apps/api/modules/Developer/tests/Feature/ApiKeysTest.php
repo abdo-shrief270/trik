@@ -70,8 +70,7 @@ it('refuses missing, malformed, unknown, revoked and store keys, and slows down 
     [$id, $key] = devKey($this->owner, ['orders:read']);
     devApi('', 'GET', 'me')->assertUnauthorized()->assertJsonPath('code', 'invalid-api-key');
     devApi('trk_dev_nothex00_'.str_repeat('a', 40), 'GET', 'me')->assertUnauthorized();
-    // a wrong last character (never the one it has: the key is random, it may end in Z)
-    devApi(substr($key, 0, -1).(str_ends_with($key, 'Z') ? 'Y' : 'Z'), 'GET', 'me')->assertUnauthorized();
+    devApi(substr($key, 0, -1).(str_ends_with($key, 'Z') ? 'Y' : 'Z'), 'GET', 'me')->assertUnauthorized(); // one key in 62 ends in Z: still a wrong key
     devApi(str_replace('trk_dev_', 'trk_live_', $key), 'GET', 'me')->assertUnauthorized();
 
     inboxAs($this->owner['headers'])->deleteJson("/v1/developer/keys/{$id}")->assertNoContent();
