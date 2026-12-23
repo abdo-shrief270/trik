@@ -90,7 +90,8 @@ it('saves the list\'s filters as a segment that matches the same customers', fun
 
 it('sums up the workspace\'s consent and the latest changes, masked for people without phones', function (): void {
     $owner = ownerWithWorkspace('Consent Store');
-    [$a, $b] = inWs($owner['workspace'], fn (): array => array_values(app(ContactDirectory::class)->resolve(['201011111111' => 'Aya', '201022222222' => 'Basma'])));
+    $ids = inWs($owner['workspace'], fn (): array => app(ContactDirectory::class)->resolve(['201011111111' => 'Aya', '201022222222' => 'Basma']));
+    [$a, $b] = [$ids['201011111111'], $ids['201022222222']];
     inWs($owner['workspace'], fn () => app(ContactDirectory::class)->resolve(['201033333333' => 'Carma']));
     inboxAs($owner['headers'])->putJson("/v1/contacts/{$a}/consent", ['purpose' => 'marketing', 'status' => 'granted', 'attested' => true])->assertOk();
     inboxAs($owner['headers'])->putJson("/v1/contacts/{$b}/consent", ['purpose' => 'marketing', 'status' => 'granted', 'attested' => true])->assertOk();
