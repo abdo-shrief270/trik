@@ -103,7 +103,13 @@ final class AppServiceProvider extends ServiceProvider
 
         $this->app->make(QueueTenancy::class)->register($this->app->make('queue'), $this->app->make('events'));
 
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        RateLimiter::for('api', function (Request $request): Limit {
+            $person = $request->user()?->getAuthIdentifier();
+
+            return $person !== null
+                ? Limit::perMinute((int) config('trik.api.rate_per_minute'))->by('user:'.$person)
+                : Limit::perMinute((int) config('trik.api.guest_rate_per_minute'))->by('ip:'.$request->ip());
+        });
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(20)->by((string) $request->ip()));
         RateLimiter::for('health', fn (Request $request) => Limit::perMinute(60)->by((string) $request->ip()));
     }

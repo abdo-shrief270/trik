@@ -24,6 +24,14 @@ return [
         ],
     ],
 
+    // The general limit of the API (RateLimiter 'api'), per minute: per signed-in person, wherever they are, and per address
+    // for requests nobody is signed in to. A screen asks for 10 to 30 things as it opens, and people keep several tabs.
+    // The stricter named limits (sign-in, search, exports, public pages) come on top.
+    'api' => [
+        'rate_per_minute' => max(1, (int) env('API_RATE_PER_MINUTE', 600)),
+        'guest_rate_per_minute' => 120,
+    ],
+
     // Largest accepted request body (also enforce at the edge).
     'max_body_bytes' => [
         'api' => (int) env('MAX_BODY_BYTES_API', 2 * 1024 * 1024),

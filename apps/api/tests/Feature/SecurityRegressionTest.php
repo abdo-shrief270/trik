@@ -271,3 +271,25 @@ it('R2-04: method spoofing is refused', function (): void {
     $this->flushHeaders()->withHeaders($this->owner['headers'])
         ->postJson('/v1/workspaces', ['name' => 'x', '_method' => 'DELETE'])->assertStatus(400);
 });
+
+it('limits a signed-in person at 600 requests a minute and an address without a session at 120', function (): void {
+    $user = User::factory()->create()->fresh();
+    $limit = fn (): string => (string) $this->getJson('/v1/auth/me')->headers->get('X-RateLimit-Limit');
+
+    // no session: per address
+    Route::middleware('api')->get('/v1/_open', fn (): array => ['ok' => true]);
+    $this->getJson('/v1/_open')->assertOk()->assertHeader('X-RateLimit-Limit', '120');
+    // a browser session and a token: the person's own limit, one count wherever they are
+    $this->actingAs($user);
+    expect($limit())->toBe('600');
+    config(['trik.api.rate_per_minute' => 3]);
+    $this->getJson('/v1/auth/me')->assertOk();
+    app('auth')->forgetGuards();
+    $this->withToken($user->createToken('t')->plainTextToken)->withServerVariables(['REMOTE_ADDR' => '203.0.113.9']);
+    $this->getJson('/v1/auth/me')->assertOk();
+    $this->getJson('/v1/auth/me')->assertStatus(429)->assertHeader('Retry-After')->assertJsonPath('code', 'rate-limited');
+
+    // someone else at the same address is not held back
+    app('auth')->forgetGuards();
+    $this->withToken(User::factory()->create()->createToken('t')->plainTextToken)->getJson('/v1/auth/me')->assertOk();
+});

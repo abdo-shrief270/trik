@@ -144,12 +144,13 @@ export const MAX_RETRY_AFTER_MS = 10_000
 /**
  * Runs `fn`, trying again after each delay while it fails transiently (isTransient). Other errors are thrown at once.
  * A server that says when to come back (Retry-After) is waited for, if that is soon; otherwise the error is thrown
- * at once rather than asking again too early.
+ * at once rather than asking again too early. `patience`: how long that may be, for a caller with a screen that counts down.
  */
 export async function withRetry<T>(
   fn: () => Promise<T>,
   delays: number[] = [1500, 4000],
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  patience: number = MAX_RETRY_AFTER_MS,
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -158,7 +159,7 @@ export async function withRetry<T>(
       const delay = delays[attempt]
       if (delay === undefined || !isTransient(e)) throw e
       const after = e instanceof ApiError && e.problem.retryAfter !== undefined ? e.problem.retryAfter * 1000 : 0
-      if (after > MAX_RETRY_AFTER_MS) throw e
+      if (after > patience) throw e
       await sleep(Math.max(delay, after))
     }
   }
