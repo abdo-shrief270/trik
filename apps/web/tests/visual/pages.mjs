@@ -26,6 +26,10 @@ export const WEB = [
   ['contact', `/contacts/${ORDER}`], ['contact-edit', `/contacts/${ORDER}`], ['contact-block', `/contacts/${ORDER}`], ['contacts-export', '/contacts?exports=1'],
   ['contacts-filters', '/contacts?tier=vip'], ['contacts-filtered', `/contacts?tier=vip&mc=granted&flag=any&q=${encodeURIComponent('منى')}`],
   ['contacts-import', '/contacts/import'], ['contacts-import-check', '/contacts/import'], ['settings-custom-fields', '/settings/custom-fields'], ['settings-custom-fields-new', '/settings/custom-fields'],
+  // segments, deals, follow-ups, products (W13 to W15, W17), a row open in the end panel, and their dialogs
+  ['contacts-panel', '/contacts'], ['contacts-add', '/contacts'], ['contacts-save-segment', '/contacts?tier=vip&mc=granted'], ['contact-flag', `/contacts/${ORDER}`],
+  ['segments', '/contacts/segments'], ['segments-new', '/contacts/segments?s=new'], ['deals', '/contacts/deals'], ['deals-list', '/contacts/deals?view=list'], ['deal', `/contacts/deals?deal=${uuid('deal', 4)}`], ['deal-new', '/contacts/deals'], ['deals-pipeline', '/contacts/deals'],
+  ['tasks', '/contacts/tasks'], ['task', `/contacts/tasks?task=${uuid('task', 2)}`], ['products', '/products'], ['product', '/products'], ['product-new', '/products'], ['products-alerts', '/products?alerts=waiting'], ['products-collections', '/products'],
   // team and hours: the four tabs, the team and agent dialogs, the status menu, the inbox's overdue filter and assignment history
   ['settings-team-hours', '/settings/team-hours'], ['settings-team-hours-assignment', '/settings/team-hours?tab=assignment'], ['settings-team-hours-teams', '/settings/team-hours?tab=teams'], ['settings-team-hours-team-new', '/settings/team-hours?tab=teams'],
   ['settings-team-hours-panel', '/settings/team-hours?tab=panel'], ['settings-team-hours-agent', '/settings/team-hours?tab=panel'], ['shell-status', '/inbox'], ['inbox-overdue', '/inbox?od=1'], ['inbox-assignment', `/inbox?c=${CONVERSATION}&p=customer`],
@@ -96,13 +100,13 @@ export const WEB_STATES = {
   empty: ['settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support', 'returns', 'confirmations-calls', 'comments', 'duplicates', 'notifications', 'automations', 'automation-runs', 'campaign-consent'],
   notifyoff: ['notifications'],
   gone: ['widget'],
-  firstrun: ['home', 'setup', 'setup-store'],
+  firstrun: ['home', 'setup', 'setup-store', 'segments', 'deals', 'tasks', 'products'],
   // reports: an agent sees only their own numbers; the month's budget nearly spent with the hard stop on (the meter,
   // the settings, and a campaign the budget refuses before it is sent)
   agentown: ['reports-agents', 'home'],
   budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
-  error: ['support', 'support-ticket', 'home', 'order', 'returns', 'confirmations-calls', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'comments', 'duplicates', 'notifications', 'campaigns', 'automations', 'automation'],
-  loading: ['support', 'support-ticket', 'reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'returns', 'confirmations-calls', 'order-labels', 'comments', 'campaigns', 'campaign', 'automations', 'automation'],
+  error: ['home', 'order', 'returns', 'confirmations-calls', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'comments', 'duplicates', 'notifications', 'campaigns', 'automations', 'automation', 'segments', 'deals', 'tasks', 'products', 'contact', 'support', 'support-ticket'],
+  loading: ['reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'returns', 'confirmations-calls', 'order-labels', 'comments', 'campaigns', 'campaign', 'automations', 'automation', 'contact', 'segments', 'deals', 'tasks', 'products', 'support', 'support-ticket'],
   closed: ['inbox-chat', 'inbox-template'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
@@ -130,11 +134,25 @@ export const WEB_STATES = {
   ticketmissing: ['support-ticket'],
 }
 
+const HQ_WS = `/workspaces/${ORDER}`
 export const ADMIN = [
-  ['overview', '/'], ['desk', '/desk'], ['desk-ticket', `/desk/${ORDER}`], ['workspaces', '/workspaces'], ['workspace', `/workspaces/${ORDER}`], ['workspace-billing', `/workspaces/${ORDER}?tab=billing`], ['workspace-billing-credit', `/workspaces/${ORDER}?tab=billing`], ['plans', '/plans'], ['plans-edit', '/plans'], ['plans-confirm', '/plans'], ['coupons', '/coupons'], ['coupons-new', '/coupons'], ['users', '/users'], ['user', `/users/${ORDER}`],
-  ['health', '/health'], ['operations', '/operations'], ['announcements', '/announcements'], ['status', '/status'], ['deletions', '/deletions'], ['audit', '/audit'], ['lab', '/lab'], ['staff', '/staff'],
+  ['overview', '/'], ['desk', '/desk'], ['desk-ticket', `/desk/${ORDER}`], ['workspaces', '/workspaces'], ['workspaces-panel', '/workspaces'],
+  // one workspace, a tab at a time (H4, H5, H25 to H29)
+  ['workspace', HQ_WS], ['workspace-billing', `${HQ_WS}?tab=billing`], ['workspace-billing-credit', `${HQ_WS}?tab=billing`], ['workspace-members', `${HQ_WS}?tab=members`], ['workspace-channels', `${HQ_WS}?tab=channels`],
+  ['workspace-features', `${HQ_WS}?tab=features`], ['workspace-features-override', `${HQ_WS}?tab=features`], ['workspace-support', `${HQ_WS}?tab=support`], ['workspace-audit', `${HQ_WS}?tab=audit`], ['workspace-timeline', `${HQ_WS}?tab=timeline`], ['workspace-suspend', HQ_WS],
+  // feature flags (H21 to H24): a rollout, picks that have no effect yet, a change being written, the emergency off
+  ['features', '/features'], ['features-panel', '/features'], ['feature', '/features/campaigns'], ['feature-picks-ignored', '/features/commerce_sheets'], ['feature-change', '/features/campaigns'], ['feature-emergency', '/features/campaigns'], ['feature-stopped', '/features/deposit_links'],
+  ['releases', '/releases'], ['releases-panel', '/releases'], ['releases-schedule', '/releases'], ['plans-features', '/plans/features'], ['plans-features-change', '/plans/features'],
+  ['plans', '/plans'], ['plans-edit', '/plans'], ['plans-confirm', '/plans'], ['coupons', '/coupons'], ['coupons-new', '/coupons'], ['users', '/users'], ['users-panel', '/users'], ['user', `/users/${ORDER}`],
+  ['health', '/health'], ['operations', '/operations'], ['announcements', '/announcements'], ['status', '/status'], ['deletions', '/deletions'], ['deletions-panel', '/deletions'], ['audit', '/audit'], ['audit-panel', '/audit'], ['lab', '/lab'], ['staff', '/staff'],
+  ['menu', '/'], ['search', '/'],
 ]
-export const ADMIN_STATES = { empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions', 'coupons', 'plans'], error: ['overview', 'workspaces', 'health'], loading: ['overview', 'workspaces'] }
+export const ADMIN_STATES = {
+  empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions', 'coupons', 'plans', 'features', 'releases', 'announcements', 'lab'], error: ['overview', 'workspaces', 'workspace', 'health', 'features', 'feature', 'releases', 'plans-features', 'desk'], loading: ['overview', 'workspaces', 'feature'],
+  // every release held: the banner on the list and on the calendar
+  paused: ['releases', 'features'],
+  ignored: ['feature-picks-ignored'],
+}
 
 /** Arabic at the root, English under /en. */
 export const LANDING = [
@@ -163,8 +181,11 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'confirmations-selected', 'confirmations-drawer', 'confirmations-calls', 'orders', 'order', 'order-new-filled', 'returns-open', 'order-labels', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems', 'sign-up', 'forgot-password', 'forgot-sent', 'reset-password', 'two-factor', 'invite', 'verified', 'verified-setup', 'unsubscribe', 'support', 'support-ticket', 'support-new', 'support-details', 'help', 'help-menu', 'shortcuts', 'unknown-page', 'unknown-page-search', 'unknown-page-guest', 'pay-open', 'pay-paid', 'pay-expired', 'track', 'billing-invoice-print'],
-  admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
+  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'confirmations-selected', 'confirmations-drawer', 'confirmations-calls', 'orders', 'order', 'order-new-filled', 'returns-open', 'order-labels', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems', 'contacts-panel', 'contact', 'contacts-import', 'contacts-import-check', 'segments', 'deals', 'deals-list', 'tasks', 'task', 'products', 'product', 'sign-up', 'forgot-password', 'forgot-sent', 'reset-password', 'two-factor', 'invite', 'verified', 'verified-setup', 'unsubscribe', 'support', 'support-ticket', 'support-new', 'support-details', 'help', 'help-menu', 'shortcuts', 'unknown-page', 'unknown-page-search', 'unknown-page-guest', 'pay-open', 'pay-paid', 'pay-expired', 'track', 'billing-invoice-print'],
+  admin: [
+    'overview', 'desk', 'desk-ticket', 'workspaces', 'workspace', 'workspace-billing', 'workspace-members', 'workspace-channels', 'workspace-features', 'workspace-support', 'workspace-audit', 'workspace-timeline', 'features', 'feature', 'feature-change', 'releases', 'plans-features', 'plans', 'coupons',
+    'users', 'user', 'health', 'operations', 'announcements', 'status', 'deletions', 'audit', 'lab', 'staff', 'sign-in',
+  ],
   landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }
 export const TABLET = { width: 1024, height: 768, phone: false }

@@ -32,6 +32,20 @@ final class ConversationReader
         return $channel === null ? null : (string) $channel;
     }
 
+    /** How many of a person's messages the team hasn't seen (the website chat's "Seen", A15). */
+    public function unreadForIdentity(string $identityId): int
+    {
+        return (int) Conversation::query()->where('identity_id', $identityId)->value('unread_count');
+    }
+
+    /** The teammate a customer's newest open conversation belongs to, or null. */
+    public function assigneeForContact(string $contactId): ?string
+    {
+        $id = Conversation::query()->where('contact_id', $contactId)->where('status', 'open')->orderByDesc('last_message_at')->value('assignee_id');
+
+        return is_string($id) ? $id : null;
+    }
+
     /** @return array{id: string, status: string, unread_count: int, last_message_at: string, last_message_direction: string}|null */
     public function forPhone(string $digits): ?array
     {

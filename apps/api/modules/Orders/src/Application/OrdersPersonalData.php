@@ -24,7 +24,7 @@ use Modules\Orders\Infrastructure\Models\OrderItem;
  */
 final class OrdersPersonalData implements PersonalDataSource
 {
-    public function __construct(private readonly ContactDirectory $contacts) {}
+    public function __construct(private readonly ContactDirectory $contacts, private readonly OrderExports $exports) {}
 
     public function name(): string
     {
@@ -114,6 +114,9 @@ final class OrdersPersonalData implements PersonalDataSource
 
             $count += count($ids);
         });
+        if ($count > 0) {
+            $this->exports->forgetFiles(); // CSV files made before still name the customer
+        }
 
         return $count;
     }

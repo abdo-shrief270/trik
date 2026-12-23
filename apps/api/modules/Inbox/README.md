@@ -215,7 +215,7 @@ short-lived links (`GET /v1/media/{id}/url`), with the inbox's own permissions.
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=&team={id}\|none&overdue=1&contact_id=&blocked=1&channel=whatsapp,messenger,instagram,webchat` (blocked contacts, #72, are left out unless `blocked=1` or `contact_id`) | `inbox.conversations.view` |
+| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=&team={id}\|none&overdue=1&contact_id=&blocked=1&channel=whatsapp,messenger,instagram,webchat&order=any\|none\|{group}&sort=newest\|oldest_waiting` (blocked contacts, #72, are left out unless `blocked=1` or `contact_id`) | `inbox.conversations.view` |
 | GET | `/conversations/{id}` | `inbox.conversations.view` |
 | PATCH | `/conversations/{id}` (`status`, `assignee_id`, `team_id`, `priority`, `tag_ids`) | `inbox.conversations.reply`; assigning others also `inbox.conversations.assign` |
 | POST | `/conversations/bulk` (Idempotency-Key) | `inbox.conversations.reply` (assigning others per conversation: `inbox.conversations.assign`) |
@@ -238,6 +238,25 @@ short-lived links (`GET /v1/media/{id}/url`), with the inbox's own permissions.
 | GET | `/conversations/{id}/assignments` (the assignment timeline, Team module) | `inbox.conversations.view` |
 
 Agents get view and reply; they can take an unassigned conversation or let go of their own.
+
+## Orders in the inbox (W1)
+
+- **Each row's `order`** (`Orders\ConversationOrders`): the customer's most relevant open order: one that needs someone
+  first (to confirm, a deposit, a failed delivery), then the newest. One query for the page. The key is absent without
+  `orders.orders.view`; `risk` is null where `risk` is off. The band is relative to the seller's own limit.
+- **`order=`**: `any`, `none`, `awaiting_confirmation`, `awaiting_deposit`, `high_risk`, `no_reply`, `delivery_issue`
+  (`Orders\OrderGroups`), also through the customer a Messenger, Instagram or website chat person is linked to. Correlated
+  `exists`: hashed once while the group is small, one index probe per customer when a shop has hundreds of thousands of open
+  orders. 403 `orders-not-visible` without the permission. Saved views keep it.
+- **`sort=oldest_waiting`**: only the conversations a customer waits in (`awaiting_since`), the longest first
+  (`inbox_conversations_oldest_waiting_idx`).
+- **`GET /v1/inbox/counts`** (`InboxCounts`): queues, channels, numbers, teammates, order groups and open comments, each
+  counted with the list's own filters. One entry per workspace for 5 seconds, computed by one request while the others wait. No event of its own: clients ask again on
+  `conversation.updated`, `order.updated` and `badges.updated`, and once more `meta.refresh_after` seconds after the last.
+- **`GET …/messages`** also carries `order_events` (the orders' timeline, an allow-list of kinds and fields: no address, no
+  free text) and `payments` (payment links and deposits with today's state, never the link) for the page's time span.
+- **Measured** (50,000 conversations, 100,000 orders in the workspace, three such workspaces, PostgreSQL 19 in Docker):
+  the plain list 3 ms, any `order=` filter 7–22 ms (at 400,000 open orders 12–76 ms), `oldest_waiting` 4 ms, all the counts about 115 ms uncached.
 
 ## Not yet
 

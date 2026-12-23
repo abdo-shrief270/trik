@@ -1,6 +1,7 @@
 /** Pure helpers for the admin app (tested in tests/unit). */
 import type { components } from '../types/api'
 import { intlLocale, relativeTime } from '../../../web/layers/ui/utils/format'
+import { addDays, cairoDay } from './time'
 
 export interface ApiProblem {
   status: number
@@ -9,6 +10,8 @@ export interface ApiProblem {
   errors?: Record<string, string[]>
   /** Why, where one code has several causes (`coupon-invalid`). */
   reason?: string
+  /** `feature-needs`: the features that are in the way, and for how many workspaces. */
+  needs?: { feature: string; workspaces: number }[]
 }
 
 export class ApiError extends Error {
@@ -32,13 +35,14 @@ export class ApiError extends Error {
 /** Any failed response body as a problem (problem+json from the API, anything else from a proxy). */
 export function toProblem(status: number, body: unknown): ApiProblem {
   if (body && typeof body === 'object' && typeof (body as { code?: unknown }).code === 'string') {
-    const b = body as { code: string; detail?: unknown; errors?: unknown; reason?: unknown }
+    const b = body as { code: string; detail?: unknown; errors?: unknown; reason?: unknown; needs?: unknown }
     return {
       status,
       code: b.code,
       detail: typeof b.detail === 'string' ? b.detail : undefined,
       errors: b.errors && typeof b.errors === 'object' ? (b.errors as Record<string, string[]>) : undefined,
       reason: typeof b.reason === 'string' ? b.reason : undefined,
+      ...(Array.isArray(b.needs) ? { needs: b.needs as ApiProblem['needs'] } : {}),
     }
   }
   return { status, code: status === 0 ? 'network' : status === 404 ? 'not-found' : status >= 500 ? 'server-error' : 'generic' }
@@ -139,6 +143,22 @@ export function timelineDetail(kind: string, d: Record<string, unknown>): string
   if (kind.startsWith('staff.') && typeof d.reason === 'string' && d.reason !== '') parts.push(`“${d.reason}”`)
   if (kind.startsWith('staff.') && typeof d.actor === 'string') parts.push(d.actor)
   return parts.join(' · ')
+}
+
+/** Timeline events under headings: today, this week (the 7 days before), earlier this month, then month by month. Newest first, as given. */
+export function timelineSections<T extends { at: string }>(events: readonly T[], now: Date): { id: 'today' | 'week' | 'thisMonth' | 'month'; at: string; events: T[] }[] {
+  const today = cairoDay(now)
+  const week = addDays(today, -7)
+  const out: { id: 'today' | 'week' | 'thisMonth' | 'month'; at: string; key: string; events: T[] }[] = []
+  for (const e of events) {
+    const day = cairoDay(e.at)
+    const id = day === today ? 'today' : day > week ? 'week' : day.slice(0, 7) === today.slice(0, 7) ? 'thisMonth' : 'month'
+    const key = id === 'month' ? day.slice(0, 7) : id
+    const last = out.at(-1)
+    if (last?.key === key) last.events.push(e)
+    else out.push({ id, key, at: e.at, events: [e] })
+  }
+  return out.map(({ id, at, events: list }) => ({ id, at, events: list }))
 }
 
 /** "1,234" in both languages (Western digits; Arabic grouping is the same comma), like the Overview page. */
@@ -297,4 +317,37 @@ export function repoHealth(ok: boolean | null | undefined): { key: 'repoOk' | 'r
   if (ok === true) return { key: 'repoOk', tone: 'success' }
   if (ok === false) return { key: 'repoFailing', tone: 'danger' }
   return null
+}
+
+const STATE_RANK = ['operational', 'maintenance', 'degraded', 'outage']
+interface Published { kind: string; status: string; impact: string; components: readonly string[]; resolved_at: string | null; scheduled_start?: string | null; scheduled_end?: string | null }
+/**
+ * What the public status page shows per component, by the API's own rule (StatusPage::build): maintenance that is
+ * running shows its components as maintenance whatever the signals say, then an open incident only ever makes one look
+ * worse (minor: degraded; major or critical: an outage).
+ */
+export function publicStates(signals: Record<string, string>, published: readonly Published[], components: readonly string[], now: number = Date.now()): Record<string, string> {
+  const open = published.filter((i) => !i.resolved_at)
+  const running = open.filter((i) => i.kind === 'maintenance' && (i.status === 'in_progress'
+    || (i.status === 'scheduled' && !!i.scheduled_start && Date.parse(i.scheduled_start) < now && (!i.scheduled_end || Date.parse(i.scheduled_end) > now))))
+  return Object.fromEntries(components.map((c) => {
+    let state = running.some((i) => i.components.includes(c)) ? 'maintenance' : signals[c] ?? 'operational'
+    for (const i of open) {
+      if (i.kind !== 'incident' || !i.components.includes(c)) continue
+      const declared = i.impact === 'major' || i.impact === 'critical' ? 'outage' : i.impact === 'minor' ? 'degraded' : 'operational'
+      if (STATE_RANK.indexOf(declared) > STATE_RANK.indexOf(state)) state = declared
+    }
+    return [c, state]
+  }))
+}
+
+/**
+ * A cron line as a person says it: every minute, every n minutes, hourly. Anything else is null and stays a cron line:
+ * its hour would need the scheduler's time zone, which the API does not send.
+ */
+export function cronWords(expression: string): { key: 'minute' | 'minutes' | 'hour'; n: number } | null {
+  if (/^\* \* \* \* \*$/.test(expression)) return { key: 'minute', n: 1 }
+  const step = /^\*\/(\d{1,2}) \* \* \* \*$/.exec(expression)
+  if (step) return { key: 'minutes', n: Number(step[1]) }
+  return /^\d{1,2} \* \* \* \*$/.test(expression) ? { key: 'hour', n: 1 } : null
 }

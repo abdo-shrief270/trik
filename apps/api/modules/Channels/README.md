@@ -226,7 +226,18 @@ id and the recipient's id when Meta names it), `publicReply`, `hideComment`.
   people and rules alike (429 `reply-rate-limited`); a comment over a limit stays open for a person. Meta's own limits
   are higher and change: check them before raising these.
 
+**The post a comment is on (W16).** `channels_posts` keeps what Meta's webhooks say about the business's own posts: a Page's
+`feed` names its new and edited posts (caption, picture; a visitor's post on the Page is skipped) and a comment names its
+post's permalink. Meta is never asked for more, so posts from before the account was connected and Instagram's (its webhooks
+give the media's id only) show null; Meta's picture addresses expire. Each comment's `post` also has its `comments` and
+`open` totals, and the list's `meta.open` counts every open comment.
+
 ## Website chat (#275)
+
+**A15 (the widget's screen):** the session answers `shop` (the workspace's name, and the widget's `logo_url`: an https picture
+the seller sets); messages carry `agent` (the first name of who answered, never more: `Domain\FirstName`); `meta.seen_up_to`
+is the visitor's newest message the team has seen (from the conversation's unread count), pushed as `messages.seen` on the
+visitor's channel when someone opens the conversation.
 
 Widgets (`POST /v1/channels/web-widgets`, `PATCH …/{id}`; `channels.accounts.manage`, flag `webchat`; up to
 `WEBCHAT_MAX_WIDGETS`, 10): a name, **allowed origins** (`https://host[:port]`, http only for localhost; matched exactly

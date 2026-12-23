@@ -1,67 +1,55 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
+import type { ActionRequest } from '~/components/ActionDialog.vue'
 
-/** Workspace deletions (#427): what is waiting for an owner, what runs when, and what already happened. */
+/** Workspace deletions (#427, H10): what is waiting for an owner, what a deletion would remove, what runs when, and what already happened. */
 type Deletion = components['schemas']['AdminWorkspaceDeletion']
 type Filter = 'open' | 'done' | 'cancelled'
+type Impact = { members: number; conversations: number; orders: number; contacts: number; numbers: number; stores: number; invoices: number; open_invoices: number }
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const session = useAdminSession()
 const api = useAdminApi()
-useHead({ title: () => `${t('nav.deletions')} · Trik admin` })
+const { when, num } = useWhen()
+useHead({ title: () => `${t('nav.deletions')} · Trik HQ` })
 
 const filter = ref<Filter>('open')
-const items = ref<Deletion[]>([])
-const next = ref<string | null>(null)
-const loading = ref(false)
-const loadingMore = ref(false)
-const failed = ref(false)
-type Dialog = { title: string; description: string; danger?: boolean; fields?: { confirmText?: string; noReason?: boolean }; run: (input: { reason: string }) => Promise<void> }
-const dialog = ref<Dialog | null>(null)
+const { items, next, loading, loadingMore, failed, load, more } = useCursorList<Deletion>((cursor) =>
+  adminCall(() => api.GET('/admin/deletions', { params: { query: { status: filter.value, per_page: 50, ...(cursor ? { cursor } : {}) } } })))
+onMounted(() => load())
+watch(filter, () => { items.value = []; next.value = null; picked.value = null; load() })
+const dialog = ref<ActionRequest | null>(null)
 
-let run = 0
-async function load(cursor?: string) {
-  const mine = ++run
-  if (cursor) loadingMore.value = true
-  else loading.value = true
-  failed.value = false
+const picked = ref<Deletion | null>(null)
+const panel = ref(false)
+const impact = ref<Impact | null>(null)
+const impactFailed = ref(false)
+const isOpen = (d: Deletion) => ['requested', 'scheduled'].includes(d.status)
+async function pick(d: Deletion) {
+  picked.value = d
+  panel.value = true
+  impact.value = null
+  impactFailed.value = false
+  if (!isOpen(d)) return
   try {
-    const res = await adminCall(() => api.GET('/admin/deletions', { params: { query: { status: filter.value, per_page: 50, ...(cursor ? { cursor } : {}) } } }))
-    if (mine !== run) return // another tab was opened meanwhile
-    items.value = cursor ? [...items.value, ...res.data] : res.data
-    next.value = res.meta?.next_cursor ?? null
+    const res = (await adminCall(() => api.GET('/admin/deletions/{deletion}/impact', { params: { path: { deletion: d.id } } }))).data
+    if (picked.value?.id === d.id) impact.value = res
   } catch {
-    if (mine !== run) return
-    if (cursor) useToast().error(t('states.error.more'))
-    else {
-      items.value = []
-      next.value = null
-      failed.value = true
-    }
-  } finally {
-    if (mine === run) {
-      loading.value = false
-      loadingMore.value = false
-    }
+    if (picked.value?.id === d.id) impactFailed.value = true
   }
 }
-onMounted(() => load())
-watch(filter, () => {
-  items.value = []
-  next.value = null
-  load()
-})
-
-const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : '–')
 function replace(d: Deletion): void {
-  items.value = items.value.map((x) => (x.id === d.id ? d : x)).filter((x) => filter.value !== 'open' || ['requested', 'scheduled'].includes(x.status))
+  items.value = items.value.map((x) => (x.id === d.id ? d : x)).filter((x) => filter.value !== 'open' || isOpen(x))
+  if (picked.value?.id === d.id) picked.value = isOpen(d) || filter.value !== 'open' ? d : null
 }
-
+const mayApprove = (d: Deletion) => d.status === 'requested' && session.can('platform.deletions.approve') && !d.yours
 function approve(d: Deletion) {
   dialog.value = {
     title: t('deletions.approve'),
+    target: d.workspace_name,
     description: t('deletions.approveHint', { name: d.workspace_name }),
     danger: true,
+    impact: impact.value ? [{ n: num(impact.value.conversations), label: t('deletions.impact.conversations') }, { n: num(impact.value.orders), label: t('deletions.impact.orders') }, { n: num(impact.value.contacts), label: t('deletions.impact.contacts') }] : undefined,
     fields: { confirmText: d.workspace_name, noReason: true }, // the requester's reason is on record
     run: async () => {
       replace((await adminCall(() => api.POST('/admin/deletions/{deletion}/approve', { params: { path: { deletion: d.id } } }))).data)
@@ -72,6 +60,7 @@ function approve(d: Deletion) {
 function cancel(d: Deletion) {
   dialog.value = {
     title: t('deletions.cancel'),
+    target: d.workspace_name,
     description: t('deletions.cancelHint', { name: d.workspace_name }),
     run: async ({ reason }) => {
       replace((await adminCall(() => api.POST('/admin/deletions/{deletion}/cancel', { params: { path: { deletion: d.id } }, body: { reason } }))).data)
@@ -79,55 +68,79 @@ function cancel(d: Deletion) {
     },
   }
 }
-const tone = (s: Deletion['status']) => (s === 'scheduled' ? 'danger' : s === 'requested' ? 'warning' : 'neutral')
+const tone = (s: Deletion['status']) => (s === 'scheduled' ? 'bad' : s === 'requested' ? 'warn' : 'mute')
 const tabs = computed(() => (['open', 'done', 'cancelled'] as const).map((f) => ({ id: f, label: t(`deletions.filter.${f}`) })))
+const columns = computed<HqColumn[]>(() => [
+  { id: 'workspace', label: t('workspaces.name'), primary: true },
+  { id: 'asked', label: t('deletions.requested') },
+  { id: 'reason', label: t('actions.reason') },
+  { id: 'state', label: t('workspaces.state') },
+  { id: 'runs', label: t(filter.value === 'cancelled' ? 'deletions.cancelled' : filter.value === 'done' ? 'deletions.done' : 'deletions.runs') },
+])
+const IMPACT = ['conversations', 'orders', 'contacts', 'members', 'numbers', 'stores'] as const
 </script>
 
 <template>
-  <UiPage>
-    <UiPageHeader :title="t('nav.deletions')" :subtitle="t('deletions.sub')" />
-
-    <UiTabs id="deletions" :model-value="filter" :label="t('states.deletions.tabsLabel')" :tabs="tabs" class="mb-4" @update:model-value="(v) => (filter = v as Filter)" />
-    <div :id="tabPanelId('deletions', filter)" role="tabpanel" :aria-labelledby="tabDomId('deletions', filter)">
-      <UiCard v-if="failed"><UiErrorState compact :message="t('states.error.list')" :retrying="loading" @retry="load()" /></UiCard>
-      <ul v-else-if="loading && !items.length" class="flex flex-col gap-3" aria-busy="true" data-test="deletions-skeleton">
-        <li class="sr-only">{{ t('ui.loading') }}</li>
-        <li v-for="i in 3" :key="i" class="rounded-card border border-line bg-surface p-5">
-          <UiSkeleton class="h-5 w-48 max-w-full" /><UiSkeleton class="mt-3 h-4 w-full" /><UiSkeleton class="mt-2 h-4 w-2/3" />
-        </li>
-      </ul>
-      <UiCard v-else-if="!items.length">
-        <UiEmptyState v-if="filter === 'open'" variant="done" :title="t('states.empty.deletions.openTitle')" :body="t('states.empty.deletions.openBody')" />
-        <UiEmptyState v-else icon="trash" :title="t(`states.empty.deletions.${filter}Title`)" :body="t(`states.empty.deletions.${filter}Body`)" />
-      </UiCard>
-      <template v-else>
-        <ul class="flex flex-col gap-3">
-          <li v-for="d in items" :key="d.id" class="rounded-card border border-line bg-surface p-5">
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h2 class="min-w-0 text-title font-bold break-words">
-                <NuxtLink v-if="d.status !== 'done'" :to="`/workspaces/${d.workspace_id}`" class="text-indigo hover:underline">{{ d.workspace_name }}</NuxtLink>
-                <template v-else>{{ d.workspace_name }}</template>
-              </h2>
-              <UiBadge :tone="tone(d.status)">{{ t(`deletions.status.${d.status}`) }}</UiBadge>
-              <span class="flex flex-wrap gap-2 sm:ms-auto">
-                <UiButton v-if="d.status === 'requested' && session.can('platform.deletions.approve') && !d.yours" size="sm" variant="danger" @click="approve(d)">{{ t('deletions.approve') }}</UiButton>
-                <UiButton v-if="['requested', 'scheduled'].includes(d.status)" size="sm" variant="secondary" @click="cancel(d)">{{ t('deletions.cancel') }}</UiButton>
-              </span>
-            </div>
-            <p class="mt-2 text-body break-words" dir="auto">“{{ d.reason }}”</p>
-            <dl class="mt-3 grid gap-x-6 gap-y-1 text-sm text-muted sm:grid-cols-2">
-              <div><dt class="inline">{{ t('deletions.requested') }}</dt> <dd class="inline" dir="auto">{{ d.requested_by }} · {{ ago(d.requested_at) }}</dd></div>
-              <div v-if="d.approved_at"><dt class="inline">{{ t('deletions.approved') }}</dt> <dd class="inline" dir="auto">{{ d.approved_by }} · {{ ago(d.approved_at) }}</dd></div>
-              <div v-if="d.status === 'scheduled'" class="font-semibold text-danger"><dt class="inline">{{ t('deletions.runs') }}</dt> <dd class="inline">{{ ago(d.run_after) }}</dd></div>
-              <div v-if="d.status === 'requested' && d.yours" class="text-warning">{{ t('deletions.needsAnother') }}</div>
-              <div v-if="d.cancelled_at"><dt class="inline">{{ t('deletions.cancelled') }}</dt> <dd class="inline" dir="auto">{{ d.cancelled_by }} · {{ ago(d.cancelled_at) }} · “{{ d.cancel_reason }}”</dd></div>
-              <div v-if="d.done_at"><dt class="inline">{{ t('deletions.done') }}</dt> <dd class="inline">{{ ago(d.done_at) }}</dd></div>
-            </dl>
-          </li>
-        </ul>
-        <UiPagination class="mt-4" :loaded="items.length" :has-more="!!next" :loading="loadingMore" @load-more="next && load(next)" />
-      </template>
+  <UiFrame v-model:aside-open="panel" :title="t('nav.deletions')" :aside-label="t('deletions.one')">
+    <template #topbar><HqSub>{{ t('deletions.sub') }}</HqSub></template>
+    <div class="shrink-0 px-gutter pt-1"><UiTabs id="deletions" :model-value="filter" :label="t('states.deletions.tabsLabel')" :tabs="tabs" @update:model-value="(v) => (filter = v as Filter)" /></div>
+    <div :id="tabPanelId('deletions', filter)" role="tabpanel" :aria-labelledby="tabDomId('deletions', filter)" class="min-w-0">
+      <HqTable
+        :caption="t(`deletions.filter.${filter}`)" :columns="columns" :rows="items" :stack-below="680" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
+        :loading="loading" :error="failed" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="more" @row-click="pick"
+      >
+        <template #phone="{ row }"><HqRow press :title="row.workspace_name" :lines="[row.reason, [row.requested_by.split('@')[0], when(row.requested_at)], `${t('deletions.runs')}: ${row.status === 'requested' ? t('deletions.after') : when(row.cancelled_at ?? row.done_at ?? row.run_after)}`]" @press="pick(row)"><template #lead><UiAvatar :id="row.workspace_id" :name="row.workspace_name" square size="sm" /></template><template #end><UiChip :tone="tone(row.status)">{{ t(`deletions.status.${row.status}`) }}</UiChip></template></HqRow></template>
+        <template #cell-workspace="{ row }"><button type="button" class="inline-flex items-center gap-2.5 text-start" @click="pick(row)"><UiAvatar :id="row.workspace_id" :name="row.workspace_name" square size="sm" /><bdi class="font-semibold text-indigo">{{ row.workspace_name }}</bdi></button></template>
+        <template #cell-asked="{ row }"><HqPerson :name="row.requested_by" /><span class="block text-caption text-muted">{{ when(row.requested_at) }}</span></template>
+        <template #cell-reason="{ row }"><span class="break-words"><bdi>{{ row.reason }}</bdi></span></template>
+        <template #cell-state="{ row }"><UiChip :tone="tone(row.status)">{{ t(`deletions.status.${row.status}`) }}</UiChip><span v-if="row.approved_by && row.status === 'scheduled'" class="block text-caption text-muted">{{ t('deletions.approvedBy', { by: row.approved_by.split('@')[0] }) }}</span></template>
+        <template #cell-runs="{ row }"><span :class="row.status === 'scheduled' ? 'font-semibold text-danger' : 'text-muted'">{{ row.status === 'requested' ? t('deletions.after') : when(row.cancelled_at ?? row.done_at ?? row.run_after) }}</span></template>
+        <template #empty>
+          <UiEmptyState v-if="filter === 'open'" variant="done" :title="t('states.empty.deletions.openTitle')" :body="t('states.empty.deletions.openBody')" />
+          <UiEmptyState v-else icon="trash" :title="t(`states.empty.deletions.${filter}Title`)" :body="t(`states.empty.deletions.${filter}Body`)" />
+        </template>
+        <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load()" /></template>
+      </HqTable>
+      <p class="px-gutter py-3 text-caption text-muted">{{ t('deletions.how') }}</p>
     </div>
-    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
-  </UiPage>
+
+    <template v-if="picked" #aside>
+      <UiEndPanel :title="picked.workspace_name" :subtitle="t('deletions.by', { by: picked.requested_by.split('@')[0] })" @close="picked = null">
+        <template #avatar><UiAvatar :id="picked.workspace_id" :name="picked.workspace_name" square /></template>
+        <UiEndPanelSection v-if="isOpen(picked)" :title="t('deletions.what')">
+          <UiErrorState v-if="impactFailed" compact :message="t('deletions.impactFailed')" @retry="pick(picked)" />
+          <UiSkeletonRows v-else-if="!impact" shape="lines" :rows="5" />
+          <template v-else>
+            <HqFacts><HqFact v-for="k in IMPACT" :key="k" :label="t(`deletions.impact.${k}`)" :value="num(impact[k])" /></HqFacts>
+            <p class="mt-2 text-caption text-muted">{{ t('deletions.invoicesKept', { n: num(impact.invoices) }) }}</p>
+          </template>
+        </UiEndPanelSection>
+        <UiEndPanelSection v-if="picked.status === 'requested'" :title="t('deletions.before')">
+          <ul class="flex flex-col gap-2">
+            <li v-if="impact" class="flex items-start gap-2" :class="impact.open_invoices ? 'text-warning' : ''"><UiIcon :name="impact.open_invoices ? 'alert' : 'check'" :size="14" class="mt-1 shrink-0" />{{ impact.open_invoices ? t('deletions.openInvoices', { n: num(impact.open_invoices) }) : t('deletions.noOpenInvoices') }}</li>
+            <li class="flex items-start gap-2"><UiIcon name="info" :size="14" class="mt-1 shrink-0" /><span>{{ t('actions.reason') }}: <span dir="auto">“{{ picked.reason }}”</span></span></li>
+            <li v-if="picked.yours" class="flex items-start gap-2 text-warning"><UiIcon name="alert" :size="14" class="mt-1 shrink-0" />{{ t('deletions.needsAnother') }}</li>
+          </ul>
+        </UiEndPanelSection>
+        <UiEndPanelSection :title="t(isOpen(picked) ? 'deletions.happens' : 'deletions.happened')">
+          <ul v-if="isOpen(picked)" class="flex flex-col gap-2.5">
+            <li class="flex gap-2.5"><span class="mt-1.5 size-2 shrink-0 rounded-pill bg-risk-medium" aria-hidden="true" /><span>{{ picked.approved_at ? t('deletions.approvedAt', { by: picked.approved_by?.split('@')[0] ?? '–', when: when(picked.approved_at) }) : t('deletions.approveStep') }}<span class="block text-caption text-muted">{{ t('deletions.approveStepHint') }}</span></span></li>
+            <li class="flex gap-2.5"><span class="mt-1.5 size-2 shrink-0 rounded-pill bg-danger" aria-hidden="true" /><span>{{ picked.run_after ? when(picked.run_after) : t('deletions.later') }}<span class="block text-caption text-muted">{{ t('deletions.laterHint') }}</span></span></li>
+          </ul>
+          <HqFacts v-else>
+            <HqFact v-if="picked.approved_at" :label="t('deletions.approved')"><HqPerson :name="picked.approved_by" plain /> · {{ when(picked.approved_at) }}</HqFact>
+            <HqFact v-if="picked.cancelled_at" :label="t('deletions.cancelled')"><HqPerson :name="picked.cancelled_by" plain /> · {{ when(picked.cancelled_at) }}</HqFact>
+            <HqFact v-if="picked.cancel_reason" :label="t('actions.reason')"><span dir="auto">“{{ picked.cancel_reason }}”</span></HqFact>
+            <HqFact v-if="picked.done_at" :label="t('deletions.done')" :value="when(picked.done_at)" />
+          </HqFacts>
+        </UiEndPanelSection>
+        <div v-if="isOpen(picked)" class="flex flex-col gap-2">
+          <UiButton v-if="mayApprove(picked)" variant="danger" block :disabled="!impact" @click="approve(picked)">{{ t('deletions.approve') }}</UiButton>
+          <UiButton variant="secondary" block @click="cancel(picked)">{{ t(picked.status === 'requested' ? 'deletions.cancelRequest' : 'deletions.cancel') }}</UiButton>
+          <UiButton v-if="session.can('platform.workspaces.view')" variant="ghost" block :to="`/workspaces/${picked.workspace_id}`">{{ t('workspaces.open') }}</UiButton>
+        </div>
+      </UiEndPanel>
+    </template>
+    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" @stale="load()" />
+  </UiFrame>
 </template>

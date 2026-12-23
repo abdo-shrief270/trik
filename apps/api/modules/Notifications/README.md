@@ -35,6 +35,9 @@ There is no route permission: every query is on the caller's user id, inside the
 | `notification.created`, `notification.read` (real time, `user:{id}`) | Inbox `MentionsCreated` → `mentioned` (**in the note's transaction**, one set-based insert) |
 | | Inbox `ConversationAssigned` → `assigned` to the new assignee (**in its transaction**) |
 | | Orders `OrderDeliveryChanged` (`failed_attempt`) → `delivery_failed` to the order's owner (after commit, best effort) |
+| | Orders `OrderDeliveryChanged` (`returned`) → `order_refused`, `OrderDepositPaid` → `deposit_paid`, `OrderNeedsCall` → `order_needs_call`: to the order's owner, or without one to whoever has the customer's open conversation (after commit, best effort) |
+| | Inbox `CustomersWrote` (WhatsApp) and `AssignedCustomersWrote` (the other channels) → `customer_replied` to the conversation's assignee: one until it is read; a job per webhook batch, and none when nobody has the conversations (`CustomerReplies`) |
+| | WhatsApp `TemplatesApproved` → `template_approved` to whoever made the template, on its first approval (after commit, best effort) |
 | | `IntegrationEvent` `campaign.completed`/`campaign.failed` → `campaign_finished` to its creator (after commit, best effort) |
 
-Events with choices but no producer yet: `customer_replied`, `order_needs_call`, `daily_summary`.
+Events with choices but no producer yet: `daily_summary`.

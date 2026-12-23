@@ -27,6 +27,7 @@ final class NotificationFeed
         'conversation' => 'inbox.conversations.view',
         'order' => 'orders.orders.view',
         'campaign' => 'campaigns.campaigns.view',
+        'template' => 'whatsapp.templates.view',
     ];
 
     public function __construct(
@@ -67,7 +68,7 @@ final class NotificationFeed
      */
     public function present(array $items, callable $allows): array
     {
-        $byType = ['conversation' => [], 'order' => [], 'campaign' => []];
+        $byType = ['conversation' => [], 'order' => [], 'campaign' => [], 'template' => []];
         $actors = [];
         $visible = array_map($allows, self::TARGET_PERMISSIONS);
         foreach ($items as $n) {

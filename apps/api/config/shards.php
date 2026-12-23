@@ -50,10 +50,10 @@ return [
     'shard_tables' => [
         'contacts_contacts', 'contacts_consents', 'contacts_attributes', 'contacts_events', 'contacts_imports', 'contacts_exports',
         // CRM depth (WP27): segments, the pipeline, tasks, duplicates and merges
-        'contacts_segments', 'contacts_pipeline_stages', 'contacts_lost_reasons', 'contacts_deals', 'contacts_tasks', 'contacts_duplicates', 'contacts_merges',
+        'contacts_segments', 'contacts_pipeline_stages', 'contacts_lost_reasons', 'contacts_deals', 'contacts_tasks', 'contacts_duplicates', 'contacts_duplicate_scans', 'contacts_merges',
         // "do not message" tombstones: an erased customer's opt-outs, as a keyed hash of the number (owner decision 2026-12-18)
         'contacts_optout_tombstones',
-        'orders_orders', 'orders_items', 'orders_events', 'orders_change_requests',
+        'orders_orders', 'orders_items', 'orders_events', 'orders_change_requests', 'orders_exports',
         'inbox_conversations', 'inbox_badge_counts', 'inbox_notes', 'inbox_mentions', 'inbox_quick_replies', 'inbox_tags',
         'inbox_conversation_tags', 'inbox_saved_views',
         'whatsapp_numbers', 'whatsapp_messages', 'whatsapp_webhook_events', 'whatsapp_inbound_keys', 'whatsapp_broadcast_sends', 'whatsapp_broadcast_stats',
@@ -74,7 +74,7 @@ return [
         'channels_chat_links', 'channels_tracked_links', 'channels_clicks', 'channels_touches', 'channels_attributions', 'channels_website_buttons',
         // more channels (WP26): Instagram, Messenger, the website chat, comments and their rules
         'channels_accounts', 'channels_identities', 'channels_messages', 'channels_meta_events', 'channels_comments', 'channels_comment_rules',
-        'channels_handoffs', 'channels_connect_sessions', 'channels_commenter_links',
+        'channels_handoffs', 'channels_connect_sessions', 'channels_commenter_links', 'channels_posts',
         'team_settings', 'team_teams', 'team_team_members', 'team_agents', 'team_auto_messages', 'team_assignment_events', 'team_response_breaches',
         'team_coaching_notes', 'team_quality_checklists', 'team_quality_reviews', 'team_targets', 'team_activity_days',
         'billing_subscriptions', 'billing_usage', 'billing_invoices', 'billing_payments', 'billing_payment_methods',

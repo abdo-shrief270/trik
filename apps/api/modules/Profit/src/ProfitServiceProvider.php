@@ -7,12 +7,14 @@ namespace Modules\Profit;
 use App\Support\Features\Features;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Profit\CourierFees;
+use App\Support\Profit\OrderProfits;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Couriers\Application\Events\SettlementImported;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\OrderCostInputs;
+use Modules\Profit\Application\ComputedOrderProfits;
 use Modules\Profit\Application\NoCourierFees;
 use Modules\Profit\Application\Recompute;
 use Modules\Profit\Infrastructure\Console\BackfillCommand;
@@ -28,6 +30,7 @@ final class ProfitServiceProvider extends ModuleServiceProvider
     {
         // the Couriers module binds the settled fees (#202); this is only the fallback, whichever provider registers first
         $this->app->bindIf(CourierFees::class, NoCourierFees::class);
+        $this->app->bind(OrderProfits::class, ComputedOrderProfits::class); // the orders list's profit column and filter
     }
 
     /**
