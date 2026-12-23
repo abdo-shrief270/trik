@@ -58,9 +58,10 @@ onRealtime((e) => (e.type === 'call.updated' || e.type === 'resync') && soon())
 // The call this agent holds (the API hands one out at a time)
 const held = ref<Call | null>(null)
 const current = computed(() => data.value.calls.find((c) => c.mine) ?? held.value)
-// A filter by reason may leave the call in hand out of the answer: it stays in hand. The whole queue without it means it was let go elsewhere.
+// A filter by reason may leave the call in hand out of the answer: it stays in hand. The whole queue without it means it was let go elsewhere; an answer that failed says nothing.
 let seenInList = false
 watch(() => data.value, (d) => {
+  if (blocked.value) return
   const mine = d.calls.find((c) => c.mine)
   if (mine) {
     held.value = mine
@@ -79,7 +80,7 @@ const busy = ref<string | null>(null)
 
 // (another reason or scope is another answer: the lines stay while it is on its way)
 const reasons = ref<Record<string, number>>({})
-watch(() => [data.value, status.value] as const, ([d, s]) => { if (s === 'success') reasons.value = d.reasons }, { immediate: true })
+watch(() => [data.value, status.value] as const, ([d, s]) => { if (s === 'success' && !blocked.value) reasons.value = d.reasons }, { immediate: true })
 const reasonList = computed(() => callReasons(reasons.value))
 function setReason(key: string | null) {
   const next = key === reason.value ? null : key
