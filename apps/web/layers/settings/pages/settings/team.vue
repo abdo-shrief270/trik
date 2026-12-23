@@ -32,6 +32,9 @@ const toast = useToast()
 const { can } = usePermissions()
 useHead({ title: () => `${t('team.title')} · ${t('brand.name')}` })
 
+// a link from Trik support ("let us in") names this page: the permission lives in Privacy now (S27)
+const route = useRoute()
+if (typeof route.query.support_request === 'string') void navigateTo({ path: '/settings/privacy', query: route.query, hash: '#support' }, { replace: true })
 const canManage = computed(() => can('workspace.members.manage'))
 const me = computed(() => ({
   id: session.user?.id ?? '',
@@ -378,7 +381,6 @@ async function roleDeleted() {
       <template #footer><a :href="helpUrl('roles', locale)" target="_blank" rel="noopener" class="text-indigo hover:underline">{{ t('team.rolesGuide') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a></template>
     </SettingsCard>
 
-    <SupportAccessSection v-if="canManage" />
 
     <UiModal v-model="inviteOpen" :title="t('team.inviteTitle')">
       <div v-if="lastLink" class="space-y-4">

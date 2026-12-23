@@ -52,7 +52,7 @@ const TONE = { ok: 'text-success', warn: 'text-warning', bad: 'text-danger', mut
       <template #cell-refused="{ row }">{{ pct(row.refusal_rate) }}</template>
       <template #cell-days="{ row }">{{ one(row.avg_days_to_deliver) }}</template>
       <template #cell-attempts="{ row }">{{ one(row.avg_attempts) }}</template>
-      <template #cell-cash="{ row }">{{ row.avg_settlement_days == null ? '—' : t('rates.days', { n: one(row.avg_settlement_days) }, Math.round(row.avg_settlement_days)) }}</template>
+      <template #cell-cash="{ row }">{{ row.avg_settlement_days == null ? '—' : dayCount(t, row.avg_settlement_days, locale) }}</template>
       <template #cell-fee="{ row }"><bdi>{{ feePerDelivery(row) === null ? '—' : formatMoney({ amount: feePerDelivery(row)!, currency: 'EGP' }, locale) }}</bdi></template>
       <template #cell-score="{ row }"><span class="font-semibold" :class="TONE[scoreTone(row.score)]">{{ row.score == null ? '—' : formatNumber(Math.round(row.score), locale) }}</span></template>
       <template #empty><UiEmptyState compact :title="t('shippingPage.score.empty')" :body="t('shippingPage.score.emptyBody')" /></template>

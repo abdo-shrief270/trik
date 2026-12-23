@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
-import { NO_FILTERS, actionLabel, actionOptions, auditDetail, auditQuery, datesReversed, filterCount, type AuditActionInfo, type AuditFilters } from '../../utils/audit'
+import { NO_FILTERS, actionLabel, actionOptions, auditDetail, auditQuery, csvFile, datesReversed, filterCount, type AuditActionInfo, type AuditFilters } from '../../utils/audit'
 import { zoneName } from '../../utils/workspace'
 
 type AuditEvent = components['schemas']['AuditEvent']
 
 /**
- * The workspace audit log (#87): who changed what in the team and the settings, newest first. Filters: the person,
+ * S29, the workspace audit log (#87): who changed what in the team and the settings, newest first. Filters: the person,
  * what happened (one action or a whole group), and a range of days on the workspace's clock.
  */
 const { t, te, locale } = useI18n()
 const session = useSessionStore()
-const { can, loaded: permsLoaded } = usePermissions()
+const { can } = usePermissions()
 const { timeZone } = useWorkspaceSettings()
 useHead({ title: () => `${t('audit.title')} · ${t('brand.name')}` })
 
@@ -116,75 +116,70 @@ watch([() => ({ ...filters }), () => session.workspaceId, allowed, timeZone], re
 
 const columns = computed<TableColumn[]>(() => [
   { id: 'action', label: t('audit.col.action'), primary: true },
+  { id: 'area', label: t('auditPage.area') },
   { id: 'actor', label: t('audit.col.actor') },
-  { id: 'target', label: t('audit.col.target') },
+  { id: 'target', label: t('auditPage.target') },
   { id: 'at', label: t('audit.col.at'), class: 'whitespace-nowrap' },
 ])
 const label = (e: AuditEvent) => actionLabel(e.action ?? '', actions.value, locale.value)
 const detail = (e: AuditEvent) => auditDetail(e.data)
+const area = (e: AuditEvent) => groupName((e.action ?? '').split('.')[0] ?? '')
+
+// ---- the lines that match the filters, as a CSV made here (the API pages them; up to MAX_EXPORT lines)
+const MAX_EXPORT = 5000
+const exporting = ref(false)
+async function exportCsv() {
+  if (exporting.value || reversed.value) return
+  exporting.value = true
+  try {
+    const all: AuditEvent[] = []
+    let cursor: string | undefined
+    do {
+      const r = await page(cursor)
+      all.push(...r.data)
+      cursor = r.next ?? undefined
+    } while (cursor && all.length < MAX_EXPORT)
+    const head = [t('audit.col.at'), t('audit.col.action'), t('auditPage.area'), t('audit.col.actor'), t('auditPage.target')]
+    const csv = csvFile([head, ...all.slice(0, MAX_EXPORT).map((e) => [e.at ?? '', label(e), area(e), e.actor?.name ?? t('audit.system'), e.subject?.name ?? ''])])
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: `trik-audit-${today.value}.csv` })
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    if (cursor) useToast().info(t('auditPage.exportCut', { n: formatNumber(MAX_EXPORT, locale.value) }))
+  } catch (e) {
+    useToast().error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
+  } finally {
+    exporting.value = false
+  }
+}
 </script>
 
 <template>
-  <SettingsFrame>
-    <UiCard v-if="permsLoaded && !allowed">
-      <UiEmptyState icon="eyeOff" :title="t('audit.noAccess.title')" :body="t('audit.noAccess.body')" />
-    </UiCard>
+  <SettingsFrame :title="t('audit.title')" :subtitle="t('audit.sub')" wide permission="workspace.audit.view">
+    <template v-if="rows.length" #actions><UiButton variant="secondary" :loading="exporting" @click="exportCsv"><UiIcon name="download" :size="16" /><span class="max-md:sr-only">{{ t('auditPage.export') }}</span></UiButton></template>
+    <form class="grid grid-cols-2 items-end gap-2.5 md:flex md:flex-wrap" :aria-label="t('audit.filters.label')" @submit.prevent>
+      <UiSelect v-if="people.length" v-model="filters.actor" class="max-md:col-span-2 md:w-48" :label="t('audit.filters.actor')" :options="peopleChoices" />
+      <UiSelect v-if="actions.length" v-model="filters.action" class="max-md:col-span-2 md:w-64" :label="t('audit.filters.action')" :options="actionChoices" />
+      <UiDateField v-model="filters.from" class="md:w-40" :label="t('audit.filters.from')" :max="filters.to || today" />
+      <UiDateField v-model="filters.to" class="md:w-40" :label="t('audit.filters.to')" :min="filters.from || undefined" :max="today" :error="reversed ? t('audit.filters.reversed') : undefined" />
+      <UiButton v-if="active" variant="ghost" size="sm" class="md:mb-1" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton>
+    </form>
 
-    <section v-else aria-labelledby="audit-title">
-      <header class="flex flex-wrap items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h2 id="audit-title" class="flex items-center gap-1.5 text-title font-bold">
-            {{ t('audit.title') }}
-            <UiHelp :title="t('audit.title')" :href="helpUrl('audit-log', locale)">{{ t('audit.help') }}</UiHelp>
-          </h2>
-          <p class="mt-1 text-body text-muted">{{ t('audit.sub') }}</p>
-        </div>
-      </header>
-
-      <form class="mt-5 grid gap-4 sm:grid-cols-2" :aria-label="t('audit.filters.label')" @submit.prevent>
-        <UiSelect v-if="people.length" v-model="filters.actor" :label="t('audit.filters.actor')" :options="peopleChoices" />
-        <UiSelect v-if="actions.length" v-model="filters.action" :label="t('audit.filters.action')" :options="actionChoices" />
-        <UiDateField v-model="filters.from" :label="t('audit.filters.from')" :max="filters.to || today" />
-        <UiDateField v-model="filters.to" :label="t('audit.filters.to')" :min="filters.from || undefined" :max="today" :error="reversed ? t('audit.filters.reversed') : undefined" />
-      </form>
-      <p class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
-        <span>{{ t('audit.filters.zone', { zone: zoneName(timeZone) }) }} <bdi dir="ltr">({{ zoneOffsetLabel(timeZone) }})</bdi></span>
-        <UiButton v-if="active" variant="ghost" size="sm" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton>
-      </p>
-
-      <UiTable
-        class="mt-4"
-        :caption="t('audit.title')"
-        :columns="columns"
-        :rows="rows"
-        stack
-        :stack-below="640"
-        :loading="loading && !rows.length"
-        :error="!!error"
-        :skeleton-rows="6"
-        :loaded="rows.length"
-        :has-more="!!next"
-        :loading-more="loadingMore"
-        @load-more="loadMore"
-      >
-        <template #cell-action="{ row: e }">
-          <span class="font-semibold">{{ label(e) }}</span>
-          <AuditDetailLine :detail="detail(e)" />
-        </template>
-        <template #cell-actor="{ row: e }"><bdi>{{ e.actor?.name ?? t('audit.system') }}</bdi></template>
-        <template #cell-target="{ row: e }"><bdi>{{ e.subject?.name ?? '—' }}</bdi></template>
-        <template #cell-at="{ row: e }"><span class="text-muted tabular-nums">{{ formatDateTime(e.at, locale, timeZone) }}</span></template>
-
-        <template #error>
-          <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="reload" />
-        </template>
-        <template #empty>
-          <UiEmptyState v-if="active" variant="filtered" :title="t('audit.empty.filtered')" :body="t('audit.empty.filteredBody')">
-            <UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton>
-          </UiEmptyState>
-          <UiEmptyState v-else icon="clock" :title="t('audit.empty.title')" :body="t('audit.empty.body')" />
-        </template>
-      </UiTable>
-    </section>
+    <UiTable
+      :caption="t('audit.title')" :columns="columns" :rows="rows" stack :stack-below="640" :loading="loading && !rows.length" :error="!!error" :skeleton-rows="8"
+      :loaded="rows.length" :has-more="!!next" :loading-more="loadingMore" @load-more="loadMore"
+    >
+      <template #cell-action="{ row: e }"><span class="font-medium">{{ label(e) }}</span><AuditDetailLine :detail="detail(e)" /></template>
+      <template #cell-area="{ row: e }"><UiChip>{{ area(e) }}</UiChip></template>
+      <template #cell-actor="{ row: e }"><span v-if="e.actor?.name" class="inline-flex items-center gap-2"><UiAvatar :name="e.actor.name" size="xs" /><bdi>{{ e.actor.name }}</bdi></span><span v-else class="text-muted">{{ t('audit.system') }}</span></template>
+      <template #cell-target="{ row: e }"><bdi>{{ e.subject?.name ?? '—' }}</bdi></template>
+      <template #cell-at="{ row: e }"><span class="text-muted tabular-nums">{{ formatDateTime(e.at, locale, timeZone) }}</span></template>
+      <template #error><UiErrorState compact :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="reload" /></template>
+      <template #empty>
+        <UiEmptyState v-if="active" variant="filtered" :title="t('audit.empty.filtered')" :body="t('audit.empty.filteredBody')"><UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState>
+        <UiEmptyState v-else icon="clock" :title="t('audit.empty.title')" :body="t('audit.empty.body')" />
+      </template>
+    </UiTable>
+    <p class="text-caption text-muted">{{ t('audit.help') }} {{ t('audit.filters.zone', { zone: zoneName(timeZone) }) }} <bdi dir="ltr">({{ zoneOffsetLabel(timeZone) }})</bdi>. <a :href="helpUrl('audit-log', locale)" target="_blank" rel="noopener" class="text-indigo hover:underline">{{ t('settingsUi.guide') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a></p>
   </SettingsFrame>
 </template>

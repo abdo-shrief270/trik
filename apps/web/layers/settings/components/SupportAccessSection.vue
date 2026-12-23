@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import type { TableColumn } from '../../ui/components/UiTable.vue'
 import type { components } from '~/types/api'
 
 /**
- * "Let Trik support see this workspace" (#428, ADR 0013 §6.1). The seller chooses how long and what support may do,
+ * S27, "Let Trik support see this workspace" (#428, ADR 0013 §6.1). The seller chooses how long and what support may do,
  * and can revoke it any time. A link from Trik support (`?support_request=…`) opens it with their request filled in.
  * Only for people who manage the team.
  */
@@ -90,30 +91,34 @@ async function revoke() {
 }
 
 const durations = computed(() => (['1h', '24h', '7d'] as const).map((d) => ({ value: d, label: t(`supportAccess.durations.${d}`) })))
-const modes = computed(() => (['view', 'act'] as const).map((m) => ({ value: m, label: t(`supportAccess.modes.${m}`) })))
+const modes = computed(() => (['view', 'act'] as const).map((m) => ({ value: m, label: t(`supportAccess.modes.${m}`), hint: t(`supportAccess.${m}Hint`) })))
+const columns = computed<TableColumn[]>(() => [{ id: 'mode', label: t('privacyPage.access'), primary: true }, { id: 'by', label: t('privacyPage.allowedBy') }, { id: 'from', label: t('privacyPage.allowedAt') }, { id: 'ended', label: t('privacyPage.ended') }])
+const ended = (g: Access['history'][number]) => (g.revoked_at ? t('privacyPage.revokedAt', { when: when(g.revoked_at) }) : when(g.expires_at))
 </script>
 
 <template>
-  <SettingsCard :title="t('supportAccess.title')" :description="access?.active ? t('supportAccess.until', { when: when(access.active.expires_at) }) : t('supportAccess.sub')">
-    <template #actions>
-      <UiChip :tone="access?.active ? 'warn' : 'mute'">{{ access?.active ? t(`supportAccess.modes.${access.active.mode}`) : t('supportAccess.off') }}</UiChip>
+  <SettingsCard id="support" :title="t('privacyPage.support')">
+    <template #actions><UiChip :tone="access?.active ? 'warn' : 'mute'">{{ access?.active ? t(`supportAccess.modes.${access.active.mode}`) : t('supportAccess.off') }}</UiChip></template>
+    <SettingsRow :label="t(access?.active ? 'privacyPage.canSee' : 'privacyPage.cantSee')" :hint="access?.active ? t('supportAccess.until', { when: when(access.active.expires_at) }) : t('supportAccess.sub')" auto>
       <UiButton v-if="access?.active" size="sm" variant="danger-quiet" :loading="busy" @click="revoke">{{ t('supportAccess.revoke') }}</UiButton>
       <UiButton v-else size="sm" variant="secondary" @click="open = true">{{ t('supportAccess.allow') }}</UiButton>
-    </template>
-    <p v-for="g in access?.history.slice(0, 5)" :key="g.id" class="px-4 py-2 text-caption text-muted">
-      {{ t('supportAccess.historyRow', { mode: t(`supportAccess.modes.${g.mode}`), by: g.granted_by ?? '–', when: when(g.granted_at) }) }}
-      <template v-if="g.revoked_at"> · {{ t('supportAccess.endedAt', { when: when(g.revoked_at) }) }}</template>
-    </p>
+    </SettingsRow>
+    <UiTable v-if="access?.history.length" class="border-0" :caption="t('privacyPage.support')" :columns="columns" :rows="access.history" stack :stack-below="520">
+      <template #cell-mode="{ row }"><span class="font-medium">{{ t(`supportAccess.modes.${row.mode}`) }}</span></template>
+      <template #cell-by="{ row }"><bdi>{{ row.granted_by ?? '—' }}</bdi></template>
+      <template #cell-from="{ row }">{{ when(row.granted_at) }}</template>
+      <template #cell-ended="{ row }">{{ ended(row) }}</template>
+    </UiTable>
 
     <UiModal v-model="open" size="sm" :title="t('supportAccess.modalTitle')" @update:model-value="(v: boolean) => !v && forget()">
-      <div class="flex flex-col gap-4 ">
-        <p v-if="asked" class="rounded-control bg-indigo-soft p-3">
-          {{ t('supportAccess.askedBy', { name: asked.requested_by }) }}
-          <span v-if="asked.message" class="mt-1 block font-medium" dir="auto">“{{ asked.message }}”</span>
-        </p>
-        <p>{{ t('supportAccess.explain') }}</p>
-        <UiSelect v-model="duration" :label="t('supportAccess.duration')" :options="durations" />
-        <UiSelect v-model="mode" :label="t('supportAccess.mode')" :options="modes" :hint="mode === 'act' ? t('supportAccess.actHint') : t('supportAccess.viewHint')" />
+      <div class="flex flex-col gap-4">
+        <div v-if="asked" class="rounded-control bg-surface-sunken p-3">
+          <p>{{ t('supportAccess.askedBy', { name: asked.requested_by }) }}</p>
+          <p v-if="asked.message" class="mt-1 font-medium" dir="auto">“{{ asked.message }}”</p>
+        </div>
+        <div><p class="mb-1.5 text-caption font-medium">{{ t('supportAccess.duration') }}</p><UiSegmented v-model="duration" :label="t('supportAccess.duration')" :options="durations" /></div>
+        <div><p class="mb-1.5 text-caption font-medium">{{ t('supportAccess.mode') }}</p><SettingsChoice v-model="mode" :label="t('supportAccess.mode')" :options="modes" /></div>
+        <p class="text-caption text-muted">{{ t('supportAccess.explain') }}</p>
         <p class="text-caption text-muted">{{ t('supportAccess.never') }}</p>
       </div>
       <template #footer>

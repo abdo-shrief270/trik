@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { draftFromTemplate, previewTemplate, type ManagedTemplate } from '../../../settings/utils/whatsappTemplates'
+import { previewFromComponents } from '../../../settings/utils/whatsappTemplates'
 import { rulesFlow, rulesForm, withCurrent, type ConfirmationSettings } from '../../utils/rules'
 
 /**
@@ -74,7 +74,7 @@ const savedTemplate = computed(() => !!form.base.value?.template_name)
 // ---- beside the page: the message, the path of an order, and how it went
 const preview = computed(() => {
   const tpl = templates.value.find((x) => x.name === draft.value?.template_name)
-  return tpl ? previewTemplate(draftFromTemplate(tpl as unknown as ManagedTemplate)) : null
+  return tpl ? previewFromComponents(tpl.components, tpl.language ?? 'ar') : null
 })
 const fromName = computed(() => numberOptions.value.find((o) => o.value === numberId.value)?.label ?? '')
 const flow = computed(() => (draft.value ? rulesFlow(draft.value, { risk: optIn('risk_actions') && optIn('risk'), checks: optIn('order_checks') }) : []))

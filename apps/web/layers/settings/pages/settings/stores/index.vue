@@ -58,6 +58,7 @@ onMounted(() => {
   const notice = returnNotice(route.query)
   if (notice?.kind === 'success') toast.success(t(notice.key))
   if (notice?.kind === 'error') toast.error(t(notice.key))
+  if (notice?.kind === 'opened') toast.info(t('stores.opened', { shop: notice.shop }))
   if (notice?.kind === 'connect') {
     arriving.value = notice.shop
     claimPending.value = notice.claim

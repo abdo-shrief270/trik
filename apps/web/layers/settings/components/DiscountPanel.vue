@@ -46,7 +46,7 @@ const subtitle = computed(() => (props.discount ? [t(props.discount.automatic ? 
           <UiAlert v-if="problem" tone="danger" live="assertive">{{ problem }}</UiAlert>
           <UiInput v-model="form.name" :label="t('discounts.name')" :hint="t('discounts.nameHint')" maxlength="80" dir="auto" required :error="err('name')" />
           <div><p class="mb-1.5 text-caption font-medium">{{ t('discounts.how') }}</p><UiSegmented v-model="mode" :label="t('discounts.how')" :options="[{ value: 'code', label: t('discounts.withCode'), disabled: used || locked }, { value: 'auto', label: t('discounts.automatic'), disabled: used || locked }]" /></div>
-          <UiInput v-if="!form.automatic" v-model="form.code" :label="t('discounts.code')" :hint="used ? t('discounts.usedHint') : undefined" maxlength="40" dir="ltr" class="uppercase" required :disabled="used || locked" :error="err('code')" />
+          <UiInput v-if="!form.automatic" :model-value="form.code" :label="t('discounts.code')" @update:model-value="form.code = $event.toUpperCase()" :hint="used ? t('discounts.usedHint') : undefined" maxlength="40" dir="ltr" required :disabled="used || locked" :error="err('code')" />
           <p v-else class="text-caption text-muted">{{ t('discounts.autoHint') }}</p>
           <div><p class="mb-1.5 text-caption font-medium">{{ t('discounts.takes') }}</p><UiSegmented v-model="form.kind" :label="t('discounts.takes')" :options="(['percent', 'fixed', 'free_shipping'] as const).map((k) => ({ value: k, label: t(`discounts.kind.${k}`), disabled: used || locked }))" /></div>
           <div class="grid grid-cols-2 items-start gap-3">

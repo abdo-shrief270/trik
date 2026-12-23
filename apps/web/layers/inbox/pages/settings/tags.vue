@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import { useInboxTags, type InboxTag } from '../../composables/useInboxTools'
 import type { TagColor } from '../../utils/tools'
 
-// The workspace's conversation tags (#68): add, rename, recolour, delete (inbox.tags.manage). Up to 200.
+// S24, the workspace's conversation tags (#68): add, rename, recolour, delete (inbox.tags.manage). Up to 200.
 const { t, locale } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
@@ -16,19 +17,21 @@ onMounted(async () => {
 })
 const canManage = computed(() => can('inbox.tags.manage'))
 
-const open = ref(false)
-const editing = ref<InboxTag | null>(null)
+const MAX = 200
+const { item: editing, panel, dirty, open } = useDirtyPanel<InboxTag>()
 const name = ref('')
 const color = ref<TagColor>('blue')
 const error = ref('')
 const saving = ref(false)
-function start(tag: InboxTag | null) {
-  editing.value = tag
+watch(editing, (tag) => {
   name.value = tag?.name ?? ''
   color.value = (tag?.color ?? 'blue') as TagColor
   error.value = ''
-  open.value = true
-}
+})
+watch([name, color], () => { dirty.value = editing.value !== undefined && (name.value !== (editing.value?.name ?? '') || color.value !== (editing.value?.color ?? 'blue')) })
+const search = ref('')
+const shown = computed(() => { const q = search.value.trim().toLocaleLowerCase(); return q ? tags.value.filter((x) => x.name.toLocaleLowerCase().includes(q)) : tags.value })
+const columns = computed<TableColumn[]>(() => [{ id: 'tag', label: t('inbox.tags.one'), primary: true }, { id: 'color', label: t('inbox.tags.color') }, { id: 'added', label: t('profitCosts.added') }])
 async function save() {
   const value = name.value.trim()
   error.value = !value ? t('inbox.tags.errors.name') : [...value].length > 40 ? t('inbox.tags.errors.invalid') : ''
@@ -38,7 +41,7 @@ async function save() {
     const body = { name: value, color: color.value }
     if (editing.value) await call(useApi().PATCH('/inbox/tags/{tag}', { params: { ...inWorkspace(), path: { tag: editing.value.id } }, body }))
     else await call(useApi().POST('/inbox/tags', { params: inWorkspace(), body }))
-    open.value = false
+    await open(undefined, true)
     toast.success(t('inbox.tags.saved'))
     void reload()
   } catch (e) {
@@ -53,6 +56,7 @@ async function remove(tag: InboxTag) {
   if (!(await confirm({ title: t('inbox.tags.deleteTitle', { name: tag.name }), body: t('inbox.tags.deleteBody'), confirmLabel: t('inbox.tags.delete'), tone: 'danger' }))) return
   try {
     await call(useApi().DELETE('/inbox/tags/{tag}', { params: { ...inWorkspace(), path: { tag: tag.id } } }))
+    await open(undefined, true)
     toast.success(t('inbox.tags.deleted'))
     void reload()
   } catch (e) {
@@ -62,49 +66,36 @@ async function remove(tag: InboxTag) {
 </script>
 
 <template>
-  <SettingsFrame>
-    <header class="flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h2 class="flex items-center gap-1 text-h2 font-bold">{{ t('inbox.tags.pageTitle') }}<UiHelp :title="t('help.tags.title')" :text="t('help.tags.body')" :href="helpUrl('inbox-tags', locale)" /></h2>
-        <p class="mt-1 text-body text-muted">{{ t('inbox.tags.pageSub') }}</p>
-      </div>
-      <UiButton v-if="canManage" @click="start(null)"><UiIcon name="plus" :size="16" />{{ t('inbox.tags.new') }}</UiButton>
-    </header>
-
-    <UiSkeleton v-if="loading && !tags.length" class="mt-6 h-40 w-full !rounded-card" />
-    <UiCard v-else-if="!tags.length" class="mt-6">
-      <UiEmptyState variant="first-run" icon="tag" :title="t('inbox.tags.emptyTitle')" :body="t('inbox.tags.emptyBody')">
-        <UiButton v-if="canManage" @click="start(null)">{{ t('inbox.tags.new') }}</UiButton>
-      </UiEmptyState>
-    </UiCard>
+  <SettingsFrame v-model:aside-open="panel" :title="t('inbox.tags.pageTitle')" :subtitle="t('tagsPage.sub')" panel permission="inbox.conversations.view" :aside-label="t('inbox.tags.one')">
+    <template v-if="canManage" #actions><UiButton data-new-tag @click="open(null)"><UiIcon name="plus" :size="16" />{{ t('inbox.tags.new') }}</UiButton></template>
+    <UiEmptyState v-if="!loading && !tags.length" variant="first-run" icon="tag" :title="t('inbox.tags.emptyTitle')" :body="t('inbox.tags.emptyBody')">
+      <UiButton v-if="canManage" @click="open(null)">{{ t('inbox.tags.new') }}</UiButton>
+    </UiEmptyState>
     <template v-else>
-      <p class="mt-6 text-caption text-muted">{{ t('inbox.tags.countOf', { n: formatNumber(tags.length, locale), max: formatNumber(200, locale) }) }}</p>
-      <ul class="mt-2 divide-y divide-line rounded-card border border-line bg-surface">
-        <li v-for="tag in tags" :key="tag.id" class="flex items-center gap-3 px-4 py-2" data-tag-row>
-          <InboxTagChip :tag="tag" class="!max-w-none min-w-0 !text-sm" />
-          <span class="flex-1" />
-          <span class="text-caption text-muted max-sm:hidden">{{ t(`inbox.tags.colors.${tag.color}`) }}</span>
-          <template v-if="canManage">
-            <UiButton variant="ghost" size="sm" :aria-label="t('inbox.tags.editOne', { name: tag.name })" @click="start(tag)">{{ t('inbox.tags.edit') }}</UiButton>
-            <UiButton icon="trash" variant="ghost" size="sm" :label="t('inbox.tags.deleteOne', { name: tag.name })" @click="remove(tag)" />
-          </template>
-        </li>
-      </ul>
+      <UiSearchField v-if="tags.length > 6" v-model="search" class="w-full md:w-72" :label="t('tagsPage.search')" :placeholder="t('tagsPage.search')" />
+      <UiTable :caption="t('inbox.tags.pageTitle')" :columns="columns" :rows="shown" :clickable="canManage" :current="editing?.id" :loading="loading && !tags.length" :skeleton-rows="5" @row-click="canManage && open($event)">
+        <template #cell-tag="{ row }"><button v-if="canManage" type="button" class="relative max-w-full hit-44" data-tag-row :aria-label="t('inbox.tags.editOne', { name: row.name })" @click="open(row)"><InboxTagChip :tag="row" class="!max-w-full" /></button><InboxTagChip v-else :tag="row" class="!max-w-full" /></template>
+        <template #cell-color="{ row }">{{ t(`inbox.tags.colors.${row.color}`) }}</template>
+        <template #cell-added="{ row }">{{ row.created_at ? formatDate(row.created_at, locale) : '—' }}</template>
+        <template #empty><UiEmptyState variant="filtered" compact :title="t('inbox.tags.noMatch')"><UiButton size="sm" variant="secondary" @click="search = ''">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState></template>
+      </UiTable>
+      <p class="text-caption text-muted">{{ t('tagsPage.count', { n: formatNumber(tags.length, locale), max: MAX }) }}</p>
     </template>
-
-    <UiModal v-model="open" size="sm" :title="t(editing ? 'inbox.tags.editTitle' : 'inbox.tags.new')" :dismissible="!saving">
-      <form id="tag-form" class="space-y-4" novalidate @submit.prevent="save">
-        <UiInput v-model="name" :label="t('inbox.tags.newName')" :placeholder="t('inbox.tags.newPlaceholder')" :error="error || undefined" dir="auto" required />
-        <div>
-          <p class="mb-1.5 text-sm font-medium">{{ t('inbox.tags.color') }}</p>
-          <TagColorPicker v-model="color" />
-        </div>
-        <p class="flex items-center gap-2 text-sm text-muted">{{ t('inbox.tags.preview') }} <InboxTagChip :tag="{ name: name.trim() || t('inbox.tags.newPlaceholder'), color }" /></p>
-      </form>
-      <template #footer>
-        <UiButton variant="secondary" :disabled="saving" @click="open = false">{{ t('ui.cancel') }}</UiButton>
-        <UiButton type="submit" form="tag-form" :loading="saving">{{ t('inbox.tags.save') }}</UiButton>
-      </template>
-    </UiModal>
+    <template v-if="editing !== undefined" #aside>
+      <UiEndPanel :key="editing?.id ?? 'new'" :title="editing?.name ?? t('inbox.tags.new')" @close="open(undefined)">
+        <SettingsCard :title="t('inbox.tags.one')" :level="3" padded>
+          <form id="tag-form" class="flex flex-col gap-3" novalidate @submit.prevent="save">
+            <UiInput v-model="name" :label="t('inbox.tags.newName')" :placeholder="t('inbox.tags.newPlaceholder')" :hint="t('tagsPage.nameHint')" :error="error || undefined" dir="auto" required />
+            <div><p class="mb-1.5 text-caption font-medium">{{ t('inbox.tags.color') }}</p><TagColorPicker v-model="color" /></div>
+          </form>
+        </SettingsCard>
+        <SettingsCard :title="t('tagsPage.preview')" :level="3" padded><InboxTagChip :tag="{ name: name.trim() || t('inbox.tags.newPlaceholder'), color }" /></SettingsCard>
+        <template #footer>
+          <UiButton size="sm" type="submit" form="tag-form" :disabled="!!editing && !dirty" :loading="saving">{{ t('inbox.tags.save') }}</UiButton>
+          <UiButton size="sm" variant="secondary" :disabled="saving" @click="open(undefined)">{{ t('ui.cancel') }}</UiButton>
+          <UiButton v-if="editing" class="ms-auto" size="sm" variant="danger-quiet" @click="remove(editing)">{{ t('inbox.tags.delete') }}</UiButton>
+        </template>
+      </UiEndPanel>
+    </template>
   </SettingsFrame>
 </template>

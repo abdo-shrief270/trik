@@ -238,6 +238,8 @@ export interface SettingsNavItem {
   organisation?: boolean
   /** Set by `settingsNav`: the feature is not on here, but the section is shown and explains itself (M9). */
   mark?: 'locked' | 'soon' | 'new'
+  /** A section with several parts: any of these permissions opens it. */
+  anyPermission?: readonly string[]
 }
 export interface SettingsNavGroup {
   id: 'you' | 'workspace' | 'channels' | 'selling' | 'inbox' | 'control'
@@ -290,7 +292,7 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'ai', to: '/settings/ai', icon: 'bolt', permission: 'ai.settings.view', anyFeature: ['ai_agent', 'ai_assist'] },
       { id: 'selling', to: '/settings/selling', icon: 'orders', permission: 'selling.settings.view', feature: 'chat_commerce' },
       // what WhatsApp costs, the monthly budget and its alerts (#133, #136)
-      { id: 'messageCosts', to: '/settings/message-costs', icon: 'coin', permission: 'analytics.reports.view', feature: 'reports' },
+      { id: 'messageCosts', to: '/settings/message-costs', icon: 'coin', permission: 'analytics.reports.view', anyFeature: ['reports', 'profit'] },
     ],
   },
   {
@@ -308,7 +310,7 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
     items: [
       // the digest and scheduled reports (#226, #227)
       { id: 'reportEmails', to: '/settings/report-emails', icon: 'results', permission: 'analytics.reports.view', feature: 'reports' },
-      { id: 'privacy', to: '/settings/privacy', icon: 'shield', permission: 'compliance.requests.view' },
+      { id: 'privacy', to: '/settings/privacy', icon: 'shield', anyPermission: ['compliance.requests.view', 'compliance.retention.view', 'workspace.members.manage'] },
       { id: 'developers', to: '/settings/developers', icon: 'settings', permission: 'developer.api.manage', feature: 'developer_api' },
       { id: 'audit', to: '/settings/audit', icon: 'history', permission: 'workspace.audit.view' },
     ],
@@ -338,7 +340,7 @@ export function settingsNav(
   return SETTINGS_NAV.map((g) => ({
     ...g,
     items: g.items.flatMap((i): SettingsNavItem[] => {
-      if ((i.permission && !can(i.permission)) || (i.organisation && !inOrganisation)) return []
+      if ((i.permission && !can(i.permission)) || (i.anyPermission && !i.anyPermission.some(can)) || (i.organisation && !inOrganisation)) return []
       const s = state(i)
       return s === 'hidden' ? [] : s === 'on' ? [i] : [{ ...i, mark: s }]
     }),

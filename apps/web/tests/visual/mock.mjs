@@ -587,7 +587,7 @@ function reportsPack(pathname, method, state, url = '') {
 const REPORT_PERMS = ['analytics.performance.view', 'message_costs.budget.manage']
 
 // the settings sections of the UI refresh (S11, S12, S17 to S20, S22, S27, S28): an owner sees and changes all of them
-const SETTINGS_REFRESH_PERMS = ['channels.accounts.view', 'channels.accounts.manage', 'channels.comments.view', 'channels.comments.rules', 'payments.accounts.view', 'payments.accounts.manage', 'ai.settings.view', 'ai.settings.manage', 'ai.answers.review', 'selling.settings.view', 'selling.settings.manage', 'developer.api.manage', 'profit.finance.read', 'profit.costs.manage', 'couriers.accounts.view', 'couriers.accounts.manage', 'couriers.scorecard.view', 'couriers.settlements.view', 'couriers.settlements.manage', 'selling.carts.manage', 'compliance.retention.view', 'compliance.retention.manage', 'workspace.branches.view', 'workspace.branches.manage', 'commerce.catalog.view', 'commerce.catalog.manage']
+const SETTINGS_REFRESH_PERMS = ['channels.accounts.view', 'channels.accounts.manage', 'channels.comments.view', 'channels.comments.rules', 'payments.accounts.view', 'payments.accounts.manage', 'ai.settings.view', 'ai.settings.manage', 'ai.answers.review', 'selling.settings.view', 'selling.settings.manage', 'developer.api.manage', 'profit.finance.read', 'profit.costs.manage', 'profit.ad_spend.manage', 'couriers.accounts.view', 'couriers.accounts.manage', 'couriers.scorecard.view', 'couriers.settlements.view', 'couriers.settlements.manage', 'selling.carts.manage', 'compliance.retention.view', 'compliance.retention.manage', 'workspace.branches.view', 'workspace.branches.manage', 'commerce.catalog.view', 'commerce.catalog.manage']
 
 function sellerHandlers(state, locale = 'ar') {
   const fresh = state === 'firstrun' || state === 'empty'
@@ -608,7 +608,12 @@ function sellerHandlers(state, locale = 'ar') {
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
     '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
-      confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true } } }),
+      confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true, retention: true, ad_spend: true },
+      // feature flags v2: what Settings › Features lists
+      items: [['campaigns', { can_hide: true }], ['automations', { can_hide: true, new_since: ago(40), seen: false }], ['risk_actions', { can_hide: true }], ['deposits', { can_hide: true, badge: 'beta' }], ['call_queue', { can_hide: true, hidden_for_team: true }], ['reports', { can_hide: true }], ['ai_agent', { can_hide: true, badge: 'pilot', until: ago(-600) }], ['inbox', {}], ['orders', {}],
+        ['crm', { view: 'coming_soon', expected_at: ago(-700) }], ['gulf', { view: 'coming_soon', notify: true }], ['supervision', { view: 'locked', plan: 'pro' }], ['branches', { view: 'locked', plan: 'pro' }]]
+        .filter(([f]) => state !== 'featureoff' || f !== 'campaigns')
+        .map(([feature, extra]) => ({ feature, view: 'on', badge: null, plan: null, expected_at: null, until: null, new_since: null, seen: true, notify: false, upgrade_requested: false, hidden_for_team: false, can_hide: false, ...extra })) } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -684,6 +689,7 @@ function settingsScreens(pathname, method) {
       upsell: { enabled: true, offers: [{ title: 'إيشارب حرير', sku: 'SCF-01', price: 18000 }, { title: 'تغليف هدية', sku: 'GFT-00', price: 3500 }] }, calls: { retry_minutes: 30, max_attempts: 3, team_id: null },
     })
   }
+  if (pathname === '/analytics/confirmation') return ok({ from: '2026-11-24', to: '2026-12-23', timezone: 'Africa/Cairo', totals: { placed: 1212, confirmed: 945, cancelled: 97, open: 170 }, confirmation_rate: 0.907, cancellation_rate: 0.093, time_to_confirm: { median_minutes: 18, p90_minutes: 240, within_hour_share: 0.71 }, by_channel: { whatsapp: 790, agent: 155 }, cancellation_reasons: [{ code: 'changed_mind', count: 41 }, { code: 'unreachable', count: 32 }, { code: 'duplicate', count: 24 }], daily: [] })
   if (pathname === '/risk/settings') {
     const weights = { baseline: 10, first_order: 10, refused_before: 25, cancelled_before: 10, unreachable_before: 10, delivered_before: -5, high_value: 15, address_incomplete: 15, address_flagged: 10, late_night: 5 }
     return ok({ threshold: 60, weights: { ...weights, baseline: 15, cancelled_before: 12 }, defaults: { threshold: 70, weights } })
@@ -694,6 +700,40 @@ function settingsScreens(pathname, method) {
     return ok({ score: 72, threshold: 60, flagged: true, top: reasons.filter((r) => r.code !== 'baseline').slice(0, 3), reasons, model: 'rules-v1', scored_at: ago(3) })
   }
   if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['ASN', 'أسوان', 'Aswan']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+  // S22: product costs and profit; S23 to S25: the inbox tools and fields; S27: privacy; S28: developers
+  if (pathname === '/profit/settings') return ok({ currency: 'EGP', shipping_cost: 5500, return_cost: 4000, cod_fee_bps: 100, cod_fee_fixed: 500, payment_fee_bps: 275, include_message_costs: true })
+  if (pathname === '/profit/product-costs' && method === 'GET') {
+    const cost = (i, sku, amount, from, note, source = 'manual') => ({ id: uuid('cost', i), sku, cost: amount * 100, currency: 'EGP', effective_from: from, note, source, created_at: ago(200) })
+    return ok([cost(1, 'LIN-DRS-BG', 698, '2026-12-01', 'سعر المورد الجديد'), cost(2, 'LIN-DRS-BG', 640, '2026-10-01', null, 'csv'), cost(3, 'WOL-COT-CM', 1150, '2026-10-01', null, 'csv'), cost(4, 'SLK-SCF-01', 70, '2026-10-01', null, 'csv'), cost(5, 'KNT-SWT-GR', 310, '2030-01-01', 'من السنة الجديدة')], { per_page: 20, next_cursor: 'more', prev_cursor: null })
+  }
+  if (pathname === '/profit/fx-rates') return ok([{ currency: 'USD', effective_from: '2026-12-01', rate: '50.000000', rate_micros: 50_000_000 }, { currency: 'USD', effective_from: '2026-10-01', rate: '49.200000', rate_micros: 49_200_000 }, { currency: 'SAR', effective_from: '2026-10-01', rate: '13.300000', rate_micros: 13_300_000 }], { currency: 'EGP' })
+  if (pathname === '/profit/ad-accounts' && method === 'GET') return ok([{ id: uuid('ads', 1), platform: 'meta', external_id: 'act_0000000000', name: 'بيت القطن', currency: 'USD', status: 'active', has_refresh_token: false, token_expires_at: null, last_synced_at: ago(4), last_error: null, last_error_at: null, created_at: ago(900) }, { id: uuid('ads', 2), platform: 'tiktok', external_id: '0000000', name: 'TikTok', currency: 'EGP', status: 'error', has_refresh_token: false, token_expires_at: null, last_synced_at: ago(200), last_error: 'token-invalid', last_error_at: ago(150), created_at: ago(900) }])
+  if (/^\/profit\/orders\//.test(pathname)) return ok({ order_id: pathname.split('/')[3], day: '2026-12-18', status: 'delivered', outcome: 'delivered', currency: 'EGP', revenue: 125000, product_cost: 69800, shipping_cost: 5500, return_cost: 0, cod_fee: 1750, payment_fee: 0, message_cost: 1200, ad_cost: 15000, profit: 31750, estimated: false, missing: [], attribution: null, computed_at: ago(5) })
+  if (pathname === '/analytics/digest') return ok({ enabled: true, default: false, hour: 8, timezone: 'Africa/Cairo', frequency: 'daily' })
+  if (pathname === '/compliance/requests' && method === 'GET') {
+    const request = (i, kind, state, result, extra) => ({ id: uuid('privacy', i), kind, origin: 'shopify', origin_ref: 'beit.myshopify.com', status: state, result, export_available: false, export_expires_at: null, created_at: ago(i * 60), completed_at: state === 'done' ? ago(i * 59) : null, requested_by: null, verification_method: null, due_at: null, overdue: false, ...extra })
+    return ok([request(1, 'data_request', 'done', { orders: 4, contacts: 1 }, { export_available: true, export_expires_at: ago(-600) }), request(2, 'customer_erase', 'pending', { orders: 2, contacts: 1 }, { origin: 'direct', origin_ref: null, requested_by: uuid('user', 1), due_at: ago(-500) }), request(3, 'data_request', 'done', { orders: 1, contacts: 1 }), request(4, 'shop_redact', 'failed', { orders: 88, contacts: 85 })], { overdue: 0 })
+  }
+  if (pathname === '/compliance/retention') return ok({ conversations_days: 730, media_days: 365, logs_days: 90, limits: { min_days: { conversations: 30, media: 7, logs: 7 }, max_days: 3650 }, never_purged: ['orders'], updated_at: ago(300), last_run_at: ago(9), last_result: {} })
+  if (pathname === '/workspace/support-access' && method === 'GET') return ok({ active: null, history: [{ id: uuid('access', 1), mode: 'view', granted_by: 'منى أحمد', granted_at: ago(330), expires_at: ago(306), revoked_at: null }, { id: uuid('access', 2), mode: 'act', granted_by: 'منى أحمد', granted_at: ago(1200), expires_at: ago(1199), revoked_at: ago(1199.5) }] })
+  if (pathname === '/developer/catalog') return ok({ scopes: ['contacts:read', 'contacts:write', 'contacts.pii', 'messages:read', 'messages:write', 'orders:read', 'orders:write', 'reports:read'].map((scope) => ({ scope, needs_permission: 'x', allowed: scope !== 'contacts.pii' })), events: ['order.created', 'order.updated', 'order.status_changed', 'order.address_fixed', 'order.delivery_changed', 'conversation.opened', 'conversation.closed', 'message.received', 'contact.created', 'contact.updated'] })
+  if (pathname === '/developer/keys' && method === 'GET') {
+    const key = (i, name, mode, scopes, n, state, extra) => ({ id: uuid('key', i), name, prefix: `trk_${mode === 'live' ? 'dev' : 'test'}_8f2k${i}`, mode, scopes, ip_allowlist: null, rate_limit_per_minute: null, monthly_quota: null, requests_this_month: n, created_at: ago(2000), last_used_at: ago(i), expires_at: null, revoked_at: null, status: state, ...extra })
+    return ok([key(1, 'صفحة الدفع', 'live', ['orders:write', 'orders:read', 'contacts:read', 'messages:write'], 18420, 'active', { monthly_quota: 100000 }), key(2, 'Zapier', 'live', ['contacts:read', 'orders:read'], 2104, 'rotating', { expires_at: ago(-20) }), key(3, 'تجارب', 'test', ['orders:write', 'orders:read'], 310, 'active'), key(4, 'ERP قديم', 'live', ['orders:read'], 0, 'expired', { expires_at: ago(500) })])
+  }
+  if (pathname === '/developer/webhooks' && method === 'GET') {
+    const hook = (i, url, events, extra) => ({ id: uuid('hook', i), url, events, description: null, source: 'app', active: true, consecutive_failures: 0, failing_since: null, disabled_at: null, disabled_reason: null, last_delivery_at: ago(i), created_at: ago(2000), ...extra })
+    return ok([hook(1, 'https://shop.beit.example.test/hooks/trik', ['order.created', 'order.updated', 'order.status_changed', 'order.address_fixed', 'order.delivery_changed'], { description: 'تحديثات الطلبات للمتجر' }), hook(2, 'https://hooks.zapier.example.test/catch/000/abc', ['contact.created'], { source: 'hook' }), hook(3, 'https://erp.beit.example.test/trik', ['order.status_changed'], { active: false, consecutive_failures: 40, disabled_reason: 'failing', disabled_at: ago(80) })])
+  }
+  if (/^\/developer\/webhooks\/[^/]+\/deliveries$/.test(pathname)) {
+    const sent = (i, event, state, code, extra) => ({ id: uuid('delivery', i), subscription_id: uuid('hook', 1), event, event_id: uuid('event', i), status: state, attempts: 1, next_attempt_at: null, response_status: code, response_excerpt: null, error: null, duration_ms: 182, created_at: ago(i), delivered_at: ago(i), ...extra })
+    return ok([sent(1, 'order.status_changed', 'delivered', 200), sent(2, 'order.created', 'delivered', 200), sent(3, 'order.address_fixed', 'pending', null, { error: 'timeout', next_attempt_at: ago(-0.3) }), sent(20, 'order.delivery_changed', 'failed', 500)], { per_page: 10, next_cursor: 'more', prev_cursor: null })
+  }
+  if (pathname === '/developer/usage') {
+    const months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']
+    const of = (i, name, counts) => counts.flatMap((requests, m) => (requests === null ? [] : [{ key_id: uuid('key', i), name, prefix: null, month: months[m], requests }]))
+    return ok([...of(1, 'صفحة الدفع', [null, null, 4210, 21880, 24301, 18420]), ...of(2, 'Zapier', [null, null, null, 1204, 2950, 2104]), ...of(4, 'ERP قديم', [3120, 3340, 3010, 12, 0, 0])])
+  }
   // S18: the gateway, the links' settings; S19: discounts and stock alerts; S20: the agent
   if (pathname === '/payments/accounts' && method === 'GET') {
     return ok([{ id: uuid('gateway', 1), provider: 'paymob', name: 'Paymob', label: 'بيت القطن', status: 'active', is_default: true, last_error: null, webhook_url: 'https://api.example.test/hooks/payments/paymob/p_41c', capabilities: ['refunds', 'partial_refunds'], created_at: ago(1900), updated_at: ago(20) }],
@@ -1045,7 +1085,7 @@ function polish(pathname, body, state, url = '') {
   if (state === 'masked') walk(body, (o, k, v) => { if ((k === 'phone' || k === 'contact_phone' || k === 'customer_phone') && typeof v === 'string' && /^\+?\d{8,}$/.test(v)) o[k] = `+${v.replace(/\D/g, '').slice(0, 4)}••••${v.slice(-4)}` })
   body = orderOps(pathname, body, state)
   if (/\/templates$/.test(pathname) && Array.isArray(body.data)) {
-    body.data.forEach((t, i) => { t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i) })
+    body.data.forEach((t, i) => { t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i); t.language = 'ar'; t.components = [{ type: 'BODY', text: 'أهلا {{1}}، استلمنا طلبك رقم {{2}}. الإجمالي {{3}}، الدفع عند الاستلام.', example: { body_text: [['منى', '1048', '1,250 جنيه']] } }, { type: 'BUTTONS', buttons: ['تأكيد', 'تغيير حاجة', 'إلغاء'].map((text) => ({ type: 'QUICK_REPLY', text })) }] })
   }
   return body
 }

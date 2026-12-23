@@ -118,6 +118,7 @@ export type ReturnNotice =
   | { kind: 'error'; key: string }
   | { kind: 'connect'; shop: string; claim: boolean }
   | { kind: 'sheet'; store: string }
+  | { kind: 'opened'; shop: string }
   | null
 
 const ERRORS = ['invalid-signature', 'invalid-shop', 'expired', 'shop-mismatch', 'forbidden', 'store-connected-elsewhere', 'denied', 'shopify-error']
@@ -130,6 +131,7 @@ const WOO_ERRORS = ['expired', 'denied', 'not-received', 'forbidden', 'store-con
  * install waits in this browser to be claimed), ?easyorders=connected, ?woocommerce=connected, ?woocommerce_error=<code>,
  * ?sheets=connected&store=<id> (next: choose the spreadsheet), ?sheets_error=<code>.
  */
+const SHOP = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/
 export function returnNotice(q: Record<string, unknown>): ReturnNotice {
   const str = (v: unknown) => (Array.isArray(v) ? v[0] : v)
   if (str(q.shopify) === 'connected') return { kind: 'success', key: 'stores.connected.shopify' }
@@ -144,7 +146,8 @@ export function returnNotice(q: Record<string, unknown>): ReturnNotice {
   const err = str(q.shopify_error)
   if (typeof err === 'string') return { kind: 'error', key: `stores.errors.${ERRORS.includes(err) ? err : 'shopify-error'}` }
   const shop = str(q.shop)
-  if (str(q.connect) === 'shopify' && typeof shop === 'string' && /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)) return { kind: 'connect', shop, claim: str(q.claim) === '1' }
+  if (str(q.notice) === 'shopify-opened' && typeof shop === 'string' && SHOP.test(shop)) return { kind: 'opened', shop }
+  if (str(q.connect) === 'shopify' && typeof shop === 'string' && SHOP.test(shop)) return { kind: 'connect', shop, claim: str(q.claim) === '1' }
   return null
 }
 

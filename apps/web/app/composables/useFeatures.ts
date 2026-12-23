@@ -49,11 +49,13 @@ export function useFeatures() {
   )
   onScopeDispose(() => clearTimeout(timer))
 
-  const enabled = (feature: ShellFeature) => featureEnabled(data.value?.features, feature)
+  /** Hidden from the team by an owner: for everyone else it is as if it were off (Settings › Features). */
+  const away = (feature: string) => hiddenFromMe(data.value?.details[feature], session.workspace?.role)
+  const enabled = (feature: ShellFeature) => !away(feature) && featureEnabled(data.value?.features, feature)
   /** An opt-in feature (`whatsapp_onboarding`): on only when the list says so. */
-  const optIn = (feature: string) => optInEnabled(data.value?.features, feature)
+  const optIn = (feature: string) => !away(feature) && optInEnabled(data.value?.features, feature)
   /** How the feature shows for this seller: `on`, `locked` (in a bigger plan), `coming_soon` or `hidden`. */
-  const view = (feature: string): FeatureView => featureView(data.value?.features, data.value?.details ?? {}, feature, CORE_FEATURES)
+  const view = (feature: string): FeatureView => away(feature) ? 'hidden' : featureView(data.value?.features, data.value?.details ?? {}, feature, CORE_FEATURES)
   /** What the API said beyond on/off (the plan that includes it, since when it is new), or undefined on today's contract. */
   const detail = (feature: string): FeatureDetail | undefined => data.value?.details[feature]
   /** Turned on in the last 14 days and not opened by this person yet. */
@@ -62,5 +64,7 @@ export function useFeatures() {
   const mark = (feature: string) => featureMark(view(feature), isNew(feature))
   /** The first answer has not arrived yet (opt-in screens wait for it instead of showing the old one first). */
   const pending = computed(() => (status.value === 'pending' || status.value === 'idle') && data.value === null)
-  return { enabled, optIn, view, detail, isNew, mark, pending, loaded: computed(() => status.value === 'success' && data.value !== null), refresh }
+  /** Every feature the API describes for this seller (Settings › Features). */
+  const details = computed(() => data.value?.details ?? {})
+  return { enabled, optIn, view, detail, details, isNew, mark, pending, loaded: computed(() => status.value === 'success' && data.value !== null), refresh }
 }

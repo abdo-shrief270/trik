@@ -44,7 +44,7 @@ const delayHint = computed(() => {
       <UiSelect v-model="form.rescue.template" class="w-full" :label="t('shippingPage.rescue.template')" hide-label :options="templateOptions(form.rescue.template)" :disabled="readOnly || !form.rescue.enabled" />
     </SettingsRow>
     <SettingsRow :label="t('shippingPage.rescue.days')" :hint="t('shippingPage.rescue.daysHint')">
-      <UiSelect v-model="form.rescue.days" class="w-full" :label="t('shippingPage.rescue.days')" hide-label :options="[1, 2, 3].map((n) => ({ value: String(n), label: t('rates.days', { n }, n) }))" :disabled="readOnly || !form.rescue.enabled" />
+      <UiSelect v-model="form.rescue.days" class="w-full" :label="t('shippingPage.rescue.days')" hide-label :options="[1, 2, 3].map((n) => ({ value: String(n), label: dayCount(t, n, locale) }))" :disabled="readOnly || !form.rescue.enabled" />
     </SettingsRow>
   </SettingsCard>
 

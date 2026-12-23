@@ -82,7 +82,7 @@ const answerText = computed(() => {
   const time = a.min_days == null || a.max_days == null ? '' : daysText(a.min_days, a.max_days)
   return [a.free ? t('rates.quote.free') : formatMoney({ amount: a.fee, currency: 'EGP' }, locale.value), time].filter(Boolean).join(' · ')
 })
-const daysText = (a: number, b: number) => (a === b ? t('rates.days', { n: a }, a) : t('rates.daysRange', { a, b }))
+const daysText = (a: number, b: number) => (a === b ? dayCount(t, a, locale.value) : t('rates.daysRange', { a, b }))
 </script>
 
 <template>
