@@ -236,7 +236,7 @@ describe('consent bound to the browser that started it (#564 review)', function 
 
         // the shop owner who got the link approves in their own browser: no cookie
         $page = browserWith()->get($callback)->assertForbidden()->assertHeader('Content-Type', 'text/html; charset=utf-8');
-        expect($page->getContent())->toContain('Nothing was connected')->toContain('مفيش حاجة اتوصلت')
+        expect($page->getContent())->toContain('Nothing was connected')->toContain('مفيش حاجة اتربطت')
             ->and($page->headers->get('Content-Security-Policy'))->toStartWith("default-src 'none'");
 
         // a browser with someone else's consent cookie is no better
