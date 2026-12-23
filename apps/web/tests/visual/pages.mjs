@@ -6,7 +6,7 @@ const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
 
 export const WEB = [
-  ['home', '/'], ['inbox', '/inbox'], ['inbox-chat', `/inbox?c=${CONVERSATION}`], ['inbox-customer', `/inbox?c=${CONVERSATION}&p=customer`],
+  ['home', '/'], ['more', '/more'], ['inbox', '/inbox'], ['inbox-chat', `/inbox?c=${CONVERSATION}`], ['inbox-customer', `/inbox?c=${CONVERSATION}&p=customer`],
   ['confirmations', '/confirmations'], ['confirmations-filters', '/confirmations'], ['confirmations-selected', '/confirmations'], ['confirmations-settings', '/confirmations/settings'], ['confirmations-calls', '/confirmations/calls'],
   ['inbox-create-order', `/inbox?c=${CONVERSATION}`], ['confirmations-drawer', '/confirmations'],
   ['orders', '/orders'], ['orders-filters', '/orders'], ['order', `/orders/${ORDER}`], ['order-new', '/orders/new'],
@@ -125,7 +125,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
+  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
 }
 export const TABLET = { width: 1024, height: 768, phone: false }

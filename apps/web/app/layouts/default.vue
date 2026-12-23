@@ -22,9 +22,11 @@ const pageFeature = computed(() => featureForPath(route.path))
 // How the page's feature shows for this seller (M9): `on`, or why not (hidden, locked, coming soon).
 const pageView = computed(() => (pageFeature.value && featuresLoaded.value ? featureViewOf(pageFeature.value) : 'on'))
 // Turned off while the page was open (Trik stopped it, or the plan changed): say so until the next page change.
+// Another workspace has its own features: there nothing was turned off, so the page starts over.
 const viewAtOpen = ref<ReturnType<typeof featureViewOf> | null>(null)
-watch(() => [route.path, featuresLoaded.value] as const, ([path], before) => {
-  if (!featuresLoaded.value) return
+watch(() => [route.path, featuresLoaded.value, session.workspaceId] as const, ([path, loaded, workspace], before) => {
+  if (before && before[2] !== workspace) viewAtOpen.value = null
+  if (!loaded) return
   if (!before || before[0] !== path || viewAtOpen.value === null) viewAtOpen.value = pageView.value
 }, { immediate: true })
 const turnedOff = computed(() => turnedOffInUse(viewAtOpen.value, pageView.value))
@@ -74,7 +76,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWorkspaceKey))
 // (Only the path: a query change, like opening a chat in the inbox, keeps focus where it is.)
 watch(() => route.path, async () => {
   await nextTick()
-  main.value?.focus({ preventScroll: true })
+  if (!main.value) return
+  main.value.scrollTop = 0 // <main> outlives the page: the new one starts at its top, not where the last was scrolled to
+  main.value.focus({ preventScroll: true })
 })
 // The page fades in and rises 6 px; the rail, the tabs and the notices stay still.
 usePageMotion(main, () => route.path)

@@ -27,7 +27,7 @@ const items = computed<CommandItem[]>(() => {
   const pages = pageCommands(nav, settingsNav(can, enabled, inOrganisation.value), t, { pages: t('shell.command.jump'), settings: t('nav.settings') })
   const actions = t('shell.command.actions')
   const list: CommandItem[] = [...pages]
-  if (enabled('orders')) list.push({ id: 'do:new-order', kind: 'action', group: actions, label: t('shell.command.newOrder'), icon: 'plus', to: '/orders/new', keywords: ['order', 'new'] })
+  if (enabled('orders') && can('orders.orders.create')) list.push({ id: 'do:new-order', kind: 'action', group: actions, label: t('shell.command.newOrder'), icon: 'plus', to: '/orders/new', keywords: ['order', 'new'] })
   for (const w of switcherOrder(session.organizations, session.workspaces)) {
     if (!w.id || w.id === session.workspaceId) continue
     list.push({
@@ -56,10 +56,17 @@ const items = computed<CommandItem[]>(() => {
   return list
 })
 
-// the next account on this computer must not see what this one opened
-watch(() => session.user?.id, () => command.forget())
+// "Recent" shows a page as the menus have it now (its name in this language), and not at all once it is off or no
+// longer this member's; a customer or an order found by search belongs to one workspace.
+const recent = computed(() => command.recent.value.flatMap((r) => {
+  if (r.kind !== 'page') return [r]
+  const page = items.value.find((i) => i.id === r.id)
+  return page ? [{ ...page }] : []
+}))
+// neither the next account on this computer nor another workspace sees what was opened in this one
+watch(() => [session.user?.id, session.workspaceId], () => command.forget())
 </script>
 
 <template>
-  <UiCommandBar v-model="command.open.value" :items="items" :recent="command.recent.value" :search="command.search.value ?? undefined" @ran="command.remember" />
+  <UiCommandBar v-model="command.open.value" :items="command.open.value ? items : []" :recent="command.open.value ? recent : []" :search="command.search.value ?? undefined" @ran="command.remember" />
 </template>

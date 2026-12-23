@@ -88,7 +88,7 @@ describe('shell navigation', () => {
   it('puts Home, Inbox, Confirm and Orders on the phone tab bar, and the rest behind More', () => {
     const nav = shellNav(all)
     expect(nav.tabs.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders'])
-    expect(nav.more.map((i) => i.id)).toEqual(['contacts', 'results'])
+    expect(nav.more.map((i) => i.id)).toEqual(['results', 'contacts'])
     expect(nav.rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'contacts', 'results'])
   })
 

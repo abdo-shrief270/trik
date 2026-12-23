@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The More page: what the phone's More sheet holds, as a page with its own address (a link from a guide, a
- * bookmark, the browser's back button). On a wide screen the rail already has all of it, so it leads Home.
+ * bookmark, the browser's back button). Nothing links to it on a wide screen, where the rail has all of it.
  */
 const { t } = useI18n()
 const session = useSessionStore()

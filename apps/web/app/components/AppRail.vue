@@ -32,9 +32,9 @@ const n = (value: number) => formatNumber(value, locale.value)
       <NuxtLink v-slot="{ href, navigate }" to="/" custom>
         <a :href="href ?? '/'" class="grid size-10 place-items-center rounded-card" :aria-label="t('brand.name')" @click="navigate"><BrandMark tone="tile" :size="32" /></a>
       </NuxtLink>
+      <WorkspaceSwitcher v-if="props.showWorkspace" variant="rail" />
     </template>
 
-    <li v-if="props.showWorkspace" class="mb-1 list-none"><WorkspaceSwitcher variant="rail" /></li>
     <UiRailItem
       v-for="item in items"
       :key="item.id"

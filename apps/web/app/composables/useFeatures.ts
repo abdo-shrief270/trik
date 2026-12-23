@@ -44,7 +44,8 @@ export function useFeatures() {
         return cached ? { features: cached, details: {} } : null
       }
     },
-    { watch: [() => session.workspaceId], default: () => null },
+    // defer: every menu, page and button that asks shares one request instead of cancelling the last one's
+    { watch: [() => session.workspaceId], default: () => null, dedupe: 'defer' },
   )
   onScopeDispose(() => clearTimeout(timer))
 

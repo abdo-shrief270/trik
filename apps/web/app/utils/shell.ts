@@ -148,7 +148,9 @@ export function shellNav(
   const rail = SHELL_NAV
     .filter((i) => (i.id === 'results' && reports) || shown(i))
     .map((i) => (i.id === 'results' && reports ? { ...i, to: reports, label: 'reports' } : marked(i)))
-  return { rail, tabs: rail.filter((i) => i.tab), more: rail.filter((i) => !i.tab) }
+  // on the phone the numbers come first (the approved More screen, X1)
+  const more = rail.filter((i) => !i.tab)
+  return { rail, tabs: rail.filter((i) => i.tab), more: [...more.filter((i) => i.id === 'results'), ...more.filter((i) => i.id !== 'results')] }
 }
 
 /**

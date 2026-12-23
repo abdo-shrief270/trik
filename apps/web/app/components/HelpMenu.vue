@@ -23,7 +23,7 @@ const tile = 'flex min-h-11 items-center gap-2 rounded-control border border-out
 </script>
 
 <template>
-  <ul v-if="props.variant === 'list'" class="grid grid-cols-2 gap-2">
+  <ul v-if="props.variant === 'list'" class="grid grid-cols-2 gap-2 [&>li:last-child:nth-child(odd)]:col-span-2">
     <li v-for="item in items" :key="item.id">
       <a :href="item.href" target="_blank" rel="noopener" :class="tile">
         <UiIcon :name="item.icon" :size="16" class="shrink-0 text-muted" /><span class="min-w-0 flex-1 truncate">{{ item.label }}</span><span class="sr-only">{{ t('ui.newTab') }}</span>

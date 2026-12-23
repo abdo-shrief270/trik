@@ -138,7 +138,7 @@ async function act(page, job) {
   if (job.name === 'settings-team-hours-agent') await click('main [data-edit-agent]')
   if (job.name === 'inbox-assignment') await click('main [data-assignment-toggle]')
   if (job.name === 'shell-status') {
-    if (job.viewport.phone) await click('nav button[aria-haspopup=dialog]')
+    if (job.viewport.phone) await click('nav button[aria-haspopup=dialog]:visible') // the tab bar's More, not the hidden rail's search
     else await click('[data-agent-status=rail]')
   }
   if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')

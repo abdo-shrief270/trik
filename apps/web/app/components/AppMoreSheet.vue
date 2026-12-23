@@ -20,6 +20,6 @@ watch(() => route.fullPath, () => { open.value = false })
         </div>
       </div>
     </template>
-    <AppMore v-if="open" class="-mx-2 -mt-1" @picked="open = false" />
+    <AppMore v-if="open" class="-mt-1" @picked="open = false" />
   </UiSheet>
 </template>

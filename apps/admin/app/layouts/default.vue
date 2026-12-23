@@ -21,15 +21,17 @@ watch(() => route.fullPath, () => (drawer.value = false))
 // the drawer is for narrow windows: if the window grows to where the panel is a column, close it
 const desk = useMediaQuery(FRAME_QUERY.desk)
 watch(desk, (on) => { if (on) drawer.value = false })
-// UiFrame reports here; HQ's own panel is the navigation, so a frame brings no side head
-provide(UI_FRAME_HOST, { frames: ref(0), sides: ref(0) })
+// UiFrame reports here; HQ's own panel is the navigation, so a frame brings no side head. HQ's older pages scroll the
+// window; a page on UiFrame scrolls inside the frame, so the shell then takes exactly the window's height.
+const frames = ref(0)
+provide(UI_FRAME_HOST, { frames, sides: ref(0) })
 // the page fades in and rises 6 px; the rail and the panel stay still
 const main = ref<HTMLElement | null>(null)
 usePageMotion(main, () => route.path)
 </script>
 
 <template>
-  <div class="min-h-dvh bg-surface md:flex md:[--ui-toast-inset:var(--trik-layout-rail)]">
+  <div class="bg-surface md:flex md:[--ui-toast-inset:var(--trik-layout-rail)]" :class="frames ? 'flex h-dvh flex-col overflow-hidden md:flex-row' : 'min-h-dvh'">
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-toast focus:rounded-control focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:text-ink focus:shadow-2">{{ t('shell.skip') }}</a>
 
     <UiRail :label="t('shell.rail')" tone="night" class="sticky top-0 !h-dvh max-md:hidden" data-test="hq-rail">
@@ -41,7 +43,7 @@ usePageMotion(main, () => route.path)
       <HqNav label-id="hq-nav" />
     </aside>
 
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div class="flex min-w-0 flex-1 flex-col" :class="frames ? 'min-h-0' : ''">
       <header class="on-dark sticky top-0 z-nav flex h-13 shrink-0 items-center gap-2 bg-night ps-2 pe-4 text-white desk:hidden" data-test="hq-topbar">
         <button
           type="button" class="grid size-11 shrink-0 place-items-center rounded-control text-white hover:bg-ink-2"
@@ -52,7 +54,7 @@ usePageMotion(main, () => route.path)
         <p class="min-w-0 flex-1 truncate font-display text-title font-semibold">{{ section }}</p>
         <span class="shrink-0 rounded-chip bg-danger px-1.5 text-micro leading-5 font-bold tracking-wide uppercase">{{ t('shell.staff') }}</span>
       </header>
-      <main id="main" ref="main" tabindex="-1" class="flex min-w-0 flex-1 flex-col outline-none">
+      <main id="main" ref="main" tabindex="-1" class="flex min-w-0 flex-1 flex-col outline-none" :class="frames ? 'min-h-0' : ''">
         <slot />
       </main>
     </div>

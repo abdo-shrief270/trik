@@ -15,8 +15,12 @@ const { enabled, view, isNew } = useFeatures()
 const items = computed(() => shellNav(can, enabled, (f) => ({ view: view(f), isNew: isNew(f) })).more)
 const agent = useAgentStatus()
 const section = computed(() => shellSection(route.path))
-const row = 'flex min-h-12 w-full items-center gap-3 rounded-control px-2 text-start hover:bg-surface-hover'
-const heading = 'px-2 pt-4 pb-1.5 text-caption font-semibold text-muted'
+// Notes that mention this person (#62): the bell of the rail and of the older pages' top bar, for a page on UiFrame.
+const { count: mentions } = useMentionCount()
+const showMentions = computed(() => can('inbox.conversations.view') && enabled('inbox'))
+// Everything lines up with the boxes; only a row's hover and current tint reach 8 px past them.
+const row = '-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center gap-3 rounded-control px-2 text-start hover:bg-surface-hover'
+const heading = 'pt-4 pb-1.5 text-caption font-semibold text-muted'
 const tile = 'flex min-h-11 w-full items-center justify-center gap-2 rounded-control border border-outline bg-surface px-3 hover:bg-surface-hover'
 </script>
 
@@ -36,6 +40,13 @@ const tile = 'flex min-h-11 w-full items-center justify-center gap-2 rounded-con
             <UiIcon name="chevronRight" :size="16" class="text-muted" />
           </NuxtLink>
         </li>
+        <li v-if="showMentions">
+          <NuxtLink to="/inbox?mentions=1" :class="row">
+            <UiIcon name="bell" :size="20" class="text-muted" /><span class="flex-1">{{ t('inbox.mentions.title') }}</span>
+            <UiBadge v-if="mentions" tone="alert" :count="mentions" />
+            <UiIcon name="chevronRight" :size="16" class="text-muted" />
+          </NuxtLink>
+        </li>
         <li>
           <NuxtLink to="/settings" :class="[row, section === 'settings' ? 'bg-indigo-soft font-semibold text-indigo-strong' : '']" :aria-current="section === 'settings' ? 'page' : undefined">
             <UiIcon name="settings" :size="20" :class="section === 'settings' ? '' : 'text-muted'" /><span class="flex-1">{{ t('nav.settings') }}</span>
@@ -47,7 +58,7 @@ const tile = 'flex min-h-11 w-full items-center justify-center gap-2 rounded-con
 
     <section :aria-label="t('shell.workspace')">
       <h3 :class="heading">{{ t('shell.workspace') }}</h3>
-      <WorkspaceList class="-mx-0.5" @picked="emit('picked')" />
+      <WorkspaceList class="-mx-2.5" @picked="emit('picked')" />
     </section>
 
     <section :aria-label="t('nav.help')">
