@@ -848,7 +848,7 @@ function sellerHandlers(state, locale = 'ar') {
       media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, notifications: state !== 'notifyoff', contacts: true },
       // feature flags v2: what Settings › Features lists
       items: [['campaigns', { can_hide: true }], ['automations', { can_hide: true, new_since: ago(40), seen: false }], ['risk_actions', { can_hide: true }], ['deposits', { can_hide: true, badge: 'beta' }], ['call_queue', { can_hide: true, hidden_for_team: true }], ['reports', { can_hide: true }], ['ai_agent', { can_hide: true, badge: 'pilot', until: ago(-600) }], ['inbox', {}], ['orders', {}],
-        ['commerce_woocommerce', { view: 'coming_soon', expected_at: ago(-700) }], ['gulf', { view: 'coming_soon', notify: true }], ['supervision', { view: 'locked', plan: 'pro' }], ['branches', { view: 'locked', plan: 'pro' }]]
+        ['commerce_woocommerce', { view: 'coming_soon', expected_at: ago(-700) }], ['gulf', { view: 'coming_soon', notify: true }], ['interactive_messages', { view: 'locked', plan: 'pro' }], ['branches', { view: 'locked', plan: 'pro' }]]
         .filter(([f]) => state !== 'featureoff' || f !== 'campaigns')
         .map(([feature, extra]) => ({ feature, view: 'on', badge: null, plan: null, expected_at: null, until: null, new_since: null, seen: true, notify: false, upgrade_requested: false, hidden_for_team: false, can_hide: false, ...extra })) } }),
     // No real-time server here: the app falls back to polling.
