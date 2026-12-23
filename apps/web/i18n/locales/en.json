@@ -2891,6 +2891,7 @@
       "workspace": "Workspace",
       "member": "Team",
       "role": "Roles",
+      "contacts": "Customers",
       "orders": "Orders",
       "campaign": "Campaigns",
       "compliance": "Privacy",
