@@ -53,6 +53,7 @@ final class FeatureNames
         'notifications' => ['en' => 'Notifications', 'ar' => 'الإشعارات'],
         'command_bar' => ['en' => 'Search everything', 'ar' => 'البحث في كل حاجة'],
         'order_exports' => ['en' => 'Orders export', 'ar' => 'تصدير الطلبات'],
+        'customer_pages' => ['en' => 'Tracking and payment pages', 'ar' => 'صفحات التتبع والدفع'],
         'gulf' => ['en' => 'Gulf countries', 'ar' => 'دول الخليج'],
     ];
 

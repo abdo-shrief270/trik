@@ -11873,6 +11873,8 @@
       "retention": "Data retention",
       "notifications": "Notifications",
       "command_bar": "Search everything",
+      "order_exports": "Orders export",
+      "customer_pages": "Tracking and payment pages",
       "gulf": "Gulf countries"
     },
     "about": {
@@ -11916,6 +11918,8 @@
       "retention": "Erase old conversations and files on a schedule",
       "notifications": "Everything that needs you, in one list",
       "command_bar": "Find an order, a customer or a page",
+      "order_exports": "Download your orders as a spreadsheet",
+      "customer_pages": "Customers follow and pay for their order on a page with your name",
       "gulf": "Sell and ship in the Gulf"
     },
     "sub": "What your plan includes and what your team sees",

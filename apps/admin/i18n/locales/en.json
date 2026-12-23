@@ -2342,6 +2342,8 @@
       "retention": "Data retention",
       "notifications": "Notifications",
       "command_bar": "Search everything",
+      "order_exports": "Orders export",
+      "customer_pages": "Tracking and payment pages",
       "gulf": "Gulf countries",
       "outbox": "Event outbox"
     },
