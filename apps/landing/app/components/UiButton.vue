@@ -1,59 +1,52 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router'
+import { NuxtLink } from '#components'
 
 const props = withDefaults(
   defineProps<{
     to?: RouteLocationRaw
-    variant?: 'primary' | 'dark' | 'light' | 'ghost' | 'ghost-dark'
+    /** `primary` indigo, `ghost` outlined on a light surface, `light` white on the indigo band. */
+    variant?: 'primary' | 'light' | 'ghost'
     size?: 'md' | 'lg'
     type?: 'button' | 'submit'
     disabled?: boolean
     magnetic?: boolean
     arrow?: boolean
+    /** The chat bubble before the label: the buttons that open WhatsApp. */
+    chat?: boolean
   }>(),
-  { to: undefined, variant: 'primary', size: 'md', type: 'button', magnetic: false, arrow: false },
+  { to: undefined, variant: 'primary', size: 'md', type: 'button', magnetic: false, arrow: false, chat: false },
 )
 
 const { style, move, leave } = useMagnetic(0.2)
 
-// The same tokens and look as the kit's UiButton (apps/web/layers/ui): control radius, type scale, colours. The
-// landing adds what only a marketing page needs: variants for ink sections, the arrow and the magnetic hover.
+// The same tokens as the kit's UiButton (apps/web/layers/ui). The landing adds what only a marketing page needs:
+// the larger size, a button for the indigo band, the arrow, the chat icon and the magnetic hover.
 const classes = computed(() => [
-  'group relative inline-flex select-none items-center justify-center gap-2 rounded-control font-semibold whitespace-nowrap',
+  'group relative inline-flex select-none items-center justify-center gap-2 rounded-card border font-semibold whitespace-nowrap',
   'transition-[background-color,border-color,color,transform] duration-base ease-out-expo disabled:cursor-not-allowed disabled:opacity-55',
-  props.size === 'lg' ? 'h-12 px-6 text-base' : 'h-11 px-4 text-body',
+  props.size === 'lg' ? 'min-h-12 px-5 text-base' : 'min-h-11 px-4 text-[15px]',
   {
-    primary: 'bg-indigo text-white hover:bg-indigo-strong',
-    dark: 'bg-ink text-white hover:bg-ink-3',
-    light: 'bg-white text-ink hover:bg-indigo-soft',
-    ghost: 'border border-line bg-surface text-ink hover:bg-paper',
-    'ghost-dark': 'border border-white/20 text-white hover:border-white/50 hover:bg-white/5',
+    primary: 'border-indigo bg-indigo text-white hover:border-indigo-strong hover:bg-indigo-strong',
+    light: 'border-transparent bg-(--trik-color-white) text-(--trik-color-night) hover:bg-(--trik-color-indigo-soft)',
+    ghost: 'border-outline bg-surface text-text hover:bg-surface-hover',
   }[props.variant],
 ])
 </script>
 
 <template>
-  <NuxtLink
-    v-if="to"
+  <component
+    :is="to ? NuxtLink : 'button'"
     :to="to"
+    :type="to ? undefined : type"
+    :disabled="to ? undefined : disabled"
     :class="classes"
     :style="magnetic ? style : undefined"
     @pointermove="magnetic && move($event)"
     @pointerleave="magnetic && leave()"
   >
+    <svg v-if="chat" class="size-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>
     <slot />
     <svg v-if="arrow" class="size-4 transition-transform duration-base group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-  </NuxtLink>
-  <button
-    v-else
-    :type="type"
-    :disabled="disabled"
-    :class="classes"
-    :style="magnetic ? style : undefined"
-    @pointermove="magnetic && move($event)"
-    @pointerleave="magnetic && leave()"
-  >
-    <slot />
-    <svg v-if="arrow" class="size-4 transition-transform duration-base group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-  </button>
+  </component>
 </template>

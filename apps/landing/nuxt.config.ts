@@ -14,7 +14,10 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: 'ar' },
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-        { name: 'theme-color', content: '#14121F' },
+        // the header's surface, in each theme (the same values as --trik-surface-card)
+        { name: 'theme-color', content: '#FFFFFF', media: '(prefers-color-scheme: light)' },
+        { name: 'theme-color', content: '#181724', media: '(prefers-color-scheme: dark)' },
+        { name: 'color-scheme', content: 'light dark' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
     },

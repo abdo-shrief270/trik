@@ -1,17 +1,20 @@
 <script setup lang="ts">
+/** Orders from each store and from the chat land in one queue. Sample data, three rows. */
 const { t, locale } = useI18n()
 const reduced = useReducedMotion()
 const lang = computed(() => (locale.value === 'ar' ? 'ar' : 'en'))
 
 const sources = computed(() => [
-  { key: 'shopify', label: 'Shopify' },
-  { key: 'easyorders', label: 'EasyOrders' },
-  { key: 'whatsapp', label: t('visual.stores.whatsapp') },
+  { key: 'shopify', label: 'Shopify', from: t('visual.stores.from', { store: 'Shopify' }), latin: true },
+  { key: 'easyorders', label: 'EasyOrders', from: t('visual.stores.from', { store: 'EasyOrders' }), latin: true },
+  { key: 'whatsapp', label: t('visual.stores.whatsapp'), from: t('visual.stores.taken'), latin: false },
 ])
+const STEPS: LadderStep[] = ['whatsapp', 'reminder', 'trikd']
+const TONE: Record<LadderStep, string> = { whatsapp: 'chip-info', reminder: 'chip-warn', deposit: 'chip-warn', call: 'chip-mute', trikd: 'chip-trik' }
 
 // Orders drop into the queue from alternating sources.
-interface Item { uid: number; order: number; source: number }
-const queue = ref<Item[]>([0, 1, 2].map((i) => ({ uid: i, order: i, source: i })))
+interface Item { uid: number; order: number; source: number; step: LadderStep }
+const queue = ref<Item[]>([0, 1, 2].map((i) => ({ uid: i, order: i, source: i, step: STEPS[i]! })))
 let uid = 3
 const pulse = ref(-1)
 
@@ -19,51 +22,42 @@ function drop() {
   const source = uid % 3
   pulse.value = source
   setTimeout(() => (pulse.value = -1), 700)
-  queue.value.unshift({ uid, order: uid % SAMPLE_ORDERS.length, source })
+  queue.value.unshift({ uid, order: uid % SAMPLE_ORDERS.length, source, step: 'whatsapp' })
   uid++
-  if (queue.value.length > 4) queue.value.pop()
+  if (queue.value.length > 3) queue.value.pop()
 }
 
 const root = ref<HTMLElement | null>(null)
 const inView = ref(false)
 useIntersectionObserver(root, ([e]) => (inView.value = !!e?.isIntersecting))
-const { pause, resume } = useIntervalFn(drop, 1800, { immediate: false })
+const { pause, resume } = useIntervalFn(drop, 2200, { immediate: false })
 watch([inView, reduced], ([v, r]) => (v && !r ? resume() : pause()), { immediate: true })
 </script>
 
 <template>
-  <div ref="root" class="rounded-[28px] border border-line bg-white p-6 shadow-[0_40px_100px_-50px_rgb(20_18_31/.45)] sm:p-8">
-    <div class="grid grid-cols-3 gap-3">
-      <div
-        v-for="(s, i) in sources"
-        :key="s.key"
-        class="rounded-xl border px-3 py-3 text-center text-sm font-semibold transition-all duration-500"
-        :class="pulse === i ? 'scale-105 border-indigo bg-indigo text-white' : 'border-line bg-paper'"
-      >
-        {{ s.label }}
-      </div>
-    </div>
-
-    <svg viewBox="0 0 300 70" class="my-2 h-16 w-full" preserveAspectRatio="none" aria-hidden="true">
-      <path v-for="x in [50, 150, 250]" :key="x" :d="`M${x} 0 C ${x} 40, 150 30, 150 70`" class="flow" fill="none" stroke="#4F3BF0" stroke-opacity=".45" stroke-width="2" stroke-dasharray="6 6" />
-    </svg>
-
-    <div class="rounded-2xl bg-ink p-4 text-white">
-      <div class="flex items-center gap-2 px-1 pb-3 text-sm font-semibold">
-        <BrandMark tone="ink" :size="26" />
-        {{ t('visual.stores.into') }}
-      </div>
-      <TransitionGroup tag="ul" class="space-y-2" move-class="transition-transform duration-700 ease-out-expo" enter-active-class="transition duration-700 ease-out-expo" enter-from-class="opacity-0 -translate-y-4 scale-95" leave-active-class="absolute transition duration-300" leave-to-class="opacity-0">
-        <li v-for="q in queue" :key="q.uid" class="flex items-center justify-between gap-3 rounded-xl bg-white/[.06] px-4 py-3 text-sm">
-          <span class="truncate"><span dir="ltr" class="font-semibold">#{{ SAMPLE_ORDERS[q.order]!.id + q.uid * 7 }}</span> · {{ SAMPLE_ORDERS[q.order]!.name[lang] }}</span>
-          <span class="shrink-0 rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-mist">{{ sources[q.source]!.label }}</span>
+  <div ref="root" class="card overflow-hidden text-[14px] leading-normal shadow-2" role="img" :aria-label="t('visual.stores.label')">
+    <div class="grid grid-cols-1 items-center gap-3 p-3.5 sm:grid-cols-[1fr_auto_1.15fr]">
+      <ul class="grid gap-2.5">
+        <li v-for="(s, i) in sources" :key="s.key" class="flex items-center justify-between gap-2 rounded-control border px-3 py-2 transition-colors duration-glide" :class="pulse === i ? 'border-indigo bg-surface-selected' : 'border-line'">
+          <bdi class="font-semibold">{{ s.label }}</bdi>
+          <span class="chip chip-info">{{ t('visual.stores.new') }}</span>
         </li>
-      </TransitionGroup>
+      </ul>
+      <svg class="mx-auto size-5 text-indigo max-sm:rotate-90 rtl:sm:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+      <div class="rounded-control border border-line">
+        <div class="border-b border-line px-3 py-2 font-semibold">{{ t('visual.stores.into') }}</div>
+        <TransitionGroup tag="ul" class="relative" move-class="transition-transform duration-glide ease-out-expo" enter-active-class="transition duration-glide ease-out-expo" enter-from-class="opacity-0 -translate-y-2" leave-active-class="absolute inset-x-0 transition duration-fast" leave-to-class="opacity-0">
+          <li v-for="q in queue" :key="q.uid" class="flex items-center gap-2.5 border-b border-line-soft bg-surface px-3 py-2 last:border-b-0">
+            <strong class="flex-none font-semibold" dir="ltr">#{{ SAMPLE_ORDERS[q.order]!.id + Math.floor(q.uid / SAMPLE_ORDERS.length) * 9 }}</strong>
+            <div class="min-w-0 flex-1">
+              <div class="truncate">{{ SAMPLE_ORDERS[q.order]!.name[lang] }}</div>
+              <div class="truncate text-caption text-muted">{{ sources[q.source]!.from }}</div>
+            </div>
+            <span class="chip flex-none" :class="TONE[q.step]">{{ t(`board.steps.${q.step}`) }}</span>
+          </li>
+        </TransitionGroup>
+      </div>
     </div>
+    <div class="border-t border-line bg-surface-page px-4 py-2.5 text-caption text-muted">{{ t('board.sample') }}</div>
   </div>
 </template>
-
-<style scoped>
-.flow { animation: flow 1.2s linear infinite; }
-@keyframes flow { to { stroke-dashoffset: -24; } }
-</style>

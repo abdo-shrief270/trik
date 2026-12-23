@@ -1,116 +1,167 @@
 @import "tailwindcss";
-/* Tokens and their Tailwind classes: the same theme as the seller app and Trik HQ (docs/frontend/ui-kit.md). */
+/* Tokens and their Tailwind classes: the same theme as the seller app and Trik HQ (docs/frontend/ui-kit.md).
+   The dark values follow the device: modules/theme re-scopes the tokens' dark block to prefers-color-scheme. */
 @import "../../../../../packages/design-tokens/theme.css";
+
+@theme inline {
+  /* The page's own text colour as a class (text-text): #1F2328 on light, the tokens' light text on dark. */
+  --text-color-text: var(--trik-surface-text);
+  /* The lighter fill of a two-part bar (the calculator's split), from the 3D mark's palette. */
+  --color-indigo-tint: var(--trik-color-3d-tick-1);
+}
+@theme {
+  /* All columns from 1200 px, as in the apps (`desk:`). */
+  --breakpoint-desk: 75rem;
+}
 
 /* Arabic: one family for everything, so mixed lines look even (brand book, typography). */
 html[dir="rtl"] body,
 html[dir="rtl"] .font-display { font-family: var(--font-arabic); letter-spacing: 0; }
+html[dir="rtl"] :is(h1, h2, h3) { letter-spacing: 0; }
 
-html { -webkit-text-size-adjust: 100%; }
-/* Decorative glows and the marquee run past the edges; never let them widen the page. clip keeps sticky working. */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5.5rem; }
+/* Nothing may widen the page; clip keeps sticky working. */
 html, body { overflow-x: clip; }
 body {
-  background: var(--trik-color-paper);
-  color: var(--trik-color-ink);
+  background: var(--trik-surface-card);
+  color: var(--trik-surface-text);
   font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
+@media (width >= 48rem) { body { font-size: 17px; } }
+h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; }
 ::selection { background: var(--trik-color-indigo); color: #fff; }
-:focus-visible { outline: 3px solid var(--trik-color-indigo); outline-offset: 3px; border-radius: 6px; }
-.on-dark :focus-visible { outline-color: var(--trik-color-lime); }
+:focus-visible { outline: 3px solid var(--trik-color-indigo-border); outline-offset: 3px; border-radius: 6px; }
+.on-indigo :focus-visible { outline-color: #fff; }
+
+/* The page column: 1200 px, 20 px gutters on a phone and 32 px from a tablet. */
+@utility wrap {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 1264px;
+  padding-inline: 20px;
+  @media (width >= 48rem) { padding-inline: 32px; }
+}
+/* Section headings: 29 px on a phone, 42 px on a desktop. */
+@utility h-section {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 29px;
+  line-height: 1.2;
+  @media (width >= 64rem) { font-size: 42px; line-height: 1.1; }
+}
+/* A page's first heading on the inner pages: 34 px on a phone, 56 px on a desktop. */
+@utility h-page {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 34px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  @media (width >= 64rem) { font-size: 60px; line-height: 1.05; letter-spacing: -0.035em; }
+}
+html[dir="rtl"] :is(.h-section, .h-page) { font-family: var(--font-arabic); line-height: 1.3; }
+.eyebrow { font-size: 14.5px; font-weight: 600; color: var(--trik-color-indigo-text); }
+.card { background: var(--trik-surface-card); border: 1px solid var(--trik-surface-border); border-radius: var(--trik-radius-card); }
+.band { background: var(--trik-surface-page); border-block: 1px solid var(--trik-surface-border); }
+
+/* Chips: square-ish, tinted, medium weight (the kit's UiChip tones). Lime only as the Trik'd chip. */
+.chip { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--trik-radius-chip); padding: 0 6px; font-size: 12px; line-height: 20px; font-weight: 500; white-space: nowrap; }
+.chip-ok { background: var(--trik-color-success-bg); color: var(--trik-color-success-text); }
+.chip-warn { background: var(--trik-color-warning-bg); color: var(--trik-color-warning-text); }
+.chip-bad { background: var(--trik-color-danger-bg); color: var(--trik-color-danger-text); }
+.chip-info { background: var(--trik-color-info-bg); color: var(--trik-color-info-text); }
+.chip-mute { background: var(--trik-surface-sunken); color: var(--trik-surface-text-soft); }
+.chip-out { border: 1px solid var(--trik-surface-border-outline); line-height: 18px; }
+.chip-trik { background: var(--trik-color-lime); color: var(--trik-color-on-lime); }
 
 /* Lenis smooth scroll */
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-stopped { overflow: hidden; }
 
-/* Page transitions */
-.page-enter-active, .page-leave-active { transition: opacity .35s var(--ease-out-expo), transform .35s var(--ease-out-expo); }
-.page-enter-from { opacity: 0; transform: translateY(12px); }
-.page-leave-to { opacity: 0; transform: translateY(-8px); }
+/* Page change: 160 ms fade and a 6 px rise of the page; the header and footer stay still (SPEC, motion). */
+.page-enter-active, .page-leave-active { transition: opacity .16s var(--ease-out-expo), transform .16s var(--ease-out-expo); }
+.page-enter-from { opacity: 0; transform: translateY(6px); }
+.page-leave-to { opacity: 0; }
 
 /* Reveal on scroll (v-reveal). Content stays visible without JS: .js is set by the motion plugin. */
 .js [data-reveal] {
   opacity: 0;
-  transform: translateY(28px);
-  transition: opacity .9s var(--ease-out-expo), transform .9s var(--ease-out-expo);
+  transform: translateY(16px);
+  transition: opacity .7s var(--ease-out-expo), transform .7s var(--ease-out-expo);
   transition-delay: var(--reveal-delay, 0ms);
 }
 .js [data-reveal].is-in { opacity: 1; transform: none; }
 
-/* Word-by-word headline */
-.split-word { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .08em; margin-bottom: -.08em; }
-.split-word > span { display: inline-block; transform: translateY(105%); animation: word-up .9s var(--ease-out-expo) forwards; animation-delay: var(--d, 0ms); }
-@keyframes word-up { to { transform: none; } }
+/* Rows and bubbles that arrive: rise 8 px. */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.rise { animation: rise .4s var(--ease-out-expo) both; animation-delay: var(--d, 0ms); }
 
-/* Tick drawing */
-.tick-draw path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: tick-draw .6s var(--ease-out-expo) forwards; }
-.tick-draw path:nth-child(2) { animation-delay: .25s; }
-.tick-draw path:nth-child(3) { animation-delay: .5s; }
+/* The third tick draws itself (the signature moment). */
+.tick-draw path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: tick-draw var(--trik-duration-draw) var(--ease-out-expo) forwards; }
+.tick-draw path:nth-child(2) { animation-delay: .12s; }
+.tick-draw path:nth-child(3) { animation-delay: .24s; }
 @keyframes tick-draw { to { stroke-dashoffset: 0; } }
-
-/* Marquee */
-.marquee { display: flex; width: max-content; will-change: transform; contain: layout paint; animation: marquee var(--marquee-speed, 40s) linear infinite; }
-.marquee:hover, .marquee.is-paused { animation-play-state: paused; }
-[dir="rtl"] .marquee { animation-name: marquee-rtl; }
-@keyframes marquee { to { transform: translateX(-50%); } }
-@keyframes marquee-rtl { to { transform: translateX(50%); } }
+/* …and the chip that turns lime gives one short ring. */
+@keyframes ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--trik-color-lime) 70%, transparent); } to { box-shadow: 0 0 0 10px transparent; } }
+.ring-once { animation: ring .6s ease-out 1; }
 
 /* Typing dots */
-.typing span { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; display: inline-block; animation: typing 1.2s infinite ease-in-out; }
+.typing span { width: 5px; height: 5px; border-radius: 9999px; background: currentColor; display: inline-block; animation: typing 1.2s infinite ease-in-out; }
 .typing span:nth-child(2) { animation-delay: .15s; }
 .typing span:nth-child(3) { animation-delay: .3s; }
 @keyframes typing { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 
-/* Spotlight card (pointer position in --mx / --my) */
-.spotlight { position: relative; isolation: isolate; }
-.spotlight::before {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; opacity: 0;
-  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgb(79 59 240 / .12), transparent 60%);
-  transition: opacity .3s;
-}
-.spotlight:hover::before { opacity: 1; }
+/* A folding answer (the pricing questions). Open without JavaScript: only .js may close it. */
+.fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--trik-duration-glide) var(--ease-out-expo); }
+.js .fold[data-open="false"] { grid-template-rows: 0fr; }
+.js .fold[data-open="false"] > div { visibility: hidden; }
 
-/* Ambient glow for dark sections. Static on purpose: a radial mask (not filter: blur) that never animates.
-   Measured: an animated glow cost ~1.7 s of main-thread time in the first 6 s on a GPU-less device. */
-.glow {
-  position: absolute; border-radius: 9999px; pointer-events: none;
-  -webkit-mask-image: radial-gradient(closest-side, #000 0%, rgb(0 0 0 / .45) 45%, transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 0%, rgb(0 0 0 / .45) 45%, transparent 100%);
-}
-@keyframes float { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(40px, -30px, 0) scale(1.1); } }
+/* Range sliders (the calculator and the plan finder): --fill is the filled share. */
+.range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; margin: 0; padding: 0; border-radius: 3px; cursor: pointer; background: linear-gradient(to right, var(--trik-color-indigo) var(--fill), var(--trik-surface-border) var(--fill)); }
+[dir="rtl"] .range { background: linear-gradient(to left, var(--trik-color-indigo) var(--fill), var(--trik-surface-border) var(--fill)); }
+.range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--trik-surface-card); border: 2px solid var(--trik-color-indigo-border); box-shadow: var(--trik-shadow-1); transition: transform .2s; }
+.range::-webkit-slider-thumb:hover, .range:active::-webkit-slider-thumb { transform: scale(1.15); }
+.range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--trik-surface-card); border: 2px solid var(--trik-color-indigo-border); }
+/* a 44 px touch area around the 6 px track */
+.range-hit { display: flex; align-items: center; min-height: 44px; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
   .js [data-reveal] { opacity: 1; transform: none; }
-  .split-word > span { transform: none; }
-  .marquee { animation: none; }
 }
 
+/* Legal text and the guides: long reading, 17 px / 1.7. */
+.prose { font-size: 16px; line-height: 1.7; overflow-wrap: break-word; }
+@media (width >= 48rem) { .prose { font-size: 17px; } }
+.prose > :first-child { margin-top: 0; }
+.prose :is(p, ul, ol, .help-table) { margin-top: 14px; }
+.prose :is(ul, ol) { padding-inline-start: 24px; }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose li { margin-top: 8px; }
+.prose li::marker { color: var(--trik-color-indigo-text); font-weight: 600; }
+.prose strong { font-weight: 600; }
+
 /* A guide's text (/help/<slug>): HTML rendered from docs/guides at build time, so it is styled by element here. */
-.help-prose { font-size: 1.0625rem; line-height: 1.75; overflow-wrap: break-word; }
-.help-prose > :first-child { margin-top: 0; }
-.help-prose h2, .help-prose h3 { font-family: var(--font-display); font-weight: 700; scroll-margin-top: 7rem; }
+.help-prose h2, .help-prose h3 { font-family: var(--font-display); font-weight: 700; scroll-margin-top: 6rem; }
 html[dir="rtl"] .help-prose h2, html[dir="rtl"] .help-prose h3 { font-family: var(--font-arabic); }
-.help-prose h2 { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--trik-surface-border); font-size: 1.625rem; line-height: 1.25; letter-spacing: -0.02em; }
+.help-prose h2 { margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--trik-surface-border); font-size: 24px; line-height: 1.25; }
+@media (width >= 48rem) { .help-prose h2 { font-size: 26px; } }
 .help-prose h2:first-child { padding-top: 0; border-top: 0; }
-.help-prose h3 { margin-top: 2rem; font-size: 1.1875rem; line-height: 1.4; }
+.help-prose h3 { margin-top: 28px; font-size: 19px; line-height: 1.4; }
 .help-prose :is(h2, h3) > a { color: inherit; text-decoration: none; }
-.help-prose :is(h2, h3) > a::after { content: "#"; margin-inline-start: .4em; color: var(--trik-color-indigo); opacity: 0; transition: opacity .2s; }
+.help-prose :is(h2, h3) > a::after { content: "#"; margin-inline-start: .4em; color: var(--trik-color-indigo-text); opacity: 0; transition: opacity .2s; }
 .help-prose :is(h2, h3) > a:is(:hover, :focus-visible)::after { opacity: 1; }
-.help-prose :is(p, ul, ol, .help-table) { margin-top: 1rem; }
-.help-prose :is(ul, ol) { padding-inline-start: 1.5rem; }
-.help-prose ul { list-style: disc; }
-.help-prose ol { list-style: decimal; }
-.help-prose li { margin-top: .5rem; padding-inline-start: .25rem; }
-.help-prose li::marker { color: var(--trik-color-indigo); font-weight: 600; }
-.help-prose :is(p, li, td) a { color: var(--trik-color-indigo); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
-.help-prose :is(p, li, td) a:hover { color: var(--trik-color-indigo-strong); }
-.help-prose strong { font-weight: 600; }
-.help-prose code { padding: .1em .35em; border-radius: 6px; background: var(--trik-color-indigo-soft); font-size: .9em; direction: ltr; unicode-bidi: isolate; }
-.help-prose .help-table { overflow-x: auto; border: 1px solid var(--trik-surface-border); border-radius: 16px; background: var(--trik-surface-card); }
-.help-prose table { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.6; }
-.help-prose :is(th, td) { padding: .75rem 1rem; text-align: start; vertical-align: top; }
-.help-prose th { font-size: .875rem; font-weight: 600; color: var(--trik-color-muted); white-space: nowrap; }
-.help-prose tbody tr { border-top: 1px solid var(--trik-surface-border); }
+.help-prose :is(p, li, td) a { color: var(--trik-color-indigo-text); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.help-prose :is(p, li, td) a:hover { color: var(--trik-color-indigo-strong-text); }
+.help-prose code { padding: .1em .35em; border-radius: var(--trik-radius-chip); background: var(--trik-color-indigo-soft); font-size: .9em; direction: ltr; unicode-bidi: isolate; }
+.help-prose .help-table { overflow-x: auto; border: 1px solid var(--trik-surface-border); border-radius: var(--trik-radius-card); background: var(--trik-surface-card); }
+.help-prose table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.6; }
+.help-prose :is(th, td) { padding: 10px 14px; text-align: start; vertical-align: top; }
+.help-prose th { font-size: 13.5px; font-weight: 500; color: var(--trik-surface-text-muted); white-space: nowrap; background: var(--trik-surface-page); }
+.help-prose tbody tr { border-top: 1px solid var(--trik-surface-border-soft); }

@@ -4,20 +4,7 @@ const { t } = useI18n()
 const localePath = useLocalePath()
 const { list } = useCopy()
 const steps = computed(() => list<{ title: string; body: string }>('how.steps'))
-
-// The step whose block crosses the middle of the screen drives the sticky panel.
-const active = ref(0)
-const blocks = ref<HTMLElement[]>([])
-onMounted(() => {
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) if (e.isIntersecting) active.value = Number((e.target as HTMLElement).dataset.index)
-    },
-    { rootMargin: '-45% 0px -45% 0px' },
-  )
-  blocks.value.forEach((b) => io.observe(b))
-  onBeforeUnmount(() => io.disconnect())
-})
+const no = (n: number) => String(n).padStart(2, '0')
 
 const rules = computed(() => [
   [t('howVisual.rule1'), t('howVisual.rule1v')],
@@ -29,87 +16,75 @@ const rules = computed(() => [
 
 <template>
   <div>
-    <section class="px-5 pt-36 pb-10 sm:px-8 sm:pt-44">
-      <div class="mx-auto max-w-7xl">
-        <p class="text-sm font-semibold tracking-[0.12em] text-indigo uppercase">{{ t('how.eyebrow') }}</p>
-        <h1 class="mt-4 max-w-4xl font-display text-[clamp(44px,7vw,88px)] leading-[1.02] font-bold tracking-[-0.04em]">
-          <SplitWords :text="t('how.title')" />
-        </h1>
-        <p v-reveal="300" class="mt-6 max-w-2xl text-xl leading-relaxed text-muted">{{ t('how.sub') }}</p>
+    <section class="band border-t-0">
+      <div class="wrap py-10 lg:py-18">
+        <p class="eyebrow mb-3.5">{{ t('how.eyebrow') }}</p>
+        <h1 class="h-page max-w-[12em]">{{ t('how.title') }}</h1>
+        <p class="mt-4 max-w-[30em] text-[17px] text-soft lg:mt-5 lg:text-[19px]">{{ t('how.sub') }}</p>
       </div>
     </section>
 
-    <section class="px-5 pb-24 sm:px-8">
-      <div class="mx-auto grid grid-cols-1 max-w-7xl gap-10 lg:grid-cols-2 lg:gap-20">
-        <ol>
-          <li
-            v-for="(s, i) in steps"
-            :key="i"
-            ref="blocks"
-            :data-index="i"
-            class="flex min-h-[38vh] flex-col justify-center border-s-2 py-10 ps-8 transition-colors duration-500 lg:min-h-[70vh]"
-            :class="active === i ? 'border-indigo' : 'border-line'"
-          >
-            <span class="font-display text-sm font-bold tabular-nums transition-colors duration-500" :class="active === i ? 'text-indigo' : 'text-muted'" dir="ltr">0{{ i + 1 }} / 0{{ steps.length }}</span>
-            <h2 class="mt-4 font-display text-[clamp(28px,3.4vw,44px)] leading-tight font-bold transition-opacity duration-500" :class="active === i ? 'opacity-100' : 'lg:opacity-40'">{{ s.title }}</h2>
-            <p class="mt-4 max-w-md text-lg leading-relaxed text-muted transition-opacity duration-500" :class="active === i ? 'opacity-100' : 'lg:opacity-40'">{{ s.body }}</p>
-          </li>
-        </ol>
+    <section class="wrap pt-8 pb-12 lg:pt-18 lg:pb-20">
+      <ol class="border-t-2 border-indigo">
+        <li v-for="(s, i) in steps" :key="i" v-reveal class="grid grid-cols-1 gap-x-10 gap-y-4 border-b border-line py-7 lg:grid-cols-[110px_1fr_minmax(0,440px)] lg:py-11">
+          <span class="text-[15px] font-semibold" :class="i === 0 ? 'text-indigo' : 'text-muted'" dir="ltr">{{ no(i + 1) }} / {{ no(steps.length) }}</span>
+          <div>
+            <h2 class="font-display text-[24px] leading-tight font-bold lg:text-[30px]">{{ s.title }}</h2>
+            <p class="mt-2.5 max-w-[30em] text-muted">{{ s.body }}</p>
+          </div>
 
-        <div class="hidden lg:block">
-          <div class="sticky top-[calc(50vh-260px)] h-[520px]">
-            <div class="on-dark relative h-full overflow-hidden rounded-[32px] bg-ink p-10 text-white">
-              <div class="glow -end-20 -top-20 size-80 bg-indigo/40" aria-hidden="true" />
-              <Transition mode="out-in" enter-active-class="transition duration-500 ease-out-expo" enter-from-class="opacity-0 translate-y-6 scale-[.98]" leave-active-class="transition duration-300" leave-to-class="opacity-0 -translate-y-4">
-                <!-- 1 · WhatsApp -->
-                <div v-if="active === 0" key="0" class="relative flex h-full flex-col justify-center gap-5">
-                  <div class="rounded-2xl bg-white/[.06] p-6">
-                    <div class="text-sm text-mist">{{ t('howVisual.number') }}</div>
-                    <div class="mt-2 font-display text-3xl font-bold" dir="ltr">+20 10 •••• 5678</div>
-                  </div>
-                  <div class="inline-flex items-center gap-3 self-start rounded-full bg-white py-2 ps-3 pe-5 font-semibold text-ink">
-                    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                    {{ t('howVisual.connected') }}
-                  </div>
-                </div>
-                <!-- 2 · Store -->
-                <div v-else-if="active === 1" key="1" class="relative flex h-full flex-col justify-center gap-4">
-                  <div class="text-sm text-mist">{{ t('howVisual.store') }}</div>
-                  <div v-for="(s, i) in ['Shopify', 'EasyOrders']" :key="s" class="flex items-center justify-between rounded-2xl bg-white/[.06] px-6 py-5" :style="{ animation: `word-up .7s var(--ease-out-expo) ${i * 150}ms both` }">
-                    <span class="text-xl font-bold">{{ s }}</span>
-                    <span class="rounded-full bg-white/10 px-3 py-1 text-sm text-mist">{{ t('howVisual.install') }}</span>
-                  </div>
-                </div>
-                <!-- 3 · Rules -->
-                <div v-else-if="active === 2" key="2" class="relative flex h-full flex-col justify-center gap-3">
-                  <div class="mb-2 text-sm text-mist">{{ t('howVisual.rules') }}</div>
-                  <div v-for="([label, value], i) in rules" :key="i" class="flex items-center justify-between rounded-2xl bg-white/[.06] px-6 py-4" :style="{ animation: `word-up .7s var(--ease-out-expo) ${i * 110}ms both` }">
-                    <span>{{ label }}</span>
-                    <span class="rounded-lg bg-indigo px-3 py-1 font-semibold">{{ value }}</span>
-                  </div>
-                </div>
-                <!-- 4 · Live -->
-                <div v-else key="3" class="relative flex h-full items-center justify-center">
-                  <div class="w-full max-w-[360px] scale-90">
-                    <HeroChat :tilt="false" />
-                  </div>
-                  <span class="absolute top-0 end-0 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold">
-                    <span class="size-2 animate-pulse rounded-full bg-success" />{{ t('howVisual.live') }}
-                  </span>
-                </div>
-              </Transition>
+          <!-- 1 · WhatsApp -->
+          <div v-if="i === 0" class="card self-start px-4 py-3.5 text-[14px] leading-normal">
+            <div class="text-caption text-muted">{{ t('howVisual.number') }}</div>
+            <div class="mt-0.5 flex items-center justify-between gap-3">
+              <strong class="text-[21px] font-bold" dir="ltr">{{ t('howVisual.phone') }}</strong>
+              <span class="chip chip-ok"><HowCheck />{{ t('howVisual.connected') }}</span>
             </div>
           </div>
-        </div>
+          <!-- 2 · Store -->
+          <div v-else-if="i === 1" class="card self-start text-[14px] leading-normal">
+            <div class="px-4 pt-2.5 pb-1.5 text-caption text-muted">{{ t('howVisual.store') }}</div>
+            <div v-for="store in ['Shopify', 'EasyOrders']" :key="store" class="flex items-center justify-between gap-3 border-t border-line-soft px-4 py-2.5">
+              <strong class="font-semibold" lang="en" dir="ltr">{{ store }}</strong>
+              <span class="chip chip-ok"><HowCheck />{{ t('howVisual.install') }}</span>
+            </div>
+          </div>
+          <!-- 3 · Rules -->
+          <div v-else-if="i === 2" class="card self-start text-[14px] leading-normal">
+            <div class="px-4 pt-2.5 pb-1.5 text-caption text-muted">{{ t('howVisual.rules') }}</div>
+            <div v-for="([label, value], r) in rules" :key="r" class="flex items-center justify-between gap-3 border-t border-line-soft px-4 py-2.5">
+              <span>{{ label }}</span>
+              <span class="chip chip-info">{{ value }}</span>
+            </div>
+          </div>
+          <!-- 4 · Live -->
+          <div v-else class="card self-start overflow-hidden text-[14px] leading-normal">
+            <div class="flex items-center gap-3 border-b border-indigo-soft bg-surface-selected px-4 py-2.5">
+              <BrandMark :size="26" class="flex-none" />
+              <div class="min-w-0 flex-1">
+                <strong class="font-semibold">{{ t('chat.orderWord') }} <bdi dir="ltr">{{ t('chat.number') }}</bdi></strong> · {{ t('chat.amount') }}
+                <div class="text-caption text-success">{{ t('howVisual.ready') }}</div>
+              </div>
+              <span class="chip chip-ok"><span class="size-1.5 rounded-full bg-online" aria-hidden="true" />{{ t('howVisual.live') }}</span>
+            </div>
+            <div class="flex gap-2.5 px-4 py-3">
+              <span class="grid size-[30px] flex-none place-items-center rounded-full bg-clay-bg text-[12px] font-semibold text-clay" aria-hidden="true">{{ t('chat.name').charAt(0) }}</span>
+              <div>
+                <div class="mb-1 text-caption font-semibold">{{ t('chat.name') }}</div>
+                <div class="inline-block rounded-card border border-line px-3 py-1.5">{{ t('chat.reply') }}</div>
+              </div>
+            </div>
+            <div class="border-t border-line bg-surface-page px-4 py-2.5 text-caption text-muted">{{ t('board.sample') }}</div>
+          </div>
+        </li>
+      </ol>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 pt-7">
+        <p v-reveal class="text-[18px] font-semibold">{{ t('how.setupHelp') }}</p>
+        <UiButton :to="localePath('/features')" variant="ghost" size="lg" arrow class="max-sm:w-full">{{ t('cta.explore') }}</UiButton>
       </div>
-      <p v-reveal class="mx-auto mt-10 max-w-7xl text-lg font-semibold text-indigo">{{ t('how.setupHelp') }}</p>
     </section>
 
-    <div class="px-5 sm:px-8">
-      <div class="mx-auto flex max-w-7xl justify-center">
-        <UiButton :to="localePath('/features')" variant="ghost" arrow>{{ t('cta.explore') }}</UiButton>
-      </div>
-    </div>
     <CtaBand />
   </div>
 </template>

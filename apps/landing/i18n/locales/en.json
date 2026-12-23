@@ -38,7 +38,13 @@
     "reply": "Confirm",
     "trikd": "Order #1048 is Trik'd",
     "typing": "typing",
-    "label": "An example of an order confirmed in a WhatsApp chat"
+    "label": "An example of an order confirmed in a WhatsApp chat",
+    "store": "Laila Fashion",
+    "orderWord": "Order",
+    "number": "#1048",
+    "amount": "EGP 1,250",
+    "ready": "Confirmed by the customer, ready to ship",
+    "waiting": "Waiting for the customer"
   },
   "ticker": {
     "label": "Orders being confirmed",
@@ -101,7 +107,7 @@
   "board": {
     "eyebrow": "The confirmation board",
     "title": "Watch the queue confirm itself.",
-    "sub": "Every order moves on its own: WhatsApp message, then a reminder, then a call. Your team only touches what's left. Try confirming one.",
+    "sub": "Every order moves on its own: WhatsApp message, then a reminder, then a call. Your team only touches what's left.",
     "order": "Order",
     "customer": "Customer",
     "risk": "Refusal risk",
@@ -122,7 +128,9 @@
     },
     "confirmedCount": "{n} of {total} confirmed",
     "sample": "Sample data",
-    "reset": "Replay"
+    "reset": "Replay",
+    "total": "Total",
+    "caption": "The confirmation board"
   },
   "calc": {
     "eyebrow": "Do the maths",
@@ -137,7 +145,8 @@
     "shipping": "Shipping both ways",
     "ads": "Ads spent on them",
     "currency": "EGP",
-    "disclaimer": "Trik doesn't promise a number. It confirms each order before it ships, so you can watch this one go down."
+    "disclaimer": "Trik doesn't promise a number. It confirms each order before it ships, so you can watch this one go down.",
+    "split": "How the loss splits: {shipping} {a}%, {ads} {b}%"
   },
   "features": {
     "eyebrow": "The product",
@@ -163,7 +172,9 @@
             "title": "Badges across brands",
             "body": "Run more than one store? See unread chats for every workspace from one switcher."
           }
-        ]
+        ],
+        "more": "See the inbox",
+        "about": "about the shared inbox"
       },
       "confirmation": {
         "title": "Confirmation on autopilot",
@@ -184,7 +195,9 @@
             "title": "Bulk actions",
             "body": "Confirm, remind, queue a call or cancel many orders from the board at once."
           }
-        ]
+        ],
+        "more": "See confirmations",
+        "about": "about the confirmation engine"
       },
       "risk": {
         "title": "Refusal risk, explained",
@@ -205,7 +218,9 @@
             "title": "Filter the board by risk",
             "body": "Work the riskiest orders first, or hold them until they're confirmed."
           }
-        ]
+        ],
+        "more": "See risk scores",
+        "about": "about refusal risk"
       },
       "stores": {
         "title": "Orders from every store",
@@ -226,9 +241,13 @@
             "title": "No duplicates",
             "body": "Each order is recorded once per source, however many times the store sends it."
           }
-        ]
+        ],
+        "more": "See store connections",
+        "about": "about store connectors"
       }
-    }
+    },
+    "jump": "Jump to a feature",
+    "sampleNote": "A sample shop, Laila Fashion. Names, orders and numbers are examples."
   },
   "how": {
     "eyebrow": "How it works",
@@ -319,7 +338,11 @@
   "notFound": {
     "title": "This page didn't get the third tick.",
     "body": "It may have moved, or never existed.",
-    "back": "Back to home"
+    "back": "Back to home",
+    "sent": "Sent.",
+    "read": "Read.",
+    "not": "Not Trik'd",
+    "art": "Two ticks drawn, the third one missing"
   },
   "footer": {
     "tagline": "WhatsApp-first order operations for sellers in Egypt and the Middle East.",
@@ -371,7 +394,10 @@
         "Address is missing a building number"
       ],
       "deposit": "Deposit asked · EGP 200",
-      "paid": "Deposit paid"
+      "paid": "Deposit paid",
+      "high": "High risk",
+      "awaiting": "Awaiting deposit",
+      "cardLabel": "An example of an order with a high refusal risk and the reasons behind it"
     },
     "inbox": {
       "mine": "Mine",
@@ -389,12 +415,45 @@
         "Ahmed",
         "Laila"
       ],
-      "window": "24-hour window · 3h left"
+      "window": "24-hour window · 3h left",
+      "statuses": [
+        "Awaiting deposit",
+        "Confirming",
+        "Shipped",
+        "Deposit paid",
+        "New chat"
+      ],
+      "label": "An example of a shared team inbox"
     },
     "stores": {
       "whatsapp": "WhatsApp chat",
       "into": "Every order, one queue",
-      "new": "New order"
+      "new": "New order",
+      "from": "From {store}",
+      "taken": "Taken in chat",
+      "label": "An example of orders from several stores arriving in one queue"
+    },
+    "confirm": {
+      "cod": "cash on delivery",
+      "label": "An example of the steps one order goes through until it is confirmed",
+      "steps": [
+        {
+          "title": "Confirmation message",
+          "body": "Sent right away, with Confirm and Change buttons"
+        },
+        {
+          "title": "No answer after 2 hours",
+          "body": "A reminder goes out on WhatsApp"
+        },
+        {
+          "title": "No answer after 6 hours",
+          "body": "The order moves to your team's call queue"
+        },
+        {
+          "title": "Confirmed on the call",
+          "body": "Your agent called; the order is ready to ship"
+        }
+      ]
     }
   },
   "howVisual": {
@@ -411,7 +470,9 @@
     "rule3v": "6 hours",
     "rule4": "Ask a deposit from risk",
     "rule4v": "60+",
-    "live": "Live"
+    "live": "Live",
+    "phone": "+20 10 0000 0000",
+    "ready": "Trik'd · ready to ship"
   },
   "whatsapp": {
     "message": "Hi Trik, I sell online and I want to start confirming my orders on WhatsApp.",
@@ -420,7 +481,8 @@
   "ctaBand": {
     "title": "Your orders, Trik'd.",
     "sub": "Message us on WhatsApp and we will set Trik up with you, on the number your customers already know.",
-    "note": "A real person answers, in Arabic or English."
+    "note": "A real person answers, in Arabic or English.",
+    "homeTitle": "Confirm your next order before it ships."
   },
   "legal": {
     "updated": "Last updated {date}",
@@ -659,7 +721,10 @@
           "items": []
         }
       ]
-    }
+    },
+    "updatedLabel": "Last updated",
+    "versionLabel": "Version",
+    "alsoRead": "Also read"
   },
   "help": {
     "eyebrow": "Help Center",

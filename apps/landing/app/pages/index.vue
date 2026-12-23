@@ -1,125 +1,86 @@
 <script setup lang="ts">
-definePageMeta({ heroTone: 'dark' })
 usePageSeo('home')
 
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { list } = useCopy()
 const problems = computed(() => list<{ title: string; body: string }>('problem.items'))
+// "WhatsApp-first order operations · Egypt first": two lines beside the mark
+const eyebrow = computed(() => t('hero.eyebrow').split(' · '))
 </script>
 
 <template>
   <div>
     <!-- HERO -->
-    <section class="on-dark relative overflow-hidden bg-ink pt-32 pb-20 text-white sm:pt-40 lg:pb-28">
-      <div class="glow -start-40 top-20 size-[560px] bg-indigo/40" aria-hidden="true" />
-      <div class="glow -end-32 bottom-0 size-[420px] bg-indigo/25" style="animation-delay: -6s" aria-hidden="true" />
-      <div
-        class="pointer-events-none absolute inset-0 opacity-[.07] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:64px_64px] [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]"
-        aria-hidden="true"
-      />
-
-      <div class="relative mx-auto grid grid-cols-1 max-w-7xl items-center gap-16 px-5 sm:px-8 lg:grid-cols-[1.15fr_1fr]">
+    <section class="band border-t-0">
+      <div class="wrap grid grid-cols-1 items-center gap-9 pt-8 pb-11 lg:grid-cols-2 lg:gap-14 lg:pt-14 lg:pb-18">
         <div>
-          <p class="inline-flex animate-[word-up_.8s_var(--ease-out-expo)_both] items-center gap-2 rounded-full border border-white/15 bg-white/5 py-1.5 ps-2 pe-4 text-sm font-medium text-mist">
-            <BrandMark tone="ink" :size="26" draw />
-            {{ t('hero.eyebrow') }}
-          </p>
-          <h1 class="mt-8 font-display text-[clamp(44px,6.4vw,92px)] leading-[1.08] font-bold tracking-[-0.04em]">
-            <SplitWords :text="t('hero.line1')" :delay="150" />
-            <br>
-            <span class="relative inline-block">
-              <SplitWords :text="t('hero.line2')" :delay="450" />
-              <svg class="absolute -bottom-3 start-0 h-4 w-full text-lime" viewBox="0 0 300 16" preserveAspectRatio="none" aria-hidden="true">
-                <path class="underline-draw" d="M3 11 C 80 3, 200 3, 297 9" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
-              </svg>
-            </span>
-          </h1>
-          <p class="mt-8 max-w-xl animate-[word-up_1s_var(--ease-out-expo)_.7s_both] text-lg leading-relaxed text-mist sm:text-xl">{{ t('hero.sub') }}</p>
-          <div class="mt-10 flex animate-[word-up_1s_var(--ease-out-expo)_.85s_both] flex-wrap gap-3">
-            <StartButton variant="light" size="lg" magnetic arrow />
-            <UiButton :to="localePath('/how-it-works')" variant="ghost-dark" size="lg">{{ t('cta.seeHow') }}</UiButton>
+          <div class="mb-2.5 flex items-center gap-3 lg:mb-3.5 lg:gap-4.5">
+            <TrikMark3D :size="164" class="max-lg:hidden" />
+            <TrikMark3D :size="92" still class="lg:hidden" />
+            <p class="text-[13.5px] leading-[1.45] font-semibold text-soft lg:text-[14.5px]">
+              <template v-for="(line, i) in eyebrow" :key="i"><br v-if="i">{{ line }}</template>
+            </p>
           </div>
-          <p class="mt-6 animate-[word-up_1s_var(--ease-out-expo)_1s_both] text-sm text-dusk">{{ t('hero.note') }}</p>
+          <h1 class="font-display text-[42px] leading-[1.25] font-bold tracking-[-0.04em] lg:text-[76px] lg:leading-[1.02] rtl:lg:leading-[1.25]">
+            {{ t('hero.line1') }}<br>
+            <span class="text-indigo">{{ t('hero.line2') }}</span>
+          </h1>
+          <p class="mt-4.5 mb-5.5 max-w-[34em] text-[17px] text-soft lg:mt-6 lg:mb-7 lg:text-[19px]">{{ t('hero.sub') }}</p>
+          <div class="flex flex-wrap gap-3">
+            <StartButton size="lg" magnetic class="max-sm:flex-auto" />
+            <UiButton :to="localePath('/how-it-works')" variant="ghost" size="lg" class="max-sm:flex-auto">{{ t('cta.seeHow') }}</UiButton>
+          </div>
+          <p class="mt-4.5 text-[14.5px] text-muted">{{ t('hero.note') }}</p>
         </div>
 
-        <div class="animate-[word-up_1.2s_var(--ease-out-expo)_.5s_both]">
-          <HeroChat />
-        </div>
-      </div>
-    </section>
-
-    <OrderTicker />
-
-    <!-- PROBLEM -->
-    <section class="px-5 py-28 sm:px-8 lg:py-36">
-      <div class="mx-auto grid grid-cols-1 max-w-7xl gap-14 lg:grid-cols-[1fr_1.3fr]">
-        <div class="lg:sticky lg:top-32 lg:self-start">
-          <p v-reveal class="text-sm font-semibold tracking-[0.12em] text-indigo uppercase">{{ t('problem.eyebrow') }}</p>
-          <h2 v-reveal="80" class="mt-4 font-display text-[clamp(36px,4.6vw,60px)] leading-[1.05] font-bold tracking-[-0.03em]">{{ t('problem.title') }}</h2>
-        </div>
-        <ol class="space-y-5">
-          <li v-for="(p, i) in problems" :key="i" v-reveal="i * 100" class="rounded-3xl border border-line bg-white p-8 sm:p-10">
-            <span class="font-display text-5xl font-bold text-indigo/20 tabular-nums" dir="ltr">0{{ i + 1 }}</span>
-            <h3 class="mt-4 text-2xl font-bold">{{ p.title }}</h3>
-            <p class="mt-3 text-lg leading-relaxed text-muted">{{ p.body }}</p>
-          </li>
-        </ol>
+        <HeroChat />
       </div>
     </section>
 
     <RoadSection />
 
     <!-- LIVE BOARD -->
-    <section class="px-5 py-28 sm:px-8 lg:py-36">
-      <div class="mx-auto max-w-7xl">
-        <div class="max-w-3xl">
-          <p v-reveal class="text-sm font-semibold tracking-[0.12em] text-indigo uppercase">{{ t('board.eyebrow') }}</p>
-          <h2 v-reveal="80" class="mt-4 font-display text-[clamp(36px,4.6vw,60px)] leading-[1.05] font-bold tracking-[-0.03em]">{{ t('board.title') }}</h2>
-          <p v-reveal="160" class="mt-5 text-lg leading-relaxed text-muted">{{ t('board.sub') }}</p>
+    <section class="band">
+      <div class="wrap grid grid-cols-1 items-center gap-7 py-13 lg:grid-cols-2 lg:gap-14 lg:py-20">
+        <div>
+          <h2 v-reveal class="h-section">{{ t('board.title') }}</h2>
+          <p v-reveal="80" class="mt-3.5 text-soft lg:mt-4.5">{{ t('board.sub') }}</p>
         </div>
-        <div v-reveal="200" class="mt-12">
+        <div v-reveal="120">
           <BoardDemo />
         </div>
       </div>
     </section>
 
     <!-- CALCULATOR -->
-    <section id="calculator" class="bg-white px-5 py-28 sm:px-8 lg:py-36">
-      <div class="mx-auto max-w-7xl">
-        <div class="max-w-3xl">
-          <p v-reveal class="text-sm font-semibold tracking-[0.12em] text-indigo uppercase">{{ t('calc.eyebrow') }}</p>
-          <h2 v-reveal="80" class="mt-4 font-display text-[clamp(36px,4.6vw,60px)] leading-[1.05] font-bold tracking-[-0.03em]">{{ t('calc.title') }}</h2>
-          <p v-reveal="160" class="mt-5 text-lg leading-relaxed text-muted">{{ t('calc.sub') }}</p>
-        </div>
-        <div v-reveal="200" class="mt-12">
-          <RefusalCalculator />
+    <section id="calculator" class="wrap py-13 md:py-22">
+      <div class="grid grid-cols-1 items-end gap-3.5 lg:grid-cols-2 lg:gap-14">
+        <h2 v-reveal class="h-section">{{ t('calc.title') }}</h2>
+        <p v-reveal="80" class="text-soft">{{ t('calc.sub') }}</p>
+      </div>
+      <div v-reveal="120" class="mt-7 md:mt-10">
+        <RefusalCalculator />
+      </div>
+    </section>
+
+    <!-- PROBLEM -->
+    <section class="border-t border-line">
+      <div class="wrap pt-13 pb-10 md:pt-22 md:pb-16">
+        <h2 v-reveal class="h-section mb-6 max-w-[18em] md:mb-8">{{ t('problem.title') }}</h2>
+        <div v-for="(p, i) in problems" :key="i" v-reveal="i * 70" class="grid grid-cols-1 gap-1.5 border-t border-line py-5 md:grid-cols-[1fr_1.4fr] md:gap-6 md:py-6">
+          <h3 class="font-display text-[19px] font-bold md:text-[21px]">{{ p.title }}</h3>
+          <p class="text-muted">{{ p.body }}</p>
         </div>
       </div>
     </section>
 
     <!-- FEATURES -->
-    <section class="px-5 py-28 sm:px-8 lg:py-36">
-      <div class="mx-auto max-w-7xl">
-        <div class="flex flex-wrap items-end justify-between gap-6">
-          <div class="max-w-3xl">
-            <p v-reveal class="text-sm font-semibold tracking-[0.12em] text-indigo uppercase">{{ t('features.eyebrow') }}</p>
-            <h2 v-reveal="80" class="mt-4 font-display text-[clamp(36px,4.6vw,60px)] leading-[1.05] font-bold tracking-[-0.03em]">{{ t('features.title') }}</h2>
-            <p v-reveal="160" class="mt-5 text-lg leading-relaxed text-muted">{{ t('features.sub') }}</p>
-          </div>
-          <UiButton :to="localePath('/features')" variant="ghost" arrow>{{ t('cta.explore') }}</UiButton>
-        </div>
-        <div class="mt-12">
-          <FeatureGrid />
-        </div>
-      </div>
+    <section class="wrap pt-3 pb-13 md:pt-6 md:pb-22">
+      <h2 v-reveal class="h-section mb-6 md:mb-8">{{ t('features.title') }}</h2>
+      <FeatureGrid />
     </section>
 
-    <CtaBand />
+    <CtaBand home />
   </div>
 </template>
-
-<style scoped>
-.underline-draw { stroke-dasharray: 320; stroke-dashoffset: 320; animation: underline 1.1s var(--ease-out-expo) 1s forwards; }
-@keyframes underline { to { stroke-dashoffset: 0; } }
-</style>

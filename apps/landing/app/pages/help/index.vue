@@ -12,57 +12,53 @@ const categories = computed(() => HELP_CATEGORIES.map((c) => ({ id: c.id, guides
 
 <template>
   <div>
-    <section class="px-5 pt-36 pb-10 sm:px-8 sm:pt-44">
-      <div class="mx-auto max-w-3xl">
-        <p class="text-sm font-semibold tracking-[0.12em] text-indigo uppercase">{{ t('help.eyebrow') }}</p>
-        <h1 class="mt-4 font-display text-[clamp(40px,6vw,72px)] leading-[1.05] font-bold tracking-[-0.04em]">{{ t('help.title') }}</h1>
-        <p class="mt-6 text-xl leading-relaxed text-muted">{{ t('help.sub') }}</p>
-        <HelpSearch v-model="query" class="mt-8" />
-      </div>
-    </section>
-
-    <section class="px-5 pb-16 sm:px-8" aria-labelledby="help-popular">
-      <div class="mx-auto max-w-7xl">
-        <h2 id="help-popular" class="font-display text-2xl font-bold tracking-[-0.02em]">{{ t('help.popular') }}</h2>
-        <ul class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <li v-for="g in popular" :key="g.slug">
-            <NuxtLink :to="guideLink(g.slug)" class="group flex h-full flex-col rounded-2xl border border-line bg-surface p-6 transition-[transform,border-color] duration-500 ease-out-expo hover:-translate-y-1 hover:border-indigo/40">
-              <span class="text-lg font-bold">{{ g.title }}</span>
-              <span class="mt-2 flex-1 text-muted">{{ g.description }}</span>
-              <span class="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-indigo">
-                {{ t('help.read') }}
-                <svg class="size-4 transition-transform duration-300 group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-              </span>
-            </NuxtLink>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="bg-surface px-5 py-16 sm:px-8" aria-labelledby="help-browse">
-      <div class="mx-auto max-w-7xl">
-        <h2 id="help-browse" class="font-display text-2xl font-bold tracking-[-0.02em]">{{ t('help.browse') }}</h2>
-        <div class="mt-8 grid grid-cols-1 gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
-          <section v-for="c in categories" :key="c.id" :aria-labelledby="`help-cat-${c.id}`">
-            <h3 :id="`help-cat-${c.id}`" class="text-lg font-bold">{{ t(`help.categories.${c.id}.title`) }}</h3>
-            <p class="mt-1 text-sm text-muted">{{ t(`help.categories.${c.id}.body`) }}</p>
-            <ul class="mt-4 border-t border-line">
-              <li v-for="g in c.guides" :key="g.slug" class="border-b border-line">
-                <NuxtLink :to="guideLink(g.slug)" class="flex items-center justify-between gap-3 py-3 font-medium text-ink transition-colors hover:text-indigo">
-                  {{ g.title }}
-                  <svg class="size-4 shrink-0 text-muted rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-                </NuxtLink>
-              </li>
-            </ul>
-          </section>
+    <section class="band border-t-0">
+      <div class="wrap grid grid-cols-1 items-center gap-8 py-10 lg:grid-cols-[1.15fr_1fr] lg:gap-18 lg:py-18">
+        <div>
+          <p class="eyebrow mb-3.5">{{ t('help.eyebrow') }}</p>
+          <h1 class="h-page">{{ t('help.title') }}</h1>
+          <p class="mt-4 max-w-[30em] text-[17px] text-soft lg:mt-5 lg:text-[19px]">{{ t('help.sub') }}</p>
+          <HelpSearch v-model="query" class="mt-6 max-w-[580px]" />
         </div>
+
+        <section class="card overflow-hidden" aria-labelledby="help-popular">
+          <h2 id="help-popular" class="px-5 py-4 text-[17px] font-semibold tracking-normal">{{ t('help.popular') }}</h2>
+          <ol>
+            <li v-for="(g, i) in popular" :key="g.slug" class="border-t border-line">
+              <NuxtLink :to="guideLink(g.slug)" class="group flex gap-4 px-5 py-4 transition-colors hover:bg-surface-hover">
+                <span class="w-4 flex-none pt-0.5 text-[14.5px] text-muted" dir="ltr" aria-hidden="true">{{ i + 1 }}</span>
+                <span class="min-w-0 flex-1">
+                  <span class="block font-semibold text-text group-hover:underline">{{ g.title }}</span>
+                  <span class="mt-0.5 line-clamp-2 text-[14.5px] text-muted">{{ g.description }}</span>
+                </span>
+                <svg class="mt-1 size-4 flex-none text-indigo rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+              </NuxtLink>
+            </li>
+          </ol>
+        </section>
       </div>
     </section>
 
-    <section class="px-5 py-16 sm:px-8">
-      <div class="mx-auto max-w-7xl">
-        <HelpSupport />
+    <section class="wrap pt-12 pb-4 lg:pt-22" aria-labelledby="help-browse">
+      <h2 id="help-browse" class="font-display text-[26px] font-bold lg:text-[34px]">{{ t('help.browse') }}</h2>
+      <div class="mt-7 grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2 lg:mt-11 lg:gap-y-14 desk:grid-cols-4">
+        <section v-for="c in categories" :key="c.id" :aria-labelledby="`help-cat-${c.id}`">
+          <h3 :id="`help-cat-${c.id}`" class="text-[19px] font-semibold tracking-normal">{{ t(`help.categories.${c.id}.title`) }} <span class="text-[14.5px] font-normal text-muted" dir="ltr" aria-hidden="true">{{ c.guides.length }}</span></h3>
+          <p class="mt-1 text-[14.5px] text-muted desk:min-h-[4.8em]">{{ t(`help.categories.${c.id}.body`) }}</p>
+          <ul class="mt-3 border-t border-line">
+            <li v-for="g in c.guides" :key="g.slug" class="border-b border-line">
+              <NuxtLink :to="guideLink(g.slug)" class="flex min-h-11 items-center justify-between gap-3 py-2 text-[16px] font-medium text-text transition-colors hover:text-indigo">
+                {{ g.title }}
+                <svg class="size-4 flex-none text-muted rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+              </NuxtLink>
+            </li>
+          </ul>
+        </section>
       </div>
+    </section>
+
+    <section class="wrap py-12 lg:py-18">
+      <HelpSupport />
     </section>
   </div>
 </template>
