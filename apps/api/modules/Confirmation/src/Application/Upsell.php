@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
+use Modules\Addresses\Domain\Currency;
 use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationSettings;
@@ -134,6 +135,6 @@ final class Upsell
 
     private static function money(int $minor, string $currency): string
     {
-        return number_format($minor / 100, $minor % 100 === 0 ? 0 : 2).' '.($currency === 'EGP' ? 'ج.م' : $currency);
+        return Currency::major($minor, $currency).' '.($currency === 'EGP' ? 'ج.م' : $currency);
     }
 }

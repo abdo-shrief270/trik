@@ -7,8 +7,10 @@ use App\Support\Sharding\Catalog;
 use App\Support\Workspaces\WorkspaceStatus;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Payments\Application\Deposits;
+use Modules\Payments\Application\LinkMessages;
 use Modules\Payments\Infrastructure\Gateways\FakeGateway;
 use Modules\Payments\Infrastructure\Models\PaymentLink;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
@@ -148,4 +150,10 @@ it('sends a deposit\'s own page with its message and its reminder', function ():
     expect($texts())->toBe(1)->and($deposit['link_url'])->toBe($link->url); // the API still names the gateway's checkout
     inWs($this->s['ws'], fn () => app(Deposits::class)->remind($deposit['id']));
     expect($texts())->toBe(2);
+});
+
+it('writes a three-digit currency\'s amount in the message as it is', function (): void {
+    $order = inWs($this->s['ws'], fn () => app(OrderReader::class)->find(PaymentLink::query()->findOrFail($this->link['id'])->order_id));
+    $text = inWs($this->s['ws'], fn () => LinkMessages::text(PaymentLink::query()->findOrFail($this->link['id'])->forceFill(['amount' => 12_250, 'currency' => 'KWD']), $order));
+    expect($text)->toContain('12.250 KWD')->not->toContain('122.50');
 });

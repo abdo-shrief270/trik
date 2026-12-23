@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payments\Application;
 
+use Modules\Addresses\Domain\Currency;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Payments\Infrastructure\Models\Deposit;
@@ -73,6 +74,6 @@ final class DepositMessages
 
     private static function money(int $minor, string $currency): string
     {
-        return number_format($minor / 100, $minor % 100 === 0 ? 0 : 2).' '.($currency === 'EGP' ? 'ج.م' : $currency);
+        return Currency::major($minor, $currency).' '.($currency === 'EGP' ? 'ج.م' : $currency);
     }
 }
