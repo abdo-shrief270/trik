@@ -96,16 +96,36 @@ describe('bulk', () => {
 })
 
 describe('a page of labels', () => {
-  it('waits out the rate limit instead of losing an order', async () => {
-    let asked = 0
-    api.GET.mockImplementation(async (path: string, o: { params: { path: { order: string } } }) => {
-      if (path !== '/orders/{order}') return ok({})
-      return ++asked === 2 ? refused(429, 'rate-limited', { 'Retry-After': '0' }) : o.params.path.order === ids[2] ? refused(404, 'not-found') : ok({ id: o.params.path.order })
-    })
+  const read = (n: number) => {
     let orders!: ReturnType<typeof useOrdersById>
-    const wrapper = await mountSuspended(defineComponent({ setup() { orders = useOrdersById(() => ids.slice(0, 4)); return () => h('div') } }))
+    const mounted = mountSuspended(defineComponent({ setup() { orders = useOrdersById(() => ids.slice(0, n)); return () => h('div') } }))
+    return mounted.then((wrapper) => ({ orders, wrapper }))
+  }
+  const asked = () => api.GET.mock.calls.filter(([path]) => path === '/orders/by-ids').map(([, o]) => (o as { params: { query: { ids: string } } }).params.query.ids.split(','))
+  it('is one request; it waits out the rate limit and names what is not there', async () => {
+    let tries = 0
+    api.GET.mockImplementation(async (path: string, o: { params: { query: { ids: string } } }) => {
+      if (path !== '/orders/by-ids') return ok({})
+      if (++tries === 1) return refused(429, 'rate-limited', { 'Retry-After': '0' })
+      return ok(o.params.query.ids.split(',').filter((id) => id !== ids[2]).map((id) => ({ id })), { meta: { missing: [ids[2]] } })
+    })
+    const { orders, wrapper } = await read(4)
     await vi.waitFor(() => expect(orders.pending.value).toBe(false), { timeout: 5000 })
     expect(ids.slice(0, 4).map((id) => orders.get(id)?.id ?? null)).toEqual([ids[0], ids[1], null, ids[3]])
+    expect(orders.missing.value).toEqual([ids[2]])
+    expect(asked()).toEqual([ids.slice(0, 4), ids.slice(0, 4)])
+    wrapper.unmount()
+  })
+  it('asks for a hundred at a time, and an answer for the workspace just left is dropped', async () => {
+    const answers: ((v: unknown) => void)[] = []
+    api.GET.mockImplementation((path: string) => (path === '/orders/by-ids' ? new Promise((r) => answers.push(r)) : Promise.resolve(ok({}))))
+    const { orders, wrapper } = await read(150)
+    expect(asked().map((l) => l.length)).toEqual([100, 50])
+    useSessionStore().workspaceId = 'w2'
+    await vi.waitFor(() => expect(answers.length).toBe(4))
+    answers[0]!(ok([{ id: ids[0] }], { meta: { missing: [] } }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(orders.get(ids[0]!)).toBeUndefined()
     wrapper.unmount()
   })
 })
