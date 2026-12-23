@@ -73,12 +73,12 @@ it('finds duplicates by national number, email and name', function (): void {
 });
 
 it('looks every night in the workspaces whose customers changed since their last scan', function (): void {
-    $due = fn (): array => app(Duplicates::class)->due(DB::connection(), 5000); // the shard's owner connection can't see the test's rows
+    $due = fn (): array => app(Duplicates::class)->due(DB::connection()); // the shard's owner connection can't see the test's rows
     expect(inWs($this->ws, $due))->toContain($this->ws);
 
     inWs($this->ws, fn () => app(Duplicates::class)->scan());
     // the database's clock stands still inside the test's transaction: the scan happened after the customers came
-    inWs($this->ws, fn () => DB::table('contacts_duplicate_scans')->update(['scanned_at' => now()->addMinute()]));
+    inWs($this->ws, fn () => DB::table('contacts_duplicate_scans')->update(['scanned_at' => now()->addMinutes(11)]));
     expect(inWs($this->ws, $due))->not->toContain($this->ws); // nothing new
 
     $this->travel(1)->hours();

@@ -26,12 +26,18 @@ final class ScanDuplicatesCommand extends Command
     public function handle(Shards $shards, TenantContext $tenant, Duplicates $duplicates): int
     {
         $every = max(0, (int) $this->option('every'));
+        $limit = max(1, (int) $this->option('limit'));
         $queued = 0;
         foreach ($shards->shardOwners() as $connection) {
-            foreach ($duplicates->due(DB::connection($connection), max(1, (int) $this->option('limit'))) as $ws) {
-                if (! Features::enabled('crm', $ws)) {
-                    continue;
+            $here = 0;
+            foreach ($duplicates->due(DB::connection($connection)) as $ws) {
+                if ($here >= $limit) {
+                    break; // the rest waited least: tomorrow
                 }
+                if (! Features::enabled('crm', $ws)) {
+                    continue; // they never take the place of one that has it
+                }
+                $here++;
                 $tenant->run($ws, function () use ($ws, $queued, $every): void {
                     ScanDuplicates::dispatch($ws)->delay(now()->addSeconds($queued * $every));
                 });
