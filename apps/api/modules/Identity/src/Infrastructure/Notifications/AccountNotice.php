@@ -16,7 +16,7 @@ use Modules\Identity\Infrastructure\Models\User;
 
 /**
  * Tells a user that something changed on their account: by Trik support (#424: two-step sign-in reset, email changed,
- * sent to the old address too) or by themselves (S1, S2: password changed, email change asked for or done, sent to the
+ * sent to the old address too) or by themselves (S1, S2: password changed or reset, email change asked for or done, sent to the
  * old address; two-step sign-in turned on or off; a sign-in from a new device). From the queue, after the change commits; it never fails the action.
  */
 final class AccountNotice extends Notification implements ShouldQueue
@@ -39,7 +39,7 @@ final class AccountNotice extends Notification implements ShouldQueue
 
     public bool $twoFactor = false;
 
-    /** @param 'new_sign_in'|'two_factor_on'|'two_factor_off'|'two_factor_reset'|'email_changed'|'password_changed'|'email_change_requested'|'email_changed_self'|'email_in_use' $kind */
+    /** @param 'new_sign_in'|'two_factor_on'|'two_factor_off'|'two_factor_reset'|'email_changed'|'password_changed'|'password_reset'|'email_change_requested'|'email_changed_self'|'email_in_use' $kind */
     public function __construct(public readonly string $kind, public readonly ?string $newEmail = null)
     {
         $this->at = now()->toIso8601String();
@@ -75,7 +75,7 @@ final class AccountNotice extends Notification implements ShouldQueue
             $mail->say(__('identity::mail.notice.you'))->note('bad', __($text.'not_you'));
         }
         // whoever reads a mail sent to the old address can't sign in with it any more: they get support, not a button
-        if (in_array($this->kind, ['new_sign_in', 'two_factor_on', 'two_factor_off', 'password_changed', 'email_change_requested', 'two_factor_reset'], true)) {
+        if (in_array($this->kind, ['new_sign_in', 'two_factor_on', 'two_factor_off', 'password_changed', 'password_reset', 'email_change_requested', 'two_factor_reset'], true)) {
             $mail->button(__($text.'action'), MailLinks::app('/settings/security'));
         }
 
