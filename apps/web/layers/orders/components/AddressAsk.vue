@@ -68,7 +68,7 @@ async function ask() {
 
 <template>
   <div v-if="state || canAsk">
-    <p v-if="state" class="flex items-start gap-2 text-sm" :class="{ info: 'text-info', success: 'text-success', warning: 'text-warning', neutral: 'text-muted' }[state.tone]">
+    <p v-if="state" class="flex items-start gap-2 text-caption" :class="{ info: 'text-info', success: 'text-success', warning: 'text-warning', neutral: 'text-muted' }[state.tone]">
       <UiIcon :name="state.tone === 'success' ? 'checkCircle' : state.tone === 'warning' ? 'alert' : state.tone === 'info' ? 'clock' : 'info'" :size="16" class="mt-0.5 shrink-0" />{{ t(state.key) }}
     </p>
     <div v-if="canAsk && !state?.open" :class="state ? 'mt-3' : ''">

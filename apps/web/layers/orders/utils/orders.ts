@@ -11,7 +11,15 @@ export function parsePounds(input: string): number | null {
   return Math.round(Number(western) * 100)
 }
 
-export interface DraftItem { title: string; variant: string; quantity: string; price: string }
+export interface DraftItem {
+  title: string
+  variant: string
+  quantity: string
+  price: string
+  /** Set when the item was picked from the catalogue: its SKU goes with the order, its stock shows under the row. */
+  sku?: string
+  stock?: number | null
+}
 
 export function itemTotal(i: DraftItem): number {
   const q = Number.parseInt(i.quantity, 10)
@@ -84,3 +92,96 @@ export function itemsSummary(items: { title?: string; quantity?: number }[] | un
 /** Why an agent cancels an order (#142): grouped in the confirmation report. The customer's own Cancel button on WhatsApp is recorded by the engine. */
 export const CANCEL_REASONS = ['unreachable', 'wrong_address', 'changed_mind', 'duplicate', 'fake', 'out_of_stock', 'price', 'other'] as const
 export type CancelReasonCode = (typeof CANCEL_REASONS)[number]
+
+/** The chip tone of an order status (UiChip): amber waits on money, green is on its way or done, red came back. Confirmed is the lime Trik'd chip. */
+export function statusTone(status: string | undefined): 'ok' | 'warn' | 'bad' | 'info' | 'mute' | 'out' | 'trik' {
+  switch (status) {
+    case 'new': return 'out'
+    case 'confirming': return 'info'
+    case 'awaiting_deposit': return 'warn'
+    case 'confirmed': return 'trik'
+    case 'ready_to_ship':
+    case 'delivered': return 'ok'
+    case 'returned': return 'bad'
+    default: return 'mute'
+  }
+}
+
+/** How an order is paid, as the list says it: on delivery, online, or a deposit now and the rest on delivery. */
+export function paymentKind(o: { payment_method?: string; deposit?: { status?: string } | null }): 'cod' | 'prepaid' | 'deposit_cod' {
+  if (o.payment_method === 'prepaid') return 'prepaid'
+  return o.deposit && o.deposit.status !== 'waived' ? 'deposit_cod' : 'cod'
+}
+
+/** Can the order be handed to a courier from the list ("Ship ready orders")? Confirmed, and not booked yet. */
+export function needsCourier(o: { status?: string; delivery?: { tracking_number?: string | null; status?: string | null } | null }): boolean {
+  return (o.status === 'confirmed' || o.status === 'ready_to_ship') && !o.delivery?.tracking_number && !o.delivery?.status
+}
+
+/** Has the order a shipment whose label can be printed? */
+export function hasLabel(o: { delivery?: { tracking_number?: string | null } | null }): boolean {
+  return !!o.delivery?.tracking_number
+}
+
+/** The most orders one handoff (and one page of labels) takes. */
+export const HANDOFF_MAX = 100
+
+interface HandoffResult { order_id: string; status: string; tracking_number?: string; provider?: string; error?: string }
+/**
+ * The orders after a handoff, as its results say: a booked one has its tracking number at once, so it can't be handed
+ * over again and its label can be printed. (Filtered by status, the list itself no longer returns it.)
+ */
+export function withBookings<T extends { id: string; delivery?: { courier?: string | null; tracking_number?: string | null } | null }>(rows: readonly T[], results: readonly HandoffResult[] | null | undefined): T[] {
+  const booked = new Map((results ?? []).filter((r) => (r.status === 'booked' || r.status === 'existing') && r.tracking_number).map((r) => [r.order_id, r]))
+  if (!booked.size) return [...rows]
+  return rows.map((o) => {
+    const r = booked.get(o.id)
+    return r && !o.delivery?.tracking_number ? { ...o, delivery: { ...o.delivery, courier: o.delivery?.courier ?? r.provider ?? null, tracking_number: r.tracking_number! } } as T : o
+  })
+}
+
+/** Why some orders of a handoff were not booked: each problem code once, the most common first. */
+export function handoffErrors(results: readonly HandoffResult[] | null | undefined): string[] {
+  const n = new Map<string, number>()
+  for (const r of results ?? []) if (r.status === 'failed') n.set(r.error ?? 'error', (n.get(r.error ?? 'error') ?? 0) + 1)
+  return [...n].sort((a, b) => b[1] - a[1]).map(([code]) => code)
+}
+
+/**
+ * A quiet refresh of a list that is sorted newest first: the fresh first page over what is loaded. A row that belongs
+ * in that page and is not there any more has left the list (its status changed under a status filter), unless `keep`.
+ */
+export function mergeFirstPage<T extends { id: string; placed_at?: string }>(rows: readonly T[], page: readonly T[], more: boolean, keep: (id: string) => boolean): T[] {
+  const fresh = new Map(page.map((o) => [o.id, o]))
+  const known = new Set(rows.map((o) => o.id))
+  const end = more ? Date.parse(page.at(-1)?.placed_at ?? '') : -Infinity
+  const stays = (o: T) => fresh.has(o.id) || keep(o.id) || !(Date.parse(o.placed_at ?? '') > end)
+  return [...page.filter((o) => !known.has(o.id)), ...rows.filter(stays).map((o) => fresh.get(o.id) ?? o)]
+}
+
+export interface PickedVariant { title?: string; sku?: string | null; price?: number | null; stock?: number | null }
+export interface PickedProduct { title: string; sku?: string | null; price: number | null; stock: number | null; variants: PickedVariant[] }
+
+/** A catalogue product (or one of its variants) as an order line: a variant without its own price or SKU has the product's. */
+export function pickedItem(p: PickedProduct, v?: PickedVariant | null): DraftItem {
+  const price = v?.price ?? p.price
+  const sku = v?.sku ?? p.sku
+  return { title: p.title, variant: v?.title ?? '', quantity: '1', price: price === null || price === undefined ? '' : String(price / 100), ...(sku ? { sku } : {}), stock: v ? v.stock ?? null : p.stock }
+}
+
+/** The list after picking: the same line again is one more of it, and the first empty row is filled before a new one is added. */
+export function addPicked(items: readonly DraftItem[], picked: DraftItem): DraftItem[] {
+  const same = items.findIndex((i) => i.title === picked.title && i.variant === picked.variant && i.price === picked.price)
+  if (same >= 0) return items.map((i, n) => (n === same ? { ...i, quantity: String((Number.parseInt(i.quantity, 10) || 0) + 1) } : i))
+  const empty = items.findIndex((i) => !i.title.trim() && !i.price.trim() && !i.variant.trim())
+  return empty >= 0 ? items.map((i, n) => (n === empty ? picked : i)) : [...items, picked]
+}
+
+/** Digits of a typed phone (Arabic digits too), with its leading +, as the API takes it. */
+export const phoneBody = (typed: string): string => typed.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[^\d+]/g, '')
+
+/** Enough of a phone to look its customer up or to score its risk (POST /orders' own limits). */
+export const phoneComplete = (typed: string): boolean => { const n = phoneBody(typed).replace(/\D/g, '').length; return n >= 10 && n <= 15 }
+
+/** A name inside a sentence of the other direction: Unicode isolates keep the words around it in their places. */
+export const isolate = (text: string | null | undefined): string => (text ? `\u2068${text}\u2069` : '')
