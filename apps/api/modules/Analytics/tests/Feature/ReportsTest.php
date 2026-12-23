@@ -235,7 +235,7 @@ it('counts the same day as SQL when the clocks go forward, in Cairo and in Riyad
     $q = 'from=2026-04-24&to=2026-04-24';
     expect($sql)->toBe($expected)
         ->and(inboxAs($h)->getJson('/v1/analytics/confirmation?'.$q)->assertOk()->json('data.totals.placed'))->toBe($sql)
-        ->and((int) collect(inboxAs($h)->getJson('/v1/analytics/funnel?by=source&'.$q)->assertOk()->json('data.rows'))->sum('placed'))->toBe($sql)
+        ->and(inboxAs($h)->getJson('/v1/analytics/funnel?by=source&'.$q)->assertOk()->json('data.stages.placed'))->toBe($sql)
         ->and(inboxAs($h)->getJson('/v1/orders?placed_from=2026-04-24&placed_to=2026-04-24')->assertOk()->json('data'))->toHaveCount($sql)
         ->and((int) array_sum(inboxAs($h)->getJson('/v1/orders/board?placed_from=2026-04-24&placed_to=2026-04-24')->assertOk()->json('counts')))->toBe($sql);
 })->with([['Africa/Cairo', 2], ['Asia/Riyadh', 3]]);
