@@ -18,17 +18,17 @@ export function textToBps(text: string): number | null | undefined {
   return Math.round(Number(clean) * 100)
 }
 export const costsForm = (s: ProfitSettings): AssumedCosts => ({
-  shipping: minorUnitsToInput(s.shipping_cost), returns: minorUnitsToInput(s.return_cost), codPercent: bpsToText(s.cod_fee_bps), codFixed: minorUnitsToInput(s.cod_fee_fixed), payment: bpsToText(s.payment_fee_bps), messages: s.include_message_costs,
+  shipping: minorUnitsToInput(s.shipping_cost, s.currency), returns: minorUnitsToInput(s.return_cost, s.currency), codPercent: bpsToText(s.cod_fee_bps), codFixed: minorUnitsToInput(s.cod_fee_fixed, s.currency), payment: bpsToText(s.payment_fee_bps), messages: s.include_message_costs,
 })
-const amount = (text: string) => (text.trim() ? parseMinorUnits(text) ?? undefined : null)
-export function costsProblems(f: AssumedCosts): Partial<Record<keyof AssumedCosts, 'money' | 'percent'>> {
+const amount = (text: string, currency: string) => (text.trim() ? parseMinorUnits(text, undefined, currency) ?? undefined : null)
+export function costsProblems(f: AssumedCosts, currency = 'EGP'): Partial<Record<keyof AssumedCosts, 'money' | 'percent'>> {
   const e: Partial<Record<keyof AssumedCosts, 'money' | 'percent'>> = {}
-  for (const k of ['shipping', 'returns', 'codFixed'] as const) if (amount(f[k]) === undefined) e[k] = 'money'
+  for (const k of ['shipping', 'returns', 'codFixed'] as const) if (amount(f[k], currency) === undefined) e[k] = 'money'
   for (const k of ['codPercent', 'payment'] as const) if (textToBps(f[k]) === undefined) e[k] = 'percent'
   return e
 }
-export const costsBody = (f: AssumedCosts) => ({
-  shipping_cost: amount(f.shipping) ?? null, return_cost: amount(f.returns) ?? null, cod_fee_bps: textToBps(f.codPercent) ?? null, cod_fee_fixed: amount(f.codFixed) ?? null, payment_fee_bps: textToBps(f.payment) ?? null, include_message_costs: f.messages,
+export const costsBody = (f: AssumedCosts, currency = 'EGP') => ({
+  shipping_cost: amount(f.shipping, currency) ?? null, return_cost: amount(f.returns, currency) ?? null, cod_fee_bps: textToBps(f.codPercent) ?? null, cod_fee_fixed: amount(f.codFixed, currency) ?? null, payment_fee_bps: textToBps(f.payment) ?? null, include_message_costs: f.messages,
 })
 
 /** An exchange rate as typed: positive, at most six decimals. */

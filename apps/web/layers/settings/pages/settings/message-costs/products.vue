@@ -17,7 +17,8 @@ useHead({ title: () => `${t('costsPage.tabs.products')} · ${t('brand.name')}` }
 const { optIn } = useFeatures()
 const canManage = computed(() => can('profit.costs.manage'))
 const allowed = computed(() => can('profit.finance.read'))
-const today = todayIn('Africa/Cairo')
+const { timeZone } = useWorkspaceSettings()
+const today = computed(() => todayIn(timeZone.value))
 
 // ---- the costs Trik assumes
 const { data: settings, error, status, refresh } = useAsyncData(() => `profit-settings:${session.workspaceId}`, async () => (await call(useApi().GET('/profit/settings', { params: inWorkspace() }))).data, { watch: [() => session.workspaceId] })
@@ -26,13 +27,13 @@ const form = useSettingsDraft(() => (settings.value ? { ...costsForm(settings.va
 const f = form.draft
 const currency = computed(() => settings.value?.currency ?? 'EGP')
 const tried = ref(false)
-const problems = computed(() => (tried.value && f.value ? costsProblems(f.value) : {}))
+const problems = computed(() => (tried.value && f.value ? costsProblems(f.value, currency.value) : {}))
 const errorOf = (k: keyof ReturnType<typeof costsProblems>) => (problems.value[k] ? t(`profitCosts.errors.${problems.value[k]}`) : undefined)
 const { busy, run, message } = useSettingsAction()
 async function save() {
   tried.value = true
-  if (!f.value || Object.keys(costsProblems(f.value)).length) return void nextTick(() => focusFirstInvalid(document))
-  await run('save', async () => { settings.value = (await call(useApi().PUT('/profit/settings', { params: inWorkspace(), body: costsBody(f.value!) }))).data; form.commit({ ...costsForm(settings.value) }); tried.value = false }, t('profitCosts.saved'))
+  if (!f.value || Object.keys(costsProblems(f.value, currency.value)).length) return void nextTick(() => focusFirstInvalid(document))
+  await run('save', async () => { settings.value = (await call(useApi().PUT('/profit/settings', { params: inWorkspace(), body: costsBody(f.value!, currency.value) }))).data; form.commit({ ...costsForm(settings.value) }); tried.value = false }, t('profitCosts.saved'))
 }
 
 // ---- costs per SKU
@@ -57,24 +58,24 @@ async function load(more = false) {
   }
 }
 watch([() => session.workspaceId, allowed], () => void load(), { immediate: true })
-const now = computed(() => inEffect(costs.value, (c) => c.sku, today))
+const now = computed(() => inEffect(costs.value, (c) => c.sku, today.value))
 const money = (amount: number, unit: string) => formatMoney({ amount, currency: unit }, locale.value)
 const columns = computed<SettingsColumn[]>(() => [
   { id: 'sku', label: 'SKU', primary: true }, { id: 'cost', phone: 'end', label: t('profitCosts.cost'), numeric: true }, { id: 'from', phoneLabel: true, label: t('profitCosts.from') }, { id: 'note', label: t('profitCosts.note'), phoneEmpty: (c) => !(c as ProductCost).note }, { id: 'added', label: t('profitCosts.added') },
   ...(canManage.value ? [{ id: 'actions', label: t('rates.actions'), hideLabel: true, align: 'end' as const, class: 'w-px whitespace-nowrap' }] : []),
 ])
 const adding = ref(false)
-const cost = reactive({ sku: '', amount: '', currency: 'EGP', from: today, note: '' })
+const cost = reactive({ sku: '', amount: '', currency: 'EGP', from: today.value, note: '' })
 const costProblem = ref('')
 let once = inWorkspaceOnce()
 function start(c: ProductCost | null) {
-  Object.assign(cost, { sku: c?.sku ?? '', amount: c ? minorUnitsToInput(c.cost) : '', currency: c?.currency ?? currency.value, from: today, note: '' })
+  Object.assign(cost, { sku: c?.sku ?? '', amount: c ? minorUnitsToInput(c.cost, c.currency) : '', currency: c?.currency ?? currency.value, from: today.value, note: '' })
   costProblem.value = ''
   once = inWorkspaceOnce()
   adding.value = true
 }
 async function addCost() {
-  const amount = parseMinorUnits(cost.amount)
+  const amount = parseMinorUnits(cost.amount, undefined, cost.currency.toUpperCase())
   costProblem.value = !cost.sku.trim() || !cost.from ? t('profitCosts.errors.fill') : amount === null ? t('profitCosts.errors.money') : !/^[A-Za-z]{3}$/.test(cost.currency) ? t('profitCosts.errors.currency') : ''
   if (costProblem.value) return
   await run('cost', async () => {
@@ -101,7 +102,7 @@ async function send(file: File, key: string) {
 // ---- exchange rates
 const fx = useAsyncData(() => `fx-rates:${session.workspaceId}`, async () => (await call(useApi().GET('/profit/fx-rates', { params: inWorkspace() }))).data, { watch: [() => session.workspaceId] })
 const rates = computed(() => (fx.data.value ?? []).map((r) => ({ ...r, id: `${r.currency}:${r.effective_from}` })))
-const fxNow = computed(() => new Set([...inEffect(rates.value, (r) => r.currency, today)].map((r) => r.id)))
+const fxNow = computed(() => new Set([...inEffect(rates.value, (r) => r.currency, today.value)].map((r) => r.id)))
 const fxColumns = computed<SettingsColumn[]>(() => [
   { id: 'currency', label: t('profitCosts.currency'), primary: true }, { id: 'from', phoneLabel: true, label: t('profitCosts.from') }, { id: 'rate', phone: 'end', label: t('profitCosts.oneUnit', { currency: currency.value }), numeric: true }, { id: 'state', phone: 'chip', label: t('settingsUi.status') },
   ...(canManage.value ? [{ id: 'actions', label: t('rates.actions'), hideLabel: true, align: 'end' as const, class: 'w-px' }] : []),
@@ -109,9 +110,9 @@ const fxColumns = computed<SettingsColumn[]>(() => [
 const names = computed(() => new Intl.DisplayNames([intlLocale(locale.value)], { type: 'currency' }))
 const nameOf = (code: string) => { try { return names.value.of(code) ?? code } catch { return code } }
 const rating = ref(false)
-const rate = reactive({ currency: 'USD', from: today, rate: '' })
+const rate = reactive({ currency: 'USD', from: today.value, rate: '' })
 const rateProblem = ref('')
-function startRate() { Object.assign(rate, { currency: 'USD', from: today, rate: '' }); rateProblem.value = ''; rating.value = true }
+function startRate() { Object.assign(rate, { currency: 'USD', from: today.value, rate: '' }); rateProblem.value = ''; rating.value = true }
 async function addRate() {
   rateProblem.value = !/^[A-Za-z]{3}$/.test(rate.currency) || rate.currency.toUpperCase() === currency.value ? t('profitCosts.errors.currency') : !rateOk(rate.rate) ? t('profitCosts.errors.rate') : !rate.from ? t('profitCosts.errors.fill') : ''
   if (rateProblem.value) return
@@ -128,7 +129,7 @@ const removeRate = (r: FxRate) => run(`rate:${r.currency}:${r.effective_from}`, 
 
 // ---- beside the page: this month's estimates, and a delivered order taken apart
 const { data: report } = useAsyncData(() => `profit-month:${session.workspaceId}`, async () => {
-  try { return (await call(useApi().GET('/analytics/profit', { params: { ...inWorkspace(), query: { from: `${today.slice(0, 8)}01`, to: today, by: 'day' } } }))).data.totals } catch { return null }
+  try { return (await call(useApi().GET('/analytics/profit', { params: { ...inWorkspace(), query: { from: `${today.value.slice(0, 8)}01`, to: today.value, by: 'day' } } }))).data.totals } catch { return null }
 }, { watch: [() => session.workspaceId] })
 const { data: example } = useAsyncData(() => `profit-example:${session.workspaceId}`, async () => {
   if (!can('orders.orders.view')) return null

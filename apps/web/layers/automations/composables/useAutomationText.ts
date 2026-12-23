@@ -16,6 +16,7 @@ export function useAutomationText() {
   const session = useSessionStore()
   const { can } = usePermissions()
   const { enabled } = useFeatures()
+  const { currency } = useWorkspaceSettings()
   const { teams, nameOf: teamName } = useTeams()
   const { segments, nameOf: segmentName } = useSegments()
   const quiet = async <T>(may: boolean, get: () => Promise<{ data?: T[] }>): Promise<T[]> => { try { return may ? (await get()).data ?? [] : [] } catch { return [] } }
@@ -74,7 +75,7 @@ export function useAutomationText() {
         case 'tag': return tagName(String(v))
         case 'segment': return segmentName(String(v)) ?? gone()
         case 'bool': return t(v ? 'automations.yes' : 'automations.no')
-        case 'money': return formatMoney({ amount: Number(v), currency: 'EGP' }, locale.value)
+        case 'money': return formatMoney({ amount: Number(v), currency: currency.value }, locale.value)
         case 'int': return num(Number(v))
         case 'language': return t(`automations.values.language.${v}`)
         case 'tier': return t(`automations.values.tier.${v}`)

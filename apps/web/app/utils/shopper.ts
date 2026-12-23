@@ -1,5 +1,5 @@
 import type { components } from '~/types/api'
-import { currencyLabel, formatMoney, orderNo } from '../../layers/ui/utils/format'
+import { formatMoney, orderNo } from '../../layers/ui/utils/format'
 
 /**
  * The two pages a shop's customer opens from a chat: paying a link (A14, C2, C3) and following an order (C1). Pure
@@ -44,17 +44,8 @@ export function payView(page: Pick<PaymentPage, 'status' | 'expires_at'>, now: n
   return page.status === 'open' && ends <= now && ends > readAt ? 'expired' : page.status
 }
 
-/** Currencies with three digits after the point (ISO 4217, as Modules\Addresses\Domain\Currency): 1250 is 1.250 KWD. */
-const THREE_DIGITS = new Set(['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'LYD', 'IQD'])
-
-/** What a customer owes, in minor units, written with their currency's own number of digits. */
-export function shopperMoney(amount: number | null, currency: string, locale: string): string {
-  if (amount === null) return '—'
-  if (!THREE_DIGITS.has(currency)) return formatMoney({ amount, currency }, locale)
-  const digits = amount % 1000 === 0 ? 0 : 3
-  const n = new Intl.NumberFormat('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount / 1000)
-  return `\u2066${currencyLabel(currency, locale)} ${n}\u2069`
-}
+/** What a customer owes, in minor units, written as everywhere in Trik; "—" while it isn't known. */
+export const shopperMoney = (amount: number | null | undefined, currency: string, locale: string): string => formatMoney(amount == null ? null : { amount, currency }, locale)
 
 export type TrackHead = 'placed' | 'confirmed' | 'shipped' | 'out_for_delivery' | 'failed_attempt' | 'delivered' | 'cancelled' | 'returned'
 export interface TrackStep { key: string; at: string | null; state: 'done' | 'current' | 'next' }

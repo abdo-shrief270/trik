@@ -113,14 +113,14 @@ export const addTo = (group: DraftGroup, id: string, node: DraftNode): DraftGrou
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 /** A saved definition as a draft. A rule this build does not know shows as unknown and stops saving, so it is never dropped in silence. */
-export function fromDefinition(def: unknown): DraftGroup {
+export function fromDefinition(def: unknown, currency = 'EGP'): DraftGroup {
   const g = isObject(def) ? def : {}
   const rules = (Array.isArray(g.rules) ? g.rules : []).filter(isObject).map((r): DraftNode => {
-    if ('rules' in r) return fromDefinition(r)
+    if ('rules' in r) return fromDefinition(r, currency)
     const field = String(r.field ?? '')
     const v = r.value
     const list = Array.isArray(v) ? v.map(String) : []
-    const value = Array.isArray(v) || v === undefined || v === null ? '' : kindOf(field) === 'money' && typeof v === 'number' ? minorUnitsToInput(v) : String(v)
+    const value = Array.isArray(v) || v === undefined || v === null ? '' : kindOf(field) === 'money' && typeof v === 'number' ? minorUnitsToInput(v, currency) : String(v)
     return { id: nextId(), field, op: String(r.op ?? ''), value, list }
   })
   return { id: nextId(), match: g.match === 'any' ? 'any' : 'all', rules }
@@ -130,7 +130,7 @@ export type RuleProblem = 'required' | 'tooLong' | 'number' | 'days' | 'money' |
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** A rule's value as the API takes it, or what is wrong with it. */
-export function ruleValue(rule: DraftRule, defs: readonly AttributeDefinition[] = []): { value?: unknown } | { problem: RuleProblem } {
+export function ruleValue(rule: DraftRule, defs: readonly AttributeDefinition[] = [], currency = 'EGP'): { value?: unknown } | { problem: RuleProblem } {
   const kind = kindOf(rule.field)
   // a custom field that was removed since is refused by the API too
   if (!kind || !rule.op || (kind === 'attribute' && !attributeOf(rule.field, defs))) return { problem: 'unknown' }
@@ -144,7 +144,7 @@ export function ruleValue(rule: DraftRule, defs: readonly AttributeDefinition[] 
     case 'days': return /^\d+$/.test(digits) && +digits >= 1 && +digits <= MAX_DAYS ? { value: +digits } : { problem: 'days' }
     case 'count': return /^\d+$/.test(digits) && +digits <= 100_000 ? { value: +digits } : { problem: 'number' }
     case 'money': {
-      const amount = parseMinorUnits(text, MAX_MONEY)
+      const amount = parseMinorUnits(text, MAX_MONEY, currency)
       return typeof amount === 'number' ? { value: amount } : { problem: 'money' }
     }
     case 'tag': return UUID.test(text) ? { value: text } : { problem: 'required' }
@@ -161,13 +161,13 @@ export function ruleValue(rule: DraftRule, defs: readonly AttributeDefinition[] 
 }
 
 /** What stops the draft from being counted or saved, by node id. An empty object: it is ready. */
-export function draftProblems(group: DraftGroup, defs: readonly AttributeDefinition[] = [], top = true): Record<string, RuleProblem> {
+export function draftProblems(group: DraftGroup, defs: readonly AttributeDefinition[] = [], currency = 'EGP', top = true): Record<string, RuleProblem> {
   const out: Record<string, RuleProblem> = {}
   if (!top && !group.rules.length) out[group.id] = 'emptyGroup'
   for (const n of group.rules) {
-    if (isGroup(n)) Object.assign(out, draftProblems(n, defs, false))
+    if (isGroup(n)) Object.assign(out, draftProblems(n, defs, currency, false))
     else {
-      const v = ruleValue(n, defs)
+      const v = ruleValue(n, defs, currency)
       if ('problem' in v) out[n.id] = v.problem
     }
   }
@@ -175,12 +175,12 @@ export function draftProblems(group: DraftGroup, defs: readonly AttributeDefinit
 }
 
 /** The draft as the API takes it (call it on a draft without problems). */
-export function toDefinition(group: DraftGroup, defs: readonly AttributeDefinition[] = []): SegmentDefinition {
+export function toDefinition(group: DraftGroup, defs: readonly AttributeDefinition[] = [], currency = 'EGP'): SegmentDefinition {
   return {
     match: group.match,
     rules: group.rules.map((n) => {
-      if (isGroup(n)) return toDefinition(n, defs)
-      const v = ruleValue(n, defs)
+      if (isGroup(n)) return toDefinition(n, defs, currency)
+      const v = ruleValue(n, defs, currency)
       return { field: n.field, op: n.op, ...('value' in v ? { value: v.value } : {}) }
     }) as SegmentDefinition['rules'],
   }

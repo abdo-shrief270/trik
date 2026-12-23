@@ -1,5 +1,6 @@
 import { waitParts } from '../../orders/utils/home'
-import { dayBounds } from '../../ui/utils/format'
+import { toWesternDigits } from '../../ui/utils/format'
+import { parseMinorUnits } from '../../ui/utils/money'
 
 /** Pure helpers for the confirmation board (tested in tests/unit/board.spec.ts). */
 
@@ -27,13 +28,9 @@ export const emptyFilters = (stage: Stage = 'new'): BoardFilters => ({
   stage, owner: '', governorate: '', risk: [], minTotal: '', maxTotal: '', from: '', to: '',
 })
 
-/** Amounts are typed in pounds; the API takes minor units. Bad or negative input is ignored. */
-function pounds(v: string): number | undefined {
-  // "3,500" → 3500; letters alone leave nothing (and Number('') would be 0, a filter nobody asked for).
-  const digits = v.replace(/[^\d.]/g, '')
-  if (!/\d/.test(digits)) return undefined
-  const n = Number(digits)
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : undefined
+/** Amounts are typed in pounds (or the shop's own currency, whose name may come along); the API takes minor units. Bad input is ignored. */
+function minor(v: string, currency: string): number | undefined {
+  return parseMinorUnits(toWesternDigits(v).replace(/[^\d.٫]/g, '').replace(/\.$/, ''), Number.MAX_SAFE_INTEGER, currency) ?? undefined
 }
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
 
@@ -50,14 +47,13 @@ export interface BoardQuery {
 }
 
 /**
- * GET /orders/board query for the filters (only what's set). The two days are the shop's: with `timeZone` they go out
- * as the first and last instant of those days there. The board (unlike the orders list) still reads a bare date as midnight
- * UTC on both ends: "today" would find nothing, and the last day of any range would be left out.
+ * GET /orders/board query for the filters (only what's set). The two days go out as they are, like the orders list's: the
+ * API reads them as whole days of the shop, the last one included.
  *
  * Risk: the API takes one band, or a lowest score. High and medium together are every order from the medium band up
  * (`bands`: the seller's own limits).
  */
-export function boardQuery(f: BoardFilters, timeZone = 'UTC', bands: BandLimits | null = null): BoardQuery {
+export function boardQuery(f: BoardFilters, bands: BandLimits | null = null, currency = 'EGP'): BoardQuery {
   const q: BoardQuery = { stage: f.stage }
   if (f.owner) q.owner = f.owner
   // The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it, and the whole code for a
@@ -65,14 +61,12 @@ export function boardQuery(f: BoardFilters, timeZone = 'UTC', bands: BandLimits 
   if (/^(?:[A-Z]{1,3}|[A-Z]{2}-[A-Z0-9]{1,3})$/.test(f.governorate)) q.governorate = f.governorate
   if (f.risk.length === 1) q.risk = f.risk[0]
   else if (f.risk.length === 2) q.min_risk = bands?.medium_from ?? 40
-  const min = pounds(f.minTotal)
-  const max = pounds(f.maxTotal)
+  const min = minor(f.minTotal, currency)
+  const max = minor(f.maxTotal, currency)
   if (min !== undefined) q.min_total = min
   if (max !== undefined && (min === undefined || max >= min)) q.max_total = max
-  const from = isDate(f.from) ? dayBounds(f.from, timeZone)?.from : undefined
-  const to = isDate(f.to) && (!isDate(f.from) || f.to >= f.from) ? dayBounds(f.to, timeZone)?.to : undefined
-  if (from) q.placed_from = from
-  if (to) q.placed_to = to
+  if (isDate(f.from)) q.placed_from = f.from
+  if (isDate(f.to) && (!isDate(f.from) || f.to >= f.from)) q.placed_to = f.to
   return q
 }
 

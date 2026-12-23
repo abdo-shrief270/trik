@@ -7,7 +7,8 @@ const props = defineProps<{ apiKey: ApiKey | null; scopes: Scope[] }>()
 const emit = defineEmits<{ close: []; saved: [key: ApiKey]; replace: [key: ApiKey]; revoke: [key: ApiKey]; dirty: [boolean] }>()
 const { t, te } = useI18n()
 const when = useWhen()
-const form = ref(keyForm(props.apiKey))
+const { timeZone } = useWorkspaceSettings()
+const form = ref(keyForm(props.apiKey, timeZone.value))
 const original = JSON.stringify(form.value)
 const dirty = computed(() => JSON.stringify(form.value) !== original)
 watch(dirty, (v) => emit('dirty', v))
@@ -27,7 +28,7 @@ async function save() {
   await run('save', async () => {
     const res = props.apiKey
       ? await call(useApi().PATCH('/developer/keys/{key}', { params: { ...inWorkspace(), path: { key: props.apiKey.id } }, body: keyBody(form.value) }))
-      : await call(useApi().POST('/developer/keys', { params: once, body: newKeyBody(form.value) }))
+      : await call(useApi().POST('/developer/keys', { params: once, body: newKeyBody(form.value, timeZone.value) }))
     emit('dirty', false)
     emit('saved', res.data)
   }, t(props.apiKey ? 'settingsUi.saved' : 'developers.keyMade'), (e) => {
@@ -56,7 +57,7 @@ const facts = computed(() => (props.apiKey ? [
           <UiAlert v-if="problem" tone="danger" live="assertive">{{ problem }}</UiAlert>
           <UiInput v-model="form.name" :label="t('developers.name')" :hint="t('developers.nameHint')" maxlength="80" dir="auto" required :error="errors.name ? t('errors.fields.required') : undefined" />
           <div v-if="!apiKey"><p class="mb-1.5 text-caption font-medium">{{ t('developers.mode') }}</p><UiSegmented v-model="form.mode" :label="t('developers.mode')" :options="(['live', 'test'] as const).map((m) => ({ value: m, label: t(`developers.modes.${m}`) }))" /><p class="mt-1.5 text-caption text-muted">{{ t(`developers.modeHint.${form.mode}`) }}</p></div>
-          <UiDateField v-if="!apiKey" v-model="form.expires" :label="t('developers.ends')" :hint="t('discounts.endsHint')" :min="todayIn('Africa/Cairo')" />
+          <UiDateField v-if="!apiKey" v-model="form.expires" :label="t('developers.ends')" :hint="t('discounts.endsHint')" :min="todayIn(timeZone)" />
         </fieldset>
       </form>
     </SettingsCard>

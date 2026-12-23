@@ -56,11 +56,11 @@ name.value = props.conversation.contact?.name ?? ''
 onMounted(load)
 
 const phone = computed(() => prefill.value?.phone || props.conversation.contact?.phone || '')
-const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, method.value))
+const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, method.value, currency.value))
 const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const err = (k: keyof DraftErrors) => (errors.value[k] ? t(`create.err.${errors.value[k]}`) : undefined)
 watch([items, shipping, discount], () => {
-  if (tried.value) errors.value = validateItems(items.value, shipping.value, discount.value)
+  if (tried.value) errors.value = validateItems(items.value, shipping.value, discount.value, currency.value)
 }, { deep: true })
 const addressKept = computed(() => !!prefill.value?.hasAddress && JSON.stringify(address.value) === JSON.stringify(prefill.value.address))
 const methodOptions = computed(() => [{ value: 'cod', label: t('order.cod') }, { value: 'prepaid', label: t('board.prepaid') }])
@@ -77,7 +77,7 @@ const create = useAttempt(async (key: string, body: Record<string, unknown>) => 
 async function submit() {
   tried.value = true
   serverError.value = ''
-  errors.value = validateItems(items.value, shipping.value, discount.value)
+  errors.value = validateItems(items.value, shipping.value, discount.value, currency.value)
   if (Object.keys(errors.value).length) {
     await nextTick()
     focusFirstInvalid(form.value ?? document)
@@ -88,7 +88,7 @@ async function submit() {
   try {
     const order = await create.run({
       customer_name: name.value.trim() || null,
-      items: itemsBody(items.value),
+      items: itemsBody(items.value, currency.value),
       shipping: totals.value.shipping,
       discount: totals.value.discount,
       payment_method: method.value,

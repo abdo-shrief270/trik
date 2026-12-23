@@ -42,7 +42,7 @@ const valueLabel = computed(() => {
     case 'flag': return value ? t(`customers.filter.flagIs.${value}`) : ''
     case 'tag': return tags.value.find((x) => x.id === value)?.name ?? (value ? t('crm.segments.tagGone') : '')
     case 'days': return value ? `${value} ${t('crm.segments.days')}` : ''
-    case 'money': { const amount = parseMinorUnits(value, 100_000_000_000); return amount === null ? value : formatMoney({ amount, currency: currency.value }, locale.value) }
+    case 'money': { const amount = parseMinorUnits(value, 100_000_000_000, currency.value); return amount === null ? value : formatMoney({ amount, currency: currency.value }, locale.value) }
     default: return value
   }
 })

@@ -19,7 +19,7 @@ const MAX = 100_000_000_00
 function fill() {
   const r = props.rows.find((x) => x.user_id === user.value)
   const n = (v?: number | null) => (v == null ? '' : String(v))
-  const m = (v?: number | null) => (v == null ? '' : minorUnitsToInput(v))
+  const m = (v?: number | null) => (v == null ? '' : minorUnitsToInput(v, r?.currency ?? props.currency))
   Object.assign(form, { confirmed: n(r?.targets.confirmed_orders), delivered: n(r?.targets.delivered_orders), value: m(r?.targets.delivered_value), per: r?.commission.per_delivered ? m(r.commission.per_delivered) : '', rate: r?.commission.rate_bp ? bpToPercent(r.commission.rate_bp) : '' })
   errors.value = {}
   problem.value = ''
@@ -30,8 +30,9 @@ const whole = (s: string) => { const v = toWesternDigits(s).replace(/[,٬\s]/g, 
 async function save() {
   const confirmed = whole(form.confirmed)
   const delivered = whole(form.delivered)
-  const value = form.value.trim() ? parseMinorUnits(form.value, MAX) : null
-  const per = form.per.trim() ? parseMinorUnits(form.per, MAX) : 0
+  const unit = props.rows.find((x) => x.user_id === user.value)?.currency ?? props.currency
+  const value = form.value.trim() ? parseMinorUnits(form.value, MAX, unit) : null
+  const per = form.per.trim() ? parseMinorUnits(form.per, MAX, unit) : 0
   const rate = percentToBp(toWesternDigits(form.rate))
   const badMoney = (v: string, parsed: number | null) => v.trim() !== '' && parsed === null
   errors.value = {

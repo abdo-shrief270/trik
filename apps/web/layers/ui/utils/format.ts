@@ -37,30 +37,47 @@ export function formatPercent(ratio: number | null | undefined, locale: string, 
 /** How Arabic screens write a currency (as drawn). Any other one keeps its code: "USD 41.00". */
 const ARABIC_CURRENCY: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ' }
 
+/** Currencies with three digits after the point (ISO 4217, as the API's `Modules\Addresses\Domain\Currency`): 1250 is 1.250 KWD. */
+const THREE_DIGITS: ReadonlySet<string> = new Set(['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'LYD', 'IQD'])
+
+/** How many digits a currency has after the point: 3 for KWD, BHD, OMR and JOD, else 2. */
+export const currencyDigits = (currency?: string | null): number => (THREE_DIGITS.has(currency ?? '') ? 3 : 2)
+
+/** How many minor units make one of a currency: 100 piastres, 1,000 Kuwaiti fils. */
+export const minorPerUnit = (currency?: string | null): number => 10 ** currencyDigits(currency)
+
+/** Minor units as a plain number of pounds, dinars…, for a chart's scale or a sort: never for arithmetic that goes back to the API. */
+export const minorToMajor = (amount: number, currency?: string | null): number => amount / minorPerUnit(currency)
+
 /** A currency next to a field or in a column title: "ج.م" in Arabic, "EGP" in English. */
 export function currencyLabel(currency: string, locale: string): string {
   return (locale === 'ar' && ARABIC_CURRENCY[currency]) || currency
 }
 
 /**
- * Minor units (piastres) as money: "EGP 1,250" in English, "1,250 ج.م" in Arabic. Whole amounts drop the decimals;
+ * Minor units (piastres) as money: "EGP 1,250" in English, "1,250 ج.م" in Arabic. Whole amounts drop the decimals, and
+ * any other has as many as its currency: "EGP 1,250.50", "KWD 1.250";
  * null → "—". The Arabic form carries its own direction (invisible isolates), so the currency and a minus sign stay on
  * the right side of the number inside `dir="ltr"` and next to Latin text too.
  */
 export function formatMoney(money: { amount: number; currency: string } | null | undefined, locale: string): string {
   if (!money) return '—'
-  const maximumFractionDigits = money.amount % 100 === 0 ? 0 : 2
+  const digits = currencyDigits(money.currency)
+  const maximumFractionDigits = money.amount % minorPerUnit(money.currency) === 0 ? 0 : digits
+  const value = minorToMajor(money.amount, money.currency)
   const label = currencyLabel(money.currency, locale)
   if (label !== money.currency) {
-    const n = new Intl.NumberFormat('en-GB', { minimumFractionDigits: maximumFractionDigits, maximumFractionDigits }).format(money.amount / 100)
+    const n = new Intl.NumberFormat('en-GB', { minimumFractionDigits: maximumFractionDigits, maximumFractionDigits }).format(value)
     return `\u2067${money.amount < 0 ? `\u2066${n}\u2069` : n} ${label}\u2069`
   }
+  // the code first in both languages, as the pages a shop's customer opens draw it
+  if (digits === 3) return `\u2066${label} ${new Intl.NumberFormat('en-GB', { minimumFractionDigits: maximumFractionDigits, maximumFractionDigits }).format(value)}\u2069`
   return new Intl.NumberFormat(intlLocale(locale), {
     style: 'currency',
     currency: money.currency,
     currencyDisplay: 'code',
     maximumFractionDigits,
-  }).format(money.amount / 100)
+  }).format(value)
 }
 
 // The month in words: `dateStyle: 'medium'` writes Arabic dates in digits only ("23/12/2026").

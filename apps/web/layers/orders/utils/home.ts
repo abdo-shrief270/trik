@@ -2,6 +2,8 @@
  * Home's "Do next" (W2): one list of the work that is waiting, built from what the API already says about orders,
  * delivery rescues and conversations, sorted by what loses money first. Pure; tested in tests/unit/home.spec.ts.
  */
+import { minorToMajor } from '../../ui/utils/format'
+
 interface Money { amount: number; currency: string }
 
 export interface NextOrder {
@@ -66,7 +68,7 @@ export function orderNeeds(o: NextOrder): NextKind | null {
 }
 
 /** Money at stake in an order, for sorting: its total weighted by its refusal risk (unknown risk counts as middling). */
-const stake = (o: NextOrder) => ((o.total?.amount ?? 0) / 100) * (0.5 + (o.risk_score ?? 50) / 100)
+const stake = (o: NextOrder) => minorToMajor(o.total?.amount ?? 0, o.total?.currency) * (0.5 + (o.risk_score ?? 50) / 100)
 
 /**
  * The list: every order that needs a person, open delivery rescues and unread conversations of one's own, at most
