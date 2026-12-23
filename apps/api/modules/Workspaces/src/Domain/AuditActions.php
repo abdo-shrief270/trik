@@ -15,6 +15,8 @@ final class AuditActions
         'workspace.created' => ['ar' => 'إنشاء مساحة العمل', 'en' => 'Workspace created'],
         'workspace.settings_changed' => ['ar' => 'تغيير إعدادات مساحة العمل', 'en' => 'Workspace settings changed'],
         'workspace.transferred' => ['ar' => 'نقل مساحة العمل لمؤسسة أخرى', 'en' => 'Workspace moved to another organization'],
+        'workspace.feature_hidden' => ['ar' => 'إخفاء ميزة عن الفريق', 'en' => 'Feature hidden from the team'],
+        'workspace.feature_shown' => ['ar' => 'إظهار ميزة للفريق', 'en' => 'Feature shown to the team'],
         'member.invited' => ['ar' => 'دعوة عضو', 'en' => 'Member invited'],
         'member.reinvited' => ['ar' => 'إعادة دعوة عضو', 'en' => 'Member invited again'],
         'member.invitation_revoked' => ['ar' => 'سحب دعوة', 'en' => 'Invitation withdrawn'],

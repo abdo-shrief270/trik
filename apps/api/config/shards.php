@@ -30,11 +30,13 @@ return [
         // workspaces, organizations, membership and permissions
         'workspaces', 'workspaces_organizations', 'workspaces_organization_members', 'workspaces_organization_audit_events',
         'workspaces_members', 'workspaces_roles', 'workspaces_invitations', 'workspaces_audit_events', 'workspace_features',
-        'workspaces_transfers',
+        'workspaces_transfers', 'workspaces_feature_marks',
         // Trik HQ and support
         'platform_admins', 'platform_announcements', 'platform_maintenance', 'platform_notes', 'platform_schedule_runs', 'platform_alerts',
         'platform_status_incidents', 'platform_status_updates', 'platform_audit_events', 'platform_workspace_deletions',
         'platform_lab_environments', 'platform_lab_runs', 'platform_lab_checks', 'platform_lab_loads', 'platform_limit_overrides',
+        // feature flags v2: rules, their changes, picked customers and "pause all releases" (registry, staff only)
+        'platform_feature_rules', 'platform_feature_changes', 'platform_feature_picks', 'platform_feature_controls',
         'support_tickets', 'support_ticket_events', 'support_access_grants', 'support_access_requests',
         // reference data, the same for every workspace (each database has a copy: the migration seeds every one)
         'addresses_districts', 'message_costs_rates',

@@ -6,21 +6,38 @@ namespace App\Support\Features;
 
 use App\Support\Cache\Generational;
 use App\Support\Sharding\Catalog;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
- * Which features a workspace has (#422). In order:
- *  1. an override in `workspace_features` (set by staff in Trik HQ, with a reason), on or off;
- *  2. System Lab (sandbox) workspaces get every feature (ADR 0014);
- *  3. the config default, `trik.features.*`: 'all', 'none', or a comma-separated list of workspace ids.
+ * Which features a workspace has: the one resolver behind enabled(), all() and the "feature:" middleware (#422,
+ * feature flags v2). Who wins, in order:
+ *  1. **emergency off** (a feature stopped for the whole app, System Lab included);
+ *  2. the workspace's own **override** in `workspace_features` (set by staff in Trik HQ), on or off, until its end date;
+ *  3. System Lab (sandbox) workspaces get every feature (ADR 0014);
+ *  4. the feature's **rule** (platform_feature_rules and its changes, Registry): off, picked customers, by plan (the
+ *     workspace's plan, WorkspacePlans; picked customers too) or everyone, each in percent steps (Rollout);
+ *  5. no rule: the config default, `trik.features.*`: 'all', 'none', or a comma-separated list of workspace ids.
+ * Then, for a feature with a rule, every feature it needs (Dependencies) must be on, or it is off.
+ * With empty v2 tables every answer is exactly what it was before (overrides, the lab, config).
  *
- * A workspace's overrides and sandbox flag are cached in the shared cache (Redis) for 5 minutes under a generation
- * (Generational, #514) that every change bumps, so all Octane workers see a change at once and a read in flight during
- * the change can't put the old state back. Cache down: read from the catalog directly. Reads `workspaces` and
- * `workspace_features` directly: both are registry tables (no row-level security), and this runs outside any one module.
+ * A workspace's overrides, picks, sandbox flag and plan are cached in the shared cache (Redis) for 5 minutes under a
+ * generation (Generational, #514) that every change bumps, so all Octane workers see a change at once and a read in
+ * flight during the change can't put the old state back; the app-wide rules are one more cached entry (Registry). Dates
+ * (releases, override ends, the trial's end) are evaluated when read. Cache down: read from the databases directly,
+ * never a default. Reads `workspaces`, `workspace_features` and `platform_feature_*` directly: registry tables (no
+ * row-level security), and this runs outside any one module.
+ *
+ * @phpstan-type Override array{enabled: bool, ends_at: int|null, updated_at: int|null}
+ * @phpstan-type Plan array{plan: string, until: string|null, period_end: string|null}
+ * @phpstan-type State array{sandbox: bool, overrides: array<string, Override>, picks: array<string, int|null>, plan: Plan|null}
  */
 final class Features
 {
-    private const string NAME = 'features';
+    /** The previous release's entry name (bumped too, while both releases may serve). */
+    private const string PREVIOUS_NAME = 'features';
+
+    private const string NAME = 'features-v2';
 
     private const int TTL = 300;
 
@@ -35,17 +52,7 @@ final class Features
 
     public static function enabled(string $feature, ?string $workspaceId): bool
     {
-        if ($workspaceId !== null) {
-            $state = self::state($workspaceId);
-            if (array_key_exists($feature, $state['overrides'])) {
-                return $state['overrides'][$feature];
-            }
-            if ($state['sandbox']) {
-                return true;
-            }
-        }
-
-        return self::byConfig($feature, $workspaceId);
+        return self::decide($feature, $workspaceId)->on;
     }
 
     /**
@@ -56,13 +63,113 @@ final class Features
      */
     public static function all(string $workspaceId): array
     {
+        return array_map(static fn (Decision $d): bool => $d->on, self::decideAll($workspaceId));
+    }
+
+    /** @return array<string, Decision> every known feature, decided for the workspace */
+    public static function decideAll(string $workspaceId): array
+    {
         $state = self::state($workspaceId);
-        $features = [];
+        $rules = Registry::rules();
+        $memo = [];
+        $out = [];
         foreach (self::known() as $feature) {
-            $features[$feature] = $state['overrides'][$feature] ?? ($state['sandbox'] || self::byConfig($feature, $workspaceId));
+            $out[$feature] = self::resolve($feature, $workspaceId, $state, $rules, $memo);
         }
 
-        return $features;
+        return $out;
+    }
+
+    /** One feature, with the rule that decided it. */
+    public static function decide(string $feature, ?string $workspaceId): Decision
+    {
+        $state = $workspaceId !== null ? self::state($workspaceId) : null;
+        $memo = [];
+
+        return self::resolve($feature, $workspaceId, $state, Registry::rules(), $memo);
+    }
+
+    /**
+     * The resolver itself, from state already loaded: HQ evaluates every workspace with it (counts and previews).
+     *
+     * @param  State|null  $state  null: no workspace (system work)
+     * @param  array<string, Rule>  $rules
+     * @param  array<string, Decision>  $memo  decisions made so far in this pass (needs are shared)
+     */
+    public static function resolve(string $feature, ?string $workspaceId, ?array $state, array $rules, array &$memo, ?int $now = null): Decision
+    {
+        if (isset($memo[$feature])) {
+            return $memo[$feature];
+        }
+        $memo[$feature] = new Decision(false, Decision::NEEDS, $feature); // a cycle (never declared: DependenciesTest) resolves to off
+        $now ??= Registry::now();
+        $rule = $rules[$feature] ?? null;
+        $decision = self::base($feature, $workspaceId, $state, $rule, $now);
+        if ($decision->on && $rule !== null) {
+            foreach (Dependencies::needs($feature) as $need) {
+                if (! self::resolve($need, $workspaceId, $state, $rules, $memo, $now)->on) {
+                    $decision = $decision->withNeed($need);
+                    break;
+                }
+            }
+        }
+
+        return $memo[$feature] = $decision;
+    }
+
+    /** @param  State|null  $state */
+    private static function base(string $feature, ?string $workspaceId, ?array $state, ?Rule $rule, int $now): Decision
+    {
+        if ($rule !== null && $rule->stoppedForEveryone()) {
+            return new Decision(false, Decision::EMERGENCY, null, self::date($rule->emergencyAt));
+        }
+        if ($state !== null) {
+            $override = $state['overrides'][$feature] ?? null;
+            if ($override !== null && ($override['ends_at'] === null || $override['ends_at'] > $now)) {
+                return new Decision($override['enabled'], Decision::OVERRIDE, null, self::date($override['updated_at']));
+            }
+            if ($state['sandbox']) {
+                return new Decision(true, Decision::LAB);
+            }
+        }
+        if ($rule === null || $rule->state === Rule::STATE_DEFAULT) {
+            return new Decision(self::byConfig($feature, $workspaceId), Decision::DEFAULT, null, self::date($rule?->changedAt));
+        }
+        $since = self::date($rule->changedAt);
+        if ($rule->state === Rule::STATE_OFF) {
+            return new Decision(false, Decision::OFF, null, $since);
+        }
+        if ($state !== null && array_key_exists($feature, $state['picks'])) {
+            // picked customers are outside the steps, on any plan
+            return new Decision(true, Decision::PICKED, null, self::date(max($rule->changedAt ?? 0, $state['picks'][$feature] ?? 0) ?: null));
+        }
+        if ($rule->state === Rule::STATE_PICKED || $workspaceId === null) {
+            return new Decision(false, Decision::NOT_PICKED, null, $since);
+        }
+        $rollout = static fn (string $rule_, ?string $detail): Decision => Rollout::in($feature, $workspaceId, $rule->percent)
+            ? new Decision(true, $rule_, $detail, $since)
+            : new Decision(false, Decision::WAITING, (string) $rule->percent, $since);
+        if ($rule->state === Rule::STATE_EVERYONE) {
+            return $rollout(Decision::EVERYONE, null);
+        }
+        $plan = self::planNow($state['plan'] ?? null, $now);
+
+        return $plan !== null && in_array($plan, $rule->plans, true)
+            ? $rollout(Decision::PLAN, $plan)
+            : new Decision(false, Decision::NOT_IN_PLAN, $plan, $since);
+    }
+
+    /** @param  Plan|null  $plan */
+    public static function planNow(?array $plan, ?int $now = null): ?string
+    {
+        if ($plan === null) {
+            return null;
+        }
+        if ($plan['until'] !== null && (Registry::ts($plan['until']) ?? 0) <= ($now ?? Registry::now())) {
+            return null; // the trial ended (nothing was written: evaluated when read)
+        }
+
+        return $plan['plan'];
     }
 
     /** What the config alone says (the default staff see next to an override). */
@@ -77,29 +184,77 @@ final class Features
         };
     }
 
-    /** @return array{sandbox: bool, overrides: array<string, bool>} */
+    /** @return State */
     public static function state(string $workspaceId): array
     {
-        /** @var array{sandbox: bool, overrides: array<string, bool>} */
-        return Generational::remember(self::NAME, $workspaceId, self::TTL, function () use ($workspaceId): array {
-            $overrides = [];
-            foreach (Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->get(['feature', 'enabled']) as $row) {
-                $overrides[(string) $row->feature] = (bool) $row->enabled;
-            }
+        $key = self::NAME.':'.$workspaceId;
+        $memo = Memo::get($key);
+        if ($memo !== null) {
+            /** @var State $memo */
+            return $memo;
+        }
+        $epoch = Memo::epoch();
+        /** @var State $state */
+        $state = Generational::remember(self::NAME, $workspaceId, self::TTL, static fn (): array => self::load($workspaceId));
+        Memo::put($key, $state, $epoch);
 
-            return ['sandbox' => (bool) Catalog::table('workspaces')->where('id', $workspaceId)->value('sandbox'), 'overrides' => $overrides];
-        });
+        return $state;
     }
 
-    /** Call in the transaction that changes a workspace's overrides or sandbox flag (bumps again after commit). */
+    /** @return State */
+    public static function load(string $workspaceId): array
+    {
+        $overrides = [];
+        foreach (Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->get(['feature', 'enabled', 'ends_at', 'updated_at']) as $row) {
+            $overrides[(string) $row->feature] = ['enabled' => (bool) $row->enabled, 'ends_at' => Registry::ts($row->ends_at), 'updated_at' => Registry::ts($row->updated_at)];
+        }
+        $picks = [];
+        foreach (Catalog::table('platform_feature_picks')->where('workspace_id', $workspaceId)->get(['feature', 'added_at']) as $row) {
+            $picks[(string) $row->feature] = Registry::ts($row->added_at);
+        }
+
+        return [
+            'sandbox' => (bool) Catalog::table('workspaces')->where('id', $workspaceId)->value('sandbox'),
+            'overrides' => $overrides,
+            'picks' => $picks,
+            'plan' => app(WorkspacePlans::class)->of($workspaceId),
+        ];
+    }
+
+    /** Call in the transaction that changes a workspace's overrides, picks or sandbox flag (bumps again after commit). */
     public static function invalidate(string $workspaceId): void
     {
+        Memo::forgetAround(self::NAME.':'.$workspaceId);
         Generational::invalidate(self::NAME, $workspaceId);
+        Generational::invalidate(self::PREVIOUS_NAME, $workspaceId);
+    }
+
+    /**
+     * The workspace's plan changed (Billing, in its shard transaction): a new generation now, and again once that
+     * transaction commits.
+     */
+    public static function invalidatePlan(string $workspaceId): void
+    {
+        Memo::forget(self::NAME.':'.$workspaceId);
+        Generational::bump(self::NAME, $workspaceId);
+        DB::afterCommit(static function () use ($workspaceId): void {
+            try {
+                Memo::forget(self::NAME.':'.$workspaceId);
+                Generational::bump(self::NAME, $workspaceId);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        });
     }
 
     /** The name callers used before generations: the same as invalidate(). */
     public static function forget(string $workspaceId): void
     {
         self::invalidate($workspaceId);
+    }
+
+    private static function date(?int $timestamp): ?string
+    {
+        return $timestamp === null ? null : gmdate('Y-m-d\TH:i:s\Z', $timestamp);
     }
 }

@@ -186,6 +186,8 @@ final class AccessCache implements BillingGate
      */
     public static function invalidate(string $workspaceId): void
     {
+        // the plan decides features sold by plan (feature flags v2): their cached state follows the subscription
+        Features::invalidatePlan($workspaceId);
         Generational::bump(self::NAME, $workspaceId);
         Generational::bump(self::PREVIOUS_NAME, $workspaceId);
         DB::afterCommit(static function () use ($workspaceId): void {
