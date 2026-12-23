@@ -131,7 +131,10 @@ async function send() {
     try {
       await props.run(input)
     } catch (e) {
-      unanswered.value = props.resend && e instanceof ApiError && (e.status === 0 || e.status >= 500 || e.code === 'idempotency-in-progress') ? input : null
+      const noAnswer = e instanceof ApiError && (e.status === 0 || e.status >= 500 || e.code === 'idempotency-in-progress')
+      // asked again and turned away at the door (too many requests, no fresh code): still nothing is known about the first one
+      const turnedAway = unanswered.value !== null && e instanceof ApiError && [401, 403, 429].includes(e.status)
+      unanswered.value = props.resend && (noAnswer || turnedAway) ? input : null
       throw e
     }
     emit('done')
