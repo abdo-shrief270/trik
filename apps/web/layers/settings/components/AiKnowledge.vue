@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import type { components } from '~/types/api'
 
 /**
@@ -12,6 +12,7 @@ const emit = defineEmits<{ count: [number] }>()
 const { t, te, locale } = useI18n()
 const session = useSessionStore()
 const confirm = useConfirm()
+const when = useWhen()
 const { can } = usePermissions()
 const MAX = 200
 const list = ref<Source[]>([])
@@ -106,8 +107,8 @@ async function add() {
     return true
   })
 }
-const columns = computed<TableColumn[]>(() => [
-  { id: 'source', label: t('ai.knowledge.source'), primary: true }, { id: 'kind', label: t('ai.knowledge.kindHead') }, { id: 'status', label: t('settingsUi.status') }, { id: 'pieces', label: t('ai.knowledge.pieces'), numeric: true }, { id: 'at', label: t('ai.knowledge.refreshed') },
+const columns = computed<SettingsColumn[]>(() => [
+  { id: 'source', label: t('ai.knowledge.source'), primary: true }, { id: 'kind', label: t('ai.knowledge.kindHead') }, { id: 'status', phone: 'chip', label: t('settingsUi.status') }, { id: 'pieces', phone: 'line', phoneLabel: true, label: t('ai.knowledge.pieces'), numeric: true }, { id: 'at', phoneLabel: true, label: t('ai.knowledge.refreshed') },
   { id: 'actions', label: t('rates.actions'), hideLabel: true, align: 'end', class: 'w-px whitespace-nowrap' },
 ])
 const statusOf = (s: Source) => (s.status === 'failed' ? (te(`ai.knowledge.errors.${s.error}`) ? t(`ai.knowledge.errors.${s.error}`) : t('ai.knowledge.status.failed')) : t(`ai.knowledge.status.${s.status ?? 'pending'}`))
@@ -115,12 +116,12 @@ const statusOf = (s: Source) => (s.status === 'failed' ? (te(`ai.knowledge.error
 
 <template>
   <SettingsCard id="knowledge" :title="t('ai.knowledge.title')" :description="t('ai.knowledge.sub')">
-    <UiTable class="border-0" :caption="t('ai.knowledge.title')" :columns="columns" :rows="list" stack :stack-below="600" :loading="loading && !list.length" :error="failed" :skeleton-rows="3">
+    <SettingsTable :caption="t('ai.knowledge.title')" :columns="columns" :rows="list" :stack-below="600" :loading="loading && !list.length" :error="failed" :skeleton-rows="3">
       <template #cell-source="{ row }"><bdi class="line-clamp-2 font-medium">{{ row.question || row.title || row.url }}</bdi><span class="line-clamp-2 text-caption font-normal break-words text-muted"><bdi v-if="row.kind === 'url'" dir="ltr">{{ row.url?.replace(/^https?:\/\//, '') }}</bdi><bdi v-else-if="row.answer">{{ row.answer }}</bdi></span></template>
       <template #cell-kind="{ row }">{{ t(`ai.knowledge.kind.${row.kind ?? 'faq'}`) }}</template>
       <template #cell-status="{ row }"><UiChip v-if="row.status !== 'failed'" :tone="row.status === 'ready' ? 'ok' : 'info'">{{ statusOf(row) }}</UiChip><span v-else class="text-caption text-danger">{{ statusOf(row) }}</span></template>
       <template #cell-pieces="{ row }">{{ formatNumber(row.chunk_count ?? 0, locale) }}</template>
-      <template #cell-at="{ row }">{{ row.refreshed_at ? formatDate(row.refreshed_at, locale, 'short') : '—' }}</template>
+      <template #cell-at="{ row }">{{ when(row.refreshed_at) || '—' }}</template>
       <template #cell-actions="{ row }">
         <template v-if="canManage">
           <UiButton v-if="row.kind === 'url' || row.kind === 'document'" icon="refresh" size="sm" variant="ghost" :label="t('ai.knowledge.again', { name: row.title ?? '' })" :loading="busy === `refresh:${row.id}`" :disabled="row.status === 'pending'" @click="again(row)" />
@@ -130,7 +131,7 @@ const statusOf = (s: Source) => (s.status === 'failed' ? (te(`ai.knowledge.error
       </template>
       <template #empty><UiEmptyState compact icon="note" :title="t('ai.knowledge.empty')" :body="t('ai.knowledge.emptyBody')" /></template>
       <template #error><UiErrorState compact :message="t('errors.generic')" @retry="load()" /></template>
-    </UiTable>
+    </SettingsTable>
     <template #footer>
       <div class="flex flex-wrap items-center gap-2">
         <span class="min-w-0 flex-1 basis-60">{{ t('ai.knowledge.count', { n: formatNumber(list.length, locale), max: MAX }) }}</span>

@@ -6,6 +6,7 @@ const props = defineProps<{ rule: CommentRule | null; accounts: ChannelAccount[]
 const emit = defineEmits<{ close: []; saved: [CommentRule]; deleted: [string]; dirty: [boolean] }>()
 const { t, locale } = useI18n()
 const confirm = useConfirm()
+const when = useWhen()
 const { busy, run } = useSettingsAction()
 const form = reactive(ruleForm(props.rule))
 const original = ref(JSON.stringify(form))
@@ -22,10 +23,11 @@ async function save() {
     return void focusFirstInvalid()
   }
   await run('save', async () => {
-    const body = ruleBody(form)
+    const all = ruleBody(form)
+    const body = props.rule ? onlyChanges(ruleBody(ruleForm(props.rule)), all) : all // the row's switch may have been used since: only what was changed here
     const res = props.rule?.id
       ? await call(useApi().PATCH('/channels/comment-rules/{rule}', { params: { ...inWorkspace(), path: { rule: props.rule.id } }, body }))
-      : await call(useApi().POST('/channels/comment-rules', { params: inWorkspace(), body }))
+      : await call(useApi().POST('/channels/comment-rules', { params: inWorkspace(), body: all }))
     original.value = JSON.stringify(form)
     emit('dirty', false)
     emit('saved', res.data)
@@ -39,7 +41,7 @@ async function remove() {
 </script>
 
 <template>
-  <UiEndPanel :title="rule?.name ?? t('settingsUi.social.newRule')" :subtitle="rule?.updated_at ? t('settingsUi.changedOn', { date: formatDate(rule.updated_at, locale) }) : t('settingsUi.social.rule')" @close="emit('close')">
+  <UiEndPanel :title="rule?.name ?? t('settingsUi.social.newRule')" :subtitle="rule?.updated_at ? t('settingsUi.changedOn', { date: when(rule.updated_at) }) : t('settingsUi.social.rule')" @close="emit('close')">
     <fieldset class="contents" :disabled="!mayEdit">
       <SettingsCard :title="t('settingsUi.social.when')" :level="3" padded>
         <div class="flex flex-col gap-3">

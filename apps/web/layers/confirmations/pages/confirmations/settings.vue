@@ -54,7 +54,7 @@ async function save() {
     toast.error(t('rulesPage.fix'))
     return void nextTick(() => focusFirstInvalid(document))
   }
-  await run('save', async () => put(form.patch()), t('rules.saved'), explain)
+  await run('save', async () => { await put(form.patch()); form.commit(data.value!) }, t('rules.saved'), explain)
 }
 async function put(body: Partial<ConfirmationSettings>) {
   const res = await call(useApi().PUT('/confirmation/settings', { params: inWorkspace(), body: body as ConfirmationSettings }))
@@ -63,10 +63,8 @@ async function put(body: Partial<ConfirmationSettings>) {
 /** The switch alone, at once: an edit of the rest stays a draft. */
 async function toggle(on: boolean) {
   await run('enabled', async () => {
-    const edited = form.patch()
+    if (draft.value) draft.value.enabled = form.base.value?.enabled // the switch is not one of the edits
     await put({ enabled: on })
-    await nextTick()
-    if (draft.value) Object.assign(draft.value, edited, { enabled: on })
   }, t(on ? 'rulesPage.on' : 'rulesPage.offDone'), explain)
 }
 const savedTemplate = computed(() => !!form.base.value?.template_name)

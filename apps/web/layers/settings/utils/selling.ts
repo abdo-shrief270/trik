@@ -56,7 +56,9 @@ export function discountBody(f: DiscountForm, before: Discount | null) {
 }
 /** A used discount keeps its code and kind (409 `discount-used`): they are not sent. */
 export function discountPatch(f: DiscountForm, before: Discount) {
-  const body = discountBody(f, before)
+  const { active, ...fields } = discountBody(f, before)
+  // the list has a switch of its own: sent only when it was changed here
+  const body = { ...fields, ...(active === before.active ? {} : { active }) }
   if (!before.used_count) return body
   const { code: _code, kind: _kind, ...rest } = body
   return rest

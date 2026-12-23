@@ -31,7 +31,7 @@ const currencies = computed(() => CURRENCIES.map((c) => ({ value: c, label: t('w
 const zoneError = ref<string>()
 watch(zone, () => { zoneError.value = undefined })
 async function save() {
-  const body = draft.value && settingsPatch(settings.value ?? {}, draft.value)
+  const body = draft.value && settingsPatch(form.base.value ?? {}, draft.value) // against what the form showed: with the settings unread, only what was changed
   if (!body) return form.reset()
   await run('save', async () => {
     await call(useApi().PATCH('/workspace/settings', { params: inWorkspace(), body }))

@@ -48,10 +48,10 @@ async function save() {
   problem.value = ''
   if (Object.keys(errors.value).length) return void nextTick(() => focusFirstInvalid(document))
   await run('save', async () => {
-    const body = rateBody(form.value)
+    const all = rateBody(form.value)
     const res = props.rate
-      ? await call(useApi().PATCH('/selling/shipping-rates/{rate}', { params: { ...inWorkspace(), path: { rate: props.rate.id } }, body }))
-      : await call(useApi().POST('/selling/shipping-rates', { params: once, body }))
+      ? await call(useApi().PATCH('/selling/shipping-rates/{rate}', { params: { ...inWorkspace(), path: { rate: props.rate.id } }, body: onlyChanges(rateBody(rateForm(props.rate)), all) as typeof all })) // the row's switch may have been used since
+      : await call(useApi().POST('/selling/shipping-rates', { params: once, body: all }))
     emit('dirty', false)
     emit('saved', res.data)
   }, t('rates.saved'), (e) => {

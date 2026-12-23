@@ -13,6 +13,8 @@ useHead({ title: () => `${t('settingsUi.billing.change')} · ${t('brand.name')}`
 const picked = ref<Plan | null>(null)
 const panel = ref(false)
 const cards = useTemplateRef<InstanceType<typeof BillingPlans>>('cards')
+const session = useSessionStore()
+watch(() => session.workspaceId, () => { picked.value = null }) // never one workspace's choice confirmed for another
 watch(picked, (p) => { panel.value = p !== null })
 watch(panel, (v) => { if (!v) picked.value = null })
 // arriving from the table: that plan and interval, already picked

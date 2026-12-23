@@ -19,17 +19,24 @@ const attempted = ref(false)
 const saving = ref(false)
 const failure = ref('')
 let seq = 0
+const keyTouched = new Set<string>()
 
 function reset() {
   rows.value = attributeRows(defs.value)
   attempted.value = false
   failure.value = ''
 }
-onMounted(async () => {
+// The list is saved whole: the fields of the workspace just left must never be written over this one's.
+const session = useSessionStore()
+watch(() => session.workspaceId, async (ws) => {
+  loading.value = true
+  rows.value = []
+  keyTouched.clear()
   await reload()
+  if (ws !== session.workspaceId) return
   reset()
   loading.value = false
-})
+}, { immediate: true })
 
 const dirty = computed(() => JSON.stringify(attributePayload(rows.value)) !== JSON.stringify(defs.value.map((d) => ({ key: d.key, label: d.label, type: d.type, options: d.type === 'select' ? d.options : [] }))))
 // what the save bar counts: fields added, changed, removed, and a new order (once)
@@ -53,7 +60,6 @@ async function add() {
   document.querySelector<HTMLInputElement>(`[data-field-row="${id}"] input`)?.focus()
 }
 /** A new field's key follows its label until the key is typed by hand. */
-const keyTouched = new Set<string>()
 function onLabel(row: AttributeRow) {
   if (row.saved || keyTouched.has(row.id)) return
   row.key = row.label.trim() ? attributeKey(row.label, rows.value.filter((r) => r.id !== row.id).map((r) => r.key)) : ''

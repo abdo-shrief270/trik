@@ -65,7 +65,9 @@ function addClosure() {
 }
 const removeClosure = (i: number) => (closures.value = closures.value.filter((_, j) => j !== i))
 
-defineExpose({ changes, valid, body, reset, away, touch: () => { tried.value = true } })
+/** Only the parts that were changed here (hours, messages, assignment…): somebody else may have changed another one. */
+const patch = (): RulesUpdate => onlyChanges(initial.value as Record<string, unknown>, body() as Record<string, unknown>)
+defineExpose({ changes, valid, patch, reset, away, touch: () => { tried.value = true } })
 const zone = computed(() => `${props.rules.timezone.replace(/_/g, ' ')} (${zoneOffsetLabel(props.rules.timezone)})`)
 </script>
 

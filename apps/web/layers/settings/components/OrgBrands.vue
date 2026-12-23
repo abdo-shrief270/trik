@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import type { DateRange } from '../../ui/utils/daterange'
 import { statusTone, type OrgWorkspace } from '../../billing/utils/billing'
 import { brandRows, dueTotals } from '../utils/organisation'
@@ -25,9 +25,9 @@ const rows = computed(() => brandRows(mine.value?.workspaces ?? [], props.billin
 const n = (v: number | undefined) => (v === undefined ? '—' : formatNumber(v, locale.value))
 const pct = (v: number | null | undefined) => (v == null ? '—' : formatPercent(v, locale.value, 0))
 const usd = (micros: number | undefined) => (micros === undefined ? '—' : formatMoney({ amount: Math.round(micros / 10_000), currency: 'USD' }, locale.value))
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'name', label: t('settingsUi.org.brand'), primary: true },
-  ...(props.billing ? [{ id: 'plan', label: t('billing.plan.title') }, { id: 'usage', label: t('billing.usage.title'), numeric: true }] : []),
+  ...(props.billing ? [{ id: 'plan', phone: 'block' as const, label: t('billing.plan.title') }, { id: 'usage', label: t('billing.usage.title'), numeric: true }] : []),
   ...(report.value ? [
     { id: 'placed', label: t('settingsUi.org.orders'), numeric: true }, { id: 'confirmed', label: t('settingsUi.org.confirmed'), numeric: true },
     { id: 'delivered', label: t('settingsUi.org.delivered'), numeric: true }, { id: 'cost', label: t('settingsUi.org.cost'), numeric: true },
@@ -42,7 +42,8 @@ async function open(id: string) {
   if (!(await mayLeave())) return
   session.selectWorkspace(id)
   await nextTick() // the drafts let go before the page is left
-  void navigateTo('/')
+  await navigateTo('/')
+  void refreshNuxtData()
 }
 const exportCsv = () => run('csv', async () => {
   const q = new URLSearchParams(query.value)
@@ -58,7 +59,7 @@ const exportCsv = () => run('csv', async () => {
       <UiButton size="sm" variant="secondary" :loading="busy === 'csv'" @click="exportCsv"><UiIcon name="download" :size="14" />{{ t('settingsUi.exportCsv') }}</UiButton>
     </template>
     <UiAlert v-if="error" tone="danger" class="m-3">{{ t('settingsUi.org.reportFailed') }}<template #action><UiButton size="sm" variant="secondary" @click="refresh()">{{ t('ui.retry') }}</UiButton></template></UiAlert>
-    <UiTable class="border-0" :caption="t('settingsUi.org.brands')" :columns="columns" :rows="rows" stack :stack-below="860">
+    <SettingsTable :caption="t('settingsUi.org.brands')" :columns="columns" :rows="rows" :stack-below="860">
       <template #cell-name="{ row }">
         <span class="flex min-w-0 items-center gap-2.5">
           <UiAvatar :id="row.id" :name="row.name || '?'" size="xs" square />
@@ -79,7 +80,7 @@ const exportCsv = () => run('csv', async () => {
       <template #cell-cost="{ row }"><bdi>{{ usd(row.report?.message_costs?.cost_micros) }}</bdi></template>
       <template #cell-due="{ row }"><bdi :class="row.billing?.amount_due ? 'font-semibold' : ''">{{ row.billing ? formatMoney({ amount: row.billing.amount_due, currency: row.billing.currency }, locale) : '—' }}</bdi></template>
       <template #cell-open="{ row }"><UiButton v-if="row.role && row.id !== session.workspaceId" size="sm" variant="secondary" :aria-label="t('settingsUi.org.openBrand', { name: row.name })" @click="open(row.id)">{{ t('settingsUi.open') }}</UiButton><span v-else /></template>
-    </UiTable>
+    </SettingsTable>
     <div v-if="report?.totals || (billing && billing.length > 1)" class="px-4 py-2.5">
       <p class="mb-1 text-caption font-semibold">{{ t('settingsUi.org.all') }}</p>
       <p class="flex flex-wrap gap-x-5 gap-y-1 text-caption text-muted">

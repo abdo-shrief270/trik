@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../../utils/phoneTable'
 import type { components } from '~/types/api'
 import { costsBody, costsForm, costsProblems, inEffect, rateOk, shortRate } from '../../../utils/profitCosts'
 
@@ -32,7 +32,7 @@ const { busy, run, message } = useSettingsAction()
 async function save() {
   tried.value = true
   if (!f.value || Object.keys(costsProblems(f.value)).length) return void nextTick(() => focusFirstInvalid(document))
-  await run('save', async () => { settings.value = (await call(useApi().PUT('/profit/settings', { params: inWorkspace(), body: costsBody(f.value!) }))).data; tried.value = false }, t('profitCosts.saved'))
+  await run('save', async () => { settings.value = (await call(useApi().PUT('/profit/settings', { params: inWorkspace(), body: costsBody(f.value!) }))).data; form.commit({ ...costsForm(settings.value) }); tried.value = false }, t('profitCosts.saved'))
 }
 
 // ---- costs per SKU
@@ -59,8 +59,8 @@ async function load(more = false) {
 watch([() => session.workspaceId, allowed], () => void load(), { immediate: true })
 const now = computed(() => inEffect(costs.value, (c) => c.sku, today))
 const money = (amount: number, unit: string) => formatMoney({ amount, currency: unit }, locale.value)
-const columns = computed<TableColumn[]>(() => [
-  { id: 'sku', label: 'SKU', primary: true }, { id: 'cost', label: t('profitCosts.cost'), numeric: true }, { id: 'from', label: t('profitCosts.from') }, { id: 'note', label: t('profitCosts.note') }, { id: 'added', label: t('profitCosts.added') },
+const columns = computed<SettingsColumn[]>(() => [
+  { id: 'sku', label: 'SKU', primary: true }, { id: 'cost', phone: 'end', label: t('profitCosts.cost'), numeric: true }, { id: 'from', phoneLabel: true, label: t('profitCosts.from') }, { id: 'note', label: t('profitCosts.note'), phoneEmpty: (c) => !(c as ProductCost).note }, { id: 'added', label: t('profitCosts.added') },
   ...(canManage.value ? [{ id: 'actions', label: t('rates.actions'), hideLabel: true, align: 'end' as const, class: 'w-px whitespace-nowrap' }] : []),
 ])
 const adding = ref(false)
@@ -102,8 +102,8 @@ async function send(file: File, key: string) {
 const fx = useAsyncData(() => `fx-rates:${session.workspaceId}`, async () => (await call(useApi().GET('/profit/fx-rates', { params: inWorkspace() }))).data, { watch: [() => session.workspaceId] })
 const rates = computed(() => (fx.data.value ?? []).map((r) => ({ ...r, id: `${r.currency}:${r.effective_from}` })))
 const fxNow = computed(() => new Set([...inEffect(rates.value, (r) => r.currency, today)].map((r) => r.id)))
-const fxColumns = computed<TableColumn[]>(() => [
-  { id: 'currency', label: t('profitCosts.currency'), primary: true }, { id: 'from', label: t('profitCosts.from') }, { id: 'rate', label: t('profitCosts.oneUnit', { currency: currency.value }), numeric: true }, { id: 'state', label: t('settingsUi.status') },
+const fxColumns = computed<SettingsColumn[]>(() => [
+  { id: 'currency', label: t('profitCosts.currency'), primary: true }, { id: 'from', phoneLabel: true, label: t('profitCosts.from') }, { id: 'rate', phone: 'end', label: t('profitCosts.oneUnit', { currency: currency.value }), numeric: true }, { id: 'state', phone: 'chip', label: t('settingsUi.status') },
   ...(canManage.value ? [{ id: 'actions', label: t('rates.actions'), hideLabel: true, align: 'end' as const, class: 'w-px' }] : []),
 ])
 const names = computed(() => new Intl.DisplayNames([intlLocale(locale.value)], { type: 'currency' }))
@@ -157,16 +157,23 @@ const parts = computed(() => {
           <UiButton size="sm" variant="secondary" data-new-cost @click="start(null)"><UiIcon name="plus" :size="14" />{{ t('profitCosts.add') }}</UiButton>
         </template>
         <div class="px-4 py-2.5"><UiSearchField v-model="sku" class="w-full md:w-72" :label="t('profitCosts.search')" :placeholder="t('profitCosts.search')" :debounce="300" @search="load()" /></div>
-        <UiTable class="border-0" :caption="t('profitCosts.title')" :columns="columns" :rows="costs" stack :stack-below="600" :loading="list.loading && !costs.length" :error="list.failed" :skeleton-rows="4" :loaded="costs.length" :has-more="!!next" :loading-more="list.loading" @load-more="load(true)">
+        <SettingsTable :caption="t('profitCosts.title')" :columns="columns" :rows="costs" :stack-below="600" :loading="list.loading && !costs.length" :error="list.failed" :skeleton-rows="4" :loaded="costs.length" :has-more="!!next" :loading-more="list.loading" @load-more="load(true)">
           <template #cell-sku="{ row }"><span class="font-medium" dir="ltr">{{ row.sku }}</span></template>
           <template #cell-cost="{ row }"><bdi :class="now.has(row) ? 'font-semibold' : 'text-muted'">{{ money(row.cost, row.currency) }}</bdi></template>
           <template #cell-from="{ row }">{{ formatDate(row.effective_from, locale) }}<span v-if="row.effective_from > today" class="block text-caption text-muted">{{ t('profitCosts.later') }}</span></template>
           <template #cell-note="{ row }"><bdi>{{ row.note || '—' }}</bdi></template>
           <template #cell-added="{ row }">{{ row.source === 'csv' ? 'CSV' : t('profitCosts.byHand') }}</template>
+          <template #phone-actions="{ row }">
+            <RowMenu v-slot="{ close }" :label="t('settingsUi.team.actionsFor', { name: row.sku })">
+              <UiMenuItem icon="plus" @click="close(false); start(row)">{{ t('profitCosts.newCost') }}</UiMenuItem>
+              <UiMenuDivider />
+              <UiMenuItem icon="trash" tone="danger" @click="close(false); removeCost(row)">{{ t('settingsUi.delete') }}</UiMenuItem>
+            </RowMenu>
+          </template>
           <template #cell-actions="{ row }"><UiButton size="sm" variant="ghost" @click="start(row)">{{ t('profitCosts.newCost') }}</UiButton><UiButton icon="trash" size="sm" variant="ghost" :label="t('profitCosts.removeOne', { sku: row.sku })" :loading="busy === `cost:${row.id}`" @click="removeCost(row)" /></template>
           <template #empty><UiEmptyState v-if="sku" variant="filtered" compact :title="t('profitCosts.noMatch')" /><UiEmptyState v-else compact icon="coin" :title="t('profitCosts.empty')" :body="t('profitCosts.emptyBody')" /></template>
           <template #error><UiErrorState compact :message="t('errors.generic')" @retry="load()" /></template>
-        </UiTable>
+        </SettingsTable>
       </SettingsCard>
 
       <UiSkeleton v-if="!f" class="h-64" />
@@ -182,7 +189,7 @@ const parts = computed(() => {
 
       <SettingsCard :title="t('profitCosts.fx')" :description="t('profitCosts.fxSub')">
         <template v-if="canManage" #actions><UiButton size="sm" variant="secondary" @click="startRate"><UiIcon name="plus" :size="14" />{{ t('profitCosts.addRate') }}</UiButton></template>
-        <UiTable class="border-0" :caption="t('profitCosts.fx')" :columns="fxColumns" :rows="rates" stack :stack-below="520" :loading="fx.status.value === 'pending' && !fx.data.value" :error="!!fx.error.value" :skeleton-rows="2">
+        <SettingsTable :caption="t('profitCosts.fx')" :columns="fxColumns" :rows="rates" :stack-below="520" :loading="fx.status.value === 'pending' && !fx.data.value" :error="!!fx.error.value" :skeleton-rows="2">
           <template #cell-currency="{ row }"><span class="font-medium">{{ nameOf(row.currency) }}</span> <span class="text-muted" dir="ltr">({{ row.currency }})</span></template>
           <template #cell-from="{ row }">{{ formatDate(row.effective_from, locale) }}</template>
           <template #cell-rate="{ row }"><bdi>{{ shortRate(row.rate) }}</bdi></template>
@@ -190,7 +197,7 @@ const parts = computed(() => {
           <template #cell-actions="{ row }"><UiButton icon="trash" size="sm" variant="ghost" :label="t('profitCosts.removeRate', { currency: row.currency })" :loading="busy === `rate:${row.id}`" @click="removeRate(row)" /></template>
           <template #empty><UiEmptyState compact :title="t('profitCosts.noRates')" /></template>
           <template #error><UiErrorState compact :message="t('errors.generic')" @retry="fx.refresh()" /></template>
-        </UiTable>
+        </SettingsTable>
         <template #footer>{{ t('profitCosts.fxNote') }}</template>
       </SettingsCard>
       <AdAccounts v-if="allowed && optIn('ad_spend')" />

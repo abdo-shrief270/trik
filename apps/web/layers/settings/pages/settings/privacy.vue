@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../utils/phoneTable'
 import type { components } from '~/types/api'
 import { RETENTION_KEYS, erasesMore, retentionBody, retentionChoices, retentionForm } from '../../utils/privacy'
 
@@ -14,6 +14,10 @@ const confirm = useConfirm()
 const { can } = usePermissions()
 const { optIn } = useFeatures()
 useHead({ title: () => `${t('settingsNav.privacy')} · ${t('brand.name')}` })
+// a link from Trik support names its workspace: go to it (only one of the seller's own) before asking what this person may see here
+const route = useRoute()
+const linked = typeof route.query.workspace === 'string' ? route.query.workspace : null
+if (linked && linked !== session.workspaceId && session.workspaces.some((w) => w.id === linked)) session.selectWorkspace(linked)
 const show = computed(() => ({ requests: can('compliance.requests.view'), retention: optIn('retention') && can('compliance.retention.view'), support: can('workspace.members.manage') }))
 
 // ---- requests
@@ -25,11 +29,13 @@ const { data: requests, status, error, refresh } = useAsyncData(
 const problem = computed(() => { const e: unknown = error.value?.cause ?? error.value; return e instanceof ApiError ? e : null })
 const filter = ref('all')
 const shown = computed(() => requests.value.filter((r) => filter.value === 'all' || r.status === filter.value))
-const columns = computed<TableColumn[]>(() => [{ id: 'request', label: t('privacyPage.request'), primary: true }, { id: 'received', label: t('privacyPage.received') }, { id: 'status', label: t('settingsUi.status') }, { id: 'found', label: t('privacyPage.found') }, { id: 'file', label: t('privacyPage.next') }])
+/** Something to download, or a date to keep to. */
+const nextStep = (r: PrivacyRequest) => (r.kind === 'data_request' && r.status === 'done') || (!!r.due_at && r.status !== 'done')
+const columns = computed<SettingsColumn[]>(() => [{ id: 'request', label: t('privacyPage.request'), primary: true }, { id: 'received', phoneLabel: true, label: t('privacyPage.received') }, { id: 'status', phone: 'end', label: t('settingsUi.status') }, { id: 'found', label: t('privacyPage.found'), phoneEmpty: (r) => !counts(r as PrivacyRequest).length }, { id: 'file', phone: 'foot', label: t('privacyPage.next'), phoneEmpty: (r) => !nextStep(r as PrivacyRequest) }])
 const TONE = { done: 'ok', failed: 'bad', pending: 'info' } as const
 const from = (r: PrivacyRequest) => (r.origin === 'shopify' ? 'Shopify' : r.requested_by || r.origin === 'direct' ? t('privacyPage.direct') : r.origin)
 const counts = (r: PrivacyRequest) => Object.entries(r.result as Record<string, number>).filter(([k, n]) => n > 0 && te(`privacy.count.${k}`)).map(([k, n]) => t(`privacy.count.${k}`, { n: formatNumber(n, locale.value) }, n))
-const day = (iso?: string | null) => (iso ? formatDate(iso, locale.value, 'short') : '')
+const day = useWhen()
 const { busy, run, message } = useSettingsAction()
 const download = (r: PrivacyRequest) => run(r.id, async () => {
   const res = await call(useApi().GET('/compliance/requests/{privacyRequest}/export', { params: { ...inWorkspace(), path: { privacyRequest: r.id } } }))
@@ -51,7 +57,7 @@ const choices = (k: (typeof RETENTION_KEYS)[number]) => [{ value: '', label: t('
 async function save() {
   if (!f.value || !form.base.value) return
   if (erasesMore(form.base.value, f.value) && !(await confirm({ title: t('privacyPage.eraseTitle'), body: t('privacyPage.eraseBody'), confirmLabel: t('privacyPage.eraseConfirm'), tone: 'danger' }))) return
-  await run('save', async () => { retention.data.value = (await call(useApi().PUT('/compliance/retention', { params: inWorkspace(), body: retentionBody(form.patch()) }))).data }, t('settingsUi.saved'))
+  await run('save', async () => { retention.data.value = (await call(useApi().PUT('/compliance/retention', { params: inWorkspace(), body: retentionBody(form.patch()) }))).data; form.commit({ ...retentionForm(retention.data.value) }) }, t('settingsUi.saved'))
 }
 const sections = computed(() => [
   ...(show.value.requests ? [{ id: 'requests', label: t('privacyPage.requests'), count: requests.value.length || null }] : []),
@@ -66,7 +72,7 @@ const denied = computed(() => (show.value.requests || show.value.retention || sh
     <template v-if="sections.length > 1" #tabs><SettingsJump :key="sections.length" :label="t('settingsNav.privacy')" :sections="sections" /></template>
     <SettingsCard v-if="show.requests" id="requests" :title="t('privacy.title')" :description="t('privacyPage.requestsSub')">
       <template v-if="requests.length" #actions><UiSelect v-model="filter" class="w-40" :label="t('settingsUi.status')" hide-label :options="[{ value: 'all', label: t('stockAlerts.all') }, ...(['pending', 'done', 'failed'] as const).map((s) => ({ value: s, label: t(`privacy.status.${s}`) }))]" /></template>
-      <UiTable class="border-0" :caption="t('privacy.title')" :columns="columns" :rows="shown" stack :stack-below="600" :loading="status === 'pending' && !requests.length" :error="!!error" :skeleton-rows="3">
+      <SettingsTable :caption="t('privacy.title')" :columns="columns" :rows="shown" :stack-below="600" :loading="status === 'pending' && !requests.length" :error="!!error" :skeleton-rows="3">
         <template #cell-request="{ row }"><span class="font-medium">{{ t(`privacy.kind.${row.kind}`) }}</span><span class="block text-caption font-normal text-muted">{{ from(row) }}<template v-if="row.origin_ref"> · <bdi dir="ltr">{{ row.origin_ref }}</bdi></template></span></template>
         <template #cell-received="{ row }">{{ day(row.created_at) }}</template>
         <template #cell-status="{ row }"><UiChip :tone="row.overdue ? 'bad' : TONE[row.status]">{{ row.overdue ? t('privacyPage.overdue') : t(`privacy.status.${row.status}`) }}</UiChip></template>
@@ -81,18 +87,18 @@ const denied = computed(() => (show.value.requests || show.value.retention || sh
         </template>
         <template #empty><UiEmptyState compact icon="shield" :title="t(requests.length ? 'privacyPage.noneMatch' : 'privacy.empty.title')" :body="requests.length ? undefined : t('privacy.empty.body')" /></template>
         <template #error><UiErrorState compact :message="t(problem ? problemMessageKey(problem.problem) : 'errors.generic')" @retry="refresh()" /></template>
-      </UiTable>
+      </SettingsTable>
       <template #footer>{{ t('privacyPage.requestsNote') }}</template>
     </SettingsCard>
 
     <template v-if="show.retention">
       <SettingsCard v-if="f" id="retention" :title="t('privacyPage.keepTitle')" :description="t('privacyPage.keepSub')">
         <SettingsRow v-for="k in RETENTION_KEYS" :key="k" :label="t(`privacyPage.rows.${k}`)" :hint="t(`privacyPage.rows.${k}_hint`)"><UiSelect v-model="f[k]" class="w-full" :label="t(`privacyPage.rows.${k}`)" hide-label :options="choices(k)" :disabled="!mayKeep" /></SettingsRow>
-        <template #footer>{{ t('privacyPage.keepNote') }}<template v-if="retention.data.value?.last_run_at"> {{ t('privacyPage.lastRun', { when: formatDateTime(retention.data.value.last_run_at, locale) }) }}</template></template>
+        <template #footer>{{ t('privacyPage.keepNote') }}<template v-if="retention.data.value?.last_run_at"> {{ t('privacyPage.lastRun', { when: day(retention.data.value.last_run_at) }) }}</template></template>
       </SettingsCard>
       <UiErrorState v-else-if="retention.error.value" compact :message="t('errors.generic')" @retry="retention.refresh()" />
       <UiSkeleton v-else class="h-56" />
     </template>
-    <SupportAccessSection v-if="show.support" />
+    <SupportAccessSection v-if="show.support" :key="session.workspaceId ?? ''" />
   </SettingsFrame>
 </template>

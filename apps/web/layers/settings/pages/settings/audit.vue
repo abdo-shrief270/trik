@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../utils/phoneTable'
 import { NO_FILTERS, actionLabel, actionOptions, auditDetail, auditQuery, csvFile, datesReversed, filterCount, type AuditActionInfo, type AuditFilters } from '../../utils/audit'
 import { zoneName } from '../../utils/workspace'
 
@@ -14,6 +14,7 @@ const { t, te, locale } = useI18n()
 const session = useSessionStore()
 const { can } = usePermissions()
 const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
 useHead({ title: () => `${t('audit.title')} · ${t('brand.name')}` })
 
 const allowed = computed(() => can('workspace.audit.view'))
@@ -114,12 +115,12 @@ function clearFilters() {
 }
 watch([() => ({ ...filters }), () => session.workspaceId, allowed, timeZone], reload, { immediate: true, deep: true })
 
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'action', label: t('audit.col.action'), primary: true },
-  { id: 'area', label: t('auditPage.area') },
+  { id: 'area', phone: 'foot', label: t('auditPage.area') },
   { id: 'actor', label: t('audit.col.actor') },
-  { id: 'target', label: t('auditPage.target') },
-  { id: 'at', label: t('audit.col.at'), class: 'whitespace-nowrap' },
+  { id: 'target', label: t('auditPage.target'), phoneEmpty: (e) => !(e as AuditEvent).subject?.name },
+  { id: 'at', phone: 'end', label: t('audit.col.at'), class: 'whitespace-nowrap' },
 ])
 const label = (e: AuditEvent) => actionLabel(e.action ?? '', actions.value, locale.value)
 const detail = (e: AuditEvent) => auditDetail(e.data)
@@ -165,21 +166,22 @@ async function exportCsv() {
       <UiButton v-if="active" variant="ghost" size="sm" class="md:mb-1" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton>
     </form>
 
-    <UiTable
-      :caption="t('audit.title')" :columns="columns" :rows="rows" stack :stack-below="640" :loading="loading && !rows.length" :error="!!error" :skeleton-rows="8"
+    <SettingsTable
+card
+      :caption="t('audit.title')" :columns="columns" :rows="rows" :stack-below="640" :loading="loading && !rows.length" :error="!!error" :skeleton-rows="8"
       :loaded="rows.length" :has-more="!!next" :loading-more="loadingMore" @load-more="loadMore"
     >
       <template #cell-action="{ row: e }"><span class="font-medium">{{ label(e) }}</span><AuditDetailLine :detail="detail(e)" /></template>
       <template #cell-area="{ row: e }"><UiChip>{{ area(e) }}</UiChip></template>
       <template #cell-actor="{ row: e }"><span v-if="e.actor?.name" class="inline-flex items-center gap-2"><UiAvatar :name="e.actor.name" size="xs" /><bdi>{{ e.actor.name }}</bdi></span><span v-else class="text-muted">{{ t('audit.system') }}</span></template>
       <template #cell-target="{ row: e }"><bdi>{{ e.subject?.name ?? '—' }}</bdi></template>
-      <template #cell-at="{ row: e }"><span class="text-muted tabular-nums">{{ formatDateTime(e.at, locale, timeZone) }}</span></template>
+      <template #cell-at="{ row: e }"><span class="text-muted tabular-nums">{{ when(e.at, true) }}</span></template>
       <template #error><UiErrorState compact :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="reload" /></template>
       <template #empty>
         <UiEmptyState v-if="active" variant="filtered" :title="t('audit.empty.filtered')" :body="t('audit.empty.filteredBody')"><UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState>
         <UiEmptyState v-else icon="clock" :title="t('audit.empty.title')" :body="t('audit.empty.body')" />
       </template>
-    </UiTable>
+    </SettingsTable>
     <p class="text-caption text-muted">{{ t('audit.help') }} {{ t('audit.filters.zone', { zone: zoneName(timeZone) }) }} <bdi dir="ltr">({{ zoneOffsetLabel(timeZone) }})</bdi>. <a :href="helpUrl('audit-log', locale)" target="_blank" rel="noopener" class="text-indigo hover:underline">{{ t('settingsUi.guide') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a></p>
   </SettingsFrame>
 </template>

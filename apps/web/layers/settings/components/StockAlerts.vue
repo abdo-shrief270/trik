@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import type { components } from '~/types/api'
 
 /** S19, who asked to hear when a product is back (#199). The API gives ids: the names are read once each, where the role may see them. */
 type StockAlert = components['schemas']['StockAlert']
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const when = useWhen()
 const session = useSessionStore()
 const { can } = usePermissions()
 const status = ref('all')
@@ -56,8 +57,8 @@ const cancel = (row: StockAlert) => run(row.id, async () => {
   const res = await call(useApi().POST('/selling/stock-alerts/{alert}/cancel', { params: { ...inWorkspace(), path: { alert: row.id } } }))
   list.value = list.value.map((r) => (r.id === row.id ? res.data : r))
 }, t('stockAlerts.cancelled'))
-const columns = computed<TableColumn[]>(() => [
-  { id: 'product', label: t('stockAlerts.product'), primary: true }, { id: 'customer', label: t('stockAlerts.customer') }, { id: 'asked', label: t('stockAlerts.asked') }, { id: 'status', label: t('settingsUi.status') },
+const columns = computed<SettingsColumn[]>(() => [
+  { id: 'product', label: t('stockAlerts.product'), primary: true }, { id: 'customer', label: t('stockAlerts.customer') }, { id: 'asked', label: t('stockAlerts.asked') }, { id: 'status', phone: 'end', label: t('settingsUi.status') },
   { id: 'actions', label: t('rates.actions'), hideLabel: true, align: 'end', class: 'w-px' },
 ])
 const TONE = { waiting: 'info', notified: 'ok', cancelled: 'mute', expired: 'mute' } as const
@@ -65,13 +66,13 @@ const TONE = { waiting: 'info', notified: 'ok', cancelled: 'mute', expired: 'mut
 
 <template>
   <div class="flex justify-end px-4 py-2.5"><UiSelect v-model="status" class="w-full md:w-44" :label="t('settingsUi.status')" hide-label :options="[{ value: 'all', label: t('stockAlerts.all') }, ...(['waiting', 'notified', 'cancelled', 'expired'] as const).map((s) => ({ value: s, label: t(`stockAlerts.status.${s}`) }))]" /></div>
-  <UiTable class="border-0" :caption="t('stockAlerts.title')" :columns="columns" :rows="list" stack :stack-below="560" :loading="loading && !list.length" :error="failed" :skeleton-rows="3" :loaded="list.length" :has-more="!!next" :loading-more="loading" @load-more="load(true)">
+  <SettingsTable :caption="t('stockAlerts.title')" :columns="columns" :rows="list" :stack-below="560" :loading="loading && !list.length" :error="failed" :skeleton-rows="3" :loaded="list.length" :has-more="!!next" :loading-more="loading" @load-more="load(true)">
     <template #cell-product="{ row }"><bdi class="font-medium">{{ products[row.product_id]?.title ?? t('stockAlerts.unknownProduct') }}</bdi><span v-if="row.variant_id && products[row.product_id]?.variants[row.variant_id]" class="block text-caption font-normal text-muted"><bdi>{{ products[row.product_id]?.variants[row.variant_id] }}</bdi></span></template>
     <template #cell-customer="{ row }"><NuxtLink v-if="customers[row.contact_id]" :to="`/contacts/${row.contact_id}`" class="text-indigo hover:underline"><bdi>{{ customers[row.contact_id] }}</bdi></NuxtLink><span v-else>—</span></template>
-    <template #cell-asked="{ row }">{{ formatDateTime(row.consented_at, locale) }}<span class="block text-caption text-muted">{{ t(`stockAlerts.source.${row.consent_source}`) }}</span></template>
-    <template #cell-status="{ row }"><UiChip :tone="TONE[row.status]">{{ row.status === 'notified' && row.notified_at ? t('stockAlerts.told', { date: formatDate(row.notified_at, locale, 'short') }) : t(`stockAlerts.status.${row.status}`) }}</UiChip></template>
+    <template #cell-asked="{ row }">{{ when(row.consented_at) }}<span class="block text-caption text-muted">{{ t(`stockAlerts.source.${row.consent_source}`) }}</span></template>
+    <template #cell-status="{ row }"><UiChip :tone="TONE[row.status]">{{ row.status === 'notified' && row.notified_at ? t('stockAlerts.told', { date: when(row.notified_at) }) : t(`stockAlerts.status.${row.status}`) }}</UiChip></template>
     <template #cell-actions="{ row }"><UiButton v-if="row.status === 'waiting'" size="sm" variant="secondary" :loading="busy === row.id" @click="cancel(row)">{{ t('ui.cancel') }}</UiButton><span v-else /></template>
     <template #empty><UiEmptyState compact :title="t('stockAlerts.empty')" :body="t('stockAlerts.emptyBody')" /></template>
     <template #error><UiErrorState compact :message="t('errors.generic')" @retry="load()" /></template>
-  </UiTable>
+  </SettingsTable>
 </template>

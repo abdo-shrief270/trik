@@ -46,10 +46,10 @@ async function save() {
   saving.value = true
   problem.value = ''
   try {
-    const body = chatLinkBody(form.value)
+    const all = chatLinkBody(form.value)
     const res = props.link
-      ? await call(useApi().PATCH('/chat-links/{link}', { params: { ...inWorkspace(), path: { link: props.link.id } }, body }))
-      : await call(useApi().POST('/chat-links', { params: inWorkspace(), body }))
+      ? await call(useApi().PATCH('/chat-links/{link}', { params: { ...inWorkspace(), path: { link: props.link.id } }, body: onlyChanges(chatLinkBody(chatLinkForm(props.link, '')), all) })) // the row's switch may have been used since
+      : await call(useApi().POST('/chat-links', { params: inWorkspace(), body: all }))
     original.value = JSON.stringify(form.value)
     emit('dirty', false)
     emit('saved', res.data)

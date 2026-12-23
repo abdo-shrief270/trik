@@ -28,7 +28,7 @@ const router = useRouter()
 const returned = computed(() => (route.query.paid === '1' ? 'paid' : route.query.paid === '0' ? 'failed' : null))
 let poll: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  if (!returned.value) return
+  if (!returned.value && typeof route.query.payment !== 'string') return // a gateway comes back with ?payment=<id>, whatever happened there
   let tries = 0
   poll = setInterval(() => { if (++tries > 5) clearInterval(poll); else void changed() }, 3000)
 })
@@ -38,6 +38,7 @@ onBeforeUnmount(() => clearInterval(poll))
 const openId = computed(() => (typeof route.query.invoice === 'string' ? route.query.invoice : null))
 const panel = ref(false)
 watch(openId, (id) => { panel.value = id !== null }, { immediate: true })
+watch(() => session.workspaceId, () => { if (openId.value) closeInvoice() }) // it belongs to the workspace just left
 const closeInvoice = () => void router.replace({ query: { ...route.query, invoice: undefined } })
 watch(panel, (v) => { if (!v && openId.value) closeInvoice() })
 
@@ -47,7 +48,7 @@ const modes = computed(() => {
   const u = usage.value
   const price = sub.value ? money(sub.value.plan.overage_price, locale.value, sub.value.plan.currency) : ''
   return [
-    { value: 'allow' as const, label: t('settingsUi.billing.allow'), hint: `${t('settingsUi.billing.allowHint', { price, plan: sub.value ? planLabel(sub.value.plan, locale.value) : '' })}${u && !u.trial && u.forecast > u.included ? ` ${t('settingsUi.billing.allowForecast', { amount: money((u.forecast - u.included) * u.overage_price, locale.value, u.currency) })}` : ''}` },
+    { value: 'allow' as const, label: t('settingsUi.billing.allow'), hint: `${t('settingsUi.billing.allowHint', { price, plan: sub.value ? planLabel(sub.value.plan, locale.value) : '' })}${u && !u.trial && u.forecast > u.included ? ` ${t('settingsUi.billing.allowForecast', { amount: money(u.forecast_overage_amount, locale.value, u.currency) })}` : ''}` },
     { value: 'cap' as const, label: t('settingsUi.billing.cap'), hint: t('settingsUi.billing.capHint') },
     { value: 'block' as const, label: t('settingsUi.billing.block'), hint: t('settingsUi.billing.blockHint') },
   ]

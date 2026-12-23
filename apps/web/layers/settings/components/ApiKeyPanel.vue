@@ -5,7 +5,8 @@ import { grouped, keyBody, keyForm, newKeyBody, validateKey, type ApiKey, type K
 export interface Scope { scope?: string; needs_permission?: string; allowed?: boolean }
 const props = defineProps<{ apiKey: ApiKey | null; scopes: Scope[] }>()
 const emit = defineEmits<{ close: []; saved: [key: ApiKey]; replace: [key: ApiKey]; revoke: [key: ApiKey]; dirty: [boolean] }>()
-const { t, te, locale } = useI18n()
+const { t, te } = useI18n()
+const when = useWhen()
 const form = ref(keyForm(props.apiKey))
 const original = JSON.stringify(form.value)
 const dirty = computed(() => JSON.stringify(form.value) !== original)
@@ -38,16 +39,16 @@ async function save() {
 const facts = computed(() => (props.apiKey ? [
   { label: t('developers.key'), value: `${props.apiKey.prefix}…`, ltr: true },
   { label: t('developers.mode'), value: t(`developers.modes.${props.apiKey.mode}`) },
-  { label: t('developers.made'), value: formatDate(props.apiKey.created_at, locale.value) },
-  { label: t('developers.lastUsed'), value: props.apiKey.last_used_at ? formatDateTime(props.apiKey.last_used_at, locale.value) : t('quickPage.never') },
-  { label: t('developers.ends'), value: props.apiKey.expires_at ? formatDateTime(props.apiKey.expires_at, locale.value) : null },
+  { label: t('developers.made'), value: when(props.apiKey.created_at) },
+  { label: t('developers.lastUsed'), value: props.apiKey.last_used_at ? when(props.apiKey.last_used_at) : t('quickPage.never') },
+  { label: t('developers.ends'), value: props.apiKey.expires_at ? when(props.apiKey.expires_at, true) : null },
 ] : []))
 </script>
 
 <template>
   <UiEndPanel :title="apiKey?.name ?? t('developers.newKey')" @close="emit('close')">
     <template v-if="apiKey" #subtitle><bdi dir="ltr">{{ apiKey.prefix }}…</bdi></template>
-    <UiAlert v-if="apiKey?.status === 'rotating'" tone="warning">{{ t('developers.rotatingHint', { when: formatDateTime(apiKey.expires_at, locale) }) }}</UiAlert>
+    <UiAlert v-if="apiKey?.status === 'rotating'" tone="warning">{{ t('developers.rotatingHint', { when: when(apiKey.expires_at, true) }) }}</UiAlert>
     <SettingsCard v-if="apiKey" :level="3" padded><SettingsFacts :facts="facts" /></SettingsCard>
     <SettingsCard :title="t('developers.key')" :level="3" padded>
       <form id="key-form" novalidate @submit.prevent="save">

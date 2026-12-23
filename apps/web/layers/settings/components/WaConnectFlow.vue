@@ -264,9 +264,7 @@ defineExpose({ start })
           <UiButton v-else-if="failure.action === 'support'" to="/support">{{ t('whatsapp.onboard.actions.support') }}</UiButton>
           <UiButton v-else data-connect-again @click="again">{{ t(failure.action === 'retry' ? 'whatsapp.onboard.actions.retry' : 'whatsapp.onboard.actions.restart') }}</UiButton>
           <UiButton variant="secondary" @click="back">{{ t('ui.back') }}</UiButton>
-          <a :href="helpUrl('whatsapp-problems', locale)" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center gap-1.5 px-2 text-body font-semibold text-indigo hover:underline">
-            {{ t('whatsapp.onboard.problemsGuide') }}<UiIcon name="externalLink" :size="14" /><span class="sr-only">{{ t('ui.newTab') }}</span>
-          </a>
+          <NuxtLink :to="{ path: '/settings/whatsapp-problems', query: { code: failure.code } }" class="inline-flex min-h-11 items-center px-2 text-body font-semibold text-indigo hover:underline">{{ t('whatsapp.onboard.problemsGuide') }}</NuxtLink>
         </div>
       </div>
 

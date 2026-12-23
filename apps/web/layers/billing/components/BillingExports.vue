@@ -69,7 +69,8 @@ watch([marked, loading], async ([id, busy]) => {
   await nextTick()
   document.getElementById(`export-${id}`)?.scrollIntoView({ block: 'center' })
 }, { immediate: true })
-const when = (iso?: string | null) => formatDateTime(iso, locale.value)
+const whenOf = useWhen()
+const when = (iso?: string | null) => whenOf(iso, true)
 const counts = (e: DataExport) => Object.entries((e.counts ?? {}) as Record<string, number>).filter(([k, n]) => typeof n === 'number' && ['orders', 'contacts', 'conversations', 'campaigns'].includes(k)).map(([k, n]) => t(`billing.export.count.${k}`, { n: formatNumber(n, locale.value) }))
 </script>
 

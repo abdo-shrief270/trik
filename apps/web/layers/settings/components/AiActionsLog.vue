@@ -3,7 +3,8 @@ import type { components } from '~/types/api'
 
 /** S20, every action the agent took (#259, #261), and every pause or resume by a person: newest first. */
 const open = defineModel<boolean>({ required: true })
-const { t, te, locale } = useI18n()
+const { t, te } = useI18n()
+const when = useWhen()
 const list = ref<components['schemas']['AiAction'][]>([])
 const next = ref<string | null>(null)
 const loading = ref(false)
@@ -33,7 +34,7 @@ const TONE = { ok: 'ok', refused: 'warn', error: 'bad' } as const
     <UiEmptyState v-else-if="!list.length" compact :title="t('ai.actionsLog.empty')" />
     <ul v-else class="divide-y divide-line-soft">
       <li v-for="a in list" :key="a.id" class="flex items-start justify-between gap-3 py-2.5">
-        <div class="min-w-0"><p class="font-medium">{{ name(a.action) }}</p><p class="text-caption text-muted">{{ t(`ai.actionsLog.by.${a.actor ?? 'agent'}`) }} · {{ formatDateTime(a.created_at, locale) }}<template v-if="a.conversation_id"> · <NuxtLink :to="`/inbox?c=${a.conversation_id}`" class="text-indigo hover:underline">{{ t('ai.review.chat') }}</NuxtLink></template></p></div>
+        <div class="min-w-0"><p class="font-medium">{{ name(a.action) }}</p><p class="text-caption text-muted">{{ t(`ai.actionsLog.by.${a.actor ?? 'agent'}`) }} · {{ when(a.created_at, true) }}<template v-if="a.conversation_id"> · <NuxtLink :to="`/inbox?c=${a.conversation_id}`" class="text-indigo hover:underline">{{ t('ai.review.chat') }}</NuxtLink></template></p></div>
         <UiChip :tone="TONE[a.status ?? 'ok']">{{ t(`ai.actionsLog.status.${a.status ?? 'ok'}`) }}</UiChip>
       </li>
     </ul>

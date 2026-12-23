@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../../utils/phoneTable'
 import type { components } from '~/types/api'
 
 /** S2: your password, two-step sign-in, the devices you are signed in on, and signing out here. */
@@ -7,12 +7,13 @@ const { t, locale } = useI18n()
 const session = useSessionStore()
 const toast = useToast()
 const confirm = useConfirm()
+const when = useWhen()
 const { busy, run } = useSettingsAction()
 useHead({ title: () => `${t('settingsNav.security')} · ${t('brand.name')}` })
 
 type Session = components['schemas']['Session']
 const { data: sessions, status, error, refresh } = useAsyncData('sessions', async () => (await call(useApi().GET('/auth/sessions'))).data ?? [], { default: () => [] as Session[] })
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'device', label: t('settingsUi.security.device'), primary: true },
   { id: 'ip', label: t('settingsUi.security.ip'), class: 'whitespace-nowrap' },
   { id: 'active', label: t('settingsUi.security.lastActive'), class: 'whitespace-nowrap' },
@@ -38,6 +39,8 @@ const code = ref('')
 const errors = reactive<{ password?: string; code?: string }>({})
 const codes = ref<string[]>([])
 const panel = ref(false)
+// new codes are shown once: leaving with them on screen (or folded away on a phone) asks first
+useUnsavedGuard(() => codes.value.length > 0)
 function ask(m: 'regenerate' | 'disable') {
   password.value = code.value = ''
   errors.password = errors.code = undefined
@@ -89,12 +92,13 @@ const notes = computed(() => [1, 2, 3].map((n) => t(`settingsUi.security.twoFact
           <span v-if="left !== null" class="font-medium" :class="left > 3 ? 'text-success' : 'text-warning'">{{ t('settingsUi.security.codesLeft', { n: formatNumber(left, locale) }) }}</span>
           {{ t('settingsUi.security.codesHint') }}
         </template>
-        <UiButton variant="secondary" @click="ask('regenerate')">{{ t('twoFactor.newCodes') }}</UiButton>
+        <UiButton v-if="codes.length" @click="panel = true">{{ t('settingsUi.security.codesShow') }}</UiButton>
+        <UiButton v-else variant="secondary" @click="ask('regenerate')">{{ t('twoFactor.newCodes') }}</UiButton>
       </SettingsRow>
     </SettingsCard>
 
     <SettingsCard :title="t('settings.sessions')" :description="t('settings.sessionsSub')">
-      <UiTable :caption="t('settings.sessions')" :columns="columns" :rows="sessions" :row-key="(s) => `${s.type}-${s.id}`" stack class="border-0" :loading="status === 'pending'" :skeleton-rows="2" :error="!!error">
+      <SettingsTable :caption="t('settings.sessions')" :columns="columns" :rows="sessions" :row-key="(s) => `${s.type}-${s.id}`" :loading="status === 'pending'" :skeleton-rows="2" :error="!!error">
         <template #cell-device="{ row }">
           <span class="flex items-center gap-2.5">
             <UiIcon :name="row.type === 'token' ? 'phone' : 'monitor'" :size="16" class="shrink-0 text-muted" />
@@ -103,12 +107,12 @@ const notes = computed(() => [1, 2, 3].map((n) => t(`settingsUi.security.twoFact
           </span>
         </template>
         <template #cell-ip="{ row }"><span dir="ltr">{{ row.ip_address ?? '—' }}</span></template>
-        <template #cell-active="{ row }">{{ row.current ? t('settingsUi.now') : formatDateTime(row.last_active_at, locale) || '—' }}</template>
+        <template #cell-active="{ row }">{{ row.current ? t('settingsUi.now') : when(row.last_active_at) || '—' }}</template>
         <template #cell-actions="{ row }">
           <UiButton v-if="!row.current" size="sm" variant="secondary" :label="`${t('settings.signOutDevice')}: ${deviceName(row)}`" :loading="busy === row.id" @click="revoke(row)">{{ t('settings.signOutDevice') }}</UiButton><span v-else />
         </template>
         <template #error><UiErrorState compact :message="t('errors.generic')" @retry="refresh()" /></template>
-      </UiTable>
+      </SettingsTable>
       <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
         <p class="text-caption text-muted">{{ t('settingsUi.security.unknown') }}</p>
         <UiButton v-if="others" size="sm" variant="secondary" :loading="busy === 'others'" @click="revokeOthers">{{ t('settingsUi.security.others') }}</UiButton>

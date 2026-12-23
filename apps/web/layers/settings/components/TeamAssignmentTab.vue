@@ -58,7 +58,9 @@ watch(() => props.rules, reset, { immediate: true })
 // a field that is not a number yet counts as a change: it must not disappear with the save bar
 const changes = computed(() => countNested(initial.value, body()) || (valid.value ? 0 : 1))
 const strategies = computed(() => STRATEGIES.map((s) => ({ value: s, label: t(`teamHours.assignment.${s}.label`), hint: t(`teamHours.assignment.${s}.hint`) })))
-defineExpose({ changes, valid, body, reset })
+/** Only the parts that were changed here (hours, messages, assignment…): somebody else may have changed another one. */
+const patch = (): RulesUpdate => onlyChanges(initial.value as Record<string, unknown>, body() as Record<string, unknown>)
+defineExpose({ changes, valid, patch, reset })
 const units = computed(() => [{ value: 'minutes', label: t('teamHours.units.minutes') }, { value: 'hours', label: t('teamHours.units.hours') }])
 </script>
 

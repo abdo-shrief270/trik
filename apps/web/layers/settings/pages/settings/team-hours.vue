@@ -65,7 +65,7 @@ async function save() {
     focusFirstInvalid()
     return
   }
-  const body: RulesUpdate = { ...(h.changes ? h.body() : {}), ...(a.changes ? a.body() : {}) }
+  const body: RulesUpdate = { ...h.patch(), ...a.patch() }
   await run('save', async () => {
     const res = await call(useApi().PATCH('/team/rules', { params: inWorkspace(), body }))
     if (res.data) rules.value = res.data

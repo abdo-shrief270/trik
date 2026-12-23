@@ -8101,7 +8101,8 @@
       "hereHint": "You stay signed in on your other devices.",
       "twoFactorNote1": "After your password, Trik asks for a 6-digit code from an authenticator app on your phone.",
       "twoFactorNote2": "Someone with your password alone can't get in.",
-      "twoFactorNote3": "Lost the phone? A recovery code signs you in once."
+      "twoFactorNote3": "Lost the phone? A recovery code signs you in once.",
+      "codesShow": "Show the new codes"
     },
     "twoFactor": {
       "step1": "Confirm your password",
@@ -8203,7 +8204,11 @@
       "roleDeleted": "Role deleted.",
       "roleInUse": "Move the people here to another role before you delete it.",
       "yes": "yes",
-      "no": "no"
+      "no": "no",
+      "actionsFor": "Actions for {name}",
+      "ownersOnly": "Only owners have this",
+      "pickOne": "Pick at least one thing this role can do.",
+      "ownRole": "This is your own role: ask an owner or another admin to change it."
     },
     "howItWorks": "How it works",
     "refresh": "Refresh",
@@ -8299,7 +8304,11 @@
         "workspace-deletion-pending": "This workspace is being deleted, so it can't move.",
         "transfer-not-found": "We can't find this transfer any more.",
         "organization-not-found": "There is no organisation with this ID."
-      }
+      },
+      "roleTitle": "Make {name} {role} in the organisation?",
+      "roleBody": "It applies at once.",
+      "roleOwner": "An owner can do anything here: add and remove people, move brands, and take this role from you. It applies at once.",
+      "roleFromOwner": "They stop being an owner at once. An organisation always keeps one owner."
     },
     "notNow": "Not now",
     "billing": {

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../settings/utils/phoneTable'
 import { invoiceTone, money, type Invoice } from '../utils/billing'
 
 /** The workspace's invoices, newest first (#371). A row opens the invoice in the end panel (`?invoice=<id>`, so emails can link to it). */
 const { t, locale } = useI18n()
+const when = useWhen()
 const session = useSessionStore()
 const route = useRoute()
 
@@ -31,13 +32,13 @@ async function load(next?: string) {
 watch(() => session.workspaceId, () => load(), { immediate: true })
 defineExpose({ reload: () => load(), rows })
 
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'number', label: t('billing.invoices.number'), primary: true },
   { id: 'issued_at', label: t('billing.invoice.issued'), class: 'text-muted' },
   { id: 'kind', label: t('settingsUi.billing.for') },
-  { id: 'status', label: t('billing.invoices.status') },
-  { id: 'total', label: t('billing.invoice.total'), numeric: true },
-  { id: 'amount_due', label: t('billing.invoice.amountDue'), numeric: true },
+  { id: 'status', phone: 'end', label: t('billing.invoices.status') },
+  { id: 'total', phone: 'line', phoneLabel: true, label: t('billing.invoice.total'), numeric: true },
+  { id: 'amount_due', phone: 'line', phoneLabel: true, label: t('billing.invoice.amountDue'), numeric: true },
 ])
 
 const openId = computed(() => (typeof route.query.invoice === 'string' ? route.query.invoice : null))
@@ -45,21 +46,21 @@ const openId = computed(() => (typeof route.query.invoice === 'string' ? route.q
 
 <template>
   <SettingsCard id="invoices" :title="t('billing.invoices.title')" :description="t('settingsUi.billing.invoicesSub')">
-    <UiTable
-      class="border-0" :caption="t('billing.invoices.title')" :columns="columns" :rows="rows" stack :stack-below="620" :current="openId"
+    <SettingsTable
+:caption="t('billing.invoices.title')" :columns="columns" :rows="rows" :stack-below="620" :current="openId"
       :loading="loading" :error="failed" :skeleton-rows="3"
       :row-to="(i) => ({ path: '/settings/billing', query: { invoice: i.id } })" :row-label="(i) => i.number"
       :loaded="cursor ? rows.length : undefined" :has-more="!!cursor" :loading-more="more" @load-more="cursor && load(cursor)"
     >
       <template #cell-number="{ row }"><bdi dir="ltr" class="text-indigo">{{ row.number }}</bdi></template>
-      <template #cell-issued_at="{ row }">{{ formatDate(row.issued_at, locale) }}</template>
+      <template #cell-issued_at="{ row }">{{ when(row.issued_at) }}</template>
       <template #cell-kind="{ row }">{{ t(`billing.invoice.kind.${row.kind}`) }}</template>
       <template #cell-status="{ row }"><UiChip :tone="CHIP[invoiceTone(row.status)] ?? 'mute'">{{ t(`billing.invoice.status.${row.status}`) }}</UiChip></template>
       <template #cell-total="{ row }"><bdi>{{ money(row.total, locale, row.currency) }}</bdi></template>
       <template #cell-amount_due="{ row }"><bdi>{{ money(row.amount_due, locale, row.currency) }}</bdi></template>
       <template #empty><UiEmptyState compact icon="orders" :title="t('billing.invoices.empty.title')" :body="t('billing.invoices.empty.body')" /></template>
       <template #error><UiErrorState compact :message="t('billing.invoices.failed')" @retry="load()" /></template>
-    </UiTable>
+    </SettingsTable>
     <template v-if="$slots.footer" #footer><slot name="footer" /></template>
   </SettingsCard>
 </template>

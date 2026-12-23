@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../utils/phoneTable'
 import type { components } from '~/types/api'
 import { MAX_SCHEDULES, SCHEDULE_FREQUENCIES, SCHEDULE_REPORTS, scheduleProblems } from '../../../analytics/utils/reports'
 
@@ -14,6 +14,7 @@ type Member = components['schemas']['Member']
 const { t, locale } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
+const when = useWhen()
 const session = useSessionStore()
 const { can } = usePermissions()
 useHead({ title: () => `${t('settingsNav.reportEmails')} · ${t('brand.name')}` })
@@ -72,8 +73,8 @@ watch(editing, (s) => {
 watch(form, () => { dirty.value = editing.value !== undefined && JSON.stringify(form) !== original.value })
 /** Someone who left the team stays in the list until they are taken off it. */
 const gone = computed(() => form.recipients.filter((id) => !members.value.some((m) => m.user_id === id)))
-const columns = computed<TableColumn[]>(() => [
-  { id: 'report', label: t('reportEmails.schedules.report'), primary: true }, { id: 'often', label: t('reportEmails.schedules.frequency') }, { id: 'to', label: t('reportsPage.to') }, { id: 'next', label: t('reportsPage.next') }, { id: 'on', label: t('settingsUi.social.onHead') },
+const columns = computed<SettingsColumn[]>(() => [
+  { id: 'report', label: t('reportEmails.schedules.report'), primary: true }, { id: 'often', label: t('reportEmails.schedules.frequency') }, { id: 'to', phoneLabel: true, label: t('reportsPage.to') }, { id: 'next', phoneLabel: true, label: t('reportsPage.next') }, { id: 'on', phone: 'end', label: t('settingsUi.social.onHead') },
 ])
 const toggle = (id: string, on: boolean) => (form.recipients = on ? [...new Set([...form.recipients, id])] : form.recipients.filter((r) => r !== id))
 async function save() {
@@ -136,15 +137,16 @@ async function remove(s: Schedule) {
 
       <SettingsCard v-if="canManage" :title="t('reportEmails.schedules.title')" :description="t('reportEmails.schedules.sub')">
         <template #actions><UiButton size="sm" variant="secondary" data-add-schedule :disabled="schedules.length >= MAX_SCHEDULES" @click="open(null)"><UiIcon name="plus" :size="14" />{{ t('reportEmails.schedules.add') }}</UiButton></template>
-        <UiTable class="border-0" :caption="t('reportEmails.schedules.title')" :columns="columns" :rows="schedules" stack :stack-below="560" clickable :current="editing?.id" :loading="listStatus === 'pending' && !schedules.length" :error="listStatus === 'error'" :skeleton-rows="3" @row-click="open($event)">
+        <SettingsTable :caption="t('reportEmails.schedules.title')" :columns="columns" :rows="schedules" :stack-below="560" clickable :current="editing?.id" :loading="listStatus === 'pending' && !schedules.length" :error="listStatus === 'error'" :skeleton-rows="3" @row-click="open($event)">
           <template #cell-report="{ row }"><button type="button" class="relative block text-start font-medium hit-44 hover:text-indigo" data-schedule @click="open(row)">{{ t(`reports.tabs.${row.report}`) }}</button><span class="block text-caption font-normal text-muted">{{ t('reportsPage.csv') }}</span></template>
           <template #cell-often="{ row }">{{ t(`reportEmails.frequency.${row.frequency}`) }}</template>
+          <template #phone-to="{ row }"><bdi>{{ names(row.recipients) }}</bdi></template>
           <template #cell-to="{ row }"><bdi class="line-clamp-2">{{ names(row.recipients) }}</bdi></template>
-          <template #cell-next="{ row }">{{ row.enabled ? formatDateTime(row.next_run_at, locale) : t('reportEmails.schedules.paused') }}</template>
+          <template #cell-next="{ row }">{{ row.enabled ? when(row.next_run_at) : t('reportEmails.schedules.paused') }}</template>
           <template #cell-on="{ row }"><UiSwitch :model-value="row.enabled" hide-label :label="t('reportEmails.schedules.enabled', { report: t(`reports.tabs.${row.report}`) })" :loading="busy === row.id" @update:model-value="setEnabled(row, $event)" /></template>
           <template #empty><UiEmptyState compact icon="mail" :title="t('reportEmails.schedules.emptyTitle')" :body="t('reportEmails.schedules.emptyBody')" /></template>
           <template #error><UiErrorState compact :message="t('errors.generic')" @retry="refreshList()" /></template>
-        </UiTable>
+        </SettingsTable>
         <template #footer>{{ schedules.length >= MAX_SCHEDULES ? t('reportEmails.schedules.limit', { n: MAX_SCHEDULES }) : t('reportsPage.note', { n: formatNumber(schedules.length, locale), max: MAX_SCHEDULES }) }}</template>
       </SettingsCard>
       <p v-else class="text-caption text-muted">{{ t('reportEmails.schedules.ownersOnly') }}</p>

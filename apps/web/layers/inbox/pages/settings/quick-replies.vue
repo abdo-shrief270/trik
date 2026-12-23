@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../../settings/utils/phoneTable'
 import { useQuickReplies, type QuickReply } from '../../composables/useInboxTools'
 import { cleanShortcut } from '../../utils/tools'
 
@@ -10,8 +10,11 @@ const toast = useToast()
 const confirm = useConfirm()
 const { can } = usePermissions()
 const quick = useQuickReplies()
+const when = useWhen()
+const session = useSessionStore()
 useHead({ title: () => `${t('settingsNav.quickReplies')} · ${t('brand.name')}` })
 onMounted(() => quick.load(true))
+watch(() => session.workspaceId, () => { quick.list.value = []; void quick.load(true) })
 
 const canShare = computed(() => can('inbox.quick_replies.manage'))
 const canUse = computed(() => can('inbox.conversations.reply'))
@@ -33,9 +36,9 @@ const shown = computed(() => {
 })
 const filtered = computed(() => !!search.value.trim() || language.value !== 'all' || scope.value !== 'all')
 const clear = () => { search.value = ''; language.value = 'all'; scope.value = 'all' }
-const columns = computed<TableColumn[]>(() => [
-  { id: 'shortcut', label: t('inbox.quick.form.shortcut'), primary: true }, { id: 'title', label: t('inbox.quick.form.title') }, { id: 'text', label: t('quickPage.text'), class: 'min-w-40' }, { id: 'in', label: t('quickPage.in') },
-  { id: 'used', label: t('discounts.used'), numeric: true }, { id: 'last', label: t('quickPage.last') }, { id: 'who', label: t('quickPage.who') },
+const columns = computed<SettingsColumn[]>(() => [
+  { id: 'shortcut', label: t('inbox.quick.form.shortcut'), primary: true }, { id: 'title', label: t('inbox.quick.form.title') }, { id: 'text', phone: 'block', label: t('quickPage.text'), class: 'min-w-40' }, { id: 'in', label: t('quickPage.in') },
+  { id: 'used', phone: 'line', phoneLabel: true, label: t('discounts.used'), numeric: true }, { id: 'last', phoneLabel: true, label: t('quickPage.last') }, { id: 'who', phone: 'chip', label: t('quickPage.who') },
 ])
 const VARIABLES = ['customer_name', 'order_number', 'order_total', 'tracking_link'] as const
 
@@ -89,7 +92,7 @@ async function remove(r: QuickReply) {
     toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
   }
 }
-const subtitle = computed(() => { const r = editing.value; return r ? [r.usage_count ? t(`inbox.quick.used.${pluralForm(r.usage_count, locale.value)}`, { n: formatNumber(r.usage_count, locale.value) }) : t('inbox.quick.neverUsed'), r.last_used_at ? t('inbox.quick.lastUsed', { when: formatDateTime(r.last_used_at, locale.value) }) : ''].filter(Boolean).join(' · ') : undefined })
+const subtitle = computed(() => { const r = editing.value; return r ? [r.usage_count ? t(`inbox.quick.used.${pluralForm(r.usage_count, locale.value)}`, { n: formatNumber(r.usage_count, locale.value) }) : t('inbox.quick.neverUsed'), r.last_used_at ? t('inbox.quick.lastUsed', { when: when(r.last_used_at) }) : ''].filter(Boolean).join(' · ') : undefined })
 </script>
 
 <template>
@@ -106,16 +109,16 @@ const subtitle = computed(() => { const r = editing.value; return r ? [r.usage_c
         <UiSelect v-model="language" class="min-w-0 flex-1 md:w-40 md:flex-none" :label="t('shipping.language')" hide-label :options="[{ value: 'all', label: t('quickPage.anyLanguage') }, { value: 'ar', label: t('inbox.quick.langAr') }, { value: 'en', label: t('inbox.quick.langEn') }]" />
         <UiSelect v-model="sort" class="min-w-0 flex-1 md:w-44 md:flex-none" :label="t('quickPage.sort')" hide-label :options="(['used', 'recent', 'name'] as const).map((s) => ({ value: s, label: t(`quickPage.sorts.${s}`) }))" />
       </div>
-      <UiTable :caption="t('inbox.quick.title')" :columns="columns" :rows="shown" stack :stack-below="700" clickable :current="editing?.id" :loading="quick.loading.value && !all.length" :skeleton-rows="5" @row-click="open($event)">
+      <SettingsTable card :caption="t('inbox.quick.title')" :columns="columns" :rows="shown" :stack-below="700" clickable :current="editing?.id" :loading="quick.loading.value && !all.length" :skeleton-rows="5" @row-click="open($event)">
         <template #cell-shortcut="{ row }"><button type="button" class="relative font-medium hit-44 hover:text-indigo" dir="ltr" data-quick-reply @click="open(row)">/{{ row.shortcut }}</button></template>
         <template #cell-title="{ row }"><bdi>{{ row.title }}</bdi></template>
-        <template #cell-text="{ row }"><span class="line-clamp-1 break-all text-muted stacked:line-clamp-2" dir="auto">{{ text(row) }}</span></template>
+        <template #cell-text="{ row }"><span class="line-clamp-1 break-all text-muted" dir="auto">{{ text(row) }}</span></template>
         <template #cell-in="{ row }"><span class="whitespace-nowrap" dir="ltr">{{ [row.body_ar ? 'AR' : '', row.body_en ? 'EN' : ''].filter(Boolean).join(' · ') }}</span></template>
         <template #cell-used="{ row }">{{ formatNumber(row.usage_count, locale) }}</template>
-        <template #cell-last="{ row }"><span class="whitespace-nowrap">{{ row.last_used_at ? formatDate(row.last_used_at, locale, 'short') : t('quickPage.never') }}</span></template>
+        <template #cell-last="{ row }"><span class="whitespace-nowrap">{{ row.last_used_at ? when(row.last_used_at) : t('quickPage.never') }}</span></template>
         <template #cell-who="{ row }"><UiChip>{{ t(row.shared ? 'inbox.quick.shared' : 'quickPage.onlyYou') }}</UiChip></template>
         <template #empty><UiEmptyState variant="filtered" compact :title="t('quickPage.noMatch')"><UiButton v-if="filtered" size="sm" variant="secondary" @click="clear">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState></template>
-      </UiTable>
+      </SettingsTable>
       <p class="text-caption text-muted">{{ t('quickPage.note', { n: formatNumber(all.length, locale), max: MAX }) }}</p>
     </template>
     <template v-if="editing !== undefined" #aside>

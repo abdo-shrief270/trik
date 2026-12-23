@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../../utils/phoneTable'
 import type { components } from '~/types/api'
 import { CONNECTOR_FEATURE, backfillView, storeBrand, claimProblem, healthKey, returnNotice, type Platform } from '../../../utils/stores'
 
@@ -230,7 +230,7 @@ async function disconnect() {
   }
 }
 
-const when = (iso?: string | null) => formatDateTime(iso, locale.value)
+const when = useWhen()
 const brandOf = (s: Store) => storeBrand(s.platform) ?? t('stores.custom.platform')
 // Shopify stores have a name and a domain; an EasyOrders store may only have an id
 const nameOf = (s: Store) => s.name || (s.platform === 'shopify' ? s.shop_domain : t('stores.unnamed', { platform: brandOf(s) }))
@@ -238,19 +238,19 @@ const detailOf = (s: Store) => (s.platform === 'shopify' || s.platform === 'wooc
 const num = (n: number) => formatNumber(n, locale.value)
 const counts = (s: Store) => [s.counts.products ? t('settingsUi.stores.products', { n: num(s.counts.products) }) : '', s.counts.customers ? t('settingsUi.stores.customers', { n: num(s.counts.customers) }) : ''].filter(Boolean).join(' · ')
 const broken = computed(() => stores.value.filter((s) => s.status === 'active' && healthKey(s.health)))
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'store', label: t('settingsUi.stores.store'), primary: true },
-  { id: 'status', label: t('settingsUi.status') },
-  { id: 'import', label: t('stores.import'), class: 'unstacked:max-w-32' },
-  { id: 'heard', label: t('settingsUi.stores.heard'), class: 'whitespace-nowrap' },
-  { id: 'counts', label: t('stores.counts.title') },
+  { id: 'status', phone: 'end', label: t('settingsUi.status') },
+  { id: 'import', label: t('stores.import'), class: 'unstacked:max-w-32', phoneEmpty: (s) => ['sheets', 'custom'].includes((s as Store).platform) },
+  { id: 'heard', phoneLabel: true, label: t('settingsUi.stores.heard'), class: 'whitespace-nowrap' },
+  { id: 'counts', label: t('stores.counts.title'), phoneEmpty: (s) => !counts(s as Store) },
 ])
 /** Connect again where there is a way to: Shopify's own page, WooCommerce's approval, Google's. */
 function reconnect(s: Store) {
   if (s.platform === 'shopify') void connectShopify(s.shop_domain)
   else if (s.platform === 'easyorders') void connectEasyOrders()
   else if (s.platform === 'sheets') void connectSheets()
-  else if (s.platform === 'woocommerce') { woo.url = s.url ?? `https://${s.shop_domain}`; void connectWoo() }
+  else if (s.platform === 'woocommerce') { wooWithKeys.value = false; woo.url = s.url ?? `https://${s.shop_domain}`; void connectWoo() }
 }
 </script>
 
@@ -275,13 +275,13 @@ function reconnect(s: Store) {
       </UiAlert>
 
       <SettingsCard :title="t('settingsUi.stores.yours')" :description="t('settingsUi.stores.yoursSub')">
-        <UiTable class="border-0" :caption="t('settingsUi.stores.yours')" :columns="columns" :rows="stores" stack :stack-below="700" clickable :current="openId" :loading="status === 'pending' && !stores.length" :skeleton-rows="2" :error="!!error" @row-click="openStore($event.id)">
+        <SettingsTable :caption="t('settingsUi.stores.yours')" :columns="columns" :rows="stores" :stack-below="700" clickable :current="openId" :loading="status === 'pending' && !stores.length" :skeleton-rows="2" :error="!!error" @row-click="openStore($event.id)">
           <template #cell-store="{ row }">
             <span class="flex min-w-0 items-center gap-2.5">
               <StoreMark :platform="row.platform" />
               <span class="min-w-0">
                 <button type="button" class="relative block max-w-full truncate text-start font-medium hit-44 hover:text-indigo" data-store @click="openStore(row.id)"><bdi>{{ nameOf(row) }}</bdi></button>
-                <span class="block truncate text-caption font-normal text-muted">{{ brandOf(row) }}<template v-if="detailOf(row)"> · <bdi dir="ltr">{{ detailOf(row) }}</bdi></template></span>
+                <span class="block text-caption font-normal break-words text-muted md:truncate">{{ brandOf(row) }}<template v-if="detailOf(row)"> · <bdi dir="ltr">{{ detailOf(row) }}</bdi></template></span>
               </span>
             </span>
           </template>
@@ -298,7 +298,7 @@ function reconnect(s: Store) {
           <template #cell-counts="{ row }">{{ counts(row) || '—' }}</template>
           <template #empty><UiEmptyState compact icon="store" :title="t('stores.empty.title')" :body="t('stores.empty.body')" /></template>
           <template #error><UiErrorState compact :message="t('errors.generic')" @retry="refresh()" /></template>
-        </UiTable>
+        </SettingsTable>
       </SettingsCard>
 
       <SettingsCard v-if="canManage" :title="t('settingsUi.stores.another')" :description="t('settingsUi.stores.anotherSub')">

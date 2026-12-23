@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../../settings/utils/phoneTable'
 import { useInboxTags, type InboxTag } from '../../composables/useInboxTools'
 import type { TagColor } from '../../utils/tools'
 
@@ -7,6 +7,7 @@ import type { TagColor } from '../../utils/tools'
 const { t, locale } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
+const when = useWhen()
 const { can } = usePermissions()
 const { tags, reload } = useInboxTags()
 useHead({ title: () => `${t('settingsNav.tags')} · ${t('brand.name')}` })
@@ -31,7 +32,7 @@ watch(editing, (tag) => {
 watch([name, color], () => { dirty.value = editing.value !== undefined && (name.value !== (editing.value?.name ?? '') || color.value !== (editing.value?.color ?? 'blue')) })
 const search = ref('')
 const shown = computed(() => { const q = search.value.trim().toLocaleLowerCase(); return q ? tags.value.filter((x) => x.name.toLocaleLowerCase().includes(q)) : tags.value })
-const columns = computed<TableColumn[]>(() => [{ id: 'tag', label: t('inbox.tags.one'), primary: true }, { id: 'color', label: t('inbox.tags.color') }, { id: 'added', label: t('profitCosts.added') }])
+const columns = computed<SettingsColumn[]>(() => [{ id: 'tag', label: t('inbox.tags.one'), primary: true }, { id: 'color', label: t('inbox.tags.color') }, { id: 'added', label: t('profitCosts.added') }])
 async function save() {
   const value = name.value.trim()
   error.value = !value ? t('inbox.tags.errors.name') : [...value].length > 40 ? t('inbox.tags.errors.invalid') : ''
@@ -73,12 +74,12 @@ async function remove(tag: InboxTag) {
     </UiEmptyState>
     <template v-else>
       <UiSearchField v-if="tags.length > 6" v-model="search" class="w-full md:w-72" :label="t('tagsPage.search')" :placeholder="t('tagsPage.search')" />
-      <UiTable :caption="t('inbox.tags.pageTitle')" :columns="columns" :rows="shown" :clickable="canManage" :current="editing?.id" :loading="loading && !tags.length" :skeleton-rows="5" @row-click="canManage && open($event)">
+      <SettingsTable card :caption="t('inbox.tags.pageTitle')" :columns="columns" :rows="shown" :clickable="canManage" :current="editing?.id" :loading="loading && !tags.length" :skeleton-rows="5" @row-click="canManage && open($event)">
         <template #cell-tag="{ row }"><button v-if="canManage" type="button" class="relative max-w-full hit-44" data-tag-row :aria-label="t('inbox.tags.editOne', { name: row.name })" @click="open(row)"><InboxTagChip :tag="row" class="!max-w-full" /></button><InboxTagChip v-else :tag="row" class="!max-w-full" /></template>
         <template #cell-color="{ row }">{{ t(`inbox.tags.colors.${row.color}`) }}</template>
-        <template #cell-added="{ row }">{{ row.created_at ? formatDate(row.created_at, locale) : '—' }}</template>
+        <template #cell-added="{ row }">{{ when(row.created_at) || '—' }}</template>
         <template #empty><UiEmptyState variant="filtered" compact :title="t('inbox.tags.noMatch')"><UiButton size="sm" variant="secondary" @click="search = ''">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState></template>
-      </UiTable>
+      </SettingsTable>
       <p class="text-caption text-muted">{{ t('tagsPage.count', { n: formatNumber(tags.length, locale), max: MAX }) }}</p>
     </template>
     <template v-if="editing !== undefined" #aside>

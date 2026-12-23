@@ -6,6 +6,7 @@ const props = defineProps<{ webhook: Webhook | null; events: string[] }>()
 const emit = defineEmits<{ close: []; saved: [webhook: Webhook]; secret: [secret: string]; remove: [webhook: Webhook]; dirty: [boolean] }>()
 const { t, te, locale } = useI18n()
 const confirm = useConfirm()
+const when = useWhen()
 const hook = computed(() => props.webhook?.source === 'hook')
 const blank = () => ({ url: props.webhook?.url ?? '', description: props.webhook?.description ?? '', events: [...(props.webhook?.events ?? [])].sort() as string[] })
 const form = ref(blank())
@@ -82,7 +83,7 @@ const again = (d: Delivery) => run(d.id, async () => {
 }, t('developers.replayed'), explain)
 const TONE = { delivered: 'ok', pending: 'warn', failed: 'bad' } as const
 const label = (d: Delivery) => (d.status === 'pending' && d.attempts > 0 ? t('developers.retrying') : t(`developers.delivery.${d.status}`))
-const detail = (d: Delivery) => [formatDateTime(d.created_at, locale.value), d.response_status ? `${d.response_status}` : d.error, d.duration_ms != null && d.status === 'delivered' ? t('developers.ms', { n: d.duration_ms }) : '', d.status === 'pending' && d.next_attempt_at ? t('developers.nextTry', { at: formatTime(d.next_attempt_at, locale.value) }) : ''].filter(Boolean).join(' · ')
+const detail = (d: Delivery) => [when(d.created_at, true), d.response_status ? `${d.response_status}` : d.error, d.duration_ms != null && d.status === 'delivered' ? t('developers.ms', { n: d.duration_ms }) : '', d.status === 'pending' && d.next_attempt_at ? t('developers.nextTry', { at: when(d.next_attempt_at) }) : ''].filter(Boolean).join(' · ')
 </script>
 
 <template>

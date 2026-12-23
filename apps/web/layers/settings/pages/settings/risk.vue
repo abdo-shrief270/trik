@@ -44,7 +44,7 @@ async function save() {
   const { threshold, ...rest } = form.patch()
   await run('save', async () => {
     const res = await call(useApi().PUT('/risk/settings', { params: inWorkspace(), body: { ...(threshold === undefined ? {} : { threshold }), ...(Object.keys(rest).length ? { weights: rest } : {}) } }))
-    if (res.data) data.value = res.data
+    if (res.data) { data.value = res.data; form.commit(flat(res.data)) }
   }, t('risk.saved'))
 }
 const inputClass = 'h-9 w-20 rounded-control border bg-surface px-2.5 text-end text-body tabular-nums outline-none focus:border-indigo focus:shadow-focus disabled:bg-surface-sunken disabled:text-muted max-md:h-11 max-md:text-base'

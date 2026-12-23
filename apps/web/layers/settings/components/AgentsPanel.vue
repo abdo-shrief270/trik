@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import { AGENT_DOT, AGENT_STATUSES, type AgentStatus } from '~/utils/agentStatus'
 import { applyAgentEvent, loadOf, sortAgents, toWeek, weekEmpty, weekValid, cleanWeek, wholeNumber, type WeekHours } from '../utils/teamHours'
 
@@ -60,12 +60,12 @@ watch([counts, agents], () => emit('counts', counts.value.online, agents.value.l
 const nameOf = (a: Agent) => (a.user_id === session.user?.id ? t('teamHours.panel.you', { name: a.name ?? '' }) : a.name ?? t('inbox.teammate'))
 const teamNames = (a: Agent) => a.team_ids.map((id) => teams.value.find((x) => x.id === id)?.name).filter((n): n is string => !!n)
 const num = (n: number) => formatNumber(n, locale.value)
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'name', label: t('teamHours.panel.col.agent'), primary: true },
-  { id: 'status', label: t('teamHours.panel.col.status') },
-  { id: 'load', label: t('teamHours.panel.col.load') },
-  { id: 'shift', label: t('teamHours.panel.col.shift') },
-  { id: 'teams', label: t('teamHours.panel.col.teams') },
+  { id: 'status', phone: 'chip', label: t('teamHours.panel.col.status') },
+  { id: 'load', phone: 'block', label: t('teamHours.panel.col.load') },
+  { id: 'shift', phone: 'foot', label: t('teamHours.panel.col.shift') },
+  { id: 'teams', phone: 'foot', label: t('teamHours.panel.col.teams') },
   ...(props.canManage ? [{ id: 'actions', label: t('teamHours.panel.col.actions'), hideLabel: true, align: 'end' as const }] : []),
 ])
 
@@ -95,11 +95,13 @@ async function save() {
   if (!a || saving.value || capacityValue.value === 'invalid' || shiftBad.value) return
   saving.value = true
   try {
+    const hours = ownShift.value ? cleanWeek(shift.value) : null
     const body = {
       ...(status.value !== a.status ? { status: status.value as AgentStatus } : {}),
-      capacity: capacityValue.value,
-      shift: ownShift.value ? cleanWeek(shift.value) : null,
+      ...(capacityValue.value !== (a.capacity ?? null) ? { capacity: capacityValue.value } : {}),
+      ...(sameValue(hours, a.shift ? cleanWeek(toWeek(a.shift)) : null) ? {} : { shift: hours }),
     }
+    if (!Object.keys(body).length) { open.value = false; return }
     const res = await call(useApi().PATCH('/team/agents/{user}', { params: { ...inWorkspace(), path: { user: a.user_id } }, body }))
     if (res.data) agents.value = agents.value.map((x) => (x.user_id === a.user_id ? res.data : x))
     open.value = false
@@ -118,7 +120,7 @@ async function save() {
 
     <UiErrorState v-if="error" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" @retry="load" />
     <template v-else>
-        <UiTable class="border-0" :columns="columns" :rows="rows" :caption="t('teamHours.panel.title')" :loading="loading" stack :row-label="(a) => a.name ?? ''">
+        <SettingsTable :columns="columns" :rows="rows" :caption="t('teamHours.panel.title')" :loading="loading" :row-label="(a) => a.name ?? ''">
           <template #cell-name="{ row: a }">
             <span class="flex min-w-0 items-center gap-3">
               <UiAvatar :id="a.user_id" :name="a.name ?? '?'" size="sm" />
@@ -135,6 +137,7 @@ async function save() {
             <span v-if="a.status !== 'online' && a.status_source === 'auto'" class="block text-caption text-muted">{{ t('teamHours.panel.auto') }}</span>
             <span v-else-if="a.status !== 'online' && a.last_seen_at" class="block text-caption text-muted">{{ t('teamHours.panel.seen', { when: relativeTime(a.last_seen_at, locale) }) }}</span>
           </template>
+          <template #phone-load="{ row: a }"><span :class="a.load.full ? 'font-medium text-warning' : ''">{{ a.limit ? t('settingsUi.team.of', { n: num(a.open_conversations), all: num(a.limit) }) : num(a.open_conversations) }}</span> {{ a.load.full ? t('teamHours.panel.full') : !a.limit ? t('teamHours.panel.noLimit') : a.capacity ? t('teamHours.panel.open') : t('teamHours.panel.openDefault') }}</template>
           <template #cell-load="{ row: a }">
             <span class="whitespace-nowrap tabular-nums" :class="a.load.full ? 'font-semibold text-warning' : ''">
               {{ a.limit ? t('settingsUi.team.of', { n: num(a.open_conversations), all: num(a.limit) }) : num(a.open_conversations) }}
@@ -160,7 +163,7 @@ async function save() {
               <UiButton to="/settings/team" variant="secondary" size="sm">{{ t('teamHours.panel.invite') }}</UiButton>
             </UiEmptyState>
           </template>
-        </UiTable>
+        </SettingsTable>
       <p class="px-4 py-2.5 text-caption text-muted">
         <span v-if="agents.length" data-agent-counts><template v-for="s in AGENT_STATUSES" :key="s">{{ num(counts[s]) }} {{ t(`agentStatus.${s}`) }} · </template></span>{{ t('teamHours.panel.note') }}
       </p>

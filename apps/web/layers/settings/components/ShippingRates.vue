@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import type { components } from '~/types/api'
 import { gramsToKg, kgToGrams, sortRates, type ShippingRate } from '../utils/shipping'
 
@@ -35,12 +35,12 @@ const shown = computed(() => {
 })
 const money = (amount: number) => formatMoney({ amount, currency: 'EGP' }, locale.value)
 const daysText = (r: ShippingRate) => (r.min_days === r.max_days ? formatNumber(r.min_days, locale.value) : t('rates.toDays', { a: r.min_days, b: r.max_days }))
-const columns = computed<TableColumn[]>(() => [
-  { id: 'place', label: t('rates.place'), primary: true }, { id: 'name', label: t('rates.name') }, { id: 'fee', label: t('rates.fee'), numeric: true }, { id: 'covers', label: t('rates.coversShort'), numeric: true },
-  { id: 'extra', label: t('rates.extraShort'), numeric: true }, { id: 'free', label: t('rates.freeShort'), numeric: true }, { id: 'days', label: t('rates.daysHead'), numeric: true }, { id: 'on', label: t('settingsUi.social.onHead') },
-  ...(props.canManage ? [{ id: 'actions', label: t('rates.actions'), hideLabel: true, align: 'end' as const, class: 'w-px whitespace-nowrap' }] : []),
+const columns = computed<SettingsColumn[]>(() => [
+  { id: 'place', label: t('rates.place'), primary: true }, { id: 'name', label: t('rates.name') }, { id: 'fee', phone: 'end', label: t('rates.fee'), numeric: true }, { id: 'covers', phone: 'line', phoneLabel: true, label: t('rates.coversShort'), numeric: true },
+  { id: 'extra', phone: 'line', phoneLabel: true, label: t('rates.extraShort'), numeric: true }, { id: 'free', phone: 'line', phoneLabel: true, label: t('rates.freeShort'), numeric: true }, { id: 'days', phone: 'line', phoneLabel: true, label: t('rates.daysHead'), numeric: true }, { id: 'on', phone: 'end', label: t('settingsUi.social.onHead') },
+  ...(props.canManage ? [{ id: 'actions', phone: 'none' as const, label: t('rates.actions'), hideLabel: true, align: 'end' as const, class: 'w-px whitespace-nowrap' }] : []),
 ])
-const weightBad = computed(() => kgToGrams(String(Number(weight.value) / 1000)) === null)
+const weightBad = computed(() => !props.loading && !props.error && (!/^\d+$/.test(String(weight.value).trim()) || kgToGrams(String(Number(weight.value) / 1000)) === null))
 </script>
 
 <template>
@@ -50,7 +50,7 @@ const weightBad = computed(() => kgToGrams(String(Number(weight.value) / 1000)) 
       <UiInput v-model="weight" class="w-full md:w-32" type="number" inputmode="numeric" min="0" max="1000000" dir="ltr" :label="t('rates.defaultWeight')" hide-label :suffix="t('rates.gram')" :error="weightBad ? t('rates.errors.grams') : undefined" :disabled="!canManage" />
     </SettingsRow>
     <div v-if="rates.length > 12" class="px-4 py-2.5"><UiSearchField v-model="search" class="w-full md:w-72" :label="t('rates.search')" :placeholder="t('rates.search')" /></div>
-    <UiTable class="border-0" :caption="t('rates.title')" :columns="columns" :rows="shown" stack :stack-below="700" clickable :current="current" :loading="loading && !rates.length" :error="!!error" :skeleton-rows="4" @row-click="emit('open', $event)">
+    <SettingsTable :caption="t('rates.title')" :columns="columns" :rows="shown" :stack-below="700" clickable :current="current" :loading="loading && !rates.length" :error="!!error" :skeleton-rows="4" @row-click="emit('open', $event)">
       <template #cell-place="{ row }"><button type="button" class="relative block text-start font-medium hit-44 hover:text-indigo" data-rate @click="emit('open', row)"><bdi>{{ place(row) }}</bdi></button><span class="block text-caption font-normal text-muted">{{ kind(row) }}</span></template>
       <template #cell-name="{ row }"><bdi>{{ row.name || '—' }}</bdi></template>
       <template #cell-fee="{ row }"><bdi>{{ money(row.base_fee) }}</bdi></template>
@@ -65,7 +65,7 @@ const weightBad = computed(() => kgToGrams(String(Number(weight.value) / 1000)) 
         <UiEmptyState v-else compact icon="truck" :title="t('rates.empty')" :body="t('rates.emptyBody')"><UiButton v-if="canManage" size="sm" @click="emit('open', null)">{{ t('rates.new') }}</UiButton></UiEmptyState>
       </template>
       <template #error><UiErrorState compact :message="error ?? ''" @retry="emit('retry')" /></template>
-    </UiTable>
+    </SettingsTable>
     <template v-if="rates.length" #footer>{{ t('rates.count', { n: formatNumber(rates.length, locale), max: 500 }) }}</template>
   </SettingsCard>
 </template>

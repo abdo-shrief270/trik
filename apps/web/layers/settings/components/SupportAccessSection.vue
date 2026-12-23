@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import type { components } from '~/types/api'
 
 /**
@@ -11,15 +11,10 @@ type Access = components['schemas']['SupportAccess']
 type Mode = 'view' | 'act'
 type Duration = '1h' | '24h' | '7d'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-
-// the link names its workspace: switch to it (only one of the seller's own) before anything loads
-const session = useSessionStore()
-const linked = typeof route.query.workspace === 'string' ? route.query.workspace : null
-if (linked && linked !== session.workspaceId && session.workspaces.some((w) => w.id === linked)) session.selectWorkspace(linked)
 
 const access = ref<Access | null>(null)
 const mode = ref<Mode>('view')
@@ -29,7 +24,8 @@ const asked = ref<{ requested_by: string; message: string | null } | null>(null)
 const busy = ref(false)
 const open = ref(false)
 
-const when = (iso?: string | null) => formatDateTime(iso, locale.value)
+const whenOf = useWhen()
+const when = (iso?: string | null) => whenOf(iso, true)
 
 async function load() {
   access.value = (await call(useApi().GET('/workspace/support-access', { params: { ...inWorkspace() } }))).data
@@ -60,6 +56,9 @@ function forget() {
   const { support_request: _s, workspace: _w, ...rest } = route.query
   void router.replace({ query: rest })
 }
+
+// closed any way but Allow: a permission given later by hand is not the answer to that request
+watch(open, (v) => { if (!v && !busy.value) forget() })
 
 async function allow() {
   busy.value = true
@@ -92,7 +91,7 @@ async function revoke() {
 
 const durations = computed(() => (['1h', '24h', '7d'] as const).map((d) => ({ value: d, label: t(`supportAccess.durations.${d}`) })))
 const modes = computed(() => (['view', 'act'] as const).map((m) => ({ value: m, label: t(`supportAccess.modes.${m}`), hint: t(`supportAccess.${m}Hint`) })))
-const columns = computed<TableColumn[]>(() => [{ id: 'mode', label: t('privacyPage.access'), primary: true }, { id: 'by', label: t('privacyPage.allowedBy') }, { id: 'from', label: t('privacyPage.allowedAt') }, { id: 'ended', label: t('privacyPage.ended') }])
+const columns = computed<SettingsColumn[]>(() => [{ id: 'mode', label: t('privacyPage.access'), primary: true }, { id: 'by', phoneLabel: true, label: t('privacyPage.allowedBy') }, { id: 'from', phoneLabel: true, label: t('privacyPage.allowedAt') }, { id: 'ended', phoneLabel: true, label: t('privacyPage.ended') }])
 const ended = (g: Access['history'][number]) => (g.revoked_at ? t('privacyPage.revokedAt', { when: when(g.revoked_at) }) : when(g.expires_at))
 </script>
 
@@ -103,14 +102,14 @@ const ended = (g: Access['history'][number]) => (g.revoked_at ? t('privacyPage.r
       <UiButton v-if="access?.active" size="sm" variant="danger-quiet" :loading="busy" @click="revoke">{{ t('supportAccess.revoke') }}</UiButton>
       <UiButton v-else size="sm" variant="secondary" @click="open = true">{{ t('supportAccess.allow') }}</UiButton>
     </SettingsRow>
-    <UiTable v-if="access?.history.length" class="border-0" :caption="t('privacyPage.support')" :columns="columns" :rows="access.history" stack :stack-below="520">
+    <SettingsTable v-if="access?.history.length" :caption="t('privacyPage.support')" :columns="columns" :rows="access.history" :stack-below="520">
       <template #cell-mode="{ row }"><span class="font-medium">{{ t(`supportAccess.modes.${row.mode}`) }}</span></template>
       <template #cell-by="{ row }"><bdi>{{ row.granted_by ?? '—' }}</bdi></template>
       <template #cell-from="{ row }">{{ when(row.granted_at) }}</template>
       <template #cell-ended="{ row }">{{ ended(row) }}</template>
-    </UiTable>
+    </SettingsTable>
 
-    <UiModal v-model="open" size="sm" :title="t('supportAccess.modalTitle')" @update:model-value="(v: boolean) => !v && forget()">
+    <UiModal v-model="open" size="sm" :title="t('supportAccess.modalTitle')">
       <div class="flex flex-col gap-4">
         <div v-if="asked" class="rounded-control bg-surface-sunken p-3">
           <p>{{ t('supportAccess.askedBy', { name: asked.requested_by }) }}</p>

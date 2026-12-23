@@ -155,7 +155,7 @@ async function act(page, job) {
   // the settings pages' panels and dialogs: what opens each one
   const opens = {
     'settings-quick-replies-new': '[data-new-reply]', 'settings-tags-new': '[data-new-tag]', 'settings-shipping-rate': '[data-rate]', 'settings-shipping-courier': '[data-account]', 'settings-payments-connect': '[data-new-account]',
-    'settings-selling-discount': '[data-discount]', 'settings-ai-review': '[data-ai-review]', 'settings-ai-question': '[data-new-faq]', 'settings-costs-products-new': '[data-new-cost]', 'settings-developers-key': '[data-key]', 'settings-developers-webhook': '[data-hook]',
+    'settings-selling-discount': '[data-discount]', 'settings-ai-review': '[data-ai-review]', 'settings-ai-question': '[data-new-faq]', 'settings-costs-products-new': '[data-new-cost]', 'settings-developers-key': '[data-key]', 'settings-developers-webhook': '[data-hook]', 'settings-social-rule': '[data-rule]',
   }
   if (opens[job.name]) await click(`main ${opens[job.name]}`)
   if (job.name === 'settings-chat-links-new') await click('main [data-new-link]')
@@ -181,7 +181,8 @@ async function act(page, job) {
   if (job.name === 'settings-team-invite') await click('main [data-invite]')
   if (job.name === 'settings-team-new-role') await click('main [data-new-role]')
   if (job.name === 'settings-team-role') {
-    await click('main [data-change-role]')
+    if (job.viewport.phone) { await click('main [data-member-menu] button'); await click('[role=menu] [data-change-role]') } // a phone keeps it behind "⋯"
+    else await click('main [data-change-role]')
     await click('dialog[open] li:nth-child(3) button[aria-expanded]')
   }
   // billing: the plan confirmation, and HQ's "Grant credit" and "New code" dialogs

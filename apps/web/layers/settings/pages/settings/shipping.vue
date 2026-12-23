@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../utils/phoneTable'
 import type { components } from '~/types/api'
 import { validateCourierForm, type CourierErrors } from '../../../orders/utils/ops'
 import { kgToGrams, updatesBody, updatesForm, type ShippingRate } from '../../utils/shipping'
@@ -95,9 +95,9 @@ watch([() => session.workspaceId, () => show.value.couriers], () => { accounts.v
 const courierName = (key: string) => providers.value.find((p) => p.key === key)?.name ?? accounts.value.find((a) => a.provider === key)?.name ?? key.replace(/^./, (c) => c.toUpperCase())
 const free = computed(() => providers.value.filter((p) => !accounts.value.some((a) => a.provider === p.key && a.status === 'active')))
 const broken = computed(() => accounts.value.find((a) => a.status === 'active' && a.last_error))
-const accountColumns = computed<TableColumn[]>(() => [
-  { id: 'courier', label: t('shippingPage.score.courier'), primary: true }, { id: 'status', label: t('settingsUi.status') }, { id: 'can', label: t('connect.can') },
-  ...(show.value.scorecard ? [{ id: 'shipments', label: t('shippingPage.shipments90'), numeric: true }] : []),
+const accountColumns = computed<SettingsColumn[]>(() => [
+  { id: 'courier', label: t('shippingPage.score.courier'), primary: true }, { id: 'status', phone: 'end', label: t('settingsUi.status') }, { id: 'can', phone: 'foot', label: t('connect.can') },
+  ...(show.value.scorecard ? [{ id: 'shipments', phone: 'line' as const, phoneLabel: true, label: t('shippingPage.shipments90'), numeric: true }] : []),
 ])
 
 // ---- the end panel: a rate, an account or a settlement
@@ -142,7 +142,11 @@ async function save() {
   errors.value = form.draft.value ? validateCourierForm(form.draft.value) : {}
   if (Object.keys(errors.value).length || (weightDirty.value && !weightOk.value)) return void nextTick(() => focusFirstInvalid(document))
   await run('save', async () => {
-    if (form.dirty.value && form.draft.value) updates.data.value = updatesForm((await call(useApi().PUT('/couriers/settings', { params: inWorkspace(), body: updatesBody(form.draft.value) }))).data)
+    if (form.dirty.value && form.draft.value) {
+      const saved = updatesForm((await call(useApi().PUT('/couriers/settings', { params: inWorkspace(), body: updatesBody(form.draft.value) }))).data)
+      updates.data.value = saved
+      form.commit(saved)
+    }
     if (weightDirty.value) {
       const res = await call(useApi().PUT('/selling/settings', { params: inWorkspace(), body: { default_weight_grams: Number(weight.value) } }))
       weight.value = savedWeight.value = String(res.data.default_weight_grams)
@@ -206,14 +210,14 @@ const settlementFacts = computed(() => {
 
     <SettingsCard v-if="show.couriers" id="couriers" :title="t('shippingPage.accounts.title')" :description="t('shippingPage.accounts.sub')">
       <template v-if="manage.couriers && free.length" #actions><UiButton size="sm" variant="secondary" data-new-account @click="open({ kind: 'account', account: null })"><UiIcon name="plus" :size="14" />{{ t('connect.new.courier') }}</UiButton></template>
-      <UiTable class="border-0" :caption="t('shippingPage.accounts.title')" :columns="accountColumns" :rows="accounts" stack :stack-below="600" clickable :current="item?.kind === 'account' ? item.account?.id : undefined" :loading="accountsState.loading && !accounts.length" :error="!!accountsState.error" :skeleton-rows="2" @row-click="open({ kind: 'account', account: $event })">
+      <SettingsTable :caption="t('shippingPage.accounts.title')" :columns="accountColumns" :rows="accounts" :stack-below="600" clickable :current="item?.kind === 'account' ? item.account?.id : undefined" :loading="accountsState.loading && !accounts.length" :error="!!accountsState.error" :skeleton-rows="2" @row-click="open({ kind: 'account', account: $event })">
         <template #cell-courier="{ row }"><button type="button" class="relative text-start font-medium hit-44 hover:text-indigo" data-account @click="open({ kind: 'account', account: row })"><bdi>{{ courierName(row.provider) }}</bdi></button> <UiChip v-if="row.is_default" tone="info">{{ t('connect.isDefault') }}</UiChip><span class="block text-caption font-normal text-muted"><bdi>{{ row.label }}</bdi></span></template>
         <template #cell-status="{ row }"><UiChip :tone="row.status !== 'active' ? 'mute' : row.last_error ? 'bad' : 'ok'">{{ t(row.status !== 'active' ? 'connect.off' : row.last_error ? 'connect.problem' : 'connect.on') }}</UiChip></template>
-        <template #cell-can="{ row }"><span class="flex flex-wrap gap-1.5 stacked:justify-end"><UiChip v-for="c in row.capabilities?.filter((x) => x !== 'bulk_labels')" :key="c">{{ t(`connect.capabilities.${c}`) }}</UiChip></span></template>
+        <template #cell-can="{ row }"><span class="flex flex-wrap gap-1.5"><UiChip v-for="c in row.capabilities?.filter((x) => x !== 'bulk_labels')" :key="c">{{ t(`connect.capabilities.${c}`) }}</UiChip></span></template>
         <template #cell-shipments="{ row }">{{ formatNumber(shipments[row.provider] ?? 0, locale) }}</template>
         <template #empty><UiEmptyState compact icon="truck" :title="t('shippingPage.accounts.empty')" :body="t('shippingPage.accounts.emptyBody')"><UiButton v-if="manage.couriers && free.length" size="sm" @click="open({ kind: 'account', account: null })">{{ t('connect.new.courier') }}</UiButton></UiEmptyState></template>
         <template #error><UiErrorState compact :message="accountsState.error ?? ''" @retry="loadAccounts" /></template>
-      </UiTable>
+      </SettingsTable>
       <template #footer>{{ t('shippingPage.accounts.note') }}</template>
     </SettingsCard>
     <CourierScorecard v-if="show.scorecard" :name="courierName" />

@@ -28,6 +28,7 @@ async function save() {
   if (Object.keys(errors.value).length) return void nextTick(() => focusFirstInvalid(document))
   await run('save', async () => {
     data.value = (await call(useApi().PUT('/ai/settings', { params: inWorkspace(), body: aiBody(f.value!, form.changed.value) }))).data
+    form.commit(aiForm(data.value))
     void usage.refresh()
   }, t('settingsUi.saved'))
 }

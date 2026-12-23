@@ -9,9 +9,9 @@ type Delivery = components['schemas']['StoreWebhookDelivery']
 
 // A store's developer tools (#121): API keys (shown once) and signed webhooks with their delivery log.
 const props = defineProps<{ store: Store; canManage: boolean }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const toast = useToast()
-const when = (iso?: string | null) => formatDateTime(iso, locale.value)
+const when = useWhen()
 const path = computed(() => ({ ...inWorkspace(), path: { store: props.store.id } }))
 const fail = (e: unknown) => toast.error(e instanceof ApiError ? t(`stores.dev.problem.${e.code}`, t(problemMessageKey(e.problem))) : t('errors.generic'))
 

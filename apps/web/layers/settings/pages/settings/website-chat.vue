@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../utils/phoneTable'
 import { BUTTON_COLOURS, GREETING_MAX, buttonBody, buttonErrors, buttonForm, buttonPreview, type ButtonColour, type ButtonLanguage, type ButtonPosition } from '../../utils/chatLinks'
 import { widgetBody, widgetErrors, widgetForm, WIDGET_LIMITS, type ChannelAccount, type WidgetForm } from '../../utils/social'
 
@@ -34,6 +34,8 @@ const current = ref<ChannelAccount | null | undefined>(undefined) // undefined: 
 const wForm = ref<WidgetForm | null>(null)
 const wSaved = ref('')
 const wTried = ref(false)
+// before the list below: a form of the workspace just left must never be saved into this one
+watch(() => session.workspaceId, () => { current.value = undefined; wForm.value = null; wTried.value = false })
 function edit(a: ChannelAccount | null) {
   current.value = a
   wForm.value = widgetForm(a)
@@ -77,11 +79,11 @@ async function remove(a: ChannelAccount) {
     await refresh()
   }
 }
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'widget', label: t('settingsUi.widget.widget'), primary: true },
   { id: 'sites', label: t('settingsUi.widget.sites') },
   { id: 'link', label: t('settingsUi.widget.continue') },
-  { id: 'on', label: t('settingsUi.social.onHead') },
+  { id: 'on', phone: 'end', label: t('settingsUi.social.onHead') },
   ...(mayWidgets.value ? [{ id: 'actions', label: t('settingsUi.actions'), hideLabel: true, align: 'end' as const, class: 'w-px' }] : []),
 ])
 const linkName = (id: string | null | undefined) => links.value.find((l) => l.id === id)?.name ?? null
@@ -118,7 +120,7 @@ async function save() {
     if (wDirty.value && w) {
       const body = widgetBody(w)
       const res = current.value?.id
-        ? await call(useApi().PATCH('/channels/web-widgets/{account}', { params: { ...inWorkspace(), path: { account: current.value.id } }, body }))
+        ? await call(useApi().PATCH('/channels/web-widgets/{account}', { params: { ...inWorkspace(), path: { account: current.value.id } }, body: onlyChanges(widgetBody(JSON.parse(wSaved.value) as WidgetForm), body) }))
         : await call(useApi().POST('/channels/web-widgets', { params: inWorkspace(), body }))
       edit(res.data)
       await refresh()
@@ -147,7 +149,7 @@ const notes = computed(() => [1, 2, 3].map((n) => t(`settingsUi.widget.note${n}`
     <template v-if="webchat">
       <SettingsCard :title="t('settingsUi.widget.widgets')" :description="t('settingsUi.widget.widgetsSub')">
         <template v-if="mayWidgets && widgets.length < WIDGET_LIMITS.widgets" #actions><UiButton size="sm" variant="secondary" data-new-widget @click="pick(null)"><UiIcon name="plus" :size="14" />{{ t('settingsUi.widget.new') }}</UiButton></template>
-        <UiTable class="border-0" :caption="t('settingsUi.widget.widgets')" :columns="columns" :rows="widgets" stack :stack-below="560" clickable :current="current?.id" :loading="status === 'pending' && !widgets.length" :skeleton-rows="1" :error="!!error" @row-click="pick($event)">
+        <SettingsTable :caption="t('settingsUi.widget.widgets')" :columns="columns" :rows="widgets" :stack-below="560" clickable :current="current?.id" :loading="status === 'pending' && !widgets.length" :skeleton-rows="1" :error="!!error" @row-click="pick($event)">
           <template #cell-widget="{ row }"><button type="button" class="relative block text-start font-medium hit-44 hover:text-indigo" @click="pick(row)"><bdi>{{ row.name }}</bdi></button></template>
           <template #cell-sites="{ row }"><span class="block max-w-52 truncate" dir="ltr">{{ row.webchat?.allowed_origins?.[0] ?? '—' }}</span><span v-if="(row.webchat?.allowed_origins?.length ?? 0) > 1" class="block text-caption text-muted">{{ t('settingsUi.widget.moreSites', { n: formatNumber(row.webchat!.allowed_origins!.length - 1, locale) }) }}</span></template>
           <template #cell-link="{ row }"><bdi v-if="linkName(row.webchat?.chat_link_id)">{{ linkName(row.webchat?.chat_link_id) }}</bdi><span v-else class="text-muted">{{ t('settingsUi.none') }}</span></template>
@@ -155,7 +157,7 @@ const notes = computed(() => [1, 2, 3].map((n) => t(`settingsUi.widget.note${n}`
           <template #cell-actions="{ row }"><UiButton icon="trash" size="sm" variant="ghost" :label="`${t('settingsUi.delete')}: ${row.name}`" :loading="busy === row.id" @click="remove(row)" /></template>
           <template #empty><UiEmptyState compact icon="chat" :title="t('settingsUi.widget.none')" :body="t('settingsUi.widget.noneBody')" /></template>
           <template #error><UiErrorState compact :message="t('errors.generic')" @retry="refresh()" /></template>
-        </UiTable>
+        </SettingsTable>
         <template v-if="widgets.length" #footer>{{ t('settingsUi.widget.count', { n: formatNumber(widgets.length, locale), max: formatNumber(WIDGET_LIMITS.widgets, locale) }) }}</template>
       </SettingsCard>
 

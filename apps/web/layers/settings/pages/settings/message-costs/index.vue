@@ -44,6 +44,7 @@ async function save() {
   if (!f.value || Object.keys(problems.value).length) return void nextTick(() => focusFirstInvalid(document))
   await run('save', async () => {
     budget.value = (await call(useApi().PUT('/message-costs/budget', { params: inWorkspace(), body: budgetPayload(f.value!) }))).data
+    form.commit({ ...budgetFormFrom(budget.value) })
     attempted.value = false
     void refreshMeter()
   }, t('budget.saved'))

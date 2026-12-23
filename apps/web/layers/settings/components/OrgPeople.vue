@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import type { OrgMember } from '../composables/useOrganisation'
 import { mayManageOrgMember, ORG_ROLES, type OrgRole } from '../utils/organisation'
 import type { RoleName } from '../utils/team'
@@ -37,14 +37,21 @@ watch(() => mine.value?.id, () => { state.value = 'loading'; void load() }, { im
 const me = computed(() => ({ id: session.user?.id, role: mine.value?.role }))
 const label = (p: OrgMember) => p.name ?? p.email ?? ''
 const roles = computed(() => ORG_ROLES.map((r) => ({ value: r, label: t(`organisation.roles.${r}`), disabled: r === 'owner' && me.value.role !== 'owner' })))
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'person', label: t('settingsUi.org.person'), primary: true },
-  { id: 'role', label: t('settingsUi.org.role') },
+  { id: 'role', phone: 'chip', label: t('settingsUi.org.role') },
   { id: 'brands', label: t('settingsUi.org.brands') },
   ...(props.mayManage || props.mayPlace ? [{ id: 'actions', label: t('settingsUi.actions'), hideLabel: true, align: 'end' as const, class: 'w-px whitespace-nowrap' }] : []),
 ])
 const lastOwner = (e: unknown) => (e instanceof ApiError && ['last-owner', 'last-workspace-owner'].includes(e.code) ? t('settingsUi.org.lastOwner') : undefined)
+// a declined question puts the list's own value back in the field
+const asked = ref(0)
 async function changeRole(p: OrgMember, role: string) {
+  // it applies at once and an owner can do anything here: never by one key pressed in a list
+  if (!(await confirm({ title: t('settingsUi.org.roleTitle', { name: label(p), role: t(`organisation.roles.${role}`) }), body: t(role === 'owner' ? 'settingsUi.org.roleOwner' : p.role === 'owner' ? 'settingsUi.org.roleFromOwner' : 'settingsUi.org.roleBody'), confirmLabel: t('team.saveRole'), tone: role === 'owner' || p.role === 'owner' ? 'danger' : 'primary' }))) {
+    asked.value++
+    return
+  }
   await run(p.user_id!, () => call(useApi().PATCH('/organization/members/{user}', { params: { ...params(), path: { user: p.user_id! } }, body: { role: role as OrgRole } })), t('team.roleChanged', { name: label(p) }), lastOwner)
   await load()
 }
@@ -78,15 +85,26 @@ async function savePlace() {
 
 <template>
   <SettingsCard id="people" :title="t('settingsUi.org.people')" :description="t('settingsUi.org.peopleSub')">
-    <UiTable class="border-0" :caption="t('settingsUi.org.people')" :columns="columns" :rows="people" row-key="user_id" stack :stack-below="760" :loading="state === 'loading'" :error="state === 'failed'" :skeleton-rows="3" :loaded="cursor ? people.length : undefined" :has-more="!!cursor" :loading-more="more" @load-more="cursor && load(cursor)">
+    <SettingsTable :caption="t('settingsUi.org.people')" :columns="columns" :rows="people" row-key="user_id" :stack-below="760" :loading="state === 'loading'" :error="state === 'failed'" :skeleton-rows="3" :loaded="cursor ? people.length : undefined" :has-more="!!cursor" :loading-more="more" @load-more="cursor && load(cursor)">
       <template #cell-person="{ row }">
         <span class="flex min-w-0 items-center gap-2.5">
           <UiAvatar :id="row.user_id" :name="label(row) || '?'" size="sm" />
           <span class="min-w-0"><span class="block truncate font-medium"><bdi>{{ row.name ?? '—' }}</bdi> <span v-if="row.user_id === me.id" class="font-normal text-muted">({{ t('team.you') }})</span></span><span class="block truncate text-caption font-normal text-muted" dir="ltr">{{ row.email }}</span></span>
         </span>
       </template>
+      <template #phone-role="{ row }"><UiChip>{{ te(`organisation.roles.${row.role}`) ? t(`organisation.roles.${row.role}`) : row.role }}</UiChip></template>
+      <template #phone-actions="{ row }">
+        <RowMenu v-if="(mayPlace && free(row).length) || (mayManage && mayManageOrgMember(me, row))" v-slot="{ close }" :label="t('settingsUi.team.actionsFor', { name: label(row) })">
+          <template v-if="mayManage && mayManageOrgMember(me, row)">
+            <UiMenuItem v-for="r in roles" :key="r.value" :checked="r.value === (row.role ?? 'member')" :disabled="r.disabled" @click="close(false); r.value !== row.role && changeRole(row, r.value)">{{ r.label }}</UiMenuItem>
+            <UiMenuDivider />
+          </template>
+          <UiMenuItem v-if="mayPlace && free(row).length" icon="plus" @click="close(false); place(row)">{{ t('settingsUi.org.place') }}</UiMenuItem>
+          <UiMenuItem v-if="mayManage && mayManageOrgMember(me, row)" icon="trash" tone="danger" @click="close(false); remove(row)">{{ t('settingsUi.org.remove') }}</UiMenuItem>
+        </RowMenu>
+      </template>
       <template #cell-role="{ row }">
-        <UiSelect v-if="mayManage && mayManageOrgMember(me, row)" class="w-36" :model-value="row.role ?? 'member'" :label="t('settingsUi.org.roleOf', { name: label(row) })" hide-label :options="roles" :disabled="busy === row.user_id" @update:model-value="changeRole(row, $event)" />
+        <UiSelect v-if="mayManage && mayManageOrgMember(me, row)" :key="asked" class="w-36" :model-value="row.role ?? 'member'" :label="t('settingsUi.org.roleOf', { name: label(row) })" hide-label :options="roles" :disabled="busy === row.user_id" @update:model-value="changeRole(row, $event)" />
         <UiChip v-else>{{ te(`organisation.roles.${row.role}`) ? t(`organisation.roles.${row.role}`) : row.role }}</UiChip>
       </template>
       <template #cell-brands="{ row }"><span v-if="row.workspaces?.length">{{ row.workspaces.map((w) => w.name).join(' · ') }}</span><span v-else class="text-muted">{{ t('settingsUi.org.noBrands') }}</span></template>
@@ -97,7 +115,7 @@ async function savePlace() {
         </span>
       </template>
       <template #error><UiErrorState compact :message="t('errors.generic')" @retry="load()" /></template>
-    </UiTable>
+    </SettingsTable>
     <template #footer>{{ t('settingsUi.org.rolesHint') }}</template>
 
     <UiModal v-model="open" size="sm" :title="t('settingsUi.org.placeTitle', { name: placing ? label(placing) : '' })">

@@ -25,6 +25,11 @@ describe('discounts (S19)', () => {
     expect(discountPatch(discountForm(used), used)).not.toHaveProperty('code')
     expect(discountPatch(discountForm(used), used)).not.toHaveProperty('kind')
   })
+  it('sends the on/off state only when it was changed in the form (the list has a switch of its own)', () => {
+    const f = discountForm(base)
+    expect(discountPatch({ ...f, name: 'New name' }, base)).not.toHaveProperty('active')
+    expect(discountPatch({ ...f, active: !base.active }, base)).toMatchObject({ active: !base.active })
+  })
   it('knows where it stands today', () => {
     const now = Date.parse('2026-12-20T00:00:00Z')
     expect(discountState(base, now)).toBe('on')

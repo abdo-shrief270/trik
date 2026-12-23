@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import type { OrgTransfer } from '../composables/useOrganisation'
 import { isUuid, transferErrorKey } from '../utils/organisation'
 
 /** S6: moving a brand between organisations (#373): both owners agree. Only for owners. */
 const emit = defineEmits<{ count: [number]; moved: [] }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const when = useWhen()
 const { mine, org, params } = useOrganisation()
 const session = useSessionStore()
 const toast = useToast()
@@ -15,13 +16,13 @@ const refused = (e: unknown) => { const k = transferErrorKey(e instanceof ApiErr
 
 const { data: transfers, status, error, refresh } = useAsyncData(() => `org-transfers:${mine.value?.id}`, async (): Promise<OrgTransfer[]> => (await call(useApi().GET('/organization/transfers', { params: params() }))).data, { default: () => [] })
 watch(transfers, (list) => emit('count', list.filter((x) => x.status === 'pending').length), { immediate: true })
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'brand', label: t('settingsUi.org.brand'), primary: true },
   { id: 'direction', label: t('settingsUi.org.direction') },
   { id: 'other', label: t('settingsUi.org.otherSide') },
   { id: 'asked', label: t('settingsUi.org.asked'), class: 'whitespace-nowrap' },
-  { id: 'status', label: t('settingsUi.status') },
-  { id: 'actions', label: t('settingsUi.actions'), hideLabel: true, align: 'end', class: 'w-px whitespace-nowrap' },
+  { id: 'status', phone: 'chip', label: t('settingsUi.status') },
+  { id: 'actions', phone: 'foot', label: t('settingsUi.actions'), hideLabel: true, align: 'end', class: 'w-px whitespace-nowrap' },
 ])
 const other = (x: OrgTransfer) => (x.direction === 'incoming' ? x.from_organization.name : x.to_organization.name) ?? '—'
 async function accept(x: OrgTransfer) {
@@ -70,11 +71,11 @@ async function copyId() {
 <template>
   <SettingsCard id="transfers" :title="t('settingsUi.org.transfers')" :description="t('settingsUi.org.transfersSub')">
     <template #actions><UiButton size="sm" variant="secondary" @click="start">{{ t('settingsUi.org.sendOut') }}</UiButton></template>
-    <UiTable class="border-0" :caption="t('settingsUi.org.transfers')" :columns="columns" :rows="transfers" stack :stack-below="760" :loading="status === 'pending'" :skeleton-rows="1" :error="!!error">
+    <SettingsTable :caption="t('settingsUi.org.transfers')" :columns="columns" :rows="transfers" :stack-below="760" :loading="status === 'pending'" :skeleton-rows="1" :error="!!error">
       <template #cell-brand="{ row }"><bdi class="font-medium">{{ row.workspace.name ?? '—' }}</bdi></template>
       <template #cell-direction="{ row }">{{ t(`settingsUi.org.${row.direction}`) }}</template>
       <template #cell-other="{ row }"><bdi>{{ other(row) }}</bdi></template>
-      <template #cell-asked="{ row }">{{ formatDate(row.created_at, locale) || '—' }}</template>
+      <template #cell-asked="{ row }">{{ when(row.created_at) || '—' }}</template>
       <template #cell-status="{ row }"><UiChip :tone="row.status === 'pending' ? 'info' : row.status === 'accepted' ? 'ok' : 'mute'">{{ row.status === 'pending' && row.direction === 'incoming' ? t('settingsUi.org.waitingYou') : t(`settingsUi.org.transferStatus.${row.status}`) }}</UiChip></template>
       <template #cell-actions="{ row }">
         <span v-if="row.status === 'pending'" class="inline-flex items-center gap-1">
@@ -85,7 +86,7 @@ async function copyId() {
       </template>
       <template #empty><UiEmptyState compact :title="t('settingsUi.org.noTransfers')" :body="t('settingsUi.org.noTransfersBody')" /></template>
       <template #error><UiErrorState compact :message="t('errors.generic')" @retry="refresh()" /></template>
-    </UiTable>
+    </SettingsTable>
     <SettingsRow :label="t('settingsUi.org.id')" :hint="t('settingsUi.org.idHint')">
       <span class="flex min-w-0 items-center gap-1 md:justify-end"><code class="min-w-0 truncate text-caption" dir="ltr">{{ org?.id }}</code><UiButton icon="copy" size="sm" variant="ghost" :label="t('settingsUi.org.copyId')" @click="copyId" /></span>
     </SettingsRow>

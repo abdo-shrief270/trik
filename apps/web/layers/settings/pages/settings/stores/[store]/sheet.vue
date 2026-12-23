@@ -6,6 +6,7 @@ import { SHEET_FIELDS, SHEET_LETTERS, defaultSheetColumns, healthKey, sheetColum
 type Columns = components['schemas']['SheetSettings']['columns']
 const { t, locale } = useI18n()
 const { can } = usePermissions()
+const when = useWhen()
 const { store, status, error, refresh } = useStore()
 const { busy, run } = useSettingsAction()
 useHead({ title: () => `${t('stores.sheet.title')} · ${t('brand.name')}` })
@@ -65,7 +66,7 @@ const notes = computed(() => [1, 2, 3].map((n) => t(`settingsUi.sheet.note${n}`)
     <UiSkeletonRows v-else-if="status === 'pending' && !store" shape="cards" :rows="3" />
     <UiProblemState v-else-if="!store || store.platform !== 'sheets' || !draft" kind="not-found"><UiButton to="/settings/stores" variant="secondary" size="sm">{{ t('settingsNav.stores') }}</UiButton></UiProblemState>
     <template v-else>
-      <UiAlert v-if="healthKey(store.health)" tone="danger" :title="t(healthKey(store.health)!)"><template v-if="store.health.last_error_at">{{ formatDateTime(store.health.last_error_at, locale) }}</template></UiAlert>
+      <UiAlert v-if="healthKey(store.health)" tone="danger" :title="t(healthKey(store.health)!)"><template v-if="store.health.last_error_at">{{ when(store.health.last_error_at) }}</template></UiAlert>
       <SettingsCard :title="t('settingsUi.sheet.account')">
         <SettingsRow :label="store.account ?? '—'" inline><UiChip :tone="store.status === 'active' ? 'ok' : 'warn'">{{ t(`stores.status.${store.status}`) }}</UiChip></SettingsRow>
       </SettingsCard>

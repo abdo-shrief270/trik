@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../utils/phoneTable'
 import type { components } from '~/types/api'
 
 /**
@@ -62,12 +62,12 @@ const shown = computed(() => {
   return links.value.filter((l) => (source.value === 'all' || (l.source ?? '') === source.value) && (!q || `${l.name} ${l.url}`.toLocaleLowerCase().includes(q)))
 })
 const totals = computed(() => ({ clicks: shown.value.reduce((n, l) => n + l.stats.clicks, 0), orders: shown.value.reduce((n, l) => n + l.stats.orders, 0) }))
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'link', label: t('settingsUi.links.link'), primary: true },
-  { id: 'source', label: t('settingsUi.links.where') },
+  { id: 'source', phone: 'chip', label: t('settingsUi.links.where') },
   ...(['clicks', 'visitors', 'conversations', 'orders'] as const).map((s) => ({ id: s, label: t(`chatLinks.stats.${s}`), numeric: true })),
-  { id: 'revenue', label: t('chatLinks.stats.revenue'), numeric: true },
-  { id: 'on', label: t('settingsUi.social.onHead') },
+  { id: 'revenue', phone: 'line', phoneLabel: true, label: t('chatLinks.stats.revenue'), numeric: true },
+  { id: 'on', phone: 'end', label: t('settingsUi.social.onHead') },
   { id: 'copy', label: t('chatLinks.copy'), hideLabel: true, align: 'end', class: 'w-px' },
 ])
 const saving = ref<string | null>(null)
@@ -122,7 +122,7 @@ const revenue = (l: ChatLink) => (l.stats.currency ? formatMoney({ amount: l.sta
         <UiSelect v-model="source" class="w-full md:w-44" :label="t('settingsUi.links.where')" hide-label :options="sources" />
         <p v-if="links.length" class="text-caption text-muted md:ms-auto">{{ t('settingsUi.links.totals', { links: formatNumber(shown.length, locale), clicks: formatNumber(totals.clicks, locale), orders: formatNumber(totals.orders, locale) }) }}</p>
       </div>
-      <UiTable :caption="t('chatLinks.title')" :columns="columns" :rows="shown" stack :stack-below="700" clickable :current="current?.id" :loading="loading && !links.length" :skeleton-rows="4" @row-click="open($event)">
+      <SettingsTable card :caption="t('chatLinks.title')" :columns="columns" :rows="shown" :stack-below="700" clickable :current="current?.id" :loading="loading && !links.length" :skeleton-rows="4" @row-click="open($event)">
         <template #cell-link="{ row }"><button type="button" class="relative block text-start font-medium hit-44 hover:text-indigo" data-chat-link @click="open(row)"><bdi>{{ row.name }}</bdi></button><span class="block text-caption font-normal text-muted" dir="ltr">{{ row.url.replace(/^https?:\/\//, '') }}</span></template>
         <template #cell-source="{ row }"><UiChip>{{ sourceLabel(row.source) }}</UiChip></template>
         <template v-for="s in (['clicks', 'visitors', 'conversations', 'orders'] as const)" :key="s" #[`cell-${s}`]="{ row }">{{ formatNumber(row.stats[s], locale) }}</template>
@@ -130,7 +130,7 @@ const revenue = (l: ChatLink) => (l.stats.currency ? formatMoney({ amount: l.sta
         <template #cell-on="{ row }"><UiSwitch :model-value="!!row.active" :label="t('settingsUi.links.onOne', { name: row.name })" hide-label :disabled="!canManage" :loading="saving === row.id" @update:model-value="toggle(row, $event)" /></template>
         <template #cell-copy="{ row }"><UiButton icon="copy" size="sm" variant="ghost" :label="`${t('chatLinks.copy')}: ${row.name}`" @click="copy(row)" /></template>
         <template #empty><UiEmptyState variant="filtered" compact :title="t('settingsUi.links.noMatch')"><UiButton size="sm" variant="secondary" @click="search = ''; source = 'all'">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState></template>
-      </UiTable>
+      </SettingsTable>
       <p class="text-caption text-muted">{{ t('chatLinks.window', { days: formatNumber(7, locale) }) }}</p>
       <UiAlert tone="info">{{ t('settingsUi.links.button') }}<template #action><UiButton size="sm" variant="secondary" to="/settings/website-chat">{{ t('settingsUi.links.setUp') }}</UiButton></template></UiAlert>
     </template>

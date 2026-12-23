@@ -162,3 +162,6 @@ export function peopleByRole(members: readonly { role: RoleName; custom_role: { 
   for (const m of members) { const k = choiceValue(m.role, m.custom_role?.id); out[k] = (out[k] ?? 0) + 1 }
   return out
 }
+
+/** Only an owner has these: the API refuses them in a custom role (ManageRoles::FORBIDDEN_GRANTS), whoever makes it. */
+export const OWNER_ONLY: readonly string[] = ['workspace.workspace.delete', 'billing.subscription.manage', 'billing.exports.create']

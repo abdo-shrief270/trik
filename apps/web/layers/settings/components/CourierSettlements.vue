@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import type { components } from '~/types/api'
 
 /** S17, settlements (#202): what each courier paid, read from its API or a CSV, matched to the orders. */
@@ -31,10 +31,10 @@ async function load(more = false) {
   }
 }
 watch(() => session.workspaceId, () => void load(), { immediate: true })
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'reference', label: t('shippingPage.paid.reference'), primary: true }, { id: 'courier', label: t('shippingPage.score.courier') }, { id: 'on', label: t('shippingPage.paid.on') }, { id: 'from', label: t('shippingPage.paid.from') },
-  { id: 'lines', label: t('shippingPage.paid.lines'), numeric: true }, { id: 'unmatched', label: t('shippingPage.paid.unmatched'), numeric: true },
-  { id: 'cash', label: t('shippingPage.paid.cash'), numeric: true }, { id: 'fees', label: t('shippingPage.paid.fees'), numeric: true }, { id: 'net', label: t('shippingPage.paid.net'), numeric: true },
+  { id: 'lines', phone: 'line', phoneLabel: true, label: t('shippingPage.paid.lines'), numeric: true }, { id: 'unmatched', phone: 'line', phoneLabel: true, label: t('shippingPage.paid.unmatched'), numeric: true },
+  { id: 'cash', phone: 'line', phoneLabel: true, label: t('shippingPage.paid.cash'), numeric: true }, { id: 'fees', phone: 'line', phoneLabel: true, label: t('shippingPage.paid.fees'), numeric: true }, { id: 'net', phone: 'end', label: t('shippingPage.paid.net'), numeric: true },
 ])
 const money = (amount: number, currency: string) => formatMoney({ amount, currency }, locale.value)
 
@@ -93,8 +93,8 @@ async function submit() {
       <UiButton v-if="readable.length" size="sm" variant="secondary" @click="start('sync')"><UiIcon name="refresh" :size="14" />{{ t('shippingPage.paid.sync') }}</UiButton>
       <UiButton size="sm" variant="secondary" @click="start('csv')"><UiIcon name="upload" :size="14" />{{ t('shippingPage.paid.csv') }}</UiButton>
     </template>
-    <UiTable
-      class="border-0" :caption="t('shippingPage.paid.title')" :columns="columns" :rows="list" stack :stack-below="700" clickable :current="current" :loading="loading && !list.length" :error="failed" :skeleton-rows="3"
+    <SettingsTable
+:caption="t('shippingPage.paid.title')" :columns="columns" :rows="list" :stack-below="700" clickable :current="current" :loading="loading && !list.length" :error="failed" :skeleton-rows="3"
       :loaded="list.length" :has-more="!!next" :loading-more="loading" @load-more="load(true)" @row-click="emit('open', $event)"
     >
       <template #cell-reference="{ row }"><button type="button" class="relative font-medium text-indigo hit-44 hover:underline" dir="ltr" @click="emit('open', row)">{{ row.reference }}</button></template>
@@ -108,7 +108,7 @@ async function submit() {
       <template #cell-net="{ row }"><bdi class="font-semibold">{{ money(row.net, row.currency) }}</bdi></template>
       <template #empty><UiEmptyState compact :title="t('shippingPage.paid.empty')" :body="t('shippingPage.paid.emptyBody')" /></template>
       <template #error><UiErrorState compact :message="t('errors.generic')" @retry="load()" /></template>
-    </UiTable>
+    </SettingsTable>
   </SettingsCard>
   <UiModal :model-value="dialog !== null" :title="t(dialog === 'csv' ? 'shippingPage.paid.csv' : 'shippingPage.paid.sync')" @update:model-value="dialog = $event ? dialog : null">
     <form id="settlement-form" class="flex flex-col gap-3" novalidate @submit.prevent="submit">

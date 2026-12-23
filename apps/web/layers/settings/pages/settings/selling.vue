@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../utils/phoneTable'
 import type { components } from '~/types/api'
 import { discountState, type Discount } from '../../utils/selling'
 
@@ -70,9 +70,9 @@ const takes = (d: Discount) => {
 }
 const day = (iso: string) => formatDate(iso, locale.value, 'short')
 const runs = (d: Discount) => (d.starts_at && d.ends_at ? t('discounts.between', { from: day(d.starts_at), to: day(d.ends_at) }) : d.ends_at ? t('discounts.until', { date: day(d.ends_at) }) : d.starts_at ? t('discounts.from', { date: day(d.starts_at) }) : t('discounts.always'))
-const columns = computed<TableColumn[]>(() => [
-  { id: 'discount', label: t('discounts.one'), primary: true }, { id: 'takes', label: t('discounts.takes') }, { id: 'min', label: t('discounts.minimum'), numeric: true }, { id: 'used', label: t('discounts.used'), numeric: true },
-  { id: 'per', label: t('discounts.perCustomerShort'), numeric: true }, { id: 'runs', label: t('discounts.runs') }, { id: 'on', label: t('settingsUi.social.onHead') },
+const columns = computed<SettingsColumn[]>(() => [
+  { id: 'discount', label: t('discounts.one'), primary: true }, { id: 'takes', label: t('discounts.takes') }, { id: 'min', phone: 'line', phoneLabel: true, label: t('discounts.minimum'), numeric: true }, { id: 'used', phone: 'line', phoneLabel: true, label: t('discounts.used'), numeric: true },
+  { id: 'per', phone: 'line', phoneLabel: true, label: t('discounts.perCustomerShort'), numeric: true }, { id: 'runs', label: t('discounts.runs') }, { id: 'on', phone: 'end', label: t('settingsUi.social.onHead') },
 ])
 
 // ---- back in stock
@@ -105,8 +105,8 @@ const setLanguage = (v: string) => { if (v !== data.value?.language) void set('l
 
       <SettingsCard :title="t('discounts.title')">
         <template v-if="canManage" #actions><UiButton size="sm" variant="secondary" data-new-discount @click="open(null)"><UiIcon name="plus" :size="14" />{{ t('discounts.new') }}</UiButton></template>
-        <UiTable class="border-0" :caption="t('discounts.title')" :columns="columns" :rows="discounts" stack :stack-below="700" clickable :current="item?.id" :loading="list.loading && !discounts.length" :error="!!list.error" :skeleton-rows="3" @row-click="open($event)">
-          <template #cell-discount="{ row }"><button type="button" class="relative block text-start font-medium hit-44 hover:text-indigo" data-discount @click="open(row)"><bdi>{{ row.name }}</bdi></button><span class="block text-caption font-normal text-muted">{{ row.automatic ? t('discounts.automatic') : t('discounts.codeWord') }}<bdi v-if="row.code" class="ms-1" dir="ltr">{{ row.code }}</bdi></span></template>
+        <SettingsTable :caption="t('discounts.title')" :columns="columns" :rows="discounts" :stack-below="700" clickable :current="item?.id" :loading="list.loading && !discounts.length" :error="!!list.error" :skeleton-rows="3" @row-click="open($event)">
+          <template #cell-discount="{ row }"><button type="button" class="relative block text-start font-medium hit-44 hover:text-indigo" data-discount @click="open(row)"><bdi>{{ row.name }}</bdi></button><span class="block text-caption font-normal text-muted">{{ row.automatic ? t('discounts.automatic') : t('discounts.codeWord') }}<template v-if="row.code">&nbsp;<bdi dir="ltr">{{ row.code }}</bdi></template></span></template>
           <template #cell-takes="{ row }"><bdi>{{ takes(row) }}</bdi></template>
           <template #cell-min="{ row }"><bdi>{{ row.min_subtotal ? money(row.min_subtotal) : t('discounts.none') }}</bdi></template>
           <template #cell-used="{ row }">{{ row.usage_limit ? t('discounts.of', { n: formatNumber(row.used_count, locale), all: formatNumber(row.usage_limit, locale) }) : formatNumber(row.used_count, locale) }}</template>
@@ -118,7 +118,7 @@ const setLanguage = (v: string) => { if (v !== data.value?.language) void set('l
           </template>
           <template #empty><UiEmptyState compact icon="tag" :title="t(archived ? 'discounts.noArchived' : 'discounts.empty')" :body="archived ? undefined : t('discounts.emptyBody')"><UiButton v-if="canManage && !archived" size="sm" @click="open(null)">{{ t('discounts.new') }}</UiButton></UiEmptyState></template>
           <template #error><UiErrorState compact :message="list.error ?? ''" @retry="load" /></template>
-        </UiTable>
+        </SettingsTable>
         <template #footer><span class="flex flex-wrap items-center justify-between gap-2"><span>{{ t('discounts.rule') }}</span><button type="button" class="relative text-indigo hit-44 hover:underline" @click="archived = !archived">{{ t(archived ? 'discounts.showCurrent' : 'discounts.showArchived') }}</button></span></template>
       </SettingsCard>
 

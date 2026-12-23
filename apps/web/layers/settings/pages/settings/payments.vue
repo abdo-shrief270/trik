@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../../utils/phoneTable'
 import type { components } from '~/types/api'
 import { withCurrent } from '../../../confirmations/utils/rules'
 import type { Provider } from '../../components/ConnectionPanel.vue'
@@ -45,7 +45,7 @@ watch([() => session.workspaceId, showLinks], () => { accounts.value = []; void 
 const free = computed(() => providers.value.filter((p) => !accounts.value.some((a) => a.provider === p.key && a.status === 'active')))
 const nameOf = (a: Account) => a.name ?? providers.value.find((p) => p.key === a.provider)?.name ?? a.provider
 const gateway = computed(() => { const a = accounts.value.find((x) => x.is_default && x.status === 'active'); return a ? nameOf(a) : null })
-const columns = computed<TableColumn[]>(() => [{ id: 'gateway', label: t('connect.provider.gateway'), primary: true }, { id: 'status', label: t('settingsUi.status') }, { id: 'can', label: t('connect.can') }])
+const columns = computed<SettingsColumn[]>(() => [{ id: 'gateway', label: t('connect.provider.gateway'), primary: true }, { id: 'status', phone: 'end', label: t('settingsUi.status') }, { id: 'can', phone: 'foot', label: t('connect.can'), phoneEmpty: (a) => !(a as Account).capabilities?.length }])
 const { item, panel, dirty, open } = useDirtyPanel<Account>()
 async function accountSaved(a: Account | components['schemas']['CourierAccount']) {
   await loadAccounts()
@@ -78,8 +78,12 @@ async function save() {
     if (depositDraft.dirty.value && d.value) {
       const res = await call(useApi().PUT('/confirmation/settings', { params: inWorkspace(), body: { deposits: depositBody(d.value) } as components['schemas']['ConfirmationSettings'] }))
       deposits.data.value = { form: { ...depositForm(res.data.deposits) }, at: res.data.risk_actions?.deposit_at ?? null }
+      depositDraft.commit(deposits.data.value.form)
     }
-    if (offerDraft.dirty.value && o.value) offer.data.value = { ...offerForm((await call(useApi().PUT('/payments/settings', { params: inWorkspace(), body: offerBody(o.value) }))).data) }
+    if (offerDraft.dirty.value && o.value) {
+      offer.data.value = { ...offerForm((await call(useApi().PUT('/payments/settings', { params: inWorkspace(), body: offerBody(o.value) }))).data) }
+      offerDraft.commit(offer.data.value)
+    }
   }, t('settingsUi.saved'))
 }
 function discard() {
@@ -100,13 +104,13 @@ const failed = computed(() => deposits.error.value || offer.error.value)
   >
     <SettingsCard v-if="showLinks" :title="t('payments.accounts')">
       <template v-if="mayLinks && free.length" #actions><UiButton size="sm" variant="secondary" data-new-account @click="open(null)"><UiIcon name="plus" :size="14" />{{ t('connect.new.gateway') }}</UiButton></template>
-      <UiTable class="border-0" :caption="t('payments.accounts')" :columns="columns" :rows="accounts" stack :stack-below="520" clickable :current="item?.id" :loading="state.loading && !accounts.length" :error="!!state.error" :skeleton-rows="1" @row-click="open($event)">
+      <SettingsTable :caption="t('payments.accounts')" :columns="columns" :rows="accounts" :stack-below="520" clickable :current="item?.id" :loading="state.loading && !accounts.length" :error="!!state.error" :skeleton-rows="1" @row-click="open($event)">
         <template #cell-gateway="{ row }"><button type="button" class="relative text-start font-medium hit-44 hover:text-indigo" data-account @click="open(row)"><bdi>{{ nameOf(row) }}</bdi></button> <UiChip v-if="row.is_default" tone="info">{{ t('connect.isDefault') }}</UiChip><span class="block text-caption font-normal text-muted"><bdi>{{ row.label }}</bdi></span></template>
         <template #cell-status="{ row }"><UiChip :tone="row.status !== 'active' ? 'mute' : row.last_error ? 'bad' : 'ok'">{{ t(row.status !== 'active' ? 'connect.off' : row.last_error ? 'connect.problem' : 'connect.on') }}</UiChip></template>
-        <template #cell-can="{ row }"><span class="flex flex-wrap gap-1.5 stacked:justify-end"><UiChip v-for="c in row.capabilities" :key="c">{{ t(`connect.capabilities.${c}`) }}</UiChip><span v-if="!row.capabilities?.length">—</span></span></template>
+        <template #cell-can="{ row }"><span class="flex flex-wrap gap-1.5"><UiChip v-for="c in row.capabilities" :key="c">{{ t(`connect.capabilities.${c}`) }}</UiChip><span v-if="!row.capabilities?.length">—</span></span></template>
         <template #empty><UiEmptyState compact icon="card" :title="t('payments.empty')" :body="t('payments.emptyBody')"><UiButton v-if="mayLinks && free.length" size="sm" @click="open(null)">{{ t('connect.new.gateway') }}</UiButton></UiEmptyState></template>
         <template #error><UiErrorState compact :message="state.error ?? ''" @retry="loadAccounts" /></template>
-      </UiTable>
+      </SettingsTable>
       <template #footer>{{ t('payments.note') }}</template>
     </SettingsCard>
 

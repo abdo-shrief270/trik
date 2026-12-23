@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '../../ui/components/UiTable.vue'
+import type { SettingsColumn } from '../utils/phoneTable'
 import type { Team } from '~/composables/useTeams'
 
 interface Person { user_id: string; name: string }
@@ -73,9 +73,9 @@ const strategyOptions = computed(() => [
   { value: 'workspace', label: t('teamHours.teams.sameAsWorkspace', { rule: t(`teamHours.assignment.${props.workspaceStrategy}.label`) }) },
   ...(['off', 'round_robin', 'least_busy'] as const).map((s) => ({ value: s, label: t(`teamHours.assignment.${s}.label`) })),
 ])
-const columns = computed<TableColumn[]>(() => [
+const columns = computed<SettingsColumn[]>(() => [
   { id: 'name', label: t('teamHours.teams.name'), primary: true },
-  { id: 'members', label: t('teamHours.teams.pick') },
+  { id: 'members', phone: 'block', label: t('teamHours.teams.pick') },
   { id: 'rule', label: t('teamHours.teams.assignment') },
   ...(props.canManage ? [{ id: 'actions', label: t('settingsUi.actions'), hideLabel: true, align: 'end' as const, class: 'w-px whitespace-nowrap' }] : []),
 ])
@@ -84,7 +84,7 @@ const columns = computed<TableColumn[]>(() => [
 <template>
   <SettingsCard id="teams" :title="t('teamHours.teams.title')" :description="t('teamHours.teams.sub')">
     <template v-if="canManage" #actions><UiButton size="sm" variant="secondary" data-new-team @click="start(null)"><UiIcon name="plus" :size="14" />{{ t('teamHours.teams.new') }}</UiButton></template>
-    <UiTable class="border-0" :caption="t('teamHours.teams.title')" :columns="columns" :rows="teams" stack :loading="!loaded" :skeleton-rows="2">
+    <SettingsTable :caption="t('teamHours.teams.title')" :columns="columns" :rows="teams" :loading="!loaded" :skeleton-rows="2">
       <template #cell-name="{ row }"><bdi class="font-medium" data-team-row>{{ row.name }}</bdi></template>
       <template #cell-members="{ row }">
         <span class="inline-flex items-center gap-2">
@@ -102,7 +102,7 @@ const columns = computed<TableColumn[]>(() => [
         </span>
       </template>
       <template #empty><UiEmptyState compact icon="building" :title="t('teamHours.teams.emptyTitle')" :body="t(canManage ? 'teamHours.teams.emptyBody' : 'teamHours.teams.emptyReadOnly')" /></template>
-    </UiTable>
+    </SettingsTable>
 
     <UiModal v-model="open" size="md" :title="t(editing ? 'teamHours.teams.editTitle' : 'teamHours.teams.new')" :dismissible="!saving">
       <form id="team-form" class="space-y-5" novalidate @submit.prevent="save">
