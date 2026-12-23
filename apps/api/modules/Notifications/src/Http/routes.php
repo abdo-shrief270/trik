@@ -10,7 +10,7 @@ use Modules\Notifications\Http\Controllers\NotificationController;
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:notifications'])->prefix('notifications')->name('notifications.')->group(function (): void {
     Route::get('/', [NotificationController::class, 'index'])->name('index');
     Route::get('unread-count', [NotificationController::class, 'unreadCount'])->name('unread-count');
-    Route::post('read', [NotificationController::class, 'read'])->middleware('throttle:60,1')->name('read');
+    Route::post('read', [NotificationController::class, 'read'])->middleware('throttle:60,1,notifications-read')->name('read');
     Route::get('preferences', [NotificationController::class, 'preferences'])->name('preferences');
-    Route::put('preferences', [NotificationController::class, 'updatePreferences'])->middleware('throttle:30,1')->name('preferences.update');
+    Route::put('preferences', [NotificationController::class, 'updatePreferences'])->middleware('throttle:30,1,notifications-preferences')->name('preferences.update');
 });

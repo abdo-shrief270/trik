@@ -33,6 +33,12 @@ return [
         'email_change_requested' => [
             'subject' => 'Someone asked to change the email on your Trik account',
             'line' => 'A request was made to change the email on your account to :email. It changes only once that address confirms it.',
+            'next' => 'If it was not you, change your password now: that cancels the request and signs out your other devices.',
+        ],
+        'email_in_use' => [
+            'subject' => 'Someone tried to use your email on another Trik account',
+            'line' => 'Someone asked to use this address on their Trik account, but it already has an account of its own.',
+            'next' => 'Nothing changed. If it was you, sign in with this address instead; if not, you can ignore this email.',
         ],
         'email_changed_self' => [
             'line' => 'The email on your Trik account is now :email.',

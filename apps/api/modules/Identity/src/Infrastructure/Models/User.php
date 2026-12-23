@@ -56,6 +56,12 @@ final class User extends Authenticatable implements HasLocalePreference, MustVer
 
     public const array CALENDARS = ['gregorian', 'hijri'];
 
+    /**
+     * No email change waiting (S1): what every password change, sign-out by support or new email sets, so a link asked
+     * for by someone who had the password stops working once the account is taken back.
+     */
+    public const array NO_PENDING_EMAIL = ['pending_email' => null, 'pending_email_token' => null, 'pending_email_expires_at' => null];
+
     protected $fillable = ['name', 'email', 'password', 'locale'];
 
     protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step', 'pending_email_token'];

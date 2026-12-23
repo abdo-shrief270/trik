@@ -41,4 +41,4 @@ Route::get('pay/link/{token}', [LinkPage::class, 'show'])->where('token', '[A-Za
 Route::post('pay/link/{token}', [LinkPage::class, 'complete'])->where('token', '[A-Za-z0-9]{1,64}')->name('payments.link.complete');
 
 // The customer's payment page data (A14, C2, C3): the link's secret token instead of a session; nothing personal
-Route::get('pay/{token}', [PaymentPageController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('payments.page');
+Route::get('pay/{token}', [PaymentPageController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1,payment-page')->name('payments.page');

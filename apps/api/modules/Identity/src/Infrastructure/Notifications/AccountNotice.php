@@ -23,7 +23,7 @@ final class AccountNotice extends Notification implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [10, 60, 300];
 
-    /** @param 'two_factor_reset'|'email_changed'|'password_changed'|'email_change_requested'|'email_changed_self' $kind */
+    /** @param 'two_factor_reset'|'email_changed'|'password_changed'|'email_change_requested'|'email_changed_self'|'email_in_use' $kind */
     public function __construct(public readonly string $kind, public readonly ?string $newEmail = null)
     {
         $this->afterCommit();
@@ -53,7 +53,13 @@ final class AccountNotice extends Notification implements ShouldQueue
             'email_change_requested' => $mail
                 ->subject(__('identity::mail.notice.email_change_requested.subject'))
                 ->line(__('identity::mail.notice.email_change_requested.line', ['email' => (string) $this->newEmail]))
+                ->line(__('identity::mail.notice.email_change_requested.next'))
                 ->line(__('identity::mail.notice.not_you')),
+            // to an address that already has an account, when someone asked to use it on theirs (never who)
+            'email_in_use' => $mail
+                ->subject(__('identity::mail.notice.email_in_use.subject'))
+                ->line(__('identity::mail.notice.email_in_use.line'))
+                ->line(__('identity::mail.notice.email_in_use.next')),
             'email_changed_self' => $mail
                 ->subject(__('identity::mail.notice.email_changed.subject'))
                 ->line(__('identity::mail.notice.email_changed_self.line', ['email' => (string) $this->newEmail]))

@@ -35,7 +35,8 @@ final class AccountController
     {
         $data = $request->validate([
             'current_password' => ['required', 'string', 'max:200'],
-            'email' => ['required', 'string', 'email:rfc', 'max:255'],
+            // no quoted local parts: the address is printed in the notice to the old one, where `"[x](https://…)"@…` is a link
+            'email' => ['required', 'string', 'email:rfc', 'max:255', 'not_regex:/["\\[\\]()<>\\\\\\s]/'],
         ]);
         $email = $this->security->requestEmailChange($this->user($request), (string) $data['current_password'], (string) $data['email']);
 

@@ -6,6 +6,7 @@ namespace Modules\Identity\Application;
 
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -17,10 +18,12 @@ use Modules\Identity\Infrastructure\Notifications\ConfirmNewEmail;
 
 /**
  * A signed-in person's own account security (S1, S2):
- *  - change the password: the current one first; every other device and browser is signed out, the current one stays;
+ *  - change the password: the current one first; every other device and browser is signed out, the current one stays, and
+ *    an email change waiting for its link is dropped (whoever knew the old password may have asked for it);
  *  - change the email: the password first, then a link to the new address (only its token's hash is kept, an hour);
  *    the old address is told at once and again when it changes. Until the link is used nothing changes; using it makes
- *    the new address the sign-in email, already verified (the link proved it);
+ *    the new address the sign-in email, already verified (the link proved it). An address that already has an account
+ *    gets the same answer and a note to its owner instead of a link: asking never tells who has a Trik account;
  *  - sign out every other device and browser.
  * Mail goes from the queue after commit (never in the request); the platform audit records password and email changes
  * (Platform listens to the events, inside the transaction).
@@ -37,7 +40,7 @@ final class AccountSecurity
         }
 
         return Catalog::transaction(function () use ($user, $new, $currentTokenId, $currentSessionId): int {
-            $user->forceFill(['password' => $new, 'remember_token' => Str::random(60)])->save();
+            $user->forceFill(['password' => $new, 'remember_token' => Str::random(60), ...User::NO_PENDING_EMAIL])->save();
             $signedOut = $this->signOutOthers($user, $currentTokenId, $currentSessionId);
             event(new PasswordChanged($user->id));
             $user->notify(new AccountNotice('password_changed'));
@@ -53,19 +56,20 @@ final class AccountSecurity
         if ($email === mb_strtolower($user->email)) {
             throw Problem::invalid(['email' => ['This is already your email.']]);
         }
-        if (User::query()->where('email', $email)->where('id', '!=', $user->id)->exists()) {
-            // the same message a sign-up gets for a taken address (the email field is unique): nothing more
-            throw Problem::invalid(['email' => ['This email belongs to another account.']]);
-        }
+        $taken = self::taken($email, $user->id);
         $token = Str::random(48);
-        Catalog::transaction(function () use ($user, $email, $token): void {
+        Catalog::transaction(function () use ($user, $password, $email, $token, $taken): void {
+            // under the row's lock: a password change that committed meanwhile dropped every request made with the old one
+            $this->assertPassword(User::query()->lockForUpdate()->findOrFail($user->id), $password);
             $user->forceFill([
                 'pending_email' => $email,
                 'pending_email_token' => hash('sha256', $token),
                 'pending_email_expires_at' => now()->addMinutes(self::EMAIL_LINK_MINUTES),
             ])->save();
             $url = rtrim((string) config('app.frontend_url'), '/').'/account/email/confirm?'.http_build_query(['token' => $token]);
-            Notification::route('mail', $email)->notify((new ConfirmNewEmail($url, self::EMAIL_LINK_MINUTES))->locale($user->preferredLocale()));
+            // a taken address: the same answer and state, but its owner gets a note and nobody a link that could work
+            $mail = $taken ? new AccountNotice('email_in_use') : new ConfirmNewEmail($url, self::EMAIL_LINK_MINUTES);
+            Notification::route('mail', $email)->notify($mail->locale($user->preferredLocale()));
             $user->notify(new AccountNotice('email_change_requested', $email));
         });
 
@@ -74,7 +78,7 @@ final class AccountSecurity
 
     public function cancelEmailChange(User $user): void
     {
-        $user->forceFill(['pending_email' => null, 'pending_email_token' => null, 'pending_email_expires_at' => null])->save();
+        $user->forceFill(User::NO_PENDING_EMAIL)->save();
     }
 
     /** Uses the link's token: the new email, or a 422 `email-link-invalid` (unknown, used, or past its hour). */
@@ -85,24 +89,37 @@ final class AccountSecurity
             throw $invalid();
         }
 
-        return Catalog::transaction(function () use ($token, $invalid): User {
-            $user = User::query()->where('pending_email_token', hash('sha256', $token))->lockForUpdate()->first();
-            if ($user === null || $user->pending_email === null || $user->pending_email_expires_at === null || ! $user->pending_email_expires_at->isFuture()) {
-                throw $invalid();
-            }
-            $new = $user->pending_email;
-            if (User::query()->where('email', $new)->where('id', '!=', $user->id)->exists()) {
-                $this->cancelEmailChange($user);
+        $taken = fn (): Problem => Problem::invalid(['email' => ['This email belongs to another account.']]);
 
-                throw Problem::invalid(['email' => ['This email belongs to another account.']]);
-            }
-            $old = $user->email;
-            $user->forceFill(['email' => $new, 'email_verified_at' => now(), 'pending_email' => null, 'pending_email_token' => null, 'pending_email_expires_at' => null])->save();
-            event(new EmailChanged($user->id));
-            Notification::route('mail', $old)->notify((new AccountNotice('email_changed_self', $new))->locale($user->preferredLocale()));
+        try {
+            $user = Catalog::transaction(function () use ($token, $invalid): ?User {
+                $user = User::query()->where('pending_email_token', hash('sha256', $token))->lockForUpdate()->first();
+                if ($user === null || $user->pending_email === null || $user->pending_email_expires_at === null || ! $user->pending_email_expires_at->isFuture()) {
+                    throw $invalid();
+                }
+                $new = $user->pending_email;
+                if (self::taken($new, $user->id)) {
+                    $this->cancelEmailChange($user); // someone signed up with it meanwhile: commits, then the 422
 
-            return $user;
-        });
+                    return null;
+                }
+                $old = $user->email;
+                $user->forceFill(['email' => $new, 'email_verified_at' => now(), ...User::NO_PENDING_EMAIL])->save();
+                event(new EmailChanged($user->id));
+                Notification::route('mail', $old)->notify((new AccountNotice('email_changed_self', $new))->locale($user->preferredLocale()));
+
+                return $user;
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw $taken(); // a sign-up with this address committed between the check and the write
+        }
+
+        return $user ?? throw $taken();
+    }
+
+    private static function taken(string $email, string $exceptUserId): bool
+    {
+        return User::query()->where('email', $email)->where('id', '!=', $exceptUserId)->exists();
     }
 
     /** Every token and browser session of the person but the current ones. Returns how many were signed out. */

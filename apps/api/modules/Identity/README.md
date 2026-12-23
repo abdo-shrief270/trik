@@ -54,5 +54,10 @@ forms (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`), then turning it on; mobile will need a
   `DELETE /v1/auth/email/change` cancels. `POST /v1/auth/email/confirm` (`token`, no session: the link may be opened on
   another device) makes the new address the sign-in email, already verified, tells the old one, and is audited
   (`EmailChanged` → `user.email_changed`, `via: self_service`). Unknown, used or expired: 422 `email-link-invalid`.
+  An address that already has an account answers the same 202: its owner gets a note (`email_in_use`), nobody a link.
+  Taking the account back drops a waiting change (`User::NO_PENDING_EMAIL`): a password change or reset, and support
+  signing the person out, suspending them, resetting two-step sign-in or changing the email.
+- These routes have named limits (`throttle:10,1,account`, `throttle:10,60,email-change`): limits without a name share
+  one counter per person across every route.
 - `POST /v1/auth/sessions/sign-out-others`: every token and browser session but the current one.
 - `/auth/me` shows `pending_email` (while its link works) and `recovery_codes_left` (null without two-step sign-in).

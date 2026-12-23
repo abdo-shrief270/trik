@@ -318,5 +318,6 @@ take about 50 statements.
 - `POST /v1/crm/segments` takes `filters` (the list's `blocked`, `tier`, `flag`, `tag`, `consent`) instead of
   `definition`: `Domain\SegmentDefinition::fromListFilters` turns them into the same rules.
 - `GET /v1/contacts/consent/summary` (`contacts.consent.view`, flag `campaigns`): per purpose granted, revoked and never
-  answered (the newest record per customer, on `contacts_consents_current_idx`), and the 20 latest changes with the
+  answered (the newest record per customer, on `contacts_consents_current_idx`), and the 20 latest changes (on
+  `contacts_consents_recent_idx`) with the
   customer's name and phone (masked without `contacts.pii.view`) (`Application\ConsentSummary`).

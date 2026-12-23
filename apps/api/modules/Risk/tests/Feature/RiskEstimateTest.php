@@ -7,6 +7,8 @@ use Modules\Orders\Application\RecordOrder;
 use Modules\Risk\Infrastructure\Models\RiskAssessment;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\CustomRole;
+use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 /* The new-order form's refusal risk (W7): before the order exists, nothing stored. */
 beforeEach(function (): void {
@@ -43,6 +45,12 @@ it('validates, and needs the permission to create orders and the risk feature', 
     inboxAs($this->owner['headers'])->postJson('/v1/risk/estimate', ['phone' => '01012345678', 'total' => -1])->assertUnprocessable();
     $marketer = teammate($this->ws, WorkspaceRole::Marketer);
     inboxAs($marketer['headers'])->postJson('/v1/risk/estimate', ['phone' => '01012345678', 'total' => 1000])->assertForbidden();
+    // a role that creates orders but sees masked phones: the estimate would tell which numbers are customers (#85)
+    $role = inWs($this->ws, fn () => CustomRole::query()->create(['name' => 'Order taker', 'permissions' => ['orders.orders.create', 'orders.orders.view']]));
+    $masked = teammate($this->ws, WorkspaceRole::Custom);
+    WorkspaceMember::query()->where('user_id', $masked['user']->id)->update(['custom_role_id' => $role->id]);
+    inboxAs($masked['headers'])->postJson('/v1/risk/estimate', ['phone' => '01012345678', 'total' => 1000])->assertForbidden()->assertJsonPath('code', 'pii-required');
+    inboxAs(teammate($this->ws, WorkspaceRole::Agent)['headers'])->postJson('/v1/risk/estimate', ['phone' => '01012345678', 'total' => 1000])->assertOk();
     config(['trik.features.risk' => 'none']);
     inboxAs($this->owner['headers'])->postJson('/v1/risk/estimate', ['phone' => '01012345678', 'total' => 1000])->assertNotFound();
 });

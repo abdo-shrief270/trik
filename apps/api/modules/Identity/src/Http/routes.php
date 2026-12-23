@@ -39,10 +39,12 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
             Route::post('recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('recovery-codes');
             Route::delete('/', [TwoFactorController::class, 'disable'])->name('disable');
         });
-        // your own account (S1, S2)
-        Route::middleware('throttle:10,1')->group(function (): void {
+        // your own account (S1, S2). Named buckets: without a prefix every `throttle:n,m` route of a person counts together,
+        // and marking notifications read would use up the password change. An email change writes to an address the
+        // person types, so it has an hourly limit of its own.
+        Route::post('email/change', [AccountController::class, 'requestEmailChange'])->middleware('throttle:10,60,email-change')->name('email.change');
+        Route::middleware('throttle:10,1,account')->group(function (): void {
             Route::post('password', [AccountController::class, 'password'])->name('password.change');
-            Route::post('email/change', [AccountController::class, 'requestEmailChange'])->name('email.change');
             Route::delete('email/change', [AccountController::class, 'cancelEmailChange'])->name('email.change.cancel');
             Route::post('sessions/sign-out-others', [AccountController::class, 'signOutOthers'])->name('sessions.others');
         });

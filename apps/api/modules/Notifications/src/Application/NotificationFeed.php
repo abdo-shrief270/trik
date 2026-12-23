@@ -16,11 +16,19 @@ use Modules\Orders\Application\OrderReader;
 /**
  * A person's feed (W64): their notifications in the active workspace, the unread counts, and marking them read. Names
  * (who did it, the customer, the order number, the campaign) are looked up for the whole page at once when it is read,
- * never stored; something deleted since shows without its name. `target` is where the item leads (the client builds
+ * never stored; something deleted since, or that the person may no longer see (their role changed: TARGET_PERMISSIONS),
+ * shows without its name. `target` is where the item leads (the client builds
  * the route): a conversation, an order or a campaign.
  */
 final class NotificationFeed
 {
+    /** What it takes to see a target's names, as on its own screen. */
+    public const array TARGET_PERMISSIONS = [
+        'conversation' => 'inbox.conversations.view',
+        'order' => 'orders.orders.view',
+        'campaign' => 'campaigns.campaigns.view',
+    ];
+
     public function __construct(
         private readonly UserLookup $users,
         private readonly ConversationReader $conversations,
@@ -54,14 +62,16 @@ final class NotificationFeed
 
     /**
      * @param  list<Notification>  $items
+     * @param  callable(string): bool  $allows  the reader's permission check in this workspace, today
      * @return array<string, array<string, mixed>> id => the item as the API shows it
      */
-    public function present(array $items): array
+    public function present(array $items, callable $allows): array
     {
         $byType = ['conversation' => [], 'order' => [], 'campaign' => []];
         $actors = [];
+        $visible = array_map($allows, self::TARGET_PERMISSIONS);
         foreach ($items as $n) {
-            if ($n->target_type !== null && $n->target_id !== null) {
+            if ($n->target_type !== null && $n->target_id !== null && $visible[$n->target_type]) {
                 $byType[$n->target_type][] = $n->target_id;
             }
             if ($n->actor_id !== null) {

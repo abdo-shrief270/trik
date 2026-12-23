@@ -195,7 +195,7 @@ Arabic-Indic or Persian digits) and matches the start of `customer_phone` (`orde
 
 - The tracking page (`GET /v1/track/{token}`) adds `steps` (placed, confirmed, shipped, out for delivery, delivered,
   each with its time or null; the courier's steps are the first time each delivery status was recorded on the order's
-  timeline; a cancelled or returned order ends with that step) and `whatsapp_url` (wa.me to the workspace's first
+  timeline; a cancelled or returned order ends with that step, after the ones it reached) and `whatsapp_url` (wa.me to the workspace's first
   connected number, never a test number, the order number as the message).
 - `Application\OrderSearch` finds orders for the command bar: number (exact, `orders_orders_number_idx`, built
   concurrently), phone prefix for people who see phones, or the customers found.

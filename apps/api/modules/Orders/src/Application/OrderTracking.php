@@ -112,7 +112,7 @@ final class OrderTracking
         $end = $order->cancelled_at !== null ? ['key' => 'cancelled', 'at' => $iso($order->cancelled_at)]
             : ($order->returned_at !== null ? ['key' => 'returned', 'at' => $iso($order->returned_at)] : null);
         if ($end !== null) {
-            $steps = [...array_values(array_filter($steps, fn (array $s): bool => $s['at'] !== null && $s['key'] !== 'delivered')), $end];
+            $steps = [...array_values(array_filter($steps, fn (array $s): bool => $s['at'] !== null)), $end];
         }
 
         return $steps;

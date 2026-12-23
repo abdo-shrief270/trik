@@ -120,6 +120,6 @@ finds the workspace from the deposit id; ids only).
 `GET /v1/pay/{token}` (no session; 60 a minute per address): a link's state by its 40-character secret token
 (`AccountRouter::workspaceOfToken`, then `Application\PaymentPage` in its workspace): status (`expired` also for an
 open link past its time), shop, order number, purpose, amount, discount, the order total, what is left to pay at the
-door (a deposit), deadline, paid time and amount, and the gateway's own checkout address while open (card details are
+door (a deposit; from the order's cash to collect), deadline, paid time and amount, and the gateway's own checkout address while open (card details are
 never typed on Trik's pages). Nothing personal. Unknown, malformed, switched off (`payment_links` and `deposit_links`)
 or suspended: the same 404; `Cache-Control: no-store`.

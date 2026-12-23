@@ -50,6 +50,11 @@ it('ends a cancelled order with its cancellation', function (): void {
     expect(collect($this->getJson("/v1/track/{$this->token}")->assertOk()->json('data.steps'))->pluck('key')->all())->toBe(['placed', 'cancelled']);
 });
 
+it('keeps the delivery of an order returned after it arrived', function (): void {
+    inWs($this->ws, fn () => Order::query()->whereKey($this->order->id)->update(['delivered_at' => '2026-12-20 10:00:00+00', 'returned_at' => '2026-12-22 10:00:00+00', 'status' => 'returned']));
+    expect(collect($this->getJson("/v1/track/{$this->token}")->assertOk()->json('data.steps'))->pluck('key')->all())->toBe(['placed', 'delivered', 'returned']);
+});
+
 it('links the shop\'s own WhatsApp number, never a test number', function (): void {
     $number = inWs($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-TS', ['api_key' => 'k']));
     inWs($this->ws, fn () => WhatsAppNumber::query()->whereKey($number->id)->update(['display_phone_number' => '+20 100 000 1111']));

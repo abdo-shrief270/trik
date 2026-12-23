@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Risk\Http\Controllers;
 
 use App\Support\Http\Problem;
+use App\Support\Privacy\PersonalDataMask;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,10 +50,12 @@ final class RiskController
      * The refusal risk of an order not created yet (W7): the customer's phone, the amount (minor units), how it is
      * paid and, optionally, the address so far. Nothing is stored; the order gets its own score once created. The
      * answer has the score, the seller's threshold and the reasons, as an order's risk does, plus the customer's
-     * history counts the score used.
+     * history counts the score used. It says whether a number is a customer and how their orders went, so it needs
+     * `contacts.pii.view` like every lookup by phone (403 `pii-required`).
      */
     public function estimate(Request $request, ScoreOrder $scoring): JsonResponse
     {
+        PersonalDataMask::guardPhoneSearch();
         $data = $request->validate([
             'phone' => ['required', 'string', 'max:32'],
             'total' => ['required', 'integer', 'between:0,100000000'],

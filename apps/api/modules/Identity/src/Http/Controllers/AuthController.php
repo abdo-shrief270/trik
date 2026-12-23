@@ -107,7 +107,7 @@ final class AuthController
             'locale' => ['sometimes', 'string', Rule::in(User::LOCALES)],
             'calendar' => ['sometimes', 'nullable', 'string', Rule::in(User::CALENDARS)],
             'last_workspace_id' => ['sometimes', 'nullable', 'uuid'],
-            'name' => ['sometimes', 'string', 'min:1', 'max:255'],
+            'name' => ['sometimes', 'string', 'min:1', 'max:120'], // as at sign-up
         ]);
         if ($data === []) {
             throw Problem::invalid(['locale' => ['Send name, locale, calendar or last_workspace_id.']]);

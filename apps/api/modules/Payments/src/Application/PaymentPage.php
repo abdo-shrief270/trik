@@ -29,8 +29,10 @@ final class PaymentPage
             return null;
         }
         $status = $link->status === 'open' && ! $link->expires_at->isFuture() ? 'expired' : $link->status;
-        // what is still owed in cash at the door after this payment: only a deposit leaves something
-        $remaining = $link->purpose === 'deposit' ? max(0, $order->total - $link->discount - ($link->paid_amount ?? $link->amount)) : 0;
+        $settled = in_array($status, ['paid', 'refunded'], true);
+        // what is still owed in cash at the door after this payment: only a deposit leaves something. The order's cash to
+        // collect already has a paid deposit (and anything paid online since) taken off.
+        $remaining = $link->purpose === 'deposit' ? max(0, $order->codAmount - ($settled ? 0 : $link->amount)) : 0;
 
         return [
             'status' => $status,
@@ -40,11 +42,12 @@ final class PaymentPage
             'amount' => $link->amount,
             'discount' => $link->discount,
             'currency' => $link->currency,
-            'order_total' => $order->total,
+            // before this link's discount, paid or not (paying takes the discount off the order's total)
+            'order_total' => $order->total + ($settled ? $link->discount : 0),
             'remaining_on_delivery' => $remaining,
             'expires_at' => $link->expires_at->toIso8601String(),
-            'paid_at' => in_array($status, ['paid', 'refunded'], true) ? $link->paid_at?->toIso8601String() : null,
-            'paid_amount' => in_array($status, ['paid', 'refunded'], true) ? $link->paid_amount : null,
+            'paid_at' => $settled ? $link->paid_at?->toIso8601String() : null,
+            'paid_amount' => $settled ? $link->paid_amount : null,
             'checkout_url' => $status === 'open' ? $link->url : null,
         ];
     }

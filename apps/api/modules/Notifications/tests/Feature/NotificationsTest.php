@@ -2,13 +2,19 @@
 
 declare(strict_types=1);
 
+use App\Support\Authorization\PermissionGate;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Notifications\Application\NotificationFeed;
 use Modules\Notifications\Infrastructure\Models\Notification;
+use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\RecordOrder;
+use Modules\Orders\Domain\DeliveryStatus;
+use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 /*
  * The per-person notifications feed (W64) and preferences (S1): mentions and assignments arrive with the change, each
@@ -53,6 +59,29 @@ it('tells the new assignee, not the person who assigned it to themselves', funct
 
     inboxAs($this->supervisor['headers'])->patchJson("/v1/inbox/conversations/{$this->c}", ['assignee_id' => $this->supervisor['user']->id])->assertOk();
     inboxAs($this->supervisor['headers'])->getJson('/v1/notifications')->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('tells the order\'s owner about a failed delivery, once per attempt, and nobody when it has none', function (): void {
+    $order = inWs($this->ws, fn () => app(RecordOrder::class)->handle(powerupOrder('NF-1')));
+    $status = fn (DeliveryStatus $s) => inWs($this->ws, fn () => app(ManageOrder::class)->recordDelivery($order->id, $s, 'courier:fake'));
+    $status(DeliveryStatus::FailedAttempt);
+    expect(inWs($this->ws, fn () => Notification::query()->count()))->toBe(0);
+
+    inWs($this->ws, fn () => Order::query()->whereKey($order->id)->update(['owner_id' => $this->agent['user']->id]));
+    $status(DeliveryStatus::OutForDelivery);
+    $status(DeliveryStatus::FailedAttempt);
+    $status(DeliveryStatus::FailedAttempt); // the courier says it again
+    inboxAs($this->agent['headers'])->getJson('/v1/notifications?kind=order')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.event', 'delivery_failed')->assertJsonPath('data.0.target', ['type' => 'order', 'id' => $order->id])->assertJsonPath('data.0.data.order_number', '#NF-1');
+});
+
+it('names nobody the reader may no longer see', function (): void {
+    nfNote($this->agent['headers'], $this->c, [$this->supervisor['user']->id]);
+    inboxAs($this->supervisor['headers'])->getJson('/v1/notifications')->assertJsonPath('data.0.data.customer_name', 'Mona');
+    // moved to a role without the inbox: the item stays, the customer's name doesn't
+    WorkspaceMember::query()->where('workspace_id', $this->ws)->where('user_id', $this->supervisor['user']->id)->first()?->update(['role' => WorkspaceRole::Marketer]);
+    app(PermissionGate::class)->forget();
+    inboxAs($this->supervisor['headers'])->getJson('/v1/notifications')->assertOk()->assertJsonCount(1, 'data')->assertJsonMissingPath('data.0.data.customer_name');
 });
 
 it('counts unread by kind and marks only the person\'s own read', function (): void {

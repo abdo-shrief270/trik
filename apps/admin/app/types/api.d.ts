@@ -10499,7 +10499,7 @@ export interface paths {
         put?: never;
         /**
          * Change your password while signed in (S2)
-         * @description The current password first (422 on `current_password` when wrong). Every other device and browser is signed out (this one stays); your email gets a notice. Recorded in Trik's platform audit as a password change. 10 a minute.
+         * @description The current password first (422 on `current_password` when wrong). Every other device and browser is signed out (this one stays) and an email change waiting for its link is dropped; your email gets a notice. Recorded in Trik's platform audit as a password change. 10 a minute.
          */
         post: operations["changePassword"];
         delete?: never;
@@ -10519,7 +10519,7 @@ export interface paths {
         put?: never;
         /**
          * Ask to change your email (S1)
-         * @description The password first. A link goes to the new address (it works for an hour, once; asking again replaces it) and your current address is told. Nothing changes until the link is used (`POST /auth/email/confirm`): until then you sign in with your current email, and `/auth/me` shows `pending_email`. 422 when the address is yours already or belongs to another account. 10 a minute.
+         * @description The password first. A link goes to the new address (it works for an hour, once; asking again replaces it) and your current address is told. Nothing changes until the link is used (`POST /auth/email/confirm`): until then you sign in with your current email, and `/auth/me` shows `pending_email`. An address that already has a Trik account gets the same answer (its owner gets a note instead of a link), so this never tells who has an account: say "check your inbox, or use another address". Changing or resetting your password, or support signing you out, drops the request. 422 when the address is yours already or not usable. 10 an hour.
          */
         post: operations["requestEmailChange"];
         /**
@@ -10583,7 +10583,7 @@ export interface paths {
         put?: never;
         /**
          * Refusal risk of an order before it exists (W7)
-         * @description Requires the `orders.orders.create` permission. The same rules and your own weights as an order's score, from the customer's history with you, the amount, how it is paid and the address typed so far (left out: the address rules stay out). Nothing is stored; the order gets its own score once created. 60 a minute. Returns 404 where refusal risk is not rolled out yet (feature flag `risk`).
+         * @description Requires the `orders.orders.create` permission and `contacts.pii.view` (403 `pii-required` without it: the answer says whether a number is a customer). The same rules and your own weights as an order's score, from the customer's history with you, the amount, how it is paid and the address typed so far (left out: the address rules stay out). Nothing is stored; the order gets its own score once created. 60 a minute. Returns 404 where refusal risk is not rolled out yet (feature flag `risk`).
          */
         post: operations["estimateRisk"];
         delete?: never;
@@ -18813,7 +18813,7 @@ export interface components {
         };
         /**
          * Notification
-         * @description One thing you were told about (W64). Names are looked up when the feed is read (never stored): something deleted since shows without its name. `target` is where the item leads; the client builds the route.
+         * @description One thing you were told about (W64). Names are looked up when the feed is read (never stored): something deleted since, or that you may no longer see (your role changed), shows without its name. `target` is where the item leads; the client builds the route.
          */
         Notification: {
             /** Format: uuid */
@@ -18927,8 +18927,9 @@ export interface components {
             amount: number;
             discount: number;
             currency: string;
+            /** @description Minor units, before this link's discount (the same before and after paying). */
             order_total: number;
-            /** @description What is still paid in cash at the door after this payment: only a deposit leaves something. */
+            /** @description What is still paid in cash at the door once this link is paid: only a deposit leaves something. After it is paid, what the order still owes now. */
             remaining_on_delivery: number;
             /** Format: date-time */
             expires_at: string;

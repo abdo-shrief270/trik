@@ -19,7 +19,8 @@ There is no route permission: every query is on the caller's user id, inside the
 
 - **Rows hold ids only** (`target_type`/`target_id`, `actor_id`, small non-personal `data`). Names (the customer, the
   actor, the order number, the campaign) are looked up for the whole page when the feed is read, so a privacy erasure or
-  a deleted record leaves nothing behind here (nothing to register with `PersonalDataRegistry`).
+  a deleted record leaves nothing behind here (nothing to register with `PersonalDataRegistry`). They are shown only while
+  the reader may see the target (`NotificationFeed::TARGET_PERMISSIONS`): a role change hides names on older items.
 - `Application\Notifier::notify($event, $userIds, $target, $actorId, $data)`: the person who did the thing is never told;
   each recipient's choice (`in_app` off = no row) is read in one query; one insert; `notification.created` on
   `user:{id}` after commit (with `sound` per the person's choice). Nothing is written while the flag is off. At most 50

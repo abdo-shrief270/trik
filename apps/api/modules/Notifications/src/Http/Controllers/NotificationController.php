@@ -10,6 +10,7 @@ use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Modules\Inbox\Application\Channels;
 use Modules\Notifications\Application\NotificationFeed;
@@ -32,7 +33,7 @@ final class NotificationController
             ->when($request->boolean('unread'), fn ($q) => $q->whereNull('read_at'))
             ->orderByDesc('id')
             ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['id' => 'uuid']));
-        $shown = $feed->present(array_values($page->items()));
+        $shown = $feed->present(array_values($page->items()), fn (string $permission): bool => Gate::allows($permission));
 
         return CursorPage::response($page, fn (Notification $n): array => $shown[$n->id]);
     }

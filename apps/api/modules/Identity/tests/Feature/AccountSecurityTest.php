@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Modules\Identity\Application\AccountAdministration;
 use Modules\Identity\Domain\Totp;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Identity\Infrastructure\Notifications\AccountNotice;
@@ -63,10 +66,8 @@ it('changes the password with the current one, signs out the other devices only,
 
 it('changes the email only once the new address confirms it, and tells the old one', function (): void {
     $u = acctUser();
-    acctUser('taken@example.com');
 
     inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => 'wrong', 'email' => 'new@example.com'])->assertUnprocessable()->assertJsonValidationErrors('current_password');
-    inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'Taken@Example.com'])->assertUnprocessable()->assertJsonValidationErrors('email');
     inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'nadine@example.com'])->assertUnprocessable();
 
     inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'New@Example.com'])
@@ -97,6 +98,109 @@ it('changes the email only once the new address confirms it, and tells the old o
     Notification::assertSentOnDemand(AccountNotice::class, fn (AccountNotice $n, array $c, object $to): bool => $n->kind === 'email_changed_self' && $to->routes['mail'] === 'nadine@example.com');
     // used once
     test()->flushHeaders()->postJson('/v1/auth/email/confirm', ['token' => $token])->assertUnprocessable();
+});
+
+/** Asks for a new email and returns the link's token. */
+function acctEmailToken(array $u, string $email, string $password = AS_PASSWORD): string
+{
+    inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => $password, 'email' => $email])->assertStatus(202);
+    $url = '';
+    Notification::assertSentOnDemand(ConfirmNewEmail::class, function (ConfirmNewEmail $n, array $c, object $to) use (&$url, $email): bool {
+        if ($to->routes['mail'] === $email) {
+            $url = $n->url;
+        }
+
+        return true;
+    });
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+    return (string) $query['token'];
+}
+
+function acctConfirm(string $token): TestResponse
+{
+    app('auth')->forgetGuards();
+
+    return test()->flushHeaders()->postJson('/v1/auth/email/confirm', ['token' => $token]);
+}
+
+it('never tells who has an account: a taken address answers alike, gets a note, and nobody gets a link', function (): void {
+    $u = acctUser();
+    acctUser('taken@example.com');
+    $free = inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'free@example.com'])->assertStatus(202)->json();
+    $taken = inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'Taken@Example.com'])->assertStatus(202)->json();
+    expect(array_replace_recursive($free, ['data' => ['pending_email' => 'taken@example.com']]))->toBe($taken);
+
+    Notification::assertSentOnDemand(AccountNotice::class, fn (AccountNotice $n, array $c, object $to): bool => $n->kind === 'email_in_use' && $n->newEmail === null && $to->routes['mail'] === 'taken@example.com');
+    Notification::assertSentOnDemandTimes(ConfirmNewEmail::class, 1); // the free one's
+    expect($u['user']->fresh()?->email)->toBe('nadine@example.com');
+});
+
+it('refuses the link when someone signed up with the address meanwhile, and drops the change', function (): void {
+    $u = acctUser();
+    $token = acctEmailToken($u, 'later@example.com');
+    acctUser('later@example.com');
+    acctConfirm($token)->assertUnprocessable()->assertJsonValidationErrors('email');
+    expect($u['user']->fresh()?->email)->toBe('nadine@example.com')->and($u['user']->fresh()?->pending_email)->toBeNull();
+});
+
+it('drops a waiting email change when the account is taken back', function (Closure $takeBack): void {
+    $u = acctUser();
+    // someone who knew the password asked for their own address
+    $token = acctEmailToken($u, 'thief@example.com');
+    $takeBack($u);
+    acctConfirm($token)->assertUnprocessable()->assertJsonPath('code', 'email-link-invalid');
+    expect($u['user']->fresh()?->email)->not->toBe('thief@example.com')->and($u['user']->fresh()?->pending_email)->toBeNull();
+})->with([
+    'a password change' => [fn (array $u) => inboxAs($u['headers'])->postJson('/v1/auth/password', ['current_password' => AS_PASSWORD, 'password' => 'New-pass-4567', 'password_confirmation' => 'New-pass-4567'])->assertOk()],
+    'a password reset' => [function (array $u): void {
+        $reset = Password::createToken($u['user']);
+        app('auth')->forgetGuards();
+        test()->flushHeaders()->postJson('/v1/auth/reset-password', ['token' => $reset, 'email' => $u['user']->email, 'password' => 'New-pass-4567', 'password_confirmation' => 'New-pass-4567'])->assertOk();
+    }],
+    'support signing it out' => [fn (array $u) => app(AccountAdministration::class)->revokeSessions($u['user']->id)],
+    'support changing the email' => [fn (array $u) => app(AccountAdministration::class)->changeEmail($u['user']->id, 'nadine.new@example.com')],
+]);
+
+it('refuses an address that would print as a link in the notice', function (): void {
+    $u = acctUser();
+    foreach (['"[Cancel](https://evil.example)"@x.com', '"a b"@x.com', '<b>@x.com'] as $email) {
+        inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => $email])->assertUnprocessable()->assertJsonValidationErrors('email');
+    }
+});
+
+it('keeps this browser signed in after a password change, and signs out the others', function (): void {
+    config(['session.driver' => 'database', 'sanctum.stateful' => ['app.example.test']]);
+    $u = acctUser();
+    $web = fn () => test()->withHeaders(['Origin' => 'https://app.example.test', 'Referer' => 'https://app.example.test/', 'Authorization' => '']);
+    app('auth')->forgetGuards();
+    $login = $web()->postJson('/v1/auth/login', ['email' => $u['user']->email, 'password' => AS_PASSWORD])->assertOk()->assertJsonMissingPath('token');
+    $cookie = (string) config('session.cookie');
+    $id = (string) $login->getCookie($cookie)?->getValue();
+    expect(Catalog::table('sessions')->where('user_id', $u['user']->id)->pluck('id')->all())->toBe([$id]);
+    Catalog::table('sessions')->insert(['id' => Str::random(40), 'user_id' => $u['user']->id, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+
+    $here = fn () => $web()->withCredentials()->withCookie($cookie, $id);
+    app('auth')->forgetGuards();
+    $here()->postJson('/v1/auth/password', ['current_password' => AS_PASSWORD, 'password' => 'New-pass-4567', 'password_confirmation' => 'New-pass-4567'])
+        ->assertOk()->assertJsonPath('data.signed_out', 2); // the token and the other browser
+    expect(Catalog::table('sessions')->where('user_id', $u['user']->id)->pluck('id')->all())->toBe([$id]);
+    app('auth')->forgetGuards();
+    $here()->getJson('/v1/auth/me')->assertOk()->assertJsonPath('user.id', $u['user']->id);
+});
+
+it('counts the account limits on their own', function (): void {
+    $u = acctUser();
+    // another endpoint's ten hits (every limit without a name shares one counter per person)
+    foreach (range(1, 11) as $i) {
+        inboxAs($u['headers'])->patchJson('/v1/auth/me', ['locale' => 'en'])->assertOk();
+    }
+    inboxAs($u['headers'])->deleteJson('/v1/auth/email/change')->assertNoContent();
+    foreach (range(1, 10) as $i) {
+        inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => 'wrong', 'email' => 'x@example.com'])->assertUnprocessable();
+    }
+    $this->travel(30)->minutes(); // an hour, not a minute: each one may write to an address the person typed
+    inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'x@example.com'])->assertStatus(429);
 });
 
 it('lets a pending change expire or be cancelled', function (): void {

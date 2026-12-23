@@ -63,7 +63,8 @@ itself is unchanged.
 
 ## Estimate before the order exists (W7)
 
-`POST /v1/risk/estimate` (`orders.orders.create`, flag `risk`, 60 a minute): the phone, the amount, how it is paid and
+`POST /v1/risk/estimate` (`orders.orders.create` and `contacts.pii.view`, flag `risk`, 60 a minute): the phone, the amount, how it is paid and
 optionally the address so far. The same rules and the seller's own weights (`ScoreOrder::estimate`), from the
 customer's history with this seller; nothing is stored. The answer has the score, the threshold, the reasons and the
-history counts.
+history counts, so it says whether a number is a customer: people who see masked phones get 403 `pii-required`, as for
+any lookup by phone (#85).
