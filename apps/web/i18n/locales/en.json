@@ -5976,6 +5976,11 @@
       "seePlan": "See the plan",
       "askOwner": "Ask the workspace owner to upgrade.",
       "close": "Close"
+    },
+    "badge": {
+      "note": "This is new and may change.",
+      "tell": "Tell us what is missing",
+      "until": "On for your shop until {date}."
     }
   }
 }
