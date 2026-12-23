@@ -46,9 +46,11 @@ Light, dark, or "same as my device". The choice is kept per person on the device
   account menu, on the More page and in HQ's side panel. A settings page that offers it just renders the component.
 - Dark values live next to the light ones in `tokens.json` (`dark`: a string replaces `value`, an object replaces the
   keys it names) and are generated into one `[data-theme="dark"]` block.
+- An element that must be light inside a dark page (a preview of paper) sets `data-theme="light"` on itself: every
+  colour class inside it follows. Give it its own background (`bg-surface`).
 - `dark:` exists as a variant for the rare element that must be hidden or shown by theme. Colours never need it.
-- **Printed pages** (the courier label, invoices) are always light: `kit.css` forces the light scheme in
-  `@media print`. A page that must be light on screen too sets `data-theme="light"` on its root element.
+- **Printed pages** are always light: the dark values are not generated for print, so there is nothing to do. (The
+  courier label and the PDF invoice come from the API and were never themed.)
 - The landing site has no dark theme yet (it never sets `data-theme`): that is the landing builder's call.
 - The theme is not saved to the account: there is no field for it in `PATCH /auth/me` (see the PR, "needs an API").
 
@@ -69,7 +71,7 @@ A colour can paint differently by role in the dark theme, so each name has up to
 | `bg-night` + `text-white` / `text-mist` / `text-dusk` | #14121F | #08070D | Always-dark surfaces: the HQ rail |
 | `border-line` / `border-line-soft` | #E5E7EB / #F0F1F3 | #2B2A38 / #252432 | Hairlines / lines between rows |
 | `border-outline` | #D9DCE1 | #3D3B4D | Secondary buttons, filter chips, outline chips |
-| `border-line-strong` | #7F8696 | #8F95A3 | Form-control borders (3:1, WCAG 1.4.11) |
+| `border-line-strong` | #878C97 | #706E80 | Form-control borders (3:1, WCAG 1.4.11) |
 | `text-ink` | #14121F | #ECEAF4 | Text. `bg-ink/5` is a faint tint in both themes |
 | `text-muted` / `text-soft` | #5F6673 / #3F4650 | #A5A3B8 / #CBC9D8 | Secondary text / text of neutral chips |
 | `bg-indigo` + `text-white` | #4F3BF0 | #5B48F5 | Primary buttons |
@@ -154,6 +156,18 @@ rail and, on a phone, the workspace top bar.
 </UiFrame>
 ```
 
+The script side of that example (types come from the components, by relative path; everything else is auto-imported):
+
+```ts
+import type { SideItem } from '../../../ui/components/UiSideGroup.vue' // from apps/web/layers/<area>/pages/<area>/
+
+const status = ref('all')
+const statuses = computed<SideItem[]>(() => STATUSES.map((s) => ({ key: s, label: t(`order.status.${s}`), count: counts.value?.[s] ?? null, active: s === status.value })))
+const panel = ref(false)            // the folded end panel
+const order = ref<Order | null>(null)
+async function show(id: string) { panel.value = true; order.value = await load(id) }
+```
+
 | Width | Rail | Side panel | End panel | Phone tabs |
 |---|---|---|---|---|
 | from 1200 px (`desk`) | yes | column | column | no |
@@ -165,16 +179,25 @@ second is what the drawings and `tools/tablet.js` do, and at 1024 px three colum
 columns show from 1200 px.
 
 - **`UiFrame`** props: `title?` (the page's one `h1`), `sideLabel?`, `asideLabel?`, `flush?` (the page manages its own
-  scrolling: a chat); models `sideOpen`, `asideOpen` (the folded panels; set `asideOpen = true` when a row is picked);
-  slots `side`, `topbar`, default, `aside`.
+  scrolling: a chat); models `sideOpen`, `asideOpen` (the folded panels); slots `side`, `topbar`, default, `aside`.
+  - Set `asideOpen = true` each time a row is picked, before or after its details load: the folded panel opens as soon
+    as `#aside` has something, and at `desk` it does nothing. Closing it (Esc, the backdrop, ✕) sets it back to false.
+  - Without `title` **and** `#topbar` the frame draws no top bar, so no buttons for the folded panels either. A page
+    with its own header must draw both itself (`sideOpen = true`, `asideOpen = true`), or the filters are
+    unreachable under 1200 px.
+  - On a phone a page on `UiFrame` has no workspace top bar: mentions and Help are then in More (AppMore). The inbox
+    keeps its own way to mentions.
+  - The frame must be the page's root element. It scrolls inside itself, so don't give the page its own `h-*` or scroller
+    unless it is `flush`; anything `absolute` in a scroller you add needs a `relative` on that scroller.
 - **`UiSideGroup`** props: `title`, `items: SideItem[]` (`{ key, label, to?, icon?, count?, tone?, active?, mark? }`),
   `collapsible?`; event `select(key)`; slots `item` (`{ item }`: an avatar, a channel icon), `action`.
   `mark` puts a feature's state on the item (see "Feature states").
-- **`UiEndPanel`** props: `title`, `subtitle?`, `closable?`; event `close`; slots `avatar`, `actions`, default,
-  `footer`. **`UiEndPanelSection`**: `title`, `to?`; slots `end`, default.
+- **`UiEndPanel`** props: `title`, `subtitle?`, `closable?`, `level?` (2 or 3); event `close`; slots `avatar`,
+  `subtitle`, `actions`, default, `footer`. **`UiEndPanelSection`**: `title`, `to?`, `level?` (3 or 4); slots `end`,
+  default.
 - **`UiRail`** (`label`, `tone: 'light' | 'night'`; slots `logo`, default, `bottom`) and **`UiRailItem`** (`label`,
   `icon`, `to?`, `current?`, `badge?`, `badgeLabel?`, `mark?`, `keys?`): the seller layout and the HQ layout use them;
-  a page never does.
+  a page never does. The sections scroll on a short window; a menu's trigger goes in `logo` or `bottom`.
 - **`UiBottomBar`** (`label`, `phoneOnly?`; slots `note`, default): the one or two actions of a page, pinned at the
   bottom.
 - The layout hands `UiFrame` the head of the side panel through `provide(UI_FRAME_HOST, …)` (the seller app: the
@@ -189,7 +212,8 @@ Destinations still come from `app/utils/shell.ts` (`SHELL_NAV`, `SETTINGS_NAV`):
 **HQ shell**: an ink rail (`UiRail tone="night"`) with the places staff open most (`rail: true` in `NAV`,
 `apps/admin/app/utils/shell.ts`), and the side panel with every destination and the red Staff tag (`HqNav`). Below
 1200 px the panel opens from the menu button in the top bar. An HQ page on `UiFrame` uses `topbar` and `aside`;
-it needs no `side` slot (HQ's panel is the navigation).
+it needs no `side` slot (HQ's panel is the navigation). HQ's older pages scroll the window; one on `UiFrame` gets a shell
+of exactly the window's height, as in the seller app.
 
 ## The kit: what is new
 
@@ -200,12 +224,13 @@ Additions to existing components are optional props:
 |---|---|
 | `UiButton` | `variant="danger-quiet"` (red text, no fill). Sizes are now 28 / 36 / 44 px |
 | `UiBadge` | `tone="alert"` (the red count). For a status use `UiChip` |
-| `UiAvatar` | `size="xs"` (26 px) |
+| `UiAvatar` | `size="xs"` (26 px). A person shows one letter, a workspace or store (`square`) two |
 | `UiIcon` | `stroke` (width); about 30 more icons (`utils/icons.ts`) |
 | `UiTable` | `#bulk` slot (`{ selected, clear }`), `current` (the row open in the end panel) |
 | `UiTooltip` | `side="start" \| "end"`, `keys` (a key cap) |
 | `UiMenu` | `placement="up-start" \| "up-end"`; write items as `UiMenuItem` |
 | `UiSheet` | `flush`, `#header` |
+| `UiSearchField` | Nothing new. In a filter row give it `class="w-full md:w-72"`: it fills its row on a phone |
 | `UiEmptyState` | `art="mark" \| "parcel"`, `art-size`, `centered`; the text now sits at the reading start |
 | `UiErrorState` | "Copy" beside the reference; `centered` |
 | `UiSpinner` | `size` |
@@ -220,7 +245,7 @@ New components:
 | `UiFeatureMark` | The one mark of a feature's state. `state`, `long?`, `plan?` | `<UiFeatureMark :state="mark('automations')" />` |
 | `UiFilterChip` | One filter that opens a menu or picker. `label`, `value?`, `count?`, `active?`, `clearable?`, `icon?`, `add?`; event `clear` | `<UiFilterChip :label="t('…')" :count="3" @clear="…" />` |
 | `UiDateRange` | Quick ranges and two months. Model `{ from, to } \| null`; `label`, `today`, `min`, `max`, `presets`, `clearable`, `compare` + `v-model:compare-on` | `<UiDateRange v-model="range" :label="…" :today="todayIn(zone)" />` |
-| `UiMultiSelect` | Pick several of many, with search. Model `string[]`; `label`, `options`, `placeholder`, `remote` + `@search`, `loading` | `<UiMultiSelect v-model="cities" :label="…" :options="…" />` |
+| `UiMultiSelect` | Pick several of many, with search. Model `string[]`; `label`, `options`, `placeholder`, `remote` + `@search`, `loading`; `hint`, `error`, `hide-label`, `disabled`, `max-shown`. With `remote`, put the options of values already chosen in the first `options` (their labels) | `<UiMultiSelect v-model="cities" :label="…" :options="…" />` |
 | `UiKpi` | A KPI card; a number counts up once. `label`, `value`, `hint?`, `tone?`, `loading?`, `to?` | `<UiKpi :label="…" :value="23" to="/confirmations" />` |
 | `UiNumber` | A number that counts up once, never on a poll. `value`, `still?` | `<UiNumber :value="count" />` |
 | `UiProgress` | A thin bar. `value`, `max?`, `label`, `valueText?`, `tone?` | `<UiProgress :value="72" tone="danger" :label="…" />` |
@@ -228,9 +253,9 @@ New components:
 | `UiBulkBar` | The bar above a list while rows are selected. `count`, `total?`; events `clear`, `select-all`; slot `note` | inside `UiTable`'s `#bulk`, or alone |
 | `UiSkeletonRows` | Skeletons shaped like the content. `shape`: `list`, `table`, `cards`, `lines`, `chat`; `rows` | `<UiSkeletonRows v-if="waiting" shape="list" />` |
 | `UiProblemState` | A page or panel that cannot be used, and who can change that. `kind`: `permission`, `feature-off`, `hidden`, `locked`, `soon`, `offline`, `suspended`, `unavailable`, `not-found` | `<UiProblemState kind="permission" :title="…" :body="…">…</UiProblemState>` |
-| `UiMenuItem`, `UiMenuDivider` | Rows of a `UiMenu`. `icon?`, `to?`, `href?`, `tone?`, `keys?`, `checked?`; slots `hint`, `icon`, `end` | `<UiMenuItem icon="edit" keys="E" @click="…">…</UiMenuItem>` |
+| `UiMenuItem`, `UiMenuDivider` | Rows of a `UiMenu`. `icon?`, `to?`, `href?`, `tone?`, `keys?`, `checked?` (one of several choices), `disabled?`; slots `hint`, `icon`, `end` | `<UiMenuItem icon="edit" keys="E" @click="…">…</UiMenuItem>` |
 | `UiKbd` | A key cap | `<UiKbd>Ctrl</UiKbd>` |
-| `UiThemePicker` | Light, dark, device. `compact?`, `block?` | `<UiThemePicker />` |
+| `UiThemePicker` | Light, dark, device. `compact?`, `block?`, `menu?` (inside a `UiMenu`) | `<UiThemePicker />` |
 | `UiListMotion` | A list whose rows glide. `tag?`, `keys?` | see "Motion" |
 | `UiTrik3D` | The 3D mark and parcel. `scene`, `size`, `still?`, `label?` | see "3D" |
 | `UiCommandBar` | The command bar. `items`, `recent?`, `search?`; event `ran` | the layout mounts it |
@@ -254,9 +279,9 @@ is the element's own style. Nothing blocks work: a click acts at once and the mo
 | Moment | How |
 |---|---|
 | Page change | Automatic (the layouts call `usePageMotion`): the page fades in and rises 6 px, 160 ms |
-| Rows arrive, move, leave | `<UiListMotion tag="ul" :keys="rows.map((r) => r.id)">` around keyed rows. It stays still when more than 12 rows change, while the pointer is over the list, and with reduced motion |
+| Rows arrive, move, leave | `<UiListMotion tag="ul" :keys="rows.map((r) => r.id)">` around keyed rows. **Always pass `keys`**: without them nothing moves. It stays still when more than 12 rows change, while the pointer is over the list, and with reduced motion. In a list longer than 12 rows only the new rows slide in; the rest take their places at once |
 | A new message | class `ui-rise` on the bubble; `<span class="ui-typing"><span /><span /><span /></span>` for the dots |
-| Order confirmed (the signature) | `const trikd = useTrikd({ onDone })`; `trikd.play()` at the press (send the request yourself, at once); `<UiTrikChip :playing="trikd.phase.value !== 'idle'">`; `trikd.hold(true)` while the pointer is on the row; `trikd.undo()` / `trikd.fail()`. On the order page and the chat bar pass `{ stay: true }`: nothing collapses |
+| Order confirmed (the signature) | `const trikd = useTrikd({ onDone })`; `trikd.play()` at the press (send the request yourself, at once); `<UiTrikChip :playing="trikd.phase.value !== 'idle'">`; `trikd.hold(true)` while the pointer is on the row; `trikd.undo()` / `trikd.fail()`. On the order page and the chat bar pass `{ stay: true }`: nothing collapses. In a queue, take the row out of the data in `onDone`; inside `UiListMotion` it then leaves by itself (there is no collapse component) |
 | Numbers | `<UiNumber>` or `useCountUp(() => value)`: once on first load, never on a poll |
 | Panels, sheets, menus | Built into `UiModal`, `UiSheet`, `UiMenu`, `UiFrame` |
 | Cards tilt | `useTilt(el)` + class `ui-tilt`: home, onboarding and landing cards, mouse only. Never tables or chat |
@@ -281,6 +306,8 @@ tokens.
   unmount.
 - **The flat drawing stays** with reduced motion, `Save-Data`, no WebGL, a small device (under 4 GB or 4 cores),
   under 40 px, or when the chunk fails to load. Below 40 px use `<BrandMark tone="tile">` directly.
+- It follows `scene`, `size` and the theme if they change, and goes back to the flat drawing when reduced motion is
+  turned on or the browser takes the WebGL context away.
 - `three` is imported by name in one file and only through `import()`; a test keeps it out of every other file.
   The landing site does not share the layer: its builder copies the two files or imports them by path.
 
@@ -307,6 +334,8 @@ detail('campaigns')    // { view, plan, newSince, seen, expected } | undefined
   route there) with a panel that explains itself: hidden, locked (with "See plans" for someone who manages billing),
   coming soon, and "turned off a moment ago" when it was on when the page opened. Never an error page. The rich
   locked and just-turned-on pages (W60, W61) replace the generic panel when they are built.
+- A link chosen at run time (`<component :is>`): `const NuxtLink = resolveComponent('NuxtLink')` in the script, never
+  `resolveComponent()` in the template (it builds to a dead tag; a test rejects it).
 - **Buttons and panels** of a flagged feature inside another page: `v-if="view('deposits') !== 'hidden'"`, with
   `<UiFeatureMark :state="…" />` inside the button for the other states.
 - It is a courtesy, never the guard: the API refuses too, and pages still handle its 404.
@@ -330,8 +359,8 @@ useCommandBar().provideSearch(async (query, signal) => {
 
 `CommandItem` and `CommandSearch` are in `layers/ui/utils/command.ts`. Results come grouped, three per group, best
 match first and already selected. A dangerous action sets `danger` and its `run` opens the confirm dialog
-(`useConfirm`): it never runs on Enter alone. To add an action for your area, add it to the list in
-`AppCommandBar.vue` in your PR (one line; say so).
+(`useConfirm`): it never runs on Enter alone. To add an action for your area (with the same `can(…)` and
+`enabled(…)` as its button), add it to the list in `AppCommandBar.vue` in your PR (one line; say so).
 
 ## What is not here
 
