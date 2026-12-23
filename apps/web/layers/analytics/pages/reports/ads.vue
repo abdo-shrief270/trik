@@ -164,7 +164,7 @@ const fxRates = computed(() => fx.data.value?.data ?? [])
             <template #cell-platform="{ row }">{{ platformName(row.platform) }}</template>
             <template #cell-path="{ row }"><span class="line-clamp-2 max-w-80 min-w-40 break-words" :title="path(row)"><bdi>{{ path(row) || '—' }}</bdi></span></template>
             <template #cell-spend="{ row }"><bdi>{{ money(row.spend, row.currency) }}</bdi></template>
-            <template #cell-converted="{ row }"><span v-if="row.spend_converted === null" class="text-caption text-muted">{{ t('reports.ads.noRate') }}</span><template v-else>{{ num(row.spend_converted / 100, 0) }}</template></template>
+            <template #cell-converted="{ row }"><span v-if="row.spend_converted === null" class="text-caption text-muted">{{ t('reports.ads.noRate') }}</span><template v-else>{{ amount(row.spend_converted) }}</template></template>
             <template #cell-impressions="{ row }">{{ num(row.impressions) }}</template>
             <template #cell-clicks="{ row }">{{ num(row.clicks) }}</template>
             <template #cell-source="{ row }"><UiChip>{{ t(`reports.ads.from.${row.source}`) }}</UiChip></template>

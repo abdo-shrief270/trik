@@ -146,7 +146,7 @@ const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
                   :rows="topProducts"
                 >
                   <template #cell-name="{ row }"><span class="line-clamp-2 break-words" :title="row.name"><bdi>{{ row.name }}</bdi></span></template>
-                  <template #cell-net="{ row }"><bdi dir="ltr" class="font-semibold whitespace-nowrap" :class="row.net < 0 ? 'text-danger' : 'text-success'">{{ row.net < 0 ? '−' : '' }}{{ num(Math.abs(row.net) / 100) }}</bdi></template>
+                  <template #cell-net="{ row }"><bdi dir="ltr" class="font-semibold whitespace-nowrap" :class="row.net < 0 ? 'text-danger' : 'text-success'">{{ row.net < 0 ? '−' : '' }}{{ num(minorToMajor(Math.abs(row.net), cur)) }}</bdi></template>
                 </UiTable>
                 <p v-if="loser" class="flex items-start gap-1.5 border-t border-line px-4 py-2.5 text-caption text-danger"><UiIcon name="alert" :size="14" class="mt-0.5 shrink-0" /><span>{{ t(loser.ads && loser.net + loser.ads >= 0 ? 'reports.profit.losesAfterAds' : 'reports.profit.loses', { name: loser.name }) }}</span></p>
                 <ReportMore :left="left" @more="more" />

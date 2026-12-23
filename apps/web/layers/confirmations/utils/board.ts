@@ -81,8 +81,8 @@ export function toggleBand(on: readonly RiskBand[], next: readonly string[]): Ri
 }
 
 /** How many filter groups (besides the stage) are on; an amount or date range counts once. */
-export function activeFilters(f: BoardFilters): number {
-  const q = boardQuery(f)
+export function activeFilters(f: BoardFilters, currency = 'EGP'): number {
+  const q = boardQuery(f, null, currency)
   return [
     q.owner !== undefined,
     q.governorate !== undefined,
