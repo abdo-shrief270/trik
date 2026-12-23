@@ -76,6 +76,9 @@ describe('connecting', function (): void {
     it("builds EasyOrders' install link with our callback and webhooks, for managers only", function (): void {
         [$callback, $webhook, $q, $url] = eoStartInstall($this->owner['headers']);
 
+        parse_str(explode('?', $url, 2)[1] ?? '', $params);
+        // the icon is a file of the web app: a link to nothing shows a broken picture on EasyOrders' install page
+        expect(is_file(base_path('../web/public'.parse_url((string) ($params['app_icon'] ?? '/none'), PHP_URL_PATH))))->toBeTrue();
         expect(str_starts_with($url, 'https://app.easy-orders.net/#/install-app?'))->toBeTrue()
             ->and($q['app_name'])->toBe('Trik')
             ->and($q['permissions'])->toBe('orders:read,orders:update')
