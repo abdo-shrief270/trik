@@ -10,7 +10,7 @@ export function useTeamPeople(sources: Parameters<typeof useReportExtra>[3] = []
   const { can } = usePermissions()
   const { enabled } = useFeatures()
   const { t } = useI18n()
-  const list = useReportExtra('team-people', () => can('workspace.members.view') && enabled('inbox'), () => useApi().GET('/team/agents', { params: inWorkspace() }), sources)
+  const list = useReportExtra('team-people', () => can('workspace.members.view') && enabled('inbox'), () => useApi().GET('/team/agents', { params: inWorkspace() }), sources, true)
   const people = computed<Agent[]>(() => list.data.value?.data ?? [])
   const byId = (id?: string | null) => people.value.find((p) => p.user_id === id) ?? null
   const nameOf = (id?: string | null, name?: string | null) => name ?? byId(id)?.name ?? t('reports.agents.unnamed')

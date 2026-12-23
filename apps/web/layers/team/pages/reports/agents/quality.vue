@@ -42,7 +42,7 @@ const every = ref<string>('week')
 const trendFrom = computed(() => (every.value === 'week' ? shiftDay(today.value, -83) : `${shiftMonth(today.value.slice(0, 7), -11)}-01`))
 const trend = useReport<{ agent_id: string; period: string; reviews: number; average: number }[]>('quality-trend', () => useApi().GET('/team/quality/scores', { params: { ...inWorkspace(), query: { from: trendFrom.value, to: today.value, interval: every.value as 'week' | 'month' } } }), [every, reload, quality])
 const inMonth = useReportExtra('quality-month', () => quality.value && month.value <= today.value.slice(0, 7), () => { const r = monthRange(month.value); return useApi().GET('/team/quality/scores', { params: { ...inWorkspace(), query: { from: r.from, to: r.to > today.value ? today.value : r.to, interval: 'month' } } }) }, [month, reload])
-const checklists = useReportExtra('checklists', () => quality.value, () => useApi().GET('/team/quality/checklists', { params: { ...inWorkspace(), query: { archived: '1' } } }), [reload])
+const checklists = useReportExtra('checklists', () => quality.value, () => useApi().GET('/team/quality/checklists', { params: { ...inWorkspace(), query: { archived: '1' } } }), [reload], true)
 const lists = computed<Checklist[]>(() => checklists.data.value?.data ?? [])
 const scoreRows = computed(() => {
   const long = agentScores(trend.data.value ?? [])

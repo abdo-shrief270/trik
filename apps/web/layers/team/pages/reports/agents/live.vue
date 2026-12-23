@@ -16,19 +16,24 @@ const { enabled } = useFeatures()
 const { timeZone } = useWorkspaceSettings()
 const { teams, nameOf: teamName } = useTeams()
 const phone = usePhone()
+const session = useSessionStore()
 
 const tick = ref(0)
 const report = useReport<Live>('live', () => useApi().GET('/team/supervision/live', { params: inWorkspace() }))
 const { byId, roleOf } = useTeamPeople([tick])
 const rules = useReportExtra('team-rules', () => can('workspace.teams.view') && enabled('inbox'), () => useApi().GET('/team/rules', { params: inWorkspace() }))
 const inboxReports = () => can('analytics.reports.view') && enabled('inbox')
-const times = useReportExtra('live-times', inboxReports, () => useApi().GET('/team/response-times', { params: { ...inWorkspace(), query: {} } }), [tick])
+const times = useReportExtra('live-times', inboxReports, () => useApi().GET('/team/response-times', { params: { ...inWorkspace(), query: {} } }), [tick], true)
 const performanceOn = () => enabled('reports') && can('analytics.reports.view')
 const today = computed(() => todayIn(timeZone.value))
 const performance = useReportExtra('live-today', performanceOn, () => useApi().GET('/analytics/agents', { params: { ...inWorkspace(), query: { from: today.value, to: today.value } } }), [today])
 
 // the last answer stays on screen while the next one is asked for; `at` is when it came
-const data = computed(() => report.data.value)
+const last = shallowRef<Live | null>(null)
+watch(() => session.workspaceId, () => (last.value = null))
+const data = computed(() => report.data.value ?? last.value)
+// a failed round is only a word in the top bar; the page's own error is for when there is nothing to show
+const shownReport = { ...report, data, failed: computed(() => report.failed.value && !data.value), pending: computed(() => report.pending.value && !data.value) }
 const at = ref(Date.now())
 const now = ref(Date.now())
 let asking = false
@@ -37,7 +42,7 @@ async function refresh() {
   asking = true
   try { await report.refresh() } finally { asking = false }
 }
-watch(() => report.data.value, (d) => { if (d) at.value = now.value = Date.now() })
+watch(() => report.data.value, (d) => { if (d) { last.value = d; at.value = now.value = Date.now() } })
 // the extras (names, targets) move slower than the queue: every sixth round, and after a move
 let round = 0
 let poll: ReturnType<typeof setInterval> | undefined
@@ -110,8 +115,7 @@ const queueLink = (id: string) => ({ path: '/inbox', query: { f: 'unassigned', t
       <span class="inline-flex items-center gap-1.5 text-caption text-muted max-md:order-last max-md:w-full"><span class="size-2 rounded-pill" :class="report.failed.value ? 'bg-risk-medium' : 'bg-online'" aria-hidden="true" />{{ t(report.failed.value ? 'reports.live.stopped' : 'reports.live.updated', { at: formatTime(new Date(at), locale, timeZone) }) }}</span>
     </template>
     <template #before><TeamTabs current="live" /></template>
-    <!-- a failed round keeps the last answer on screen; only the first one is the page's own error -->
-    <ReportBody :report="{ ...report, failed: computed(() => report.failed.value && !data), pending: computed(() => report.pending.value && !data) }">
+    <ReportBody :report="shownReport">
       <div v-if="data" class="space-y-4">
         <ReportKpis :items="kpis" :label="t('reports.team.live')" phone="cards" />
 

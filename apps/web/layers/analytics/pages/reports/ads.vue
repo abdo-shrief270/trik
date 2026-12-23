@@ -24,8 +24,8 @@ const session = useSessionStore()
 const report = useReport<Report>('ads', () => useApi().GET('/analytics/ads', { params: { ...inWorkspace(), query: { ...range.value } } }), [key])
 const { data } = report
 const reload = ref(0)
-const accounts = useReportExtra('ad-accounts', () => true, () => useApi().GET('/profit/ad-accounts', { params: inWorkspace() }), [reload])
-const fx = useReportExtra('fx-rates', () => true, () => useApi().GET('/profit/fx-rates', { params: inWorkspace() }), [reload])
+const accounts = useReportExtra('ad-accounts', () => true, () => useApi().GET('/profit/ad-accounts', { params: inWorkspace() }), [reload], true)
+const fx = useReportExtra('fx-rates', () => true, () => useApi().GET('/profit/fx-rates', { params: inWorkspace() }), [reload], true)
 const cur = computed(() => data.value?.currency ?? 'EGP')
 
 // daily spend: pages of rows, one platform or all
