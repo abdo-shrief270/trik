@@ -8,13 +8,17 @@
  *   </UiListMotion>
  *
  * `keys` (the rows' keys, in order) lets it stay still when it should: more than 12 rows changed at once (a new
- * page, a filter), the pointer is over the list (a row never jumps under the pointer), or reduced motion. Without
- * `keys` every change animates. No animation loops, and only transform and opacity move.
+ * page, a filter), the pointer is over the list (a row never jumps under the pointer), or reduced motion. In a list
+ * longer than 12 rows a new row slides in, but the others take their places at once: gliding a long list on every
+ * message is work the browser does while someone types. Without `keys` nothing moves (development warns).
+ * Only transform and opacity move, and there are no loops.
  */
 const props = withDefaults(defineProps<{ tag?: string; keys?: string[] }>(), { tag: 'div', keys: undefined })
 const reduced = useReducedMotion()
 const hovering = ref(false)
 const still = ref(false)
+const long = computed(() => !props.keys || props.keys.length > MAX_MOVING_ROWS)
+if (import.meta.dev && !props.keys) console.warn('[UiListMotion] pass `keys` (the rows\' keys, in order): without it no row moves')
 // decided before the DOM changes, so the classes are there when the rows move
 watch(() => props.keys, (now, before) => {
   if (!now || !before) return
@@ -27,7 +31,7 @@ watch(() => props.keys, (now, before) => {
     name="ui-list"
     :tag="tag"
     class="relative"
-    :class="{ 'ui-list-still': still || reduced }"
+    :class="{ 'ui-list-still': still || reduced || !keys, 'ui-list-long': long }"
     @pointerenter="hovering = true"
     @pointerleave="hovering = false"
   >

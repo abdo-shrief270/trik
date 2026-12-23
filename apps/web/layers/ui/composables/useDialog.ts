@@ -8,8 +8,9 @@ import { onMounted, ref, watch, type Ref } from 'vue'
 export function useDialog(open: Ref<boolean>, dismissible: () => boolean = () => true) {
   const dialog = ref<HTMLDialogElement | null>(null)
 
-  watch(open, (v) => {
-    const d = dialog.value
+  // the element is watched too: a dialog that only renders once its content is there (UiFrame's end panel, while the
+  // row's details load) opens when it arrives, whichever of the two comes first
+  watch([open, dialog], ([v, d]) => {
     if (!d) return
     if (v && !d.open) d.showModal()
     if (!v && d.open) d.close()

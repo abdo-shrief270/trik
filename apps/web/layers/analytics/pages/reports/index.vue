@@ -59,6 +59,7 @@ const quiet = computed(() => !!data.value && data.value.periods.every((p) => !p.
 const delivered = computed(() => shareOf(cur.value?.revenue.delivered_minor ?? 0, cur.value?.revenue.confirmed_minor ?? 0))
 const periods = computed(() => (['today', '7d', '30d'] as const).map((k) => ({ value: k as string, label: t(`reports.period.${k}`) })))
 const inboxOn = computed(() => enabled('inbox'))
+const NuxtLink = resolveComponent('NuxtLink') // not in the template: the build leaves the name there as text (a dead link)
 </script>
 
 <template>
@@ -127,12 +128,12 @@ const inboxOn = computed(() => enabled('inbox'))
           <p class="mt-4 border-t border-line pt-4 text-caption font-semibold text-muted">{{ t('reports.dash.now') }}</p>
           <ul class="mt-2 grid grid-cols-2 gap-3 text-sm">
             <li>
-              <component :is="inboxOn ? resolveComponent('NuxtLink') : 'div'" :to="inboxOn ? '/inbox' : undefined" class="block rounded-control bg-surface-sunken px-3 py-2.5" :class="{ 'hover:bg-indigo-soft': inboxOn }">
+              <component :is="inboxOn ? NuxtLink : 'div'" :to="inboxOn ? '/inbox' : undefined" class="block rounded-control bg-surface-sunken px-3 py-2.5" :class="{ 'hover:bg-indigo-soft': inboxOn }">
                 <span class="block text-title font-bold tabular-nums">{{ num(data.now.unread_conversations) }}</span><span class="text-muted">{{ t('reports.dash.unread') }}</span>
               </component>
             </li>
             <li>
-              <component :is="inboxOn ? resolveComponent('NuxtLink') : 'div'" :to="inboxOn ? { path: '/inbox', query: { od: '1' } } : undefined" class="block rounded-control px-3 py-2.5" :class="[data.now.overdue_conversations > 0 ? 'bg-warning-bg' : 'bg-surface-sunken', { 'hover:bg-indigo-soft': inboxOn && !data.now.overdue_conversations }]">
+              <component :is="inboxOn ? NuxtLink : 'div'" :to="inboxOn ? { path: '/inbox', query: { od: '1' } } : undefined" class="block rounded-control px-3 py-2.5" :class="[data.now.overdue_conversations > 0 ? 'bg-warning-bg' : 'bg-surface-sunken', { 'hover:bg-indigo-soft': inboxOn && !data.now.overdue_conversations }]">
                 <span class="block text-title font-bold tabular-nums" :class="{ 'text-warning': data.now.overdue_conversations > 0 }">{{ num(data.now.overdue_conversations) }}</span><span class="text-muted">{{ t('reports.dash.overdue') }}</span>
               </component>
             </li>

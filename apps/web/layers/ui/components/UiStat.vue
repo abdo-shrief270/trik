@@ -26,13 +26,15 @@ const props = defineProps({
   size: { type: String as PropType<'md' | 'lg'>, default: 'md' },
 })
 const { locale } = useI18n()
+// resolved here, not in the template: there the build leaves the name as text, and the card was a dead <nuxtlink>
+const NuxtLink = resolveComponent('NuxtLink')
 const shown = computed(() => (props.value === null || props.value === undefined ? '—' : typeof props.value === 'number' ? formatNumber(props.value, locale.value) : props.value))
 const arrow = computed(() => (props.deltaDirection === 'up' ? 'arrowUp' : props.deltaDirection === 'down' ? 'arrowDown' : props.deltaDirection === 'flat' ? 'minus' : null))
 </script>
 
 <template>
   <component
-    :is="to ? resolveComponent('NuxtLink') : 'div'"
+    :is="to ? NuxtLink : 'div'"
     :to="to"
     class="block rounded-card border border-line bg-surface px-4 py-3.5"
     :class="{ 'transition-colors duration-fast hover:bg-surface-hover': to }"

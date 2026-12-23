@@ -13,7 +13,7 @@ import type { RouteLocationRaw } from 'vue-router'
  *
  * Slots: default (the words), `hint` (a muted second part after the words), `end`.
  */
-defineProps({
+const props = defineProps({
   icon: { type: String as PropType<IconName>, default: undefined },
   to: { type: [String, Object] as PropType<RouteLocationRaw>, default: undefined },
   href: { type: String, default: undefined },
@@ -24,16 +24,18 @@ defineProps({
 })
 const { t } = useI18n()
 const NuxtLink = resolveComponent('NuxtLink')
+// a disabled link is drawn as a disabled button: a link has no disabled state of its own
+const kind = computed(() => (props.disabled ? 'button' : props.to ? 'link' : props.href ? 'outside' : 'button'))
 </script>
 
 <template>
   <component
-    :is="to ? NuxtLink : href ? 'a' : 'button'"
-    :to="to"
-    :href="href"
-    :target="href ? '_blank' : undefined"
-    :rel="href ? 'noopener' : undefined"
-    :type="to || href ? undefined : 'button'"
+    :is="kind === 'link' ? NuxtLink : kind === 'outside' ? 'a' : 'button'"
+    :to="kind === 'link' ? to : undefined"
+    :href="kind === 'outside' ? href : undefined"
+    :target="kind === 'outside' ? '_blank' : undefined"
+    :rel="kind === 'outside' ? 'noopener' : undefined"
+    :type="kind === 'button' ? 'button' : undefined"
     :role="checked === undefined ? 'menuitem' : 'menuitemradio'"
     :aria-checked="checked"
     :disabled="disabled || undefined"

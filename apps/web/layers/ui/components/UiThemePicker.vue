@@ -5,15 +5,17 @@
  *
  *   <UiThemePicker />
  *
- * `compact` shows icons only (each with its name for screen readers): the account menu, the phone "More" sheet.
+ * `compact` shows icons only (each with its name for screen readers): the phone "More" sheet, a page's top bar.
+ * `menu`: inside a UiMenu (the account menu), where the three are menu items the menu's own arrow keys reach.
  */
-withDefaults(defineProps<{ compact?: boolean; block?: boolean }>(), { compact: false, block: false })
+const props = withDefaults(defineProps<{ compact?: boolean; block?: boolean; menu?: boolean }>(), { compact: false, block: false, menu: false })
 const { t } = useI18n()
 const { choice, set } = useTheme()
 const icons = { light: 'sun', dark: 'moon', device: 'monitor' } as const
 const model = computed({ get: () => choice.value, set: (v) => set(v as ThemeChoice) })
 const refs = ref<HTMLButtonElement[]>([])
 function onKey(e: KeyboardEvent, i: number) {
+  if (props.menu) return
   const to = rovingIndex(e.key, i, THEME_CHOICES.length, { rtl: getComputedStyle(e.currentTarget as HTMLElement).direction === 'rtl' })
   if (to < 0) return
   e.preventDefault()
@@ -23,17 +25,17 @@ function onKey(e: KeyboardEvent, i: number) {
 </script>
 
 <template>
-  <div role="radiogroup" :aria-label="t('ui.theme.label')" class="inline-flex max-w-full gap-0.5 rounded-control bg-surface-sunken p-0.5" :class="block ? 'flex w-full' : 'self-start'">
+  <div :role="menu ? 'group' : 'radiogroup'" :aria-label="t('ui.theme.label')" class="inline-flex max-w-full gap-0.5 rounded-control bg-surface-sunken p-0.5" :class="block ? 'flex w-full' : 'self-start'">
     <button
       v-for="(c, i) in THEME_CHOICES"
       :key="c"
       ref="refs"
       type="button"
-      role="radio"
+      :role="menu ? 'menuitemradio' : 'radio'"
       :aria-checked="model === c"
       :aria-label="compact ? t(`ui.theme.${c}`) : undefined"
       :title="compact ? t(`ui.theme.${c}`) : undefined"
-      :tabindex="model === c ? 0 : -1"
+      :tabindex="!menu && model === c ? 0 : -1"
       class="relative inline-flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-chip px-2.5 font-medium whitespace-nowrap transition-colors duration-fast hit-44 max-md:h-10"
       :class="[block ? 'flex-1' : '', model === c ? 'bg-surface text-ink shadow-1' : 'text-muted hover:text-ink']"
       @click="model = c"

@@ -4,10 +4,11 @@
  *
  *   <UiAvatar :id="member.id" :name="member.name" size="sm" />
  *
+ * A person is one letter ("M"); a workspace or a store (`square`) is two ("LF").
  * Sizes: `xs` 26, `sm` 32, `md` 34 (a list row), `lg` 44. `square` for a workspace or a store.
  */
 const props = withDefaults(defineProps<{ name: string; id?: string; size?: 'xs' | 'sm' | 'md' | 'lg'; square?: boolean }>(), { id: undefined, size: 'md', square: false })
-const letters = computed(() => initials(props.name))
+const letters = computed(() => initials(props.name, props.square ? 2 : 1))
 const color = computed(() => tint(props.id ?? props.name))
 </script>
 

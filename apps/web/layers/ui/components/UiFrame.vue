@@ -14,7 +14,8 @@
  *   </UiFrame>
  *
  * - `title` is the page's one `h1`, at the start of the top bar. Without `title` and `#topbar` there is no top bar
- *   (a page that draws its own header).
+ *   (a page that draws its own header): then the buttons that open the folded panels are yours to draw too, through
+ *   the two models.
  * - `#side`: the page's primary button, then UiSideGroups. The layout's own head (the workspace switcher; HQ's name
  *   and search) sits above it. `side-label` names the panel, and is the text of the button that opens it when it
  *   is folded away.
@@ -22,7 +23,8 @@
  * - Widths: from `desk` (1200 px) all columns show. Below it the side panel opens from a button at the start of the
  *   top bar, and the end panel from a button at its end: as drawers on a tablet (768 to 1199, the rail stays), as
  *   bottom sheets on a phone (the bottom tabs stay). `v-model:side-open` / `v-model:aside-open` open and close
- *   those; at `desk` they are ignored (the columns are always there). Open the aside yourself when a row is picked.
+ *   those; at `desk` they are ignored (the columns are always there). Open the aside yourself when a row is picked:
+ *   setting `asideOpen` before the row's details have loaded is fine, the panel opens when `#aside` has something.
  * - The page scrolls inside the frame; the top bar and the panels stay put. `flush` removes the page's own scroller
  *   (a chat, a board that manages its own columns).
  */
@@ -55,9 +57,10 @@ onBeforeUnmount(() => {
   if (countedSide) host.sides.value--
 })
 
-// a folded panel closes when the window grows to where it is a column, and when the page changes
-watch(desk, (on) => { if (on) { sideOpen.value = false; asideOpen.value = false } })
-const route = useRoute()
+// A folded panel closes when the window grows to where it is a column. It also starts closed when the window shrinks
+// again: a page may have set `asideOpen` at `desk`, and a dialog must not jump up because a tablet was turned.
+watch(desk, () => { sideOpen.value = false; asideOpen.value = false })
+const route = useRoute() // the side panel holds links and filters: following one closes it
 watch(() => route.fullPath, () => { sideOpen.value = false })
 
 const side = useDialog(sideOpen)
@@ -73,7 +76,7 @@ provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'
 <template>
   <div class="flex min-h-0 min-w-0 flex-1" data-ui-frame>
     <!-- side panel, as a column -->
-    <aside v-if="$slots.side && layout.side === 'inline'" :aria-label="sideName" class="flex w-side shrink-0 flex-col overflow-y-auto border-e border-line bg-surface-page px-2.5 py-3.5">
+    <aside v-if="$slots.side && layout.side === 'inline'" :aria-label="sideName" class="relative flex w-side shrink-0 flex-col overflow-y-auto border-e border-line bg-surface-page px-2.5 py-3.5">
       <component :is="host.sideHead" v-if="host?.sideHead" class="mb-3" />
       <slot name="side" />
     </aside>
@@ -89,12 +92,13 @@ provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'
           <UiIcon name="sidebarEnd" :size="14" /><span class="max-w-32 truncate">{{ asideName }}</span>
         </UiButton>
       </header>
-      <div class="flex min-h-0 flex-1 flex-col" :class="flush ? '' : 'overflow-y-auto'"><slot /></div>
+      <!-- relative (every scroller here): absolutely positioned bits (sr-only text) scroll with the content, not the shell -->
+      <div class="relative flex min-h-0 flex-1 flex-col" :class="flush ? '' : 'overflow-y-auto'"><slot /></div>
     </div>
 
     <!-- end panel, as a column -->
     <Transition name="ui-aside">
-      <aside v-if="$slots.aside && layout.aside === 'inline'" :aria-label="asideName" class="w-aside shrink-0 overflow-y-auto border-s border-line bg-surface-page">
+      <aside v-if="$slots.aside && layout.aside === 'inline'" :aria-label="asideName" class="relative w-aside shrink-0 overflow-y-auto border-s border-line bg-surface-page">
         <slot name="aside" />
       </aside>
     </Transition>
@@ -118,7 +122,7 @@ provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'
             <UiIcon name="x" :size="16" />
           </button>
         </div>
-        <div v-if="sideOpen" class="min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-3.5">
+        <div v-if="sideOpen" class="relative min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-3.5">
           <component :is="host.sideHead" v-if="host?.sideHead" class="mb-3" />
           <slot name="side" />
         </div>
@@ -136,7 +140,7 @@ provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'
       @cancel="aside.onCancel"
       @click="aside.onBackdrop"
     >
-      <div class="flex flex-col overflow-y-auto bg-surface-page shadow-3" :class="layout.aside === 'drawer' ? 'h-full' : 'max-h-[85dvh] rounded-t-sheet pb-[env(safe-area-inset-bottom)]'">
+      <div class="relative flex flex-col overflow-y-auto bg-surface-page shadow-3" :class="layout.aside === 'drawer' ? 'h-full' : 'max-h-[85dvh] rounded-t-sheet pb-[env(safe-area-inset-bottom)]'">
         <span v-if="layout.aside === 'sheet'" class="mx-auto mt-2 h-1 w-10 shrink-0 rounded-pill bg-line" aria-hidden="true" />
         <slot v-if="asideOpen" name="aside" />
       </div>

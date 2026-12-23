@@ -38,7 +38,8 @@ const titleId = useId()
           <UiIcon name="x" :size="16" />
         </button>
       </header>
-      <div class="flex-1 overflow-y-auto px-4 py-3"><slot /></div>
+      <!-- relative: absolutely positioned bits in the content (sr-only text) scroll with it, instead of making the dialog itself scroll -->
+      <div class="relative flex-1 overflow-y-auto px-4 py-3"><slot /></div>
       <footer v-if="$slots.footer" class="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3"><slot name="footer" /></footer>
     </div>
   </dialog>

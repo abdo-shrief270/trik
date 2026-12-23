@@ -111,7 +111,7 @@ onMounted(() => { open.value = orders.value[2] ?? null })
 
       <div class="flex flex-col gap-3 px-gutter py-4">
         <div class="flex flex-wrap items-center gap-2">
-          <UiSearchField :model-value="''" :label="L('دوّر في الطلبات', 'Search orders')" :placeholder="L('رقم الطلب أو الاسم', 'Order #, name or phone')" class="w-72 max-w-full" />
+          <UiSearchField :model-value="''" :label="L('دوّر في الطلبات', 'Search orders')" :placeholder="L('رقم الطلب أو الاسم', 'Order #, name or phone')" class="w-full md:w-72" />
           <UiFilterChip icon="calendar" :label="L('آخر 30 يوم', 'Last 30 days')" />
           <UiFilterChip :label="L('الدفع', 'Payment')" :count="3" />
           <UiFilterChip add :label="L('ضيف فلتر', 'Add filter')" />

@@ -18,7 +18,7 @@ export function countUpValue(from: number, to: number, progress: number): number
   return to >= from ? Math.min(to, Math.round(v)) : Math.max(to, Math.round(v))
 }
 
-/** At most this many rows of a list move at once; a bigger change swaps in place (no layout animation on long lists). */
+/** At most this many rows of a list move at once; a bigger change swaps in place, and in a longer list nothing glides (no layout animation on long lists). */
 export const MAX_MOVING_ROWS = 12
 
 /** Should a list change animate? Not with reduced motion, not while the pointer is over the list, and not when more than `max` rows changed. */

@@ -43,11 +43,13 @@ const groups = computed(() => {
 })
 const flat = computed(() => groups.value.flatMap((g) => g.items))
 const active = ref(0)
+let moved = false // the person chose a row (arrows, pointer): results that arrive later must not put another one under Enter
 const optionId = (i: number) => `${listId}-o${i}`
 const indexOf = (item: CommandItem) => flat.value.indexOf(item)
 
 watch(text, () => {
   active.value = 0
+  moved = false
   clearTimeout(timer)
   abort?.abort()
   found.value = []
@@ -60,7 +62,11 @@ watch(text, () => {
     const mine = abort
     try {
       const items = await props.search!(q, mine.signal)
-      if (!mine.signal.aborted) found.value = items
+      if (mine.signal.aborted) return
+      const chosen = moved ? flat.value[active.value] : undefined
+      found.value = items
+      const at = chosen ? flat.value.findIndex((i) => i.id === chosen.id) : 0
+      active.value = Math.max(0, at)
     } catch {
       if (!mine.signal.aborted) failed.value = true
     } finally {
@@ -72,6 +78,7 @@ watch(open, async (on) => {
   if (on) {
     text.value = ''
     active.value = 0
+    moved = false
     await nextTick()
     input.value?.focus()
   } else {
@@ -96,9 +103,10 @@ function onKey(e: KeyboardEvent) {
   const n = flat.value.length
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
+    moved = true
     if (n) active.value = (active.value + (e.key === 'ArrowDown' ? 1 : -1) + n) % n
     nextTick(() => document.getElementById(optionId(active.value))?.scrollIntoView({ block: 'nearest' }))
-  } else if (e.key === 'Enter') {
+  } else if (e.key === 'Enter' && !e.isComposing) {
     e.preventDefault()
     const item = flat.value[active.value]
     if (item) void run(item, e.ctrlKey || e.metaKey)
@@ -106,6 +114,10 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault()
     text.value = ''
   }
+}
+function point(item: CommandItem) {
+  active.value = indexOf(item)
+  moved = true
 }
 const modeLabel = computed(() => (query.value.mode === 'all' ? null : t(`ui.command.mode.${query.value.mode}`)))
 </script>
@@ -119,7 +131,8 @@ const modeLabel = computed(() => (query.value.mode === 'all' ? null : t(`ui.comm
     @cancel="onCancel"
     @click="onBackdrop"
   >
-    <div class="flex max-h-[76dvh] flex-col overflow-hidden rounded-card border border-line bg-surface-raised shadow-3">
+    <!-- drawn while open only: a closed bar costs nothing when the lists behind it change -->
+    <div v-if="open" class="flex max-h-[76dvh] flex-col overflow-hidden rounded-card border border-line bg-surface-raised shadow-3">
       <div class="flex shrink-0 items-center gap-2.5 border-b border-line px-4">
         <UiIcon name="search" :size="18" class="text-muted" />
         <UiChip v-if="modeLabel" tone="info">{{ modeLabel }}</UiChip>
@@ -155,7 +168,7 @@ const modeLabel = computed(() => (query.value.mode === 'all' ? null : t(`ui.comm
             :aria-selected="indexOf(item) === active"
             class="flex min-h-9 cursor-pointer items-center gap-3 rounded-control px-2.5 py-1.5 max-md:min-h-11"
             :class="indexOf(item) === active ? 'bg-surface-selected' : ''"
-            @pointermove="active = indexOf(item)"
+            @pointermove="point(item)"
             @click="run(item, $event.ctrlKey || $event.metaKey)"
           >
             <slot name="icon" :item="item"><UiIcon :name="item.icon ?? (item.kind === 'action' ? 'bolt' : 'arrowEnd')" :size="16" class="text-muted" /></slot>

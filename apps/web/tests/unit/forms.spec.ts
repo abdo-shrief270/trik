@@ -51,6 +51,18 @@ describe('avatars', () => {
     expect(initials('  ')).toBe('?')
   })
 
+  it('one letter for a person, the first letter or digit whatever comes before it', () => {
+    expect(initials('Mona Adel', 1)).toBe('M')
+    expect(initials('منى عادل', 1)).toBe('م')
+    expect(initials('هنا مصطفى', 1)).toBe('هـ')
+    expect(initials('(نادين)', 1)).toBe('ن')
+    expect(initials('Nadine (you)')).toBe('NY')
+    expect(initials('Nadine (!)')).toBe('N')
+    expect(initials('+20 100 000 0000', 1)).toBe('2')
+    expect(initials('🎁 gifts', 1)).toBe('G')
+    expect(initials('...')).toBe('?')
+  })
+
   it('the same id always gets the same tint', () => {
     expect(tint('abc')).toBe(tint('abc'))
   })

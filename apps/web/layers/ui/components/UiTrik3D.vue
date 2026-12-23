@@ -36,16 +36,21 @@ const visible = useInView(root)
 let handle: TrikHandle | null = null
 let idle = 0
 let cancelled = false
+let loading = false
+const epoch = ref(0) // a WebGL canvas cannot be used again once its context was let go: a new drawing gets a new canvas
 const isMark = computed(() => props.scene === 'mark' || props.scene === 'success')
 
 function environment() {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }
-  let webgl = false
+  const env = { reduced: reduced.value, saveData: nav.connection?.saveData === true, webgl: true, deviceMemory: nav.deviceMemory, cores: nav.hardwareConcurrency, size: props.size }
+  if (!allow3D(env)) return env // no need to ask for a WebGL context
   try {
     const probe = document.createElement('canvas')
-    webgl = !!(probe.getContext('webgl2') ?? probe.getContext('webgl'))
-  } catch { webgl = false }
-  return { reduced: reduced.value, saveData: nav.connection?.saveData === true, webgl, deviceMemory: nav.deviceMemory, cores: nav.hardwareConcurrency, size: props.size }
+    const gl = probe.getContext('webgl2')
+    env.webgl = !!gl
+    gl?.getExtension('WEBGL_lose_context')?.loseContext() // browsers allow a handful of contexts per page: give it back
+  } catch { env.webgl = false }
+  return env
 }
 function palette(): TrikPalette {
   const css = getComputedStyle(document.documentElement)
@@ -56,7 +61,8 @@ function palette(): TrikPalette {
   }
 }
 async function load() {
-  if (handle || cancelled || !canvas.value || !allow3D(environment())) return
+  if (handle || loading || cancelled || !canvas.value || !allow3D(environment())) return
+  loading = true
   try {
     const { mountTrik3D } = await import('../utils/trik3d')
     if (cancelled || !canvas.value) return
@@ -67,7 +73,17 @@ async function load() {
   } catch {
     // no WebGL after all, or the chunk did not load: the flat drawing is already there
     live.value = false
+  } finally {
+    loading = false
   }
+}
+/** Back to the flat drawing, with everything freed. */
+function unload() {
+  live.value = false
+  if (!handle) return
+  handle.dispose()
+  handle = null
+  epoch.value++
 }
 /** Run only while it can be seen. */
 function sync() {
@@ -76,11 +92,25 @@ function sync() {
   else handle.stop()
 }
 function schedule() {
-  if (handle || cancelled) return
+  if (handle || loading || cancelled) return
+  unschedule()
   const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
   idle = ric ? ric(() => void load(), { timeout: 2000 }) : window.setTimeout(() => void load(), 300)
 }
+function unschedule() {
+  const cic = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback
+  if (idle) (cic ?? window.clearTimeout)(idle)
+  idle = 0
+}
 watch(visible, (on) => { if (on && !handle) schedule(); sync() })
+// "reduce motion" turned on while it is moving, another scene or size, another theme (the ground's colour): draw again
+const { theme } = useTheme()
+watch([reduced, () => props.scene, () => props.size, () => props.still, theme], async () => {
+  if (!handle) return
+  unload()
+  await nextTick()
+  if (visible.value) schedule()
+}, { flush: 'post' })
 function onPointer(e: PointerEvent) {
   if (!handle || e.pointerType === 'touch' || !root.value) return
   const r = root.value.getBoundingClientRect()
@@ -93,8 +123,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cancelled = true
   document.removeEventListener('visibilitychange', sync)
-  const cic = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback
-  if (idle) (cic ?? window.clearTimeout)(idle)
+  unschedule()
   handle?.dispose()
   handle = null
 })
@@ -125,6 +154,7 @@ onBeforeUnmount(() => {
         <path d="m45 40 2.5 2 4-6" style="stroke: var(--trik-color-on-lime)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
     </span>
-    <canvas ref="canvas" class="pointer-events-none absolute inset-0 size-full transition-opacity duration-base" :class="live ? '' : 'opacity-0'" :width="size" :height="size" />
+    <!-- webglcontextlost: the browser took the context back (a phone that slept, too many of them): the flat drawing again -->
+    <canvas :key="epoch" ref="canvas" class="pointer-events-none absolute inset-0 size-full transition-opacity duration-base" :class="live ? '' : 'opacity-0'" :width="size" :height="size" @webglcontextlost="$event.target === canvas && unload()" />
   </span>
 </template>

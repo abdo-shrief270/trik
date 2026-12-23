@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A dropdown: the trigger slot gets `toggle` and the ARIA props; items are any [role="menuitem"] in the panel.
+ * A dropdown: the trigger slot gets `toggle` and the ARIA props; items are any [role="menuitem"] (or menuitemradio / menuitemcheckbox) in the panel.
  * Arrow keys move, Home/End jump, Esc closes and returns focus, a click outside closes it.
  * `placement`: `start` / `end` open below the trigger, `up-start` / `up-end` above it; `side` opens beside it going
  * down, `side-up` beside it going up (a trigger at the bottom of the rail).
@@ -20,14 +20,16 @@ const id = useId()
 const triggerAttrs = computed(() => ({ 'aria-haspopup': 'menu' as const, 'aria-expanded': open.value, 'aria-controls': id }))
 
 function items(): HTMLElement[] {
-  return [...(panel.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])]
+  return [...(panel.value?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? [])] // and menuitemradio, menuitemcheckbox
 }
 
 async function toggle() {
   open.value = !open.value
   if (open.value) {
     await nextTick()
-    items()[0]?.focus()
+    // always inside the panel, so the arrows and Esc reach it even when there is nothing to pick
+    const target = items()[0] ?? panel.value
+    target?.focus()
   }
 }
 
@@ -67,8 +69,9 @@ defineExpose({ close })
         :id="id"
         ref="panel"
         role="menu"
+        tabindex="-1"
         :aria-label="props.label"
-        class="ui-menu absolute z-menu rounded-card border border-line bg-surface-raised p-1.5 text-ink shadow-2"
+        class="ui-menu absolute outline-none z-menu rounded-card border border-line bg-surface-raised p-1.5 text-ink shadow-2"
         :class="[
           props.width,
           props.placement === 'side' ? 'start-full top-0 ms-2 origin-top-left rtl:origin-top-right' : props.placement === 'side-up' ? 'start-full bottom-0 ms-2 origin-bottom-left rtl:origin-bottom-right' : props.placement.startsWith('up') ? 'bottom-full mb-1.5 origin-bottom' : 'top-full mt-1.5 origin-top',

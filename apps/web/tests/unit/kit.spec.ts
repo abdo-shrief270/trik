@@ -199,6 +199,16 @@ describe('kit source rules', () => {
     for (const f of readdirSync(dir)) expect(read(f), f).not.toMatch(/(?:text|border)-lime\b/)
   })
 
+  // In a template the build does not see the name and leaves it as text: the browser gets a dead <nuxtlink>.
+  it('no template calls resolveComponent()', () => {
+    for (const root of ['apps/web/app', 'apps/web/layers', 'apps/admin/app']) {
+      for (const f of readdirSync(join(repo, root), { recursive: true, encoding: 'utf8' }).filter((x) => x.endsWith('.vue') && !x.includes('node_modules'))) {
+        const src = readFileSync(join(repo, root, f), 'utf8')
+        expect(src.slice(src.search(/^<template/m)), `${root}/${f}`).not.toContain('resolveComponent(')
+      }
+    }
+  })
+
   it('UiInput calls useSlots() in setup, not inside a computed', () => {
     const src = kitFile('components/UiInput.vue')
     expect(src).toMatch(/^const slots = useSlots\(\)/m)

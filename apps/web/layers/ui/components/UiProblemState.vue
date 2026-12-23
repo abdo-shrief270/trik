@@ -29,9 +29,12 @@ const key = computed(() => ({ permission: 'permission', 'feature-off': 'featureO
 
 <template>
   <div class="flex flex-col px-4" :class="[compact ? 'py-5' : 'py-8', centered ? 'items-center justify-center text-center' : 'items-start text-start']">
-    <h2 class="flex items-center gap-2 font-semibold" :class="compact ? 'text-body' : 'text-title'" role="status">
-      <UiIcon :name="icons[kind]" :size="16" class="text-muted" />{{ title ?? t(`ui.problem.${key}.title`) }}
-    </h2>
+    <!-- the live region is around the heading, not on it: a role there would take the heading away from screen readers -->
+    <div role="status">
+      <h2 class="flex items-center gap-2 font-semibold" :class="compact ? 'text-body' : 'text-title'">
+        <UiIcon :name="icons[kind]" :size="16" class="text-muted" />{{ title ?? t(`ui.problem.${key}.title`) }}
+      </h2>
+    </div>
     <p class="mt-1 max-w-md text-muted"><slot name="body">{{ body ?? t(`ui.problem.${key}.body`) }}</slot></p>
     <div v-if="$slots.default" class="mt-3 flex flex-wrap gap-2" :class="centered ? 'justify-center' : ''"><slot /></div>
   </div>

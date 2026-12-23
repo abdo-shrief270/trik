@@ -128,8 +128,22 @@ function onDocPointer(e: Event) {
 }
 onMounted(() => document.addEventListener('pointerdown', onDocPointer))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
+// The panel is wide (two months): moved sideways when the chip sits near the far edge, so it never leaves the window.
+const shift = ref(0)
+function fit() {
+  shift.value = 0
+  void nextTick(() => {
+    const box = panelEl()?.getBoundingClientRect()
+    if (!box || phone.value) return
+    const room = document.documentElement.clientWidth - 8
+    shift.value = box.right > room ? room - box.right : box.left < 8 ? 8 - box.left : 0
+  })
+}
+onMounted(() => window.addEventListener('resize', fit))
+onBeforeUnmount(() => window.removeEventListener('resize', fit))
 watch(open, async (on) => {
   if (!on || phone.value) return
+  fit()
   await nextTick()
   panelEl()?.querySelector<HTMLElement>(`[data-day="${focusDay.value}"]`)?.focus()
 })
@@ -167,6 +181,7 @@ const dayClass = (day: string) => {
       :id="phone ? undefined : id"
       ref="panel"
       v-bind="phone ? { modelValue: open, title: label, 'onUpdate:modelValue': (v: boolean) => { if (!v) close(false) } } : { role: 'dialog', 'aria-label': label }"
+      :style="!phone && shift ? { translate: `${shift}px 0` } : undefined"
       :class="phone ? '' : 'absolute start-0 top-full z-menu mt-1.5 flex w-max max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface-raised text-ink shadow-2'"
     >
       <div :class="phone ? 'flex flex-col' : 'contents'">

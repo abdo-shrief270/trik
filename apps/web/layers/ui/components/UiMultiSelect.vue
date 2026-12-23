@@ -10,7 +10,10 @@ import type { SelectOption } from '../utils/select'
  * - The model is the list of chosen `value`s. Choices apply as they are ticked (a filter updates live); "Done"
  *   just closes.
  * - `options`: `{ value, label, count?, disabled? }`. Search ignores case, Arabic letter variants and diacritics.
- *   For a list too long to load, set `remote` and answer `@search` by replacing `options` (`loading` shows it).
+ *   For a list too long to load, set `remote` and answer `@search` by replacing `options` (`loading` shows it). A
+ *   chosen value whose option is not in the current answer keeps the label it was seen with; for values chosen
+ *   before the page opened, put their options in the first `options`.
+ * - It opens on a click, on typing or on ↓ (not on focus alone), and closes when focus leaves it.
  * - Keyboard: type to search, ↑ ↓ move, Space or Enter ticks, Backspace in an empty box removes the last choice,
  *   Esc closes and returns focus. It is a combobox with a multi-select listbox for screen readers.
  * - `hide-label` when a heading beside it already names it. `error` and `hint` as on every field.
@@ -40,15 +43,23 @@ const root = ref<HTMLElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
 
 const chosen = computed(() => new Set(model.value))
+// every option seen so far, so a choice keeps its label when a remote search replaces the options
+const known = shallowRef(new Map<string, SelectOption>())
+watch(() => props.options, (options) => {
+  const next = new Map(props.remote ? known.value : [])
+  for (const o of options) next.set(o.value, o)
+  known.value = next
+}, { immediate: true })
+const labelOf = (value: string) => known.value.get(value)?.label ?? value
 const matches = computed(() => (props.remote ? props.options : filterOptions(props.options, query.value)))
 // with a query: the matches, then what is selected; without: everything, selected or not, in its own order
 const rows = computed(() => {
   if (!query.value) return matches.value
   const hit = new Set(matches.value.map((o) => o.value))
-  return [...matches.value, ...props.options.filter((o) => chosen.value.has(o.value) && !hit.has(o.value))]
+  return [...matches.value, ...[...known.value.values()].filter((o) => chosen.value.has(o.value) && !hit.has(o.value))]
 })
 const firstSelectedRow = computed(() => (query.value ? matches.value.length : -1))
-const summary = computed(() => selectedSummary(props.options, model.value, props.maxShown))
+const summary = computed(() => selectedSummary([...known.value.values()], model.value, props.maxShown))
 const optionId = (i: number) => `${listId}-o${i}`
 
 function toggle(option: SelectOption) {
@@ -84,7 +95,16 @@ function onKey(e: KeyboardEvent) {
   }
   if (e.key === 'Backspace' && !query.value && model.value.length) model.value = model.value.slice(0, -1)
 }
-watch(query, (q) => { active.value = 0; if (props.remote) emit('search', q) })
+watch(query, (q) => {
+  if (q) show()
+  active.value = 0
+  if (props.remote) emit('search', q)
+})
+// Tab (or a click on another control) moves on: do not leave the list open behind it
+function onFocusOut(e: FocusEvent) {
+  const to = e.relatedTarget as Node | null
+  if (open.value && to && !root.value?.contains(to)) close(false)
+}
 function onDocPointer(e: Event) {
   if (open.value && root.value && !root.value.contains(e.target as Node)) close(false)
 }
@@ -95,7 +115,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 <template>
   <UiField :label="label" :hint="hint" :error="error" :hide-label="hideLabel">
     <template #default="{ id, describedBy: ids, invalid }">
-      <div ref="root" class="relative">
+      <div ref="root" class="relative" @focusout="onFocusOut">
         <div
           class="flex min-h-9 flex-wrap items-center gap-1 rounded-control border bg-surface px-1.5 py-1 transition-[border-color,box-shadow] duration-fast focus-within:border-indigo focus-within:shadow-focus max-md:min-h-11"
           :class="[error ? 'border-danger' : 'border-line-strong', disabled ? 'cursor-not-allowed bg-surface-sunken' : 'cursor-text']"
@@ -103,8 +123,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
         >
           <template v-if="open">
             <span v-for="v in model" :key="v" class="inline-flex items-center gap-1 rounded-chip bg-indigo-soft ps-1.5 pe-0.5 text-xs leading-5 font-medium text-indigo-strong">
-              {{ options.find((o) => o.value === v)?.label ?? v }}
-              <button type="button" class="relative grid size-4 place-items-center rounded-chip hit-44 hover:bg-indigo/15" :aria-label="t('ui.filters.remove', { label: options.find((o) => o.value === v)?.label ?? v })" @click.stop="model = toggleOne(model, v)"><UiIcon name="x" :size="10" /></button>
+              {{ labelOf(v) }}
+              <button type="button" class="relative grid size-4 place-items-center rounded-chip hit-44 hover:bg-indigo/15" :aria-label="t('ui.filters.remove', { label: labelOf(v) })" @click.stop="model = toggleOne(model, v)"><UiIcon name="x" :size="10" /></button>
             </span>
           </template>
           <template v-else>
@@ -127,8 +147,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
             :aria-describedby="ids"
             :disabled="disabled"
             :placeholder="model.length ? undefined : placeholder"
-            class="h-6 min-w-16 flex-1 bg-transparent px-1 text-body outline-none placeholder:text-muted disabled:cursor-not-allowed max-md:text-base"
-            @focus="show"
+            class="relative h-6 min-w-16 flex-1 bg-transparent px-1 text-body outline-none placeholder:text-muted disabled:cursor-not-allowed max-md:text-base"
             @keydown="onKey"
           >
           <UiIcon name="chevronDown" :size="14" class="me-1 shrink-0 text-muted" />
@@ -147,6 +166,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
                 class="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 max-md:min-h-11"
                 :class="[i === active ? 'bg-surface-hover' : '', o.disabled ? 'cursor-not-allowed opacity-55' : '']"
                 @pointermove="active = i"
+                @mousedown.prevent
                 @click="toggle(o)"
               >
                 <span class="grid size-4 shrink-0 place-items-center rounded-chip border-[1.5px]" :class="chosen.has(o.value) ? 'border-indigo bg-indigo text-white' : 'border-line-strong bg-surface'" aria-hidden="true"><UiIcon v-if="chosen.has(o.value)" name="check" :size="12" :stroke="3" /></span>

@@ -64,7 +64,7 @@ async function pick(next: AgentStatus, close: (refocus?: boolean) => void) {
       <UiMenuItem icon="keyboard" keys="?" @click="close(); shortcuts = true">{{ t('shortcuts.title') }}</UiMenuItem>
       <div class="flex items-center justify-between gap-3 px-2.5 py-1.5">
         <span class="text-ink">{{ t('ui.theme.label') }}</span>
-        <UiThemePicker compact />
+        <UiThemePicker compact menu />
       </div>
       <UiMenuDivider />
       <UiMenuItem icon="logout" tone="danger" @click="session.signOut()">{{ t('auth.signOut') }}</UiMenuItem>
