@@ -41,7 +41,7 @@ final class ContactActivity
 
     /**
      * The contact's events for the timeline, newest first, keyset on (created_at, id): one query, filtered by the active
-     * workspace as well as row-level security.
+     * workspace as well as row-level security, the merged contacts' lookup included (follow-up 2026-12-22).
      *
      * @param  array{0: CarbonImmutable, 1: string}|null  $before
      * @return list<array{id: string, type: string, at: CarbonImmutable, actor_id: string|null, data: array<string, mixed>}>
@@ -51,10 +51,10 @@ final class ContactActivity
         $rows = DB::select(
             // a merged customer's timeline includes the contacts merged into them (#273)
             'select id, type, actor_id, data, created_at from contacts_events where workspace_id = ?::uuid'
-            .' and contact_id in (select c.id from contacts_contacts c where c.id = ?::uuid or c.merged_into_id = ?::uuid)'
+            .' and contact_id in (select c.id from contacts_contacts c where c.workspace_id = ?::uuid and (c.id = ?::uuid or c.merged_into_id = ?::uuid))'
             .($before !== null ? ' and (created_at, id) < (?::timestamptz, ?::uuid)' : '')
             .' order by created_at desc, id desc limit ?',
-            [$this->tenant->require(), $contactId, $contactId, ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
+            [$this->tenant->require(), $this->tenant->require(), $contactId, $contactId, ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
         );
 
         return array_values(array_map(function (object $row): array {

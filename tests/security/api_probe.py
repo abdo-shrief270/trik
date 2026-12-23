@@ -13,6 +13,7 @@ import json
 import subprocess
 import sys
 import time
+import urllib.parse
 import uuid
 
 import requests
@@ -1048,6 +1049,13 @@ r = requests.post(BASE + "/webhooks/billing/fake", data=json.dumps({"payment_id"
                   headers={"Content-Type": "application/json", "X-Fake-Signature": "0" * 64}, timeout=30)
 status = data_sql(f"select status from billing_invoices where id = '{INVOICE}'")
 check("a gateway webhook with a bad signature is refused and pays nothing", r.status_code == 401 and status == "open", f"{r.status_code} {status}")
+# follow-up 2026-12-22: the billing webhook is throttled per IP like the payment and courier webhooks
+check("the billing webhook is rate limited (600 a minute)", r.headers.get("X-RateLimit-Limit") == "600", dict(r.headers))
+# follow-up 2026-12-22: the payer is only sent to an allow-listed checkout page (the fake gateway's is the web app's own)
+CHECKOUT_URL = urllib.parse.urlsplit((BILL.get("checkout") or {}).get("url") or "")
+check("the checkout URL is the gateway's allow-listed page, with no user info",
+      CHECKOUT_URL.scheme in ("http", "https") and CHECKOUT_URL.username is None and CHECKOUT_URL.path == "/settings/billing/fake-checkout"
+      and data_sql(f"select coalesce(checkout_url, '') from billing_payments where id = '{PAYMENT}'") == CHECKOUT_URL.geturl(), CHECKOUT_URL.geturl())
 r = requests.post(BASE + "/webhooks/billing/stripe", data="{}", headers={"Content-Type": "application/json"}, timeout=30)
 check("an unknown gateway's webhook is 404", r.status_code == 404, r.status_code)
 r = call("POST", f"/v1/billing/payments/{PAYMENT}/fake-complete", A["token"], A["ws"], {"outcome": "paid", "save_method": True})

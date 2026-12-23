@@ -54,30 +54,40 @@ final class ContactDirectory
         // is done, on a fresh snapshot. An erasure that held this number's contact (locked, deleted, tombstone written)
         // made the insert wait; the contact is created again when it commits, and its tombstone is seen here (#588: a
         // plain select would read the statement's first snapshot and miss it).
-        $written = DB::select(
-            'with w as (insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values '.implode(', ', $values)
-            .' on conflict (workspace_id, phone) do update set name = excluded.name, updated_at = now()'
-            .' where contacts_contacts.name is null and excluded.name is not null'
-            .' returning id, phone, name, (xmax = 0) as inserted)'
-            .' select id::text as id, phone::text as phone, name::text as name, inserted, null::text as hash from w'
-            .' union all select null, null, null, null, h from contacts_tombstone_hits(?::text[], (select count(*) from w)) as h',
-            [...$bindings, '{'.implode(',', array_filter(array_keys($hashes), fn (string $h): bool => ctype_xdigit($h))).'}'],
-        );
-        $created = [];
-        $tombstoned = [];
-        foreach ($written as $row) {
-            $r = (array) $row;
-            if (is_string($r['hash'] ?? null)) {
-                $tombstoned[$hashes[$r['hash']]] = true;
-            } elseif ((bool) ($r['inserted'] ?? false)) {
-                $created[] = ['id' => (string) $r['id'], 'phone' => (string) $r['phone'], 'name' => is_string($r['name'] ?? null) ? $r['name'] : null];
+        // The insert and the opt-outs given back to a re-created contact commit together (follow-up 2026-12-22): outside a
+        // transaction the contact would be visible, and reachable by a campaign, for the moment between the two
+        // statements, and lost its opt-out for good if the process died there. Inside the caller's transaction (the
+        // webhook drain) nothing is added: no savepoint, the same statement count.
+        $write = function () use ($values, $bindings, $hashes): array {
+            $written = DB::select(
+                'with w as (insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values '.implode(', ', $values)
+                .' on conflict (workspace_id, phone) do update set name = excluded.name, updated_at = now()'
+                .' where contacts_contacts.name is null and excluded.name is not null'
+                .' returning id, phone, name, (xmax = 0) as inserted)'
+                .' select id::text as id, phone::text as phone, name::text as name, inserted, null::text as hash from w'
+                .' union all select null, null, null, null, h from contacts_tombstone_hits(?::text[], (select count(*) from w)) as h',
+                [...$bindings, '{'.implode(',', array_filter(array_keys($hashes), fn (string $h): bool => ctype_xdigit($h))).'}'],
+            );
+            $created = [];
+            $tombstoned = [];
+            foreach ($written as $row) {
+                $r = (array) $row;
+                if (is_string($r['hash'] ?? null)) {
+                    $tombstoned[$hashes[$r['hash']]] = true;
+                } elseif ((bool) ($r['inserted'] ?? false)) {
+                    $created[] = ['id' => (string) $r['id'], 'phone' => (string) $r['phone'], 'name' => is_string($r['name'] ?? null) ? $r['name'] : null];
+                }
             }
-        }
-        $again = array_values(array_filter(array_column($created, 'phone'), fn (string $phone): bool => isset($tombstoned[$phone])));
-        if ($again !== []) {
-            // an erased customer who opted out comes back opted out (rare: only then another statement)
-            $this->consents->reapplyTombstones($again);
-        }
+            $again = array_values(array_filter(array_column($created, 'phone'), fn (string $phone): bool => isset($tombstoned[$phone])));
+            if ($again !== []) {
+                // an erased customer who opted out comes back opted out (rare: only then another statement)
+                $this->consents->reapplyTombstones($again);
+            }
+
+            return $created;
+        };
+        /** @var list<array{id: string, phone: string, name: string|null}> $created */
+        $created = DB::transactionLevel() > 0 ? $write() : DB::transaction($write);
         PublicContact::announceCreated($workspace, $created);
 
         return $this->redirected(array_map('strval', array_keys($phones)));

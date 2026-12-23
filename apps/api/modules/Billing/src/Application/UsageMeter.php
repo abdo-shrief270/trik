@@ -60,8 +60,8 @@ final class UsageMeter
     /**
      * For the overage decision on $orderId (under the subscription's row lock, AccessCache::confirmationBlocked): counts
      * the order on the meter (idempotent, like record()) and returns the period's orders that count before it, in one
-     * statement (billing polish 2026-12-22: the order's own `counted_at` comes back from the insert instead of a read of
-     * its own). They are:
+     * statement (billing polish 2026-12-22: the order's own `counted_at` comes back from the insert, or from its row in
+     * the same statement, instead of a read of its own). They are:
      *  - those already decided and let through (`gate` allowed);
      *  - those not sent for confirmation (`gate` unsent, #147 polish), whenever they entered: they used the room as soon
      *    as they were counted, so an order that entered after this one but was settled before its decision counts too
@@ -70,29 +70,53 @@ final class UsageMeter
      *    before it (by `counted_at`, then order id).
      * Held-back orders and the undecided ones that entered after it don't count, so two orders at the boundary can't
      * both be held back while the cap has room. An order that isn't on the meter (the store's history) is decided after
-     * every undecided order. The upsert's no-op update returns the order's row when it is already counted, even when
-     * another worker counted it after this statement's snapshot.
+     * every undecided order.
+     *
+     * The insert is `on conflict do nothing` (follow-up 2026-12-22: the former no-op `do update` wrote a new row version
+     * of an already counted order on every decision). An order already counted is found by a plain read in the same
+     * statement. Only when that read can't see it (another worker counted it after this statement's snapshot, or the
+     * order is the store's history) is the count asked again in a statement of its own, with a fresh snapshot: the
+     * result is the same as the locking upsert's, and the common path stays one statement.
      */
     public function recordAndCountBefore(string $orderId, CarbonImmutable $from, CarbonImmutable $to): int
     {
         $workspaceId = $this->tenant->require();
-
-        return (int) DB::scalar(
-            'with own as ('.self::insertSql('o.id = ?')
-            .' on conflict (workspace_id, order_id) do update set counted_at = billing_usage.counted_at returning counted_at)'
-            .' select count(*) as n from billing_usage u'
+        /** @var object{n: int|string, found: bool}|null $row */
+        $row = DB::selectOne(
+            'with ins as ('.self::insertSql('o.id = ?').' on conflict do nothing returning counted_at),'
+            .' own as (select counted_at from ins union all select counted_at from billing_usage where workspace_id = ? and order_id = ?)'
+            .' select count(*) as n, exists (select 1 from own) as found from billing_usage u'
             .' where u.workspace_id = ? and u.counted_at >= ? and u.counted_at < ? and u.order_id <> ?'
             ." and (u.gate in ('allowed', 'unsent') or (u.gate is null and (not exists (select 1 from own)"
-            .' or (u.counted_at, u.order_id) < ((select counted_at from own), ?::uuid))))',
-            [$workspaceId, $orderId, self::historyDays(), $workspaceId, $from, $to, $orderId, $orderId],
+            .' or (u.counted_at, u.order_id) < ((select min(counted_at) from own), ?::uuid))))',
+            [$workspaceId, $orderId, self::historyDays(), $workspaceId, $orderId, $workspaceId, $from, $to, $orderId, $orderId],
+        );
+        if ($row !== null && $row->found) {
+            return (int) $row->n;
+        }
+
+        // not visible to the statement's snapshot: read again (a new statement, a new snapshot)
+        $own = DB::table('billing_usage')->where('workspace_id', $workspaceId)->where('order_id', $orderId)->value('counted_at');
+
+        return (int) DB::scalar(
+            'select count(*) from billing_usage u'
+            .' where u.workspace_id = ? and u.counted_at >= ? and u.counted_at < ? and u.order_id <> ?'
+            ." and (u.gate in ('allowed', 'unsent') or (u.gate is null and (?::timestamptz is null"
+            .' or (u.counted_at, u.order_id) < (?::timestamptz, ?::uuid))))',
+            [$workspaceId, $from, $to, $orderId, $own, $own, $orderId],
         );
     }
 
-    /** Writes the overage decision for an order on the meter (no-op when the order isn't on it). Under the row lock. */
+    /**
+     * Writes the overage decision for an order on the meter (no-op when the order isn't on it, or already carries the
+     * same decision: a redelivery writes no new row version). Under the row lock.
+     */
     public function decide(string $orderId, bool $blocked): void
     {
+        $gate = $blocked ? 'blocked' : 'allowed';
         DB::table('billing_usage')->where('workspace_id', $this->tenant->require())->where('order_id', $orderId)
-            ->update(['gate' => $blocked ? 'blocked' : 'allowed']);
+            ->where(fn ($q) => $q->whereNull('gate')->orWhere('gate', '<>', $gate))
+            ->update(['gate' => $gate]);
     }
 
     /**

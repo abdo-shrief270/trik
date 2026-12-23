@@ -108,6 +108,25 @@ it('merges two customers and their conversations, keeps the history and undoes i
         ->and(inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->target)->value('email')))->toBeNull();
 });
 
+it('refuses to undo, with a clear problem, when a message just before the merge started a conversation for the merged-away customer (follow-up 2026-12-22)', function (): void {
+    $merge = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertCreated()->json('data');
+
+    // the race: the message resolved the source customer before the merge committed, and its conversation was created
+    // after it (reproduced by letting the source resolve to itself for that one delivery)
+    inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->source)->update(['merged_into_id' => null]));
+    deliver($this->inbox['number'], customerWrites(from: '201155556666', text: 'late', id: 'wamid.'.Str::random(10), pnid: $this->inbox['number']->external_id));
+    inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->source)->update(['merged_into_id' => $this->target]));
+    $late = inWs($this->ws, fn () => DB::table('inbox_conversations')->where('contact_id', $this->source)->value('id'));
+    expect($late)->not->toBeNull();
+
+    inboxAs($this->h)->postJson("/v1/crm/merges/{$merge['id']}/undo")->assertConflict()->assertJsonPath('code', 'merge-undo-new-conversation');
+    // nothing changed: the merge stands, the late conversation is still there, the undo can be told apart from a 500
+    expect(inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->source)->value('merged_into_id')))->toBe($this->target)
+        ->and(inWs($this->ws, fn () => DB::table('contacts_merges')->where('id', $merge['id'])->value('undone_at')))->toBeNull()
+        ->and(inWs($this->ws, fn () => DB::table('inbox_conversations')->where('id', $late)->exists()))->toBeTrue();
+});
+
 it('refuses undo after the window and merges that would loop', function (): void {
     $merge = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
         ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertCreated()->json('data');
@@ -147,4 +166,18 @@ it('merges two conversations from the inbox', function (): void {
     $agent = teammate($this->ws, WorkspaceRole::Agent);
     inboxAs($agent['headers'])->withHeader('Idempotency-Key', (string) Str::uuid())
         ->postJson("/v1/inbox/conversations/{$this->inbox['conversation']}/merge", ['conversation_id' => $this->sourceConversation])->assertForbidden();
+});
+
+it('reads a merged customer\'s timeline events with the workspace in every part of the query, not by row-level security alone (follow-up 2026-12-22)', function (): void {
+    inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertCreated();
+    $db = shardOf($this->ws);
+    $db->flushQueryLog();
+    $db->enableQueryLog();
+    $types = array_column(inboxAs($this->h)->getJson("/v1/contacts/{$this->target}/timeline")->assertOk()->json('data'), 'type');
+    $sql = collect($db->getQueryLog())->pluck('query')->first(fn (string $q): bool => str_contains($q, 'from contacts_events'));
+    $db->disableQueryLog();
+
+    expect($types)->toContain('contact_merged')
+        ->and($sql)->toContain('from contacts_contacts c where c.workspace_id = ?::uuid and (c.id = ?::uuid or c.merged_into_id = ?::uuid)');
 });
