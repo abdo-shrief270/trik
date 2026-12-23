@@ -11,7 +11,7 @@ export default defineNuxtConfig({
   app: {
     pageTransition: { name: 'page', mode: 'out-in' },
     head: {
-      htmlAttrs: { lang: 'ar' },
+      htmlAttrs: { lang: 'ar', dir: 'rtl' }, // the static 404.html has only these; every page sets its own
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
         // the header's surface, in each theme (the same values as --trik-surface-card)
