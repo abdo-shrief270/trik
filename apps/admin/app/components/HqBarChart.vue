@@ -24,7 +24,7 @@ export interface ChartPoint {
  * - A legend when there is more than one series, so colour is never the only key; segments keep a 2 px gap.
  * - A text alternative: "Show as a table" opens the same numbers as a real table.
  *
- *   <HqBarChart :title="t('x.orders')" :series="[{ id: 'count', label: t('x.orders'), color: 'bg-indigo' }]" :points="points" />
+ *   <HqBarChart :title="t('states.overview.ordersSeries')" :series="[{ id: 'count', label: t('states.overview.ordersSeries'), color: 'bg-indigo' }]" :points="points" />
  */
 const props = defineProps<{ title: string; series: ChartSeries[]; points: ChartPoint[]; emptyText: string }>()
 const { t, locale } = useI18n()
@@ -92,7 +92,7 @@ const table = ref(false)
           </div>
         </div>
       </div>
-      <!-- the readout: the hovered or focused bar, else how to read the chart -->
+      <!-- the readout: the hovered or focused bar, else how to read the chart (not on a touch screen: a tap shows the bar) -->
       <p class="mt-2 min-h-10 text-sm" data-test="chart-readout">
         <template v-if="shown">
           <span class="font-semibold">{{ day(shown.day, 'medium') }}</span>
@@ -100,7 +100,7 @@ const table = ref(false)
             <span class="h-0.5 w-3" :class="s.color" aria-hidden="true" /><span class="font-semibold tabular-nums">{{ num(shown.values[s.id] ?? 0) }}</span><span v-if="series.length > 1" class="text-muted">{{ s.label }}</span>
           </span>
         </template>
-        <span v-else :id="`${uid}-hint`" class="text-caption text-muted">{{ t('states.chart.hint') }}</span>
+        <span v-else :id="`${uid}-hint`" class="text-caption text-muted [@media(hover:none)]:sr-only">{{ t('states.chart.hint') }}</span>
       </p>
       <span v-if="shown" :id="`${uid}-hint`" class="sr-only">{{ t('states.chart.hint') }}</span>
     </template>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { auditSummary, clockTime, drillDuration, drillResult, drillRows, repoHealth, failed24hCapped, failedJobsProblemKey, failedJobsSearchState, searchedBackTo, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, userActionProblemKey, watchAnnouncement, watchLines } from '../../app/utils/admin'
+import { cronWords, auditSummary, clockTime, drillDuration, drillResult, drillRows, repoHealth, failed24hCapped, failedJobsProblemKey, failedJobsSearchState, searchedBackTo, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, userActionProblemKey, watchAnnouncement, watchLines } from '../../app/utils/admin'
 import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -328,5 +328,14 @@ describe('failed-jobs search state (#504)', () => {
     }
     expect(en.health.jobs.searchedBack).toContain('{when}')
     expect(ar.health.jobs.noMatchBack).toContain('{when}')
+  })
+})
+
+describe('the schedule in words', () => {
+  it('says the plain intervals, and leaves a daily or odd line as it is (its time zone is not ours to guess)', () => {
+    expect(cronWords('* * * * *')).toEqual({ key: 'minute', n: 1 })
+    expect(cronWords('*/15 * * * *')).toEqual({ key: 'minutes', n: 15 })
+    expect(cronWords('7 * * * *')).toEqual({ key: 'hour', n: 1 })
+    for (const line of ['0 9 * * *', '0 0 * * 0', '', '*/5 8 * * *']) expect(cronWords(line)).toBeNull()
   })
 })
