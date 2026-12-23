@@ -2144,6 +2144,28 @@ paths:
           type: string
           maxLength: 60
         description: 'Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat.'
+      - in: query
+        name: order
+        schema:
+          type: string
+          enum:
+          - none
+          - any
+          - awaiting_confirmation
+          - awaiting_deposit
+          - high_risk
+          - no_reply
+          - delivery_issue
+        description: 'By the customer''s open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller''s own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier''s last attempt failed). Needs `orders.orders.view`: 403 `orders-not-visible` without it.'
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - newest
+          - oldest_waiting
+          default: newest
+        description: '`oldest_waiting`: only the conversations a customer waits in for a person, the longest wait first. A cursor belongs to the sort it came from.'
       x-permission: inbox.conversations.view
       description: Requires the `inbox.conversations.view` permission in the workspace. Filters combine (and). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
@@ -2173,6 +2195,43 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /inbox/counts:
+    get:
+      tags:
+      - Inbox
+      operationId: inboxCounts
+      summary: Every number of the inbox's side panel in one call (W1)
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: inbox.conversations.view
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. Kept `meta.refresh_after` seconds for the whole team. There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: Counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxCounts'
+                  meta:
+                    type: object
+                    required:
+                    - refresh_after
+                    properties:
+                      refresh_after:
+                        type: integer
+                        description: Seconds
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /inbox/conversations/{conversation}:
     get:
       operationId: getConversation
@@ -2330,7 +2389,7 @@ paths:
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Each page also carries the internal notes of its time span (`notes`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Each page also carries the internal notes of its time span (`notes`) and, for people who may see orders, what happened to the customer's orders (`order_events`) and the payments they were asked for (`payments`) in the same span. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: Messages
@@ -2353,6 +2412,16 @@ paths:
                     items:
                       $ref: '#/components/schemas/InboxNote'
                     description: Internal notes written in the time span of this page (newest first), to show between the messages by `created_at`. Never sent to the customer.
+                  order_events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConversationOrderEvent'
+                    description: The customer's order events in this page's time span, newest first, to show between the messages by `at` (W1). Absent without `orders.orders.view`.
+                  payments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConversationPayment'
+                    description: 'Payment links and deposits asked for in this page''s time span, newest first (W1): where `payment_links` / `deposits` are on. Ask again on `order.updated`: the state changes. Absent without `orders.orders.view`.'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2502,8 +2571,53 @@ paths:
           type: string
           format: uuid
         description: Only orders of this branch (#291).
+      - in: query
+        name: payment
+        schema:
+          type: string
+          example: cod,deposit
+        description: 'Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery)'
+      - in: query
+        name: courier
+        schema:
+          type: string
+          maxLength: 200
+        description: Comma-separated couriers, as on the orders (`delivery.courier`; the counts list the workspace's own)
+      - in: query
+        name: source
+        schema:
+          type: string
+          example: shopify,chat
+        description: 'Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`'
+      - in: query
+        name: placed_from
+        schema:
+          type: string
+          format: date
+        description: From this day, in the workspace's time zone
+      - in: query
+        name: placed_to
+        schema:
+          type: string
+          format: date
+        description: To the end of this day, in the workspace's time zone
+      - in: query
+        name: profit
+        schema:
+          type: string
+          enum:
+          - profitable
+          - loss
+        description: 'By the order''s net profit as last computed (zero counts as profitable). Needs the `profit` feature and `profit.finance.read`: 403 `profit-not-visible` without them.'
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+        description: The order number (with or without `#`), the tracking number, the customer's name (Arabic letter forms ignored), or the start of their phone for people with `contacts.pii.view` (for the others a number simply finds nothing).
       x-permission: orders.orders.view
-      description: Requires the `orders.orders.view` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
+      description: Requires the `orders.orders.view` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag). Rows carry `net_profit` where the reader may see profit (the `profit` feature and `profit.finance.read`).
       responses:
         '200':
           description: Orders
@@ -2624,6 +2738,319 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /orders/counts:
+    get:
+      tags:
+      - Orders
+      operationId: orderCounts
+      summary: 'The orders list in numbers: per status, payment, courier, store and profit sign (W5)'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - new
+          - confirming
+          - awaiting_deposit
+          - confirmed
+          - ready_to_ship
+          - shipped
+          - delivered
+          - returned
+          - cancelled
+      - in: query
+        name: contact_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: needs_address_fix
+        schema:
+          type: boolean
+      - in: query
+        name: phone
+        schema:
+          type: string
+          maxLength: 40
+        description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can''t search by number): 403 `pii-required` without it.'
+      - in: query
+        name: branch_id
+        schema:
+          type: string
+          format: uuid
+        description: Only orders of this branch (#291).
+      - in: query
+        name: payment
+        schema:
+          type: string
+          example: cod,deposit
+        description: 'Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery)'
+      - in: query
+        name: courier
+        schema:
+          type: string
+          maxLength: 200
+        description: Comma-separated couriers, as on the orders (`delivery.courier`; the counts list the workspace's own)
+      - in: query
+        name: source
+        schema:
+          type: string
+          example: shopify,chat
+        description: 'Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`'
+      - in: query
+        name: placed_from
+        schema:
+          type: string
+          format: date
+        description: From this day, in the workspace's time zone
+      - in: query
+        name: placed_to
+        schema:
+          type: string
+          format: date
+        description: To the end of this day, in the workspace's time zone
+      - in: query
+        name: profit
+        schema:
+          type: string
+          enum:
+          - profitable
+          - loss
+        description: 'By the order''s net profit as last computed (zero counts as profitable). Needs the `profit` feature and `profit.finance.read`: 403 `profit-not-visible` without them.'
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+        description: The order number (with or without `#`), the tracking number, the customer's name (Arabic letter forms ignored), or the start of their phone for people with `contacts.pii.view` (for the others a number simply finds nothing).
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. The same filters as the list; kept 10 seconds. Returns 404 where orders are not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderCounts'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/exports:
+    get:
+      tags:
+      - Orders
+      operationId: listOrderExports
+      summary: Recent CSV exports of orders and the confirmation board
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: orders.orders.export
+      description: Requires `orders.orders.export` (owners and admins). The last 20. Returns 404 where `order_exports` is off (feature flag, none in production by default).
+      responses:
+        '200':
+          description: Exports
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderExport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Orders
+      operationId: createOrderExport
+      summary: Export the orders list or the confirmation board as CSV (W3, W5)
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - orders
+                  - board
+                status:
+                  type: string
+                  enum:
+                  - new
+                  - confirming
+                  - awaiting_deposit
+                  - confirmed
+                  - ready_to_ship
+                  - shipped
+                  - delivered
+                  - returned
+                  - cancelled
+                contact_id:
+                  type: string
+                  format: uuid
+                needs_address_fix:
+                  type: boolean
+                phone:
+                  type: string
+                  maxLength: 40
+                  description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can''t search by number): 403 `pii-required` without it.'
+                branch_id:
+                  type: string
+                  format: uuid
+                  description: Only orders of this branch (#291).
+                payment:
+                  type: string
+                  example: cod,deposit
+                  description: 'Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery)'
+                courier:
+                  type: string
+                  maxLength: 200
+                  description: Comma-separated couriers, as on the orders (`delivery.courier`; the counts list the workspace's own)
+                source:
+                  type: string
+                  example: shopify,chat
+                  description: 'Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`'
+                placed_from:
+                  type: string
+                  format: date
+                  description: 'Orders: a whole day in the workspace''s time zone. Board: as on the board.'
+                placed_to:
+                  type: string
+                  format: date
+                  description: 'Orders: a whole day in the workspace''s time zone. Board: as on the board.'
+                profit:
+                  type: string
+                  enum:
+                  - profitable
+                  - loss
+                  description: 'By the order''s net profit as last computed (zero counts as profitable). Needs the `profit` feature and `profit.finance.read`: 403 `profit-not-visible` without them.'
+                q:
+                  type: string
+                  minLength: 2
+                  maxLength: 100
+                  description: The order number (with or without `#`), the tracking number, the customer's name (Arabic letter forms ignored), or the start of their phone for people with `contacts.pii.view` (for the others a number simply finds nothing).
+                stage:
+                  type: string
+                  enum:
+                  - new
+                  - awaiting_customer
+                  - needs_call
+                  - confirmed
+                  - cancelled
+                  description: 'Board: one column; every open column (new, awaiting_customer, needs_call) without it'
+                owner:
+                  type: string
+                  description: '`me`, `unassigned` or a user id'
+                governorate:
+                  type: string
+                  maxLength: 8
+                  description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
+                min_total:
+                  type: integer
+                  minimum: 0
+                max_total:
+                  type: integer
+                  minimum: 0
+                min_risk:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                risk:
+                  type: string
+                  enum:
+                  - high
+                  - medium
+                  - low
+                  description: 'The refusal-risk band, relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off.'
+      x-permission: orders.orders.export
+      description: 'Requires `orders.orders.export` (owners and admins). `kind: orders` takes the list''s filters, `kind: board` the board''s (the other kind''s are ignored). Built in the queue, at most `ORDERS_EXPORTS_MAX_ROWS` (200,000) rows; the requester is emailed a link to the orders page, where they download it signed in; the file is deleted after `ORDERS_EXPORTS_TTL_HOURS` (72), or at once when a customer of the workspace is erased. Cells a spreadsheet would run as a formula are quoted. Phones are in clear, and net profit is there, only while the requester may see them when it is built. At most `ORDERS_EXPORTS_PER_DAY` (5) a day: 429 `export-limit`. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).'
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderExport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /orders/exports/{export}/download:
+    get:
+      operationId: downloadOrderExport
+      summary: Download an orders export
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: export
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.export
+      description: Requires `orders.orders.export`. 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).
+      responses:
+        '200':
+          description: The CSV
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: Not ready or expired
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /orders/{order}:
     get:
       operationId: getOrder
@@ -3411,6 +3838,15 @@ paths:
           minimum: 0
           maximum: 100
       - in: query
+        name: risk
+        schema:
+          type: string
+          enum:
+          - high
+          - medium
+          - low
+        description: 'The refusal-risk band, relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off.'
+      - in: query
         name: placed_from
         schema:
           type: string
@@ -3466,6 +3902,11 @@ paths:
                           waiting_seconds:
                             type: integer
                             description: 'Ageing timer: since the order was placed, or since it needed a call'
+                          ladder:
+                            oneOf:
+                            - $ref: '#/components/schemas/ConfirmationLadder'
+                            - type: 'null'
+                            description: The confirmation ladder (W3); null for an order that was never asked.
                   meta:
                     $ref: '#/components/schemas/CursorMeta'
         '401':
@@ -3479,7 +3920,7 @@ paths:
   /confirmation/bulk:
     post:
       operationId: bulkConfirmationAction
-      summary: Confirm, cancel or remind up to 100 orders
+      summary: Confirm, cancel, remind or put in the call queue, up to 100 orders
       tags:
       - Confirmation
       parameters:
@@ -3501,6 +3942,8 @@ paths:
                   - confirm
                   - cancel
                   - remind
+                  - call
+                  description: '`call` (W3): the reminders stop and the order joins the call queue with the reason `team_request` (422 where `call_queue` is off); `skipped` when it has a call already or no longer waits for confirmation.'
                 order_ids:
                   type: array
                   minItems: 1
@@ -3555,6 +3998,7 @@ paths:
                           - ok
                           - sent
                           - started
+                          - queued
                           - skipped
                           - not_found
                           - error
@@ -3569,6 +4013,109 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /confirmation/summary:
+    get:
+      tags:
+      - Confirmation
+      operationId: confirmationSummary
+      summary: The confirmation queue in numbers (W3)
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. The orders still waiting for the customer (the board's three open columns) by risk band and by city, and the deposits collected today (the workspace's own day). Kept 10 seconds. Returns 404 where orders are not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - open
+                    - risk
+                    - risk_bands
+                    - governorates
+                    - deposits_today
+                    properties:
+                      open:
+                        type: integer
+                      risk:
+                        oneOf:
+                        - type: object
+                          required:
+                          - high
+                          - medium
+                          - low
+                          - unscored
+                          properties:
+                            high:
+                              type: integer
+                            medium:
+                              type: integer
+                            low:
+                              type: integer
+                            unscored:
+                              type: integer
+                        - type: 'null'
+                        description: Null where `risk` is off.
+                      risk_bands:
+                        oneOf:
+                        - type: object
+                          required:
+                          - high_from
+                          - medium_from
+                          properties:
+                            high_from:
+                              type: integer
+                            medium_from:
+                              type: integer
+                        - type: 'null'
+                        description: 'The bands'' lowest scores: `high_from` is the seller''s own limit.'
+                      governorates:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - code
+                          - count
+                          properties:
+                            code:
+                              type:
+                              - string
+                              - 'null'
+                              description: 'As the board''s `governorate` filter; null: not known yet'
+                            count:
+                              type: integer
+                        description: Most orders first, at most 40
+                      deposits_today:
+                        oneOf:
+                        - type: array
+                          items:
+                            type: object
+                            required:
+                            - amount
+                            - currency
+                            - orders
+                            properties:
+                              amount:
+                                type: integer
+                              currency:
+                                type: string
+                              orders:
+                                type: integer
+                        - type: 'null'
+                        description: Per currency, minor units; null where `deposits` is off.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /commerce/stores:
     get:
       operationId: listStores
@@ -7928,6 +8475,20 @@ paths:
                   - 'null'
                   format: date-time
                   description: Required for maintenance
+                safe_ar:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 3
+                  maxLength: 500
+                  description: '"What is safe" (C11): both languages or neither; null in both clears it.'
+                safe_en:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 3
+                  maxLength: 500
+                  description: '"What is safe" (C11): both languages or neither; null in both clears it.'
               required:
               - kind
               - status
@@ -8025,6 +8586,20 @@ paths:
                     - store_sync
                     - realtime
                     - email
+                safe_ar:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 3
+                  maxLength: 500
+                  description: '"What is safe" (C11): both languages or neither; null in both clears it.'
+                safe_en:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 3
+                  maxLength: 500
+                  description: '"What is safe" (C11): both languages or neither; null in both clears it.'
               required:
               - status
               - body_ar
@@ -18026,6 +18601,12 @@ paths:
           - all
           - mine
           default: due
+      - in: query
+        name: reason
+        schema:
+          type: string
+          maxLength: 400
+        description: Comma-separated reasons (`Call.reason`; `meta.reasons` lists the queue's own)
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
       x-permission: confirmation.calls.work
@@ -18056,6 +18637,11 @@ paths:
                         type:
                         - string
                         - 'null'
+                      reasons:
+                        type: object
+                        additionalProperties:
+                          type: integer
+                        description: How many calls of this `scope` each reason has, whatever `reason` filters
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -20270,6 +20856,7 @@ paths:
         schema:
           type: string
           enum:
+          - open
           - requested
           - approved
           - rejected
@@ -20280,10 +20867,36 @@ paths:
           - exchanged
           - closed
           - cancelled
+        description: '`open`: every return not settled yet'
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - return
+          - exchange
+      - in: query
+        name: reason
+        schema:
+          type: string
+          enum:
+          - damaged
+          - wrong_item
+          - not_as_described
+          - size
+          - changed_mind
+          - late
+          - other
+      - in: query
+        name: courier
+        schema:
+          type: string
+          maxLength: 60
+        description: The courier that carried the order (`courier` in the rows)
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
       x-permission: orders.orders.view
-      description: Requires the `orders.orders.view` permission in the workspace. Newest first, cursor pages, optionally by status. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      description: Requires the `orders.orders.view` permission in the workspace. Newest first, cursor pages, with each order's number, customer name and courier (never the phone) and how many returns each filter value has. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
       responses:
         '200':
           description: Returns
@@ -20294,13 +20907,128 @@ paths:
                 required:
                 - data
                 - meta
+                - counts
                 properties:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/ReturnRequest'
+                      allOf:
+                      - $ref: '#/components/schemas/ReturnRequest'
+                      - type: object
+                        required:
+                        - order_number
+                        - customer_name
+                        - courier
+                        properties:
+                          order_number:
+                            type:
+                            - string
+                            - 'null'
+                          customer_name:
+                            type:
+                            - string
+                            - 'null'
+                          courier:
+                            type:
+                            - string
+                            - 'null'
+                            description: The courier that carried the order
                   meta:
                     $ref: '#/components/schemas/CursorMeta'
+                  counts:
+                    type: object
+                    required:
+                    - open
+                    - status
+                    - kind
+                    - reason
+                    - courier
+                    properties:
+                      open:
+                        type: integer
+                        description: Returns not settled yet
+                      status:
+                        type: object
+                        required:
+                        - requested
+                        - approved
+                        - rejected
+                        - pickup_booked
+                        - picked_up
+                        - received
+                        - refunded
+                        - exchanged
+                        - closed
+                        - cancelled
+                        properties:
+                          requested:
+                            type: integer
+                          approved:
+                            type: integer
+                          rejected:
+                            type: integer
+                          pickup_booked:
+                            type: integer
+                          picked_up:
+                            type: integer
+                          received:
+                            type: integer
+                          refunded:
+                            type: integer
+                          exchanged:
+                            type: integer
+                          closed:
+                            type: integer
+                          cancelled:
+                            type: integer
+                      kind:
+                        type: object
+                        required:
+                        - return
+                        - exchange
+                        properties:
+                          return:
+                            type: integer
+                          exchange:
+                            type: integer
+                      reason:
+                        type: object
+                        required:
+                        - damaged
+                        - wrong_item
+                        - not_as_described
+                        - size
+                        - changed_mind
+                        - late
+                        - other
+                        properties:
+                          damaged:
+                            type: integer
+                          wrong_item:
+                            type: integer
+                          not_as_described:
+                            type: integer
+                          size:
+                            type: integer
+                          changed_mind:
+                            type: integer
+                          late:
+                            type: integer
+                          other:
+                            type: integer
+                      courier:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - courier
+                          - count
+                          properties:
+                            courier:
+                              type: string
+                            count:
+                              type: integer
+                    description: Each facet under all the other filters
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -28285,7 +29013,42 @@ paths:
                     items:
                       $ref: '#/components/schemas/DuplicatePair'
                   meta:
-                    $ref: '#/components/schemas/CursorMeta'
+                    allOf:
+                    - $ref: '#/components/schemas/CursorMeta'
+                    - type: object
+                      required:
+                      - totals
+                      - last_scan
+                      properties:
+                        totals:
+                          type: object
+                          required:
+                          - open
+                          - merged
+                          - dismissed
+                          properties:
+                            open:
+                              type: integer
+                            merged:
+                              type: integer
+                            dismissed:
+                              type: integer
+                          description: Pairs per tab
+                        last_scan:
+                          oneOf:
+                          - type: object
+                            required:
+                            - at
+                            - customers
+                            properties:
+                              at:
+                                type: string
+                                format: date-time
+                              customers:
+                                type: integer
+                                description: Customers it looked at
+                          - type: 'null'
+                          description: 'Null: never scanned'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -31029,6 +31792,13 @@ paths:
                       maxLength: 200
                 enabled:
                   type: boolean
+                logo_url:
+                  type:
+                  - string
+                  - 'null'
+                  format: uri
+                  maxLength: 500
+                  description: 'The shop''s logo in the widget (A15): an https picture on the seller''s own site'
               required:
               - name
               - allowed_origins
@@ -31111,6 +31881,13 @@ paths:
                       maxLength: 200
                 enabled:
                   type: boolean
+                logo_url:
+                  type:
+                  - string
+                  - 'null'
+                  format: uri
+                  maxLength: 500
+                  description: 'The shop''s logo in the widget (A15): an https picture on the seller''s own site'
       responses:
         '200':
           description: OK
@@ -31305,7 +32082,15 @@ paths:
                     items:
                       $ref: '#/components/schemas/ChannelComment'
                   meta:
-                    $ref: '#/components/schemas/CursorMeta'
+                    allOf:
+                    - $ref: '#/components/schemas/CursorMeta'
+                    - type: object
+                      required:
+                      - open
+                      properties:
+                        open:
+                          type: integer
+                          description: Every open comment of the workspace, whatever the filters (W16)
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -33464,7 +34249,40 @@ paths:
                           type: boolean
                         push:
                           type: boolean
+                    deposit_paid:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
+                    order_refused:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
                     campaign_finished:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
+                    template_approved:
                       type: object
                       properties:
                         in_app:
@@ -34179,6 +34997,11 @@ paths:
                             type:
                             - string
                             - 'null'
+                          courier:
+                            type:
+                            - string
+                            - 'null'
+                            description: The courier of the parcel
                   meta:
                     $ref: '#/components/schemas/CursorMeta'
         '401':
@@ -35926,6 +36749,233 @@ components:
           - 'null'
           format: uuid
           description: 'The branch serving the order''s address (#291: district, else governorate or region, else the fallback branch), when the `branches` feature is on.'
+        net_profit:
+          oneOf:
+          - type: object
+            required:
+            - amount
+            - currency
+            - estimated
+            properties:
+              amount:
+                type: integer
+                description: 'Minor units of `currency`; negative: a loss'
+              currency:
+                type: string
+              estimated:
+                type: boolean
+                description: The order is still open, or a cost is missing
+          - type: 'null'
+          description: The order's profit after every cost (#220), in the workspace's currency, in the orders list only and only for people who may see it; null until it is computed.
+    OrderCounts:
+      title: OrderCounts
+      type: object
+      description: How many orders each filter value holds (W5), each facet counted under all the other filters.
+      required:
+      - total
+      - status
+      - payment
+      - courier
+      - source
+      - profit
+      properties:
+        total:
+          type: integer
+          description: Orders in the list with these filters
+        status:
+          type: object
+          required:
+          - new
+          - confirming
+          - awaiting_deposit
+          - confirmed
+          - ready_to_ship
+          - shipped
+          - delivered
+          - returned
+          - cancelled
+          properties:
+            new:
+              type: integer
+            confirming:
+              type: integer
+            awaiting_deposit:
+              type: integer
+            confirmed:
+              type: integer
+            ready_to_ship:
+              type: integer
+            shipped:
+              type: integer
+            delivered:
+              type: integer
+            returned:
+              type: integer
+            cancelled:
+              type: integer
+        payment:
+          type: object
+          required:
+          - cod
+          - prepaid
+          - deposit
+          properties:
+            cod:
+              type: integer
+            prepaid:
+              type: integer
+            deposit:
+              type: integer
+        courier:
+          type: array
+          items:
+            type: object
+            required:
+            - courier
+            - count
+            properties:
+              courier:
+                type: string
+              count:
+                type: integer
+          description: The 30 with the most orders
+        source:
+          type: object
+          required:
+          - chat
+          - shopify
+          - easyorders
+          - woocommerce
+          - custom
+          properties:
+            chat:
+              type: integer
+            shopify:
+              type: integer
+            easyorders:
+              type: integer
+            woocommerce:
+              type: integer
+            custom:
+              type: integer
+        profit:
+          oneOf:
+          - type: object
+            required:
+            - profitable
+            - loss
+            properties:
+              profitable:
+                type: integer
+              loss:
+                type: integer
+          - type: 'null'
+          description: Null for people who may not see profit.
+    OrderExport:
+      title: OrderExport
+      type: object
+      required:
+      - id
+      - kind
+      - status
+      - rows
+      - size
+      - error
+      - created_at
+      - ready_at
+      - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - orders
+          - board
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - ready
+          - failed
+          - expired
+        rows:
+          type:
+          - integer
+          - 'null'
+        size:
+          type:
+          - integer
+          - 'null'
+          description: Bytes
+        error:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ready_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ConfirmationLadder:
+      title: ConfirmationLadder
+      type: object
+      description: Where an order is on the confirmation ladder (#194, W3).
+      required:
+      - step
+      - status
+      - reason
+      - messages_sent
+      - reminders_sent
+      - max_reminders
+      - next_at
+      properties:
+        step:
+          type: string
+          enum:
+          - waiting
+          - whatsapp
+          - reminder
+          - call
+          - sms
+          - address
+          - change
+          - deposit
+          - done
+          - stopped
+          description: '`waiting`: the first message goes out within seconds; `address`, `change`, `deposit`: waiting for the customer to give it; `stopped`: could not be sent, or not asked.'
+        status:
+          type: string
+          description: The run's own status (GET /orders/{order}/confirmation), or `none` for a call without a run
+        reason:
+          type:
+          - string
+          - 'null'
+          description: Why it is there (a call's reason, or the run's outcome)
+        messages_sent:
+          type: integer
+        reminders_sent:
+          type: integer
+        max_reminders:
+          type: integer
+        next_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: The next reminder or escalation, or when the call is due
     WhatsAppMessage:
       title: WhatsAppMessage
       type: object
@@ -36599,6 +37649,334 @@ components:
           format: uuid
         match:
           $ref: '#/components/schemas/ConversationSearchMatch'
+        order:
+          oneOf:
+          - $ref: '#/components/schemas/ConversationOrder'
+          - type: 'null'
+          description: 'The customer''s most relevant open order (W1): one that needs someone first (to confirm, a deposit, a failed delivery), then the newest; null without an open order. Absent for people who may not see orders.'
+    ConversationOrder:
+      title: ConversationOrder
+      type: object
+      description: A customer's open order, as a conversation's row shows it (W1).
+      required:
+      - id
+      - number
+      - status
+      - delivery_status
+      - courier
+      - deposit
+      - needs_deposit
+      - needs_call
+      - on_hold
+      - risk
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        status:
+          type: string
+          enum:
+          - new
+          - confirming
+          - awaiting_deposit
+          - confirmed
+          - ready_to_ship
+          - shipped
+        delivery_status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - picked_up
+          - in_transit
+          - out_for_delivery
+          - failed_attempt
+          - delivered
+          - returned
+          - null
+        courier:
+          type:
+          - string
+          - 'null'
+        deposit:
+          oneOf:
+          - type: object
+            required:
+            - status
+            - due
+            properties:
+              status:
+                type: string
+                enum:
+                - requested
+                - paid
+                - waived
+              due:
+                $ref: '#/components/schemas/Money'
+          - type: 'null'
+        needs_deposit:
+          type: boolean
+          description: A deposit was asked for and is neither paid nor waived.
+        needs_call:
+          type:
+          - string
+          - 'null'
+          description: Why a person has to call (as `Call.reason`), or null.
+        on_hold:
+          type: boolean
+        risk:
+          oneOf:
+          - type: object
+            required:
+            - score
+            - band
+            properties:
+              score:
+                type: integer
+                minimum: 0
+                maximum: 100
+              band:
+                type: string
+                enum:
+                - high
+                - medium
+                - low
+          - type: 'null'
+          description: 'Relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it. Null when not scored, or where `risk` is off.'
+    InboxCounts:
+      title: InboxCounts
+      type: object
+      description: 'The inbox''s side panel in numbers (W1). Each number is the list''s own under the same filter: open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed).'
+      required:
+      - queues
+      - channels
+      - numbers
+      - teammates
+      - orders
+      - comments
+      properties:
+        queues:
+          type: object
+          required:
+          - open
+          - mine
+          - unassigned
+          - mentions
+          - snoozed
+          properties:
+            open:
+              type: integer
+            mine:
+              type: integer
+            unassigned:
+              type: integer
+            mentions:
+              type: integer
+            snoozed:
+              type: integer
+        channels:
+          type: object
+          required:
+          - whatsapp
+          - messenger
+          - instagram
+          - webchat
+          properties:
+            whatsapp:
+              type: integer
+            messenger:
+              type: integer
+            instagram:
+              type: integer
+            webchat:
+              type: integer
+        numbers:
+          type: array
+          items:
+            type: object
+            required:
+            - number_id
+            - count
+            properties:
+              number_id:
+                type: string
+                format: uuid
+              count:
+                type: integer
+          description: WhatsApp numbers with open conversations
+        teammates:
+          type: array
+          items:
+            type: object
+            required:
+            - user_id
+            - count
+            properties:
+              user_id:
+                type: string
+                format: uuid
+              count:
+                type: integer
+          description: Teammates with open conversations
+        orders:
+          oneOf:
+          - type: object
+            required:
+            - any
+            - awaiting_confirmation
+            - awaiting_deposit
+            - no_reply
+            - delivery_issue
+            properties:
+              any:
+                type: integer
+              awaiting_confirmation:
+                type: integer
+              awaiting_deposit:
+                type: integer
+              high_risk:
+                type: integer
+              no_reply:
+                type: integer
+              delivery_issue:
+                type: integer
+          - type: 'null'
+          description: Conversations per `order` filter; `high_risk` only where `risk` is on. Null for people who may not see orders.
+        comments:
+          type:
+          - integer
+          - 'null'
+          description: Open comments on posts and ads; null without `channels.comments.view`, or where Instagram and Messenger are off.
+    ConversationOrderEvent:
+      title: ConversationOrderEvent
+      type: object
+      description: Something that happened to one of the customer's orders, from its timeline (W1). Never an address or a free-text reason.
+      required:
+      - id
+      - type
+      - order_id
+      - order_number
+      - actor_id
+      - data
+      - at
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - created
+          - status_changed
+          - items_changed
+          - risk_action
+          - order_held
+          - hold_released
+          - needs_call
+          - address_fixed
+          - address_captured
+          - deposit_requested
+          - deposit_paid
+          - deposit_waived
+          - deposit_expired
+          - payment_link_sent
+          - payment_link_cancelled
+          - payment_link_expired
+          - paid_online
+          - payment_refunded
+          - shipment_created
+          - delivery_status
+          - return_requested
+        order_id:
+          type: string
+          format: uuid
+        order_number:
+          type: string
+        actor_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'The teammate; null: the customer, Trik, the store or the courier.'
+        data:
+          type: object
+          additionalProperties: true
+          description: 'What the type needs: `status_changed` {from, to, channel}; `items_changed` {before, after} (items with title, variant, quantity, unit_price, and the total); amounts in the order''s minor units; `risk_action` {action, score, threshold}.'
+        at:
+          type: string
+          format: date-time
+    ConversationPayment:
+      title: ConversationPayment
+      type: object
+      description: A payment the customer was asked for, with the state it is in now (W1). Never the link itself.
+      required:
+      - id
+      - order_id
+      - method
+      - purpose
+      - provider
+      - amount
+      - status
+      - message_id
+      - expires_at
+      - paid_at
+      - at
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        method:
+          type: string
+          enum:
+          - link
+          - transfer
+        purpose:
+          type: string
+          enum:
+          - order
+          - prepaid
+          - deposit
+        provider:
+          type:
+          - string
+          - 'null'
+          description: The gateway (`paymob`…); null for a transfer.
+        amount:
+          $ref: '#/components/schemas/Money'
+        status:
+          type: string
+          enum:
+          - open
+          - paid
+          - failed
+          - expired
+          - cancelled
+          - refunded
+          - waived
+        message_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The message that carried the link, when it is known.
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        at:
+          type: string
+          format: date-time
     WorkspaceBadges:
       title: WorkspaceBadges
       type: object
@@ -40801,6 +42179,19 @@ components:
           required:
           - ar
           - en
+        safe:
+          oneOf:
+          - type: object
+            required:
+            - ar
+            - en
+            properties:
+              ar:
+                type: string
+              en:
+                type: string
+          - type: 'null'
+          description: What customers don't have to worry about ("Nothing is lost…"), when staff wrote it (C11).
         started_at:
           type: string
           format: date-time
@@ -44883,6 +46274,17 @@ components:
           type: string
           format: uuid
           description: The WhatsApp number (#267)
+        order:
+          type: string
+          enum:
+          - none
+          - any
+          - awaiting_confirmation
+          - awaiting_deposit
+          - high_risk
+          - no_reply
+          - delivery_issue
+          description: As the list's `order` filter (W1)
     InboxView:
       title: InboxView
       type: object
@@ -48751,7 +50153,7 @@ components:
           - done
         reason:
           type: string
-          description: 'Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, send_failed…'
+          description: 'Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, send_failed, team_request…'
         priority:
           type: integer
           description: Order value (1 point per 100 EGP, up to 50) + risk score / 2 + waiting time (1 every 10 minutes, up to 50); +100 for a callback that is due
@@ -54959,6 +56361,11 @@ components:
                     type:
                     - string
                     - 'null'
+              logo_url:
+                type:
+                - string
+                - 'null'
+                format: uri
           - type: 'null'
     ChannelIdentity:
       title: ChannelIdentity
@@ -55116,6 +56523,47 @@ components:
         commented_at:
           type: string
           format: date-time
+        post:
+          oneOf:
+          - type: object
+            required:
+            - id
+            - caption
+            - picture_url
+            - permalink_url
+            - posted_at
+            - comments
+            - open
+            properties:
+              id:
+                type: string
+              caption:
+                type:
+                - string
+                - 'null'
+              picture_url:
+                type:
+                - string
+                - 'null'
+                format: uri
+              permalink_url:
+                type:
+                - string
+                - 'null'
+                format: uri
+              posted_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              comments:
+                type: integer
+                description: Comments kept on this post
+              open:
+                type: integer
+                description: Of those, the open ones
+          - type: 'null'
+          description: 'The post it is on (W16). Caption, picture and address only as far as Meta''s webhooks said them: null for posts from before the account was connected and for Instagram. Meta''s picture addresses expire.'
     CommentRule:
       title: CommentRule
       type: object
@@ -55631,6 +57079,19 @@ components:
           - string
           - 'null'
           description: 'Locked: the cheapest plan that includes it.'
+        plan_names:
+          oneOf:
+          - type: object
+            required:
+            - ar
+            - en
+            properties:
+              ar:
+                type: string
+              en:
+                type: string
+          - type: 'null'
+          description: That plan's name, as on the pricing page.
         expected_at:
           type:
           - string
@@ -55699,7 +57160,10 @@ components:
           - customer_replied
           - order_needs_call
           - delivery_failed
+          - deposit_paid
+          - order_refused
           - campaign_finished
+          - template_approved
           - daily_summary
         target:
           type:
@@ -55715,6 +57179,7 @@ components:
               - conversation
               - order
               - campaign
+              - template
             id:
               type: string
               format: uuid
@@ -55802,7 +57267,10 @@ components:
                 - customer_replied
                 - order_needs_call
                 - delivery_failed
+                - deposit_paid
+                - order_refused
                 - campaign_finished
+                - template_approved
                 - daily_summary
               kind:
                 type: string
