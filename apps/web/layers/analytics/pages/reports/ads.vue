@@ -82,7 +82,7 @@ const kpis = computed<ReportKpi[]>(() => {
 /** 1 back for every 1 spent is where an ad stops costing more than it sells (before the products' own cost). */
 const roasTone = (r: number | null) => (r === null ? 'default' : r < 1 ? 'danger' : r >= 4 ? 'success' : 'default')
 const loser = computed(() => [...(data.value?.ads ?? [])].filter(losingAd).sort((a, b) => b.spend - a.spend)[0] ?? null)
-const amount = (minor: number) => num(minor / 100, 0)
+const amount = (minor: number) => num(minorToMajor(minor, cur.value), 0)
 interface Line { id: string; ad: Ad | null; name: string; campaign: string; chats: string; orders: string; ordersShare: string; delivered: string; deliveredShare: string; revenue: string; spend: string; complete: boolean; roas: string; tone: 'default' | 'danger' | 'success'; per: string }
 const lines = computed<Line[]>(() => {
   const rows: Line[] = shown.value.map((a) => ({

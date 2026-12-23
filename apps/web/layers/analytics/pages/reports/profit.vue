@@ -51,7 +51,7 @@ const kpis = computed<ReportKpi[]>(() => {
   ]
 })
 const chart = computed(() => (data.value ? everyDay(data.value, data.value.groups, (g) => g.key) : []).map(({ date, row }) => ({ date, values: row ? [row.profit] : [] })))
-const compact = (minor: number) => { const v = minor / 100; return Math.abs(v) >= 1000 ? t('reports.chart.thousand', { n: num(v / 1000, 1) }) : num(v) }
+const compact = (minor: number) => { const v = minorToMajor(minor, cur.value); return Math.abs(v) >= 1000 ? t('reports.chart.thousand', { n: num(v / 1000, 1) }) : num(v) }
 const best = computed(() => [...(data.value?.groups ?? [])].sort((a, b) => b.profit - a.profit)[0] ?? null)
 const steps = computed(() => {
   const s = funnel.data.value?.data.stages
