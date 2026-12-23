@@ -24,7 +24,7 @@ const tablet = useMediaQuery(FRAME_QUERY.tablet)
     ref="dialog"
     :aria-label="t('notify.title')"
     class="m-0 max-h-none max-w-none bg-transparent p-0 text-ink"
-    :class="tablet ? 'ui-dialog ms-17 me-auto mt-auto mb-3 w-105 backdrop:bg-transparent' : 'ui-sheet mt-auto w-full'"
+    :class="tablet ? 'ui-dialog ms-17 me-auto mt-auto mb-3 w-105 backdrop:!bg-transparent' : 'ui-sheet mt-auto w-full'"
     data-notifications-drawer
     @close="onClose"
     @cancel="onCancel"

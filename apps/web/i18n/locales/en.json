@@ -1031,7 +1031,8 @@
         "free_tier": "Replies inside the 24 hours use this number's free monthly messages."
       },
       "paid": "Paid reply",
-      "paidHint": "This number has used its free messages for the month, so a reply now is billed as a service message."
+      "paidHint": "This number has used its free messages for the month, so a reply now is billed as a service message.",
+      "short": "Free"
     },
     "channel": {
       "all": "All channels",

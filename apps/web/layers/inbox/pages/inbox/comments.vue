@@ -220,7 +220,7 @@ useShortcuts({ j: () => move(1), k: () => move(-1), r: () => composer.value?.foc
           <template v-if="comment">
             <UiAvatar :id="comment.author?.id ?? comment.id" :name="author" size="md" class="max-md:hidden" />
             <div class="min-w-0 flex-1">
-              <component :is="md ? 'h2' : 'h1'" class="truncate font-semibold" dir="auto">{{ author }}</component>
+              <component :is="md ? 'h2' : 'h1'" class="truncate font-semibold"><bdi>{{ author }}</bdi></component>
               <p class="truncate text-caption text-muted">{{ t('comments.commentOn', { channel: t(`comments.channel.${channelOf(comment)}`) }) }}<template v-if="comment.post_id"> · {{ t('comments.onPost') }} <bdi dir="ltr">{{ shortPostId(comment.post_id) }}</bdi></template></p>
             </div>
             <template v-if="mayReply">

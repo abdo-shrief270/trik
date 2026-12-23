@@ -93,7 +93,7 @@ const waiting = useDelayedLoading(() => list.loading.value)
           <li v-for="p in list.pairs.value" :key="p.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-3.5 py-2.5 last:border-0" :class="pair?.id === p.id ? 'bg-surface-selected' : ''" data-pair>
             <span class="flex shrink-0 -space-x-2 rtl:space-x-reverse" aria-hidden="true"><UiAvatar v-for="(c, i) in p.contacts" :id="c?.id" :key="i" :name="nameOf(c)" size="xs" /></span>
             <div class="min-w-0 flex-1 basis-40">
-              <p class="truncate font-semibold">{{ t('customerSafety.merge.and', { a: nameOf(p.contacts[0]), b: nameOf(p.contacts[1]) }) }}</p>
+              <p class="truncate font-semibold">{{ t('customerSafety.merge.and', { a: isolate(nameOf(p.contacts[0])), b: isolate(nameOf(p.contacts[1])) }) }}</p>
               <p v-if="pairIsWhole(p)" class="truncate text-caption text-muted"><bdi dir="ltr">{{ formatPhone(p.contacts[0]?.phone) }}</bdi> · <bdi dir="ltr">{{ formatPhone(p.contacts[1]?.phone) }}</bdi></p>
               <p v-else class="text-caption text-muted">{{ t('customerSafety.merge.gone') }}</p>
             </div>
@@ -104,9 +104,16 @@ const waiting = useDelayedLoading(() => list.loading.value)
         </ul>
         <div v-if="list.hasMore.value" class="border-t border-line-soft px-3.5 py-3"><UiButton size="sm" variant="secondary" :loading="list.loadingMore.value" @click="list.more()">{{ t('ui.pagination.more') }}</UiButton></div>
       </section>
+
+      <!-- a phone: the recent merges follow the pairs (W63-M) -->
+      <section v-if="!md" :aria-label="t('customerSafety.merge.recent')">
+        <h2 class="font-semibold">{{ t('customerSafety.merge.recent') }}</h2>
+        <p class="mb-2.5 text-caption text-muted">{{ t('customerSafety.merge.recentHint') }}</p>
+        <MergeHistory :history="history" @undone="list.reload()" />
+      </section>
     </div>
 
-    <template v-if="allowed" #aside>
+    <template v-if="allowed && md" #aside>
       <UiEndPanel :title="t('customerSafety.merge.recent')" :closable="false">
         <p class="text-caption text-muted">{{ t('customerSafety.merge.recentHint') }}</p>
         <MergeHistory :history="history" @undone="list.reload()" />

@@ -24,7 +24,7 @@ const waiting = useDelayedLoading(() => review.loading.value)
 const split = computed(() => mergeDifferences(rows.value))
 const shown = computed(() => (md.value || all.value ? rows.value : split.value.differing))
 const label = (r: MergeRow) => r.attribute?.label ?? t(`customerSafety.merge.rows.${r.id}`)
-const note = (r: MergeRow) => (r.note ? t(`customerSafety.merge.notes.${r.note}`, { name: nameOf(other.value) }) : '')
+const note = (r: MergeRow) => (r.note ? t(`customerSafety.merge.notes.${r.note}`, { name: isolate(nameOf(other.value)) }) : '')
 const busy = computed(() => actions.merge.busy.value || actions.dismissing.value)
 
 async function merge() {
@@ -34,7 +34,7 @@ async function merge() {
   try {
     const result = await actions.merge.run(k.id, o.id)
     if (!result) return
-    toast.success(t('customerSafety.merge.done', { name: nameOf(k) }))
+    toast.success(t('customerSafety.merge.done', { name: isolate(nameOf(k)) }))
     emit('merged', result, k as unknown as CrmCustomer, o as unknown as CrmCustomer)
   } catch (e) {
     failure.value = explain(e)
@@ -115,10 +115,10 @@ async function dismiss() {
       </div>
 
       <div class="space-y-2.5 px-3.5 py-3">
-        <UiAlert v-for="w in warnings" :key="w.code === 'optOut' ? w.purpose : w.code" tone="warning">{{ t(w.code === 'optOut' ? `customerSafety.merge.warnOptOut.${w.purpose}` : 'customerSafety.merge.warnBlock', { other: nameOf(other), keeper: nameOf(keeper) }) }}</UiAlert>
+        <UiAlert v-for="w in warnings" :key="w.code === 'optOut' ? w.purpose : w.code" tone="warning">{{ t(w.code === 'optOut' ? `customerSafety.merge.warnOptOut.${w.purpose}` : 'customerSafety.merge.warnBlock', { other: isolate(nameOf(other)), keeper: isolate(nameOf(keeper)) }) }}</UiAlert>
         <UiAlert v-if="failure" tone="danger" live="assertive">{{ failure }}</UiAlert>
         <div class="flex flex-wrap items-center gap-2">
-          <UiButton class="max-md:basis-full" :size="md ? 'md' : 'lg'" :loading="actions.merge.busy.value" :disabled="busy" data-merge-confirm @click="merge"><MergeGlyph name="merge" /><span class="max-w-56 truncate">{{ t('customerSafety.merge.confirm', { name: nameOf(keeper) }) }}</span></UiButton>
+          <UiButton class="max-md:basis-full" :size="md ? 'md' : 'lg'" :loading="actions.merge.busy.value" :disabled="busy" data-merge-confirm @click="merge"><MergeGlyph name="merge" /><span class="max-w-56 truncate">{{ t('customerSafety.merge.confirm', { name: isolate(nameOf(keeper)) }) }}</span></UiButton>
           <UiButton v-if="pairId" variant="secondary" class="max-md:flex-1" :size="md ? 'md' : 'lg'" :loading="actions.dismissing.value" :disabled="busy" data-merge-dismiss @click="dismiss">{{ t('customerSafety.merge.dismiss') }}</UiButton>
           <UiButton variant="ghost" class="max-md:flex-1" :size="md ? 'md' : 'lg'" :disabled="busy" @click="emit('later')">{{ t('customerSafety.merge.later') }}</UiButton>
           <span class="text-caption text-muted md:ms-auto">{{ t('customerSafety.merge.undoNote') }}</span>

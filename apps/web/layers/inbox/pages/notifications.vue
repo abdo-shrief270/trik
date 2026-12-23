@@ -37,7 +37,7 @@ useHead({ title: () => `${t('notify.title')} · ${t('brand.name')}` })
 <template>
   <UiFrame :title="t('notify.title')">
     <template #topbar>
-      <UiButton v-if="feed.tabs.value.length" class="ms-auto text-indigo" variant="ghost" size="sm" :disabled="!feed.counts.value.all" :loading="marking" data-notify-read-all @click="readAll">{{ t('notify.readAll') }}</UiButton>
+      <UiButton v-if="feed.tabs.value.length" class="ms-auto !text-indigo" variant="ghost" size="sm" :disabled="!feed.counts.value.all" :loading="marking" data-notify-read-all @click="readAll">{{ t('notify.readAll') }}</UiButton>
       <NuxtLink to="/settings" class="relative grid size-7 shrink-0 place-items-center rounded-control text-muted hit-44 hover:bg-surface-hover hover:text-ink" :class="feed.tabs.value.length ? '' : 'ms-auto'" :aria-label="t('notify.settings')" :title="t('notify.settings')">
         <UiIcon name="settings" :size="16" />
       </NuxtLink>

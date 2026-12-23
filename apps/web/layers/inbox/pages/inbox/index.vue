@@ -111,6 +111,7 @@ const numberLabel = (id: string) => {
 // The other channels, where they are turned on (WP26).
 const { optIn } = useFeatures()
 const channels = computed<InboxChannel[]>(() => (['instagram', 'messenger', 'webchat'] as const).filter((c) => optIn(c)))
+const showComments = computed(() => can('channels.comments.view') && (optIn('instagram') || optIn('messenger')))
 const saved = useSavedViews()
 const activeView = computed(() => saved.views.value.find((v) => sameFilters(v.filters ?? {}, savableFilters(filters.value)))?.id ?? null)
 function applyView(v: InboxView) {
@@ -429,9 +430,14 @@ function leave(query: Record<string, string | undefined>) {
   if (leaveByGoingBack(window.history.state?.back, router.resolve(to).fullPath)) router.back()
   else void router.replace(to)
 }
-/** Esc, and the phone's back arrow: the list again. */
+/** The phone's back arrow: the list again. */
 function close() {
   leave({ c: undefined, p: undefined })
+}
+/** Esc closes the chat, unless it just closed something inside it (a dialog, a menu, the / list). */
+function onEscape(e: KeyboardEvent) {
+  if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('dialog,[role="dialog"],[role="menu"]')) return
+  close()
 }
 
 type View = 'list' | 'chat' | 'customer' | 'order'
@@ -568,6 +574,7 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
         :time-zone="timeZone"
         :mention-count="mentionCount"
         :news-count="newsCount"
+        :comments="showComments"
         :can-reply="canReply"
         :can-assign-others="can('inbox.conversations.assign')"
         :can-manage-tags="can('inbox.tags.manage')"
@@ -632,7 +639,7 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
             :can-create-order="canCreateOrder"
             :just-closed="justClosed === selected"
             :send-template="sendTemplate"
-            @keydown.esc="close"
+            @keydown.esc="onEscape"
             @back="close"
             @customer="openCustomer"
             @send="(text, file) => send(text, file)"

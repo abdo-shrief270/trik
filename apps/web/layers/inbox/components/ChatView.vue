@@ -138,10 +138,15 @@ const step = computed(() => nextStep(openOrder.value))
 // Keep the newest message in view when it arrives, unless the user scrolled up to read history.
 const scroller = ref<HTMLElement | null>(null)
 const nearBottom = ref(true)
+let lastTop = 0
 function onScroll() {
   const el = scroller.value
   if (!el) return
-  nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  // only scrolling up leaves the bottom: content that grew under the reader (a photo, late text) does not
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  if (atBottom) nearBottom.value = true
+  else if (el.scrollTop < lastTop) nearBottom.value = false
+  lastTop = el.scrollTop
   if (el.scrollTop < 80 && props.hasOlder && !props.loadingOlder) {
     const before = el.scrollHeight
     emit('older')
@@ -162,6 +167,18 @@ watch(() => props.conversation.id, async () => {
   await nextTick()
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 }, { immediate: true })
+
+// What is around or inside the log may change its height after it opened (the suggested reply, a photo, a teammate's
+// notice): someone reading the newest message keeps reading it.
+let sizes: ResizeObserver | undefined
+onMounted(() => {
+  if (typeof ResizeObserver !== 'function' || !scroller.value) return
+  sizes = new ResizeObserver(() => nearBottom.value && toBottom())
+  sizes.observe(scroller.value)
+  if (log.value) sizes.observe(log.value)
+})
+onBeforeUnmount(() => sizes?.disconnect())
+const log = ref<HTMLElement | null>(null)
 
 const composer = ref<{ focus: () => void; focusNote: () => unknown } | null>(null)
 const tools = ref<HTMLElement | null>(null)
@@ -187,10 +204,10 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
       <UiButton class="md:hidden" data-view-focus="chat" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="emit('back')" />
       <UiAvatar :id="conversation.contact?.id" :name="name" />
       <div class="min-w-0 flex-1">
-        <component :is="headingTag ?? 'h2'" class="truncate font-semibold" :dir="conversation.contact?.name ? 'auto' : 'ltr'">{{ name }}</component>
+        <component :is="headingTag ?? 'h2'" class="truncate font-semibold"><bdi>{{ name }}</bdi></component>
         <p class="flex min-w-0 items-center gap-1 truncate text-caption text-muted">
           <ChannelIcon :channel="channel" :size="12" /><span class="shrink-0">{{ t(`inbox.channel.${channel}`) }}</span>
-          <template v-if="line"><span aria-hidden="true">·</span><span class="truncate" dir="auto">{{ line }}</span></template>
+          <template v-if="line"><span aria-hidden="true">·</span><bdi class="truncate">{{ line }}</bdi></template>
           <template v-else-if="conversation.contact?.phone"><span aria-hidden="true">·</span><span class="truncate" dir="ltr">{{ formatPhone(conversation.contact.phone) }}</span></template>
         </p>
       </div>
@@ -266,16 +283,15 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
     <div v-if="openOrder" class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3.5 py-2.5" :class="failedDelivery ? 'border-danger/20 bg-danger-bg' : 'border-indigo/15 bg-surface-selected'" data-order-bar>
       <span v-if="failedDelivery" class="grid size-9 shrink-0 place-items-center rounded-card border border-danger/20 bg-surface text-danger max-sm:hidden"><UiIcon name="truck" :size="18" /></span>
       <BrandMark v-else tone="tile" :size="36" class="max-sm:hidden" />
-      <div class="min-w-0 flex-1">
+      <div class="min-w-0 flex-1 max-md:basis-40">
         <p class="font-semibold">
-          <NuxtLink :to="`/orders/${openOrder.id}`" class="hover:underline">{{ t('order.title', { n: orderNo(openOrder.number) }) }}</NuxtLink>
+          <NuxtLink :to="`/orders/${openOrder.id}`" class="hover:underline">{{ t('order.title', { n: `#${orderNo(openOrder.number)}` }) }}</NuxtLink>
           <span class="font-normal"> · <span dir="ltr">{{ formatMoney(openOrder.total, locale) }}</span></span>
         </p>
         <p class="text-caption" :class="failedDelivery ? 'text-danger' : step === 'fix_address' || step === 'review_change' || openOrder.status === 'awaiting_deposit' ? 'text-warning' : 'text-muted'">
           {{ failedDelivery ? t('ops.delivery.failed_attempt') : step ? t(`order.next.${step}`) : t(`order.status.${openOrder.status}`) }}
         </p>
       </div>
-      <UiChip v-if="needsDecision(openOrder.change_request)" tone="warn">{{ t('ops.change.badge') }}</UiChip>
       <UiTrikChip v-if="confirmed === openOrder.id || openOrder.status === 'confirmed'" :playing="trikd.phase.value !== 'idle' || openOrder.status === 'confirmed'" before-tone="info"><template #before>{{ t(`order.status.${openOrder.status}`) }}</template></UiTrikChip>
       <DeliveryChip v-else-if="!failedDelivery" :status="openOrder.delivery?.status" />
       <UiButton v-if="step === 'review_change'" size="sm" :to="`/orders/${openOrder.id}`">{{ t('ops.change.review') }}</UiButton>
@@ -298,6 +314,7 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
 
     <!-- Messages -->
     <div ref="scroller" class="relative min-h-0 flex-1 overflow-y-auto px-3.5 py-3 md:px-5" role="log" aria-live="polite" :aria-label="t('inbox.messages')" @scroll.passive="onScroll">
+     <div ref="log">
       <div v-if="hasOlder" class="flex justify-center py-1">
         <UiButton variant="ghost" size="sm" :loading="loadingOlder" @click="emit('older')">{{ t('inbox.older') }}</UiButton>
       </div>
@@ -325,6 +342,7 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
         </ul>
       </template>
       <UiEmptyState v-if="!messages.length && !notes?.length" icon="inbox" :title="t('inbox.noMessages')" />
+     </div>
     </div>
 
     <ChatComposer

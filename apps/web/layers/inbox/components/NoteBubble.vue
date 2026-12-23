@@ -51,7 +51,7 @@ async function submit() {
       <p class="mb-1 flex flex-wrap items-baseline gap-x-1.5 text-caption text-muted">
         <span class="font-semibold text-ink" dir="auto">{{ authorName }}</span>
         <span class="inline-flex items-center gap-1 font-medium text-warning"><UiIcon name="eyeOff" :size="12" class="self-center" />{{ t('inbox.notes.label') }}</span>
-        <span>· <time :datetime="note.created_at" dir="ltr">{{ clockTime(note.created_at, locale) }}</time></span>
+        <span>· <time :datetime="note.created_at">{{ clockTime(note.created_at, locale) }}</time></span>
         <span v-if="note.edited_at">· {{ t('inbox.notes.edited') }}</span>
       </p>
       <div class="rounded-card border border-warning/30 bg-warning-bg px-3 py-2">

@@ -3,6 +3,7 @@ import type { Conversation } from '../composables/useInbox'
 import { useQuickReplies, type QuickReply } from '../composables/useInboxTools'
 import { windowLeft } from '../utils/inbox'
 import { humanAgentOpen, replyOpen, textLimit, windowOpen, type TemplatePayload } from '../utils/templates'
+import { replyDrafts } from '../utils/drafts'
 import { ATTACH_ACCEPT, CAPTION_MAX, type MediaFile } from '../utils/attachments'
 import { applyMention, applyQuickReply, filterPeople, filterQuickReplies, mentionIds, mentionQuery, slashQuery, type Person } from '../utils/tools'
 
@@ -289,16 +290,25 @@ watch(open, (isOpen, was) => {
   if (isOpen) nextTick(resize)
 })
 
-// what was typed stays with its conversation while the page is open: switching chats loses nothing
-const drafts = new Map<string, { text: string; note: string }>()
-watch(() => props.conversation.id, (id, before) => {
-  if (before) {
-    if (text.value.trim() || noteText.value.trim()) drafts.set(before, { text: text.value, note: noteText.value })
-    else drafts.delete(before)
-  }
-  const kept = id ? drafts.get(id) : undefined
+// What was typed stays with its conversation (and the person) while the tab is open: switching chats, or looking at
+// another page, loses nothing. In memory only, never stored.
+const draftKey = (id: string | undefined) => `${session.user?.id}:${id}`
+function keepDraft(id: string | undefined) {
+  if (!id) return
+  if (text.value.trim() || noteText.value.trim()) replyDrafts.set(draftKey(id), { text: text.value, note: noteText.value })
+  else replyDrafts.delete(draftKey(id))
+}
+function restoreDraft(id: string | undefined) {
+  const kept = id ? replyDrafts.get(draftKey(id)) : undefined
   text.value = kept?.text ?? ''
   noteText.value = kept?.note ?? ''
+}
+restoreDraft(props.conversation.id)
+onMounted(resize)
+onBeforeUnmount(() => keepDraft(props.conversation.id))
+watch(() => props.conversation.id, (id, before) => {
+  keepDraft(before)
+  restoreDraft(id)
   attachment.clear()
   picked.value = []
   missing.value = []
@@ -384,7 +394,7 @@ defineExpose({
       <span v-else-if="!open || left" class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted">
         <template v-if="open && left"><UiIcon name="clock" :size="14" />{{ t('inbox.windowLeft', { h: left.hours, m: String(left.minutes).padStart(2, '0') }) }}</template>
         <!-- what a reply costs right now (#135): free for how long, billed, or a template -->
-        <FreeReplyChip v-if="channel === 'whatsapp'" :window="conversation.window" :now="now" :number-id="open ? conversation.number_id : undefined" />
+        <FreeReplyChip v-if="channel === 'whatsapp'" compact :window="conversation.window" :now="now" :number-id="open ? conversation.number_id : undefined" />
         <UiHelp :title="t('help.window.title')" :text="t('help.window.body')" :href="helpUrl('message-window', locale)" side="top" />
       </span>
     </div>

@@ -125,8 +125,8 @@ const tagIds = computed(() => (props.conversation.tags ?? []).map((x) => x.id))
         <div class="flex items-center gap-2.5">
           <UiAvatar :id="contactId ?? undefined" :name="name" size="lg" />
           <div class="min-w-0 flex-1">
-            <p class="truncate font-semibold" dir="auto">{{ name }}</p>
-            <p v-if="since" class="truncate text-caption text-muted">{{ since }}</p>
+            <p class="truncate font-semibold"><bdi>{{ name }}</bdi></p>
+            <p v-if="since" class="text-caption text-muted">{{ since }}</p>
             <p v-if="phone" class="truncate text-caption text-muted rtl:text-end" dir="ltr">{{ formatPhone(phone) }}</p>
           </div>
           <NuxtLink v-if="profile" :to="`/contacts/${profile.id}`" class="relative self-start text-caption font-medium text-indigo hit-44 hover:underline">{{ t('inbox.profileLink') }}</NuxtLink>

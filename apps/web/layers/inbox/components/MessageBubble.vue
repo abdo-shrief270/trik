@@ -31,7 +31,7 @@ const statusLabel = computed(() => (failed.value ? t('inbox.status.failed') : se
     <div class="max-w-[min(34rem,86%)] min-w-0 md:max-w-[min(36rem,80%)]">
       <p class="mb-1 flex flex-wrap items-baseline gap-x-1.5 text-caption text-muted max-md:hidden" :title="automatic ? t('inbox.automaticHint') : undefined">
         <span class="font-semibold text-ink" dir="auto" :data-automatic="automatic || undefined">{{ who }}</span>
-        <span>· <time :datetime="message.created_at" dir="ltr">{{ time }}</time></span>
+        <span>· <time :datetime="message.created_at">{{ time }}</time></span>
         <span v-if="view.kind === 'template'">· {{ t('inbox.kind.template') }}</span>
         <span v-if="out && !sending" :class="failed ? 'font-medium text-danger' : ''">· {{ statusLabel }}</span>
         <UiSpinner v-if="sending" :size="12" />
@@ -58,7 +58,7 @@ const statusLabel = computed(() => (failed.value ? t('inbox.status.failed') : se
           <span v-for="b in view.buttons" :key="b" class="rounded-control border border-outline bg-surface px-2.5 py-0.5 text-caption font-medium" dir="auto">{{ b }}</span>
         </div>
         <p class="mt-0.5 flex items-center gap-1.5 text-caption text-muted md:hidden">
-          <time :datetime="message.created_at" dir="ltr">{{ time }}</time>
+          <time :datetime="message.created_at">{{ time }}</time>
           <template v-if="out">
             <UiSpinner v-if="sending" :size="12" />
             <span v-else :class="failed ? 'font-medium text-danger' : ''">· {{ statusLabel }}</span>

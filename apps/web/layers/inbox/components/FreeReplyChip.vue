@@ -6,7 +6,7 @@ import { freeReplyState, type WindowLike } from '../utils/freeWindow'
  * free messages the number has left this month, for people who see costs), "Template needed" once the 24 hours
  * are over, or a quiet "Paid reply" when the month's free messages are used up. The parent passes its own clock.
  */
-const props = defineProps<{ window?: WindowLike | null; now: number; numberId?: string | null }>()
+const props = defineProps<{ window?: WindowLike | null; now: number; numberId?: string | null; /** Beside the countdown: without repeating the time. */ compact?: boolean }>()
 const { t, locale } = useI18n()
 const { meter } = useCostMeter()
 
@@ -20,8 +20,8 @@ const time = computed(() => (state.value?.kind === 'free' ? t('inbox.freeReply.t
 
 <template>
   <UiBadge v-if="state?.kind === 'template'" tone="warning" data-free-reply="template" :title="t('inbox.freeReply.templateHint')"><UiIcon name="clock" :size="13" />{{ t('inbox.freeReply.template') }}</UiBadge>
-  <UiBadge v-else-if="state?.kind === 'free'" tone="success" data-free-reply="free" :title="t(`inbox.freeReply.why.${state.reason}`)">
-    {{ t('inbox.freeReply.free', { time }) }}<template v-if="left !== null"> · {{ t('inbox.freeReply.left', { n: formatNumber(left, locale) }) }}</template>
+  <UiBadge v-else-if="state?.kind === 'free'" tone="success" data-free-reply="free" :title="`${t('inbox.freeReply.free', { time })}. ${t(`inbox.freeReply.why.${state.reason}`)}`">
+    {{ compact ? t('inbox.freeReply.short') : t('inbox.freeReply.free', { time }) }}<template v-if="left !== null"> · {{ t('inbox.freeReply.left', { n: formatNumber(left, locale) }) }}</template>
   </UiBadge>
   <UiBadge v-else-if="state?.kind === 'paid'" tone="neutral" data-free-reply="paid" :title="t('inbox.freeReply.paidHint')">{{ t('inbox.freeReply.paid') }}</UiBadge>
 </template>

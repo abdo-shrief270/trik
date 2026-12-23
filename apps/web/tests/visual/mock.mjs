@@ -586,6 +586,73 @@ function reportsPack(pathname, method, state, url = '') {
 /** Reports (#140–#145): an owner also sees agent performance and manages the budget. */
 const REPORT_PERMS = ['analytics.performance.view', 'message_costs.budget.manage']
 
+/** The inbox's redrawn screens: what an owner holds beyond the lists above. */
+const INBOX_PERMS = ['ai.assist.use', 'payments.links.create', 'profit.finance.read', 'contacts.contacts.merge', 'channels.comments.view', 'channels.comments.reply', 'channels.comments.rules', 'channels.accounts.view']
+
+// ---------- comments, notifications, duplicates, suggestions and the website chat (W16, W63, W64, W19, A15) ----------
+const RULE_ROWS = [
+  ['أسئلة السعر', ['بكام', 'السعر', 'price', 'كام'], [], 'أهلاً! الفستان بـ 1,190 جنيه ومتاح مقاس L. تحبي نحجزلك واحد؟', ['بعتنالك التفاصيل في الرسايل', 'راسلناك على الخاص'], true],
+  ['أسئلة الشحن', ['توصيل', 'shipping'], [], 'التوصيل من 2 لـ 4 أيام، والدفع عند الاستلام.', [], true],
+  ['Winter reel, everyone', [], ['178414000000482193'], null, ['شكراً لاهتمامك 🌟'], false],
+].map(([name, keywords, post_ids, private_reply, public_replies, active], i) => ({ id: uuid('crule', i), account_id: null, name, keywords, post_ids, private_reply, public_replies, active, position: i, created_at: ago(300), updated_at: ago(90) }))
+const ANSWER = (hours, text, by = null) => ({ at: ago(hours), by, text, automatic: !by })
+const COMMENTS = [
+  ['سلمى فؤاد', 'instagram', 'السعر كام؟ ومتاح مقاس L؟', 1.2, { rule_id: uuid('crule', 0), rule_outcome: 'private-sent', private_reply: ANSWER(1.19, 'أهلاً! الفستان بـ 1,190 جنيه ومتاح مقاس L. تحبي نحجزلك واحد؟') }],
+  ['Dina Farouk', 'facebook', 'Is the white one available in XL?', 1.5, { rule_outcome: 'no-match' }],
+  ['فادي نصار', 'instagram', 'بكام؟', 2, { rule_id: uuid('crule', 0), rule_outcome: 'private-sent,public-sent', private_reply: ANSWER(2, 'أهلاً!'), public_reply: ANSWER(2, 'بعتنالك التفاصيل في الرسايل') }],
+  ['رنا صبحي عبد الرحمن محمد السيد إبراهيم', 'facebook', 'طلبت من أسبوع ومفيش حاجة وصلت!!', 4, { rule_outcome: 'blocked' }],
+  ['Basma Ezzat', 'facebook', 'قماش رخيص، متشتروش', 27, { rule_outcome: 'no-match', hidden: true }],
+  ['وائل جمال', 'instagram', 'التوصيل لإسكندرية كام؟', 30, { rule_id: uuid('crule', 1), rule_outcome: 'private-recipient-' }],
+].map(([name, channel, text, hours, over], i) => ({
+  id: uuid('id', i), account_id: uuid('account', channel === 'instagram' ? 0 : 1), channel, comment_id: `c_${i}`, post_id: i % 2 ? '178414000000771002' : '178414000000482193', parent_id: null,
+  author: { id: `p_${i}`, name }, text, status: 'open', hidden: false, rule_id: null, rule_outcome: null, private_reply: null, public_reply: null, commented_at: ago(hours), created_at: ago(hours), ...over,
+}))
+const ACCOUNTS = [['instagram', 'بيت القطن', 'beit.elotn'], ['messenger', 'بيت القطن', null]].map(([kind, name, username], i) => ({ id: uuid('account', i), kind, name, username, status: 'connected', created_at: ago(900) }))
+const NEWS = [
+  ['order', 'delivery_failed', { type: 'order', id: FIRST_ID }, null, { customer_name: 'هدى نبيل', order_number: '#1039', status: 'failed_attempt' }, false, 0.6],
+  ['mention', 'mentioned', { type: 'conversation', id: FIRST_ID }, { id: member(2), name: 'كريم سامي' }, { customer_name: 'منى أحمد', note_id: uuid('note', 10) }, false, 0.9],
+  ['assignment', 'assigned', { type: 'conversation', id: FIRST_ID }, { id: member(2), name: 'كريم سامي' }, { customer_name: 'سارة محمود', source: 'person' }, true, 1.6],
+  ['order', 'order_needs_call', { type: 'order', id: FIRST_ID }, null, { customer_name: 'Youssef Ali', order_number: '#1050' }, false, 2.4],
+  ['system', 'campaign_finished', { type: 'campaign', id: FIRST_ID }, null, { campaign_name: 'كولكشن الشتا', status: 'completed' }, true, 20],
+  ['assignment', 'assigned', null, null, { source: 'auto' }, true, 27],
+].map(([kind, event, target, actor, data, read, hours], i) => ({ id: uuid('news', i), kind, event, target, actor, data, read, read_at: read ? ago(hours) : null, created_at: ago(hours) }))
+const PERSON = (i, name, phone) => ({ id: uuid('id', i), name, phone })
+const PAIRS = [
+  [PERSON(0, 'منى أحمد', '201012345678'), PERSON(11, 'Mona A.', '201112340148'), ['email'], 50], [PERSON(1, 'عمر خالد', '201000000052'), PERSON(12, 'عمر خالد', '01000000052'), ['phone', 'name'], 90],
+  [PERSON(2, 'هدى نبيل', '201000000039'), PERSON(13, 'Hoda Nabeel', '201000000039'), ['phone'], 60], [PERSON(3, 'طارق منصور', '201000000044'), PERSON(14, 'طارق منصور', '201100000144'), ['name'], 30],
+].map(([a, b, reasons, score], i) => ({ id: uuid('pair', i), contacts: [a, b], reasons, score, status: 'open', found_at: ago(5), decided_at: null }))
+const MERGES = [[0, 21, 2, 22, null], [4, 22, 20, 4, null], [5, 23, 80, -56, null], [6, 24, 90, -66, ago(80)]].map(([target, source, hours, left, undone], i) => ({ id: uuid('merge', i), target_id: uuid('id', target), source_id: uuid('id', source), merged_by: member(i % 3), created_at: ago(hours), undo_until: new Date(Date.now() + left * 3_600_000).toISOString(), undone_at: undone, can_undo: left > 0 && !undone }))
+/** A widget's key as the API makes them (16 characters of its base32). */
+export const WIDGET_KEY = 'm4k8z2c7p1q9x3vb'
+
+function inboxScreens(pathname, method, state) {
+  const blank = state === 'empty' || state === 'firstrun'
+  const ok = (data, status = 200, meta) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
+  const page = (rows) => ok(blank ? [] : rows, 200, { per_page: 30, next_cursor: null, prev_cursor: null, next_before: null })
+  if (pathname === '/channels/comments') return page(COMMENTS)
+  if (pathname === '/channels/comment-rules') return ok(blank ? [] : RULE_ROWS)
+  if (pathname === '/channels/accounts') return ok(ACCOUNTS)
+  if (/^\/channels\/comments\/[^/]+/.test(pathname)) return ok(COMMENTS.find((c) => pathname.includes(c.id)) ?? COMMENTS[0])
+  if (pathname === '/notifications/unread-count') return ok({ unread: blank ? 0 : 3, by_kind: { mention: blank ? 0 : 1, assignment: 0, order: blank ? 0 : 2, system: 0 } })
+  if (pathname === '/notifications/read') return ok({ unread: 0, by_kind: { mention: 0, assignment: 0, order: 0, system: 0 } })
+  if (pathname === '/notifications') return page(NEWS)
+  if (pathname === '/crm/duplicates') return page(PAIRS)
+  if (pathname === '/crm/merges') return page(MERGES)
+  if (/^\/contacts\/[^/]+\/duplicates$/.test(pathname)) return ok(blank ? [] : PAIRS.slice(0, 2).map((p) => ({ contact: p.contacts[1], reasons: p.reasons, score: p.score })))
+  // the second customer of the pair under review: another number, another name, and an opt-out
+  if (pathname === `/contacts/${uuid('id', 11)}`) {
+    const p = contactProfile(state)
+    return ok({ ...p, id: uuid('id', 11), name: 'Mona A.', phone: '201112340148', attributes: { birthday: null, size: 'M' }, first_seen_at: ago(24 * 11), flags: [], conversations: [{ ...p.conversations[0], id: uuid('id', 11) }], value: { ...VALUE, counts: { ...VALUE.counts, orders: 1, open: 0 } }, consent: { ...p.consent, states: p.consent.states.map((c) => (c.purpose === 'marketing' ? { ...c, status: 'revoked', changed_at: ago(260) } : c)) } })
+  }
+  if (/\/suggestion$/.test(pathname) && pathname.startsWith('/ai/')) return ok({ text: 'اختيار حلو يا منى! فستان كتان، بيج، مقاس L: 1,190 ج.م + 75 ج.م توصيل، الدفع عند الاستلام. هيوصلك في خلال [?] أيام.', language: 'ar', sources: [{ source_id: uuid('src', 0), title: 'فستان كتان لف' }, { source_id: uuid('src', 1), title: 'أسعار الشحن' }] })
+  if (/^\/profit\/orders\//.test(pathname)) return ok({ order_id: FIRST_ID, day: dayOf(1), status: 'confirming', outcome: 'open', currency: 'EGP', revenue: 125_000, product_cost: 68_000, shipping_cost: 7_500, return_cost: 0, cod_fee: 1_500, payment_fee: 0, message_cost: 200, ad_cost: 13_000, profit: 34_800, estimated: true, missing: [], attribution: null, computed_at: ago(1) })
+  if (/^\/orders\/[^/]+\/courier-suggestion$/.test(pathname)) return ok({ order_id: FIRST_ID, suggested: { account_id: uuid('cour', 0), provider: 'bosta' }, basis: 'area', candidates: [{ account_id: uuid('cour', 0), provider: 'bosta', label: 'Bosta', is_default: true, level: 'area', finished: 120, delivery_rate: 0.91, refusal_rate: 0.06, avg_days_to_deliver: 2.1, avg_settlement_days: 5, score: 0.9 }], decision: null })
+  if (/^\/orders\/[^/]+\/payment-links$/.test(pathname) && method === 'GET') return ok([{ id: uuid('plink', 0), order_id: FIRST_ID, account_id: null, provider: 'paymob', purpose: 'order', amount: 125_000, discount: 0, currency: 'EGP', status: 'open', url: 'https://pay.example.test/x', expires_at: new Date(Date.now() + 26 * 3_600_000).toISOString(), sent: true, created_at: ago(3) }])
+  if (/^\/webchat\/[^/]+\/session$/.test(pathname)) return state === 'gone' ? { status: 404, body: { code: 'webchat-not-found', status: 404 } } : ok({ visitor_token: 'wv1.demo.demo', expires_at: null, greeting: { ar: 'أهلاً بيك في بيت القطن. اسألنا عن المقاسات أو التوصيل أو طلبك.', en: 'Welcome! Ask us about sizes, delivery or your order.' }, whatsapp: true, realtime: null })
+  if (/^\/webchat\/[^/]+\/messages$/.test(pathname)) return ok(method === 'GET' ? [['visitor', 'الفستان الكتان البيج متاح مقاس S؟', 0.4], ['business', 'أيوه متاح. التوصيل للقاهرة بياخد يومين والدفع عند الاستلام.', 0.35]].map(([from, text, h], i) => ({ id: uuid('wm', i), from, text, created_at: ago(h) })) : { id: uuid('wm', 9), from: 'visitor', text: 'شكراً', created_at: ago(0) })
+  return null
+}
+
 function sellerHandlers(state, locale = 'ar') {
   const fresh = state === 'firstrun' || state === 'empty'
   const workspaces = (fresh ? ['بيت القطن'] : ['بيت القطن', 'Nile Gadgets', 'عطور الشرق']).map((name, i) => ({
@@ -601,11 +668,13 @@ function sellerHandlers(state, locale = 'ar') {
     }),
     // `masked`: someone who sees phones masked (#85) and reads the team settings without changing them
     // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
-    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs)\./.test(p)) } }),
+    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...INBOX_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs)\./.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
     '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
-      confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true } } }),
+      confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true,
+      // the inbox (UI refresh): files, payment links, suggestions, other channels with comments, duplicates, profit, couriers, notifications
+      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, notifications: state !== 'notifyoff' } } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -896,6 +965,9 @@ function polish(pathname, body, state, url = '') {
       if (k === 'window' && v) Object.assign(v, closed ? { open: false, closes_at: null, free_until: null, entry: null, free_reply: false, free_reason: null } : { open: true, closes_at: new Date(Date.now() + 20 * 3_600_000).toISOString(), free_until: null, entry: null, free_reply: true, free_reason: 'free_tier' })
     })
   }
+  // one conversation keeps the id it was asked by
+  const one = pathname.match(/^\/inbox\/conversations\/([^/]+)(?:\/(?:read|snooze))?$/)
+  if (one && body.data?.id) body.data.id = one[1]
   if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
     body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text: i === 1 ? 'أهلاً بيك في بيت القطن! وصلتنا رسالتك وهنرد عليك في أقرب وقت.' : text }, automatic: i === 1 }))
     // internal notes between the messages: a teammate's with a mention, and one of the signed-in person's own (editable)
@@ -915,6 +987,8 @@ function polish(pathname, body, state, url = '') {
       o.snoozed_until = i % 7 === 2 ? new Date(Date.now() + 26 * 3_600_000).toISOString() : null
       o.snoozed_by = i % 7 === 2 ? uuid('user', 1) : null
       if (i % 7 === 0) o.assignee_id = member(2)
+      if (o.contact) Object.assign(o.contact, { blocked: state === 'blocked', flags: i % 7 === 3 ? o.contact.flags ?? [] : [] })
+      o.status = 'open'
       o.number_id = WA_NUMBER(i % 5 === 4 ? 2 : i % 2)
       // teams, the response target (one overdue, one due soon) and an automatic last message
       o.team_id = [TEAMS[1].id, TEAMS[0].id, null, TEAMS[0].id, null, TEAMS[2].id, null][i % 7]
@@ -988,7 +1062,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (state === 'empty' && app === 'admin' && Array.isArray(billing.data)) billing.data = []
       return json(200, billing)
     }
-    const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state)) : null
+    const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state)) : null
     if (tools) return json(tools.status, tools.body)
     const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null
     if (wa?.hang) return // the provider's answer never comes: the page stays on "Connecting your number…"

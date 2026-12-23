@@ -67,7 +67,7 @@ const flagged = computed(() => (props.conversation.contact?.flags?.length ?? 0) 
     data-conversation-row
   >
     <span v-if="active" class="absolute inset-y-0 start-0 w-[3px] bg-indigo" aria-hidden="true" />
-    <label v-if="selecting" class="relative flex w-9 shrink-0 cursor-pointer items-center justify-center ps-2.5 hit-44">
+    <label v-if="selecting" class="flex w-9 shrink-0 cursor-pointer items-center justify-center ps-2.5 max-md:w-11">
       <input type="checkbox" class="size-4 accent-indigo" :checked="selected" :aria-label="t('ui.table.selectRow', { label: name })" data-select @click="emit('toggle', $event.shiftKey)">
     </label>
     <NuxtLink

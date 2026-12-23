@@ -42,7 +42,7 @@ const missing = computed(() => {
     <div class="flex gap-2.5">
       <UiAvatar :id="comment.author?.id ?? comment.id" :name="author" size="sm" />
       <div class="min-w-0 max-w-4/5">
-        <p class="mb-1 text-caption"><span class="font-semibold break-words">{{ author }}</span> <span class="text-muted">· {{ clockTime(comment.commented_at, locale) }} · {{ t(comment.parent_id ? 'comments.thread.threadReply' : 'comments.thread.publicComment') }}</span></p>
+        <p class="mb-1 text-caption"><bdi class="font-semibold break-words">{{ author }}</bdi> <span class="text-muted">· {{ clockTime(comment.commented_at, locale) }} · {{ t(comment.parent_id ? 'comments.thread.threadReply' : 'comments.thread.publicComment') }}</span></p>
         <div class="rounded-card border border-line bg-surface px-3 py-2">
           <p dir="auto" class="break-words whitespace-pre-wrap">{{ comment.text?.trim() || t('comments.noText') }}</p>
         </div>

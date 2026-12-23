@@ -46,6 +46,8 @@ const props = defineProps<{
   mentionCount: number
   /** Unread notifications (the phone's bell). */
   newsCount: number
+  /** The comments inbox is on for this person (the side panel links to it; a phone has no side panel). */
+  comments?: boolean
   canReply: boolean
   canAssignOthers: boolean
   canManageTags: boolean
@@ -78,7 +80,7 @@ const desk = useMediaQuery(FRAME_QUERY.desk)
 
 const narrowing = computed(() => narrowingCount(props.state))
 const title = computed(() => (props.state.assignee && props.state.queue === 'open' ? props.nameOf(props.state.assignee) ?? t('inbox.filters.open') : t(`inbox.filters.${props.state.queue}`)))
-const queues = computed(() => (['mine', 'unassigned', 'open', 'mentions', 'snoozed', 'closed'] as InboxQueue[]).map((id) => ({ id, label: t(`inbox.filters.${id}`), count: id === 'mentions' ? props.mentionCount : undefined })))
+const queues = computed(() => (['mine', 'unassigned', 'open', 'mentions', 'snoozed', 'closed'] as InboxQueue[]).map((id) => ({ id, label: t(`inbox.filters.${id}`), count: id === 'mentions' ? props.mentionCount || undefined : undefined })))
 const queueChip = computed({ get: () => props.state.queue as string, set: (v: string | string[] | undefined) => typeof v === 'string' && v !== props.state.queue && emit('change', { queue: v as InboxQueue }) })
 
 // ---- nothing moves under a mouse pointer
@@ -170,12 +172,13 @@ defineExpose({ move, focusSearch })
       <div class="flex min-h-11 items-center justify-between gap-2">
         <component :is="headingTag" tabindex="-1" data-view-focus="list" class="font-display text-h1 font-bold outline-none">{{ t('nav.inbox') }}</component>
         <div class="flex items-center gap-1">
+          <UiButton v-if="comments" variant="ghost" icon="note" to="/inbox/comments" :label="t('inbox.side.comments')" data-comments-link />
           <UiButton v-if="canReply" variant="ghost" icon="checkCircle" data-select-toggle :aria-pressed="selecting" :label="t('inbox.bulk.select')" @click="selecting = !selecting" />
           <UiButton variant="ghost" class="relative" data-mentions aria-haspopup="dialog" :aria-label="newsCount ? `${t('notify.title')}, ${t('shell.unreadCount', { n: formatNumber(newsCount, locale) })}` : t('notify.title')" @click="emit('mentions')">
-            <UiIcon name="bell" :size="20" /><UiBadge v-if="newsCount" tone="alert" :count="newsCount" aria-hidden="true" />
+            <UiIcon name="bell" :size="20" /><UiBadge v-if="newsCount" class="absolute -end-0.5 -top-0.5" tone="alert" :count="newsCount" aria-hidden="true" />
           </UiButton>
           <UiButton variant="ghost" class="relative" aria-haspopup="dialog" data-inbox-filters :aria-label="narrowing ? t('shell.filters.on', { n: formatNumber(narrowing, locale) }) : t('shell.filters.button')" @click="filtersOpen = true">
-            <UiIcon name="filter" :size="20" /><UiBadge v-if="narrowing" tone="indigo" :count="narrowing" aria-hidden="true" />
+            <UiIcon name="filter" :size="20" /><UiBadge v-if="narrowing" class="absolute -end-0.5 -top-0.5" tone="indigo" :count="narrowing" aria-hidden="true" />
           </UiButton>
         </div>
       </div>
@@ -196,7 +199,7 @@ defineExpose({ move, focusSearch })
         <span class="ms-auto flex items-center gap-0.5">
           <UiButton v-if="canReply" icon="checkCircle" variant="ghost" size="sm" data-select-toggle :aria-pressed="selecting" :label="t('inbox.bulk.select')" @click="selecting = !selecting" />
           <UiButton variant="ghost" size="sm" class="relative" aria-haspopup="dialog" :aria-expanded="filtersOpen" data-inbox-filters :aria-label="narrowing ? t('shell.filters.on', { n: formatNumber(narrowing, locale) }) : t('shell.filters.button')" @click="filtersOpen = !filtersOpen">
-            <UiIcon name="sliders" :size="16" /><UiBadge v-if="narrowing" tone="indigo" :count="narrowing" aria-hidden="true" />
+            <UiIcon name="sliders" :size="16" /><UiBadge v-if="narrowing" class="absolute -end-1 -top-1" tone="indigo" :count="narrowing" aria-hidden="true" />
           </UiButton>
         </span>
       </div>

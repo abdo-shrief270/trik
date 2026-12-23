@@ -11,8 +11,9 @@ const emit = defineEmits<{ open: [ApiNotification]; read: [ApiNotification] }>()
 const { t, locale } = useI18n()
 const NuxtLink = resolveComponent('NuxtLink')
 
+const isolated = (params: Record<string, string> = {}) => Object.fromEntries(Object.entries(params).map(([k, v]) => [k, isolate(v)]))
 const says = computed(() => describeNotification(props.item, orderNo))
-const detail = computed(() => says.value.detail.map((p) => ('text' in p ? p.text : t(p.key, p.params ?? {}))).join(' · '))
+const detail = computed(() => says.value.detail.map((p) => ('text' in p ? isolate(p.text) : t(p.key, isolated(p.params)))).join(' · '))
 const action = computed(() => notifyAction(props.item, props.to))
 const tones: Record<NotifyTone, string> = {
   indigo: 'bg-indigo-soft text-indigo-strong',
@@ -42,8 +43,8 @@ function press() {
       :class="to || !item.read ? 'hover:text-indigo-strong' : ''"
       @click="press"
     >
-      <span class="block break-words" :class="item.read ? 'font-medium' : 'font-semibold'" dir="auto">{{ t(says.title.key, says.title.params ?? {}) }}</span>
-      <span v-if="detail" class="line-clamp-2 text-caption break-words text-muted" dir="auto">{{ detail }}</span>
+      <span class="block break-words" :class="item.read ? 'font-medium' : 'font-semibold'">{{ t(says.title.key, isolated(says.title.params)) }}</span>
+      <span v-if="detail" class="line-clamp-2 text-caption break-words text-muted">{{ detail }}</span>
       <time class="mt-0.5 block text-caption text-muted tabular-nums" :datetime="item.created_at">{{ notifyTime(item.created_at, locale, timeZone) }}</time>
       <span v-if="!item.read" class="sr-only">{{ t('notify.unreadOne') }}</span>
     </component>

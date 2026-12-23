@@ -2,7 +2,7 @@
 import type { Order } from '../composables/useInbox'
 import { useOrderExtras } from '../composables/useOrderExtras'
 import { orderTone, riskLevel } from '../utils/inbox'
-import { canResendConfirmation, needsDecision, nextStep, safeUrl } from '../../orders/utils/ops'
+import { canResendConfirmation, nextStep, safeUrl } from '../../orders/utils/ops'
 
 /**
  * The open order beside the chat (W1, X3): what is in it, why it is risky, what it earns, where it goes, and the next
@@ -108,7 +108,6 @@ const needsPerson = computed(() => rescue.value && ['needs_agent', 'expired', 's
           <UiButton size="sm" class="flex-1" :loading="busy === 'confirm'" :disabled="!!busy" @click="emit('confirm', order)">{{ t('order.confirm') }}</UiButton>
         </template>
       </div>
-      <p v-if="needsDecision(order.change_request)" class="mt-2"><UiChip tone="warn">{{ t('ops.change.badge') }}</UiChip></p>
     </UiEndPanelSection>
 
     <UiEndPanelSection v-if="rescue" :title="t('inbox.rescue.title')" data-rescue>
