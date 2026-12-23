@@ -3095,13 +3095,6 @@
   "confirmationReport": {
     "title": "Confirmation report",
     "sub": "Cash-on-delivery orders placed in the period: how many were confirmed, how fast, by whom, and why the rest were cancelled.",
-    "lastDays": {
-      "one": "Last day",
-      "two": "Last {n} days",
-      "few": "Last {n} days",
-      "many": "Last {n} days",
-      "other": "Last {n} days"
-    },
     "empty": "No COD orders in this period yet.",
     "rate": "Confirmation rate",
     "rateOf": "{c} of {n} decided orders",
@@ -3135,13 +3128,11 @@
     },
     "daily": "Day by day",
     "dailyLabel": "Orders per day: confirmed, cancelled and still open",
-    "dayTip": "{date}: {placed} placed, {confirmed} confirmed, {cancelled} cancelled",
     "legend": {
       "confirmed": "Confirmed",
       "cancelled": "Cancelled",
       "open": "Still open"
     },
-    "period": "Period",
     "emptyBody": "Pick a longer period, or come back once new orders arrive.",
     "medianHint": "Half the orders were confirmed faster than this.",
     "allCancelled": "All cancelled orders",
@@ -4368,20 +4359,9 @@
     "goOnline": "Go online"
   },
   "responseTimes": {
-    "title": "Response times",
-    "sub": "How fast customers hear from a person on your team.",
-    "period": "Period",
-    "days": "{n} days",
-    "seconds": "s",
     "overdueNow": "Overdue now",
-    "overdueNowHint": "Open conversations past their target",
-    "breached": "Missed the target",
-    "breachedHint": "Waits that passed their target in this period",
     "firstResponse": "Average first reply",
-    "firstResponseHint": "No new conversations in this period | From one conversation started in this period | From {n} conversations started in this period",
-    "note": "Overdue and missed counts need a response target.",
-    "setTargets": "Set response targets",
-    "failed": "We couldn't load the response times."
+    "setTargets": "Set response targets"
   },
   "teamHours": {
     "title": "Team & hours",
@@ -5243,8 +5223,6 @@
       "days": "Day by day",
       "day": "Day",
       "market": "Country",
-      "budget": "Budget",
-      "sourceTitle": "Where these amounts come from",
       "sourceBody": "Costs are counted in USD from Meta's price list, for each delivered message. Meta bills you directly in USD. EGP amounts are an estimate at 1 USD = {rate} EGP. Days are days in {zone}.",
       "rates": "Meta's price per delivered message",
       "ratesSub": "In USD, by the country of the customer's number and the kind of message. Today's prices."
@@ -5399,13 +5377,7 @@
       "ads": "Which ad or post started conversations, the orders it brought, and what it cost"
     },
     "periodLabel": "Period",
-    "period": {
-      "today": "Today",
-      "7d": "7 days",
-      "30d": "30 days"
-    },
     "source": "Store",
-    "allSources": "All stores",
     "sources": {
       "shopify": "Shopify",
       "easyorders": "EasyOrders",
@@ -5429,13 +5401,6 @@
       "to": "To",
       "span": "{from} – {to}",
       "zone": "Days in {zone} time ({offset})",
-      "problem": {
-        "missing": "Choose both dates.",
-        "invalid": "That isn't a valid date.",
-        "order": "The first date is after the last one.",
-        "future": "The last date can't be after today.",
-        "too-long": "Choose a year or less."
-      },
       "shortened": "This report covers {n} days at most: these are the last {n} of the period you chose."
     },
     "duration": {
@@ -5515,10 +5480,8 @@
         "deliveredBoth": "{n} not delivered: {r} refused at the door, {w} still on the way"
       },
       "refused": "Refused at the door",
-      "refusedHint": "{p} of the orders that reached the door",
       "refusedHelp": "Orders the customer refused when the courier arrived, out of delivered plus refused. This is the number Trik exists to lower.",
       "cancelled": "Cancelled before shipping",
-      "cancelledHint": "{p} of the orders that were decided",
       "refusalRate": "Refusal rate",
       "note": "Each step counts orders placed in the period that reached it. Orders still on their way are not lost: they will move down as they are delivered.",
       "tableTitle": {
@@ -5586,16 +5549,12 @@
       "campaign": "Campaign",
       "status": "Status",
       "started": "Started",
-      "startedOn": "Started {at}",
       "sent": "Sent",
       "delivered": "Delivered",
       "read": "Read",
       "replied": "Replied",
       "cost": "Cost",
-      "count": "{n} campaigns",
-      "note": "Open a campaign to see replies, opt-outs, orders and cost per order.",
       "one": "Campaign results",
-      "oneSub": "How far the message got, and what it brought back.",
       "open": "Open the campaign",
       "missing": "This campaign doesn't exist any more",
       "windowLabel": "Count orders placed within",
@@ -5607,13 +5566,6 @@
         "many": "{n} days",
         "other": "{n} days"
       },
-      "within": {
-        "one": "within {n} day of the message",
-        "two": "within {n} days of the message",
-        "few": "within {n} days of the message",
-        "many": "within {n} days of the message",
-        "other": "within {n} days of the message"
-      },
       "orders": "Orders",
       "ordersHelp": "Orders placed by the same phone number within the days you chose after the message was delivered. If two campaigns reached the same customer, both count the order.",
       "revenue": "Order value",
@@ -5621,7 +5573,6 @@
       "noOrders": "No orders yet",
       "reach": "How far it got",
       "notSent": "Nothing was sent yet",
-      "other": "Also",
       "optedOut": "Opted out of marketing",
       "failed": "Failed to send",
       "billable": "Paid messages",
@@ -6128,7 +6079,8 @@
         "delete": "Delete note",
         "deleteTitle": "Delete this note?",
         "deleteBody": "It disappears for this person too. This can't be undone."
-      }
+      },
+      "noAgents": "Nobody on the team answers customers yet"
     },
     "quality": {
       "sub": "Reviewed conversations, monthly targets and what each agent has earned.",

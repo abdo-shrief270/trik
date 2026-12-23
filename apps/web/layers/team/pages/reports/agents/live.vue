@@ -117,7 +117,7 @@ const queueLink = (id: string) => ({ path: '/inbox', query: { f: 'unassigned', t
 
         <UiCard flush class="overflow-hidden max-md:!border-0 max-md:[&>header]:px-0" :title="t('reports.live.team')" :description="t('reports.live.sorted')">
           <template #actions><ReportChip v-if="teams.length" v-model="team" :label="t('reports.agents.team')" :options="teamOptions" /><UiButton size="sm" variant="secondary" class="max-md:h-9" :class="onShift ? '!border-indigo-soft !bg-indigo-soft !text-indigo-strong' : ''" :aria-pressed="onShift" @click="onShift = !onShift">{{ t('reports.live.onShiftOnly') }}</UiButton></template>
-          <UiEmptyState v-if="!rows.length" compact :variant="team || onShift ? 'filtered' : 'default'" icon="users" :title="t('reports.live.nobody')"><UiButton v-if="team || onShift" size="sm" variant="secondary" @click="team = ''; onShift = false">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState>
+          <UiEmptyState v-if="!rows.length" compact :variant="team || onShift ? 'filtered' : 'default'" icon="users" :title="t(team || onShift ? 'reports.live.nobody' : 'reports.live.noAgents')"><UiButton v-if="team || onShift" size="sm" variant="secondary" @click="team = ''; onShift = false">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState>
           <ul v-else-if="phone" class="divide-y divide-line-soft">
             <li v-for="r in shown" :key="r.id" :class="picked === r.id ? '-mx-4 bg-surface-selected px-4' : ''">
               <button type="button" class="flex w-full gap-3 py-3 text-start" :aria-expanded="picked === r.id" @click="pick(r.id)">

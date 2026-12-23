@@ -14,10 +14,11 @@ type Ad = Report['ads'][number]
 type Spend = components['schemas']['AdSpendRow']
 type Platform = Spend['platform']
 
-const { t, num, pct, money, round, day, count, locale } = useReportText()
+const { t, num, pct, money, round, day, count, isolate, locale } = useReportText()
 const { can } = usePermissions()
 const { range, key, days, last90 } = useReportRange({ max: 92 })
 const phone = usePhone()
+const tight = useTight(true)
 const session = useSessionStore()
 
 const report = useReport<Report>('ads', () => useApi().GET('/analytics/ads', { params: { ...inWorkspace(), query: { ...range.value } } }), [key])
@@ -103,7 +104,7 @@ const platformOptions = computed(() => [{ value: '', label: t('reports.ads.allPl
 const sortOptions = computed(() => Object.keys(SORTS).map((s) => ({ value: s, label: t(`reports.ads.sort.${s}`) })))
 
 const spendPlatforms = computed(() => [{ value: '', label: t('reports.all') }, ...(['meta', 'tiktok', 'google', 'snapchat', 'other'] as const).map((p) => ({ value: p as string, label: platformName(p) }))])
-const path = (r: Spend) => [r.campaign_name ?? r.campaign_id, r.adset_name ?? r.adset_id, r.ad_name ?? r.ad_id].filter(Boolean).join(' › ')
+const path = (r: Spend) => [r.campaign_name ?? r.campaign_id, r.adset_name ?? r.adset_id, r.ad_name ?? r.ad_id].filter(Boolean).map(isolate).join(' › ')
 const counted = (r: Spend) => (!r.counted ? { tone: 'mute' as const, text: t('reports.ads.counted.no') } : r.spend_converted === null ? { tone: 'warn' as const, text: t('reports.ads.counted.rate') } : { tone: 'ok' as const, text: t('reports.ads.counted.yes') })
 const spendColumns = computed(() => [
   { id: 'day', label: t('results.day'), class: 'whitespace-nowrap' }, { id: 'platform', label: t('reports.ads.form.platform') }, { id: 'path', label: t('reports.ads.path') }, { id: 'spend', label: t('reports.ads.spendShort'), numeric: true, class: 'whitespace-nowrap' }, { id: 'converted', label: t('reports.ads.inCurrency', { currency: currencyLabel(cur.value, locale.value) }), numeric: true },
@@ -130,9 +131,10 @@ const fxRates = computed(() => fx.data.value?.data ?? [])
         <UiCard v-if="data.ads.length" flush class="overflow-hidden max-md:!border-0 max-md:[&>header]:px-0" :title="t('reports.ads.results')" :description="t('reports.ads.resultsSub')">
           <template #actions><ReportChip v-if="platformsHere.length > 1" v-model="only" bare :label="t('reports.ads.form.platform')" :options="platformOptions" /><ReportChip v-model="sort" :label="t('reports.ads.sortLabel')" :options="sortOptions" /></template>
           <ReportRows
-            v-if="phone"
+            v-if="tight"
+            class="md:px-4"
             :label="t('reports.ads.results')"
-            :rows="lines.filter((l) => l.ad).map((l) => ({ id: l.id, title: l.name, sub: `${l.campaign} · ${platformName(l.ad!.platform)}`, end: l.roas, endNote: t('reports.ads.roas'), endTone: l.tone, facts: [{ label: t('reports.ads.chats'), value: l.chats }, { label: t('reports.dash.orders'), value: l.orders }, { label: t('reports.funnel.stage.delivered'), value: l.delivered }], line: t('reports.ads.line', { r: l.revenue, s: l.spend, p: l.per }), chip: l.complete ? undefined : { tone: 'warn', text: t('reports.ads.incomplete') } }))"
+            :rows="lines.filter((l) => l.ad).map((l) => ({ id: l.id, title: l.name, sub: `${isolate(l.campaign)} · ${platformName(l.ad!.platform)}`, end: l.roas, endNote: t('reports.ads.roas'), endTone: l.tone, facts: [{ label: t('reports.ads.chats'), value: l.chats }, { label: t('reports.dash.orders'), value: l.orders }, { label: t('reports.funnel.stage.delivered'), value: l.delivered }], line: t('reports.ads.line', { r: l.revenue, s: l.spend, p: l.per }), chip: l.complete ? undefined : { tone: 'warn', text: t('reports.ads.incomplete') } }))"
           />
           <UiTable v-else class="!rounded-none !border-0 [&_[data-row-key=all]]:bg-surface-page [&_[data-row-key=all]]:font-semibold" :caption="t('reports.ads.results')" :columns="columns" :rows="lines">
             <template #cell-name="{ row }"><span class="block max-w-60 min-w-32"><a v-if="row.ad && safeHttps(row.ad.source_url)" :href="safeHttps(row.ad.source_url)" target="_blank" rel="noopener noreferrer" class="font-semibold hover:text-indigo hover:underline"><span class="line-clamp-2 break-words"><bdi>{{ row.name }}</bdi></span><span class="sr-only">{{ t('ui.newTab') }}</span></a><span v-else class="line-clamp-2 font-semibold break-words"><bdi>{{ row.name }}</bdi></span><span class="block truncate text-caption font-normal text-muted"><bdi>{{ row.campaign }}</bdi></span></span></template>
@@ -144,14 +146,14 @@ const fxRates = computed(() => fx.data.value?.data ?? [])
           </UiTable>
           <ReportMore :left="left" @more="more" />
         </UiCard>
-        <UiCard v-if="phone && list.length > 1" :title="count('ads', list.length)"><ReportFacts :items="allFacts" /></UiCard>
+        <UiCard v-if="tight && list.length > 1" :title="count('ads', list.length)"><ReportFacts :items="allFacts" /></UiCard>
 
         <template v-if="phone"><AdAccounts :accounts="accounts.data.value?.data ?? []" @changed="changed" /><FxRates :rates="fxRates" :currency="cur" :missing="missing" @changed="changed" /></template>
 
         <UiCard flush class="overflow-hidden" :title="t('reports.ads.daily')">
           <template #actions><ReportChip v-model="platform" :label="t('reports.ads.form.platform')" :options="spendPlatforms" /><UiButton v-if="can('profit.ad_spend.manage')" size="sm" variant="secondary" @click="importing = true"><UiIcon name="upload" :size="14" />{{ t('reports.ads.import.title') }}</UiButton></template>
           <div v-if="spendFailed && !spend.length" class="p-4"><UiErrorState compact :message="t('errors.generic')" @retry="loadSpend()" /></div>
-          <div v-else-if="phone" class="px-4">
+          <div v-else-if="tight" class="px-4">
             <UiSkeletonRows v-if="loadingSpend && !spend.length" shape="list" class="py-3" />
             <p v-else-if="!spend.length" class="py-3 text-muted">{{ t('reports.ads.noDays') }}</p>
             <ReportRows v-else :label="t('reports.ads.daily')" :rows="spend.map((r) => ({ id: r.id, title: `${day(r.day)} · ${platformName(r.platform)}`, sub: path(r), end: money(r.spend, r.currency), chip: counted(r), line: t('reports.ads.dayLine', { i: num(r.impressions), c: num(r.clicks), s: t(`reports.ads.from.${r.source}`) }) }))" />

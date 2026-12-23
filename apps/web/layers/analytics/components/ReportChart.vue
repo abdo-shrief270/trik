@@ -62,10 +62,12 @@ const columns = computed(() => props.days.map((d) => {
     return { y: a, h, s }
   })
 }))
+// the drawing runs left to right: an Arabic label inside it keeps its own direction ("22 ديسمبر", not "ديسمبر 22")
+const own = (text: string) => (locale.value === 'ar' ? `\u2067${text}\u2069` : text)
 const day = (d: string) => formatDate(`${d}T12:00:00`, locale.value, 'short')
 const labels = computed(() => axisDays(props.days.length, Math.max(2, Math.floor((width.value - LEFT) / 84))))
 const top = computed(() => props.days.reduce((best, d, i) => (total(d) > total(props.days[best]!) ? i : best), 0))
-const axisText = (v: number) => (props.axis ?? props.format)(v)
+const axisText = (v: number) => own((props.axis ?? props.format)(v))
 
 const table = ref(false)
 const at = ref<number | null>(null)
@@ -131,7 +133,7 @@ const rows = computed(() => [...props.days].reverse().map((d) => ({ id: d.date, 
           <rect v-if="total(days[i]!) === 0" :x="x(i)" :y="y(0) - 2" :width="bar" height="2" class="fill-line" />
         </g>
         <text v-if="peak && total(days[top]!) > 0" :x="Math.min(width - 24, Math.max(LEFT + 20, x(top) + bar / 2))" :y="y(total(days[top]!)) - 6" text-anchor="middle" class="fill-ink text-micro font-semibold tabular-nums">{{ axisText(total(days[top]!)) }}</text>
-        <text v-for="i in labels" :key="`l${i}`" :x="Math.min(width - 2, x(i) + bar / 2)" :y="TOP + H + 18" :text-anchor="i === days.length - 1 && days.length > 1 ? 'end' : 'middle'" class="fill-muted text-micro">{{ day(days[i]!.date) }}</text>
+        <text v-for="i in labels" :key="`l${i}`" :x="Math.min(width - 2, x(i) + bar / 2)" :y="TOP + H + 18" :text-anchor="i === days.length - 1 && days.length > 1 ? 'end' : 'middle'" class="fill-muted text-micro">{{ own(day(days[i]!.date)) }}</text>
       </svg>
     </div>
   </section>

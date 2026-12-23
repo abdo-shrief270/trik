@@ -124,7 +124,7 @@ const card = (r: Line) => [
           <ReportKpis :items="kpis" :label="t('reports.agents.title')" />
           <UiAlert v-if="late || overdue" tone="warning">
             <template v-if="late">{{ t('reports.agents.late', late) }}</template>
-            <template v-if="overdue">{{ ' ' }}{{ t(`reports.agents.overdue.${pluralForm(overdue, locale)}`, { n: num(overdue) }) }} <NuxtLink :to="{ path: '/inbox', query: { od: '1' } }" class="font-medium text-indigo hover:underline">{{ t('reports.agents.seeWaiting') }}</NuxtLink></template>
+            <template v-if="overdue">{{ ' ' }}{{ t(`reports.agents.overdue.${pluralForm(overdue, locale)}`, { n: num(overdue) }) }} <NuxtLink :to="{ path: '/inbox', query: { od: '1' } }" class="font-medium text-indigo hover:underline">{{ t('reports.agents.seeWaiting') }}</NuxtLink><template v-if="liveOn || can('workspace.teams.view')"> ·</template></template>
             <template v-if="liveOn || can('workspace.teams.view')">{{ ' ' }}<NuxtLink v-if="liveOn" to="/reports/agents/live" class="font-medium text-indigo hover:underline">{{ t('reports.agents.seeLive') }}</NuxtLink><template v-if="liveOn && can('workspace.teams.view')"> · </template><NuxtLink v-if="can('workspace.teams.view')" :to="{ path: '/settings/team-hours', query: { tab: 'panel' } }" class="font-medium text-indigo hover:underline">{{ t('reports.agents.checkHours') }}</NuxtLink></template>
           </UiAlert>
 

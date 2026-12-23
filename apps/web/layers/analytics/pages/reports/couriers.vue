@@ -18,6 +18,7 @@ const { can } = usePermissions()
 const { range, before, key, days, last90 } = useReportRange()
 const governorates = useGovernorates()
 const phone = usePhone()
+const tight = useTight()
 
 const provider = ref('')
 const group = ref<string>('governorate')
@@ -128,10 +129,10 @@ const tone = (rate: number | null) => (rate !== null && total.value.rate !== nul
             <template v-if="rules" #action><UiButton size="sm" variant="secondary" :to="rules">{{ t('reports.couriers.rules') }}</UiButton></template>
           </UiAlert>
 
-          <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+          <div class="grid items-start gap-4 min-[88rem]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
             <div class="min-w-0 space-y-4">
-              <section v-if="phone" class="space-y-2.5" :aria-label="t('reports.funnel.tableTitle.courier')">
-                <h2 class="font-semibold">{{ t('reports.funnel.tableTitle.courier') }}</h2>
+              <section v-if="tight" class="gap-2.5 max-md:space-y-2.5 md:grid md:grid-cols-2" :aria-label="t('reports.funnel.tableTitle.courier')">
+                <h2 class="font-semibold md:col-span-2">{{ t('reports.funnel.tableTitle.courier') }}</h2>
                 <article v-for="l in lines.filter((x) => x.id !== 'all')" :key="l.id" class="rounded-card border border-line bg-surface p-3.5">
                   <header class="flex items-center justify-between gap-3"><div class="flex min-w-0 items-center gap-2.5"><UiAvatar :id="l.id" :name="l.name" square size="sm" /><div class="min-w-0"><h3 class="truncate font-semibold">{{ l.name }}</h3><p class="text-caption text-muted">{{ l.share }}</p></div></div><bdi class="text-h2 font-bold tabular-nums">{{ pct(l.rate) }}</bdi></header>
                   <div class="my-2.5 h-1.5 overflow-hidden rounded-pill bg-surface-sunken" aria-hidden="true"><div class="h-full rounded-pill" :class="tone(l.rate)" :style="{ width: `${(l.rate ?? 0) * 100}%` }" /></div>

@@ -190,7 +190,7 @@ async function downloadWeekly() {
             <template v-if="enabled('reports')" #action><NuxtLink to="/reports/funnel" class="relative text-indigo hit-44 hover:underline">{{ t('results.saving.link') }}</NuxtLink></template>
           </UiAlert>
 
-          <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+          <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
             <div class="min-w-0">
               <UiCard :title="t('results.counts')" :description="t('results.countsSub')" flush class="overflow-hidden">
                 <template #help><UiHelp :title="t('help.results.title')" :text="t('help.results.body')" :href="helpUrl('results-measured', locale)" /></template>

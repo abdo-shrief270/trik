@@ -14,7 +14,7 @@ type Target = components['schemas']['AgentTarget']
 type Checklist = components['schemas']['QualityChecklist']
 interface Targets { data: Target[]; meta?: { scope: 'all' | 'own' } }
 
-const { t, num, money, locale, currency } = useReportText()
+const { t, num, money, isolate, locale, currency } = useReportText()
 const { can, loaded: permsLoaded } = usePermissions()
 const session = useSessionStore()
 const { timeZone } = useWorkspaceSettings()
@@ -158,7 +158,7 @@ const canSet = computed(() => can('team.targets.manage') && people.value.length 
           <div v-if="failed && !reviews.length" class="p-4"><UiErrorState compact :message="t('errors.generic')" @retry="loadReviews()" /></div>
           <UiSkeletonRows v-else-if="loading && !reviews.length" shape="table" class="p-4" />
           <p v-else-if="!reviews.length" class="px-4 py-3 text-muted">{{ t('reports.quality.noReviews') }}</p>
-          <div v-else-if="phone" class="px-4"><ReportRows :label="t('reports.quality.reviews')" pick :rows="reviews.map((r) => ({ id: r.id, title: nameOf(r.agent_id), sub: `${listName(r.checklist_id)} · ${when(r.created_at)} · ${reviewer(r.reviewer_id)}`, chip: { tone: scoreTone(r.score), text: num(r.score) }, line: r.comment ?? '' }))" @pick="(id) => showReview(reviews.find((r) => r.id === id)!)" /></div>
+          <div v-else-if="phone" class="px-4"><ReportRows :label="t('reports.quality.reviews')" pick :rows="reviews.map((r) => ({ id: r.id, title: nameOf(r.agent_id), sub: [listName(r.checklist_id), when(r.created_at), reviewer(r.reviewer_id)].map(isolate).join(' · '), chip: { tone: scoreTone(r.score), text: num(r.score) }, line: r.comment ?? '' }))" @pick="(id) => showReview(reviews.find((r) => r.id === id)!)" /></div>
           <UiTable v-else class="!rounded-none !border-0" :caption="t('reports.quality.reviews')" :columns="reviewColumns" :rows="reviews" clickable :current="picked?.review?.id ?? null" @row-click="showReview">
             <template #cell-when="{ row }"><button type="button" class="relative hit-44 hover:text-indigo" @click="showReview(row)">{{ when(row.created_at) }}</button></template>
             <template #cell-agent="{ row }"><span class="flex items-center gap-2"><UiAvatar :id="row.agent_id" :name="nameOf(row.agent_id)" size="xs" /><span class="max-w-40 truncate"><bdi>{{ nameOf(row.agent_id) }}</bdi></span></span></template>

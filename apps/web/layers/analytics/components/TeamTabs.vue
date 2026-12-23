@@ -16,7 +16,7 @@ const pages = computed(() => teamPages(can, view))
       :key="p.id"
       :to="p.to"
       :aria-current="current === p.id ? 'page' : undefined"
-      class="relative inline-flex h-7 items-center justify-center gap-1.5 rounded-control border px-2.5 text-caption font-medium whitespace-nowrap transition-colors duration-fast hit-44 max-md:h-10 max-md:min-w-0 max-md:flex-1 max-md:border-transparent max-md:px-1.5"
+      class="relative inline-flex h-7 items-center justify-center gap-1.5 rounded-control border px-2.5 text-caption font-medium whitespace-nowrap transition-colors duration-fast hit-44 max-md:h-10 max-md:min-w-0 max-md:flex-auto max-md:border-transparent max-md:px-1.5"
       :class="current === p.id ? 'border-indigo-soft bg-indigo-soft text-indigo-strong max-md:bg-surface max-md:text-ink max-md:shadow-1' : 'border-outline bg-surface text-ink hover:bg-surface-hover max-md:bg-transparent max-md:text-muted'"
     >
       <span class="truncate">{{ t(`reports.team.${p.id}`) }}</span><UiFeatureMark v-if="p.id !== 'performance' && mark('supervision')" :state="mark('supervision')!" />

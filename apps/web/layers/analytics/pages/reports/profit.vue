@@ -89,7 +89,7 @@ const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
           </ReportKpis>
           <UiAlert v-if="data.totals.estimated_orders" tone="info">{{ t(`reports.profit.estimated.${pluralForm(data.totals.estimated_orders, locale)}`, { n: num(data.totals.estimated_orders) }) }}</UiAlert>
 
-          <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,2.15fr)_minmax(0,1fr)]">
+          <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,2.15fr)_minmax(0,1fr)]">
             <div class="min-w-0 space-y-4">
               <ReportChart :title="t('reports.profit.perDay')" :sub="t('reports.profit.perDaySub', { currency: currencyLabel(cur, locale) })" :label="t('reports.profit.chartLabel', { total: money(data.totals.profit, cur) })" :days="chart" :series="[{ id: 'profit', label: t('reports.profit.net'), fill: 'indigo' }]" :format="(v) => money(v, cur)" :axis="compact" peak />
               <p v-if="phone && best && best.profit > 0" class="!mt-2 text-caption text-muted">{{ t('reports.profit.best', { day: day(best.key) }) }} <bdi class="font-semibold text-ink">{{ money(best.profit, cur) }}</bdi></p>
@@ -118,7 +118,7 @@ const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
               </UiCard>
             </div>
 
-            <div class="min-w-0 space-y-4">
+            <div class="min-w-0 gap-4 max-md:space-y-4 md:max-xl:columns-2 xl:space-y-4 md:max-xl:[&>*]:mb-4 md:max-xl:[&>*]:break-inside-avoid">
               <UiCard v-if="steps.length" :title="t('reports.profit.funnel')">
                 <ul class="space-y-3">
                   <li v-for="s in steps" :key="s.id" class="grid grid-cols-[6.5rem_minmax(0,1fr)_3.5rem_3rem] items-center gap-2">
