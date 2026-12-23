@@ -95,7 +95,7 @@ describe('shell navigation', () => {
   it('hides the destinations of a feature that is off in the workspace (#32)', () => {
     const on = (features: Record<string, boolean> | null) => (f: Parameters<typeof featureEnabled>[1]) => featureEnabled(features, f)
     expect(shellNav(all, on({ inbox: true, orders: true, commerce: false, risk: false, campaigns: true })).rail.map((i) => i.id)).toContain('campaigns')
-    expect(shellNav(all, on({ inbox: false, orders: true, campaigns: false })).rail.map((i) => i.id)).toEqual(['home', 'confirmations', 'orders', 'contacts', 'results'])
+    expect(shellNav(all, on({ inbox: false, orders: true, campaigns: false, automations: false })).rail.map((i) => i.id)).toEqual(['home', 'confirmations', 'orders', 'contacts', 'results'])
     expect(shellNav(all, on({ inbox: true, orders: false })).tabs.map((i) => i.id)).toEqual(['home', 'inbox'])
     // the list has not arrived (or could not be read): the core destinations only
     expect(shellNav(all, on(null)).rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'contacts', 'results'])

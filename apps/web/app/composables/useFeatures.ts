@@ -1,7 +1,7 @@
 import type { ShellFeature } from '~/utils/shell'
 import type { FeatureDetail, FeatureView } from '~/utils/features'
 
-interface FeaturesAnswer { features: Record<string, boolean>; details: Record<string, FeatureDetail> }
+interface FeaturesAnswer { workspace: string; features: Record<string, boolean>; details: Record<string, FeatureDetail> }
 
 /**
  * Which features are on in the current workspace (GET /workspace/features, #32), loaded next to the permissions
@@ -37,11 +37,11 @@ export function useFeatures() {
         const answer = (await withRetry(async () => (await call(useApi().GET('/workspace/features', { params: inWorkspace() }))).data, [1500, 4000, 8000]))
         failures = 0
         cacheFeatures(store(), id, answer.features)
-        return { features: answer.features, details: parseFeatureDetails(answer) }
+        return { workspace: id, features: answer.features, details: parseFeatureDetails(answer) }
       } catch {
         if (import.meta.client) timer = setTimeout(() => void refresh(), featuresRetryDelay(failures++) * 1000)
         const cached = readCachedFeatures(store(), id)
-        return cached ? { features: cached, details: {} } : null
+        return cached ? { workspace: id, features: cached, details: {} } : null
       }
     },
     // defer: every menu, page and button that asks shares one request instead of cancelling the last one's
@@ -62,5 +62,20 @@ export function useFeatures() {
   const mark = (feature: string) => featureMark(view(feature), isNew(feature))
   /** The first answer has not arrived yet (opt-in screens wait for it instead of showing the old one first). */
   const pending = computed(() => (status.value === 'pending' || status.value === 'idle') && data.value === null)
-  return { enabled, optIn, view, detail, isNew, mark, pending, loaded: computed(() => status.value === 'success' && data.value !== null), refresh }
+  // while the list is read again, the one in hand still counts: a page that is locked must not turn into the feature's page and back
+  const loaded = computed(() => data.value !== null && data.value.workspace === session.workspaceId)
+  return { enabled, optIn, view, detail, isNew, mark, pending, loaded, refresh }
+}
+
+let askedAgain = 0
+/**
+ * A route of a feature's area answered 404 (`path`: as in the contract): it may have been turned off a moment ago. The list
+ * is read again, at most every 10 seconds, and the layout then says so in place of the page (M9). Called by useApi. The
+ * core areas are left out: a 404 is an everyday answer there (an order without a confirmation).
+ */
+export function recheckFeatures(path: string): void {
+  const feature = featureForPath(path)
+  if (!feature || CORE_FEATURES.includes(feature) || Date.now() - askedAgain < 10_000) return
+  askedAgain = Date.now()
+  void refreshNuxtData(`features:${useSessionStore().workspaceId}`)
 }

@@ -7,7 +7,7 @@ import { idempotencyKeeper } from '../../layers/inbox/utils/templates'
 import {
   CAMPAIGN_ERROR_CODES, CAMPAIGN_ERROR_KEYS, CAMPAIGN_STATUSES, FAILURE_CODES, POLL, campaignError, campaignTemplates, campaignTone, canCancel,
   canOpenStep, draftFromCampaign, draftPayload, draftProblems, emptyDraft, estimate, failureKey, funnel, isCampaignStatus, isFinalPollError, nextPoll,
-  pollDelay, saveAction, scheduleInstant, sendBlockers, splitSummary, partsState, canCancelRemaining, capSourceKey, sendProgress, stepAfter, stepBefore,
+  pollDelay, saveAction, scheduleInstant, sendBlockers, splitSummary, partsState, canCancelRemaining, capSourceKey, sendProgress, stepAfter, stepBefore, campaignChip, campaignTotals, movedSince, sameDraft, FAILURE_CAUSES, failureFix, WIZARD_STEPS,
   type BroadcastStats, type WizardDraft,
 } from '../../layers/campaigns/utils/campaigns'
 import { REPORT_ROWS, consentFor, consentStatus, consentTone, importFileProblem, importOutcome, IMPORT_MAX_BYTES } from '../../layers/campaigns/utils/consent'
@@ -25,8 +25,8 @@ const NOW = Date.parse('2026-12-14T10:00:00Z')
 describe('campaign navigation', () => {
   const all = () => true
   it('shows Campaigns only with the permission and the feature on', () => {
-    expect(shellNav(all, () => true).rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'contacts', 'campaigns', 'results'])
-    expect(shellNav(all, () => true).more.map((i) => i.id)).toEqual(['results', 'contacts', 'campaigns'])
+    expect(shellNav(all, () => true).rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'contacts', 'campaigns', 'automations', 'results'])
+    expect(shellNav(all, () => true).more.map((i) => i.id)).toEqual(['results', 'contacts', 'campaigns', 'automations'])
     expect(shellNav(all, (f) => f !== 'campaigns').rail.map((i) => i.id)).not.toContain('campaigns')
     expect(shellNav(all).rail.map((i) => i.id)).not.toContain('campaigns')
     expect(shellNav((p) => p !== 'campaigns.campaigns.view', () => true).rail.map((i) => i.id)).not.toContain('campaigns')
@@ -50,6 +50,7 @@ describe('campaign states', () => {
   it('every state has a tone and a label, and none is lime', () => {
     for (const s of CAMPAIGN_STATUSES) {
       expect(campaignTone(s)).toMatch(/^(neutral|indigo|info|success|warning|danger)$/)
+      expect(campaignChip(s)).toMatch(/^(mute|info|ok|bad)$/)
       both(`campaigns.status.${s}`)
     }
     expect(isCampaignStatus('sending')).toBe(true)
@@ -120,8 +121,57 @@ describe('wizard state', () => {
     expect(canOpenStep('review', { saved: true, preview: true, dirty: false })).toBe(true)
     // edited after saving: the count on the later steps is for the old draft
     expect(canOpenStep('review', { saved: true, preview: true, dirty: true })).toBe(false)
-    expect([stepAfter('template'), stepAfter('audience'), stepAfter('review')]).toEqual(['audience', 'review', null])
-    expect([stepBefore('template'), stepBefore('review')]).toEqual([null, 'audience'])
+    // the approved design (W31-M) gives the time its own step: it needs the preview too (the limit, quiet hours)
+    expect(canOpenStep('when', { saved: true, preview: false, dirty: false })).toBe(false)
+    expect(canOpenStep('when', { saved: true, preview: true, dirty: false })).toBe(true)
+    expect([stepAfter('template'), stepAfter('audience'), stepAfter('when'), stepAfter('review')]).toEqual(['audience', 'when', 'review', null])
+    expect([stepBefore('template'), stepBefore('when'), stepBefore('review')]).toEqual([null, 'audience', 'when'])
+    for (const s of WIZARD_STEPS) both(`campaigns.wizard.step.${s}`)
+  })
+
+  it('sends a segment only once one was chosen, and can clear it', () => {
+    expect('segment_id' in draftPayload(filled())).toBe(false)
+    expect(draftPayload({ ...filled(), segmentId: 's1' }).segment_id).toBe('s1')
+    expect(draftPayload({ ...filled(), segmentId: null }).segment_id).toBeNull()
+    expect(draftFromCampaign({ name: 'Eid', number_id: 'n1', template: { name: 'offer', language: 'ar', category: 'marketing', components: [] }, audience: { segment_id: 's1' } }).segmentId).toBe('s1')
+  })
+
+  it('never saves or sends "a segment" that was not chosen: it would go to everyone', () => {
+    expect(draftProblems({ ...filled(), segmentId: '' })).toEqual(['segment'])
+    expect(draftProblems({ ...filled(), segmentId: null })).toEqual([])
+    both('campaigns.wizard.problem.segment')
+  })
+
+  it('knows a draft changed somewhere else, whatever the order of the API\'s keys', () => {
+    const saved = draftPayload({ ...filled(), segmentId: 's1' })
+    expect(sameDraft(saved, JSON.parse(JSON.stringify(saved)))).toBe(true)
+    expect(sameDraft(draftPayload(filled()), draftPayload({ ...filled(), segmentId: null }))).toBe(true)
+    expect(sameDraft(saved, draftPayload({ ...filled(), segmentId: 's2' }))).toBe(false)
+    expect(sameDraft(saved, { ...saved, template: { ...saved.template, name: 'other' } })).toBe(false)
+  })
+
+  it('asks again when the answer was given to other numbers', () => {
+    const p = (over: object) => ({ audience_count: 100, cost_estimate: { cost_micros: 500 }, deferred_for_quiet_hours: false, split: { parts: 1 }, ...over }) as unknown as Parameters<typeof movedSince>[0]
+    expect(movedSince(p({}), p({}))).toBe(false)
+    expect(movedSince(p({}), p({ audience_count: 99 }))).toBe(false)
+    expect(movedSince(p({}), p({ audience_count: 101 }))).toBe(true)
+    expect(movedSince(p({}), p({ cost_estimate: { cost_micros: 501 } }))).toBe(true)
+    expect(movedSince(p({}), p({ deferred_for_quiet_hours: true }))).toBe(true)
+    expect(movedSince(p({}), p({ split: { parts: 2 } }))).toBe(true)
+  })
+
+  it('reads the picked day and time on the shop\'s clock when it is given', () => {
+    const now = Date.parse('2026-12-14T10:00:00Z')
+    expect(scheduleInstant('2026-12-15', '18:00', now, 'Africa/Cairo')).toEqual({ ok: true, iso: '2026-12-15T16:00:00.000Z' })
+    expect(scheduleInstant('2026-12-15', '18:00', now, 'Asia/Riyadh')).toEqual({ ok: true, iso: '2026-12-15T15:00:00.000Z' })
+    // the day the clocks change in Cairo (last Thursday of October at midnight): 18:00 the next day is UTC+2 again
+    expect(scheduleInstant('2026-10-30', '18:00', Date.parse('2026-10-20T10:00:00Z'), 'Africa/Cairo')).toEqual({ ok: true, iso: '2026-10-30T16:00:00.000Z' })
+    expect(scheduleInstant('2026-12-14', '11:59', now, 'Africa/Cairo')).toEqual({ ok: false, reason: 'past' })
+  })
+
+  it('adds up the period above the list', () => {
+    expect(campaignTotals([{ delivered: 100, read: 60, cost_micros: 5 }, { delivered: 300, read: 200, cost_micros: 7 }])).toEqual({ campaigns: 2, delivered: 400, readRate: 0.65, costMicros: 12 })
+    expect(campaignTotals([])).toEqual({ campaigns: 0, delivered: 0, readRate: null, costMicros: 0 })
   })
 
   it('blocks the send for an empty audience and for a daily limit of 0 only', () => {
@@ -188,6 +238,14 @@ describe('wizard state', () => {
     expect(keys.keyFor({ id: 'c1', schedule_at: '2026-12-15T08:00:00.000Z' })).not.toBe(first) // now scheduled: another request
     keys.reset()
     expect(keys.keyFor({ id: 'c1', schedule_at: '2026-12-15T08:00:00.000Z' })).toBe('key-3')
+  })
+})
+
+describe('why messages failed (W32)', () => {
+  it('has a cause and a next step for every cause the API names, and a link only where a page can fix it', () => {
+    for (const c of FAILURE_CAUSES) { both(`campaigns.failures.cause.${c}`); both(`campaigns.failures.fix.${c}`) }
+    expect(failureFix('account')).toEqual({ to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' })
+    expect(failureFix('marketing_limit')).toBeNull()
   })
 })
 
