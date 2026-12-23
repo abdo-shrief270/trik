@@ -201,4 +201,22 @@ final class MessageHistory
 
         return $at === null ? null : Carbon::parse((string) $at);
     }
+
+    /**
+     * The message a customer's reply quotes (WhatsApp's `context`), for other modules that sent several questions to the
+     * same customer (the delivery rescue's address reply, #196): its id in this workspace, when it was sent from the
+     * same number to the same customer within the last $days; null for an unquoted reply or an unknown message.
+     */
+    public function quotedMessageId(string $messageId, int $days = 7): ?string
+    {
+        $m = Message::query()->where('id', $messageId)->where('direction', Direction::Inbound->value)->first(['id', 'number_id', 'contact_phone', 'direction', 'type', 'body']);
+        $target = $m?->quotedProviderId();
+        if ($m === null || $target === null) {
+            return null;
+        }
+        $id = Message::query()->where('number_id', $m->number_id)->where('provider_message_id', $target)
+            ->where('contact_phone', $m->contact_phone)->where('created_at', '>=', now()->subDays($days))->value('id');
+
+        return is_string($id) ? $id : null;
+    }
 }

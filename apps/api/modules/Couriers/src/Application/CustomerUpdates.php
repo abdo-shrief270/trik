@@ -64,10 +64,27 @@ final class CustomerUpdates
         private readonly TenantContext $tenant,
     ) {}
 
-    /** Orders' OrderDeliveryChanged: queue the update, schedule the review request after delivery. */
+    /**
+     * Orders' OrderDeliveryChanged: queue the update, schedule the review request after delivery. A courier reporting on
+     * a cancelled order (delivered after all, say) is the seller's to sort out: the customer, told it was cancelled, gets
+     * no update and no review request; the order's timeline gets `delivery_on_cancelled_order`.
+     */
     public function deliveryChanged(OrderDeliveryChanged $event): void
     {
         $settings = CouriersSettings::current();
+        if ($this->orders->find($event->orderId)?->status === OrderStatus::Cancelled) {
+            OrderTimeline::add($event->orderId, 'delivery_on_cancelled_order', null, ['status' => $event->status->value, 'by' => $event->by]);
+            if ($settings->notifies($event->status)) {
+                DB::transaction(function () use ($event): void {
+                    $row = $this->claim($event->orderId, $event->status->value);
+                    if ($row !== null) {
+                        $this->skip($row, 'order_cancelled');
+                    }
+                });
+            }
+
+            return;
+        }
         if ($settings->notifies($event->status)) {
             SendShippingUpdate::dispatch($event->orderId, $event->status->value)->afterCommit();
         }
@@ -97,6 +114,11 @@ final class CustomerUpdates
             $row = $this->claim($order->id, $status->value);
             if ($row === null) {
                 return; // already sent (or skipped) for this status: once per (order, status)
+            }
+            if ($order->status === OrderStatus::Cancelled) {
+                $this->skip($row, 'order_cancelled'); // cancelled after the update was queued
+
+                return;
             }
             $language = $settings->customerLanguage();
             $tracking = $order->trackingUrl ?? $order->trackingNumber;

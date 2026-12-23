@@ -24,6 +24,7 @@ use Modules\Couriers\Domain\RescueStatus;
  * @property string|null $channel
  * @property string|null $number_id
  * @property string|null $message_id
+ * @property string|null $address_prompt_id the message asking for the corrected address
  * @property Carbon|null $due_at
  * @property Carbon|null $expires_at
  * @property string|null $answer date | address

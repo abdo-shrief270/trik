@@ -9,7 +9,6 @@ use App\Support\Tenancy\TenantContext;
 use Modules\Addresses\Domain\Address;
 use Modules\Addresses\Domain\Country;
 use Modules\Addresses\Domain\NormalisedAddress;
-use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * Which country's regions an address is read with (#296). In order:
@@ -70,7 +69,8 @@ final class AddressCountries
     /** The workspace's country when Trik reads addresses there (Egypt or a Gulf one; `gulf` is on); else Egypt. */
     private function storeCountry(?string $workspaceId): Country
     {
-        $country = $workspaceId === null ? null : Country::tryFrom(app(WorkspaceLocale::class)->get($workspaceId)['country']);
+        // read once per workspace for the request or job (an order drain asks for every order)
+        $country = $workspaceId === null ? null : Country::tryFrom(app(WorkspaceCountries::class)->of($workspaceId));
 
         return $country !== null && ($country === Country::Egypt || GulfPlaces::isGulf($country)) ? $country : Country::Egypt;
     }

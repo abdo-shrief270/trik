@@ -19,6 +19,8 @@ use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Jobs\BackfillShopifyOrders;
 use Modules\Commerce\Application\Jobs\SyncShopifyProducts;
 use Modules\Commerce\Domain\Platform;
+use Modules\Commerce\Domain\Shopify\InvalidSessionToken;
+use Modules\Commerce\Domain\Shopify\SessionToken;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\Shopify\ShopifySignature;
 use Modules\Commerce\Domain\StoreStatus;
@@ -266,11 +268,15 @@ final class ShopifyInstall
     }
 
     /**
-     * The app URL Shopify opens (install link, app list): the shop, signed by Shopify.
+     * The app URL Shopify opens (install link, app list, admin): the shop, signed by Shopify. The query's HMAC and age
+     * always; and when Shopify sends a session token (`id_token`, an HS256 JWT), the whole token too: signature (any of
+     * the app's secrets, so a rotation keeps working), audience (our client id), time window (SessionToken::LEEWAY) and
+     * `dest` / `iss` naming exactly this shop. Only the app's own secrets sign a launch: the System Lab's secret signs
+     * lab webhooks, never this (ADR 0014).
      *
      * @param  array<string, mixed>  $query
      *
-     * @throws InstallFailed
+     * @throws InstallFailed invalid-signature, expired, invalid-shop, shop-mismatch
      */
     public function verifyAppLaunch(array $query): ShopDomain
     {
@@ -283,10 +289,24 @@ final class ShopifyInstall
         }
 
         try {
-            return ShopDomain::fromShopify(is_string($query['shop'] ?? null) ? $query['shop'] : '');
+            $shop = ShopDomain::fromShopify(is_string($query['shop'] ?? null) ? $query['shop'] : '');
         } catch (InvalidArgumentException) {
             throw new InstallFailed('invalid-shop');
         }
+
+        if (array_key_exists('id_token', $query)) {
+            $token = $query['id_token'];
+            if (! is_string($token) || $token === '') {
+                throw new InstallFailed('invalid-signature');
+            }
+            try {
+                SessionToken::verify($token, self::secrets(), (string) config('commerce.shopify.client_id'), $shop, now()->getTimestamp());
+            } catch (InvalidSessionToken $e) {
+                throw new InstallFailed($e->reason);
+            }
+        }
+
+        return $shop;
     }
 
     /**

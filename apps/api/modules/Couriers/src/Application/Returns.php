@@ -85,6 +85,7 @@ final class Returns
                 $return = new ReturnRequest([
                     'order_id' => $orderId,
                     'contact_id' => $order->contactId,
+                    'customer_phone' => $order->customerPhone,
                     'kind' => $kind,
                     'status' => ReturnStatus::Requested,
                     'reason_code' => $reason->value,
@@ -245,6 +246,29 @@ final class Returns
             'created_at' => $r->created_at?->toIso8601String(),
             'updated_at' => $r->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Deletes a return's stored photos (the bytes; privacy erasure). The row no longer names them by then, so a delete
+     * the disk refuses is reported with the paths (ids only), never lost in silence.
+     *
+     * @param  list<array{path: string, mime: string, size: int}>  $photos
+     */
+    public static function deletePhotos(array $photos): void
+    {
+        $paths = array_values(array_column($photos, 'path'));
+        if ($paths === []) {
+            return;
+        }
+        try {
+            $deleted = Storage::disk(self::disk())->delete($paths);
+        } catch (\Throwable $e) {
+            report($e);
+            $deleted = false;
+        }
+        if (! $deleted) {
+            report(new \RuntimeException('Erased return photos could not be deleted from the disk: '.implode(', ', $paths)));
+        }
     }
 
     /** @return list<string> */

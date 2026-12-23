@@ -319,3 +319,39 @@ it('keeps courier accounts and their webhooks working on a second shard', functi
         leaveSecondShard();
     }
 })->skip(fn (): bool => ! secondShardIsConfigured(), 'needs the second shard (make replica-up, or CI)');
+
+it('lists the couriers to book with for whoever books shipments, with nothing about the accounts', function (): void {
+    config(['trik.couriers.bosta.enabled' => true]);
+    inboxAs($this->owner['headers'])->getJson('/v1/couriers/providers')->assertOk()
+        ->assertExactJson(['data' => [
+            ['key' => 'fake', 'name' => 'Fake courier', 'enabled' => true, 'connected' => false],
+            ['key' => 'bosta', 'name' => 'Bosta', 'enabled' => true, 'connected' => false],
+        ]]);
+    $secret = cpConnect($this->owner['headers'], 'provider-key-123')->assertCreated()->json('data.webhook_secret');
+    $res = inboxAs($this->owner['headers'])->getJson('/v1/couriers/providers')->assertOk()
+        ->assertJsonPath('data.0.connected', true)->assertJsonPath('data.1.connected', false);
+    expect($res->getContent())->not->toContain('provider-key-123')->not->toContain($secret)->not->toContain('credentials')->not->toContain('account');
+
+    // admins book: they may read it; supervisors, agents and read-only members don't book: they may not
+    inboxAs(teammate($this->ws, WorkspaceRole::Admin)['headers'])->getJson('/v1/couriers/providers')->assertOk();
+    foreach ([WorkspaceRole::Supervisor, WorkspaceRole::Agent, WorkspaceRole::ReadOnly, WorkspaceRole::Marketer] as $role) {
+        inboxAs(teammate($this->ws, $role)['headers'])->getJson('/v1/couriers/providers')->assertForbidden();
+    }
+
+    // another workspace sees its own accounts only, and can't read this one's list with its header
+    $other = ownerWithWorkspace('Other Store');
+    inboxAs($other['headers'])->getJson('/v1/couriers/providers')->assertOk()->assertJsonPath('data.0.connected', false);
+    inboxAs([...$other['headers'], 'X-Workspace-Id' => $this->ws])->getJson('/v1/couriers/providers')->assertForbidden();
+
+    // a System Lab workspace may only book with the fake courier
+    Catalog::table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]);
+    app()->forgetInstance(SandboxWorkspaces::class);
+    inboxAs($this->owner['headers'])->getJson('/v1/couriers/providers')->assertOk()
+        ->assertJsonPath('data.0.enabled', true)->assertJsonPath('data.1.enabled', false);
+
+    // without the couriers flag (booking by courier key): still there; without orders: not
+    config(['trik.features.couriers' => 'none']);
+    inboxAs($this->owner['headers'])->getJson('/v1/couriers/providers')->assertOk();
+    config(['trik.features.orders' => 'none']);
+    inboxAs($this->owner['headers'])->getJson('/v1/couriers/providers')->assertNotFound();
+});

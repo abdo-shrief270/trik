@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Modules\Commerce\Application\Shopify\ShopifyOrderMapper;
 use Modules\Commerce\Application\Shopify\UnmappableOrder;
 use Modules\Commerce\Domain\Money;
+use Modules\Commerce\Domain\Shopify\InvalidSessionToken;
+use Modules\Commerce\Domain\Shopify\SessionToken;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\Shopify\ShopifySignature;
 use Modules\Orders\Domain\DeliveryStatus;
@@ -30,6 +32,59 @@ describe('ShopDomain', function (): void {
     it('also refuses a custom domain typed by a seller', function (): void {
         expect(fn () => ShopDomain::fromUserInput('shop.laila.com'))->toThrow(InvalidArgumentException::class)
             ->and(ShopDomain::fromUserInput('laila')->handle())->toBe('laila');
+    });
+});
+
+/** @param array<string, mixed> $claims */
+function unitJwt(array $claims, string $secret, array $header = ['alg' => 'HS256', 'typ' => 'JWT']): string
+{
+    $b64 = fn (string $raw): string => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
+    $signing = $b64((string) json_encode($header)).'.'.$b64((string) json_encode($claims));
+
+    return $signing.'.'.$b64(hash_hmac('sha256', $signing, $secret, true));
+}
+
+describe('SessionToken', function (): void {
+    $now = 1_800_000_000;
+    $shop = fn (): ShopDomain => ShopDomain::fromShopify('laila.myshopify.com');
+    $claims = fn (array $o = []): array => array_replace(['iss' => 'https://laila.myshopify.com/admin', 'dest' => 'https://laila.myshopify.com',
+        'aud' => 'cid', 'sub' => '42', 'exp' => $now + 60, 'nbf' => $now - 1, 'iat' => $now - 1, 'jti' => 'j', 'sid' => 's'], $o);
+    $reason = function (callable $fn): ?string {
+        try {
+            $fn();
+        } catch (InvalidSessionToken $e) {
+            return $e->reason;
+        }
+
+        return null;
+    };
+
+    it('accepts a token signed with the current or the previous secret, within the leeway', function () use ($now, $shop, $claims): void {
+        expect(SessionToken::verify(unitJwt($claims(), 'old'), ['new', 'old'], 'cid', $shop(), $now)->claims['sub'])->toBe('42')
+            ->and(SessionToken::verify(unitJwt($claims(['exp' => $now - 9, 'nbf' => $now + 9]), 'new'), ['new'], 'cid', $shop(), $now)->claims['dest'])->toBe('https://laila.myshopify.com')
+            ->and(SessionToken::verify(unitJwt($claims(['aud' => ['other', 'cid']]), 'new'), ['new'], 'cid', $shop(), $now))->toBeInstanceOf(SessionToken::class);
+    });
+
+    it('refuses forged, foreign, stale and misdirected tokens', function () use ($now, $shop, $claims, $reason): void {
+        $check = fn (string $jwt, string $clientId = 'cid'): ?string => $reason(fn () => SessionToken::verify($jwt, ['new', ''], $clientId, $shop(), $now));
+        [$h, $b] = explode('.', unitJwt($claims(), 'new'));
+
+        expect($check(unitJwt($claims(), 'wrong')))->toBe('invalid-signature')
+            ->and($check(unitJwt($claims(), 'new', ['alg' => 'none'])))->toBe('invalid-signature')
+            ->and($check(unitJwt($claims(), 'new', ['alg' => 'HS512', 'typ' => 'JWT'])))->toBe('invalid-signature')
+            ->and($check("{$h}.{$b}."))->toBe('invalid-signature')
+            ->and($check("{$h}.{$b}"))->toBe('invalid-signature')
+            ->and($check(''))->toBe('invalid-signature')
+            ->and($check(unitJwt($claims(), '')))->toBe('invalid-signature') // an empty secret never verifies
+            ->and($check(unitJwt($claims(['aud' => 'other']), 'new')))->toBe('invalid-signature')
+            ->and($check(unitJwt($claims(), 'new'), ''))->toBe('invalid-signature')
+            ->and($check(unitJwt($claims(['exp' => $now - 11]), 'new')))->toBe('expired')
+            ->and($check(unitJwt($claims(['exp' => null]), 'new')))->toBe('expired')
+            ->and($check(unitJwt($claims(['nbf' => $now + 11]), 'new')))->toBe('expired')
+            ->and($check(unitJwt($claims(['dest' => 'https://evil.myshopify.com']), 'new')))->toBe('shop-mismatch')
+            ->and($check(unitJwt($claims(['dest' => 'https://laila.myshopify.com.evil.io']), 'new')))->toBe('shop-mismatch')
+            ->and($check(unitJwt($claims(['iss' => 'https://evil.myshopify.com/admin']), 'new')))->toBe('shop-mismatch')
+            ->and($check(unitJwt($claims(['dest' => null]), 'new')))->toBe('shop-mismatch');
     });
 });
 

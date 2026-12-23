@@ -47,6 +47,20 @@ function signedQuery(array $query, string $secret = 'shh'): string
     return http_build_query($query);
 }
 
+/** A Shopify session token (id_token) as Shopify signs it: HS256 with the app secret. $claims override the defaults. */
+function sessionToken(array $claims = [], string $secret = 'shh', string $shop = SHOP, array $header = ['alg' => 'HS256', 'typ' => 'JWT']): string
+{
+    $b64 = fn (string $raw): string => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
+    $now = now()->getTimestamp();
+    $claims = array_replace([
+        'iss' => "https://{$shop}/admin", 'dest' => "https://{$shop}", 'aud' => 'cid', 'sub' => '42',
+        'exp' => $now + 60, 'nbf' => $now, 'iat' => $now, 'jti' => (string) Str::uuid(), 'sid' => 'sess-1',
+    ], $claims);
+    $signing = $b64((string) json_encode($header)).'.'.$b64((string) json_encode($claims));
+
+    return $signing.'.'.$b64(hash_hmac('sha256', $signing, $secret, true));
+}
+
 function connectedStore(string $ws, string $shop = SHOP, string $scopes = 'read_orders,write_orders'): Store
 {
     return inWs($ws, fn (): Store => Store::query()->create([
