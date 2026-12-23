@@ -7,6 +7,7 @@ const props = withDefaults(defineProps<{ menu?: boolean }>(), { menu: false })
 const emit = defineEmits<{ picked: [] }>()
 const session = useSessionStore()
 const { t } = useI18n()
+const mayLeave = useWorkspaceLeave()
 
 // Grouped by the caller's organizations, plus the workspaces they were added to in someone else's organization
 // (an agent invited to a store: /auth/me lists the workspace, but not that organization).
@@ -21,8 +22,9 @@ const groups = computed(() => {
 // Ctrl / Cmd + 1…9 switches by this position (the layout binds it): show the number beside the first nine.
 const position = (id?: string) => switcherOrder(session.organizations, session.workspaces).findIndex((w) => w.id === id)
 
-function pick(id: string) {
+async function pick(id: string) {
   if (id !== session.workspaceId) {
+    if (!(await mayLeave())) return
     session.selectWorkspace(id)
     // Everything on screen belongs to a workspace: reload the current page's data from scratch.
     refreshNuxtData()

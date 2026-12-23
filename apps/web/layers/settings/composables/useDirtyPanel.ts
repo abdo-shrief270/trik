@@ -11,6 +11,9 @@ export function useDirtyPanel<T>() {
   const panel = ref(false)
   const dirty = ref(false)
   useUnsavedGuard(() => dirty.value)
+  // The open row belongs to the workspace it was opened in.
+  const session = useSessionStore()
+  watch(() => session.workspaceId, () => void open(undefined, true))
   async function open(next: T | null | undefined, force = false) {
     if (dirty.value && !force && !(await confirm({ title: t('settingsUi.leave.title'), body: t('settingsUi.leave.body'), confirmLabel: t('settingsUi.leave.confirm'), cancelLabel: t('settingsUi.leave.stay'), tone: 'danger' }))) {
       panel.value = true // the folded panel may have closed itself: what was typed is still there

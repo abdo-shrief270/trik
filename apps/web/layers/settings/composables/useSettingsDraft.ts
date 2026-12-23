@@ -9,13 +9,16 @@ import type { Ref } from 'vue'
  *   async function save() { data.value = await put(form.draft.value) }   // the draft follows the new answer
  *
  * The draft follows the saved answer whenever that changes and nothing was edited; an edited draft is never
- * overwritten by a refresh (unsaved changes are not lost silently).
+ * overwritten by a refresh (unsaved changes are not lost silently). Another workspace drops the edits: they must never
+ * be saved into it (the switcher asks first).
  */
 export function useSettingsDraft<T extends Record<string, unknown>>(saved: () => T | null | undefined) {
   const draft = ref(null) as Ref<T | null>
   const base = ref(null) as Ref<T | null>
   const changed = computed(() => changedFields(base.value, draft.value))
   const reset = () => { draft.value = base.value ? cloneDraft(base.value) : null }
+  const session = useSessionStore()
+  watch(() => session.workspaceId, reset) // before the watch below: the new workspace's answer finds a clean draft
   watch(saved, (value) => {
     const dirty = changed.value.length > 0
     base.value = value ? cloneDraft(value) : null

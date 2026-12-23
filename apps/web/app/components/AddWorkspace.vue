@@ -3,6 +3,7 @@
 const open = defineModel<boolean>({ required: true })
 const { t } = useI18n()
 const session = useSessionStore()
+const mayLeave = useWorkspaceLeave()
 const toast = useToast()
 const name = ref('')
 const organization = ref('')
@@ -26,9 +27,11 @@ async function save() {
   try {
     const res = await call(useApi().POST('/workspaces', { headers: once, body: { name: name.value.trim(), ...(organization.value ? { organization_id: organization.value } : {}) } }))
     await session.load()
-    if (res.data?.id) session.selectWorkspace(res.data.id)
     open.value = false
     toast.success(t('shell.workspaceAdded', { name: name.value.trim() }))
+    if (!res.data?.id || !(await mayLeave())) return // it is in the switcher's list; unsaved changes stay on this page
+    session.selectWorkspace(res.data.id)
+    await nextTick() // the drafts let go before the page is left
     await navigateTo('/')
     void refreshNuxtData()
   } catch (e) {

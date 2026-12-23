@@ -37,8 +37,11 @@ const columns = computed<TableColumn[]>(() => [
 ])
 const due = computed(() => dueTotals(props.billing ?? []).filter((d) => d.amount > 0).map((d) => formatMoney(d, locale.value)).join(' + ') || formatMoney({ amount: 0, currency: 'EGP' }, locale.value))
 
-function open(id: string) {
+const mayLeave = useWorkspaceLeave()
+async function open(id: string) {
+  if (!(await mayLeave())) return
   session.selectWorkspace(id)
+  await nextTick() // the drafts let go before the page is left
   void navigateTo('/')
 }
 const exportCsv = () => run('csv', async () => {
