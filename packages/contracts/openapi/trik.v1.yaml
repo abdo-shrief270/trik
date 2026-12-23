@@ -16893,7 +16893,7 @@ paths:
       operationId: analyticsCampaigns
       summary: Campaign results
       x-permission: analytics.reports.view
-      description: 'Campaigns started in the period, newest first, a page at a time (100 unless `per_page` says less; `meta.next_cursor` for the rest): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.'
+      description: 'Campaigns started in the period, newest first, a page at a time (100 unless `per_page` says less; `meta.next_cursor` for the rest; `meta.totals`, on the first page, is the whole period): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.'
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: query
@@ -16923,7 +16923,12 @@ paths:
                     items:
                       $ref: '#/components/schemas/CampaignResultSummary'
                   meta:
-                    $ref: '#/components/schemas/CursorMeta'
+                    allOf:
+                    - $ref: '#/components/schemas/CursorMeta'
+                    - type: object
+                      properties:
+                        totals:
+                          $ref: '#/components/schemas/CampaignResultTotals'
                 required:
                 - data
                 - meta
@@ -49495,6 +49500,19 @@ components:
           items:
             $ref: '#/components/schemas/AgentPerformance'
       description: Agent performance (#143).
+    CampaignResultTotals:
+      type: object
+      description: Every campaign started in the period together, whatever the page shows. Only with the first page (no `cursor`).
+      required: [campaigns, sent, delivered, read, failed, cost_micros, billable, free]
+      properties:
+        campaigns: { type: integer }
+        sent: { type: integer }
+        delivered: { type: integer }
+        read: { type: integer }
+        failed: { type: integer }
+        cost_micros: { type: integer, description: Millionths of a USD }
+        billable: { type: integer }
+        free: { type: integer }
     CampaignResultSummary:
       type: object
       required:

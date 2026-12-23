@@ -107,8 +107,9 @@ const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !=
     case 'campaigns': {
       const rows = campaigns.data.value?.data
       if (!rows) return { ...base, loading: campaigns.pending.value }
-      if (!rows.length) return { ...base, value: t('reports.line.noCampaign') }
-      return { ...base, value: t('reports.line.reach', { d: num(rows.reduce((n, r) => n + r.delivered, 0)), r: num(rows.reduce((n, r) => n + r.read, 0)) }), note: rows.length === 1 ? rows[0]!.name : count('campaigns', rows.length) }
+      const all = campaigns.data.value?.meta.totals // the whole period, not the page
+      if (!rows.length || !all) return { ...base, value: t('reports.line.noCampaign') }
+      return { ...base, value: t('reports.line.reach', { d: num(all.delivered), r: num(all.read) }), note: all.campaigns === 1 ? rows[0]!.name : count('campaigns', all.campaigns) }
     }
     case 'ads': {
       const r = ads.data.value?.data

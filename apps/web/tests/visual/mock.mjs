@@ -641,7 +641,12 @@ function reportsPack(pathname, method, state, url = '') {
     return ok({ ...range, by: by ?? null, stages, rates: { contacted: 0.965, confirmed: past ? 0.785 : 0.821, delivered: 0.87, refused: past ? 0.132 : 0.103 }, groups })
   }
   if (pathname === '/analytics/agents') return ok({ ...range, scope: state === 'agentown' ? 'own' : 'all', agents: blank ? [] : state === 'agentown' ? [{ ...AGENT_ROWS[1], name: 'Abdo Sherif' }] : AGENT_ROWS })
-  if (pathname === '/analytics/campaigns') return ok(blank ? [] : CAMPAIGN_RESULTS())
+  if (pathname === '/analytics/campaigns') {
+    const rows = blank ? [] : CAMPAIGN_RESULTS()
+    const sum = (k) => rows.reduce((n, r) => n + r[k], 0)
+    const totals = { campaigns: rows.length, ...Object.fromEntries(['sent', 'delivered', 'read', 'failed', 'cost_micros', 'billable', 'free'].map((k) => [k, sum(k)])) }
+    return { status: 200, body: { data: rows, meta: { per_page: 100, next_cursor: null, prev_cursor: null, totals } } }
+  }
   if (/^\/analytics\/campaigns\/[^/]+\/results$/.test(pathname)) {
     const c = CAMPAIGN_RESULTS()[0]
     return ok({ ...c, attribution_days: 7, replied: 41, opted_out: 2, orders: 18, revenue_minor: 1_305_000, currency: 'EGP', cost_per_order_micros: Math.round(c.cost_micros / 18), local_estimate: egp(c.cost_micros) })

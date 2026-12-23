@@ -5348,7 +5348,7 @@ export interface paths {
         };
         /**
          * Campaign results
-         * @description Campaigns started in the period, newest first, a page at a time (100 unless `per_page` says less; `meta.next_cursor` for the rest): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.
+         * @description Campaigns started in the period, newest first, a page at a time (100 unless `per_page` says less; `meta.next_cursor` for the rest; `meta.totals`, on the first page, is the whole period): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.
          */
         get: operations["analyticsCampaigns"];
         put?: never;
@@ -17026,6 +17026,18 @@ export interface components {
              */
             scope: "all" | "own";
             agents: components["schemas"]["AgentPerformance"][];
+        };
+        /** @description Every campaign started in the period together, whatever the page shows. Only with the first page (no `cursor`). */
+        CampaignResultTotals: {
+            campaigns: number;
+            sent: number;
+            delivered: number;
+            read: number;
+            failed: number;
+            /** @description Millionths of a USD */
+            cost_micros: number;
+            billable: number;
+            free: number;
         };
         CampaignResultSummary: {
             /** Format: uuid */
@@ -34547,7 +34559,9 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["CampaignResultSummary"][];
-                        meta: components["schemas"]["CursorMeta"];
+                        meta: components["schemas"]["CursorMeta"] & {
+                            totals?: components["schemas"]["CampaignResultTotals"];
+                        };
                     };
                 };
             };

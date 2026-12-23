@@ -170,8 +170,9 @@ describe('wizard state', () => {
   })
 
   it('adds up the period above the list', () => {
-    expect(campaignTotals([{ delivered: 100, read: 60, cost_micros: 5 }, { delivered: 300, read: 200, cost_micros: 7 }])).toEqual({ campaigns: 2, delivered: 400, readRate: 0.65, costMicros: 12 })
-    expect(campaignTotals([])).toEqual({ campaigns: 0, delivered: 0, readRate: null, costMicros: 0 })
+    expect(campaignTotals({ campaigns: 2, delivered: 400, read: 260, cost_micros: 12 })).toEqual({ campaigns: 2, delivered: 400, readRate: 0.65, costMicros: 12 })
+    expect(campaignTotals({ campaigns: 0, delivered: 0, read: 0, cost_micros: 0 })).toEqual({ campaigns: 0, delivered: 0, readRate: null, costMicros: 0 })
+    expect(campaignTotals(undefined)).toBeNull()
   })
 
   it('blocks the send for an empty audience and for a daily limit of 0 only', () => {

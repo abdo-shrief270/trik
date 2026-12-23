@@ -59,6 +59,20 @@ final class CampaignResults
         return $rows;
     }
 
+    /**
+     * The whole period in one line, whatever the page shows: summed from every campaign's counters, as the CSV does.
+     *
+     * @return array{campaigns: int, sent: int, delivered: int, read: int, failed: int, cost_micros: int, billable: int, free: int} the `CampaignResultTotals`
+     */
+    public function totals(ReportRange $range): array
+    {
+        $rows = $this->list($range);
+        $sum = fn (string $key): int => (int) array_sum(array_column($rows, $key));
+
+        return ['campaigns' => count($rows), 'sent' => $sum('sent'), 'delivered' => $sum('delivered'), 'read' => $sum('read'), 'failed' => $sum('failed'),
+            'cost_micros' => $sum('cost_micros'), 'billable' => $sum('billable'), 'free' => $sum('free')];
+    }
+
     /** @return array<string, mixed>|null the `CampaignResult`, null when there is no such campaign */
     public function one(string $workspaceId, string $campaignId, int $days): ?array
     {

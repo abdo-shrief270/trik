@@ -17,8 +17,12 @@ const router = useRouter()
 const { range, key, days, last90 } = useReportRange()
 const phone = usePhone()
 
-const report = useReport<Summary[]>('campaigns', () => useApi().GET('/analytics/campaigns', { params: { ...inWorkspace(), query: { ...range.value } } }), [key])
-const { data } = report
+type Totals = components['schemas']['CampaignResultTotals']
+const report = useReport<{ rows: Summary[]; totals: Totals | undefined }>('campaigns', async () => {
+  const res = await useApi().GET('/analytics/campaigns', { params: { ...inWorkspace(), query: { ...range.value } } })
+  return { ...res, data: res.data ? { data: { rows: res.data.data, totals: res.data.meta.totals } } : undefined }
+}, [key])
+const data = computed(() => report.data.value?.rows ?? null)
 const picked = computed(() => (typeof route.query.campaign === 'string' && /^[0-9a-f-]{36}$/i.test(route.query.campaign) ? route.query.campaign : null))
 const panel = ref(!!picked.value)
 function pick(id: string | null) {
@@ -28,9 +32,10 @@ function pick(id: string | null) {
 const usd = (m: number) => formatUsd(m, locale.value)
 const TONE = { draft: 'mute', scheduled: 'info', sending: 'info', completed: 'ok', cancelled: 'mute', failed: 'bad' } as const
 const list = computed(() => data.value ?? [])
-const total = computed(() => list.value.reduce((a, c) => ({ sent: a.sent + c.sent, delivered: a.delivered + c.delivered, read: a.read + c.read, cost: a.cost + c.cost_micros }), { sent: 0, delivered: 0, read: 0, cost: 0 }))
+/** Every campaign of the period, counted by the API: the list is a page of them. */
+const total = computed(() => { const all = report.data.value?.totals; return { n: all?.campaigns ?? 0, sent: all?.sent ?? 0, delivered: all?.delivered ?? 0, read: all?.read ?? 0, cost: all?.cost_micros ?? 0 } })
 const kpis = computed<ReportKpi[]>(() => [
-  { id: 'sent', label: t('reports.campaigns.sent'), value: total.value.sent, hint: count('campaigns', list.value.length) },
+  { id: 'sent', label: t('reports.campaigns.sent'), value: total.value.sent, hint: count('campaigns', total.value.n) },
   { id: 'delivered', label: t('reports.campaigns.delivered'), value: pct(shareOf(total.value.delivered, total.value.sent)), hint: count('messages', total.value.delivered) },
   { id: 'read', label: t('reports.campaigns.read'), value: pct(shareOf(total.value.read, total.value.delivered)), hint: t('reports.campaigns.ofDelivered', { n: num(total.value.read) }) },
   { id: 'cost', label: t('reports.campaigns.cost'), value: usd(total.value.cost) },
@@ -49,7 +54,7 @@ const lines = computed(() => list.value.map((c) => ({
   id: c.campaign_id, name: c.name, kind: c.template_category ? t(`costs.category.${c.template_category}`, c.template_category) : '', status: c.status as Summary['status'] | null, started: c.started_at ? formatDate(c.started_at, locale.value) : '—',
   sent: dash(c, num(c.sent)), delivered: dash(c, num(c.delivered)), deliveredShare: c.started_at ? pct(shareOf(c.delivered, c.sent)) : '', read: dash(c, num(c.read)), readShare: c.started_at ? pct(shareOf(c.read, c.delivered)) : '', cost: dash(c, usd(c.cost_micros)),
 })))
-const rows = computed(() => (lines.value.length > 1 ? [...lines.value, { id: 'all', name: count('campaigns', lines.value.length), kind: '', status: null, started: ' ', sent: num(total.value.sent), delivered: num(total.value.delivered), deliveredShare: pct(shareOf(total.value.delivered, total.value.sent)), read: num(total.value.read), readShare: pct(shareOf(total.value.read, total.value.delivered)), cost: usd(total.value.cost) }] : lines.value))
+const rows = computed(() => (lines.value.length > 1 ? [...lines.value, { id: 'all', name: count('campaigns', total.value.n), kind: '', status: null, started: ' ', sent: num(total.value.sent), delivered: num(total.value.delivered), deliveredShare: pct(shareOf(total.value.delivered, total.value.sent)), read: num(total.value.read), readShare: pct(shareOf(total.value.read, total.value.delivered)), cost: usd(total.value.cost) }] : lines.value))
 const phoneRows = computed<ReportRow[]>(() => lines.value.map((l) => ({
   id: l.id, title: l.name, sub: [l.kind, l.started === '—' ? '' : l.started].filter(Boolean).join(' · '), end: l.cost, chip: { tone: TONE[l.status!], text: t(`campaigns.status.${l.status}`) },
   facts: l.deliveredShare ? [{ label: t('reports.campaigns.sent'), value: l.sent }, { label: t('reports.campaigns.delivered'), value: `${l.delivered} · ${l.deliveredShare}` }, { label: t('reports.campaigns.read'), value: `${l.read} · ${l.readShare}` }] : [],
@@ -79,7 +84,7 @@ const elsewhere = computed(() => !!picked.value && !!data.value && !data.value.s
               <ReportRows class="mt-2 border-y border-line-soft" :rows="phoneRows" :label="t('reports.campaigns.title')" pick :current="picked" @pick="(id) => pick(id === picked ? null : id)">
                 <template #open="{ row }"><CampaignResults :id="row.id" inline /></template>
               </ReportRows>
-              <UiCard v-if="lines.length > 1" class="mt-4" :title="count('campaigns', lines.length)"><ReportFacts :items="totals" /></UiCard>
+              <UiCard v-if="lines.length > 1" class="mt-4" :title="count('campaigns', total.n)"><ReportFacts :items="totals" /></UiCard>
             </section>
             <UiCard v-else class="min-w-0 overflow-hidden" flush :title="t('reports.campaigns.title')" :description="t('reports.campaigns.pick')">
               <UiTable class="!rounded-none !border-0 [&_[data-row-key=all]]:cursor-default [&_[data-row-key=all]]:bg-surface-page [&_[data-row-key=all]]:font-semibold" :caption="t('reports.campaigns.title')" :columns="columns" :rows="rows" clickable :current="picked" @row-click="(r) => r.id !== 'all' && pick(r.id)">

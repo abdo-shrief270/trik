@@ -89,6 +89,12 @@ final class Reports
         return $this->campaigns->page($range, $perPage, $cursor);
     }
 
+    /** @return array{campaigns: int, sent: int, delivered: int, read: int, failed: int, cost_micros: int, billable: int, free: int} */
+    public function campaignsTotals(ReportRange $range): array
+    {
+        return $this->campaigns->totals($range);
+    }
+
     /** @return array<string, mixed>|null */
     public function campaign(string $workspaceId, string $campaignId, int $days): ?array
     {
