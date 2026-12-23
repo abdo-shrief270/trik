@@ -6,6 +6,7 @@ namespace Modules\Developer\Application;
 
 use App\Support\Sharding\Catalog;
 use App\Support\Webhooks\UrlForLog;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Developer\Infrastructure\Models\WebhookDelivery;
 use Modules\Developer\Infrastructure\Models\WebhookSubscription;
@@ -29,7 +30,7 @@ final class DisabledWebhookNotifier
             ->where('m.workspace_id', $sub->workspace_id)->where('m.role', 'owner')->pluck('u.email')->all();
         $url = rtrim((string) config('app.frontend_url'), '/').'/settings/developers';
         $since = $sub->failing_since ?? now();
-        $missed = WebhookDelivery::query()->toBase()->fromSub(
+        $missed = DB::query()->fromSub(
             WebhookDelivery::query()->toBase()->selectRaw('1')->where('subscription_id', $sub->id)->where('status', '!=', 'delivered')->where('created_at', '>=', $since)->limit(self::COUNT_MAX + 1), 'm',
         )->count();
         $timezone = $this->locale->timezone($sub->workspace_id);

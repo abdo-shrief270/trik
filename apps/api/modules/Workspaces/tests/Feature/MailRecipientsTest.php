@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Workspaces\Application\MailRecipients;
 use Modules\Workspaces\Domain\WorkspaceRole;
@@ -29,7 +30,7 @@ it('invites someone without an account in the workspace\'s language, with their 
     Notification::fake();
     $owner = ownerWithWorkspace('Nour Store');
     User::query()->whereKey($owner['user']->id)->update(['locale' => 'en']);
-    inboxAs($owner['headers'])->postJson('/v1/workspace/invitations', ['email' => 'karim@example.com', 'role' => 'supervisor'])->assertCreated();
+    inboxAs($owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson('/v1/workspace/invitations', ['email' => 'karim@example.com', 'role' => 'supervisor'])->assertCreated();
 
     Notification::assertSentOnDemand(WorkspaceInvitationMail::class, fn (WorkspaceInvitationMail $n, array $c, object $to): bool => $n->locale === 'en'
         && $n->role === 'supervisor' && $n->recipientName === '' && $to->routes['mail'] === 'karim@example.com');

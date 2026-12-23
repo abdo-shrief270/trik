@@ -455,8 +455,8 @@ describe('queue lag', function (): void {
         oaWatch();
         expect(oaSnap('queue.lag.default'))->toMatchArray(['family' => 'queue_lag', 'subject' => 'default', 'state' => 'alert',
             'reading' => ['queue' => 'default', 'pending' => 2, 'oldest_seconds' => 400]]);
-        expect(oaMailText(oaNotices()[0]))->toContain('Queue default is falling behind')->and(oaMailText(oaNotices()[0], 'ar'))->toContain('طابور')->toContain('متأخر في التنفيذ')
-            ->toContain('Oldest job waiting: 6 min')->toContain('jobs waiting: 2');
+        expect(oaMailText(oaNotices()[0]))->toContain('Queue default is falling behind')->toContain('Oldest waiting for: 6 min')->toContain('Jobs waiting: 2')
+            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('طابور')->toContain('متأخر في التنفيذ');
     });
 
     it('stays open down to 120 s (no flapping around the line), and warns from 150 s', function (): void {
@@ -523,8 +523,8 @@ describe('webhook backlog', function (): void {
         $reading = oaSnap('webhooks.backlog')['reading'];
         expect(oaRow('webhooks.backlog')->state)->toBe('alert')->and($reading['pending'])->toBe(3)->and($reading['capped'])->toBeTrue();
         expect(oaMailText(oaNotices()[0]))->toContain('Webhook deliveries are piling up')->toContain('Deliveries waiting: 3+')
-            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('الإشعارات الواردة')
-            ->not->toContain('201099998888')->not->toContain('التحرير');
+            ->not->toContain('201099998888')->not->toContain('التحرير')
+            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('الإشعارات الواردة')->not->toContain('201099998888')->not->toContain('التحرير');
     });
 });
 
@@ -548,8 +548,8 @@ describe('late scheduled tasks', function (): void {
             'tasks' => [['task' => 'queue:prune-failed --hours=336', 'overdue_seconds' => 900], ['task' => 'whatsapp:sweep', 'overdue_seconds' => 400]],
             'unseen' => ['commerce:sweep'],
         ]]);
-        expect(oaMailText(oaNotices()[0]))->toContain('Scheduled tasks are late')->and(oaMailText(oaNotices()[0], 'ar'))->toContain('مهام مجدولة')
-            ->toContain('- queue:prune-failed --hours=336: 15 min late');
+        expect(oaMailText(oaNotices()[0]))->toContain('Scheduled tasks are late')->toContain('queue:prune-failed --hours=336: 15 min late')
+            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('مهام مجدولة');
     });
 
     it('ignores rows of tasks no longer scheduled (taken out, or other arguments since)', function (): void {
@@ -598,8 +598,8 @@ describe('backups', function (): void {
         ($this->f['alert'])();
         oaWatch();
 
-        expect(oaMailText(oaNotices()[0]))->toContain('Backups need attention')->and(oaMailText(oaNotices()[0], 'ar'))->toContain('النسخ الاحتياطية')
-            ->toContain('the backup check found a problem')->not->toContain('repo2: unreachable');
+        expect(oaMailText(oaNotices()[0]))->toContain('Backups need attention')->toContain('the backup check found a problem')->not->toContain('repo2: unreachable')
+            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('النسخ الاحتياطية')->not->toContain('repo2: unreachable');
     });
 
     it('keeps no key where the status folder is not mounted', function (): void {
