@@ -4,6 +4,7 @@
  */
 export function useSetup() {
   const session = useSessionStore()
+  const { settings } = useWorkspaceSettings()
 
   /**
    * One step's state from an API read: done/todo from the data. A 403 is either an unverified email (these
@@ -55,6 +56,8 @@ export function useSetup() {
     { watch: [() => session.workspaceId, () => session.user?.email_verified] },
   )
 
-  const steps = computed(() => setupSteps({ email: session.user?.email_verified ? 'done' : 'todo', twoFactor: session.user?.two_factor ? 'done' : 'todo', ...setup.value }))
+  /** "I don't have a store" finishes the step; a store connected later finishes it by itself. */
+  const store = computed(() => storeState(setup.value?.store, settings.value?.without_store))
+  const steps = computed(() => setupSteps({ email: session.user?.email_verified ? 'done' : 'todo', twoFactor: session.user?.two_factor ? 'done' : 'todo', ...setup.value, store: store.value }))
   return { steps, status, complete: computed(() => setupComplete(steps.value)), doneCount: computed(() => steps.value.filter((s) => s.state === 'done').length) }
 }

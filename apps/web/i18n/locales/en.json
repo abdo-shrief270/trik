@@ -10110,6 +10110,10 @@
       "testOpen": "Open the test number"
     },
     "store": {
+      "dontHave": "I don't have a store",
+      "noneTitle": "You work without a store",
+      "noneBody": "Add orders yourself or make them from a chat. You can connect a store any time.",
+      "haveOne": "I have a store",
       "which": "Which store do you use?",
       "shopify": "Your Shopify store address",
       "none": "No store?",

@@ -12,6 +12,25 @@ const toast = useToast()
 const session = useSessionStore()
 const { can } = usePermissions()
 const { enabled, optIn } = useFeatures()
+const emit = defineEmits<{ changed: [] }>()
+const { settings, refresh: refreshSettings } = useWorkspaceSettings()
+const maySayNone = computed(() => can('workspace.workspace.update'))
+const withoutStore = computed(() => !!settings.value?.without_store)
+const saying = ref(false)
+/** "I don't have a store": the step is done, and orders are added by the team or come from chats. */
+async function sayNone(none: boolean) {
+  if (saying.value) return
+  saying.value = true
+  try {
+    await call(useApi().PATCH('/workspace/settings', { params: inWorkspace(), body: { without_store: none } }))
+    await refreshSettings()
+    emit('changed')
+  } catch (e) {
+    toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
+  } finally {
+    saying.value = false
+  }
+}
 const mayManage = computed(() => can('commerce.stores.manage'))
 
 const { data: stores, status, error, refresh } = useAsyncData(
@@ -65,7 +84,16 @@ async function connect() {
     </section>
 
     <section class="rounded-card border-line bg-surface md:border md:p-6">
-      <template v-if="!stores.length || adding">
+      <template v-if="!stores.length && withoutStore && !adding">
+        <slot name="head" />
+        <UiAlert class="mt-4" tone="success" :title="t('setup.store.noneTitle')">{{ t('setup.store.noneBody') }}</UiAlert>
+        <div class="mt-4 flex flex-wrap items-center gap-3">
+          <slot name="next" />
+          <UiButton v-if="enabled('orders') && can('orders.orders.create')" to="/orders/new" variant="secondary">{{ t('setup.first.create') }}</UiButton>
+          <UiButton v-if="maySayNone" variant="ghost" :loading="saying" data-has-store @click="sayNone(false)">{{ t('setup.store.haveOne') }}</UiButton>
+        </div>
+      </template>
+      <template v-else-if="!stores.length || adding">
         <slot name="head" />
         <UiSkeletonRows v-if="status === 'pending'" class="mt-4" shape="cards" :rows="4" />
         <UiErrorState v-else-if="error" compact class="mt-4" :message="t('errors.generic')" @retry="refresh()" />
@@ -90,6 +118,7 @@ async function connect() {
             <UiButton type="submit" class="mt-3" :loading="busy">{{ t(picked === 'easyorders' ? 'stores.connectEasyOrders' : picked === 'woocommerce' ? 'stores.woo.connect' : 'stores.connectSheets') }}</UiButton>
           </div>
         </form>
+        <UiButton v-if="!stores.length && maySayNone" class="mt-4" variant="secondary" size="sm" :loading="saying" data-no-store @click="sayNone(true)">{{ t('setup.store.dontHave') }}</UiButton>
         <p v-if="enabled('orders') && can('orders.orders.create')" class="mt-3 text-caption text-muted">
           {{ t('setup.store.none') }} <NuxtLink to="/orders/new" class="text-indigo hover:underline">{{ t('setup.store.manual') }}</NuxtLink>
           <template v-if="optIn('commerce_custom') && mayManage">{{ ' ' }}{{ t('setup.store.or') }} <NuxtLink to="/settings/stores" class="text-indigo hover:underline">{{ t('setup.store.api') }}</NuxtLink></template>.

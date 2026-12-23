@@ -19,12 +19,12 @@ beforeEach(function (): void {
 it('starts in Cairo time and Egyptian pounds', function (): void {
     $agent = teammate($this->ws, WorkspaceRole::Agent);
 
-    inboxAs($agent['headers'])->getJson('/v1/workspace/settings')->assertOk()->assertExactJson(['data' => ['timezone' => 'Africa/Cairo', 'currency' => 'EGP', 'country' => 'EG', 'calendar' => 'gregorian', 'calling_code' => '20', 'currency_minor_digits' => 2]]);
+    inboxAs($agent['headers'])->getJson('/v1/workspace/settings')->assertOk()->assertExactJson(['data' => ['timezone' => 'Africa/Cairo', 'currency' => 'EGP', 'country' => 'EG', 'calendar' => 'gregorian', 'calling_code' => '20', 'currency_minor_digits' => 2, 'without_store' => false]]);
 });
 
 it('lets owners and admins change the time zone and currency, audited', function (): void {
     inboxAs($this->owner['headers'])->patchJson('/v1/workspace/settings', ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR'])->assertOk()
-        ->assertExactJson(['data' => ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR', 'country' => 'EG', 'calendar' => 'gregorian', 'calling_code' => '20', 'currency_minor_digits' => 2]]);
+        ->assertExactJson(['data' => ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR', 'country' => 'EG', 'calendar' => 'gregorian', 'calling_code' => '20', 'currency_minor_digits' => 2, 'without_store' => false]]);
     inboxAs($this->owner['headers'])->patchJson('/v1/workspace/settings', ['currency' => 'SAR'])->assertOk(); // no change, no audit
 
     $audit = inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'workspace.settings_changed')->get());
@@ -33,6 +33,18 @@ it('lets owners and admins change the time zone and currency, audited', function
         ->and(app(WorkspaceLocale::class)->timezone($this->ws))->toBe('Asia/Riyadh')
         ->and(WorkspaceLocale::money(95000, 'SAR'))->toBe('950 ر.س')
         ->and(WorkspaceLocale::money(95050, 'EGP', 'en'))->toBe('950.50 EGP');
+});
+
+it('remembers that a shop has no store, audited once', function (): void {
+    inboxAs($this->owner['headers'])->patchJson('/v1/workspace/settings', ['without_store' => true])->assertOk()->assertJsonPath('data.without_store', true)->assertJsonPath('data.currency', 'EGP');
+    inboxAs($this->owner['headers'])->patchJson('/v1/workspace/settings', ['without_store' => true])->assertOk(); // no change, no audit
+    inboxAs($this->owner['headers'])->patchJson('/v1/workspace/settings', ['without_store' => 'maybe'])->assertUnprocessable();
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    inboxAs($agent['headers'])->patchJson('/v1/workspace/settings', ['without_store' => false])->assertForbidden();
+    inboxAs($agent['headers'])->getJson('/v1/workspace/settings')->assertOk()->assertJsonPath('data.without_store', true);
+
+    $audit = inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'workspace.settings_changed')->get());
+    expect($audit)->toHaveCount(1)->and(json_decode((string) $audit[0]->data, true))->toBe(['to' => ['without_store' => true], 'from' => ['without_store' => false]]);
 });
 
 it('refuses unknown zones and currencies, and agents', function (): void {
@@ -75,7 +87,7 @@ it('copies the settings to the workspace\'s shard', function (): void {
 it('sets a Gulf country and the Hijri calendar behind the gulf flag (#296)', function (): void {
     $h = $this->owner['headers'];
     inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => 'SA', 'currency' => 'SAR', 'timezone' => 'Asia/Riyadh', 'calendar' => 'hijri'])->assertOk()
-        ->assertExactJson(['data' => ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR', 'country' => 'SA', 'calendar' => 'hijri', 'calling_code' => '966', 'currency_minor_digits' => 2]]);
+        ->assertExactJson(['data' => ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR', 'country' => 'SA', 'calendar' => 'hijri', 'calling_code' => '966', 'currency_minor_digits' => 2, 'without_store' => false]]);
     inboxAs($h)->patchJson('/v1/workspace/settings', ['currency' => 'KWD'])->assertOk()->assertJsonPath('data.currency_minor_digits', 3);
     inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => 'JO'])->assertUnprocessable();
     inboxAs($h)->patchJson('/v1/workspace/settings', ['calendar' => 'julian'])->assertUnprocessable();

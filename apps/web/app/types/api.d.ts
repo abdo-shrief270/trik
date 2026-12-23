@@ -257,7 +257,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change the time zone or the currency (send only the fields to change)
+         * Change the time zone, the currency or `without_store` (send only the fields to change)
          * @description Requires the `workspace.workspace.update` permission in the workspace. Written to the workspace audit log (`workspace.settings_changed`). The currency applies to amounts Trik formats; orders keep the currency their store sent.
          */
         patch: operations["updateWorkspaceSettings"];
@@ -14720,6 +14720,8 @@ export interface components {
             readonly calling_code?: string;
             /** @description Minor units in the currency: amounts are integers in them (2 for EGP, SAR, AED; 3 for KWD, BHD, OMR, JOD). */
             readonly currency_minor_digits?: number;
+            /** @description The shop has no online store to connect (setup, "I don't have a store"): its orders come from chats and from the team. Default false. */
+            without_store?: boolean;
         };
         /** @description One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL. */
         AdminOpsAlert: {
