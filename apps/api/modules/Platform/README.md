@@ -113,11 +113,55 @@ It's **append-only**:
 - **How it reads:** from `admin_workspace_timeline`, `admin_number_sends`, `admin_store_problems` and `admin_confirmation_problems`, which check that a number or store belongs to the workspace asked about.
 - **Not stored by Trik:** number quality rating and template review status. The provider holds them.
 
-**Feature flags:**
-- **`PUT /admin/workspaces/{id}/features/{feature}`** with `enabled` true, false or null (back to the default) and a reason. It needs `platform.flags.manage` and step-up, and is audited as `flags.changed` with before and after.
-- **How a feature is decided (`App\Support\Features\Features`):** an override in `workspace_features` wins, then System Lab workspaces get everything, then config `trik.features.*`.
-- **Caching:** cached in Redis for 5 minutes per workspace, and cleared on every change (also after commit), so all Octane workers see it at once.
+**Feature flags (#422, v2):**
+- **`PUT /admin/workspaces/{id}/features/{feature}`** with `enabled` true, false or null (back to the rules), an optional `ends_at` (the override stops counting then) and a reason. It needs `platform.flags.manage` and step-up, and is audited as `flags.changed` with before and after. **`GET /admin/workspaces/{id}/features`** (`platform.workspaces.view`) lists every feature with the deciding `rule` and its `detail`.
 - **Clients (#32):** `GET /v1/workspace/features` gives the seller apps the same answer for every feature (Workspaces README).
+
+### Feature flags v2 (FLAGS.md)
+
+Publish the full app once, then decide here who sees each feature and when.
+
+**Who wins, in order** (`App\Support\Features\Features::decide()`, used by `enabled()`, `all()` and the `feature:` middleware; it returns the result and the deciding rule, `Decision`):
+
+| # | Rule | Notes |
+|---|---|---|
+| 1 | `emergency` | The feature is stopped for the whole app, System Lab and overrides included |
+| 2 | `override` | The workspace's own override in `workspace_features`, on or off, until its `ends_at` (evaluated when read) |
+| 3 | `lab` | System Lab workspaces have everything |
+| 4 | the feature's rule | `off`; `picked` / `not_picked`; `plan` / `not_in_plan` (the workspace's plan, from Billing's `billing_feature_plan()`; `trial` while trialing; picked customers too); `everyone`; `plans` and `everyone` in percent steps (`rollout_waiting` outside the step) |
+| 5 | `default` | No rule (or a rule whose state is `default`): config `trik.features.*`, exactly as before |
+
+Then every need declared in `App\Support\Features\Dependencies` must be on, or it is off (`needs`, with the need), **once HQ decides either of the two**: for a feature whose rule has a state other than `default`, and for any feature when a rule or an emergency off is what turned the need off. Without that a feature keeps today's behaviour (a rule that only labels, pauses or picks changes nobody's features; picks count once the state isn't `default`), so **deploying v2 changes nothing**: `FeatureFlagsV2Test` compares every answer with the old resolver on empty tables.
+
+**Rules and their timeline (catalog registry tables, no RLS):**
+- `platform_feature_rules`: one row per feature HQ manages (stage label `internal|pilot|beta|live`, what sellers without it see `hidden|locked|coming_soon`, the expected date of a "coming soon", the pause, the emergency off).
+- `platform_feature_changes`: who gets it (state, plans, percent) as a timeline of changes made now, at a date, or one per step. `App\Support\Features\Rule::fold()` applies every change whose time has come, in order: **dates are evaluated when read**, so a release happens at its minute even if the scheduler is down, and the cache never needs to expire at a release. A change made ahead of its time (`scheduled`) waits while the feature or all releases are paused; a change made now always applies.
+- `platform_feature_picks`: picked customers (on any plan, outside the steps; an override still wins).
+- `platform_feature_controls`: "pause all releases".
+- A workspace's place in a percent step is `Rollout::place()`, a stable hash of feature and workspace (0–99): raising the percent never turns anyone off. A step planned ahead never lowers the percent (after "everyone now" the waiting steps change nothing); only a change made now does.
+
+**Caching:** the app-wide rules are one Generational entry (`features-registry`), each workspace's overrides, picks, sandbox flag and plan another (`features-v2`; every change also bumps the previous release's `features`). Billing's `AccessCache::invalidate()` (every subscription write) bumps the workspace's entry. Within a request or job the entries are kept in a scoped memo (`Memo`, at most 2 s, dropped by this process's own changes), so resolving every feature is one cached read and no query; filling the cache is two statements, plus the plan from the workspace's shard only while some feature is (or is scheduled to be) sold by plan. The rules entry keeps one folded change per feature plus those still to come, however long the history. Cache down: read from the databases, never a default. The plan can't be read (its shard is away): features sold by plan are off, the rest answers as usual, and nothing is cached.
+
+**HQ API (`FeaturesController`; reads `platform.workspaces.view`, changes `platform.flags.manage` with a reason, audited as `features.*` with target `feature`):**
+
+| Route | Step-up | What |
+|---|---|---|
+| `GET features`, `GET features/{f}` | | The list with each rule now and how many non-lab workspaces have it; one feature with workspaces per rule, its changes (done, scheduled, held, cancelled), picks, needs, needed-by and its last 50 audit entries |
+| `POST features/{f}/preview` | | How many workspaces a change turns on and off per feature (the feature and its dependents) once fully applied (`turns_off` also counts who would lose it between steps), and the needs that would keep it off. Counts run the resolver itself over every workspace (`FeaturePopulation`) |
+| `PATCH features/{f}` | yes | `state`, `plans`, `percent`, `at` or `steps` (each a higher percent and a later time), `stage`, `seller_view`, `expected_at`. A change a need would keep off: 409 `feature-needs` unless `with_needs`, which widens each need in the same change; whoever would lose the need, or is picked for the feature, is picked for the need. A plan taken out while workspaces on it have the feature: 422 `choice-required` (use the plan matrix) |
+| `PUT/DELETE features/{f}/picks/{ws}` | yes | Picked customers (`features.picked`, `features.unpicked`) |
+| `POST features/{f}/pause`, `/resume`, `/rollback`, `/emergency-off`, `/emergency-lift` | yes | Resume moves the waiting changes later by the length of the pause (steps keep their spacing). Roll back sets a lower percent now and pauses |
+| `PATCH/DELETE features/{f}/changes/{id}` | yes | Reschedule or cancel a change that hasn't happened yet (409 `change-applied`; 422 `steps-out-of-order` past a neighbouring step) |
+| `GET features/releases`, `POST features/releases/pause`, `/resume` | pause/resume | The calendar (at most 120 days) and "pause all releases" |
+| `GET features/plans`, `POST features/plans/preview`, `PUT features/plans` | PUT | The plan matrix with the plans' workspaces and existing limits; changes are `platform.plans.manage` (the owner). A plan losing a feature its workspaces have needs `keep`: `renewal` (an override until each term ends), `forever` (an override with no end) or `lock`; a feature added to a plan without its needs is a 409 `feature-needs` |
+
+**The scheduler (`platform:features-tick`, every minute):** writes `features.release_ran` for each scheduled release whose time came, removes overrides whose end passed (`flags.override_expired`) and sends the "tell me" notices (Workspaces `FeatureViews`). It never decides a release.
+
+**Before rolling back to a release without v2:** `platform:features-rollback-guard` shows, and with `--apply` stores, an override off wherever that release would turn on what a rule, an emergency off, a need or an override's end keeps off. The overrides end after 24 hours, which that release ignores and this one keeps to; `--clear` removes them at once.
+
+Turning a feature off never deletes data: each module keeps its data and its waiting work as it does today. `deposit_links` and the other features refused in production by code stay refused whatever a rule says.
+
+Not built yet: the email to owners 7 days before a plan change locks a feature, "pause by itself if errors pass 2%", per-step health figures, and notices to sellers when a feature turns on for everyone (the UI shows "new since").
 
 ## The refreshed HQ screens (ui-refresh `API-HQ.md`)
 

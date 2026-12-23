@@ -11,6 +11,21 @@ Nothing here is live until the next release is published.
 The deploy checklist is in `docs/releases/v1.8.0.md`.
 
 ### Added
+- **Feature flags v2** (backend; FLAGS.md): one resolver behind `Features::enabled()`, `Features::all()` and the
+  `feature:` middleware, returning the result and the deciding rule: emergency off (whole app, System Lab included), the
+  workspace's override (now with an optional end), the System Lab, the feature's rule (off, picked customers, by plan,
+  everyone; now, at a date or in percent steps, dates evaluated when read), else today's config. Needs declared in code
+  (`deposit_links` → `deposits` → `risk_actions` → `risk`, the store connectors → `commerce`, `ai_agent` → `ai_assist`)
+  once HQ's rules decide either feature. With empty tables every answer is today's. Trik HQ: the feature list and one feature with
+  counts per rule, previews of how many workspaces a change turns on and off, picked customers, pause, resume (steps keep
+  their spacing), roll back, reschedule, cancel, emergency off, "pause all releases", the release calendar and the plan
+  matrix (taking a feature out of a plan needs a choice for current customers: until renewal, for good, or lock). Every
+  change has a reason and is audited (`features.*`); app-wide changes need step-up; the plan matrix is the owner's.
+  Sellers: `GET /v1/workspace/features` adds `items` (on, locked with the plan, coming soon with a date, beta or pilot
+  label, new since, this person's marks; hidden features absent), "seen", "tell me when it's ready" (one email when it
+  turns on), "ask the owner to upgrade" (an email to the owners, weekly at most) and an owner's "hide from my team"
+  (display only). New scheduled task `platform:features-tick`; `platform:features-rollback-guard`
+  before going back to a release without it.
 - **The seller screens' APIs for the UI refresh** (API-SELLER.md, API only): a per-person **notifications feed** (W64:
   mentions, assignments, failed deliveries to the order's owner, finished campaigns to their creator; unread counts by
   kind, read state, `notification.created`/`notification.read` on `user:{id}`, per-event choices per channel (S1), kept

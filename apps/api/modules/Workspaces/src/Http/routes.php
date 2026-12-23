@@ -29,6 +29,14 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('permissions', [PermissionController::class, 'mine'])->name('permissions.mine');
         Route::get('permissions/catalog', [PermissionController::class, 'catalog'])->name('permissions.catalog');
         Route::get('features', [WorkspaceFeatureController::class, 'index'])->name('features.index');
+        // feature flags v2: the person's marks (any member), "ask the owner" (an email, once a week per person and
+        // feature) and the owner's "hide from my team" (display only)
+        Route::post('features/{feature}/seen', [WorkspaceFeatureController::class, 'seen'])->where('feature', '[a-z_]{1,40}')->name('features.seen');
+        Route::post('features/{feature}/notify', [WorkspaceFeatureController::class, 'notify'])->where('feature', '[a-z_]{1,40}')->name('features.notify');
+        Route::post('features/{feature}/upgrade-request', [WorkspaceFeatureController::class, 'askOwner'])
+            ->middleware(['verified.email', 'idempotency:required'])->where('feature', '[a-z_]{1,40}')->name('features.upgrade-request');
+        Route::put('features/{feature}/team-visibility', [WorkspaceFeatureController::class, 'visibility'])
+            ->middleware('can:workspace.workspace.update')->where('feature', '[a-z_]{1,40}')->name('features.team-visibility');
 
         Route::get('members', [MemberController::class, 'index'])->middleware('can:workspace.members.view')->name('members.index');
         Route::patch('members/{user}', [MemberController::class, 'update'])->middleware('can:workspace.members.manage')->whereUuid('user')->name('members.update');

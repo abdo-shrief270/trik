@@ -70,7 +70,7 @@ describe('feature flags in the database (#422)', function (): void {
         $ws = $this->seller['workspace'];
         config(['trik.features.risk' => 'none']);
         expect(Features::enabled('risk', $ws))->toBeFalse()
-            ->and(Cache::has(Generational::dataKey('features', $ws, Generational::generation('features', $ws))))->toBeTrue();
+            ->and(Cache::has(Generational::dataKey('features-v2', $ws, Generational::generation('features-v2', $ws))))->toBeTrue();
 
         Catalog::table('workspace_features')->insert(['workspace_id' => $ws, 'feature' => 'risk', 'enabled' => true, 'reason' => 'x']);
         expect(Features::enabled('risk', $ws))->toBeFalse(); // cached: a direct write isn't seen…

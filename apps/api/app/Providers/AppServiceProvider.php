@@ -18,6 +18,9 @@ use App\Support\Events\Outbox\LogTransport;
 use App\Support\Events\Outbox\NullTransport;
 use App\Support\Events\Outbox\OutboxTransport;
 use App\Support\Events\Outbox\RedpandaTransport;
+use App\Support\Features\Memo as FeatureMemo;
+use App\Support\Features\NoPlans;
+use App\Support\Features\WorkspacePlans;
 use App\Support\Observability\TraceContext;
 use App\Support\Observability\Tracing;
 use App\Support\Privacy\PersonalDataRegistry;
@@ -76,6 +79,10 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->singleton(PersonalDataRegistry::class);
         $this->app->singleton(ContactMergeSteps::class);
         $this->app->scoped(PermissionGate::class);
+        // feature flags v2: the state read from the cache, kept for the rest of the request or job (scoped: Octane-safe);
+        // the plan a workspace is on (the Billing module binds its own; without it nobody is on a plan)
+        $this->app->scoped(FeatureMemo::class);
+        $this->app->bind(WorkspacePlans::class, NoPlans::class);
         // the request's or job's trace (#31): scoped, so each one starts empty under Octane and in queue workers
         $this->app->scoped(TraceContext::class);
     }
