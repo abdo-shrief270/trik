@@ -94,9 +94,12 @@ function oaKinds(): array
     return array_map(fn (PlatformAlertNotice $n): string => $n->kind, oaNotices());
 }
 
-function oaMailText(PlatformAlertNotice $n): string
+/** The email in one language: staff get theirs, never both (ui-refresh E15). */
+function oaMailText(PlatformAlertNotice $n, string $locale = 'en'): string
 {
+    app()->setLocale($locale);
     $m = $n->toMail(new AnonymousNotifiable);
+    app()->setLocale('en');
 
     return implode("\n", [$m->subject, ...$m->introLines, ...$m->outroLines]);
 }
@@ -452,8 +455,8 @@ describe('queue lag', function (): void {
         oaWatch();
         expect(oaSnap('queue.lag.default'))->toMatchArray(['family' => 'queue_lag', 'subject' => 'default', 'state' => 'alert',
             'reading' => ['queue' => 'default', 'pending' => 2, 'oldest_seconds' => 400]]);
-        expect(oaMailText(oaNotices()[0]))->toContain('Queue default is falling behind')->toContain('طابور default')
-            ->toContain('Oldest job waiting: 6 min')->toContain('jobs waiting: 2');
+        expect(oaMailText(oaNotices()[0]))->toContain('Queue default is falling behind')->toContain('Oldest waiting for: 6 min')->toContain('Jobs waiting: 2')
+            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('طابور')->toContain('متأخر في التنفيذ');
     });
 
     it('stays open down to 120 s (no flapping around the line), and warns from 150 s', function (): void {
@@ -519,8 +522,9 @@ describe('webhook backlog', function (): void {
 
         $reading = oaSnap('webhooks.backlog')['reading'];
         expect(oaRow('webhooks.backlog')->state)->toBe('alert')->and($reading['pending'])->toBe(3)->and($reading['capped'])->toBeTrue();
-        expect(oaMailText(oaNotices()[0]))->toContain('Webhook deliveries are piling up')->toContain('الإشعارات الواردة')->toContain('Waiting: 3+')
-            ->not->toContain('201099998888')->not->toContain('التحرير');
+        expect(oaMailText(oaNotices()[0]))->toContain('Webhook deliveries are piling up')->toContain('Deliveries waiting: 3+')
+            ->not->toContain('201099998888')->not->toContain('التحرير')
+            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('الإشعارات الواردة')->not->toContain('201099998888')->not->toContain('التحرير');
     });
 });
 
@@ -544,8 +548,8 @@ describe('late scheduled tasks', function (): void {
             'tasks' => [['task' => 'queue:prune-failed --hours=336', 'overdue_seconds' => 900], ['task' => 'whatsapp:sweep', 'overdue_seconds' => 400]],
             'unseen' => ['commerce:sweep'],
         ]]);
-        expect(oaMailText(oaNotices()[0]))->toContain('Scheduled tasks are late')->toContain('مهام مجدولة')
-            ->toContain('- queue:prune-failed --hours=336: 15 min late');
+        expect(oaMailText(oaNotices()[0]))->toContain('Scheduled tasks are late')->toContain('queue:prune-failed --hours=336: 15 min late')
+            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('مهام مجدولة');
     });
 
     it('ignores rows of tasks no longer scheduled (taken out, or other arguments since)', function (): void {
@@ -594,8 +598,8 @@ describe('backups', function (): void {
         ($this->f['alert'])();
         oaWatch();
 
-        expect(oaMailText(oaNotices()[0]))->toContain('Backups need attention')->toContain('النسخ الاحتياطية')
-            ->toContain('the backup check found a problem')->not->toContain('repo2: unreachable');
+        expect(oaMailText(oaNotices()[0]))->toContain('Backups need attention')->toContain('the backup check found a problem')->not->toContain('repo2: unreachable')
+            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('النسخ الاحتياطية')->not->toContain('repo2: unreachable');
     });
 
     it('keeps no key where the status folder is not mounted', function (): void {
@@ -641,7 +645,8 @@ describe('Redis memory', function (): void {
         oaHook();
         ($f['alert'])();
         oaWatch();
-        expect(oaMailText(oaNotices()[0]))->toContain('Redis (queue) memory is filling up')->toContain('ذاكرة Redis')->toContain('Used 85.0 MB of 100.0 MB (85.0%)');
+        expect(oaMailText(oaNotices()[0]))->toContain('Redis (queue) memory is filling up')->toContain('Memory used: 85.0 MB / 100.0 MB (85.0%)')
+            ->and(oaMailText(oaNotices()[0], 'ar'))->toContain('ذاكرة Redis');
 
         $this->travel(61)->minutes();
         ($f['warn'])(); // 65 %: still over the recovery line? no: under 70 %
@@ -774,7 +779,7 @@ describe('the tombstone key (secrets.tombstone_key)', function (): void {
         oaWatch();
         expect(oaRow(TombstoneKeySource::KEY)->state)->toBe('alert')
             ->and(oaKinds())->toBe(['opened'])
-            ->and(oaMailText(oaNotices()[0]))->toContain('TOMBSTONE_KEY is not set')->toContain('TOMBSTONE_KEY')
+            ->and(oaMailText(oaNotices()[0]))->toContain('TOMBSTONE_KEY: Not set')->toContain('TOMBSTONE_KEY')
             ->and(array_slice(oaPings(), -1))->toBe(['fail'])
             // HQ's list leaves the family out until the admin app knows it
             ->and(oaSnap(TombstoneKeySource::KEY))->toBeNull();
@@ -794,7 +799,7 @@ describe('the tombstone key (secrets.tombstone_key)', function (): void {
         config(['contacts.tombstones.previous_keys' => [$previous]]);
         oaWatch();
         expect(oaRow(TombstoneKeySource::KEY)->state)->toBe('alert')
-            ->and(oaMailText(oaNotices()[2]))->toContain('TOMBSTONE_PREVIOUS_KEYS entry is shorter than 32 bytes');
+            ->and(oaMailText(oaNotices()[2]))->toContain('TOMBSTONE_PREVIOUS_KEYS: 1 entry is shorter than 32 bytes');
 
         // the one-time legacy APP_KEY fallback is never on silently: it alerts until it is turned off
         config(['contacts.tombstones.previous_keys' => []]);
@@ -804,7 +809,7 @@ describe('the tombstone key (secrets.tombstone_key)', function (): void {
         oaWatch();
         expect(oaRow(TombstoneKeySource::KEY)->state)->toBe('alert')
             ->and(oaKinds())->toBe(['opened', 'recovered', 'opened', 'recovered', 'opened'])
-            ->and(oaMailText(oaNotices()[4]))->toContain('TOMBSTONE_LEGACY_APP_KEY is on')->not->toContain('TOMBSTONE_KEY is not set');
+            ->and(oaMailText(oaNotices()[4]))->toContain('TOMBSTONE_LEGACY_APP_KEY: On')->not->toContain('TOMBSTONE_KEY: Not set');
         config(['contacts.tombstones.legacy_app_key' => false]);
         oaWatch();
         expect(oaRow(TombstoneKeySource::KEY)->state)->toBe('ok');

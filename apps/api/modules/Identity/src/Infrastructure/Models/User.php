@@ -103,6 +103,6 @@ final class User extends Authenticatable implements HasLocalePreference, MustVer
     /** @param  string  $token */
     public function sendPasswordResetNotification($token): void
     {
-        $this->notify(new QueuedResetPassword($token));
+        $this->notify(new QueuedResetPassword($token, (string) request()->userAgent()));
     }
 }

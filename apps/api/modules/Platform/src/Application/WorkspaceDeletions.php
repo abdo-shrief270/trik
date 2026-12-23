@@ -14,6 +14,7 @@ use Modules\Platform\Domain\DeletionStatus;
 use Modules\Platform\Infrastructure\Models\WorkspaceDeletion;
 use Modules\Platform\Infrastructure\Notifications\WorkspaceDeletionNotice;
 use Modules\Workspaces\Application\DeleteWorkspace;
+use Modules\Workspaces\Application\MailRecipients;
 use Modules\Workspaces\Application\WorkspaceSuspensions;
 
 /**
@@ -217,8 +218,8 @@ final class WorkspaceDeletions
     /** @param 'scheduled'|'cancelled'|'deleted' $kind */
     private function tellSeller(string $kind, WorkspaceDeletion $d): void
     {
-        foreach ($d->notify as $email) { // one email each: owners never see each other's address
-            Notification::route('mail', $email)->notify(new WorkspaceDeletionNotice($kind, $d->workspace_name, runAfter: $d->run_after?->toIso8601String()));
+        foreach (app(MailRecipients::class)->of($d->workspace_id, $d->notify) as $to) { // one email each: owners never see each other's address
+            Notification::route('mail', $to->email)->notify((new WorkspaceDeletionNotice($kind, $d->workspace_name, runAfter: $d->run_after?->toIso8601String()))->to($to->name, $to->locale));
         }
     }
 
@@ -230,10 +231,10 @@ final class WorkspaceDeletions
     private function tellOwners(string $kind, WorkspaceDeletion $d, ?string $reason = null): void
     {
         $actor = $this->staff->email() ?? 'Trik';
-        foreach ($this->staffDirectory->ownerEmails($this->staff->userId()) as $email) {
-            Notification::route('mail', $email)->notify(new WorkspaceDeletionNotice(
+        foreach ($this->staffDirectory->ownerRecipients($this->staff->userId()) as $to) {
+            Notification::route('mail', $to->email)->notify((new WorkspaceDeletionNotice(
                 $kind, $d->workspace_name, staff: true, runAfter: $d->run_after?->toIso8601String(), reason: $reason ?? $d->reason, actor: $actor,
-            ));
+            ))->to($to->name, $to->locale));
         }
     }
 

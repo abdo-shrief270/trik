@@ -4,23 +4,33 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Infrastructure\Notifications;
 
+use App\Support\Mail\MailLinks;
+use App\Support\Mail\MailText;
+use App\Support\Mail\ToPerson;
+use App\Support\Mail\TrikMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * "Your orders export is ready" (W5), in Arabic and English, to the team member who asked. The link opens the orders
+ * "Your orders export is ready" (W5, E13), to the team member who asked, in their language. The link opens the orders
  * page, where they download it signed in: never a bearer link in an email. Queued, after commit.
  */
 final class OrderExportReady extends Notification implements ShouldQueue
 {
     use Queueable;
+    use ToPerson;
 
     public int $tries = 5;
 
     /** @var list<int> */
     public array $backoff = [10, 60, 300];
+
+    /** Plain properties with defaults, so a notice queued before them still reads. */
+    public string $askedAt = '';
+
+    public string $timezone = 'UTC';
 
     public function __construct(public readonly string $workspace, public readonly string $url, public readonly string $expires, public readonly int $rows)
     {
@@ -36,13 +46,21 @@ final class OrderExportReady extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         // the workspace name is typed by users: plain words only, never a link
-        $ws = trim((string) preg_replace('/[^\p{L}\p{N} _.\-]+/u', ' ', $this->workspace));
+        $with = ['workspace' => MailText::plain($this->workspace), 'count' => number_format($this->rows)];
+        $t = 'orders::mail.export.';
 
-        return (new MailMessage)->greeting('أهلاً،')
-            ->subject("{$ws} · ملف الطلبات جاهز / Your orders export is ready")
-            ->line("ملف الطلبات ({$this->rows}) لـ {$ws} جاهز للتحميل لحد {$this->expires}.")
-            ->action('حمّل الملف · Download', $this->url)
-            ->line('---')
-            ->line("The export of {$ws}'s orders ({$this->rows}) is ready to download until {$this->expires}. Sign in to download it.");
+        return (new TrikMail(__($t.'title'), $with['workspace']))
+            ->subject(__($t.'subject', $with))
+            ->hello($this->recipientName)
+            ->say(__($t.'line'))
+            ->rows([
+                ['label' => __($t.'file'), 'value' => __($t.'name', $with)],
+                ['label' => __($t.'rows'), 'value' => trans_choice($t.'orders', $this->rows, $with)],
+                $this->askedAt !== '' ? ['label' => __($t.'asked'), 'value' => MailText::moment($this->askedAt, $this->timezone)] : null,
+                $this->expires !== '' ? ['label' => __($t.'until'), 'value' => MailText::moment($this->expires, $this->timezone)] : null,
+            ])
+            ->button(__($t.'action'), $this->url)
+            ->fine(__($t.'safe'))
+            ->footer(__($t.'why', $with), [__($t.'all') => MailLinks::app('/orders'), __('mail.help') => MailLinks::help()]);
     }
 }

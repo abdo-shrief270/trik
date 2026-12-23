@@ -11,11 +11,11 @@ use Modules\Billing\Application\Jobs\ChargeInvoice;
 use Modules\Billing\Domain\Interval;
 use Modules\Billing\Domain\InvoiceKind;
 use Modules\Billing\Domain\InvoiceStatus;
-use Modules\Billing\Domain\Money;
 use Modules\Billing\Domain\SubscriptionStatus;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\PaymentMethod;
 use Modules\Billing\Infrastructure\Models\Subscription;
+use Modules\Orders\Application\OrderReports;
 use Modules\Workspaces\Application\AuditLog;
 
 /**
@@ -50,6 +50,7 @@ final class BillingCycle
         private readonly BillingNotifier $notifier,
         private readonly DataExports $exports,
         private readonly AuditLog $audit,
+        private readonly OrderReports $orders,
     ) {}
 
     /** @return array{invoices: int, charges: int, notices: int} */
@@ -75,7 +76,7 @@ final class BillingCycle
                 if ($hasMethod) {
                     $charges[] = $invoice->id;
                 } else {
-                    $notices[] = ['invoice_due', ['number' => $invoice->number, 'amount' => Money::format($invoice->amount_due, $invoice->currency)]];
+                    $notices[] = ['invoice_due', $this->invoices->forMail($invoice)];
                     if ($sub->status === SubscriptionStatus::Active) {
                         $this->subscriptions->pastDue($sub, $now);
                     }
@@ -119,7 +120,8 @@ final class BillingCycle
             for ($idx = count($days) - 1; $idx >= $sub->trial_reminders_sent; $idx--) {
                 if ($now->greaterThanOrEqualTo($ends->subDays($days[$idx]))) {
                     $sub->trial_reminders_sent = $idx + 1;
-                    $notices[] = ['trial_ending', ['days' => max(1, (int) ceil($now->diffInSeconds($ends, true) / 86400))]];
+                    $notices[] = ['trial_ending', ['days' => max(1, (int) ceil($now->diffInSeconds($ends, true) / 86400)), 'ends' => $ends->toIso8601String(),
+                        'confirmed' => $this->orders->periods(['trial' => [CarbonImmutable::parse($sub->period_start), $now]], Plans::subscriptionCurrency($sub))['trial']['orders']['confirmed']]];
                     break;
                 }
             }
