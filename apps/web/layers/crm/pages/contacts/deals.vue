@@ -206,7 +206,7 @@ const empty = computed(() => !!pipeline.value && !owner.value && view.value === 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('crm.deals.denied')" :body="t('crm.denied')" />
     <UiErrorState v-else-if="error && !pipeline" centered class="m-auto" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" support-to="/support" @retry="reloadPipeline" />
     <UiSkeletonRows v-else-if="!pipeline" v-show="waiting" class="p-4" shape="cards" :rows="6" />
-    <div v-else class="flex min-h-full flex-col gap-3 py-3 md:px-gutter">
+    <div v-else class="flex min-h-full flex-col gap-3 py-3 max-md:[&>*]:shrink-0 md:px-gutter">
       <UiSegmented v-if="phone" v-model="view" block class="mx-4 !w-auto sm:mx-5" :label="t('crm.deals.view')" :options="[{ value: 'board', label: t('crm.deals.byStage') }, { value: 'list', label: t('crm.deals.list') }]" />
       <div class="flex flex-wrap items-center gap-2 max-md:px-gutter">
         <UiMenu :label="t('crm.owner.label')">

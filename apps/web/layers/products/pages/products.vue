@@ -138,7 +138,7 @@ const anyStore = computed(() => rows.value.some((p) => p.source === 'store'))
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('products.denied')" :body="t('crm.denied')" />
 
     <!-- the back-in-stock alerts -->
-    <div v-else-if="alerts" class="flex flex-col gap-3 px-gutter py-4">
+    <div v-else-if="alerts" class="flex flex-col gap-3 px-gutter py-4 [&>*]:shrink-0">
       <h2 class="text-h2 font-semibold">{{ t(`products.alerts.list.${alerts}`) }}</h2>
       <p class="text-muted">{{ t('products.alerts.hint') }}</p>
       <UiSkeletonRows v-if="told.loading.value" shape="list" :rows="6" />
@@ -150,7 +150,7 @@ const anyStore = computed(() => rows.value.some((p) => p.source === 'store'))
       </template>
     </div>
 
-    <div v-else class="flex flex-col gap-3 py-3 md:px-gutter">
+    <div v-else class="flex flex-col gap-3 py-3 md:px-gutter [&>*]:shrink-0">
       <div class="flex flex-wrap items-center gap-2 max-md:px-gutter">
         <UiSearchField v-model="typed" class="w-full md:w-72" :label="t('products.search')" :placeholder="t('products.search')" :debounce="350" @search="setQuery({ q: $event.trim() || undefined })" />
         <UiMenu :label="t('products.form.status')" width="w-48">

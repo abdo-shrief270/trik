@@ -8,7 +8,8 @@ const props = defineProps<{ contactId: string; total: number | null; phone: stri
 const { t, locale } = useI18n()
 const { timeZone } = useWorkspaceSettings()
 const { orders, failed, load, allowed } = useCustomerOrders(() => props.contactId, 5)
-const isPhone = useMediaQuery('(max-width: 47.99rem)', false)
+/** Six columns need the desktop's width: below it the orders are short rows (W11-M). */
+const short = useMediaQuery('(max-width: 74.99rem)', false)
 const id = useId()
 const columns = computed<TableColumn[]>(() => [
   { id: 'number', label: t('customers.orders.order'), primary: true, class: 'whitespace-nowrap' },
@@ -42,7 +43,7 @@ function what(o: Order): string {
     <p v-if="failed" class="flex items-center justify-between gap-2 border-t border-line px-4 py-3 text-muted">{{ t('customers.orders.failed') }}<UiButton size="sm" variant="secondary" @click="load">{{ t('ui.error.retry') }}</UiButton></p>
     <p v-else-if="orders && !orders.length" class="border-t border-line px-4 py-3 text-muted">{{ t('customers.orders.none') }}</p>
     <UiSkeletonRows v-else-if="!orders" class="border-t border-line p-4" shape="table" :rows="3" />
-    <ul v-else-if="isPhone" class="border-t border-line">
+    <ul v-else-if="short" class="border-t border-line">
       <li v-for="o in orders" :key="o.id" class="border-b border-line-soft last:border-0">
         <NuxtLink :to="`/orders/${o.id}`" class="flex items-center gap-3 px-4 py-2.5">
           <bdi dir="ltr" class="font-semibold text-indigo">#{{ orderNo(o.number) }}</bdi>

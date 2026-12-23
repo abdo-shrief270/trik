@@ -162,7 +162,7 @@ const emptyKey = computed(() => (search.value.state === 'ready' && search.value.
     </template>
 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('contacts.noAccess.title')" :body="t('contacts.noAccess.body')" />
-    <div v-else class="flex flex-col gap-3 py-3 md:px-gutter">
+    <div v-else class="flex flex-col gap-3 py-3 md:px-gutter [&>*]:shrink-0">
       <div class="flex flex-wrap items-start gap-2 max-md:px-gutter">
         <UiSearchField v-model="typed" class="w-full md:w-72" data-customers-search :label="t('customers.search.label')" :placeholder="t(!permsLoaded || maySearch ? 'customers.search.placeholderAny' : 'customers.search.placeholderName')" :debounce="350" :hint="searchHint" @search="settled = $event" />
         <UiFilterChips v-if="phone" v-model="quick" class="w-full" :label="t('customers.filter.label')" :chips="quickChips" />
