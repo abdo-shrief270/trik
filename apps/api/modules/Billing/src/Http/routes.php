@@ -57,6 +57,7 @@ Route::prefix('admin')->middleware(['platform', 'platform.audit'])->name('platfo
     Route::get('billing/plans', [AdminBillingController::class, 'plans'])->middleware('can:platform.plans.manage')->name('plans.index');
     Route::patch('billing/plans/{plan}', [AdminBillingController::class, 'updatePlan'])->middleware(['can:platform.plans.manage', 'platform.step-up'])->where('plan', '[a-z][a-z0-9_-]{1,31}')->name('plans.update');
     Route::get('billing/coupons', [AdminBillingController::class, 'coupons'])->middleware('can:platform.billing.manage')->name('coupons.index');
+    Route::get('billing/coupons/uses', [AdminBillingController::class, 'couponUses'])->middleware('can:platform.billing.manage')->name('coupons.uses');
     Route::post('billing/coupons', [AdminBillingController::class, 'createCoupon'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->name('coupons.store');
     Route::post('billing/coupons/{coupon}/deactivate', [AdminBillingController::class, 'deactivateCoupon'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->whereUuid('coupon')->name('coupons.deactivate');
 });

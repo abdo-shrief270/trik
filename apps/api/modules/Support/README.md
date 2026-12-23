@@ -26,6 +26,10 @@ Another seller's request is a 404.
 | `POST tickets/{id}/messages` | `platform.desk.reply` | A reply (`internal: false`): the ticket waits on the seller, whoever answers first takes it, and the seller gets an email (`TicketReplied`, queued, with no text, just a link). Or an internal note (`internal: true`), never sent |
 | `PATCH tickets/{id}` | `platform.desk.reply` | Status, priority, reason tag, assignee. Taking a ticket yourself needs `reply`; assigning someone else needs `platform.desk.assign`, to staff who answer tickets. Audited |
 | `GET agents` | `platform.desk.view` | Who can be assigned |
+| `POST tickets/{id}/support-access` | `platform.support.session` (and `platform.desk.reply`) | ui-refresh H9: asks the ticket's workspace for support access exactly like the workspace page (Platform's `SupportAccess::ask`: 48 hours, once, audited on both sides; reason "Ticket #N" unless given), and notes it on the ticket as a staff-only `access` event (mode, duration, until when; never the link). The link comes back once. 409 `ticket-no-workspace` |
+| `GET/POST saved-replies`, `PATCH/DELETE saved-replies/{id}` | view: `platform.desk.view`; add and change: `platform.desk.reply`; remove: `platform.desk.assign` | ui-refresh H8, H9: Trik's own texts staff insert into a reply (`SavedReplies`), Arabic, English or any (`language`), unique titles, at most 500. Audited with the title, never the text |
+
+Every ticket row also has `first_reply_seconds`: how long the seller waited for the first answer (null until then).
 
 **Roles:**
 - **Support:** view and reply.
@@ -35,7 +39,7 @@ Another seller's request is a 404.
 
 ## Tables
 
-`support_tickets` and `support_ticket_events` are registry tables, like `platform_*`, not tenant data. A ticket is a
+`support_tickets`, `support_ticket_events` and `support_saved_replies` are registry tables, like `platform_*`, not tenant data. A ticket is a
 seller's correspondence with Trik, keyed by their user, and it outlives a deleted workspace (`workspace_id` is set to
 null). They are on the tenancy tests' documented exemptions. Events are append-only.
 

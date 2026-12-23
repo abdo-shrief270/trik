@@ -14,8 +14,8 @@ interface FeaturesAnswer { features: Record<string, boolean>; details: Record<st
  *
  * Every menu entry, page, panel and button of a flagged feature goes through it, so a feature appears the moment
  * Trik HQ turns it on, without a release. It is a courtesy, never the guard: the API refuses too.
- * Today's contract only says on or off: a feature that is off is `hidden`. The fields of feature flags v2 (the
- * view, the plan that includes it, new since, seen) are read as soon as the API sends them (`parseFeatureDetails`).
+ * A feature that is off and that the API does not describe is `hidden`. `detail()` has the rest: the plan's name, new
+ * since, seen, the Beta or Pilot badge, "on until", "tell me", asked to upgrade, hidden from the team.
  *
  * Until the list arrives only the core features count as on, so nothing appears and then fails. When it cannot be
  * read, it is asked again (a few quick tries, then with a growing pause) and the last list read for this workspace

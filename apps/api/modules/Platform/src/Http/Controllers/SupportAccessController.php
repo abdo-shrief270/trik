@@ -51,6 +51,16 @@ final class SupportAccessController
         return response()->json(['data' => $access->request($context->require(), $token)]);
     }
 
+    /** Trik HQ: the workspace's access now, and its history of grants and requests (ui-refresh H27). */
+    public function history(string $workspace, SupportAccess $access): JsonResponse
+    {
+        if (! Str::isUuid($workspace) || ! Catalog::table('workspaces')->where('id', $workspace)->exists()) {
+            throw Problem::notFound();
+        }
+
+        return response()->json(['data' => $access->historyForStaff($workspace)]);
+    }
+
     /** Trik HQ: a link asking the seller for access. */
     public function ask(Request $request, string $workspace, SupportAccess $access): JsonResponse
     {

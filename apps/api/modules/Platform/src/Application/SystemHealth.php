@@ -54,7 +54,55 @@ final class SystemHealth
             'failed_jobs_watch' => $this->safely(fn (): ?array => app(PlatformAlerts::class)->failedJobsSnapshot()),
             // the other signals' stored states (queue lag, webhook backlog, late tasks, backups, Redis memory)
             'alerts' => $this->safely(fn (): array => app(PlatformAlerts::class)->snapshot()) ?? [],
+            // each connected number's state at WhatsApp, as last checked (ui-refresh H11); the worst first
+            'numbers' => $this->safely(fn (): array => $this->numbers()),
         ];
+    }
+
+    /** How many numbers the health page lists at most, the worst first; `totals` counts every number read. */
+    public const int NUMBERS_LISTED = 200;
+
+    /** How many numbers are read per shard (the function's own limit), so the totals aren't cut at the list's length. */
+    public const int NUMBERS_READ = 1000;
+
+    /**
+     * The provider's state of every connected number (quality, messaging tier, account and name status, when it was
+     * last checked and the last check's error), from admin_number_health() on every shard; lab numbers and lab
+     * workspaces left out. Never a message or a customer.
+     *
+     * @return array{totals: array<string, int>, items: list<array<string, mixed>>}
+     */
+    private function numbers(): array
+    {
+        $rows = app(ShardRouter::class)->all(fn (Connection $db): array => $db->select('select * from admin_number_health(?)', [self::NUMBERS_READ]));
+        $names = Catalog::table('workspaces')->whereIn('id', array_values(array_unique(array_map(fn (stdClass $r): string => (string) $r->workspace_id, $rows))))->pluck('name', 'id');
+        $totals = ['green' => 0, 'yellow' => 0, 'red' => 0, 'unknown' => 0, 'check_failed' => 0];
+        $items = [];
+        foreach ($rows as $r) {
+            $quality = match (strtoupper((string) $r->quality_rating)) {
+                'GREEN', 'HIGH' => 'green', 'YELLOW', 'MEDIUM' => 'yellow', 'RED', 'LOW' => 'red', default => 'unknown',
+            };
+            $totals[$quality]++;
+            if ($r->health_error !== null) {
+                $totals['check_failed']++;
+            }
+            $items[] = [
+                'number_id' => (string) $r->number_id, 'workspace_id' => (string) $r->workspace_id,
+                'workspace_name' => isset($names[(string) $r->workspace_id]) ? (string) $names[(string) $r->workspace_id] : null,
+                'provider' => (string) $r->provider, 'display_phone_number' => $r->display_phone_number !== null ? (string) $r->display_phone_number : null,
+                'label' => $r->label !== null ? (string) $r->label : null, 'quality' => $quality,
+                'messaging_tier' => $r->messaging_tier !== null ? (string) $r->messaging_tier : null,
+                'throughput_level' => $r->throughput_level !== null ? (string) $r->throughput_level : null,
+                'name_status' => $r->name_status !== null ? (string) $r->name_status : null,
+                'account_status' => $r->account_status !== null ? (string) $r->account_status : null,
+                'checked_at' => $r->health_checked_at !== null ? Carbon::parse((string) $r->health_checked_at)->utc()->toIso8601String() : null,
+                'check_error' => $r->health_error !== null ? (string) $r->health_error : null,
+            ];
+        }
+        $rank = ['red' => 0, 'yellow' => 1, 'unknown' => 2, 'green' => 3];
+        usort($items, fn (array $a, array $b): int => [$rank[$a['quality']], $a['check_error'] === null] <=> [$rank[$b['quality']], $b['check_error'] === null]);
+
+        return ['totals' => $totals, 'items' => array_slice($items, 0, self::NUMBERS_LISTED)];
     }
 
     /** @return list<string> the queues the workers serve */

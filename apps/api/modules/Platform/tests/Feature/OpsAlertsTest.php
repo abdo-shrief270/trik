@@ -747,7 +747,7 @@ describe('Trik HQ', function (): void {
                     'unseen' => ['commerce:sweep', 'confirmation:tick', 'platform:run-deletions', 'whatsapp:maintain', 'platform:maintain', 'queue:prune-failed']],
             ])
             ->and($alerts[0]['notified_at'])->not->toBeNull()
-            ->and(array_keys($alerts[0]))->toBe(['key', 'family', 'subject', 'state', 'readable', 'reason', 'since', 'checked_at', 'stale', 'notified_at', 'held', 'closes_after', 'reading']);
+            ->and(array_keys($alerts[0]))->toBe(['key', 'family', 'subject', 'state', 'readable', 'reason', 'since', 'checked_at', 'stale', 'notified_at', 'held', 'closes_after', 'reading', 'cause']);
     });
 
     it('says when the watch stopped', function (): void {

@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\Billing\Application\AdminBilling;
+use Modules\Billing\Application\BillingStats;
 use Modules\Billing\Application\Coupons;
 use Modules\Billing\Application\PlanEditor;
 use Modules\Billing\Application\Plans;
@@ -69,10 +70,32 @@ final class AdminBillingController
         return response()->json(['data' => $billing->show($workspace)]);
     }
 
-    /** The plan catalogue, hidden plans too (owner staff: platform.plans.manage). */
-    public function plans(PlanEditor $editor): JsonResponse
+    /**
+     * The plan catalogue, hidden plans too (owner staff: platform.plans.manage), each with its subscriptions by status
+     * and monthly revenue per currency (ui-refresh H15).
+     */
+    public function plans(PlanEditor $editor, BillingStats $stats): JsonResponse
     {
-        return response()->json(['data' => $editor->list()]);
+        $figures = $stats->plans();
+        $empty = ['subscriptions' => array_fill_keys(BillingStats::STATUSES, 0), 'monthly_revenue' => []];
+        $rows = array_map(fn (array $p): array => [
+            ...$p,
+            'subscriptions' => $figures[(string) $p['key']]['subscriptions'] ?? $empty['subscriptions'],
+            'monthly_revenue' => (object) ($figures[(string) $p['key']]['monthly_revenue'] ?? []),
+        ], $editor->list());
+        $revenue = [];
+        foreach ($figures as $f) {
+            foreach ($f['monthly_revenue'] as $currency => $amount) {
+                $revenue[$currency] = ($revenue[$currency] ?? 0) + $amount;
+            }
+        }
+
+        ksort($revenue);
+
+        return response()->json(['data' => $rows, 'meta' => [
+            'workspaces' => array_sum(array_map(fn (array $f): int => $f['subscriptions']['trialing'] + $f['subscriptions']['active'] + $f['subscriptions']['past_due'], $figures)),
+            'monthly_revenue' => (object) $revenue,
+        ]]);
     }
 
     /**
@@ -156,6 +179,14 @@ final class AdminBillingController
     public function coupons(Coupons $coupons): JsonResponse
     {
         return response()->json(['data' => $coupons->list()]);
+    }
+
+    /** The latest coupon uses (ui-refresh H16). */
+    public function couponUses(Request $request, BillingStats $stats): JsonResponse
+    {
+        $limit = (int) ($request->validate(['limit' => ['sometimes', 'integer', 'min:1', 'max:100']])['limit'] ?? 20);
+
+        return response()->json(['data' => $stats->couponUses($limit)]);
     }
 
     public function createCoupon(Request $request, Coupons $coupons, Plans $plans, PlatformAudit $audit, StaffContext $staff): JsonResponse
