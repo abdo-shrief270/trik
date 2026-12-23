@@ -1,22 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting } from '../../layers/confirmations/utils/board'
+import { withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
 
 describe('boardQuery', () => {
   it('sends only what is set, amounts in minor units', () => {
     expect(boardQuery(emptyFilters())).toEqual({ stage: 'new' })
     expect(boardQuery({ ...emptyFilters('needs_call'), owner: 'me', governorate: 'C', minRisk: 60, minTotal: '500', maxTotal: '3,500', from: '2026-11-01', to: '2026-11-28' })).toEqual({
-      stage: 'needs_call', owner: 'me', governorate: 'C', min_risk: 60, min_total: 50000, max_total: 350000, placed_from: '2026-11-01', placed_to: '2026-11-28',
+      stage: 'needs_call', owner: 'me', governorate: 'C', min_risk: 60, min_total: 50000, max_total: 350000, placed_from: '2026-11-01T00:00:00.000Z', placed_to: '2026-11-28T23:59:59.999Z',
     })
   })
 
   it('drops impossible or malformed values instead of sending them', () => {
-    expect(boardQuery({ ...emptyFilters(), minTotal: '1000', maxTotal: '10', from: '2026-11-28', to: '2026-11-01', governorate: "C' or 1=1" })).toEqual({ stage: 'new', min_total: 100000, placed_from: '2026-11-28' })
+    expect(boardQuery({ ...emptyFilters(), minTotal: '1000', maxTotal: '10', from: '2026-11-28', to: '2026-11-01', governorate: "C' or 1=1" })).toEqual({ stage: 'new', min_total: 100000, placed_from: '2026-11-28T00:00:00.000Z' })
     expect(boardQuery({ ...emptyFilters(), minTotal: 'abc', from: '28/11/2026' })).toEqual({ stage: 'new' })
   })
 
   it('counts ranges once', () => {
     expect(activeFilters({ ...emptyFilters(), owner: 'me', minTotal: '1', maxTotal: '2', from: '2026-11-01', to: '2026-11-02' })).toBe(3)
     expect(activeFilters(emptyFilters())).toBe(0)
+  })
+})
+
+describe('the days of a filter are the shop\'s days', () => {
+  it('sends the whole of today, not midnight to midnight (which finds nothing)', () => {
+    expect(boardQuery({ ...emptyFilters(), from: '2026-12-23', to: '2026-12-23' }, 'Africa/Cairo')).toEqual({ stage: 'new', placed_from: '2026-12-22T22:00:00.000Z', placed_to: '2026-12-23T21:59:59.999Z' })
   })
 })
 
@@ -73,5 +79,38 @@ describe('optimistic confirm or cancel of one order', () => {
     expect(same.rows).toEqual(rows)
     expect(same.counts).toEqual({ new: 3 })
     expect(same.index).toBe(-1)
+  })
+})
+
+describe('confirming from the board (W8, M6)', () => {
+  const o = (id: string, over = {}) => ({ id, status: 'confirming', next_action: 'confirm', ...over })
+  it('splits a selection by what stops it, as the API would refuse it', () => {
+    const list = [o('ok'), o('change', { change_request: { status: 'pending' }, hold: {} }), o('held', { hold: { reason: 'risk_hold' } }), o('deposit', { deposit: { status: 'requested' } }), o('paid', { deposit: { status: 'paid' } }), o('address', { next_action: 'fix_address' }), o('gone', { status: 'shipped' })]
+    const s = splitForConfirm(list)
+    expect([s.ok, s.change, s.held, s.deposit, s.address].map((l) => l.map((x) => x.id))).toEqual([['ok', 'paid'], ['change'], ['held'], ['deposit'], ['address']])
+    expect(confirmBlock(null)).toBe('closed')
+  })
+  it('keeps a confirmed row in its place until its chip was read, and moves the count with it', () => {
+    const pinned = new Map([['b', { row: { id: 'b' }, index: 1 }]])
+    expect(withPinned([{ id: 'a' }, { id: 'c' }], pinned).map((x) => x.id)).toEqual(['a', 'b', 'c'])
+    // a refresh that still holds it does not draw it twice; a list that got shorter keeps it at the end
+    expect(withPinned([{ id: 'a' }, { id: 'b' }], pinned).map((x) => x.id)).toEqual(['a', 'b'])
+    expect(withPinned([], pinned).map((x) => x.id)).toEqual(['b'])
+    expect(countsWithPinned({ new: 22, confirmed: 62 }, 'new', 1)).toEqual({ new: 23, confirmed: 61 })
+  })
+  it('gives each event an icon that says what it was', () => {
+    expect(eventLook('delivery_status', { status: 'failed_attempt' })).toEqual({ icon: 'truck', tone: 'danger' })
+    expect(eventLook('status_changed', { to: 'confirmed' })).toEqual({ icon: 'check', tone: 'success' })
+    expect(eventLook('something_new')).toEqual({ icon: 'edit', tone: 'neutral' })
+  })
+})
+
+describe('bulk requests', () => {
+  it('go out a hundred orders at a time, none left out', () => {
+    const ids = Array.from({ length: 230 }, (_, i) => String(i))
+    const batches = inChunks(ids, BULK_MAX)
+    expect(batches.map((b) => b.length)).toEqual([100, 100, 30])
+    expect(batches.flat()).toEqual(ids)
+    expect(inChunks([], BULK_MAX)).toEqual([])
   })
 })

@@ -93,7 +93,7 @@ async function save() {
 
     <UiSkeleton v-if="status === 'pending'" class="mt-6 h-64 w-full" />
     <p v-else-if="error" role="alert" class="mt-6 rounded-xl bg-danger-bg px-4 py-3 text-danger">{{ t(error instanceof ApiError ? problemMessageKey(error.problem) : 'errors.generic') }}</p>
-    <UiEmptyState v-else-if="!data?.numbers.length" class="mt-6" icon="phone" :title="t('rules.noNumber.title')" :body="t('rules.noNumber.body')" />
+    <UiEmptyState v-else-if="!data?.numbers.length" class="mt-6" icon="call" :title="t('rules.noNumber.title')" :body="t('rules.noNumber.body')" />
 
     <form v-else class="mt-6 space-y-6" novalidate @submit.prevent="save">
       <p v-if="readOnly" class="rounded-xl bg-paper px-4 py-3 text-[15px] text-muted">{{ t('rules.readOnly') }}</p>
