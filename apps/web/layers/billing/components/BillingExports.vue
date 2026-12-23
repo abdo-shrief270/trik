@@ -71,7 +71,7 @@ watch([marked, loading], async ([id, busy]) => {
 }, { immediate: true })
 const whenOf = useWhen()
 const when = (iso?: string | null) => whenOf(iso, true)
-const counts = (e: DataExport) => Object.entries((e.counts ?? {}) as Record<string, number>).filter(([k, n]) => typeof n === 'number' && ['orders', 'contacts', 'conversations', 'campaigns'].includes(k)).map(([k, n]) => t(`billing.export.count.${k}`, { n: formatNumber(n, locale.value) }))
+const counts = (e: DataExport) => Object.entries((e.counts ?? {}) as Record<string, number>).filter(([k, n]) => typeof n === 'number' && ['orders', 'contacts', 'conversations', 'campaigns'].includes(k)).map(([k, n]) => t(`billing.export.count.${k}`, { n: formatNumber(n, locale.value) }, n))
 </script>
 
 <template>

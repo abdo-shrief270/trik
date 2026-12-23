@@ -29,9 +29,9 @@ async function submit() {
 <template>
   <UiModal v-model="open" :title="title">
     <div v-if="result" class="flex flex-col gap-3">
-      <UiAlert :tone="result.rejected ? 'warning' : 'success'">{{ t('csvImport.saved', { n: formatNumber(result.saved, locale), all: formatNumber(result.rows, locale) }) }}</UiAlert>
+      <UiAlert :tone="result.rejected ? 'warning' : 'success'">{{ t('csvImport.saved', { n: formatNumber(result.saved, locale), all: formatNumber(result.rows, locale) }, result.rows) }}</UiAlert>
       <template v-if="result.errors.length">
-        <p class="font-medium">{{ t('csvImport.rejected', { n: formatNumber(result.rejected, locale) }) }}</p>
+        <p class="font-medium">{{ t('csvImport.rejected', { n: formatNumber(result.rejected, locale) }, result.rejected) }}</p>
         <ul class="max-h-64 divide-y divide-line-soft overflow-y-auto rounded-control border border-line text-caption"><li v-for="(e, i) in result.errors" :key="i" class="flex justify-between gap-3 px-3 py-1.5"><span>{{ t('csvImport.line', { n: e.line }) }}<template v-if="e.column"> · <bdi>{{ e.column }}</bdi></template></span><span class="text-danger">{{ te(`csvImport.reasons.${e.reason}`) ? t(`csvImport.reasons.${e.reason}`) : t('csvImport.reasons.invalid') }}</span></li></ul>
       </template>
     </div>

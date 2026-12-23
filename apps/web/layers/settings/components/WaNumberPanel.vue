@@ -80,7 +80,7 @@ const title = computed(() => numberName(props.number))
               {{ t('whatsapp.health.usedOf', { used: formatNumber(usage.used, locale), limit: formatNumber(usage.limit, locale) }) }}
               <template v-if="usage.share !== null"> · <span dir="ltr">{{ formatPercent(Math.min(usage.share, 9.99), locale, 0) }}</span></template>
             </span>
-            <span v-else class="font-semibold text-ink">{{ t('whatsapp.health.usedOnly', { used: formatNumber(usage.used, locale) }) }}</span>
+            <span v-else class="font-semibold text-ink">{{ t('whatsapp.health.usedOnly', { used: formatNumber(usage.used, locale) }, usage.used) }}</span>
           </dt>
           <dd v-if="typeof usage.limit === 'number'" class="mt-1.5">
             <UiProgress :value="Math.round(Math.min(usage.share ?? 0, 1) * 100)" :tone="BAR[usage.level]" :label="t('whatsapp.health.usedOf', { used: formatNumber(usage.used, locale), limit: formatNumber(usage.limit, locale) })" />

@@ -117,7 +117,7 @@ const kpis = computed(() => {
   const confirmed = r.totals?.confirmed ?? 0
   return {
     rate: r.confirmation_rate === null || r.confirmation_rate === undefined ? null : formatPercent(r.confirmation_rate, locale.value, 0),
-    rateHint: t('board.kpi.rateHint', { confirmed: formatNumber(confirmed, locale.value), placed: formatNumber(r.totals?.placed ?? 0, locale.value) }),
+    rateHint: t('board.kpi.rateHint', { confirmed: formatNumber(confirmed, locale.value), placed: formatNumber(r.totals?.placed ?? 0, locale.value) }, r.totals?.placed ?? 0),
     time: r.time_to_confirm?.median_minutes === null || r.time_to_confirm?.median_minutes === undefined ? null : formatDuration(r.time_to_confirm.median_minutes, locale.value, { h: t('board.unit.hShort'), min: t('board.unit.minShort') }),
     timeHint: r.time_to_confirm?.within_hour_share === null || r.time_to_confirm?.within_hour_share === undefined ? undefined : t('board.kpi.withinHour', { share: formatPercent(r.time_to_confirm.within_hour_share, locale.value, 0) }),
     self: confirmed ? formatPercent(byCustomer / confirmed, locale.value, 0) : null,
@@ -518,7 +518,7 @@ useShortcuts({
         </BoardTable>
       </div>
 
-      <UiModal v-model="cancelOpen" size="sm" :title="cancelTarget === 'bulk' ? t('board.bulk.cancelTitle', { n: board.selected.value.size }) : t('order.cancelTitle', { n: orderNo((cancelTarget as BoardOrder | null)?.number) })">
+      <UiModal v-model="cancelOpen" size="sm" :title="cancelTarget === 'bulk' ? t('board.bulk.cancelTitle', { n: board.selected.value.size }, board.selected.value.size) : t('order.cancelTitle', { n: orderNo((cancelTarget as BoardOrder | null)?.number) })">
         <p class="text-body text-muted">{{ t('order.cancelBody') }}</p>
         <div class="mt-4"><CancelReasonSelect v-model="cancelCode" /></div>
         <div class="mt-3"><UiInput v-model="cancelReason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>

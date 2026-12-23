@@ -309,7 +309,7 @@ watch(() => session.workspaceId, () => { changing.value = removing.value = lastL
 
     <SettingsCard id="members" :title="t('settingsUi.team.members')">
       <template v-if="plan" #description>
-        <span class="font-medium" :class="(members?.length ?? 0) >= plan.seats ? 'text-warning' : 'text-soft'">{{ t('settingsUi.team.seats', { n: formatNumber(members?.length ?? 0, locale), seats: formatNumber(plan.seats, locale), plan: locale === 'ar' ? plan.names.ar : plan.names.en }) }}</span>
+        <span class="font-medium" :class="(members?.length ?? 0) >= plan.seats ? 'text-warning' : 'text-soft'">{{ t('settingsUi.team.seats', { n: formatNumber(members?.length ?? 0, locale), seats: formatNumber(plan.seats, locale), plan: locale === 'ar' ? plan.names.ar : plan.names.en }, plan.seats) }}</span>
         {{ t('settingsUi.team.seatsHint') }} <NuxtLink to="/settings/billing" class="text-indigo hover:underline">{{ t('settingsUi.seePlans') }}</NuxtLink>
       </template>
       <template #actions><UiSearchField v-model="search" class="w-full md:w-52" :label="t('settingsUi.team.search')" :placeholder="t('settingsUi.team.search')" /></template>

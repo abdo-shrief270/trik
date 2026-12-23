@@ -117,7 +117,7 @@ const current = computed(() => filterLabel(props.query))
             <UiBadge :tone="exportTone(e.status)">{{ t(`customers.export.status.${e.status}`) }}</UiBadge>
           </p>
           <p class="mt-0.5 text-caption text-muted">
-            <template v-if="e.rows !== null">{{ t('customers.export.rows', { n: num(e.rows) }) }}</template>
+            <template v-if="e.rows !== null">{{ t('customers.export.rows', { n: num(e.rows) }, e.rows) }}</template>
             <template v-if="size(e.size)"> · <bdi>{{ size(e.size) }}</bdi></template>
             <template v-for="f in filterLabel(e.filters)" :key="f"> · <bdi>{{ f }}</bdi></template>
             <template v-if="e.status === 'ready' && e.expires_at"> · {{ t('customers.export.until', { when: formatDateTime(e.expires_at, locale) }) }}</template>

@@ -25,8 +25,8 @@ const { data } = useAsyncData(
 const chosen = computed(() => data.value?.decision?.account_id ?? data.value?.suggested?.account_id ?? null)
 const facts = (c: { delivery_rate?: number | null; avg_days_to_deliver?: number | null; finished?: number }) => [
   c.delivery_rate === null || c.delivery_rate === undefined ? '' : t('order.courier.delivered', { share: formatPercent(c.delivery_rate, locale.value, 0) }),
-  c.avg_days_to_deliver === null || c.avg_days_to_deliver === undefined ? '' : t('order.courier.days', { n: formatNumber(c.avg_days_to_deliver, locale.value, { maximumFractionDigits: 1 }) }),
-  c.finished ? t('order.courier.finished', { n: formatNumber(c.finished, locale.value) }) : t('order.courier.noHistory'),
+  c.avg_days_to_deliver === null || c.avg_days_to_deliver === undefined ? '' : t('order.courier.days', { n: formatNumber(c.avg_days_to_deliver, locale.value, { maximumFractionDigits: 1 }) }, c.avg_days_to_deliver),
+  c.finished ? t('order.courier.finished', { n: formatNumber(c.finished, locale.value) }, c.finished) : t('order.courier.noHistory'),
 ].filter(Boolean).join(' · ')
 </script>
 

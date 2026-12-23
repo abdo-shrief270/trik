@@ -47,7 +47,7 @@ const reasonProblem = computed(() => {
 const num = (n: number) => formatNumber(n, locale.value)
 function facts(flag: ContactFlag): string {
   const f = refusalFacts(flag)
-  return f ? t('customerSafety.flag.refusedOf', { refused: num(f.refused), finished: num(f.finished) }) : ''
+  return f ? t('customerSafety.flag.refusedOf', { refused: num(f.refused), finished: num(f.finished) }, f.finished) : ''
 }
 
 async function submit() {

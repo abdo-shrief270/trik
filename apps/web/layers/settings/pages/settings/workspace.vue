@@ -71,7 +71,7 @@ const examples = computed(() => [
           <div class="flex w-full flex-col gap-2">
             <UiSearchField v-if="mayEdit" v-model="query" :label="t('workspaceSettings.zoneSearch')" :placeholder="t('workspaceSettings.zoneSearchHint')" />
             <UiSelect v-model="draft.timezone" :label="t('workspaceSettings.zonePick')" hide-label :options="zoneOptions" :disabled="!mayEdit" :error="zoneError" />
-            <p v-if="found !== null" class="text-caption text-muted" role="status">{{ found ? t('workspaceSettings.zoneFound', { n: formatNumber(found, locale) }) : t('workspaceSettings.zoneNone') }}</p>
+            <p v-if="found !== null" class="text-caption text-muted" role="status">{{ found ? t('workspaceSettings.zoneFound', { n: formatNumber(found, locale) }, found) : t('workspaceSettings.zoneNone') }}</p>
           </div>
         </SettingsRow>
         <SettingsRow :label="t('workspaceSettings.currency')" :hint="t('workspaceSettings.currencyHint')">

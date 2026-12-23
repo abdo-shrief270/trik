@@ -330,7 +330,7 @@ const asideOpen = ref(false)
 
         <div v-else class="m-auto flex max-w-sm flex-col items-center gap-3 px-gutter py-10 text-center">
           <UiSegmented v-model="scope" class="desk:hidden" :label="t('calls.queue')" :options="scopes" size="sm" />
-          <p class="text-body text-muted">{{ data.due ? t('calls.waiting', { n: data.due }) : t('calls.none') }}</p>
+          <p class="text-body text-muted">{{ data.due ? t('calls.waiting', { n: data.due }, data.due) : t('calls.none') }}</p>
           <UiButton size="lg" class="max-sm:w-full" :disabled="!data.due" :loading="busy === 'next'" @click="next"><UiIcon name="call" :size="18" />{{ t('calls.next') }}</UiButton>
         </div>
       </section>

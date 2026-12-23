@@ -23,7 +23,7 @@ const list = useReportExtra('cost-rates', () => true, () => useApi().GET('/messa
 const rates = computed(() => list.data.value?.data ?? [])
 
 const usd = (micros?: number | null) => formatUsd(micros, locale.value)
-const messages = (n: number) => t('costs.report.messagesShort', { n: num(n) })
+const messages = (n: number) => t('costs.report.messagesShort', { n: num(n) }, n)
 const bars = (rows: (CostTotals & { key: string })[], label: (k: string) => string, note?: (b: CostTotals & { key: string }) => string | undefined): ReportBar[] =>
   [...rows].sort((a, b) => b.cost_micros - a.cost_micros || b.messages - a.messages).map((b) => ({ key: b.key, label: label(b.key), value: b.cost_micros, display: usd(b.cost_micros), hint: messages(b.messages), note: note?.(b) }))
 const CATEGORIES = ['marketing', 'utility', 'authentication', 'service'] as const

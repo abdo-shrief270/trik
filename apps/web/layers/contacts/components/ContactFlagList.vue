@@ -11,7 +11,7 @@ const when = useWhen()
 const num = (n: number) => formatNumber(n, locale.value)
 function detail(flag: ContactFlag): string {
   const facts = refusalFacts(flag)
-  if (facts) return t('customers.flags.refusalsFacts', { refused: num(facts.refused), finished: num(facts.finished) })
+  if (facts) return t('customers.flags.refusalsFacts', { refused: num(facts.refused), finished: num(facts.finished) }, facts.finished)
   if (flag.code === 'manual') return flag.reason || t('customers.flags.manualNoReason')
   return t(`customers.flags.explain.${flag.code}`)
 }

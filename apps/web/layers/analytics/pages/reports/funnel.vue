@@ -62,7 +62,7 @@ const kpis = computed<ReportKpi[]>(() => {
   if (!s) return []
   return [
     { id: 'refused', label: t('reports.funnel.refused'), value: s.refused, tone: s.refused ? 'danger' : 'default', hint: t('reports.funnel.refusedOf', { p: pct(refusal(s)), n: num(s.delivered + s.refused) }), delta: points(pointsDelta(refusal(s), refusal(was.value), true, [atDoor(s), atDoor(was.value)])) },
-    { id: 'cancelled', label: t('reports.funnel.cancelled'), value: s.cancelled, hint: t('reports.funnel.cancelledOf', { p: pct(cancellation(s)), n: num(s.confirmed + s.cancelled) }), delta: points(pointsDelta(cancellation(s), cancellation(was.value), true, [decided(s), decided(was.value)])) },
+    { id: 'cancelled', label: t('reports.funnel.cancelled'), value: s.cancelled, hint: t('reports.funnel.cancelledOf', { p: pct(cancellation(s)), n: num(s.confirmed + s.cancelled) }, s.confirmed + s.cancelled), delta: points(pointsDelta(cancellation(s), cancellation(was.value), true, [decided(s), decided(was.value)])) },
   ]
 })
 const look = computed<ReportFact[]>(() => {

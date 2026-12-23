@@ -55,7 +55,7 @@ export function useAutomationText() {
     switch (tr?.type) {
       case 'keyword': return tr.keywords?.length ? tr.keywords.join(t('automations.listJoin')) : t('automations.issues.keywords-missing')
       case 'cart_abandoned': return t('automations.after', { span: span(tr.after_minutes ?? 60) })
-      case 'customer_inactive': return tr.days ? t('automations.triggers.customer_inactive.detail', { n: num(tr.days) }) : ''
+      case 'customer_inactive': return tr.days ? t('automations.triggers.customer_inactive.detail', { n: num(tr.days) }, tr.days) : ''
       case 'campaign_reply': return t('automations.triggers.campaign_reply.detail', { span: span((tr.within_hours ?? 72) * 60) })
       case 'contact_tagged': return tr.tag_id ? tagName(tr.tag_id) : t('automations.issues.tag-missing')
       case 'message_received': return tr.new_conversation_only ? t('automations.triggers.message_received.newOnly') : t('automations.triggers.message_received.detail')

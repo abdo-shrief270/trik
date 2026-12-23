@@ -151,7 +151,7 @@ const parts = computed(() => {
     <UiErrorState v-if="error" :message="t(loadError ? problemMessageKey(loadError.problem) : 'errors.generic')" :request-id="loadError?.problem.requestId" :retrying="status === 'pending'" @retry="refresh()" />
     <template v-else>
       <UiAlert v-if="!canManage" tone="info">{{ t('settingsUi.readOnly') }}</UiAlert>
-      <UiAlert v-if="report?.estimated_orders" tone="warning">{{ t('profitCosts.estimated', { n: formatNumber(report.estimated_orders, locale), all: formatNumber(report.orders, locale) }) }}</UiAlert>
+      <UiAlert v-if="report?.estimated_orders" tone="warning">{{ t('profitCosts.estimated', { n: formatNumber(report.estimated_orders, locale), all: formatNumber(report.orders, locale) }, report.orders) }}</UiAlert>
       <SettingsCard :title="t('profitCosts.title')" :description="t('profitCosts.titleSub')">
         <template v-if="canManage" #actions>
           <UiButton size="sm" variant="secondary" @click="importing = true"><UiIcon name="upload" :size="14" />{{ t('shippingPage.paid.csv') }}</UiButton>

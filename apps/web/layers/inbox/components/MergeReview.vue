@@ -111,7 +111,7 @@ async function dismiss() {
             <dd v-if="note(r)" class="text-caption text-warning">{{ note(r) }}</dd>
           </div>
         </dl>
-        <button v-if="!all && split.same.length" type="button" class="flex min-h-11 w-full items-center justify-between gap-2 text-start" @click="all = true">{{ t('customerSafety.merge.sameFields', { n: formatNumber(split.same.length, locale) }) }}<UiIcon name="chevronDown" :size="16" /></button>
+        <button v-if="!all && split.same.length" type="button" class="flex min-h-11 w-full items-center justify-between gap-2 text-start" @click="all = true">{{ t('customerSafety.merge.sameFields', { n: formatNumber(split.same.length, locale) }, split.same.length) }}<UiIcon name="chevronDown" :size="16" /></button>
       </div>
 
       <div class="space-y-2.5 px-3.5 py-3">
