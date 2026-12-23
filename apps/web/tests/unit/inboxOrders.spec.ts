@@ -126,6 +126,8 @@ describe('order events between the messages', () => {
     const fresh = event({ id: 'new', at: '2026-12-23T11:00:00Z' })
     expect(mergeActivity([old, stale], [fresh], '2026-12-22T00:00:00Z').map((e) => e.id)).toEqual(['new', 'old'])
     expect(mergeActivity([old], [fresh], null).map((e) => e.id)).toEqual(['new'])
+    // the page starts after its oldest message: what happened in that very second is on the older page, and stays
+    expect(mergeActivity([old], [fresh], old.at).map((e) => e.id)).toEqual(['new', 'old'])
   })
 })
 

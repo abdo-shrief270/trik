@@ -113,8 +113,8 @@ const titleCount = computed(() => (props.state.queue === 'closed' || narrowing.v
 const channelNow = computed(() => (props.state.channel ?? []).map((c) => t(`inbox.channel.${c}`)).join(locale.value === 'ar' ? '، ' : ', '))
 const channelChoices = computed(() => INBOX_CHANNELS.filter((c) => c === 'whatsapp' || props.channels.includes(c)))
 const orderNow = computed(() => props.orders.find((o) => o.id === props.state.order)?.label)
-/** What is shown removable above the rows: the chips say the rest. */
-const others = computed(() => props.applied.filter((a) => !['channel', 'order', 'sort'].includes(a.id)))
+/** What is shown removable above the rows: the chips say the rest (a channel turned off here has no chip, yet an old address may name it). */
+const others = computed(() => props.applied.filter((a) => a.id === 'channel' ? channelChoices.value.length < 2 : a.id === 'order' ? !props.orders.length : a.id !== 'sort'))
 
 // ---- nothing moves under a mouse pointer
 const held = ref<Conversation[] | null>(null)

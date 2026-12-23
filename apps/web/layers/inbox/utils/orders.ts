@@ -173,11 +173,12 @@ export function withOrderActivity<E extends { id?: string; created_at?: string }
 
 /**
  * Events or payments after a refresh of the newest page: that page's answer replaces its own time span, older pages stay
- * (as the notes do). `from`: the page's oldest message, or null when the page is the whole conversation.
+ * (as the notes do). `from`: the page's oldest message, or null when the page is the whole conversation. What happened in that
+ * same second belongs to the older page (times are whole seconds here): it stays.
  */
 export function mergeActivity<T extends { id: string; at: string }>(loaded: readonly T[], fresh: readonly T[], from: string | null): T[] {
   const ids = new Set(fresh.map((x) => x.id))
-  const kept = from ? loaded.filter((x) => !ids.has(x.id) && Date.parse(x.at) < Date.parse(from)) : []
+  const kept = from ? loaded.filter((x) => !ids.has(x.id) && Date.parse(x.at) <= Date.parse(from)) : []
   return [...fresh, ...kept].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
 
