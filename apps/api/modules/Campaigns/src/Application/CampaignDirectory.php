@@ -7,7 +7,7 @@ namespace Modules\Campaigns\Application;
 use DateTimeInterface;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
 
-/** Campaigns for the reports (#144): the ones started in a period, or one by id. Inside the active workspace. */
+/** Campaigns for the reports (#144) and the notifications feed: the ones started in a period, one by id, or names. Inside the active workspace. */
 final class CampaignDirectory
 {
     /** @return list<array{id: string, name: string, status: string, template_category: string|null, started_at: string|null, number_id: string}> newest first */
@@ -24,6 +24,25 @@ final class CampaignDirectory
         $c = Campaign::query()->find($id);
 
         return $c === null ? null : self::row($c);
+    }
+
+    /**
+     * Names and creators of several campaigns at once (the notifications feed, W64); missing ids are left out.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, array{id: string, name: string, created_by: string|null}>
+     */
+    public function names(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $out = [];
+        foreach (Campaign::query()->whereIn('id', array_values(array_unique($ids)))->get(['id', 'name', 'created_by']) as $c) {
+            $out[$c->id] = ['id' => $c->id, 'name' => $c->name, 'created_by' => $c->created_by];
+        }
+
+        return $out;
     }
 
     /** @return array{id: string, name: string, status: string, template_category: string|null, started_at: string|null, number_id: string} */
