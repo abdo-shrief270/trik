@@ -2222,7 +2222,16 @@
     "risk": "Refusal risk",
     "compliance": "Privacy requests",
     "workspace": "Team and workspace",
-    "billing": "Billing"
+    "billing": "Billing",
+    "automations": "Automations",
+    "team": "Supervision and quality",
+    "payments": "Payments",
+    "profit": "Costs and profit",
+    "ai": "AI agent",
+    "channels": "Channels and chat links",
+    "developer": "Developers",
+    "message_costs": "Message budget",
+    "selling": "Selling in chat"
   },
   "perms": {
     "inbox": {
@@ -2230,6 +2239,16 @@
         "view": "read conversations",
         "reply": "reply to customers",
         "assign": "assign conversations to anyone"
+      },
+      "notes": {
+        "create": "Write internal notes",
+        "delete_any": "Delete anyone's notes"
+      },
+      "quick_replies": {
+        "manage": "Manage shared quick replies"
+      },
+      "tags": {
+        "manage": "Manage tags"
       }
     },
     "orders": {
@@ -2244,6 +2263,12 @@
       "settings": {
         "view": "see the rules",
         "manage": "change the rules"
+      },
+      "calls": {
+        "work": "Work the call queue"
+      },
+      "holds": {
+        "release": "Release held orders"
       }
     },
     "couriers": {
@@ -2253,6 +2278,21 @@
       },
       "shipments": {
         "create": "book shipments"
+      },
+      "accounts": {
+        "view": "See courier accounts",
+        "manage": "Connect and change courier accounts"
+      },
+      "settlements": {
+        "view": "See courier settlements",
+        "manage": "Import courier settlements"
+      },
+      "scorecard": {
+        "view": "See the courier scorecard"
+      },
+      "returns": {
+        "request": "Record a return or exchange",
+        "manage": "Approve and settle returns"
       }
     },
     "campaigns": {
@@ -2265,17 +2305,41 @@
     },
     "contacts": {
       "contacts": {
-        "view": "see contacts"
+        "view": "see contacts",
+        "block": "Block and unblock customers",
+        "import": "Import customers from a file",
+        "export": "Export customers to a file",
+        "merge": "Merge duplicate customers"
       },
       "consent": {
         "view": "see who agreed to marketing",
         "manage": "record and import consent"
+      },
+      "attributes": {
+        "manage": "Manage customer fields"
+      },
+      "segments": {
+        "view": "See segments",
+        "manage": "Create and change segments"
+      },
+      "deals": {
+        "view": "See deals",
+        "manage": "Create, move and close deals"
+      },
+      "pipeline": {
+        "manage": "Change the deal stages"
+      },
+      "tasks": {
+        "manage": "Create and finish tasks"
       }
     },
     "analytics": {
       "reports": {
         "view": "see results and reports",
         "manage": "change report settings"
+      },
+      "performance": {
+        "view": "See their own performance"
       }
     },
     "whatsapp": {
@@ -2296,6 +2360,10 @@
       "stores": {
         "view": "see connected stores",
         "manage": "connect and disconnect stores"
+      },
+      "catalog": {
+        "view": "See products and stock",
+        "manage": "Manage products and stock"
       }
     },
     "risk": {
@@ -2308,6 +2376,10 @@
       "requests": {
         "view": "see privacy requests",
         "export": "download a customer's data"
+      },
+      "retention": {
+        "view": "See how long data is kept",
+        "manage": "Change how long data is kept"
       }
     },
     "workspace": {
@@ -2324,6 +2396,121 @@
       "workspace": {
         "update": "change workspace settings",
         "delete": "delete the workspace"
+      },
+      "teams": {
+        "view": "See teams, hours and inbox rules",
+        "manage": "Manage teams, hours, assignment and automatic messages"
+      },
+      "branches": {
+        "view": "See branches",
+        "manage": "Manage branches"
+      }
+    },
+    "automations": {
+      "automations": {
+        "view": "See automations and their results",
+        "manage": "Create, publish and pause automations"
+      }
+    },
+    "team": {
+      "supervision": {
+        "view": "See who is answering, live",
+        "manage": "Take over conversations and write coaching notes"
+      },
+      "quality": {
+        "view": "See quality reviews and scores",
+        "review": "Review conversations for quality",
+        "manage": "Manage quality checklists"
+      },
+      "targets": {
+        "view": "See targets and results",
+        "manage": "Set targets and commission"
+      },
+      "commission": {
+        "view_all": "See everyone's targets and commission"
+      }
+    },
+    "payments": {
+      "deposits": {
+        "record": "Ask for deposits and record them",
+        "waive": "Confirm without the deposit"
+      },
+      "accounts": {
+        "view": "See payment accounts",
+        "manage": "Connect and change payment accounts"
+      },
+      "links": {
+        "create": "Send and cancel payment links",
+        "refund": "Refund payments"
+      }
+    },
+    "profit": {
+      "finance": {
+        "read": "See profit, costs and ad spend"
+      },
+      "costs": {
+        "manage": "Enter costs and exchange rates"
+      },
+      "ad_spend": {
+        "manage": "Connect ad accounts and import spend"
+      }
+    },
+    "ai": {
+      "assist": {
+        "use": "Use the AI assistant in conversations"
+      },
+      "settings": {
+        "view": "See the AI agent's settings and results",
+        "manage": "Set up the AI agent, its knowledge and budget"
+      },
+      "answers": {
+        "review": "Rate and correct the AI agent's answers"
+      }
+    },
+    "channels": {
+      "links": {
+        "view": "See chat links and their numbers",
+        "manage": "Manage chat links and the website button"
+      },
+      "accounts": {
+        "view": "See connected pages and website chat",
+        "manage": "Connect pages and set up website chat"
+      },
+      "identities": {
+        "link": "Link a social profile to a customer"
+      },
+      "comments": {
+        "view": "See comments",
+        "reply": "Reply to and hide comments",
+        "rules": "Manage automatic comment replies"
+      }
+    },
+    "developer": {
+      "api": {
+        "manage": "Manage API keys and webhooks"
+      }
+    },
+    "message_costs": {
+      "budget": {
+        "manage": "Set the message budget"
+      }
+    },
+    "billing": {
+      "subscription": {
+        "view": "See the plan and invoices",
+        "manage": "Change the plan and pay"
+      },
+      "exports": {
+        "create": "Export all the workspace's data"
+      }
+    },
+    "selling": {
+      "carts": {
+        "manage": "Fill and check out carts in chat"
+      },
+      "settings": {
+        "view": "See selling settings",
+        "manage": "Manage discounts and shipping rates"
       }
     }
   },
@@ -5991,6 +6178,204 @@
       "danger": "Danger zone",
       "delete": "Delete this workspace",
       "deleteHint": "Conversations, orders, customers and settings are erased. This can't be undone, so Trik support does it with you."
+    },
+    "actions": "Actions",
+    "status": "Status",
+    "team": {
+      "sub": "Who works in this workspace, and what each person can do",
+      "of": "{n} of {all}",
+      "members": "Members",
+      "member": "Member",
+      "roles": "Roles",
+      "role": "Role",
+      "rolesSub": "Pick a role to see what it can do. Custom roles are yours to change.",
+      "seats": "{n} of {seats} seats on {plan}.",
+      "seatsHint": "A new person needs a free seat.",
+      "search": "Search people",
+      "nobody": "Nobody matches this search",
+      "expires": "Expires",
+      "by": "Invited by",
+      "invitationsSub": "Sent, not used yet. A link works once, for 7 days, and only for that email address.",
+      "noInvitations": "No open invitations",
+      "noInvitationsBody": "People you invite wait here until they join.",
+      "peopleHead": "People",
+      "people": "1 person | {n} people",
+      "canDo": "What it can do",
+      "builtIn": "Built in",
+      "custom": "Custom",
+      "builtInRole": "Built-in role",
+      "customRole": "Custom role",
+      "newRole": "New role",
+      "copyRole": "New role from {name}",
+      "roleName": "Role name",
+      "roleFor": "What it is for",
+      "roleForHint": "Shown when you pick a role for someone.",
+      "startFrom": "Start from",
+      "startPick": "Pick a role",
+      "startFromHint": "Copies that role's permissions, up to your own. You can change them below.",
+      "roleNameTaken": "Pick another name: this one is used or not allowed.",
+      "roleSaved": "Role saved.",
+      "saveRole": "Save role",
+      "deleteRole": "Delete",
+      "deleteRoleTitle": "Delete the role {name}?",
+      "deleteRoleBody": "Nobody has this role. This can't be undone.",
+      "roleDeleted": "Role deleted.",
+      "roleInUse": "Move the people here to another role before you delete it.",
+      "yes": "yes",
+      "no": "no"
+    },
+    "howItWorks": "How it works",
+    "refresh": "Refresh",
+    "teamHours": {
+      "now": "Right now",
+      "customers": "What customers get",
+      "customersHint": "The away message, outside working hours.",
+      "note1": "Hours decide when Trik assigns, when the away message goes out and how response targets count.",
+      "note2": "A person can have their own hours: set them in Team now.",
+      "note3": "Teams give a kind of request its own queue and its own assignment rule."
+    },
+    "open": "Open",
+    "exportCsv": "Export CSV",
+    "org": {
+      "brand": "Brand",
+      "brands": "Brands",
+      "brandsSub": "Every workspace of {name}, compared for the same days.",
+      "period": "Period",
+      "orders": "Orders",
+      "confirmed": "Confirmed",
+      "delivered": "Delivered",
+      "cost": "Message cost",
+      "all": "All brands",
+      "notMember": "You are not a member",
+      "openBrand": "Open {name}",
+      "perBrand": "Each brand is a workspace with its own plan. To change one, switch to that workspace.",
+      "hidden": "{n} more are left out: your role there doesn't see reports.",
+      "reportFailed": "We couldn't load the comparison.",
+      "billingFailed": "We couldn't load the plans and invoices.",
+      "people": "People",
+      "peopleSub": "Everyone in the organisation, whatever brand they work in.",
+      "person": "Person",
+      "role": "Role in the organisation",
+      "roleOf": "Role of {name} in the organisation",
+      "noBrands": "No brand yet",
+      "place": "Add to a brand",
+      "placeOne": "Add {name} to a brand",
+      "placeTitle": "Add {name} to a brand",
+      "placeHint": "What they can do in that brand.",
+      "placed": "{name} was added.",
+      "rolesHint": "Owner and Admin manage brands and people. Billing sees plans and invoices. Member only works inside brands.",
+      "remove": "Remove from everything",
+      "removeTitle": "Remove {name} from the organisation?",
+      "removeBody": "They lose access to every brand of the organisation at once. What they wrote stays.",
+      "lastOwner": "An organisation needs at least one owner.",
+      "transfers": "Transfers",
+      "transfersSub": "Move a brand to another organisation, or take one in.",
+      "transfersFoot": "Accepting moves the brand, its data and its bill to this organisation.",
+      "sendOut": "Transfer a brand out",
+      "direction": "Direction",
+      "incoming": "Coming in",
+      "outgoing": "Going out",
+      "otherSide": "From / to",
+      "asked": "Asked on",
+      "waitingYou": "Waiting for you",
+      "transferStatus": {
+        "pending": "Waiting",
+        "accepted": "Accepted",
+        "declined": "Declined",
+        "cancelled": "Cancelled",
+        "expired": "Expired"
+      },
+      "accept": "Accept",
+      "acceptTitle": "Take {name} into this organisation?",
+      "accepted": "The brand is in your organisation now.",
+      "decline": "Decline",
+      "declineTitle": "Decline {name}?",
+      "cancel": "Cancel the request",
+      "cancelTitle": "Cancel the transfer of {name}?",
+      "dropped": "Done: the brand stays where it is.",
+      "noTransfers": "No transfers",
+      "noTransfersBody": "A brand on its way in or out shows here until both owners agree.",
+      "id": "Organisation ID",
+      "idHint": "To take a brand in, give this to the owner who sends it.",
+      "copyId": "Copy the organisation ID",
+      "toId": "The other organisation's ID",
+      "toIdHint": "Its owner finds it on this same page, under Transfers.",
+      "badId": "This is not another organisation's ID. Check it with its owner.",
+      "keep": "Its members keep their access",
+      "keepHint": "Off: everyone but the new owner is removed from the brand.",
+      "ask": "Send the request",
+      "sent": "Sent. The brand moves when the other owner accepts.",
+      "invoices": "Invoices of every brand",
+      "invoicesTab": "Invoices",
+      "transferErrors": {
+        "workspace-limit": "This organisation has reached its limit of brands. Write to Trik support.",
+        "transfer-open": "This brand already has a transfer waiting.",
+        "transfer-closed": "This transfer was already answered.",
+        "transfer-expired": "This request waited too long. Ask again.",
+        "transfer-stale": "The brand is no longer in the organisation that asked.",
+        "transfer-cross-shard": "Trik support has to do this move. Write to us.",
+        "workspace-suspended": "A suspended workspace can't move. Write to Trik support.",
+        "workspace-deletion-pending": "This workspace is being deleted, so it can't move.",
+        "transfer-not-found": "We can't find this transfer any more.",
+        "organization-not-found": "There is no organisation with this ID."
+      }
+    },
+    "notNow": "Not now",
+    "billing": {
+      "usageSub": "You pay for orders that arrive in Trik, not for messages.",
+      "change": "Change plan",
+      "keptPlan": "{plan} isn't sold in {currency}, so the plan renewed on {kept}.",
+      "coupon": "Discount code",
+      "noCoupon": "None on this plan.",
+      "noCouponOwner": "None on this plan. You can add one when you choose a plan.",
+      "credit": "{amount}. Credit pays your next invoices first.",
+      "compare": "Compare plans",
+      "chosen": "Chosen",
+      "for": "For",
+      "invoicesSub": "Pick one to see its lines.",
+      "priceMonth": "Price a month",
+      "priceYear": "Price a year",
+      "extra": "Extra order",
+      "extraOver": "{price} each over {n}",
+      "seats": "Seats",
+      "numbers": "Numbers",
+      "campaigns": "Campaign messages a day",
+      "renews": "Renews {date}",
+      "ends": "Ends {date}",
+      "each": {
+        "month": "{plan}, every month",
+        "year": "{plan}, every year"
+      },
+      "fromTo": "{from} to {to}",
+      "from": "From {plan} · {interval}",
+      "whenTitle": "When it applies",
+      "amountLater": "You see the exact amount on the payment page.",
+      "changes": "What changes",
+      "short": "You have {used} orders this period: {over} more than {plan} includes.",
+      "back": "Back to Billing",
+      "cancelBody": "Your plan stays as it is until {date}, the end of the period you paid for. Nothing is deleted, and you can resume before that date.",
+      "cancelHint": "Your plan keeps working until {date}, and you can resume it until then.",
+      "keeps": "Keeps working after {date}",
+      "stops": "Stops after {date}",
+      "keep1": "Orders keep arriving and being confirmed",
+      "keep2": "The inbox, your customers and your reports",
+      "keep3": "Campaigns already running finish",
+      "stop1": "Starting new campaigns",
+      "past": "When you pass the included orders",
+      "pastSub": "Choose once. It applies to every period until you change it.",
+      "allow": "Keep going and pay for each extra order",
+      "allowHint": "{price} an order on {plan}, added to the next invoice.",
+      "allowForecast": "Forecast this period: {amount}.",
+      "cap": "Keep going up to a limit",
+      "capHint": "After it, automatic confirmation messages wait until the next period or an upgrade.",
+      "block": "Stop at the limit",
+      "blockHint": "New orders still arrive and your team can work them by hand. Automatic confirmation messages wait until the next period or an upgrade.",
+      "capField": "Extra orders at most",
+      "capFieldHint": "In each period.",
+      "capError": "Enter a whole number, 0 or more.",
+      "stopped": "Automatic confirmation is waiting now: {n} orders were held back this period. Raise the limit or upgrade to continue.",
+      "allBrands": "The invoices of every brand are under",
+      "chargedNow": "It is charged to {method} right away. The exact amount is on the invoice."
     }
   }
 }

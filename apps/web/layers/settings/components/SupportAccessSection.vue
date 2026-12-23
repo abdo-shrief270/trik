@@ -94,45 +94,32 @@ const modes = computed(() => (['view', 'act'] as const).map((m) => ({ value: m, 
 </script>
 
 <template>
-  <section class="mt-6 rounded-2xl border border-line bg-white p-6" aria-labelledby="support-access">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div class="max-w-lg">
-        <h2 id="support-access" class="flex items-center gap-2 text-lg font-bold">
-          {{ t('supportAccess.title') }}
-          <UiBadge :tone="access?.active ? 'warning' : 'neutral'">{{ access?.active ? t(`supportAccess.modes.${access.active.mode}`) : t('supportAccess.off') }}</UiBadge>
-        </h2>
-        <p class="mt-1 text-[15px] text-muted">
-          {{ access?.active ? t('supportAccess.until', { when: when(access.active.expires_at) }) : t('supportAccess.sub') }}
-        </p>
-      </div>
-      <div class="flex gap-2">
-        <UiButton v-if="access?.active" variant="danger" :loading="busy" @click="revoke">{{ t('supportAccess.revoke') }}</UiButton>
-        <UiButton v-else variant="secondary" @click="open = true">{{ t('supportAccess.allow') }}</UiButton>
-      </div>
-    </div>
-
-    <ul v-if="access?.history.length" class="mt-4 divide-y divide-line text-sm text-muted">
-      <li v-for="g in access.history.slice(0, 5)" :key="g.id" class="py-2">
-        {{ t('supportAccess.historyRow', { mode: t(`supportAccess.modes.${g.mode}`), by: g.granted_by ?? '–', when: when(g.granted_at) }) }}
-        <template v-if="g.revoked_at"> · {{ t('supportAccess.endedAt', { when: when(g.revoked_at) }) }}</template>
-      </li>
-    </ul>
+  <SettingsCard :title="t('supportAccess.title')" :description="access?.active ? t('supportAccess.until', { when: when(access.active.expires_at) }) : t('supportAccess.sub')">
+    <template #actions>
+      <UiChip :tone="access?.active ? 'warn' : 'mute'">{{ access?.active ? t(`supportAccess.modes.${access.active.mode}`) : t('supportAccess.off') }}</UiChip>
+      <UiButton v-if="access?.active" size="sm" variant="danger-quiet" :loading="busy" @click="revoke">{{ t('supportAccess.revoke') }}</UiButton>
+      <UiButton v-else size="sm" variant="secondary" @click="open = true">{{ t('supportAccess.allow') }}</UiButton>
+    </template>
+    <p v-for="g in access?.history.slice(0, 5)" :key="g.id" class="px-4 py-2 text-caption text-muted">
+      {{ t('supportAccess.historyRow', { mode: t(`supportAccess.modes.${g.mode}`), by: g.granted_by ?? '–', when: when(g.granted_at) }) }}
+      <template v-if="g.revoked_at"> · {{ t('supportAccess.endedAt', { when: when(g.revoked_at) }) }}</template>
+    </p>
 
     <UiModal v-model="open" size="sm" :title="t('supportAccess.modalTitle')" @update:model-value="(v: boolean) => !v && forget()">
-      <div class="flex flex-col gap-4 text-[15px]">
-        <p v-if="asked" class="rounded-xl bg-indigo-soft p-3">
+      <div class="flex flex-col gap-4 ">
+        <p v-if="asked" class="rounded-control bg-indigo-soft p-3">
           {{ t('supportAccess.askedBy', { name: asked.requested_by }) }}
           <span v-if="asked.message" class="mt-1 block font-medium" dir="auto">“{{ asked.message }}”</span>
         </p>
         <p>{{ t('supportAccess.explain') }}</p>
         <UiSelect v-model="duration" :label="t('supportAccess.duration')" :options="durations" />
         <UiSelect v-model="mode" :label="t('supportAccess.mode')" :options="modes" :hint="mode === 'act' ? t('supportAccess.actHint') : t('supportAccess.viewHint')" />
-        <p class="text-sm text-muted">{{ t('supportAccess.never') }}</p>
+        <p class="text-caption text-muted">{{ t('supportAccess.never') }}</p>
       </div>
       <template #footer>
-        <UiButton variant="ghost" @click="open = false">{{ t('supportAccess.notNow') }}</UiButton>
+        <UiButton variant="secondary" @click="open = false">{{ t('supportAccess.notNow') }}</UiButton>
         <UiButton :loading="busy" @click="allow">{{ t('supportAccess.confirm') }}</UiButton>
       </template>
     </UiModal>
-  </section>
+  </SettingsCard>
 </template>

@@ -46,6 +46,7 @@ export const WEB = [
   ['campaign-review', `/campaigns/new?id=${ORDER}`],
   // settings and billing (S1 to S33): your profile, security, turning on two-step sign-in (its three steps)
   ['settings-profile', '/settings/profile'], ['settings-security', '/settings/security'], ['settings-two-factor', '/settings/security/two-factor'], ['settings-two-factor-code', '/settings/security/two-factor'], ['settings-two-factor-codes', '/settings/security/two-factor'],
+  ['settings-team-new-role', '/settings/team'],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
 

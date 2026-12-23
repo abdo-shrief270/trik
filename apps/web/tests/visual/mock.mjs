@@ -661,6 +661,28 @@ const AUDIT_EVENTS = [
 }))
 
 /** The settings pack's screens (#83, #87, #369): bodies the generator cannot make coherent, filled in place. */
+/** Settings and billing (S1 to S33): the answers whose shape matters more than a generated sample. */
+const LOCALE_EN = JSON.parse(fs.readFileSync(new URL('../../i18n/locales/en.json', import.meta.url), 'utf8'))
+const permissionKeys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [`${p}${k}`] : permissionKeys(v, `${p}${k}.`)))
+function settingsScreens(pathname, method) {
+  const ok = (data, meta) => ({ status: method === 'POST' ? 201 : 200, body: meta ? { data, meta } : { data } })
+  if (pathname === '/notifications/preferences') {
+    const row = (event, kind, sound) => ({ event, kind, in_app: true, sound, email: false, push: false })
+    return ok({ events: [row('assigned', 'assignment', true), row('mentioned', 'mention', true), row('customer_replied', 'assignment', false), row('order_needs_call', 'order', false), row('delivery_failed', 'order', false), row('campaign_finished', 'system', false), row('daily_summary', 'system', false)], channels: ['in_app', 'sound', 'email', 'push'], delivered_channels: ['in_app', 'sound'] })
+  }
+  if (pathname === '/organization') return ok({ id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', permissions: ['organization.settings.view', 'organization.settings.update', 'organization.workspaces.view', 'organization.workspaces.transfer', 'organization.members.view', 'organization.members.manage', 'organization.workspace_members.manage', 'organization.billing.manage', 'organization.reports.view', 'organization.audit.view'] })
+  if (pathname === '/organization/reports/brands') {
+    const brand = (i, placed, confirmed, delivered, usd) => ({ workspace_id: WORKSPACES[i], name: ['بيت القطن', 'Nile Gadgets', 'عطور الشرق'][i], stages: { placed }, rates: { confirmed, delivered }, message_costs: { messages: placed * 4, billable: placed * 2, free: placed * 2, cost_micros: usd * 1_000_000 } })
+    return ok({ from: '2026-12-08', to: '2026-12-22', timezone: 'Africa/Cairo', brands: [brand(0, 742, 0.78, 0.81, 41), brand(1, 214, 0.71, 0.76, 9.8), brand(2, 96, 0.8, 0.84, 5.2)], totals: { stages: { placed: 1052 }, rates: { confirmed: 0.767, delivered: 0.8 }, message_costs: { cost_micros: 56_000_000 } }, hidden: 0 })
+  }
+  if (pathname === '/workspace/permissions/catalog') {
+    const by = {}
+    for (const key of permissionKeys(LOCALE_EN.perms)) (by[key.split('.')[0]] ??= []).push({ key, description: key })
+    return ok(Object.entries(by).map(([module, permissions]) => ({ module, permissions })))
+  }
+  return null
+}
+
 function settingsPack(pathname, body, state) {
   const blank = state === 'empty' || state === 'firstrun'
   if (pathname === '/workspace/roles') body.data = ROLES
@@ -771,6 +793,7 @@ function subscription(state) {
     period: { start: days(-14), end: days(16) }, term_ends_at: days(16), cancel_at_period_end: false, cancelled_at: null, ended_at: null, past_due_since: null,
     pending_change: null, coupon: { code: 'PARTNER20', kind: 'percent', value: 20, invoices_left: 2 }, credit_balance: 25000, open_invoice: null,
     payment_method: { id: uuid('method', 1), gateway: 'paymob', brand: 'Visa', last4: '4242', expires: '08/28' },
+    overage: { mode: 'allow', cap: null }, currency: 'EGP', renewal_note: null,
   }
   if (state === 'trial' || state === 'empty' || state === 'firstrun') return { ...base, status: 'trialing', plan_chosen: false, trial: { ends_at: days(6), included_orders: 100, days_left: 6 }, period: { start: days(-8), end: days(6) }, term_ends_at: days(6), coupon: null, credit_balance: 0, payment_method: null }
   if (state === 'pastdue') return { ...base, status: 'past_due', access: { state: 'limited', reason: 'payment_overdue', grace_ends_at: null }, past_due_since: days(-9), coupon: null, credit_balance: 0, open_invoice: { id: OPEN_INVOICE.id, number: OPEN_INVOICE.number, amount_due: OPEN_INVOICE.amount_due, due_at: OPEN_INVOICE.due_at } }
@@ -786,7 +809,7 @@ function usage(state) {
   const included = trial ? 100 : 1500
   const forecast = Math.round((used / span) * (trial ? 14 : 30))
   const over = Math.max(0, used - included)
-  return { period: { start: days(-span), end: days(trial ? 6 : 16) }, trial, included, used, remaining: Math.max(0, included - used), forecast, overage_orders: over, overage_price: 100, overage_amount: over * 100, forecast_overage_amount: trial ? 0 : Math.max(0, forecast - included) * 100, currency: 'EGP', timezone: 'Africa/Cairo', by_day }
+  return { period: { start: days(-span), end: days(trial ? 6 : 16) }, trial, included, used, remaining: Math.max(0, included - used), forecast, overage_orders: over, overage_price: 100, overage_amount: over * 100, forecast_overage_amount: trial ? 0 : Math.max(0, forecast - included) * 100, currency: 'EGP', timezone: 'Africa/Cairo', by_day, overage: { mode: 'allow', cap: null, confirmations_stopped: false, held_back: 0 } }
 }
 
 const INVOICE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Invoice</title><style>body{font:14px system-ui;margin:32px;color:#14121F}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{padding:8px 0;border-bottom:1px solid #E5E7EB;text-align:start}</style></head><body><h1>Invoice TRK-2026-000412</h1><p>Trik · Billed to: Beit El Otn Trading</p><table><tr><th>Item</th><th>Amount</th></tr><tr><td>Growth plan (monthly)</td><td>EGP 1,499</td></tr><tr><th>Total</th><th>EGP 1,499</th></tr></table></body></html>'
@@ -797,7 +820,7 @@ function sellerBilling(pathname, method, state) {
   const invoices = trial ? [] : state === 'pastdue' ? [OPEN_INVOICE, invoice(1), invoice(2)] : [invoice(0), invoice(1), invoice(2), invoice(3)]
   if (method !== 'GET') return null
   if (pathname === '/billing/subscription') return { data: subscription(state) }
-  if (pathname === '/billing/plans') return { data: PLANS, meta: { currency: 'EGP', trial: { days: 14, plan: 'growth', included_orders: 100 }, vat: { enabled: false, rate_basis_points: 1400 } } }
+  if (pathname === '/billing/plans' || pathname === '/billing/offer') return { data: PLANS, meta: { currency: 'EGP', trial: { days: 14, plan: 'growth', included_orders: 100 }, vat: { enabled: false, rate_basis_points: 1400 } } }
   if (pathname === '/billing/usage') return { data: usage(state) }
   if (pathname === '/billing/invoices') return { data: invoices, meta: { next_cursor: null } }
   if (/^\/(organization\/)?billing\/invoices\/[^/]+\/html$/.test(pathname)) return { __html: INVOICE_HTML }
@@ -839,7 +862,7 @@ function staffBilling(pathname, method) {
       ] },
     } }
   }
-  if (pathname === '/billing/plans') return sellerBilling(pathname, method, 'data')
+  if (pathname === '/billing/plans' || pathname === '/billing/offer') return sellerBilling(pathname, method, 'data')
   if (pathname === '/admin/billing/plans') {
     return { data: PLANS.map((p, i) => ({ ...p, active: i < 2, sort_order: (i + 1) * 10, version: [3, 1, 2][i], updated_at: ago(900 * (i + 1)), updated_by: i === 1 ? null : { id: uuid('staff', 1), email: 'owner@example.test' } })) }
   }
@@ -998,6 +1021,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (wa) return json(wa.status, wa.body)
     const reports = app === 'web' ? reportsPack(pathname, req.method(), state, req.url()) : null
     if (reports) return json(reports.status, reports.body)
+    const screens = app === 'web' ? settingsScreens(pathname, req.method()) : null
+    if (screens) return json(screens.status, screens.body)
     const customers = app === 'web' ? contactsPack(pathname, req.method(), state) : null
     if (customers) return json(customers.status, customers.body)
     const gen = fromSpec(pathname, req.method())

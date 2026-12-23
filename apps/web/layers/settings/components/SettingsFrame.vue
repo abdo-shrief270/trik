@@ -16,6 +16,7 @@
  * - `#aside`: cards beside the page from 1200 px, and below it on narrower screens (they explain, they are not a
  *   picked row). With `panel` it is a real end panel instead (an invoice's lines): it folds into a drawer or sheet,
  *   opened through `v-model:aside-open`.
+ * - `#tabs`: a SettingsJump (the sections of a long page) or UiTabs, under the top bar.
  * - `back`: where the phone's back arrow leads (default: the settings menu; a page below a section names its parent).
  *   With `back-label` the parent's name also shows before the title on wider screens.
  * - `wide`: tables that need the full width.
@@ -77,8 +78,8 @@ useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
       </NuxtLink>
       <NuxtLink v-if="backLabel" :to="back" class="flex shrink-0 items-center gap-1 text-muted hover:text-ink max-md:hidden"><UiIcon name="arrowStart" :size="14" />{{ backLabel }}<span aria-hidden="true" class="ms-1">/</span></NuxtLink>
       <div class="min-w-0 flex-1 md:flex md:items-baseline md:gap-2.5">
-        <h1 class="truncate font-display text-h1 font-bold tracking-[-0.01em] max-md:text-h2">{{ heading }}</h1>
-        <p class="truncate text-caption text-muted"><span class="max-md:hidden">{{ subtitle }}</span><span class="md:hidden">{{ context }}</span></p>
+        <h1 class="truncate font-display md:shrink-0 text-h1 font-bold tracking-[-0.01em] max-md:text-h2">{{ heading }}</h1>
+        <p class="min-w-0 truncate text-caption text-muted"><span class="max-md:hidden">{{ subtitle }}</span><span class="md:hidden">{{ context }}</span></p>
       </div>
       <div v-if="$slots.actions || savable" class="ms-auto flex shrink-0 items-center gap-2">
         <slot name="actions" />
@@ -90,6 +91,8 @@ useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
       </div>
     </template>
 
+    <!-- the page's sections (SettingsJump), under the top bar -->
+    <div v-if="$slots.tabs && !blocked" class="sticky top-0 z-sticky shrink-0 border-b border-line bg-surface px-gutter"><slot name="tabs" /></div>
     <div class="flex w-full flex-col gap-4 px-gutter py-5" :class="wide ? '' : 'max-w-5xl'" data-settings-page>
       <UiProblemState v-if="blocked" :kind="blocked">
         <UiButton v-if="blocked === 'locked' && can('billing.subscription.view') && features.enabled('billing')" to="/settings/billing" size="sm">{{ t('settingsUi.seePlans') }}</UiButton>

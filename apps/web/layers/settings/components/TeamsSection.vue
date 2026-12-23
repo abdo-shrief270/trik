@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableColumn } from '../../ui/components/UiTable.vue'
 import type { Team } from '~/composables/useTeams'
 
 interface Person { user_id: string; name: string }
@@ -72,52 +73,46 @@ const strategyOptions = computed(() => [
   { value: 'workspace', label: t('teamHours.teams.sameAsWorkspace', { rule: t(`teamHours.assignment.${props.workspaceStrategy}.label`) }) },
   ...(['off', 'round_robin', 'least_busy'] as const).map((s) => ({ value: s, label: t(`teamHours.assignment.${s}.label`) })),
 ])
+const columns = computed<TableColumn[]>(() => [
+  { id: 'name', label: t('teamHours.teams.name'), primary: true },
+  { id: 'members', label: t('teamHours.teams.pick') },
+  { id: 'rule', label: t('teamHours.teams.assignment') },
+  ...(props.canManage ? [{ id: 'actions', label: t('settingsUi.actions'), hideLabel: true, align: 'end' as const, class: 'w-px whitespace-nowrap' }] : []),
+])
 </script>
 
 <template>
-  <div>
-    <header class="flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-title font-bold">{{ t('teamHours.teams.title') }}</h3>
-        <p class="mt-1 text-body text-muted">{{ t('teamHours.teams.sub') }}</p>
-      </div>
-      <UiButton v-if="canManage && teams.length" data-new-team @click="start(null)"><UiIcon name="plus" :size="16" />{{ t('teamHours.teams.new') }}</UiButton>
-    </header>
-
-    <UiSkeleton v-if="!loaded" class="mt-6 h-40 w-full !rounded-card" />
-    <UiCard v-else-if="!teams.length" class="mt-6">
-      <UiEmptyState variant="first-run" icon="building" :title="t('teamHours.teams.emptyTitle')" :body="t(canManage ? 'teamHours.teams.emptyBody' : 'teamHours.teams.emptyReadOnly')">
-        <UiButton v-if="canManage" data-new-team @click="start(null)">{{ t('teamHours.teams.new') }}</UiButton>
-      </UiEmptyState>
-    </UiCard>
-    <ul v-else class="mt-6 divide-y divide-line rounded-card border border-line bg-surface">
-      <li v-for="team in teams" :key="team.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3" data-team-row>
-        <div class="min-w-0 flex-1 basis-56">
-          <p class="truncate font-semibold" dir="auto">{{ team.name }}</p>
-          <p class="mt-0.5 text-caption text-muted">
-            {{ t('teamHours.teams.members', { n: formatNumber(team.member_ids.length, locale) }, team.member_ids.length) }} · {{ strategyLabel(team) }}
-          </p>
-        </div>
-        <div v-if="membersOf(team).length" class="flex items-center -space-x-1.5 rtl:space-x-reverse" :aria-label="membersOf(team).map((m) => m.name).join(locale === 'ar' ? '، ' : ', ')" role="img">
-          <UiAvatar v-for="m in membersOf(team).slice(0, 5)" :id="m.id" :key="m.id" :name="m.name" size="sm" class="ring-2 ring-surface" />
-          <span v-if="membersOf(team).length > 5" class="ps-3 text-caption text-muted" dir="ltr">+{{ formatNumber(membersOf(team).length - 5, locale) }}</span>
-        </div>
-        <div v-if="canManage" class="flex items-center">
-          <UiButton variant="ghost" size="sm" :aria-label="t('teamHours.teams.editOne', { name: team.name })" @click="start(team)">{{ t('teamHours.teams.edit') }}</UiButton>
-          <UiButton icon="trash" variant="ghost" size="sm" :label="t('teamHours.teams.deleteOne', { name: team.name })" @click="remove(team)" />
-        </div>
-      </li>
-    </ul>
+  <SettingsCard id="teams" :title="t('teamHours.teams.title')" :description="t('teamHours.teams.sub')">
+    <template v-if="canManage" #actions><UiButton size="sm" variant="secondary" data-new-team @click="start(null)"><UiIcon name="plus" :size="14" />{{ t('teamHours.teams.new') }}</UiButton></template>
+    <UiTable class="border-0" :caption="t('teamHours.teams.title')" :columns="columns" :rows="teams" stack :loading="!loaded" :skeleton-rows="2">
+      <template #cell-name="{ row }"><bdi class="font-medium" data-team-row>{{ row.name }}</bdi></template>
+      <template #cell-members="{ row }">
+        <span class="inline-flex items-center gap-2">
+          <span v-if="membersOf(row).length" class="flex items-center -space-x-1.5 rtl:space-x-reverse" :aria-label="membersOf(row).map((m) => m.name).join(locale === 'ar' ? '، ' : ', ')" role="img">
+            <UiAvatar v-for="m in membersOf(row).slice(0, 5)" :id="m.id" :key="m.id" :name="m.name" size="xs" class="ring-2 ring-surface" />
+          </span>
+          <span class="text-muted">{{ formatNumber(row.member_ids.length, locale) }}</span>
+        </span>
+      </template>
+      <template #cell-rule="{ row }">{{ strategyLabel(row) }}</template>
+      <template #cell-actions="{ row }">
+        <span class="inline-flex items-center gap-1">
+          <UiButton variant="secondary" size="sm" :aria-label="t('teamHours.teams.editOne', { name: row.name })" @click="start(row)">{{ t('teamHours.teams.edit') }}</UiButton>
+          <UiButton icon="trash" variant="ghost" size="sm" :label="t('teamHours.teams.deleteOne', { name: row.name })" @click="remove(row)" />
+        </span>
+      </template>
+      <template #empty><UiEmptyState compact icon="building" :title="t('teamHours.teams.emptyTitle')" :body="t(canManage ? 'teamHours.teams.emptyBody' : 'teamHours.teams.emptyReadOnly')" /></template>
+    </UiTable>
 
     <UiModal v-model="open" size="md" :title="t(editing ? 'teamHours.teams.editTitle' : 'teamHours.teams.new')" :dismissible="!saving">
       <form id="team-form" class="space-y-5" novalidate @submit.prevent="save">
         <UiInput v-model="name" :label="t('teamHours.teams.name')" :placeholder="t('teamHours.teams.namePlaceholder')" :error="error || undefined" :maxlength="80" dir="auto" required />
         <fieldset>
-          <legend class="mb-1.5 text-sm font-medium">{{ t('teamHours.teams.pick') }}</legend>
+          <legend class="mb-1.5 text-caption font-medium">{{ t('teamHours.teams.pick') }}</legend>
           <p v-if="!people.length" class="text-sm text-muted">{{ t('teamHours.teams.noPeople') }}</p>
           <ul v-else class="max-h-60 divide-y divide-line overflow-y-auto rounded-control border border-line">
             <li v-for="p in people" :key="p.user_id">
-              <label class="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1.5 hover:bg-paper">
+              <label class="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1.5 hover:bg-surface-hover">
                 <input type="checkbox" class="size-4 accent-indigo" :checked="members.includes(p.user_id)" @change="toggle(p.user_id)">
                 <UiAvatar :id="p.user_id" :name="p.name" size="sm" />
                 <span class="min-w-0 flex-1 truncate" dir="auto">{{ p.name }}</span>
@@ -133,5 +128,5 @@ const strategyOptions = computed(() => [
         <UiButton type="submit" form="team-form" :loading="saving">{{ t('teamHours.teams.save') }}</UiButton>
       </template>
     </UiModal>
-  </div>
+  </SettingsCard>
 </template>

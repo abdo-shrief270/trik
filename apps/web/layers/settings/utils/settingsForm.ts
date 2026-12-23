@@ -40,3 +40,9 @@ export function maskSecret(value: string): string {
   if (value.length <= 12) return '•'.repeat(Math.max(8, value.length))
   return `${value.slice(0, 4)}${'•'.repeat(8)}${value.slice(-4)}`
 }
+
+/** How many settings differ between two request bodies, counting the fields inside each group ("hours.enabled", "messages.away"). */
+export function countNested(saved: Record<string, unknown>, draft: Record<string, unknown>): number {
+  const flat = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).map(([k2, v2]) => [`${k}.${k2}`, v2]) : [[k, v]])))
+  return changedFields(flat(saved), flat(draft)).length
+}

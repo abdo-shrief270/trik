@@ -55,16 +55,18 @@ const rows = computed(() => sortAgents(agents.value).map((a) => ({ ...a, id: a.u
 /** The capacity that applies: their own, else the workspace's default (`effective_capacity`); null: no limit. */
 const limitOf = (a: Agent) => (a.effective_capacity !== undefined ? a.effective_capacity : a.capacity) ?? null
 const counts = computed(() => Object.fromEntries(AGENT_STATUSES.map((s) => [s, agents.value.filter((a) => a.status === s).length])) as Record<AgentStatus, number>)
+const emit = defineEmits<{ counts: [online: number, all: number] }>()
+watch([counts, agents], () => emit('counts', counts.value.online, agents.value.length))
 const nameOf = (a: Agent) => (a.user_id === session.user?.id ? t('teamHours.panel.you', { name: a.name ?? '' }) : a.name ?? t('inbox.teammate'))
 const teamNames = (a: Agent) => a.team_ids.map((id) => teams.value.find((x) => x.id === id)?.name).filter((n): n is string => !!n)
 const num = (n: number) => formatNumber(n, locale.value)
 const columns = computed<TableColumn[]>(() => [
-  { id: 'name', label: t('teamHours.panel.col.agent') },
+  { id: 'name', label: t('teamHours.panel.col.agent'), primary: true },
   { id: 'status', label: t('teamHours.panel.col.status') },
   { id: 'load', label: t('teamHours.panel.col.load') },
   { id: 'shift', label: t('teamHours.panel.col.shift') },
   { id: 'teams', label: t('teamHours.panel.col.teams') },
-  ...(props.canManage ? [{ id: 'actions', label: t('teamHours.panel.col.actions'), hideLabel: true }] : []),
+  ...(props.canManage ? [{ id: 'actions', label: t('teamHours.panel.col.actions'), hideLabel: true, align: 'end' as const }] : []),
 ])
 
 // Edit one person: status, capacity, their own hours.
@@ -111,22 +113,12 @@ async function save() {
 </script>
 
 <template>
-  <div>
-    <header>
-      <h3 class="text-title font-bold">{{ t('teamHours.panel.title') }}</h3>
-      <p class="mt-1 text-body text-muted">{{ t('teamHours.panel.sub') }}</p>
-    </header>
+  <SettingsCard id="panel" :title="t('teamHours.panel.title')" :description="t('teamHours.panel.sub')">
+    <template #actions><UiButton size="sm" variant="secondary" :loading="loading" @click="loading = true; load()"><UiIcon name="refresh" :size="14" />{{ t('settingsUi.refresh') }}</UiButton></template>
 
-    <UiErrorState v-if="error" class="mt-6" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" @retry="load" />
+    <UiErrorState v-if="error" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" @retry="load" />
     <template v-else>
-      <ul v-if="agents.length" class="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-body" data-agent-counts>
-        <li v-for="s in AGENT_STATUSES" :key="s" class="inline-flex items-center gap-2">
-          <span class="size-3 rounded-chip" :class="AGENT_DOT[s]" aria-hidden="true" />
-          <span>{{ t(`agentStatus.${s}`) }}</span><span class="font-bold tabular-nums">{{ num(counts[s]) }}</span>
-        </li>
-      </ul>
-      <UiCard flush class="mt-4">
-        <UiTable :columns="columns" :rows="rows" :caption="t('teamHours.panel.title')" :loading="loading" stack :row-label="(a) => a.name ?? ''">
+        <UiTable class="border-0" :columns="columns" :rows="rows" :caption="t('teamHours.panel.title')" :loading="loading" stack :row-label="(a) => a.name ?? ''">
           <template #cell-name="{ row: a }">
             <span class="flex min-w-0 items-center gap-3">
               <UiAvatar :id="a.user_id" :name="a.name ?? '?'" size="sm" />
@@ -138,20 +130,20 @@ async function save() {
           </template>
           <template #cell-status="{ row: a }">
             <span class="inline-flex items-center gap-2 whitespace-nowrap" :data-status="a.status">
-              <span class="size-3 shrink-0 rounded-chip" :class="AGENT_DOT[a.status]" aria-hidden="true" />{{ t(`agentStatus.${a.status}`) }}
+              <span class="size-2 shrink-0 rounded-pill" :class="AGENT_DOT[a.status]" aria-hidden="true" />{{ t(`agentStatus.${a.status}`) }}
             </span>
             <span v-if="a.status !== 'online' && a.status_source === 'auto'" class="block text-caption text-muted">{{ t('teamHours.panel.auto') }}</span>
             <span v-else-if="a.status !== 'online' && a.last_seen_at" class="block text-caption text-muted">{{ t('teamHours.panel.seen', { when: relativeTime(a.last_seen_at, locale) }) }}</span>
           </template>
           <template #cell-load="{ row: a }">
             <span class="whitespace-nowrap tabular-nums" :class="a.load.full ? 'font-semibold text-warning' : ''">
-              <bdi dir="ltr">{{ a.limit ? `${num(a.open_conversations)} / ${num(a.limit)}` : num(a.open_conversations) }}</bdi>
+              {{ a.limit ? t('settingsUi.team.of', { n: num(a.open_conversations), all: num(a.limit) }) : num(a.open_conversations) }}
             </span>
             <span v-if="a.load.ratio !== null" class="mt-1 block h-1.5 w-24 overflow-hidden rounded-chip bg-line" aria-hidden="true"><span class="block h-full rounded-chip" :class="a.load.full ? 'bg-warning' : 'bg-indigo'" :style="{ width: `${Math.round(a.load.ratio * 100)}%` }" /></span>
             <span class="block text-caption text-muted">{{ a.load.full ? t('teamHours.panel.full') : !a.limit ? t('teamHours.panel.noLimit') : a.capacity ? t('teamHours.panel.open') : t('teamHours.panel.openDefault') }}</span>
           </template>
           <template #cell-shift="{ row: a }">
-            <UiBadge :tone="a.on_shift ? 'success' : 'neutral'">{{ t(a.on_shift ? 'teamHours.panel.onShift' : 'teamHours.panel.offShift') }}</UiBadge>
+            <UiChip :tone="a.on_shift ? 'ok' : 'mute'">{{ t(a.on_shift ? 'teamHours.panel.onShift' : 'teamHours.panel.offShift') }}</UiChip>
             <span class="mt-0.5 block text-caption text-muted">{{ t(a.shift ? 'teamHours.panel.ownHours' : 'teamHours.panel.workspaceHours') }}</span>
           </template>
           <template #cell-teams="{ row: a }">
@@ -161,7 +153,7 @@ async function save() {
             <span v-else class="text-muted">—</span>
           </template>
           <template #cell-actions="{ row: a }">
-            <UiButton variant="ghost" size="sm" :aria-label="t('teamHours.panel.editOne', { name: a.name ?? '' })" data-edit-agent @click="start(a)">{{ t('teamHours.panel.edit') }}</UiButton>
+            <UiButton variant="secondary" size="sm" :aria-label="t('teamHours.panel.editOne', { name: a.name ?? '' })" data-edit-agent @click="start(a)">{{ t('teamHours.panel.edit') }}</UiButton>
           </template>
           <template #empty>
             <UiEmptyState icon="user" :title="t('teamHours.panel.emptyTitle')" :body="t('teamHours.panel.emptyBody')">
@@ -169,8 +161,9 @@ async function save() {
             </UiEmptyState>
           </template>
         </UiTable>
-      </UiCard>
-      <p class="mt-3 text-caption text-muted">{{ t('teamHours.panel.note') }}</p>
+      <p class="px-4 py-2.5 text-caption text-muted">
+        <span v-if="agents.length" data-agent-counts><template v-for="s in AGENT_STATUSES" :key="s">{{ num(counts[s]) }} {{ t(`agentStatus.${s}`) }} · </template></span>{{ t('teamHours.panel.note') }}
+      </p>
     </template>
 
     <UiModal v-model="open" size="lg" :title="t('teamHours.panel.editTitle', { name: `\u2068${editing?.name ?? ''}\u2069` })" :dismissible="!saving">
@@ -190,5 +183,5 @@ async function save() {
         <UiButton type="submit" form="agent-form" :loading="saving">{{ t('teamHours.save') }}</UiButton>
       </template>
     </UiModal>
-  </div>
+  </SettingsCard>
 </template>

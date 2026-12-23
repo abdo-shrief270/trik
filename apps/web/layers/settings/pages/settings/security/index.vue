@@ -105,7 +105,7 @@ const notes = computed(() => [1, 2, 3].map((n) => t(`settingsUi.security.twoFact
         <template #cell-ip="{ row }"><span dir="ltr">{{ row.ip_address ?? '—' }}</span></template>
         <template #cell-active="{ row }">{{ row.current ? t('settingsUi.now') : formatDateTime(row.last_active_at, locale) || '—' }}</template>
         <template #cell-actions="{ row }">
-          <UiButton v-if="!row.current" size="sm" variant="secondary" :label="`${t('settings.signOutDevice')}: ${deviceName(row)}`" :loading="busy === row.id" @click="revoke(row)">{{ t('settings.signOutDevice') }}</UiButton>
+          <UiButton v-if="!row.current" size="sm" variant="secondary" :label="`${t('settings.signOutDevice')}: ${deviceName(row)}`" :loading="busy === row.id" @click="revoke(row)">{{ t('settings.signOutDevice') }}</UiButton><span v-else />
         </template>
         <template #error><UiErrorState compact :message="t('errors.generic')" @retry="refresh()" /></template>
       </UiTable>

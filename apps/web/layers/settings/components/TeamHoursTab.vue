@@ -7,9 +7,10 @@ type RulesUpdate = components['schemas']['InboxRulesUpdate']
 
 /**
  * Settings › Team & hours › Hours and messages: the weekly working hours (#59), closures (holidays), and the
- * welcome and away messages (#132). Everything is off until someone turns it on: no hours means always open.
+ * welcome and away messages (#132). Everything is off until someone turns it on: no hours means always open. The page
+ * saves it together with the assignment (S5: one save bar), through what `defineExpose` gives.
  */
-const props = defineProps<{ rules: Rules; canManage: boolean; save: (body: RulesUpdate) => Promise<boolean> }>()
+const props = defineProps<{ rules: Rules; canManage: boolean }>()
 const emit = defineEmits<{ open: [boolean] }>()
 const { t, locale } = useI18n()
 
@@ -36,12 +37,16 @@ const body = (): RulesUpdate => ({
   },
 })
 const cooldownValue = computed(() => wholeNumber(cooldown.value, 1, 168))
-const initial = ref('')
-watch(() => props.rules, (r) => {
-  apply(r)
-  initial.value = JSON.stringify(body())
-}, { immediate: true })
-const dirty = computed(() => JSON.stringify(body()) !== initial.value)
+const initial = ref<RulesUpdate>({})
+function reset() {
+  apply(props.rules)
+  initial.value = body()
+  tried.value = false
+}
+const tried = ref(false)
+watch(() => props.rules, reset, { immediate: true })
+const changes = computed(() => countNested(initial.value, body()))
+const dirty = computed(() => changes.value > 0)
 
 // The chip follows what is on screen, so the effect of an edit shows before saving; once saved, the API's answer.
 const clock = useMinuteClock()
@@ -60,92 +65,60 @@ function addClosure() {
 }
 const removeClosure = (i: number) => (closures.value = closures.value.filter((_, j) => j !== i))
 
-const tried = ref(false)
-const saving = ref(false)
-async function submit() {
-  tried.value = true
-  if (!valid.value || saving.value) {
-    await nextTick()
-    focusFirstInvalid()
-    return
-  }
-  saving.value = true
-  try {
-    if (await props.save(body())) tried.value = false
-  } finally {
-    saving.value = false
-  }
-}
+defineExpose({ changes, valid, body, reset, away, touch: () => { tried.value = true } })
 const zone = computed(() => `${props.rules.timezone.replace(/_/g, ' ')} (${zoneOffsetLabel(props.rules.timezone)})`)
 </script>
 
 <template>
-  <form class="space-y-6" novalidate @submit.prevent="submit">
-    <UiCard :title="t('teamHours.hours.title')" :description="t('teamHours.hours.sub')">
-      <UiSwitch v-model="enabled" :label="t('teamHours.hours.enable')" :description="t('teamHours.hours.enableHint')" :disabled="!canManage" data-hours-switch />
-      <div v-if="!enabled" class="mt-5 flex items-start gap-3 rounded-card bg-paper p-4" data-always-open>
-        <UiIcon name="clock" :size="20" class="mt-0.5 shrink-0 text-muted" />
-        <div>
-          <p class="font-semibold">{{ t('teamHours.hours.alwaysOpen') }}</p>
-          <p class="mt-0.5 text-caption text-muted">{{ t('teamHours.hours.alwaysOpenBody') }}</p>
-        </div>
+  <div class="flex flex-col gap-4">
+    <SettingsCard id="hours" :title="t('teamHours.hours.title')" :description="t('teamHours.hours.sub')">
+      <SettingsRow :label="t('teamHours.hours.enable')" :hint="t('teamHours.hours.enableHint')" inline>
+        <UiSwitch v-model="enabled" :label="t('teamHours.hours.enable')" hide-label :disabled="!canManage" data-hours-switch />
+      </SettingsRow>
+      <div v-if="!enabled" class="flex items-start gap-2.5 px-4 py-3 text-caption" data-always-open>
+        <UiIcon name="clock" :size="16" class="mt-0.5 shrink-0 text-muted" />
+        <div><p class="font-medium">{{ t('teamHours.hours.alwaysOpen') }}</p><p class="mt-0.5 text-muted">{{ t('teamHours.hours.alwaysOpenBody') }}</p></div>
       </div>
       <template v-else>
-        <p class="mt-5 mb-3 text-caption text-muted">
+        <p class="px-4 py-2.5 text-caption text-muted">
           {{ t('teamHours.hours.zone') }} <bdi dir="ltr" class="font-medium text-ink">{{ zone }}</bdi>
           <span aria-hidden="true"> · </span>
-          <NuxtLink to="/settings/workspace" class="font-semibold text-indigo hover:underline">{{ t('teamHours.hours.zoneChange') }}</NuxtLink>
+          <NuxtLink to="/settings/workspace" class="text-indigo hover:underline">{{ t('teamHours.hours.zoneChange') }}</NuxtLink>
         </p>
-        <HoursEditor v-model="week" :disabled="!canManage" />
-        <UiAlert v-if="weekEmpty(week)" :tone="tried ? 'danger' : 'warning'" class="mt-4" data-no-days>{{ t('teamHours.hours.noDays') }}</UiAlert>
+        <HoursEditor v-model="week" plain :disabled="!canManage" />
+        <UiAlert v-if="weekEmpty(week)" :tone="tried ? 'danger' : 'warning'" class="m-4" data-no-days>{{ t('teamHours.hours.noDays') }}</UiAlert>
       </template>
-    </UiCard>
+    </SettingsCard>
 
-    <UiCard :title="t('teamHours.closures.title')" :description="t('teamHours.closures.sub')">
-      <UiAlert v-if="!enabled && closures.length" tone="info" class="mb-4">{{ t('teamHours.closures.ignored') }}</UiAlert>
-      <p v-if="!closures.length" class="text-muted">{{ t('teamHours.closures.empty') }}</p>
-      <ul v-else class="space-y-4">
-        <li v-for="(c, i) in closures" :key="i" class="grid items-start gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" :class="closurePast(c, today) ? 'opacity-60' : ''" data-closure>
+    <SettingsCard :title="t('teamHours.closures.title')" :description="t(!enabled && closures.length ? 'teamHours.closures.ignored' : 'teamHours.closures.sub')">
+      <p v-if="!closures.length" class="px-4 py-3 text-caption text-muted">{{ t('teamHours.closures.empty') }}</p>
+      <ul v-else class="divide-y divide-line-soft">
+        <li v-for="(c, i) in closures" :key="i" class="grid items-start gap-3 px-4 py-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" :class="closurePast(c, today) ? 'opacity-60' : ''" data-closure>
           <UiInput v-model="c.name" :label="t('teamHours.closures.name')" :placeholder="t('teamHours.closures.namePlaceholder')" :maxlength="80" dir="auto" :disabled="!canManage" :error="closureIssues[i] === 'name' ? t('teamHours.closures.errors.name') : undefined" />
           <UiDateField v-model="c.from" :label="t('teamHours.closures.from')" :disabled="!canManage" required :error="tried && closureIssues[i] === 'from' ? t('teamHours.closures.errors.from') : undefined" />
           <UiDateField v-model="c.to" :label="t('teamHours.closures.to')" :min="c.from || undefined" :disabled="!canManage" :hint="closureIssues[i] === 'order' ? undefined : t('teamHours.closures.toHint')" :error="closureIssues[i] === 'order' ? t('teamHours.closures.errors.order') : undefined" />
-          <UiButton v-if="canManage" icon="trash" variant="ghost" class="sm:mt-7" :label="t('teamHours.closures.remove', { name: c.name || c.from })" @click="removeClosure(i)" />
+          <UiButton v-if="canManage" icon="trash" variant="ghost" class="md:mt-6" :label="t('teamHours.closures.remove', { name: c.name || c.from })" @click="removeClosure(i)" />
         </li>
       </ul>
-      <UiButton v-if="canManage && closures.length < MAX_CLOSURES" variant="secondary" size="sm" class="mt-4" data-add-closure @click="addClosure"><UiIcon name="plus" :size="16" />{{ t('teamHours.closures.add') }}</UiButton>
-    </UiCard>
+      <div v-if="canManage && closures.length < MAX_CLOSURES" class="px-4 py-2.5"><UiButton variant="secondary" size="sm" data-add-closure @click="addClosure"><UiIcon name="plus" :size="14" />{{ t('teamHours.closures.add') }}</UiButton></div>
+    </SettingsCard>
 
-    <UiCard :title="t('teamHours.messages.title')" :description="t('teamHours.messages.sub')">
-      <template #help><UiHelp :title="t('help.autoMessages.title')" :text="t('help.autoMessages.body')" :href="helpUrl('auto-messages', locale)" /></template>
-      <div class="space-y-6">
-        <section v-for="m in [{ id: 'welcome' as const, model: welcome, issue: welcomeIssue }, { id: 'away' as const, model: away, issue: awayIssue }]" :key="m.id" :data-message="m.id">
-          <UiSwitch v-model="m.model.enabled" :label="t(`teamHours.messages.${m.id}.label`)" :description="t(`teamHours.messages.${m.id}.hint`)" :disabled="!canManage" />
-          <div v-if="m.model.enabled" class="mt-3 grid gap-3 sm:grid-cols-2">
-            <UiTextarea v-model="m.model.ar" :label="t('teamHours.messages.ar')" :rows="4" :maxlength="1000" dir="rtl" :disabled="!canManage" :placeholder="t(`teamHours.messages.${m.id}.sampleAr`)" :error="tried && m.issue === 'empty' ? t('teamHours.messages.errors.empty') : m.issue === 'long' ? t('teamHours.messages.errors.long') : undefined" />
-            <UiTextarea v-model="m.model.en" :label="t('teamHours.messages.en')" :rows="4" :maxlength="1000" dir="ltr" :disabled="!canManage" :placeholder="t(`teamHours.messages.${m.id}.sampleEn`)" />
-          </div>
-          <UiAlert v-if="m.id === 'away' && m.model.enabled && !enabled" tone="warning" class="mt-3">{{ t('teamHours.messages.away.needsHours') }}</UiAlert>
-        </section>
-        <UiInput
-          v-if="welcome.enabled || away.enabled"
-          v-model="cooldown"
-          class="max-w-xs"
-          inputmode="numeric"
-          dir="ltr"
-          :label="t('teamHours.messages.cooldown')"
-          :hint="t('teamHours.messages.cooldownHint')"
-          :suffix="t('teamHours.units.hours')"
-          :disabled="!canManage"
-          :error="cooldownIssue ? t('teamHours.messages.errors.cooldown') : undefined"
-        />
-        <p class="text-caption text-muted">{{ t('teamHours.messages.note') }}</p>
+    <SettingsCard id="messages" :title="t('teamHours.messages.title')" :description="t('teamHours.messages.sub')">
+      <template #actions><UiHelp :title="t('help.autoMessages.title')" :text="t('help.autoMessages.body')" :href="helpUrl('auto-messages', locale)" /></template>
+      <div v-for="m in [{ id: 'welcome' as const, model: welcome, issue: welcomeIssue }, { id: 'away' as const, model: away, issue: awayIssue }]" :key="m.id" :data-message="m.id">
+        <SettingsRow :label="t(`teamHours.messages.${m.id}.label`)" :hint="t(`teamHours.messages.${m.id}.hint`)" inline>
+          <UiSwitch v-model="m.model.enabled" :label="t(`teamHours.messages.${m.id}.label`)" hide-label :disabled="!canManage" />
+        </SettingsRow>
+        <div v-if="m.model.enabled" class="grid gap-3 px-4 pb-3 md:grid-cols-2">
+          <UiTextarea v-model="m.model.ar" :label="t('teamHours.messages.ar')" :rows="3" :maxlength="1000" dir="rtl" :disabled="!canManage" :placeholder="t(`teamHours.messages.${m.id}.sampleAr`)" :error="tried && m.issue === 'empty' ? t('teamHours.messages.errors.empty') : m.issue === 'long' ? t('teamHours.messages.errors.long') : undefined" />
+          <UiTextarea v-model="m.model.en" :label="t('teamHours.messages.en')" :rows="3" :maxlength="1000" dir="ltr" :disabled="!canManage" :placeholder="t(`teamHours.messages.${m.id}.sampleEn`)" />
+        </div>
+        <UiAlert v-if="m.id === 'away' && m.model.enabled && !enabled" tone="warning" class="mx-4 mb-3">{{ t('teamHours.messages.away.needsHours') }}</UiAlert>
       </div>
-    </UiCard>
-
-    <div v-if="canManage" class="flex items-center justify-end gap-3">
-      <p v-if="tried && !valid" class="text-sm text-danger" role="alert">{{ t('teamHours.fix') }}</p>
-      <UiButton type="submit" :loading="saving" :disabled="!dirty" data-save="hours">{{ t('teamHours.save') }}</UiButton>
-    </div>
-    <p v-else class="text-sm text-muted">{{ t('teamHours.readOnly') }}</p>
-  </form>
+      <SettingsRow v-if="welcome.enabled || away.enabled" :label="t('teamHours.messages.cooldown')" :hint="t('teamHours.messages.cooldownHint')" auto>
+        <UiInput v-model="cooldown" class="md:w-36" inputmode="numeric" dir="ltr" :label="t('teamHours.messages.cooldown')" hide-label :suffix="t('teamHours.units.hours')" :disabled="!canManage" :error="cooldownIssue ? t('teamHours.messages.errors.cooldown') : undefined" />
+      </SettingsRow>
+      <template #footer>{{ t('teamHours.messages.note') }}</template>
+    </SettingsCard>
+  </div>
 </template>
