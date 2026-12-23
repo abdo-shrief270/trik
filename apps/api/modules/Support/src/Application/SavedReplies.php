@@ -6,6 +6,7 @@ namespace Modules\Support\Application;
 
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 use Modules\Platform\Application\PlatformAudit;
@@ -93,7 +94,8 @@ final class SavedReplies
         return $r !== null ? self::present($r) : throw Problem::notFound();
     }
 
-    private function write(callable $fn): void
+    /** @param Closure(): void $fn */
+    private function write(Closure $fn): void
     {
         try {
             Catalog::transaction($fn);

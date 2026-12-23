@@ -51,7 +51,7 @@ final class WorkspaceAudit
             };
 
             /** @var CursorPaginator<int, stdClass> */
-            return Catalog::query()->fromSub($union, 'e')->select('e.*')
+            return Catalog::connection()->query()->fromSub($union, 'e')->select('e.*')
                 ->orderByDesc('e.at')->orderByDesc('e.id')
                 ->cursorPaginate($perPage, cursor: $cursor);
         });
