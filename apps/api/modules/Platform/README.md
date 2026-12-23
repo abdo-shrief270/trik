@@ -163,6 +163,41 @@ Turning a feature off never deletes data: each module keeps its data and its wai
 
 Not built yet: the email to owners 7 days before a plan change locks a feature, "pause by itself if errors pass 2%", per-step health figures, and notices to sellers when a feature turns on for everyone (the UI shows "new since").
 
+## The refreshed HQ screens (ui-refresh `API-HQ.md`)
+
+What the approved HQ and status screens read and do, on top of the routes above. Same rules: metadata only, never
+message text; every write needs a reason and a fresh code and is audited; no new way to act as a seller; nothing here
+deploys or rolls back (production changes only through a GitHub release).
+
+| Route | Permission | What |
+|---|---|---|
+| `GET workspaces?plan=&state=&needs_look=` | `platform.workspaces.view` | Each row also has `plan`, `plan_name`, `state` (`trial`, `trial_ended`, `active`, `past_due`, `cancelled`, `expired`, `no_plan`, `suspended`, `lab`), `trial_ends_at`, `owner_name`, `last_active_at` (newest of the last order, the last message and the members' last token use) and `needs_look` (`past_due`, `number_quality_low`, `no_number` a day after sign-up, `no_recent_orders` in 5 days, `trial_ending` within 3 days; never for lab or suspended workspaces). From `admin_workspace_signals(ids)` on each shard. With a plan, state or needs-look filter, the newest 5,000 workspaces matching the rest are checked (`WorkspaceDirectory::FILTER_SCAN`) |
+| `GET workspaces/{ws}` | `platform.workspaces.view` | Members also carry `last_active_at`; `invitations` lists the open ones (email, role, who invited, sent, ends; never the token), read inside the workspace |
+| `GET workspaces/{ws}/audit?who=all\|staff\|team&action=&days=` | `platform.workspaces.view` | `WorkspaceAudit`: staff actions (platform audit log, never the request rows) and team actions (the workspace's audit log), merged, newest first, cursor-paged. Facts only: the reason (staff), the allow-listed `data_summary`, the network (a.b.\*.\*) |
+| `GET workspaces/{ws}/support-access` | `platform.workspaces.view` | `SupportAccess::historyForStaff()`: now, the last 50 grants (who, mode, how it ended: `revoked` by the seller or `expired`) and the last 50 requests (`answered`, `expired`, `open`) |
+| `GET workspaces/{ws}/timeline?group=` | `platform.workspaces.view` | Each event has a `group` (`setup`, `problem`, `team`, `staff`, `other`); `group` filters |
+| `GET users?filter=unverified\|no_two_factor\|locked\|staff` | `platform.users.view` | Rows also have `locked`, `locked_until`, `staff_role`, `first_workspace` and `last_active_at`. `locked` = the sign-in lock (`users.sign_in_locked_until`, mirrored by Identity) or suspended |
+| `POST users/{u}/unlock` | `platform.accounts.manage` + step-up | Ends the sign-in lock now (Identity's `unlockSignIn`); `result.was_locked`. Audited as `user.unlocked`. Same guard rails as the other account actions |
+| `GET audit?step_up=&actions_only=&from=&to=` | `platform.audit.view` | Events recorded on a route behind `platform.step-up` carry `request.step_up = true` (`PlatformAudit::record`); a partial index keeps the filter cheap. Rows have `step_up` |
+| `GET audit/export` | `platform.audit.view` + step-up | The same filters as CSV: at most 10,000 rows of at most 92 days (the last 30 by default), the network instead of the IP, the summary instead of the data, formula-looking cells quoted. Audited as `audit.exported` with its filters before the first row |
+| `GET deletions/{id}/impact` | `platform.deletions.request` | What the deletion removes, counted now (members; conversations, orders, contacts, numbers, stores, invoices and open invoices from `admin_deletion_impact()` on the shard). 409 `deletion-closed` once it is cancelled or done |
+| `GET staff` | `platform.staff.view` | Also `two_factor` and `last_active_at` (their newest audit row, on the per-staff index) |
+| `GET staff/roles` | `platform.staff.view` | `StaffDirectory::roleMap()`: every permission of `PlatformRole::PERMISSIONS` and, per role, the gate's own answer |
+| `GET health` | `platform.maintenance.manage` | `numbers`: each connected number's provider state (quality, tier, throughput, name and account status, when checked, the last check's error cut to 200 characters), the worst first, at most 200, from `admin_number_health()` on every shard; lab numbers left out. Each alert has a `cause`: `over_alert_line`, `over_warn_line`, `held` or `unreadable` |
+| `GET status/incidents?kind=` | `platform.maintenance.manage` | `kind` filters; incidents carry `duration_seconds` and `ongoing` |
+| `GET/POST whats-new`, `POST whats-new/{id}/withdraw` | `platform.maintenance.manage` (writes + step-up) | `WhatsNew`: release notes for sellers in Arabic and English (`new`, `improved`, `fixed`; a version; a path inside the app), from `published_at`; withdrawn ones stay listed here. Audited (`whats_new.published`, `whats_new.withdrawn`) |
+
+**Public and seller routes:**
+- `GET /v1/status/incidents?kind=` and `GET /v1/status/incidents/{id}` (no sign-in, the `status` limiter, cached 60 s):
+  the 12-month history and one incident, the same staff-written text and states as `/v1/status`, with durations.
+- `GET /v1/whats-new` (any signed-in user): the 30 newest published entries, `unread` per entry and `meta.unread`;
+  `POST /v1/whats-new/seen` marks everything read (`platform_whats_new_reads`, one row per user). Empty until staff
+  publish an entry, so there is no flag.
+
+**Left out (smallest useful version):** "saved so far" per coupon use (it needs every invoice since), the reason text
+behind a "needs a look" beyond its code (HQ writes the sentence from the code and the figures), and a live provider
+call for number health (the stored state from the last check is shown).
+
 ## Control (A2: #423, #424)
 
 Every action is a `POST` that needs a `reason` (3–500 characters) and a fresh authenticator code (`platform.step-up`).

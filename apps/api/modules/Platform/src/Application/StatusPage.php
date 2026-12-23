@@ -123,8 +123,9 @@ final class StatusPage
         if ($maintenance && (empty($in['scheduled_start']) || empty($in['scheduled_end']))) {
             throw Problem::invalid(['scheduled_start' => ['Planned maintenance needs a start and an end.']]);
         }
-        $start = $maintenance ? Carbon::parse((string) $in['scheduled_start']) : now();
-        $end = $maintenance ? Carbon::parse((string) $in['scheduled_end']) : null;
+        // UTC: a bound date is written without its offset
+        $start = $maintenance ? Carbon::parse((string) $in['scheduled_start'])->utc() : now();
+        $end = $maintenance ? Carbon::parse((string) $in['scheduled_end'])->utc() : null;
         if ($end !== null && $end->lte($start)) {
             throw Problem::invalid(['scheduled_end' => ['The end must be after the start.']]);
         }
@@ -173,11 +174,40 @@ final class StatusPage
         return $this->find($id);
     }
 
-    /** @return list<array<string, mixed>> the incidents and maintenance of the last 90 days, newest first (staff) */
-    public function recent(): array
+    /** @return list<array<string, mixed>> the incidents and maintenance of the last 90 days, newest first (staff); one kind or both */
+    public function recent(?string $kind = null): array
     {
-        return $this->incidents(Catalog::table('platform_status_incidents')->where('started_at', '>', now()->subDays(90))
-            ->orWhere('scheduled_start', '>', now())->orderByDesc('started_at')->limit(100)->get(), staff: true);
+        return $this->incidents(Catalog::table('platform_status_incidents')
+            ->where(fn ($q) => $q->where('started_at', '>', now()->subDays(90))->orWhere('scheduled_start', '>', now()))
+            ->when($kind !== null, fn ($q) => $q->where('kind', $kind))
+            ->orderByDesc('started_at')->limit(100)->get(), staff: true);
+    }
+
+    /** How far back the public history goes (ui-refresh C10: "the page keeps 12 months"). */
+    public const int HISTORY_MONTHS = 12;
+
+    /**
+     * The public history (ui-refresh C10): incidents and maintenance that started in the last HISTORY_MONTHS months
+     * (planned maintenance that hasn't started yet included), newest first, one kind or both; at most 200. Staff-written
+     * text and states only, like /v1/status. Cached 60 s per kind.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function history(?string $kind): array
+    {
+        /** @var list<array<string, mixed>> */
+        return Cache::remember(self::CACHE_KEY.':history:'.($kind ?? 'all'), 60, fn (): array => $this->incidents(Catalog::table('platform_status_incidents')
+            ->where(fn ($q) => $q->where('started_at', '>', now()->subMonths(self::HISTORY_MONTHS))->orWhere('scheduled_start', '>', now()))
+            ->when($kind !== null, fn ($q) => $q->where('kind', $kind))
+            ->orderByDesc('started_at')->limit(200)->get(), staff: false));
+    }
+
+    /** @return array<string, mixed> one incident for the public page (ui-refresh C11); 404 when older than the history */
+    public function publicIncident(string $id): array
+    {
+        return $this->incidents(Catalog::table('platform_status_incidents')->where('id', $id)
+            ->where(fn ($q) => $q->where('started_at', '>', now()->subMonths(self::HISTORY_MONTHS))->orWhere('scheduled_start', '>', now()))
+            ->get(), staff: false)[0] ?? throw Problem::notFound();
     }
 
     /** @return array<string, mixed> */
@@ -233,12 +263,27 @@ final class StatusPage
             'title' => ['ar' => (string) $r->title_ar, 'en' => (string) $r->title_en],
             'started_at' => self::iso($r->started_at), 'resolved_at' => self::iso($r->resolved_at),
             'scheduled_start' => self::iso($r->scheduled_start), 'scheduled_end' => self::iso($r->scheduled_end),
+            // how long it lasted (ui-refresh C10, C11): to its resolution, or so far while open; null before it starts
+            ...self::duration($r),
             'updates' => array_values(($updates[$r->id] ?? collect())->map(fn (stdClass $u): array => [
                 'status' => (string) $u->status, 'body' => ['ar' => (string) $u->body_ar, 'en' => (string) $u->body_en], 'at' => self::iso($u->created_at),
                 ...($staff ? ['by' => (string) $u->created_by] : []),
             ])->all()),
             ...($staff ? ['created_by' => (string) $r->created_by] : []),
         ])->all());
+    }
+
+    /** @return array{duration_seconds: int|null, ongoing: bool} */
+    private static function duration(stdClass $r): array
+    {
+        $start = Carbon::parse((string) $r->started_at);
+        if ($start->isFuture()) {
+            return ['duration_seconds' => null, 'ongoing' => false];
+        }
+        // signed: maintenance closed before its planned start lasted 0 seconds
+        $end = $r->resolved_at !== null ? Carbon::parse((string) $r->resolved_at) : now();
+
+        return ['duration_seconds' => max(0, (int) $start->diffInSeconds($end)), 'ongoing' => $r->resolved_at === null];
     }
 
     /** @return array<string, mixed> */

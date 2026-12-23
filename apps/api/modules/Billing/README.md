@@ -263,6 +263,15 @@ invoices), apply a code (`billing.coupon_applied`), make and stop codes (`billin
 `billing.coupon_deactivated`). With `platform.billing.currency` (owner staff only), set or clear the workspace's billing-currency override
 (`billing.currency_overridden`, see Currencies).
 
+For the refreshed HQ screens (ui-refresh H15, H16; `BillingStats`):
+- `GET /v1/admin/billing/plans` also gives each plan's `subscriptions` by status and `monthly_revenue` per currency
+  (minor units: the monthly price from each subscription's own terms, a yearly one at its discounted twelfth, active
+  and past-due only, before codes), and `meta` adds them up. From `admin_plan_subscribers()` on every shard; lab
+  workspaces left out.
+- `GET /v1/admin/billing/coupons/uses` (`platform.billing.manage`): the latest redemptions (code, workspace, when) from
+  `admin_coupon_uses()` on the catalog, with the staff member who applied one from HQ (`billing.coupon_applied`), null
+  for a seller at checkout. "Saved so far" per use is not computed (it would need every invoice since).
+
 ## The cycle
 
 `billing:cycle` (hourly, one server, no overlap) loops over each shard's owner connection for workspaces with work

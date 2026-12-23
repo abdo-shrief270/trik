@@ -1583,7 +1583,7 @@ export interface paths {
         };
         /**
          * Platform staff
-         * @description Active staff and their roles. Granted and revoked only with `php artisan trik:staff` on the server. Requires `platform.staff.view`.
+         * @description Active staff and their roles. Granted and revoked only with `php artisan trik:staff` on the server. Requires `platform.staff.view`. Each has `two_factor` and `last_active_at` (their newest HQ audit row; ui-refresh H18).
          */
         get: operations["adminStaff"];
         put?: never;
@@ -1903,7 +1903,7 @@ export interface paths {
         };
         /**
          * Find workspaces
-         * @description `q` matches an id, a name or slug, a member's email, or the digits of a WhatsApp number (4 or more). Newest first. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.
+         * @description `q` matches an id, a name or slug, a member's email, or the digits of a WhatsApp number (4 or more). Newest first. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure. ui-refresh H2: each row also has the plan, the state (from the subscription, the suspension and the lab flag), `last_active_at` (the newest of the last order, the last message and the members' last token use) and `needs_look` reasons. `plan`, `state` and `needs_look` filter: those facts live on each workspace's shard, so with one of them the newest 5,000 workspaces matching the rest are checked and the page is cut from the matches.
          */
         get: operations["adminWorkspaces"];
         put?: never;
@@ -1923,7 +1923,7 @@ export interface paths {
         };
         /**
          * A workspace
-         * @description Members and roles, feature flags, the setup checklist, numbers (status, last message and webhook, failures by Meta code, backlog), stores (status, last webhook, backfill, backlog, skips and errors), orders, confirmations and the inbox, as counts. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.
+         * @description Members and roles, feature flags, the setup checklist, numbers (status, last message and webhook, failures by Meta code, backlog), stores (status, last webhook, backfill, backlog, skips and errors), orders, confirmations and the inbox, as counts. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure. Members carry `last_active_at`; `invitations` lists the open ones (ui-refresh H26).
          */
         get: operations["adminWorkspace"];
         put?: never;
@@ -2043,7 +2043,7 @@ export interface paths {
         };
         /**
          * Find users
-         * @description `q` matches an id, an email or a name. Newest first. #420.
+         * @description `q` matches an id, an email or a name. Newest first. #420. Each row also has `locked`, `locked_until`, `staff_role`, the first workspace and role, and `last_active_at` (newest token use or web session). ui-refresh H6.
          */
         get: operations["adminUsers"];
         put?: never;
@@ -2103,7 +2103,7 @@ export interface paths {
         };
         /**
          * What happened in a workspace
-         * @description Up to 300 events, newest first: milestones (created, owner signed up, numbers connected or disconnected, stores connected, uninstalled or backfilled, first order, first confirmation), problems per Cairo day (send failures by Meta code, failed confirmations, store webhook errors; 30 days), team events from the workspace audit log and staff actions from the platform audit log (with their reason). Actions and ids only. #421.
+         * @description Up to 300 events, newest first: milestones (created, owner signed up, numbers connected or disconnected, stores connected, uninstalled or backfilled, first order, first confirmation), problems per Cairo day (send failures by Meta code, failed confirmations, store webhook errors; 30 days), team events from the workspace audit log and staff actions from the platform audit log (with their reason). Actions and ids only. #421. Each event has a `group` (setup, problem, team, staff or other) for the filter chips (ui-refresh H29).
          */
         get: operations["adminWorkspaceTimeline"];
         put?: never;
@@ -3804,7 +3804,7 @@ export interface paths {
         };
         /**
          * The plan catalogue
-         * @description Requires `platform.plans.manage` (owner staff). Every plan, hidden ones too, in display order, read from the catalog.
+         * @description Requires `platform.plans.manage` (owner staff). Every plan, hidden ones too, in display order, read from the catalog. Each plan also has `subscriptions` by status and `monthly_revenue` per currency (minor units: the monthly price from each subscription's own terms, a yearly one at its discounted twelfth, active and past-due subscriptions only, before codes). `meta` adds them up. Lab workspaces left out. ui-refresh H15.
          */
         get: operations["adminBillingPlans"];
         put?: never;
@@ -5288,7 +5288,7 @@ export interface paths {
          */
         get: operations["analyticsDigest"];
         /**
-         * Turn my daily digest on or off
+         * Turn my digest on or off, daily or weekly
          * @description For you, in this workspace. Behind the `reports` feature.
          */
         put: operations["analyticsDigestUpdate"];
@@ -5310,7 +5310,7 @@ export interface paths {
         put?: never;
         /**
          * Unsubscribe from the digest
-         * @description Signed (no sign-in): the email links to the web app's `/unsubscribe` page with this query, and the page confirms with this call, so a link prefetcher can't unsubscribe anyone. Turns that member's digest off for that workspace. Also the one-click `List-Unsubscribe-Post` target (RFC 8058). Invalid or changed signature: 403 `invalid-signature`. 10 a minute.
+         * @description Signed (no sign-in): the email links to the web app's `/unsubscribe` page with this query, and the page confirms with this call, so a link prefetcher can't unsubscribe anyone. Turns that member's digest off for that workspace. Also the one-click `List-Unsubscribe-Post` target (RFC 8058). Invalid or changed signature: 403 `invalid-signature`. 10 a minute. With `frequency: weekly` in the body ("send it weekly instead", ui-refresh A12) it keeps the digest on, weekly; the one-click body (`List-Unsubscribe=One-Click`) has no frequency and always turns it off.
          */
         post: operations["analyticsDigestUnsubscribe"];
         delete?: never;
@@ -11128,6 +11128,338 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the audit log as CSV
+         * @description The same filters as the list, as CSV (ui-refresh H19): at most 10,000 rows of at most 92 days (the 30 days before `to`, or before now, when `from` is not given), newest first. Columns: at, actor, staff_user_id, action, target_type, target_id, workspace_id, organization_id, reason, step_up, network (a.b.*.*), summary. Never a full IP, a user agent or the raw data; cells a spreadsheet would read as a formula get a leading quote. Needs a fresh authenticator code, and the export itself is audited (`audit.exported`, with its filters).
+         */
+        get: operations["adminAuditExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/staff/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What each role may do
+         * @description Every platform permission with its description and, per role, whether the role holds it: read from the role map in code through the gate's own check, so it can't drift (ui-refresh H18). Roles are fixed in code.
+         */
+        get: operations["adminStaffRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A workspace's audit list
+         * @description What Trik staff did to this workspace (the platform audit log, actions only) and what its team did (its own audit log), merged, newest first (ui-refresh H28). Both logs are append-only. `who` picks one side; `action` one action; `days` a window.
+         */
+        get: operations["adminWorkspaceAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/support-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Support access history
+         * @description The workspace's support access now and its history: who granted what and how it ended (revoked by the seller, or expired), and every request staff sent (answered, expired or open). ui-refresh H27.
+         */
+        get: operations["adminWorkspaceSupportAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unlock a locked account
+         * @description Ends the account-wide sign-in lock now (ui-refresh H7): clears the limiter (20 failures an hour, any IP) and `sign_in_locked_until`. `result.was_locked` says whether it was locked. Needs a reason and a fresh authenticator code; audited as `user.unlocked`.
+         */
+        post: operations["adminUserUnlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/deletions/{deletion}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a deletion removes
+         * @description Counted now, before an owner approves (ui-refresh H10): members, conversations, orders, contacts, numbers, stores, invoices (kept, as the law asks) and open invoices. Only while the request is open: 409 `deletion-closed` otherwise.
+         */
+        get: operations["adminDeletionImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/whats-new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What's new entries
+         * @description Every entry, newest first, withdrawn and scheduled ones too (ui-refresh A11).
+         */
+        get: operations["adminWhatsNew"];
+        put?: never;
+        /**
+         * Publish a what's-new entry
+         * @description In Arabic and English, shown to every signed-in user from `published_at` (default now). Needs a reason and a fresh authenticator code; audited as `whats_new.published`.
+         */
+        post: operations["adminWhatsNewPublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/whats-new/{entry}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a what's-new entry
+         * @description Takes it off the feed (it stays here, marked withdrawn). Needs a reason and a fresh authenticator code; audited. 409 `whats-new-withdrawn` when already withdrawn.
+         */
+        post: operations["adminWhatsNewWithdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whats-new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What's new
+         * @description Any signed-in user (ui-refresh A11): the 30 newest published entries, newest first, each marked `unread` when published after the user last opened the feed; `meta.unread` counts them. The same for every workspace.
+         */
+        get: operations["whatsNew"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whats-new/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark what's new as read
+         * @description The user opened the feed: everything published until now is read. Returns the feed (`meta.unread` 0).
+         */
+        post: operations["whatsNewSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/status/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every incident of the last 12 months
+         * @description Public, no sign-in (ui-refresh C10): incidents and planned maintenance that started in the last 12 months (planned ones not started yet included), newest first, at most 200, one kind or both; each with its title and updates in Arabic and English and its duration. States and staff-written text only. `Cache-Control: public, max-age=60`.
+         */
+        get: operations["statusHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/status/incidents/{incident}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One incident
+         * @description Public, no sign-in (ui-refresh C11): one incident or maintenance with its updates, if it is within the history. `Cache-Control: public, max-age=60`.
+         */
+        get: operations["statusIncident"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/desk/tickets/{ticket}/support-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a support access link on the ticket
+         * @description Asks the ticket's workspace for support access, exactly like the workspace page (the seller's grant screen, 48 hours, once, audited on both sides), and notes it on the ticket as a staff-only `access` event (mode, duration, until when: never the link). The link comes back once, to copy into the reply. Also needs `platform.desk.reply`. 409 `ticket-no-workspace` when the ticket names no workspace. ui-refresh H9.
+         */
+        post: operations["deskTicketSupportAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/desk/saved-replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saved replies
+         * @description Texts staff insert into a reply, by title (ui-refresh H8, H9). `language` keeps those in it and those for any language.
+         */
+        get: operations["deskSavedReplies"];
+        put?: never;
+        /**
+         * Add a saved reply
+         * @description Audited with the title, never the text. 422 when the title exists; 409 `saved-replies-full` at 500.
+         */
+        post: operations["deskSavedReplyCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/desk/saved-replies/{reply}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a saved reply
+         * @description For leads and admins. Audited with the title.
+         */
+        delete: operations["deskSavedReplyDelete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a saved reply
+         * @description Only the fields sent change. Audited.
+         */
+        patch: operations["deskSavedReplyUpdate"];
+        trace?: never;
+    };
+    "/admin/billing/coupons/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest coupon uses
+         * @description The latest redemptions, newest first: when, which code, which workspace, and the staff member who applied it from the workspace's Billing tab (null: the seller at checkout). ui-refresh H16.
+         */
+        get: operations["adminBillingCouponUses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -12380,6 +12712,8 @@ export interface components {
                 role?: string;
                 status?: string;
             } | null;
+            /** @description Recorded on a route behind a fresh authenticator code. */
+            step_up?: boolean;
         };
         LabScenario: {
             key: string;
@@ -12715,6 +13049,19 @@ export interface components {
             /** Format: date-time */
             last_message_at?: string | null;
             suspended: boolean;
+            owner_name?: string | null;
+            /** @description The subscription's plan key; null without a subscription. */
+            plan: string | null;
+            /** @description The plan's English name from the subscription's terms. */
+            plan_name?: string | null;
+            /** @enum {string} */
+            state: "trial" | "trial_ended" | "active" | "past_due" | "cancelled" | "expired" | "no_plan" | "suspended" | "lab";
+            /** Format: date-time */
+            trial_ends_at?: string | null;
+            /** @description Why it needs a look: payment overdue; a connected number at yellow or red quality; no number a day after sign-up; orders before but none in 5 days; a trial ending within 3 days. Never for lab or suspended workspaces. */
+            needs_look: ("past_due" | "number_quality_low" | "no_number" | "no_recent_orders" | "trial_ending")[];
+            /** Format: date-time */
+            last_active_at: string | null;
         };
         AdminWorkspace: {
             /** Format: uuid */
@@ -12739,6 +13086,11 @@ export interface components {
                 two_factor: boolean;
                 /** Format: date-time */
                 joined_at?: string | null;
+                /**
+                 * Format: date-time
+                 * @description Their newest token use or web session, anywhere in Trik (ui-refresh H26).
+                 */
+                last_active_at?: string | null;
             }[];
             features: components["schemas"]["AdminFeatureFlag"][];
             checklist: {
@@ -12841,6 +13193,19 @@ export interface components {
                     requested_by: string;
                 } | null;
             };
+            /** @description Open invitations (ui-refresh H26): not accepted, not withdrawn, not expired. Never the token. */
+            invitations?: {
+                /** Format: uuid */
+                id: string;
+                email: string;
+                role: string;
+                custom_role: string | null;
+                invited_by: string | null;
+                /** Format: date-time */
+                sent_at: string | null;
+                /** Format: date-time */
+                expires_at: string | null;
+            }[];
         };
         AdminUserRow: {
             /** Format: uuid */
@@ -12853,6 +13218,19 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             suspended: boolean;
+            /** @description The account-wide sign-in limit (20 failures an hour) holds now. */
+            locked: boolean;
+            /** Format: date-time */
+            locked_until: string | null;
+            staff_role: string | null;
+            first_workspace: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                role: string;
+            } | null;
+            /** Format: date-time */
+            last_active_at: string | null;
         };
         AdminUser: {
             /** Format: uuid */
@@ -12900,6 +13278,11 @@ export interface components {
             sign_in: {
                 failed_attempts: number;
                 locked: boolean;
+                /**
+                 * Format: date-time
+                 * @description When the lock ends by itself.
+                 */
+                locked_until: string | null;
             };
             /** Format: date-time */
             suspended_at?: string | null;
@@ -12919,6 +13302,8 @@ export interface components {
              * @description When staff last reset two-step sign-in (`user.two_factor_reset`).
              */
             two_factor_reset_at: string | null;
+            /** Format: date-time */
+            last_active_at?: string | null;
         };
         AdminOverview: {
             days: number;
@@ -12969,6 +13354,8 @@ export interface components {
             detail: {
                 [key: string]: unknown;
             };
+            /** @enum {string} */
+            group: "setup" | "problem" | "team" | "staff" | "other";
         };
         AdminSend: {
             /** Format: date-time */
@@ -13158,6 +13545,36 @@ export interface components {
             redis_instances: components["schemas"]["AdminRedisInstance"][];
             /** @description The other operational signals platform:watch keeps (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory), as last stored: loudest first (alert, unknown, warn, ok). Failed jobs are not here (failed_jobs_watch). A key appears after the watch's first run; empty when none is kept or they can't be read. Runbook docs/runbooks/ops-alerts.md */
             alerts: components["schemas"]["AdminOpsAlert"][];
+            /** @description Each connected number's state at WhatsApp as last checked (ui-refresh H11), the worst first, at most 200; lab numbers left out. Null when unreadable. */
+            numbers?: {
+                totals: {
+                    green?: number;
+                    yellow?: number;
+                    red?: number;
+                    unknown?: number;
+                    check_failed?: number;
+                };
+                items: {
+                    /** Format: uuid */
+                    number_id: string;
+                    /** Format: uuid */
+                    workspace_id: string;
+                    workspace_name?: string | null;
+                    provider?: string;
+                    display_phone_number?: string | null;
+                    label?: string | null;
+                    /** @enum {string} */
+                    quality: "green" | "yellow" | "red" | "unknown";
+                    messaging_tier?: string | null;
+                    throughput_level?: string | null;
+                    name_status?: string | null;
+                    account_status?: string | null;
+                    /** Format: date-time */
+                    checked_at: string | null;
+                    /** @description The last check's error, cut to 200 characters. */
+                    check_error: string | null;
+                }[];
+            } | null;
         };
         /** @description One Redis role (#361). Sizes and counters only. */
         AdminRedisInstance: {
@@ -13420,6 +13837,9 @@ export interface components {
                 at: string;
                 by: string;
             }[];
+            /** @description From the start to the resolution, or so far while open; null before it starts (ui-refresh C10, C11). */
+            duration_seconds?: number | null;
+            ongoing?: boolean;
         };
         /** @description The public status (#440): states and staff-written text only, never errors, hostnames or numbers. Lab workspaces are excluded from every signal. */
         Status: {
@@ -13595,6 +14015,8 @@ export interface components {
             reason: string | null;
             /** Format: date-time */
             waiting_since: string | null;
+            /** @description How long the seller waited for the first answer; null until someone answers (ui-refresh H8, H9). */
+            first_reply_seconds?: number | null;
         };
         /** @description A ticket with its conversation, internal notes and the seller panel. */
         DeskTicketDetail: {
@@ -13637,7 +14059,7 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 /** @enum {string} */
-                kind: "message" | "note" | "status" | "assignment" | "priority";
+                kind: "message" | "note" | "status" | "assignment" | "priority" | "access";
                 /** @enum {string} */
                 author_type: "seller" | "staff" | "system";
                 author: string | null;
@@ -13671,6 +14093,8 @@ export interface components {
                 } | null;
                 tickets: number;
             };
+            /** @description How long the seller waited for the first answer; null until someone answers (ui-refresh H8, H9). */
+            first_reply_seconds?: number | null;
         };
         /** @description A template send refused before it was queued. `template-not-approved`: the number has no approved template with this name in this language (unknown, pending, rejected, paused…; `template.status` says which, null when it doesn't exist): refresh the list of templates. `template-category-not-allowed`: the inbox never sends this category (authentication); `allowed_categories` lists the ones it does. */
         TemplateSendProblem: components["schemas"]["Problem"] & {
@@ -13970,6 +14394,11 @@ export interface components {
             closes_after: string | null;
             /** @description The last reading, its fields depending on family; null while unreadable */
             reading: components["schemas"]["AdminOpsAlertReading"] | null;
+            /**
+             * @description Why it is in this state (ui-refresh H11): the reading is over the alert or warn line, the alert stays open only for its hold, or the source could not be read. Null when ok.
+             * @enum {string|null}
+             */
+            cause?: "over_alert_line" | "over_warn_line" | "held" | "unreadable" | null;
         };
         /** @description queue_lag: queue, pending, oldest_seconds. webhooks_backlog: pending, capped, oldest_seconds, by_source, shards. scheduler_overdue: overdue_seconds, tasks, unseen. backups_stale: checked_at, check_age_seconds, ok, problems, last_backup_at, last_backup_age_seconds, last_full_at, last_full_age_seconds, reasons. redis_memory: role, used_bytes, max_bytes, ratio, policy. Ages are as of checked_at. */
         AdminOpsAlertReading: {
@@ -16228,6 +16657,11 @@ export interface components {
             /** @description Sent at this hour of the workspace's time zone. */
             hour: number;
             timezone: string;
+            /**
+             * @description Weekly: on Saturday, the seven days up to Friday (ui-refresh A12).
+             * @enum {string}
+             */
+            frequency: "daily" | "weekly";
         };
         /** @description A report emailed on a schedule (#227) as a CSV attachment: weekly (Monday 09:00, the last Monday–Sunday) or monthly (the 1st, 09:00, the last month), in the workspace's time zone. */
         ReportSchedule: {
@@ -19554,6 +19988,116 @@ export interface components {
             paid_amount: number | null;
             /** @description The gateway's own checkout page, while the link is open: card details are never typed on Trik's pages. */
             checkout_url: string | null;
+        };
+        /** @description One row of a workspace's audit list (ui-refresh H28): a staff action (platform audit log) or a team action (the workspace's audit log). Facts only: never the raw data, a full IP or a user agent. */
+        AdminWorkspaceAuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            source: "staff" | "team";
+            action: string;
+            /** @description Staff: their email. Team: the member's name. */
+            actor: string | null;
+            /** @description Team: the member's role in the workspace. */
+            actor_role: string | null;
+            /** @description Staff actions: the reason they gave. */
+            reason: string | null;
+            target: {
+                type?: string;
+                id?: string;
+            } | null;
+            /** Format: uuid */
+            subject_user_id: string | null;
+            /** @description The allow-listed summary (from, to, identity_checks, role, status), plain strings. */
+            data_summary: {
+                [key: string]: string;
+            } | null;
+            /** @description a.b.*.*: never the full address. */
+            network: string | null;
+        };
+        /** @description Support access for Trik HQ (ui-refresh H27): now, and the last 50 grants and requests. Never a token. */
+        AdminSupportAccessHistory: {
+            /** @description The grant in force, as the seller sees it. */
+            active: {
+                [key: string]: unknown;
+            } | null;
+            pending_request: {
+                [key: string]: unknown;
+            } | null;
+            grants: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                mode: "view" | "act";
+                answered_request: boolean;
+                granted_by: string | null;
+                /** Format: date-time */
+                granted_at: string | null;
+                /** Format: date-time */
+                expires_at: string | null;
+                /** @enum {string|null} */
+                ended: "revoked" | "expired" | null;
+                /** Format: date-time */
+                ended_at: string | null;
+                ended_by: string | null;
+            }[];
+            requests: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                mode: "view" | "act";
+                /** @enum {string} */
+                duration: "1h" | "24h" | "7d";
+                requested_by: string;
+                /** Format: date-time */
+                requested_at: string | null;
+                /** Format: date-time */
+                expires_at: string | null;
+                /** Format: date-time */
+                answered_at: string | null;
+                /** @enum {string} */
+                state: "answered" | "expired" | "open";
+            }[];
+        };
+        DeskSavedReply: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            body: string;
+            /** @enum {string|null} */
+            language: "ar" | "en" | null;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        WhatsNewEntry: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "new" | "improved" | "fixed";
+            version: string | null;
+            title: {
+                ar: string;
+                en: string;
+            };
+            body: {
+                ar: string;
+                en: string;
+            };
+            /** @description A path inside the web app ("Show me"). */
+            link: string | null;
+            /** Format: date-time */
+            published_at: string | null;
+            /** @description Sellers: published after they last opened the feed. */
+            unread?: boolean;
+            /**
+             * Format: date-time
+             * @description Staff only.
+             */
+            withdrawn_at?: string | null;
+            /** @description Staff only. */
+            created_by?: string;
         };
     };
     responses: {
@@ -23490,6 +24034,13 @@ export interface operations {
                 target_type?: string;
                 /** @description The target's id (a user or workspace id, usually a uuid). */
                 target_id?: string;
+                /** @description Only events recorded on a route that needed a fresh authenticator code (ui-refresh H19). */
+                step_up?: boolean;
+                /** @description Leave out the `request` rows (every admin request, reads included). */
+                actions_only?: boolean;
+                from?: string;
+                /** @description Exclusive; after `from`. */
+                to?: string;
             };
             header?: never;
             path?: never;
@@ -23542,9 +24093,23 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: {
+                        data: ({
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string | null;
+                            email: string | null;
+                            /** @enum {string} */
+                            role: "owner" | "admin" | "support" | "engineer" | "finance";
+                            granted_by: string;
+                            /** Format: date-time */
+                            granted_at: string;
+                            note: string | null;
+                            two_factor: boolean;
+                            /** Format: date-time */
+                            last_active_at: string | null;
+                        } & {
                             [key: string]: unknown;
-                        }[];
+                        })[];
                     };
                 };
             };
@@ -24373,6 +24938,11 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 q?: string;
                 include_lab?: boolean;
+                /** @description A plan key, or `none` (no subscription). */
+                plan?: string;
+                state?: "trial" | "trial_ended" | "active" | "past_due" | "cancelled" | "expired" | "no_plan" | "suspended" | "lab";
+                /** @description Only workspaces with at least one `needs_look` reason. */
+                needs_look?: boolean;
             };
             header?: never;
             path?: never;
@@ -24704,6 +25274,8 @@ export interface operations {
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
                 q?: string;
+                /** @description ui-refresh H6: email not verified; no two-step sign-in; locked (sign-in limit) or suspended; Trik staff. */
+                filter?: "unverified" | "no_two_factor" | "locked" | "staff";
             };
             header?: never;
             path?: never;
@@ -24827,7 +25399,10 @@ export interface operations {
     };
     adminWorkspaceTimeline: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only one group (ui-refresh H29). */
+                group?: "setup" | "problem" | "team" | "staff";
+            };
             header?: never;
             path: {
                 workspace: string;
@@ -26367,7 +26942,9 @@ export interface operations {
     };
     adminStatusIncidents: {
         parameters: {
-            query?: never;
+            query?: {
+                kind?: "incident" | "maintenance";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -29384,7 +29961,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["AdminBillingPlan"][];
+                        data: (components["schemas"]["AdminBillingPlan"] & {
+                            subscriptions?: {
+                                trialing?: number;
+                                active?: number;
+                                past_due?: number;
+                                cancelled?: number;
+                                expired?: number;
+                            };
+                            monthly_revenue?: {
+                                [key: string]: number;
+                            };
+                        })[];
+                        meta?: {
+                            /** @description Trialing, active and past-due subscriptions. */
+                            workspaces: number;
+                            monthly_revenue: {
+                                [key: string]: number;
+                            };
+                        };
                     };
                 };
             };
@@ -33215,6 +33810,11 @@ export interface operations {
             content: {
                 "application/json": {
                     enabled: boolean;
+                    /**
+                     * @description Null or left out keeps the current one (a new choice is daily).
+                     * @enum {string|null}
+                     */
+                    frequency?: "daily" | "weekly" | null;
                 };
             };
         };
@@ -33247,7 +33847,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @enum {string|null} */
+                    frequency?: "weekly" | null;
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -33257,13 +33864,15 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: {
-                            /** @enum {boolean} */
-                            enabled: false;
+                            enabled: boolean;
+                            /** @enum {string} */
+                            frequency: "daily" | "weekly";
                         };
                     };
                 };
             };
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -46456,6 +47065,857 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    adminAuditExport: {
+        parameters: {
+            query?: {
+                staff_user_id?: string;
+                workspace_id?: string;
+                action?: string;
+                /** @description The target's kind: `user`, `workspace`, `whatsapp_number`, `store`, `workspace_deletion`… */
+                target_type?: string;
+                /** @description The target's id (a user or workspace id, usually a uuid). */
+                target_id?: string;
+                /** @description Only events recorded on a route that needed a fresh authenticator code (ui-refresh H19). */
+                step_up?: boolean;
+                /** @description Leave out the `request` rows (every admin request, reads included). */
+                actions_only?: boolean;
+                from?: string;
+                /** @description Exclusive; after `from`. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: this needs a fresh authenticator code. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminStaffRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            roles: string[];
+                            permissions: {
+                                key: string;
+                                description: string;
+                                roles: {
+                                    [key: string]: boolean;
+                                };
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWorkspaceAudit: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                who?: "all" | "staff" | "team";
+                action?: string;
+                days?: number;
+            };
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminWorkspaceAuditEvent"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminWorkspaceSupportAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSupportAccessHistory"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminUserUnlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done: the updated account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminUser"];
+                        result?: {
+                            was_locked?: boolean;
+                        } | null;
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission, or `staff-account`: only the owner acts on another staff member's account. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `own-account`: staff never act on their own account. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminDeletionImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deletion: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            members: number;
+                            conversations: number;
+                            orders: number;
+                            contacts: number;
+                            numbers: number;
+                            stores: number;
+                            invoices: number;
+                            open_invoices: number;
+                        } & {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `deletion-closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWhatsNew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsNewEntry"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWhatsNewPublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "new" | "improved" | "fixed";
+                    version?: string | null;
+                    title_ar: string;
+                    title_en: string;
+                    body_ar: string;
+                    body_en: string;
+                    /** @description A path inside the web app, never another site. */
+                    link?: string | null;
+                    /** Format: date-time */
+                    published_at?: string | null;
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Published */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsNewEntry"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: this needs a fresh authenticator code. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminWhatsNewWithdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsNewEntry"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: this needs a fresh authenticator code. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `whats-new-withdrawn`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    whatsNew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsNewEntry"][];
+                        meta: {
+                            unread: number;
+                            /** Format: date-time */
+                            seen_at: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    whatsNewSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsNewEntry"][];
+                        meta: {
+                            unread: number;
+                            /** Format: date-time */
+                            seen_at: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    statusHistory: {
+        parameters: {
+            query?: {
+                kind?: "incident" | "maintenance";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStatusIncident"][];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    statusIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStatusIncident"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deskTicketSupportAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    mode: "view" | "act";
+                    /** @enum {string} */
+                    duration: "1h" | "24h" | "7d";
+                    /** @description Shown on the seller's grant screen. */
+                    message?: string | null;
+                    /** @description Kept in the audit log; default "Ticket #N". */
+                    reason?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Asked */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            link: string;
+                            /** Format: date-time */
+                            expires_at: string;
+                            ticket: components["schemas"]["DeskTicketDetail"];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `ticket-no-workspace`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deskSavedReplies: {
+        parameters: {
+            query?: {
+                language?: "ar" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeskSavedReply"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deskSavedReplyCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    body: string;
+                    /** @enum {string|null} */
+                    language?: "ar" | "en" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeskSavedReply"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `saved-replies-full`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deskSavedReplyDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reply: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deskSavedReplyUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reply: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    body?: string;
+                    /** @enum {string|null} */
+                    language?: "ar" | "en" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeskSavedReply"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminBillingCouponUses: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: date-time */
+                            redeemed_at: string;
+                            /** Format: uuid */
+                            coupon_id: string;
+                            code: string | null;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            workspace_name: string | null;
+                            applied_by_staff: string | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     storeOrderChanged: {

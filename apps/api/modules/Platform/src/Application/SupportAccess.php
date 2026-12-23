@@ -148,6 +148,48 @@ final class SupportAccess
         });
     }
 
+    /**
+     * The access history for Trik HQ's Support tab (ui-refresh H27): the last 50 grants (who granted, mode, when,
+     * how it ended: revoked by the seller, ended by staff, or expired) and the last 50 requests (who asked, mode,
+     * duration, answered, expired or open). Never a token.
+     *
+     * @return array{active: array<string, mixed>|null, pending_request: array<string, string|null>|null, grants: list<array<string, mixed>>, requests: list<array<string, mixed>>}
+     */
+    public function historyForStaff(string $workspaceId): array
+    {
+        $now = $this->forStaff($workspaceId);
+
+        return $this->tenant->run($workspaceId, function () use ($workspaceId, $now): array {
+            $grants = Catalog::table('support_access_grants as g')->leftJoin('users as u', 'u.id', '=', 'g.granted_by')->leftJoin('users as r', 'r.id', '=', 'g.revoked_by')
+                ->where('g.workspace_id', $workspaceId)->orderByDesc('g.created_at')->orderByDesc('g.id')->limit(50)
+                ->get(['g.id', 'g.mode', 'g.request_id', 'g.expires_at', 'g.revoked_at', 'g.revoked_by', 'g.granted_by', 'g.created_at', 'u.name as granted_by_name', 'r.name as revoked_by_name'])
+                ->map(function (stdClass $g): array {
+                    $ended = match (true) {
+                        self::isActive($g) => null,
+                        $g->revoked_at !== null && Carbon::parse((string) $g->revoked_at)->lt(Carbon::parse((string) $g->expires_at)) => 'revoked',
+                        default => 'expired',
+                    };
+
+                    return [
+                        'id' => (string) $g->id, 'mode' => (string) $g->mode, 'answered_request' => $g->request_id !== null,
+                        'granted_by' => $g->granted_by_name !== null ? (string) $g->granted_by_name : null,
+                        'granted_at' => self::iso($g->created_at), 'expires_at' => self::iso($g->expires_at),
+                        'ended' => $ended, 'ended_at' => $ended === null ? null : self::iso($ended === 'revoked' ? $g->revoked_at : $g->expires_at),
+                        'ended_by' => $ended === 'revoked' && $g->revoked_by_name !== null ? (string) $g->revoked_by_name : null,
+                    ];
+                })->all();
+            $requests = Catalog::table('support_access_requests')->where('workspace_id', $workspaceId)->orderByDesc('created_at')->orderByDesc('id')->limit(50)
+                ->get(['id', 'mode', 'duration', 'requested_by_name', 'expires_at', 'used_at', 'created_at'])
+                ->map(fn (stdClass $r): array => [
+                    'id' => (string) $r->id, 'mode' => (string) $r->mode, 'duration' => (string) $r->duration, 'requested_by' => (string) $r->requested_by_name,
+                    'requested_at' => self::iso($r->created_at), 'expires_at' => self::iso($r->expires_at), 'answered_at' => self::iso($r->used_at),
+                    'state' => $r->used_at !== null ? 'answered' : (Carbon::parse((string) $r->expires_at)->isPast() ? 'expired' : 'open'),
+                ])->all();
+
+            return [...$now, 'grants' => array_values($grants), 'requests' => array_values($requests)];
+        });
+    }
+
     private function openRequest(string $workspaceId, string $token): stdClass
     {
         $r = Catalog::table('support_access_requests')->where('workspace_id', $workspaceId)->where('token_hash', hash('sha256', $token))->first();

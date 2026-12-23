@@ -4858,6 +4858,27 @@ paths:
           type: string
           maxLength: 64
         description: The target's id (a user or workspace id, usually a uuid).
+      - in: query
+        name: step_up
+        schema:
+          type: boolean
+        description: Only events recorded on a route that needed a fresh authenticator code (ui-refresh H19).
+      - in: query
+        name: actions_only
+        schema:
+          type: boolean
+        description: Leave out the `request` rows (every admin request, reads included).
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+        description: Exclusive; after `from`.
       responses:
         '200':
           description: Events
@@ -4890,7 +4911,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.staff.view
-      description: Active staff and their roles. Granted and revoked only with `php artisan trik:staff` on the server. Requires `platform.staff.view`.
+      description: Active staff and their roles. Granted and revoked only with `php artisan trik:staff` on the server. Requires `platform.staff.view`. Each has `two_factor` and `last_active_at` (their newest HQ audit row; ui-refresh H18).
       responses:
         '200':
           description: Staff
@@ -4906,6 +4927,52 @@ paths:
                     items:
                       type: object
                       additionalProperties: true
+                      properties:
+                        user_id:
+                          type: string
+                          format: uuid
+                        name:
+                          type:
+                          - string
+                          - 'null'
+                        email:
+                          type:
+                          - string
+                          - 'null'
+                        role:
+                          type: string
+                          enum:
+                          - owner
+                          - admin
+                          - support
+                          - engineer
+                          - finance
+                        granted_by:
+                          type: string
+                        granted_at:
+                          type: string
+                          format: date-time
+                        note:
+                          type:
+                          - string
+                          - 'null'
+                        two_factor:
+                          type: boolean
+                        last_active_at:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                      required:
+                      - user_id
+                      - name
+                      - email
+                      - role
+                      - granted_by
+                      - granted_at
+                      - note
+                      - two_factor
+                      - last_active_at
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
         '401':
@@ -5691,7 +5758,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.workspaces.view
-      description: '`q` matches an id, a name or slug, a member''s email, or the digits of a WhatsApp number (4 or more). Newest first. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.'
+      description: '`q` matches an id, a name or slug, a member''s email, or the digits of a WhatsApp number (4 or more). Newest first. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure. ui-refresh H2: each row also has the plan, the state (from the subscription, the suspension and the lab flag), `last_active_at` (the newest of the last order, the last message and the members'' last token use) and `needs_look` reasons. `plan`, `state` and `needs_look` filter: those facts live on each workspace''s shard, so with one of them the newest 5,000 workspaces matching the rest are checked and the page is cut from the matches.'
       parameters:
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
@@ -5705,6 +5772,32 @@ paths:
         schema:
           type: boolean
           default: false
+      - in: query
+        name: plan
+        schema:
+          type: string
+          pattern: ^([a-z][a-z0-9_-]{1,31}|none)$
+        description: A plan key, or `none` (no subscription).
+      - in: query
+        name: state
+        schema:
+          type: string
+          enum:
+          - trial
+          - trial_ended
+          - active
+          - past_due
+          - cancelled
+          - expired
+          - no_plan
+          - suspended
+          - lab
+      - in: query
+        name: needs_look
+        schema:
+          type: boolean
+          default: false
+        description: Only workspaces with at least one `needs_look` reason.
       responses:
         '200':
           description: Workspaces
@@ -5737,7 +5830,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.workspaces.view
-      description: 'Members and roles, feature flags, the setup checklist, numbers (status, last message and webhook, failures by Meta code, backlog), stores (status, last webhook, backfill, backlog, skips and errors), orders, confirmations and the inbox, as counts. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.'
+      description: 'Members and roles, feature flags, the setup checklist, numbers (status, last message and webhook, failures by Meta code, backlog), stores (status, last webhook, backfill, backlog, skips and errors), orders, confirmations and the inbox, as counts. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure. Members carry `last_active_at`; `invitations` lists the open ones (ui-refresh H26).'
       parameters:
       - in: path
         name: workspace
@@ -6059,7 +6152,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.users.view
-      description: '`q` matches an id, an email or a name. Newest first. #420.'
+      description: '`q` matches an id, an email or a name. Newest first. #420. Each row also has `locked`, `locked_until`, `staff_role`, the first workspace and role, and `last_active_at` (newest token use or web session). ui-refresh H6.'
       parameters:
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
@@ -6068,6 +6161,16 @@ paths:
         schema:
           type: string
           maxLength: 120
+      - in: query
+        name: filter
+        schema:
+          type: string
+          enum:
+          - unverified
+          - no_two_factor
+          - locked
+          - staff
+        description: 'ui-refresh H6: email not verified; no two-step sign-in; locked (sign-in limit) or suspended; Trik staff.'
       responses:
         '200':
           description: Users
@@ -6198,7 +6301,17 @@ paths:
         schema:
           type: string
           format: uuid
-      description: 'Up to 300 events, newest first: milestones (created, owner signed up, numbers connected or disconnected, stores connected, uninstalled or backfilled, first order, first confirmation), problems per Cairo day (send failures by Meta code, failed confirmations, store webhook errors; 30 days), team events from the workspace audit log and staff actions from the platform audit log (with their reason). Actions and ids only. #421.'
+      - in: query
+        name: group
+        schema:
+          type: string
+          enum:
+          - setup
+          - problem
+          - team
+          - staff
+        description: Only one group (ui-refresh H29).
+      description: 'Up to 300 events, newest first: milestones (created, owner signed up, numbers connected or disconnected, stores connected, uninstalled or backfilled, first order, first confirmation), problems per Cairo day (send failures by Meta code, failed confirmations, store webhook errors; 30 days), team events from the workspace audit log and staff actions from the platform audit log (with their reason). Actions and ids only. #421. Each event has a `group` (setup, problem, team, staff or other) for the filter chips (ui-refresh H29).'
       responses:
         '200':
           description: The timeline
@@ -7726,6 +7839,14 @@ paths:
           description: Missing the permission.
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - incident
+          - maintenance
     post:
       tags:
       - Admin
@@ -11294,7 +11415,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.plans.manage
-      description: Requires `platform.plans.manage` (owner staff). Every plan, hidden ones too, in display order, read from the catalog.
+      description: 'Requires `platform.plans.manage` (owner staff). Every plan, hidden ones too, in display order, read from the catalog. Each plan also has `subscriptions` by status and `monthly_revenue` per currency (minor units: the monthly price from each subscription''s own terms, a yearly one at its discounted twelfth, active and past-due subscriptions only, before codes). `meta` adds them up. Lab workspaces left out. ui-refresh H15.'
       parameters: []
       responses:
         '200':
@@ -11309,7 +11430,40 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/AdminBillingPlan'
+                      allOf:
+                      - $ref: '#/components/schemas/AdminBillingPlan'
+                      - type: object
+                        properties:
+                          subscriptions:
+                            type: object
+                            properties:
+                              trialing:
+                                type: integer
+                              active:
+                                type: integer
+                              past_due:
+                                type: integer
+                              cancelled:
+                                type: integer
+                              expired:
+                                type: integer
+                          monthly_revenue:
+                            type: object
+                            additionalProperties:
+                              type: integer
+                  meta:
+                    type: object
+                    properties:
+                      workspaces:
+                        type: integer
+                        description: Trialing, active and past-due subscriptions.
+                      monthly_revenue:
+                        type: object
+                        additionalProperties:
+                          type: integer
+                    required:
+                    - workspaces
+                    - monthly_revenue
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
         '401':
@@ -16259,7 +16413,7 @@ paths:
       tags:
       - Analytics
       operationId: analyticsDigestUpdate
-      summary: Turn my daily digest on or off
+      summary: Turn my digest on or off, daily or weekly
       x-permission: analytics.reports.view
       description: For you, in this workspace. Behind the `reports` feature.
       parameters:
@@ -16275,6 +16429,15 @@ paths:
               properties:
                 enabled:
                   type: boolean
+                frequency:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - daily
+                  - weekly
+                  - null
+                  description: Null or left out keeps the current one (a new choice is daily).
       responses:
         '200':
           description: OK
@@ -16301,7 +16464,7 @@ paths:
       - Analytics
       operationId: analyticsDigestUnsubscribe
       summary: Unsubscribe from the digest
-      description: 'Signed (no sign-in): the email links to the web app''s `/unsubscribe` page with this query, and the page confirms with this call, so a link prefetcher can''t unsubscribe anyone. Turns that member''s digest off for that workspace. Also the one-click `List-Unsubscribe-Post` target (RFC 8058). Invalid or changed signature: 403 `invalid-signature`. 10 a minute.'
+      description: 'Signed (no sign-in): the email links to the web app''s `/unsubscribe` page with this query, and the page confirms with this call, so a link prefetcher can''t unsubscribe anyone. Turns that member''s digest off for that workspace. Also the one-click `List-Unsubscribe-Post` target (RFC 8058). Invalid or changed signature: 403 `invalid-signature`. 10 a minute. With `frequency: weekly` in the body ("send it weekly instead", ui-refresh A12) it keeps the digest on, weekly; the one-click body (`List-Unsubscribe=One-Click`) has no frequency and always turns it off.'
       security: []
       parameters:
       - in: query
@@ -16333,17 +16496,37 @@ paths:
                     type: object
                     required:
                     - enabled
+                    - frequency
                     properties:
                       enabled:
                         type: boolean
+                      frequency:
+                        type: string
                         enum:
-                        - false
+                        - daily
+                        - weekly
                 required:
                 - data
         '403':
           $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                frequency:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - weekly
+                  - null
   /analytics/schedules:
     get:
       tags:
@@ -34039,6 +34222,1001 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /admin/audit/export:
+    get:
+      operationId: adminAuditExport
+      summary: Export the audit log as CSV
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.audit.view
+      description: 'The same filters as the list, as CSV (ui-refresh H19): at most 10,000 rows of at most 92 days (the 30 days before `to`, or before now, when `from` is not given), newest first. Columns: at, actor, staff_user_id, action, target_type, target_id, workspace_id, organization_id, reason, step_up, network (a.b.*.*), summary. Never a full IP, a user agent or the raw data; cells a spreadsheet would read as a formula get a leading quote. Needs a fresh authenticator code, and the export itself is audited (`audit.exported`, with its filters).'
+      parameters:
+      - in: query
+        name: staff_user_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: action
+        schema:
+          type: string
+      - in: query
+        name: target_type
+        schema:
+          type: string
+          maxLength: 40
+        description: 'The target''s kind: `user`, `workspace`, `whatsapp_number`, `store`, `workspace_deletion`…'
+      - in: query
+        name: target_id
+        schema:
+          type: string
+          maxLength: 64
+        description: The target's id (a user or workspace id, usually a uuid).
+      - in: query
+        name: step_up
+        schema:
+          type: boolean
+        description: Only events recorded on a route that needed a fresh authenticator code (ui-refresh H19).
+      - in: query
+        name: actions_only
+        schema:
+          type: boolean
+        description: Leave out the `request` rows (every admin request, reads included).
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+        description: Exclusive; after `from`.
+      responses:
+        '200':
+          description: CSV
+          content:
+            text/csv:
+              schema:
+                type: string
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: this needs a fresh authenticator code.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/staff/roles:
+    get:
+      operationId: adminStaffRoles
+      summary: What each role may do
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.staff.view
+      description: 'Every platform permission with its description and, per role, whether the role holds it: read from the role map in code through the gate''s own check, so it can''t drift (ui-refresh H18). Roles are fixed in code.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      roles:
+                        type: array
+                        items:
+                          type: string
+                      permissions:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            description:
+                              type: string
+                            roles:
+                              type: object
+                              additionalProperties:
+                                type: boolean
+                          required:
+                          - key
+                          - description
+                          - roles
+                    required:
+                    - roles
+                    - permissions
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/workspaces/{workspace}/audit:
+    get:
+      operationId: adminWorkspaceAudit
+      summary: A workspace's audit list
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: What Trik staff did to this workspace (the platform audit log, actions only) and what its team did (its own audit log), merged, newest first (ui-refresh H28). Both logs are append-only. `who` picks one side; `action` one action; `days` a window.
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: who
+        schema:
+          type: string
+          enum:
+          - all
+          - staff
+          - team
+          default: all
+      - in: query
+        name: action
+        schema:
+          type: string
+          maxLength: 80
+          pattern: ^[a-z0-9_.]+$
+      - in: query
+        name: days
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 730
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminWorkspaceAuditEvent'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+                required:
+                - data
+                - meta
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/workspaces/{workspace}/support-access:
+    get:
+      operationId: adminWorkspaceSupportAccess
+      summary: Support access history
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: 'The workspace''s support access now and its history: who granted what and how it ended (revoked by the seller, or expired), and every request staff sent (answered, expired or open). ui-refresh H27.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminSupportAccessHistory'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users/{user}/unlock:
+    post:
+      operationId: adminUserUnlock
+      summary: Unlock a locked account
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.manage
+      description: 'Ends the account-wide sign-in lock now (ui-refresh H7): clears the limiter (20 failures an hour, any IP) and `sign_in_locked_until`. `result.was_locked` says whether it was locked. Needs a reason and a fresh authenticator code; audited as `user.unlocked`.'
+      parameters:
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+                  result:
+                    type:
+                    - object
+                    - 'null'
+                    properties:
+                      was_locked:
+                        type: boolean
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: '`own-account`: staff never act on their own account.'
+  /admin/deletions/{deletion}/impact:
+    get:
+      operationId: adminDeletionImpact
+      summary: What a deletion removes
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.deletions.request
+      description: 'Counted now, before an owner approves (ui-refresh H10): members, conversations, orders, contacts, numbers, stores, invoices (kept, as the law asks) and open invoices. Only while the request is open: 409 `deletion-closed` otherwise.'
+      parameters:
+      - in: path
+        name: deletion
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                    properties:
+                      members:
+                        type: integer
+                      conversations:
+                        type: integer
+                      orders:
+                        type: integer
+                      contacts:
+                        type: integer
+                      numbers:
+                        type: integer
+                      stores:
+                        type: integer
+                      invoices:
+                        type: integer
+                      open_invoices:
+                        type: integer
+                    required:
+                    - members
+                    - conversations
+                    - orders
+                    - contacts
+                    - numbers
+                    - stores
+                    - invoices
+                    - open_invoices
+                required:
+                - data
+        '409':
+          description: '`deletion-closed`.'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/whats-new:
+    get:
+      operationId: adminWhatsNew
+      summary: What's new entries
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      description: Every entry, newest first, withdrawn and scheduled ones too (ui-refresh A11).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WhatsNewEntry'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: adminWhatsNewPublish
+      summary: Publish a what's-new entry
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      description: In Arabic and English, shown to every signed-in user from `published_at` (default now). Needs a reason and a fresh authenticator code; audited as `whats_new.published`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              - title_ar
+              - title_en
+              - body_ar
+              - body_en
+              - reason
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - new
+                  - improved
+                  - fixed
+                version:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 20
+                  pattern: ^v?\d+\.\d+(\.\d+)?$
+                title_ar:
+                  type: string
+                  minLength: 3
+                  maxLength: 120
+                title_en:
+                  type: string
+                  minLength: 3
+                  maxLength: 120
+                body_ar:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                body_en:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                link:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 200
+                  pattern: ^/[a-z0-9/_-]*$
+                  description: A path inside the web app, never another site.
+                published_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+      responses:
+        '201':
+          description: Published
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsNewEntry'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: this needs a fresh authenticator code.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/whats-new/{entry}/withdraw:
+    post:
+      operationId: adminWhatsNewWithdraw
+      summary: Withdraw a what's-new entry
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      description: Takes it off the feed (it stays here, marked withdrawn). Needs a reason and a fresh authenticator code; audited. 409 `whats-new-withdrawn` when already withdrawn.
+      parameters:
+      - in: path
+        name: entry
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsNewEntry'
+                required:
+                - data
+        '409':
+          description: '`whats-new-withdrawn`.'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: this needs a fresh authenticator code.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /whats-new:
+    get:
+      operationId: whatsNew
+      summary: What's new
+      tags:
+      - Auth
+      description: 'Any signed-in user (ui-refresh A11): the 30 newest published entries, newest first, each marked `unread` when published after the user last opened the feed; `meta.unread` counts them. The same for every workspace.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WhatsNewEntry'
+                  meta:
+                    type: object
+                    properties:
+                      unread:
+                        type: integer
+                      seen_at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                    required:
+                    - unread
+                    - seen_at
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /whats-new/seen:
+    post:
+      operationId: whatsNewSeen
+      summary: Mark what's new as read
+      tags:
+      - Auth
+      description: 'The user opened the feed: everything published until now is read. Returns the feed (`meta.unread` 0).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WhatsNewEntry'
+                  meta:
+                    type: object
+                    properties:
+                      unread:
+                        type: integer
+                      seen_at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                    required:
+                    - unread
+                    - seen_at
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /status/incidents:
+    get:
+      operationId: statusHistory
+      summary: Every incident of the last 12 months
+      tags:
+      - Status
+      security: []
+      description: 'Public, no sign-in (ui-refresh C10): incidents and planned maintenance that started in the last 12 months (planned ones not started yet included), newest first, at most 200, one kind or both; each with its title and updates in Arabic and English and its duration. States and staff-written text only. `Cache-Control: public, max-age=60`.'
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - incident
+          - maintenance
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminStatusIncident'
+                required:
+                - data
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /status/incidents/{incident}:
+    get:
+      operationId: statusIncident
+      summary: One incident
+      tags:
+      - Status
+      security: []
+      description: 'Public, no sign-in (ui-refresh C11): one incident or maintenance with its updates, if it is within the history. `Cache-Control: public, max-age=60`.'
+      parameters:
+      - in: path
+        name: incident
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminStatusIncident'
+                required:
+                - data
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/desk/tickets/{ticket}/support-access:
+    post:
+      operationId: deskTicketSupportAccess
+      summary: Put a support access link on the ticket
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.support.session
+      description: 'Asks the ticket''s workspace for support access, exactly like the workspace page (the seller''s grant screen, 48 hours, once, audited on both sides), and notes it on the ticket as a staff-only `access` event (mode, duration, until when: never the link). The link comes back once, to copy into the reply. Also needs `platform.desk.reply`. 409 `ticket-no-workspace` when the ticket names no workspace. ui-refresh H9.'
+      parameters:
+      - in: path
+        name: ticket
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - mode
+              - duration
+              properties:
+                mode:
+                  type: string
+                  enum:
+                  - view
+                  - act
+                duration:
+                  type: string
+                  enum:
+                  - 1h
+                  - 24h
+                  - 7d
+                message:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 300
+                  description: Shown on the seller's grant screen.
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 3
+                  maxLength: 500
+                  description: 'Kept in the audit log; default "Ticket #N".'
+      responses:
+        '201':
+          description: Asked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      link:
+                        type: string
+                      expires_at:
+                        type: string
+                        format: date-time
+                      ticket:
+                        $ref: '#/components/schemas/DeskTicketDetail'
+                    required:
+                    - link
+                    - expires_at
+                    - ticket
+                required:
+                - data
+        '409':
+          description: '`ticket-no-workspace`.'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/desk/saved-replies:
+    get:
+      operationId: deskSavedReplies
+      summary: Saved replies
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.desk.view
+      description: Texts staff insert into a reply, by title (ui-refresh H8, H9). `language` keeps those in it and those for any language.
+      parameters:
+      - in: query
+        name: language
+        schema:
+          type: string
+          enum:
+          - ar
+          - en
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeskSavedReply'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: deskSavedReplyCreate
+      summary: Add a saved reply
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.desk.reply
+      description: Audited with the title, never the text. 422 when the title exists; 409 `saved-replies-full` at 500.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              - body
+              properties:
+                title:
+                  type: string
+                  minLength: 2
+                  maxLength: 80
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+                language:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - ar
+                  - en
+                  - null
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeskSavedReply'
+                required:
+                - data
+        '409':
+          description: '`saved-replies-full`.'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/desk/saved-replies/{reply}:
+    patch:
+      operationId: deskSavedReplyUpdate
+      summary: Change a saved reply
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.desk.reply
+      description: Only the fields sent change. Audited.
+      parameters:
+      - in: path
+        name: reply
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 2
+                  maxLength: 80
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+                language:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - ar
+                  - en
+                  - null
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeskSavedReply'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deskSavedReplyDelete
+      summary: Remove a saved reply
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.desk.assign
+      description: For leads and admins. Audited with the title.
+      parameters:
+      - in: path
+        name: reply
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Removed
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/billing/coupons/uses:
+    get:
+      operationId: adminBillingCouponUses
+      summary: Latest coupon uses
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.billing.manage
+      description: 'The latest redemptions, newest first: when, which code, which workspace, and the staff member who applied it from the workspace''s Billing tab (null: the seller at checkout). ui-refresh H16.'
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        redeemed_at:
+                          type: string
+                          format: date-time
+                        coupon_id:
+                          type: string
+                          format: uuid
+                        code:
+                          type:
+                          - string
+                          - 'null'
+                        workspace_id:
+                          type: string
+                          format: uuid
+                        workspace_name:
+                          type:
+                          - string
+                          - 'null'
+                        applied_by_staff:
+                          type:
+                          - string
+                          - 'null'
+                      required:
+                      - redeemed_at
+                      - coupon_id
+                      - code
+                      - workspace_id
+                      - workspace_name
+                      - applied_by_staff
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -36740,6 +37918,9 @@ components:
               type: string
             status:
               type: string
+        step_up:
+          type: boolean
+          description: Recorded on a route behind a fresh authenticator code.
     LabScenario:
       type: object
       properties:
@@ -37601,6 +38782,53 @@ components:
           format: date-time
         suspended:
           type: boolean
+        owner_name:
+          type:
+          - string
+          - 'null'
+        plan:
+          type:
+          - string
+          - 'null'
+          description: The subscription's plan key; null without a subscription.
+        plan_name:
+          type:
+          - string
+          - 'null'
+          description: The plan's English name from the subscription's terms.
+        state:
+          type: string
+          enum:
+          - trial
+          - trial_ended
+          - active
+          - past_due
+          - cancelled
+          - expired
+          - no_plan
+          - suspended
+          - lab
+        trial_ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        needs_look:
+          type: array
+          items:
+            type: string
+            enum:
+            - past_due
+            - number_quality_low
+            - no_number
+            - no_recent_orders
+            - trial_ending
+          description: 'Why it needs a look: payment overdue; a connected number at yellow or red quality; no number a day after sign-up; orders before but none in 5 days; a trial ending within 3 days. Never for lab or suspended workspaces.'
+        last_active_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
       required:
       - created_at
       - id
@@ -37612,6 +38840,10 @@ components:
       - slug
       - stores_active
       - suspended
+      - plan
+      - state
+      - needs_look
+      - last_active_at
     AdminWorkspace:
       type: object
       properties:
@@ -37663,6 +38895,12 @@ components:
                 - string
                 - 'null'
                 format: date-time
+              last_active_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: Their newest token use or web session, anywhere in Trik (ui-refresh H26).
             required:
             - user_id
             - name
@@ -37929,6 +39167,45 @@ components:
           - active
           - pending_request
           description: Whether the seller lets Trik support in now, and any request waiting for their answer (#428)
+        invitations:
+          type: array
+          description: 'Open invitations (ui-refresh H26): not accepted, not withdrawn, not expired. Never the token.'
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              email:
+                type: string
+              role:
+                type: string
+              custom_role:
+                type:
+                - string
+                - 'null'
+              invited_by:
+                type:
+                - string
+                - 'null'
+              sent_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              expires_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+            required:
+            - id
+            - email
+            - role
+            - custom_role
+            - invited_by
+            - sent_at
+            - expires_at
       required:
       - checklist
       - created_at
@@ -37963,6 +39240,39 @@ components:
           format: date-time
         suspended:
           type: boolean
+        locked:
+          type: boolean
+          description: The account-wide sign-in limit (20 failures an hour) holds now.
+        locked_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        staff_role:
+          type:
+          - string
+          - 'null'
+        first_workspace:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            role:
+              type: string
+          required:
+          - id
+          - name
+          - role
+        last_active_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
       required:
       - created_at
       - email
@@ -37972,6 +39282,11 @@ components:
       - suspended
       - two_factor
       - workspaces
+      - locked
+      - locked_until
+      - staff_role
+      - first_workspace
+      - last_active_at
     AdminUser:
       type: object
       properties:
@@ -38087,9 +39402,16 @@ components:
               type: integer
             locked:
               type: boolean
+            locked_until:
+              type:
+              - string
+              - 'null'
+              format: date-time
+              description: When the lock ends by itself.
           required:
           - failed_attempts
           - locked
+          - locked_until
         suspended_at:
           type:
           - string
@@ -38117,6 +39439,11 @@ components:
           - 'null'
           format: date-time
           description: When staff last reset two-step sign-in (`user.two_factor_reset`).
+        last_active_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
       required:
       - id
       - name
@@ -38254,10 +39581,19 @@ components:
           type: object
           additionalProperties: true
           description: Ids, counts, codes and statuses. Never audit `data`, customer content or secrets.
+        group:
+          type: string
+          enum:
+          - setup
+          - problem
+          - team
+          - staff
+          - other
       required:
       - at
       - kind
       - detail
+      - group
     AdminSend:
       type: object
       properties:
@@ -38773,6 +40109,92 @@ components:
           items:
             $ref: '#/components/schemas/AdminOpsAlert'
           description: 'The other operational signals platform:watch keeps (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory), as last stored: loudest first (alert, unknown, warn, ok). Failed jobs are not here (failed_jobs_watch). A key appears after the watch''s first run; empty when none is kept or they can''t be read. Runbook docs/runbooks/ops-alerts.md'
+        numbers:
+          type:
+          - object
+          - 'null'
+          description: Each connected number's state at WhatsApp as last checked (ui-refresh H11), the worst first, at most 200; lab numbers left out. Null when unreadable.
+          properties:
+            totals:
+              type: object
+              properties:
+                green:
+                  type: integer
+                yellow:
+                  type: integer
+                red:
+                  type: integer
+                unknown:
+                  type: integer
+                check_failed:
+                  type: integer
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  number_id:
+                    type: string
+                    format: uuid
+                  workspace_id:
+                    type: string
+                    format: uuid
+                  workspace_name:
+                    type:
+                    - string
+                    - 'null'
+                  provider:
+                    type: string
+                  display_phone_number:
+                    type:
+                    - string
+                    - 'null'
+                  label:
+                    type:
+                    - string
+                    - 'null'
+                  quality:
+                    type: string
+                    enum:
+                    - green
+                    - yellow
+                    - red
+                    - unknown
+                  messaging_tier:
+                    type:
+                    - string
+                    - 'null'
+                  throughput_level:
+                    type:
+                    - string
+                    - 'null'
+                  name_status:
+                    type:
+                    - string
+                    - 'null'
+                  account_status:
+                    type:
+                    - string
+                    - 'null'
+                  checked_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  check_error:
+                    type:
+                    - string
+                    - 'null'
+                    description: The last check's error, cut to 200 characters.
+                required:
+                - number_id
+                - workspace_id
+                - quality
+                - checked_at
+                - check_error
+          required:
+          - totals
+          - items
       required:
       - at
       - queues
@@ -39550,6 +40972,13 @@ components:
             - body
             - at
             - by
+        duration_seconds:
+          type:
+          - integer
+          - 'null'
+          description: From the start to the resolution, or so far while open; null before it starts (ui-refresh C10, C11).
+        ongoing:
+          type: boolean
       required:
       - id
       - kind
@@ -40045,6 +41474,11 @@ components:
           - string
           - 'null'
           format: date-time
+        first_reply_seconds:
+          type:
+          - integer
+          - 'null'
+          description: How long the seller waited for the first answer; null until someone answers (ui-refresh H8, H9).
       required:
       - id
       - number
@@ -40167,6 +41601,7 @@ components:
                 - status
                 - assignment
                 - priority
+                - access
               author_type:
                 type: string
                 enum:
@@ -40269,6 +41704,11 @@ components:
           - workspace
           - tickets
           description: 'Account metadata next to the conversation (D2): never customers'' data'
+        first_reply_seconds:
+          type:
+          - integer
+          - 'null'
+          description: How long the seller waited for the first answer; null until someone answers (ui-refresh H8, H9).
       required:
       - id
       - number
@@ -40870,6 +42310,17 @@ components:
           - $ref: '#/components/schemas/AdminOpsAlertReading'
           - type: 'null'
           description: The last reading, its fields depending on family; null while unreadable
+        cause:
+          type:
+          - string
+          - 'null'
+          enum:
+          - over_alert_line
+          - over_warn_line
+          - held
+          - unreadable
+          - null
+          description: 'Why it is in this state (ui-refresh H11): the reading is over the alert or warn line, the alert stays open only for its hold, or the source could not be read. Null when ok.'
       required:
       - key
       - family
@@ -46327,6 +47778,7 @@ components:
       - default
       - hour
       - timezone
+      - frequency
       properties:
         enabled:
           type: boolean
@@ -46338,6 +47790,12 @@ components:
           description: Sent at this hour of the workspace's time zone.
         timezone:
           type: string
+        frequency:
+          type: string
+          enum:
+          - daily
+          - weekly
+          description: 'Weekly: on Saturday, the seven days up to Friday (ui-refresh A12).'
       description: 'The daily digest (#226): yesterday''s key numbers by email.'
     ReportSchedule:
       type: object
@@ -54537,6 +55995,298 @@ components:
           - string
           - 'null'
           description: 'The gateway''s own checkout page, while the link is open: card details are never typed on Trik''s pages.'
+    AdminWorkspaceAuditEvent:
+      type: object
+      description: 'One row of a workspace''s audit list (ui-refresh H28): a staff action (platform audit log) or a team action (the workspace''s audit log). Facts only: never the raw data, a full IP or a user agent.'
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum:
+          - staff
+          - team
+        action:
+          type: string
+        actor:
+          type:
+          - string
+          - 'null'
+          description: 'Staff: their email. Team: the member''s name.'
+        actor_role:
+          type:
+          - string
+          - 'null'
+          description: 'Team: the member''s role in the workspace.'
+        reason:
+          type:
+          - string
+          - 'null'
+          description: 'Staff actions: the reason they gave.'
+        target:
+          type:
+          - object
+          - 'null'
+          properties:
+            type:
+              type: string
+            id:
+              type: string
+        subject_user_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        data_summary:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: string
+          description: The allow-listed summary (from, to, identity_checks, role, status), plain strings.
+        network:
+          type:
+          - string
+          - 'null'
+          description: 'a.b.*.*: never the full address.'
+      required:
+      - id
+      - at
+      - source
+      - action
+      - actor
+      - actor_role
+      - reason
+      - target
+      - subject_user_id
+      - data_summary
+      - network
+    AdminSupportAccessHistory:
+      type: object
+      description: 'Support access for Trik HQ (ui-refresh H27): now, and the last 50 grants and requests. Never a token.'
+      properties:
+        active:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+          description: The grant in force, as the seller sees it.
+        pending_request:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        grants:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              mode:
+                type: string
+                enum:
+                - view
+                - act
+              answered_request:
+                type: boolean
+              granted_by:
+                type:
+                - string
+                - 'null'
+              granted_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              expires_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              ended:
+                type:
+                - string
+                - 'null'
+                enum:
+                - revoked
+                - expired
+                - null
+              ended_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              ended_by:
+                type:
+                - string
+                - 'null'
+            required:
+            - id
+            - mode
+            - answered_request
+            - granted_by
+            - granted_at
+            - expires_at
+            - ended
+            - ended_at
+            - ended_by
+        requests:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              mode:
+                type: string
+                enum:
+                - view
+                - act
+              duration:
+                type: string
+                enum:
+                - 1h
+                - 24h
+                - 7d
+              requested_by:
+                type: string
+              requested_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              expires_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              answered_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              state:
+                type: string
+                enum:
+                - answered
+                - expired
+                - open
+            required:
+            - id
+            - mode
+            - duration
+            - requested_by
+            - requested_at
+            - expires_at
+            - answered_at
+            - state
+      required:
+      - active
+      - pending_request
+      - grants
+      - requests
+    DeskSavedReply:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        body:
+          type: string
+        language:
+          type:
+          - string
+          - 'null'
+          enum:
+          - ar
+          - en
+          - null
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - title
+      - body
+      - language
+      - updated_at
+    WhatsNewEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - new
+          - improved
+          - fixed
+        version:
+          type:
+          - string
+          - 'null'
+        title:
+          type: object
+          properties:
+            ar:
+              type: string
+            en:
+              type: string
+          required:
+          - ar
+          - en
+        body:
+          type: object
+          properties:
+            ar:
+              type: string
+            en:
+              type: string
+          required:
+          - ar
+          - en
+        link:
+          type:
+          - string
+          - 'null'
+          description: A path inside the web app ("Show me").
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        unread:
+          type: boolean
+          description: 'Sellers: published after they last opened the feed.'
+        withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Staff only.
+        created_by:
+          type: string
+          description: Staff only.
+      required:
+      - id
+      - kind
+      - version
+      - title
+      - body
+      - link
+      - published_at
 webhooks:
   storeOrderChanged:
     post:

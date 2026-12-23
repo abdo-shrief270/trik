@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $workspace_id
  * @property string $user_id
  * @property bool $enabled
+ * @property string $frequency daily or weekly (ui-refresh A12)
  */
 final class DigestPreference extends Model
 {
@@ -28,7 +29,7 @@ final class DigestPreference extends Model
 
     protected $keyType = 'string';
 
-    protected $fillable = ['user_id', 'enabled'];
+    protected $fillable = ['user_id', 'enabled', 'frequency'];
 
     /** @return array<string, string> */
     protected function casts(): array

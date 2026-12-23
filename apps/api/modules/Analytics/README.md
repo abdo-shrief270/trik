@@ -94,6 +94,13 @@ per day (`analytics_digest_sends`), none on a quiet day. The email's unsubscribe
 `/unsubscribe?u=…&w=…&signature=…`, which posts the same query to `POST /v1/analytics/digest/unsubscribe` (no sign-in;
 a signature over path and query); the `List-Unsubscribe` header points there too (one click).
 
+**Weekly instead (ui-refresh A12).** `analytics_digest_preferences.frequency` is `daily` (default) or `weekly`. The
+unsubscribe call with `{"frequency": "weekly"}` in its body keeps the digest on, weekly ("send it weekly instead");
+without it (the one-click header's body) it turns it off. `PUT /v1/analytics/digest` takes `frequency` too. Weekly
+members get one email on Saturday (when the digest of Friday runs) with the seven days Saturday to Friday
+(`DailyDigestNotice::$weekly`); daily members keep theirs. The same `analytics_digest_sends` row (member and day)
+keeps it once.
+
 ## Scheduled reports (#227)
 
 `GET/POST /v1/analytics/schedules`, `PATCH/DELETE /v1/analytics/schedules/{id}` (`analytics.reports.manage`: owners and
