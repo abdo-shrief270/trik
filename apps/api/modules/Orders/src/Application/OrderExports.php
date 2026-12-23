@@ -41,6 +41,8 @@ final class OrderExports
 {
     public const array KINDS = ['orders', 'board'];
 
+    private const string FOLDER = 'order-exports';
+
     private const array COLUMNS = ['number', 'placed_at', 'status', 'customer_name', 'customer_phone', 'city', 'address', 'items', 'payment_method', 'currency',
         'subtotal', 'shipping', 'discount', 'total', 'cod_amount', 'deposit_status', 'deposit_paid', 'risk_score', 'source', 'courier', 'tracking_number', 'delivery_status', 'confirmed_at'];
 
@@ -204,6 +206,22 @@ final class OrderExports
         return $this->remove(OrderExport::query()->whereIn('status', ['running', 'ready']));
     }
 
+    /**
+     * Files no row leads to any more (their workspace was deleted, and its rows with it): every file older than an export
+     * may be, on the exports' disk. Called once an hour, outside any workspace.
+     */
+    public static function sweep(): int
+    {
+        $disk = Storage::disk((string) config('orders.exports.disk', 'local'));
+        $before = now()->subHours(max(1, (int) config('orders.exports.ttl_hours', 72)) + 24)->getTimestamp();
+        $old = array_values(array_filter($disk->allFiles(self::FOLDER), fn (string $path): bool => $disk->lastModified($path) < $before));
+        if ($old !== []) {
+            $disk->delete($old);
+        }
+
+        return count($old);
+    }
+
     /** @return array<string, mixed> */
     public function present(OrderExport $e): array
     {
@@ -281,7 +299,7 @@ final class OrderExports
 
     private static function path(OrderExport $export): string
     {
-        return "order-exports/{$export->workspace_id}/{$export->id}.csv";
+        return self::FOLDER."/{$export->workspace_id}/{$export->id}.csv";
     }
 
     /** @param Builder<OrderExport> $exports */

@@ -185,7 +185,7 @@ Agents have all but the export (owners and admins).
 
 ## The list, its counts and exports (W3, W5)
 
-- **Filters** (`OrderListFilters`): payment (`deposit`: asked or paid; a waived one is plain `cod`), courier, source, whole
+- **Filters** (`OrderListFilters`): payment (`deposit`: asked or paid; a waived one is plain `cod`), courier (any script), source, whole
   days in the workspace's time zone, profit sign, and `q`: number, tracking number, customer name, or phone prefix for
   people who see phones. Keyset pages on `(placed_at, id)`.
 - **Net profit** comes from the Profit module through `App\Support\Profit\OrderProfits` (Profit depends on Orders, so
@@ -193,12 +193,14 @@ Agents have all but the export (owners and admins).
 - **Counts** (`OrderCounts`): every facet under all the other filters, from one grouped query, cached 10 seconds.
 - **Exports** (`OrderExports`, table `orders_exports`): the contacts export's rules: built in the queue in id order, 5 a day
   (429 `export-limit`), kept 72 hours (`orders:expire-exports`, hourly), formulas quoted, audited, a sign-in link by email.
-  The requester's permissions are checked again when the file is built. The filters (they may hold a name or a phone) go
-  with the file, and an erasure or redaction deletes every export of the workspace at once.
+  The requester's permissions are checked again when the file is built, and whoever downloads it must be allowed to see what
+  it holds (phones in clear, profit): 403 `export-not-visible`. The filters (they may hold a name or a phone) are emptied
+  once the file is built, and an erasure or redaction deletes every export of the workspace at once. A failed, killed or
+  lost build leaves no file (`BuildOrderExport::failed`), and the hourly command also deletes the files of deleted workspaces.
 - **Board**: `risk=high|medium|low` relative to the seller's limit (`App\Support\Risk\RiskThreshold`; `medium` is the 20
   points under it), and each row's `ladder` (Confirmation, through `App\Support\Orders\ConfirmationLadders`).
 - **Measured** at 100,000 orders in the workspace: the list and most filters 3–7 ms, `profit=loss` 45 ms, a name search
-  14 ms, the counts about 135 ms uncached.
+  14 ms, the counts about 135 ms uncached (one request computes, the others wait: `App\Support\Cache\BriefAnswer`).
 - **No undo of a confirmation.** Confirming at once queues the store's write-back, writes `order.confirmed.v1` to the outbox,
   sends the seller's webhooks and the customer's thanks, may send a prepaid offer or an upsell, starts automations, and
   counts the order in the plan's usage. Within 60 seconds nothing guarantees that none of these has left, so there is no

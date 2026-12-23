@@ -53,10 +53,10 @@ final class OrderListFilters
             // the names on the orders themselves (a store's are free text, Arabic too), as GET /orders/counts lists them
             'courier' => ['sometimes', 'string', 'max:610', 'regex:/^[^,\p{C}]{1,60}(,[^,\p{C}]{1,60}){0,9}$/u'],
             'source' => ['sometimes', 'string', 'max:100', self::listOf(array_map(fn (OrderSource $s): string => $s->value, OrderSource::cases()))],
-            'placed_from' => ['sometimes', 'date_format:Y-m-d'],
-            'placed_to' => ['sometimes', 'date_format:Y-m-d'],
+            'placed_from' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
+            'placed_to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
             'profit' => ['sometimes', Rule::in(['profitable', 'loss'])],
-            'q' => ['sometimes', 'string', 'min:2', 'max:100'],
+            'q' => ['sometimes', 'string', 'min:2', 'max:100', 'regex:/^\P{Cc}+$/u'], // readable text: broken bytes are refused, not sent to the database
         ];
     }
 

@@ -3306,6 +3306,14 @@ check("only orders and the board can be exported", r.status_code == 422, r.statu
 for who, ws, expected in [(R2_OUT, R2_OUT["ws"], (404,)), (R2_OUT, A["ws"], (403, 404)), (R2_AG, A["ws"], (403,)), (R2_AD, A["ws"], (410,))]:
     r = pcall("GET", f"/v1/orders/exports/{R2_EXP}/download", who["token"], ws)
     check(f"an export is downloaded only by its workspace's admins, once ready ({'/'.join(map(str, expected))})", r.status_code in expected, f"{r.status_code} {r.text[:120]}")
+# a file with phones in clear isn't for someone who may export but sees phones masked
+R2_XR, R2_XM = str(uuid.uuid4()), member(A["ws"], "custom")
+sql(f"insert into workspaces_roles (id, workspace_id, name, permissions, created_at, updated_at) values ('{R2_XR}', '{A['ws']}', 'R2 exports masked', '[\"orders.orders.view\", \"orders.orders.export\"]', now(), now())")
+sql(f"update workspaces_members set custom_role_id = '{R2_XR}' where user_id = '{R2_XM['id']}' and workspace_id = '{A['ws']}'")
+data_sql(f"update orders_exports set status = 'ready', path = 'order-exports/none.csv', with_phones = true, expires_at = now() + interval '1 hour' where id = '{R2_EXP}'")
+r = pcall("GET", f"/v1/orders/exports/{R2_EXP}/download", R2_XM["token"], A["ws"])
+check("an export with phones in clear is refused to someone who sees them masked", r.status_code == 403 and "export-not-visible" in r.text, f"{r.status_code} {r.text[:140]}")
+data_sql(f"update orders_exports set status = 'expired', path = null where id = '{R2_EXP}'")
 # bulk "add to call queue": permission, another workspace's order
 r = pcall("POST", "/v1/confirmation/bulk", R2_CU["token"], A["ws"], {"action": "call", "order_ids": [R2_ORDER]}, headers=IDEM())
 check("a chat-only role cannot put orders in the call queue", r.status_code == 403, r.status_code)

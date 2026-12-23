@@ -2581,8 +2581,8 @@ paths:
         name: courier
         schema:
           type: string
-          maxLength: 200
-        description: Comma-separated couriers, as on the orders (`delivery.courier`; the counts list the workspace's own)
+          maxLength: 610
+        description: Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own)
       - in: query
         name: source
         schema:
@@ -2791,8 +2791,8 @@ paths:
         name: courier
         schema:
           type: string
-          maxLength: 200
-        description: Comma-separated couriers, as on the orders (`delivery.courier`; the counts list the workspace's own)
+          maxLength: 610
+        description: Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own)
       - in: query
         name: source
         schema:
@@ -2931,8 +2931,8 @@ paths:
                   description: 'Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery)'
                 courier:
                   type: string
-                  maxLength: 200
-                  description: Comma-separated couriers, as on the orders (`delivery.courier`; the counts list the workspace's own)
+                  maxLength: 610
+                  description: Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own)
                 source:
                   type: string
                   example: shopify,chat
@@ -3030,7 +3030,7 @@ paths:
           type: string
           format: uuid
       x-permission: orders.orders.export
-      description: Requires `orders.orders.export`. 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).
+      description: 'Requires `orders.orders.export`, and to see what the file holds: 403 `export-not-visible` for phones in clear without `contacts.pii.view`, or net profit without `profit.finance.read` (make your own export instead). 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).'
       responses:
         '200':
           description: The CSV

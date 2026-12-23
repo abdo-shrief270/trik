@@ -836,7 +836,7 @@ export interface paths {
         };
         /**
          * Download an orders export
-         * @description Requires `orders.orders.export`. 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).
+         * @description Requires `orders.orders.export`, and to see what the file holds: 403 `export-not-visible` for phones in clear without `contacts.pii.view`, or net profit without `profit.finance.read` (make your own export instead). 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).
          */
         get: operations["downloadOrderExport"];
         put?: never;
@@ -22573,7 +22573,7 @@ export interface operations {
                 branch_id?: string;
                 /** @description Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery) */
                 payment?: string;
-                /** @description Comma-separated couriers, as on the orders (`delivery.courier`; the counts list the workspace's own) */
+                /** @description Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own) */
                 courier?: string;
                 /** @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom` */
                 source?: string;
@@ -22685,7 +22685,7 @@ export interface operations {
                 branch_id?: string;
                 /** @description Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery) */
                 payment?: string;
-                /** @description Comma-separated couriers, as on the orders (`delivery.courier`; the counts list the workspace's own) */
+                /** @description Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own) */
                 courier?: string;
                 /** @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom` */
                 source?: string;
@@ -22786,7 +22786,7 @@ export interface operations {
                      * @example cod,deposit
                      */
                     payment?: string;
-                    /** @description Comma-separated couriers, as on the orders (`delivery.courier`; the counts list the workspace's own) */
+                    /** @description Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own) */
                     courier?: string;
                     /**
                      * @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`

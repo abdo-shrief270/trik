@@ -51,7 +51,7 @@ it('filters by status, kind, reason and courier, and counts each under the other
         ->and($counts['reason']['size'])->toBe(2)->and($counts['reason']['damaged'])->toBe(0)
         ->and($counts['courier'])->toBe([['courier' => 'bosta', 'count' => 1], ['courier' => 'mylerz', 'count' => 1]]);
 
-    foreach (['kind=gift', 'reason=x', 'status=nope'] as $bad) {
+    foreach (['courier=%FF', 'kind=gift', 'reason=x', 'status=nope'] as $bad) {
         inboxAs($h)->getJson('/v1/returns?'.$bad)->assertUnprocessable();
     }
     $other = ownerWithWorkspace('Other');

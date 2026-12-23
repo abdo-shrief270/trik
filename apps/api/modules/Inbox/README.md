@@ -245,17 +245,18 @@ Agents get view and reply; they can take an unassigned conversation or let go of
   first (to confirm, a deposit, a failed delivery), then the newest. One query for the page. The key is absent without
   `orders.orders.view`; `risk` is null where `risk` is off. The band is relative to the seller's own limit.
 - **`order=`**: `any`, `none`, `awaiting_confirmation`, `awaiting_deposit`, `high_risk`, `no_reply`, `delivery_issue`
-  (`Orders\OrderGroups`), also through the customer a Messenger, Instagram or website chat person is linked to. The orders
-  are read once per query (a hashed subplan). 403 `orders-not-visible` without the permission. Saved views keep it.
+  (`Orders\OrderGroups`), also through the customer a Messenger, Instagram or website chat person is linked to. Correlated
+  `exists`: hashed once while the group is small, one index probe per customer when a shop has hundreds of thousands of open
+  orders. 403 `orders-not-visible` without the permission. Saved views keep it.
 - **`sort=oldest_waiting`**: only the conversations a customer waits in (`awaiting_since`), the longest first
   (`inbox_conversations_oldest_waiting_idx`).
 - **`GET /v1/inbox/counts`** (`InboxCounts`): queues, channels, numbers, teammates, order groups and open comments, each
-  counted with the list's own filters. One entry per workspace for 5 seconds. No event of its own: clients ask again on
+  counted with the list's own filters. One entry per workspace for 5 seconds, computed by one request while the others wait. No event of its own: clients ask again on
   `conversation.updated`, `order.updated` and `badges.updated`, and once more `meta.refresh_after` seconds after the last.
 - **`GET …/messages`** also carries `order_events` (the orders' timeline, an allow-list of kinds and fields: no address, no
   free text) and `payments` (payment links and deposits with today's state, never the link) for the page's time span.
 - **Measured** (50,000 conversations, 100,000 orders in the workspace, three such workspaces, PostgreSQL 19 in Docker):
-  the plain list 3 ms, any `order=` filter 7–22 ms, `oldest_waiting` 4 ms, all the counts about 115 ms uncached.
+  the plain list 3 ms, any `order=` filter 7–22 ms (at 400,000 open orders 12–76 ms), `oldest_waiting` 4 ms, all the counts about 115 ms uncached.
 
 ## Not yet
 

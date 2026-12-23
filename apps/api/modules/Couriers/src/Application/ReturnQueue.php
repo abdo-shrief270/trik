@@ -29,7 +29,7 @@ final class ReturnQueue
             'status' => ['sometimes', Rule::in(['open', ...ReturnStatus::values()])],
             'kind' => ['sometimes', Rule::in(['return', 'exchange'])],
             'reason' => ['sometimes', Rule::in(ReturnReason::values())],
-            'courier' => ['sometimes', 'string', 'max:60'],
+            'courier' => ['sometimes', 'string', 'max:60', 'regex:/^\P{Cc}+$/u'],
         ];
     }
 

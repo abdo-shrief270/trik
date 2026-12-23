@@ -12,7 +12,8 @@ use Modules\Orders\Application\OrderExports;
 use Throwable;
 
 /**
- * Hourly, on every shard: deletes the files of orders exports (W5) past their time, and closes the ones never finished. Workspace ids are read on the owner
+ * Hourly, on every shard: deletes the files of orders exports (W5) past their time, and closes the ones never
+ * finished; and the files of deleted workspaces. Workspace ids are read on the owner
  * connection; the work runs inside each workspace. One workspace failing doesn't stop the others.
  */
 final class ExpireExportsCommand extends Command
@@ -39,7 +40,13 @@ final class ExpireExportsCommand extends Command
                 }
             }
         }
-        $this->info("Orders exports: {$n} expired, {$failed} workspace(s) failed.");
+        try {
+            $n += OrderExports::sweep();
+        } catch (Throwable $e) {
+            report($e);
+            $failed++;
+        }
+        $this->info("Orders exports: {$n} expired, {$failed} failure(s).");
 
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }

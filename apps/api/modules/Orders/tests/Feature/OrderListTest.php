@@ -70,7 +70,7 @@ it('filters by payment, courier, store and day', function (): void {
         ->and(listedOrders($h, 'source=chat'))->toBe(['#2'])
         ->and(listedOrders($h, 'payment=cod&courier=jt'))->toBe([]);
 
-    foreach (['payment=card', 'source=amazon', 'placed_from=yesterday', 'q=x', 'profit=maybe', 'courier='.str_repeat('x', 61)] as $bad) {
+    foreach (['q=%FF%FE', 'placed_from=0001-01-01', 'payment=card', 'source=amazon', 'placed_from=yesterday', 'q=x', 'profit=maybe', 'courier='.str_repeat('x', 61)] as $bad) {
         inboxAs($h)->getJson('/v1/orders?'.$bad)->assertUnprocessable();
     }
 });
@@ -282,6 +282,16 @@ describe('exports', function (): void {
         inWs($this->ws, fn () => (new BuildOrderExport($ready))->failed(new RuntimeException('late')));
         expect($status($ready))->toBe('ready')->and(Storage::disk('local')->allFiles())->toHaveCount(1)
             ->and(glob(sys_get_temp_dir().'/trik-orders-*'))->toBe([]);
+    });
+
+    it('deletes the files of a deleted workspace, which no row leads to', function (): void {
+        $disk = Storage::disk('local');
+        $disk->put('order-exports/gone/old.csv', 'x');
+        $disk->put('order-exports/gone/new.csv', 'x');
+        $disk->put('contact-exports/other/old.csv', 'x');
+        touch($disk->path('order-exports/gone/old.csv'), now()->subHours(97)->getTimestamp());
+        touch($disk->path('contact-exports/other/old.csv'), now()->subHours(97)->getTimestamp());
+        expect(OrderExports::sweep())->toBe(1)->and($disk->allFiles())->toEqualCanonicalizing(['order-exports/gone/new.csv', 'contact-exports/other/old.csv']);
     });
 
     it('deletes the file when it expires, and at once when a customer is erased', function (): void {
