@@ -15,6 +15,8 @@ export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'cont
 export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns' | 'automations' | 'billing' | 'reports' | 'crm'
   // settings sections of the UI refresh (S11, S12, S18 to S20, S22, S28)
   | 'instagram' | 'messenger' | 'webchat' | 'payment_links' | 'deposits' | 'ai_agent' | 'ai_assist' | 'chat_commerce' | 'developer_api' | 'profit' | 'couriers'
+  // reports on other modules' numbers
+  | 'ad_spend' | 'supervision'
 
 /** On everywhere unless Trik turns them off: shown while the list is loading, so the shell never starts empty. */
 export const CORE_FEATURES: readonly ShellFeature[] = ['inbox', 'orders']
@@ -89,6 +91,11 @@ export function featureForPath(path: string): ShellFeature | null {
   if (under('/automations')) return 'automations'
   // the reports area (#140–#145); the confirmation report is older and comes with orders
   if (under('/reports/confirmation')) return 'orders'
+  // reports on other modules' numbers: profit and ads (#222–#224), couriers (#203), the live view and quality (WP27)
+  if (under('/reports/profit')) return 'profit'
+  if (under('/reports/ads')) return 'ad_spend'
+  if (under('/reports/couriers')) return 'couriers'
+  if (under('/reports/agents/live') || under('/reports/agents/quality')) return 'supervision'
   if (under('/reports')) return 'reports'
   return null
 }
