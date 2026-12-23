@@ -21,7 +21,7 @@ const checkout = computed(() => (view.value === 'open' ? outsideUrl(link.value?.
 
 const money = (amount: number | null) => formatMoney(amount === null || !link.value ? null : { amount, currency: link.value.currency }, locale.value)
 const when = (iso: string | null) => formatDateTime(iso, locale.value)
-const order = computed(() => `#${orderNo(link.value?.order_number)}`)
+const order = computed(() => orderTag(link.value?.order_number))
 const card = 'rounded-card border border-line bg-surface'
 const row = 'flex items-baseline justify-between gap-4 py-2'
 const badge = 'grid size-12 place-items-center rounded-pill'

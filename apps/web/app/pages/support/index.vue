@@ -55,7 +55,7 @@ const summary = computed(() => {
     <template #topbar><span class="min-w-0 text-caption text-muted max-md:order-last max-md:w-full">{{ t('support.topNote') }}</span></template>
 
     <div class="flex items-center gap-3 px-gutter py-3">
-      <UiSearchField v-model="search" :label="t('support.search')" class="w-full md:w-72" />
+      <UiSearchField v-model="search" :label="t('support.search')" :placeholder="t('support.search')" class="w-full md:w-72" />
       <p v-if="tickets?.length" class="ms-auto shrink-0 text-caption text-muted max-md:hidden">{{ summary }}</p>
     </div>
     <!-- the views, where the side panel is folded -->
@@ -79,7 +79,7 @@ const summary = computed(() => {
       <li v-for="tk in rows" :key="tk.id" class="border-b border-line-soft">
         <NuxtLink :to="`/support/${tk.id}`" class="flex items-start gap-2 px-gutter py-3 hover:bg-surface-hover" :class="tk.status === 'waiting' ? 'bg-surface-selected' : ''">
           <span class="min-w-0 flex-1">
-            <span class="line-clamp-2 font-semibold break-words" dir="auto">{{ tk.subject }}</span>
+            <span class="line-clamp-2 font-semibold break-words"><bdi>{{ tk.subject }}</bdi></span>
             <span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-caption text-muted">
               <UiChip tone="out"><bdi dir="ltr">#{{ tk.number }}</bdi></UiChip><UiChip :tone="TICKET_TONE[tk.status]">{{ t(`support.status.${tk.status}`) }}</UiChip>
               <bdi class="ms-auto">{{ formatDateTime(tk.updated_at, locale) }}</bdi>
@@ -91,7 +91,7 @@ const summary = computed(() => {
     </ul>
     <UiTable v-else :caption="t('support.mine')" :columns="columns" :rows="rows" row-key="id" :row-to="(tk: Ticket) => `/support/${tk.id}`" class="!rounded-none !border-x-0">
       <template #cell-subject="{ row }">
-        <span class="line-clamp-2 break-words" dir="auto">{{ row.subject }}</span>
+        <span class="line-clamp-2 break-words"><bdi>{{ row.subject }}</bdi></span>
         <span v-if="several && workspaceName(row.workspace_id)" class="block text-caption font-normal text-muted">{{ workspaceName(row.workspace_id) }}</span>
       </template>
       <template #cell-number="{ row }"><UiChip tone="out"><bdi dir="ltr">#{{ row.number }}</bdi></UiChip></template>

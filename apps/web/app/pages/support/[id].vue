@@ -108,11 +108,12 @@ const fact = 'flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0'
       <UiButton to="/support" icon="arrowStart" :label="t('support.back')" variant="ghost" size="sm" />
       <template v-if="ticket">
         <div class="min-w-0 flex-1">
-          <h1 class="truncate font-semibold" dir="auto"><span class="rtl:text-right">{{ ticket.subject }}</span></h1>
+          <h1 class="truncate font-semibold"><bdi>{{ ticket.subject }}</bdi></h1>
           <p class="truncate text-caption text-muted"><bdi dir="ltr">#{{ ticket.number }}</bdi> · {{ t('support.openedAt', { when: when(ticket.created_at) }) }}</p>
         </div>
         <UiChip :tone="TICKET_TONE[ticket.status]">{{ t(`support.status.${ticket.status}`) }}</UiChip>
       </template>
+      <h1 v-else class="font-semibold">{{ t('support.title') }}</h1>
     </template>
 
     <template v-if="ticket">
@@ -123,7 +124,7 @@ const fact = 'flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0'
             <span v-else class="grid size-8 shrink-0 place-items-center rounded-pill bg-night"><BrandMark tone="ink" :size="18" /></span>
             <div class="min-w-0 flex-1">
               <p class="mb-1 text-caption"><strong class="font-semibold">{{ e.mine ? t('support.you') : e.author ? t('support.fromTrik', { name: e.author }) : t('support.title') }}</strong> <span class="text-muted">· <bdi>{{ when(e.at) }}</bdi></span></p>
-              <p class="w-fit max-w-full rounded-card border px-3 py-2 break-words whitespace-pre-line" :class="e.mine ? 'border-line bg-surface' : 'border-indigo/25 bg-surface-selected'" dir="auto">{{ e.body }}</p>
+              <p class="w-fit max-w-full rounded-card border px-3 py-2 break-words whitespace-pre-line" :class="e.mine ? 'border-line bg-surface' : 'border-indigo/25 bg-surface-selected'" dir="auto">{{ e.access ? (e.body ?? '').replace(e.access.url, '').trim() : e.body }}</p>
               <SupportAccessCard v-if="e.access" :key="e.access.token" :workspace="e.access.workspace" :token="e.access.token" @changed="loadAccess" />
             </div>
           </li>

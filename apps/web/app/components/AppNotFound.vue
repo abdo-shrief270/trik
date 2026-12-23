@@ -57,7 +57,7 @@ watch(canSearch, (yes) => { if (yes && q.value && !searched.value) void search()
 // what was found belongs to the workspace it was found in
 watch(() => session.workspaceId, () => { found.value = null; searched.value = '' })
 const results = computed(() => [
-  ...(found.value?.orders ?? []).map((o) => ({ id: `o:${o.id}`, to: `/orders/${o.id}`, title: t('appNotFound.order', { number: `#${orderNo(o.number)}` }), hint: [o.customer_name, formatMoney({ amount: o.total, currency: o.currency }, locale.value)].filter(Boolean).join(' · '), avatar: o.customer_name ?? '#' })),
+  ...(found.value?.orders ?? []).map((o) => ({ id: `o:${o.id}`, to: `/orders/${o.id}`, title: t('appNotFound.order', { number: orderTag(o.number) }), hint: [o.customer_name, formatMoney({ amount: o.total, currency: o.currency }, locale.value)].filter(Boolean).join(' · '), avatar: o.customer_name ?? '#' })),
   ...(found.value?.customers ?? []).map((c) => ({ id: `c:${c.id}`, to: `/contacts/${c.id}`, title: c.name ?? formatPhone(c.phone), hint: c.name ? formatPhone(c.phone) : '', avatar: c.name ?? '#' })),
 ])
 
@@ -80,7 +80,7 @@ const row = 'flex items-center gap-3 px-3.5 py-2.5 hover:bg-surface-hover max-md
       <p class="mt-3 text-caption text-muted">{{ t('appNotFound.opened') }} <code class="ms-1 rounded-chip bg-surface-sunken px-1.5 py-0.5 font-mono break-all text-ink" dir="ltr">{{ opened }}</code></p>
 
       <form v-if="canSearch" class="mt-4 flex gap-2" role="search" @submit.prevent="search">
-        <UiSearchField v-model="q" :label="t('appNotFound.search')" class="min-w-0 flex-1" />
+        <UiSearchField v-model="q" :label="t('appNotFound.search')" :placeholder="t('appNotFound.search')" class="min-w-0 flex-1" />
         <UiButton type="submit" variant="secondary" :loading="searching" class="max-md:h-11">{{ t('appNotFound.searchButton') }}</UiButton>
       </form>
       <UiAlert v-if="failure" tone="danger" live="assertive" class="mt-3">{{ failure }}</UiAlert>
@@ -109,7 +109,7 @@ const row = 'flex items-center gap-3 px-3.5 py-2.5 hover:bg-surface-hover max-md
       </section>
 
       <p class="mt-4 text-caption text-muted">
-        <template v-if="session.workspace">{{ t('appNotFound.where', { workspace: session.workspace.name ?? '' }) }} </template>
+        <template v-if="session.workspace">{{ t('appNotFound.where', { workspace: session.workspace.name ?? '' }) }}</template>{{ ' ' }}
         <i18n-t v-if="session.workspaces.length > 1" keypath="appNotFound.other" tag="span"><template #switch><button type="button" class="relative text-indigo hit-44 hover:underline" aria-haspopup="dialog" @click="switching = true">{{ t('appNotFound.switch') }}</button></template></i18n-t>
         {{ ' ' }}
         <i18n-t keypath="appNotFound.missing" tag="span"><template #support><NuxtLink :to="{ path: '/support', query: { from: route.path.slice(0, 200), new: '1' } }" class="relative text-indigo hit-44 hover:underline">{{ t('appNotFound.support') }}</NuxtLink></template></i18n-t>

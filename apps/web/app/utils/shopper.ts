@@ -1,4 +1,5 @@
 import type { components } from '~/types/api'
+import { orderNo } from '../../layers/ui/utils/format'
 
 /**
  * The two pages a shop's customer opens from a chat: paying a link (A14, C2, C3) and following an order (C1). Pure
@@ -28,6 +29,9 @@ export function outsideUrl(value: string | null | undefined): string | null {
     return null
   }
 }
+
+/** An order number as text ("#1048"), kept left to right inside an Arabic sentence (invisible isolates). */
+export const orderTag = (number: string | number | null | undefined): string => `\u2066#${orderNo(number)}\u2069`
 
 /** What the payment page shows: an open link past its time is expired, whatever the last answer said. */
 export function payView(page: Pick<PaymentPage, 'status' | 'expires_at'>, now: number = Date.now()): PaymentPage['status'] {

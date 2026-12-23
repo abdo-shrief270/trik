@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A7. The API's signed verification link redirects here after marking the email verified.
-definePageMeta({ layout: 'auth', auth: 'public' })
+definePageMeta({ layout: 'auth', auth: 'public', authTopLogo: true })
 const { t } = useI18n()
 const session = useSessionStore()
 const { can, loaded } = usePermissions()

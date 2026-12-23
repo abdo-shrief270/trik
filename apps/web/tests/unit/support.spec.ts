@@ -32,7 +32,7 @@ describe('requests to support', () => {
     const workspace = '0190a1b2-0000-7000-8000-000000000001'
     const token = 'aB3'.repeat(16)
     const link = (origin: string, path = '/settings/team') => `${origin}${path}?workspace=${workspace}&support_request=${token}`
-    expect(accessRequestIn(`Please open ${link(app)}.`, app)).toEqual({ workspace, token })
+    expect(accessRequestIn(`Please open ${link(app)}.`, app)).toEqual({ workspace, token, url: `${link(app)}.` })
     expect(accessRequestIn(link('https://app.trik.example.evil.test'), app)).toBeNull()
     expect(accessRequestIn(link(app, '/settings/billing'), app)).toBeNull()
     expect(accessRequestIn(`${app}/settings/team?workspace=x&support_request=${token}`, app)).toBeNull()

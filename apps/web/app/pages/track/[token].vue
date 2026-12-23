@@ -8,7 +8,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const page = useShopperPage<TrackingPage>('track', String(route.params.token ?? ''), TRACK_TOKEN)
 const order = page.data
-useHead({ title: () => (order.value ? t('trackPage.order', { number: `#${orderNo(order.value.number)}` }) : t('trackPage.title')) })
+useHead({ title: () => (order.value ? t('trackPage.order', { number: orderTag(order.value.number) }) : t('trackPage.title')) })
 
 const steps = computed(() => trackSteps((order.value?.steps ?? []).map((s) => ({ key: s.key, at: s.at }))))
 const head = computed(() => (order.value ? trackHead(order.value, steps.value) : 'placed'))
@@ -34,7 +34,7 @@ const card = 'mt-4 rounded-card border border-line bg-surface px-3.5 py-3'
 </script>
 
 <template>
-  <ShopperPage :status="page.status.value" :store="order?.store" :about="order ? t('trackPage.order', { number: `#${orderNo(order.number)}` }) : ''" :by="t('shopper.trackedBy')" :retrying="page.working.value" @retry="page.load">
+  <ShopperPage :status="page.status.value" :store="order?.store" :about="order ? t('trackPage.order', { number: orderTag(order.number) }) : ''" :by="t('shopper.trackedBy')" :retrying="page.working.value" @retry="page.load">
     <template v-if="order">
       <h1 class="font-display text-display font-bold tracking-[-0.02em]">{{ t(`trackPage.head.${head}`) }}</h1>
       <p class="mt-1 text-muted">{{ lead }}</p>
@@ -48,7 +48,7 @@ const card = 'mt-4 rounded-card border border-line bg-surface px-3.5 py-3'
             aria-hidden="true"
           >
             <UiIcon v-if="s.state === 'done'" :name="['cancelled', 'returned'].includes(s.key) ? 'x' : 'check'" :size="13" />
-            <span v-else-if="s.state === 'current'" class="size-2 rounded-pill bg-white" />
+            <span v-else-if="s.state === 'current'" class="size-2 rounded-pill bg-current" />
           </span>
           <div class="min-w-0 pt-px">
             <p :class="s.state === 'next' ? 'text-muted' : 'font-medium'">{{ label(s.key) }}<span v-if="s.state !== 'current'" class="sr-only">: {{ t(s.state === 'done' ? 'trackPage.steps.done' : 'trackPage.steps.next') }}</span></p>
@@ -78,8 +78,8 @@ const card = 'mt-4 rounded-card border border-line bg-surface px-3.5 py-3'
         <p v-if="order.payment_method === 'cod'" class="text-caption text-muted">{{ t('trackPage.cod') }}</p>
         <ul v-if="order.items.length" class="mt-2.5 divide-y divide-line-soft border-t border-line-soft">
           <li v-for="(item, i) in order.items" :key="i" class="pt-2.5 pb-2 last:pb-0">
-            <p class="font-medium break-words" dir="auto">{{ item.title }}</p>
-            <p class="text-caption text-muted"><bdi v-if="item.variant">{{ item.variant }}</bdi><template v-if="item.variant"> · </template><bdi>×{{ formatNumber(item.quantity, locale) }}</bdi></p>
+            <p class="font-medium break-words"><bdi>{{ item.title }}</bdi></p>
+            <p class="text-caption text-muted"><bdi v-if="item.variant">{{ item.variant }}</bdi><template v-if="item.variant"> · </template><bdi dir="ltr">×{{ formatNumber(item.quantity, locale) }}</bdi></p>
           </li>
         </ul>
       </div>
