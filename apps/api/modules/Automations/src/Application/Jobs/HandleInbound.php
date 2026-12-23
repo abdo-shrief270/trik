@@ -22,7 +22,8 @@ use Throwable;
  * query for the customers' phones, one for those in the middle of a confirmation (their messages are the
  * confirmation's: never answered by an automation), one for recent campaign messages when a "campaign reply"
  * automation matched; then each entry (Enrollment). The trigger key is the customer's message: a retry starts nothing
- * twice.
+ * twice. A "message received" automation held back for a keyword or button answer (`fallback`) starts only when no
+ * answer's run started (blocked, once per customer, cooldown, the daily limit, its conditions).
  */
 final class HandleInbound implements ShouldQueue
 {
@@ -34,7 +35,7 @@ final class HandleInbound implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [10, 60];
 
-    /** @param list<array{contact_id: string, conversation_id: string, number_id: string|null, message_id: string, reply_id?: string|null, matches: list<array{automation_id: string, version_id: string, trigger: string, keyword: string|null}>}> $items */
+    /** @param list<array{contact_id: string, conversation_id: string, number_id: string|null, message_id: string, reply_id?: string|null, matches: list<array{automation_id: string, version_id: string, trigger: string, keyword: string|null, fallback?: bool}>}> $items */
     public function __construct(public readonly array $items) {}
 
     public function handle(Enrollment $enrollment, ContactDirectory $contacts, ActiveConfirmations $confirmations, CampaignRecipients $campaigns, TenantContext $tenant): void
@@ -57,7 +58,15 @@ final class HandleInbound implements ShouldQueue
             if ($phone === null || isset($busy[$phone])) {
                 continue;
             }
-            foreach ($item['matches'] as $m) {
+            // a "message received" automation held back for a keyword or button answer starts when no answer's run did
+            $answered = false;
+            $key = 'msg:'.$item['message_id'];
+            $matches = $item['matches'];
+            usort($matches, fn (array $a, array $b): int => (int) ($a['fallback'] ?? false) <=> (int) ($b['fallback'] ?? false));
+            foreach ($matches as $m) {
+                if (($m['fallback'] ?? false) === true && $answered) {
+                    continue;
+                }
                 $context = ['message_id' => $item['message_id'], 'number_id' => $item['number_id'], 'conversation_id' => $item['conversation_id']];
                 if ($m['trigger'] === TriggerType::CampaignReply->value) {
                     $sent = $recent[$phone] ?? null;
@@ -73,10 +82,17 @@ final class HandleInbound implements ShouldQueue
                     $context['reply_id'] = $item['reply_id']; // branches read it (`message.reply_id`, #66)
                 }
                 try {
-                    $enrollment->enter($m['automation_id'], $item['contact_id'], TriggerType::from($m['trigger']), 'msg:'.$item['message_id'], $context);
+                    $result = $enrollment->enter($m['automation_id'], $item['contact_id'], TriggerType::from($m['trigger']), $key, $context);
+                    // answered when this message's own run is there: started now, or by an earlier try of this job (then
+                    // enter() says `duplicate`, or `once` or `cooldown` because of that very run). Another message's live
+                    // run (`duplicate` too) answers nothing here: the fallback starts
+                    if (! $answered && in_array($m['trigger'], [TriggerType::Keyword->value, TriggerType::ButtonReply->value], true)) {
+                        $answered = $result === 'started' || $enrollment->startedBy($m['automation_id'], $key);
+                    }
                 } catch (Throwable $e) {
                     report($e);
                     $failed = $e;
+                    $answered = true; // unknown: never a second answer next to one that may have started
                 }
             }
         }

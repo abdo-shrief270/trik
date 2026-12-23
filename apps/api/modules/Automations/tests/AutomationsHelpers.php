@@ -53,7 +53,7 @@ function autoLive(array $headers, array $definition, string $name = 'Rule', arra
 function autoSent(string $ws, string $phone): array
 {
     return inWs($ws, fn (): array => DB::table('whatsapp_messages')->where('direction', 'out')->where('contact_phone', $phone)
-        ->orderBy('created_at')->get()->map(fn (object $m): array => ['body' => json_decode((string) $m->body, true), 'automatic' => (bool) $m->automatic, 'status' => $m->status])->all());
+        ->orderBy('created_at')->orderBy('id')->get()->map(fn (object $m): array => ['body' => json_decode((string) $m->body, true), 'automatic' => (bool) $m->automatic, 'status' => $m->status])->all());
 }
 
 /** @return list<object> */

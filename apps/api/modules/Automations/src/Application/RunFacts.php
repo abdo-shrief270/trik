@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Automations\Application;
 
+use Modules\Automations\Domain\NameMask;
 use Modules\Commerce\Application\AbandonedCarts;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactDirectory;
@@ -28,6 +29,9 @@ final class RunFacts
     /** @var array<string, mixed> */
     private array $memo = [];
 
+    /** A test run for someone without `contacts.contacts.view`: the name variables read masked (NameMask). */
+    private bool $maskNames = false;
+
     /** @param array<string, mixed> $context the run's context (order_id, cart_id, keyword…) */
     public function __construct(public readonly string $contactId, public readonly array $context) {}
 
@@ -36,6 +40,14 @@ final class RunFacts
     {
         /** @var array{id: string, name: string|null, phone: string, language: string|null, attributes: array<string, mixed>, blocked: bool}|null */
         return $this->once('contact', fn (): ?array => app(ContactDirectory::class)->details($this->contactId));
+    }
+
+    /** The name variables read masked from now on (a test run for someone who may not see customers). */
+    public function maskingNames(): self
+    {
+        $this->maskNames = true;
+
+        return $this;
     }
 
     /** ar or en: the contact's language, else Arabic. */
@@ -118,8 +130,8 @@ final class RunFacts
             $order = str_starts_with($name, 'order.') ? $this->order() : null;
             $cart = str_starts_with($name, 'cart.') ? $this->cart() : null;
             $out[$name] = match ($name) {
-                'contact.name' => $this->contact()['name'] ?? null,
-                'contact.first_name' => self::firstName($this->contact()['name'] ?? null),
+                'contact.name' => $this->maskNames ? NameMask::mask($this->contact()['name'] ?? null) : ($this->contact()['name'] ?? null),
+                'contact.first_name' => $this->maskNames ? NameMask::mask(self::firstName($this->contact()['name'] ?? null)) : self::firstName($this->contact()['name'] ?? null),
                 'order.number' => $order?->number,
                 'order.total' => $order === null ? null : WorkspaceLocale::money($order->total, $order->currency, $language),
                 'order.status' => $order?->status->value,

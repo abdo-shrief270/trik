@@ -79,7 +79,7 @@ describe('chat links', function (): void {
             ->and($link['number_id'])->toBe($this->number->id) // the first connected number by default
             ->and($link['whatsapp_url'])->toBe('https://wa.me/201000000000?text='.rawurlencode("عايز أعرف أكتر\n\nref: {$link['code']}"))
             ->and($link['utm'])->toBe(['source' => 'ig', 'medium' => 'bio', 'campaign' => null])
-            ->and($link['stats'])->toBe(['clicks' => 0, 'visitors' => 0, 'conversations' => 0, 'orders' => 0, 'delivered_orders' => 0, 'delivered_revenue' => 0, 'currency' => null]);
+            ->and($link['stats'])->toBe(['clicks' => 0, 'visitors' => 0, 'conversations' => 0, 'orders' => 0, 'delivered_orders' => 0, 'delivered_revenue' => 0, 'currency' => null, 'attribution_days' => 7]);
 
         inboxAs($this->owner['headers'])->getJson('/v1/chat-links')->assertOk()->assertJsonPath('data.0.id', $link['id'])->assertJsonCount(1, 'data');
         inboxAs($this->owner['headers'])->getJson('/v1/chat-links?active=0')->assertOk()->assertJsonCount(0, 'data');

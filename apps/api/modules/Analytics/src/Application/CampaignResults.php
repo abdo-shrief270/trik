@@ -47,7 +47,7 @@ final class CampaignResults
         }
         $summary = $this->summary($campaign, $this->stats->many([$campaignId]), $this->costs->broadcasts([$campaignId]));
         $currency = $this->locale->get($workspaceId)['currency'];
-        $a = $campaign['started_at'] === null ? null : DB::selectOne(self::ATTRIBUTION, [$campaignId, $days, $days, $currency, $days, $days]);
+        $a = $campaign['started_at'] === null ? null : DB::selectOne(self::ATTRIBUTION, [$workspaceId, $campaignId, $days, $days, $currency, $days, $days]);
         $orders = (int) ($a->orders ?? 0);
 
         return [
@@ -96,29 +96,30 @@ final class CampaignResults
      * the messages, index ranges elsewhere). Row-level security keeps it in the workspace.
      */
     private const string ATTRIBUTION = <<<'SQL'
-        with s as materialized (
+        with p as (select ?::uuid as ws),
+        s as materialized (
             select contact_phone, min(coalesce(sent_at, created_at)) as at
-            from whatsapp_broadcast_sends where broadcast_id = ?::uuid and status in ('sent', 'delivered', 'read')
+            from whatsapp_broadcast_sends where workspace_id = (select ws from p) and broadcast_id = ?::uuid and status in ('sent', 'delivered', 'read')
             group by contact_phone
         ),
         w as (select min(at) as lo, max(at) + make_interval(days => ?) as hi from s),
         replied as (
             select count(distinct s.contact_phone) as n from s
-            join whatsapp_messages m on m.contact_phone = s.contact_phone and m.direction = 'in'
+            join whatsapp_messages m on m.workspace_id = (select ws from p) and m.contact_phone = s.contact_phone and m.direction = 'in'
              and m.created_at >= s.at and m.created_at < s.at + make_interval(days => ?)
             where m.created_at >= (select lo from w) and m.created_at < (select hi from w)
         ),
         orders as (
             select count(*) as n, coalesce(sum(o.total) filter (where o.currency = ?), 0) as revenue from (
                 select distinct o.id, o.total, o.currency from s
-                join orders_orders o on o.customer_phone = s.contact_phone and o.placed_at >= s.at and o.placed_at < s.at + make_interval(days => ?)
+                join orders_orders o on o.workspace_id = (select ws from p) and o.customer_phone = s.contact_phone and o.placed_at >= s.at and o.placed_at < s.at + make_interval(days => ?)
                 where o.placed_at >= (select lo from w) and o.placed_at < (select hi from w)
             ) o
         ),
         opted as (
             select count(distinct c.id) as n from s
-            join contacts_contacts c on c.phone = s.contact_phone
-            join contacts_consents k on k.contact_id = c.id and k.purpose = 'marketing' and k.status = 'revoked'
+            join contacts_contacts c on c.workspace_id = (select ws from p) and c.phone = s.contact_phone
+            join contacts_consents k on k.workspace_id = c.workspace_id and k.contact_id = c.id and k.purpose = 'marketing' and k.status = 'revoked'
              and k.created_at >= s.at and k.created_at < s.at + make_interval(days => ?)
             where k.created_at >= (select lo from w) and k.created_at < (select hi from w)
         )
