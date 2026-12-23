@@ -178,6 +178,7 @@ const date = (iso: string | null | undefined) => when(iso) || '—'
     </template>
 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('contacts.noAccess.title')" :body="t('contacts.noAccess.body')" />
+    <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
     <template v-else-if="error">
       <UiProblemState v-if="error.status === 404" kind="not-found" centered class="m-auto" :title="t('customers.profile.notFoundTitle')" :body="t('customers.profile.notFoundBody')">
         <UiButton to="/contacts" variant="secondary" size="sm">{{ t('customers.profile.backToList') }}</UiButton>

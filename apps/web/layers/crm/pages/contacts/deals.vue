@@ -125,13 +125,13 @@ const losing = ref<{ deal: Deal; stage: Stage } | null>(null)
 const lostOpen = ref(false)
 const lostBusy = ref(false)
 const lostFailure = ref('')
-function askMove(d: Deal, to: Stage) {
+async function askMove(d: Deal, to: Stage): Promise<void> {
   if (d.stage_id === to.id || !mayManage.value) return
   if (to.kind === 'lost') {
     losing.value = { deal: d, stage: to }
     lostFailure.value = ''
     lostOpen.value = true
-  } else void move(d, to)
+  } else await move(d, to)
 }
 async function move(d: Deal, to: Stage, lost?: { reason: string | null; note: string | null }): Promise<boolean> {
   const from = stageOf(d)
@@ -160,12 +160,18 @@ async function move(d: Deal, to: Stage, lost?: { reason: string | null; note: st
 }
 /** From a card's own menu or buttons: the card leaves its place, and the keyboard goes with it (or stays with the stage, on a phone). */
 async function moveCard(d: Deal, to: Stage) {
-  askMove(d, to)
+  const moving = askMove(d, to)
   if (to.kind === 'lost' || d.stage_id === to.id) return
-  await nextTick()
-  await nextTick()
-  const card = [...document.querySelectorAll<HTMLElement>('[data-deal]')].find((x) => x.dataset.deal === d.id)
-  ;(card?.querySelector<HTMLElement>('h3 button') ?? document.querySelector<HTMLElement>('[data-shown-stage]'))?.focus()
+  const follow = async () => {
+    await nextTick()
+    await nextTick()
+    const card = [...document.querySelectorAll<HTMLElement>('[data-deal]')].find((x) => x.dataset.deal === d.id)
+    ;(card?.querySelector<HTMLElement>('h3 button') ?? document.querySelector<HTMLElement>('[data-shown-stage]'))?.focus()
+  }
+  await follow()
+  await moving
+  // refused: the card went back, and the focus must not be lost with it
+  if (document.activeElement === document.body) await follow()
 }
 async function lose(reason: string | null, note: string | null) {
   if (!losing.value || lostBusy.value) return
@@ -179,7 +185,7 @@ function dropOn(s: Stage) {
   const d = dragging.value
   over.value = null
   dragging.value = null
-  if (d) askMove(d, s)
+  if (d) void askMove(d, s)
 }
 
 const settings = ref(false)
@@ -225,6 +231,7 @@ const empty = computed(() => !!pipeline.value && !owner.value && view.value === 
     </template>
 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('crm.deals.denied')" :body="t('crm.denied')" />
+    <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
     <UiErrorState v-else-if="error && !pipeline" centered class="m-auto" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" support-to="/support" @retry="reloadPipeline" />
     <UiSkeletonRows v-else-if="!pipeline" v-show="waiting" class="p-4" shape="cards" :rows="6" />
     <div v-else class="flex min-h-full flex-col gap-3 py-3 max-md:[&>*]:shrink-0 md:px-gutter">
@@ -323,7 +330,7 @@ const empty = computed(() => !!pipeline.value && !owner.value && view.value === 
       </section>
     </div>
 
-    <DealDrawer v-model="drawer" :deal="picked" :stages="stages" :start-in="startIn" :contact="forContact" :reason="picked ? reasonOf(picked) : null" :may-manage="mayManage" @saved="saved" @removed="removed" @move="picked && askMove(picked, $event)" />
+    <DealDrawer v-model="drawer" :deal="picked" :stages="stages" :start-in="startIn" :contact="forContact" :reason="picked ? reasonOf(picked) : null" :may-manage="mayManage" @saved="saved" @removed="removed" @move="(s) => { if (picked) void askMove(picked, s) }" />
     <DealLostDialog v-model="lostOpen" :deal="losing?.deal ?? null" :reasons="reasons" :loading="lostBusy" :failure="lostFailure" @submit="lose" />
     <PipelineDialog v-if="pipeline" v-model="settings" :pipeline="pipeline" @saved="pipelineSaved" />
     <PipelineReport v-model="reporting" />

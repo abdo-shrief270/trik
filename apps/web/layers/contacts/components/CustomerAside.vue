@@ -113,11 +113,11 @@ const stats = computed(() => {
         <p v-else-if="!orders.length" class="text-caption text-muted">{{ t('customers.orders.none') }}</p>
         <ul v-else class="divide-y divide-line-soft">
           <li v-for="o in orders" :key="o.id">
-            <NuxtLink :to="`/orders/${o.id}`" class="flex min-h-9 items-center gap-2 py-1.5 hover:bg-surface-hover">
+            <NuxtLink :to="`/orders/${o.id}`" class="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 hover:bg-surface-hover">
               <bdi dir="ltr" class="font-semibold text-indigo">#{{ orderNo(o.number) }}</bdi>
               <OrderStateChip :status="o.status" />
-              <bdi class="ms-auto tabular-nums">{{ formatMoney(o.total, locale) }}</bdi>
-              <span class="text-caption text-muted">{{ date(o.placed_at) }}</span>
+              <bdi class="ms-auto whitespace-nowrap tabular-nums">{{ formatMoney(o.total, locale) }}</bdi>
+              <span class="ms-auto text-caption whitespace-nowrap text-muted">{{ date(o.placed_at) }}</span>
             </NuxtLink>
           </li>
         </ul>

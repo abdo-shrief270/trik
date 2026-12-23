@@ -36,6 +36,8 @@ const maySegment = computed(() => view('crm') === 'on' && can('contacts.segments
 /** Until the permissions are known, a number searched before is kept (the API refuses it if it may not be asked). */
 const seesPhones = computed(() => !permsLoaded.value || maySearch.value)
 const phone = useMediaQuery('(max-width: 47.99rem)', false)
+/** Room for "Added": not beside the side panel on a small desktop, nor on a tablet. */
+const roomy = useMediaQuery('(min-width: 80rem)', true)
 
 const fromQuery = (v: unknown) => (typeof v === 'string' ? v.slice(0, 100) : '')
 /** What the box held when typing paused (or Enter): the list follows this, not every keystroke. */
@@ -135,8 +137,8 @@ const columns = computed<TableColumn[]>(() => [
   { id: 'orders', label: t('customers.value.orders'), numeric: true },
   { id: 'delivered', label: t('customers.value.delivered'), numeric: true },
   { id: 'refused', label: t('customers.value.refusal'), numeric: true },
-  // with a customer open the table needs the room, and the panel says when they were first seen
-  ...(picked.value && asideOpen.value ? [] : [{ id: 'created_at', label: t('contacts.col.added'), class: 'whitespace-nowrap' }]),
+  // on a smaller screen, or with a customer open, the table needs the room; the panel says when they were first seen
+  ...(!roomy.value || (picked.value && asideOpen.value) ? [] : [{ id: 'created_at', label: t('contacts.col.added'), class: 'whitespace-nowrap' }]),
 ])
 const num = (n: number) => formatNumber(n, locale.value)
 const pct = (r: number | null | undefined) => (r === null || r === undefined ? '—' : formatPercent(r, locale.value, 0))
@@ -169,6 +171,7 @@ const emptyKey = computed(() => (search.value.state === 'ready' && search.value.
     </template>
 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('contacts.noAccess.title')" :body="t('contacts.noAccess.body')" />
+    <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
     <div v-else class="flex flex-col gap-3 py-3 md:px-gutter [&>*]:shrink-0">
       <div class="flex flex-wrap items-start gap-2 max-md:px-gutter">
         <UiSearchField v-model="typed" class="w-full md:w-72" data-customers-search :label="t('customers.search.label')" :placeholder="t(!permsLoaded || maySearch ? 'customers.search.placeholderAny' : 'customers.search.placeholderName')" :debounce="350" :hint="searchHint" @search="settled = $event" />
@@ -205,7 +208,7 @@ const emptyKey = computed(() => (search.value.state === 'ready' && search.value.
         :columns="columns"
         :rows="rows"
         stack
-        :stack-below="680"
+        :stack-below="740"
         clickable
         :current="pickedId"
         :loading="waiting || loading"

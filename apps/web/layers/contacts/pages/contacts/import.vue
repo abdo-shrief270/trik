@@ -268,6 +268,7 @@ const stepIndex = computed(() => STEPS.indexOf(step.value))
     <UiProblemState v-if="unavailable" kind="feature-off" centered class="m-auto" :title="t('customers.unavailable.title')" :body="t('customers.unavailable.body')" />
     <UiProblemState v-else-if="loaded && !mayImport" kind="permission" centered class="m-auto" :title="t('customers.import.noPermission.title')" :body="t('customers.import.noPermission.body')" />
 
+    <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
     <div v-else class="grid gap-4 px-gutter py-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start desk:grid-cols-[minmax(0,1fr)_22.5rem]">
       <div class="min-w-0 space-y-4">
         <!-- 1. the file -->

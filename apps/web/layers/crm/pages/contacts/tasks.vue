@@ -169,6 +169,7 @@ const pickWhen = (key: string) => void setQuery({ status: undefined, when: when.
     </template>
 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('crm.tasks.denied')" :body="t('crm.denied')" />
+    <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
     <div v-else class="flex flex-col gap-3.5 py-4 md:px-gutter [&>*]:shrink-0">
       <template v-if="phone">
         <UiSegmented v-model="status" block class="mx-4 !w-auto sm:mx-5" :label="t('crm.tasks.statusLabel')" :options="statuses" />

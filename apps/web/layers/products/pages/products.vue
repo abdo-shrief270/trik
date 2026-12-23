@@ -145,6 +145,7 @@ const anyStore = computed(() => rows.value.some((p) => p.source === 'store'))
 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('products.denied')" :body="t('crm.denied')" />
 
+    <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
     <!-- the back-in-stock alerts -->
     <div v-else-if="alerts" class="flex flex-col gap-3 px-gutter py-4 [&>*]:shrink-0">
       <h2 class="text-h2 font-semibold">{{ t(`products.alerts.list.${alerts}`) }}</h2>

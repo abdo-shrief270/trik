@@ -265,6 +265,7 @@ const matches = computed(() => ({ count: count.value, sample: sample.value, coun
     </template>
 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('crm.segments.denied')" :body="t('crm.denied')" />
+    <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
     <UiErrorState v-else-if="broken" centered class="m-auto" :message="t(problemMessageKey(broken.problem))" :request-id="broken.problem.requestId" support-to="/support" @retry="retry" />
     <UiSkeletonRows v-else-if="!loaded || !fieldsRead" v-show="waiting" class="p-4" shape="list" :rows="8" />
     <UiEmptyState v-else-if="!segments.length && !editing" class="m-auto" centered icon="filter" :title="t('crm.segments.emptyTitle')" :body="t('crm.segments.emptyBody')">
