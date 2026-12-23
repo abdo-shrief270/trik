@@ -143,7 +143,7 @@ final class BillingCycle
         }
 
         // the chosen plan's first term starts where the trial ended; an unpaid "pay now" invoice is replaced by it
-        $this->invoices->voidOpen(InvoiceKind::Start);
+        $this->invoices->voidOpen(InvoiceKind::Start, $sub, $sub->pending_plan ?? $sub->plan);
         $interval = $sub->pending_interval ?? $sub->interval;
         $termEnd = $ends->addMonthsNoOverflow($interval === Interval::Year ? 12 : 1);
         // a new subscription's first term: the plan's terms as they are now, in the workspace's billing currency

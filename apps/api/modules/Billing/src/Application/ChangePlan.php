@@ -69,6 +69,9 @@ final class ChangePlan
         if ($current->status === SubscriptionStatus::PastDue) {
             throw Problem::conflict('billing-past-due', 'Pay the open invoice before changing the plan.');
         }
+        if ($coupon !== null && $this->onLeftCheckout($coupon)) {
+            $coupon = null; // typed again after leaving the checkout: this workspace's use of it comes back with that invoice
+        }
         $discount = $coupon !== null && $coupon !== '' ? $this->coupons->redeem($coupon, $plan->key, $workspaceId, $currency) : null;
 
         try {
@@ -118,13 +121,13 @@ final class ChangePlan
 
             if ($sub->status === SubscriptionStatus::Trialing && ! $startNow) {
                 // a checkout left earlier must not start the plan of that time: paid later, its money is credit
-                $this->invoices->voidOpen(InvoiceKind::Start);
+                $this->invoices->voidOpen(InvoiceKind::Start, $sub, $plan->key);
                 $this->plans->snapshot($sub, $plan->key, $plan->currency);
                 $sub->forceFill(['interval' => $interval, 'plan_chosen_at' => $now, 'cancel_at_period_end' => false, 'cancelled_at' => null]);
                 $this->subscriptions->save($sub);
             } elseif (! $sub->status->isRunning() || $sub->status === SubscriptionStatus::Trialing) {
                 // a new term, paid before it starts
-                $this->invoices->voidOpen(InvoiceKind::Start);
+                $this->invoices->voidOpen(InvoiceKind::Start, $sub, $plan->key);
                 // nothing is running: the new term is billed in the currency the plan was chosen in
                 if ($sub->status === SubscriptionStatus::Trialing) {
                     // chosen, whether or not the payment goes through: if the checkout is left, the trial goes on and its
@@ -175,6 +178,12 @@ final class ChangePlan
 
             return [$invoice, $charge];
         });
+    }
+
+    private function onLeftCheckout(string $code): bool
+    {
+        return Invoice::query()->where('status', InvoiceStatus::Open)->where('kind', InvoiceKind::Start)->get()
+            ->contains(fn (Invoice $i): bool => Invoices::codeOf($i) === Coupons::normalise($code));
     }
 
     public function cancel(string $actorId): void
