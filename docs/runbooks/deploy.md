@@ -187,11 +187,12 @@ worker after this many seconds, whether or not the first one is still running it
 `$timeout` (today 3,600 s for the Shopify backfill import, 1,800 s for the data and contact exports, 900 s for imports and
 rescoring): below it, a long job is started a second time beside itself (the exports twice, a backfill twice, a media
 download stored twice). The old default (90 s) did exactly that for every job over a minute and a half. The price of a
-long value: a job whose worker was killed (a release that doesn't wait for the job in hand) is retried only after it, so
-stop workers with a grace period (`docker compose stop -t 120 worker lab-worker`) before a restart when you can. Set it
-with the Ansible var `redis_queue_retry_after` (rendered into `app.env`); `QueueRetryAfterTest` fails CI when a job's
-timeout reaches the default, the example or the Ansible default. Raising a job's timeout above it means raising this
-first (or giving that job its own queue connection).
+long value: a job whose worker was killed (out of memory, or longer than the stop's grace) is retried only after it. A
+release gives `worker` and `lab-worker` two minutes to finish the job in hand (`stop_grace_period` in `compose.yml`;
+Docker's default is 10 s), so a deploy can wait up to that long; a job longer than that (an export, a backfill) is cut
+and retried after `retry_after`. Set it with the Ansible var `redis_queue_retry_after` (rendered into `app.env`);
+`QueueRetryAfterTest` fails CI when a job's timeout reaches the default, the example or the Ansible default. Raising a
+job's timeout above it means raising this first (or giving that job its own queue connection).
 
 Users (`templates/redis-users.conf.j2`, rendered by Ansible into `redis/<role>-users.conf`, hashes only; no password on a
 command line or in `docker inspect`): `default` is the app (no admin commands: CONFIG, DEBUG, ACL, SHUTDOWN, BGSAVE,

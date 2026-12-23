@@ -506,7 +506,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   `MEDIA_ORPHAN_HOURS` (6) old.
 - **Queues:** `REDIS_QUEUE_RETRY_AFTER` now defaults to 3,660 s (was 90 s), above the longest job timeout (3,600 s,
   the Shopify backfill), so long jobs no longer start a second time alongside the first. A CI test keeps it above every
-  job's timeout.
+  job's timeout. Workers get two minutes to finish the job in hand on a release (`stop_grace_period`), so a deploy
+  doesn't leave it waiting an hour.
 - **Payments** (flag `payment_links`): refunds reported by a gateway are read as a running total (Paymob's
   `refunded_amount_cents`): several partial refunds are all recorded, a repeated or late callback never counts twice,
   and a refund made in Trik is not double-counted when Paymob's callback arrives first. A Paymob refund callback
