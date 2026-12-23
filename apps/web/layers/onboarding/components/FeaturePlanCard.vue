@@ -7,6 +7,9 @@
 const props = defineProps<{ feature: string }>()
 const { t, locale } = useI18n()
 const { name, plan, planName, current, limits, canUpgrade, owner } = useFeaturePage(() => props.feature)
+const { busy, asked, askOwner } = useFeatureRequests(() => props.feature)
+const session = useSessionStore()
+const isOwner = computed(() => session.workspace?.role === 'owner')
 const whatsapp = useRuntimeConfig().public.supportWhatsapp as string | undefined
 const n = (v: number) => formatNumber(v, locale.value)
 </script>
@@ -38,6 +41,8 @@ const n = (v: number) => formatNumber(v, locale.value)
     <section v-else class="rounded-card border border-line bg-surface p-3.5">
       <h2 class="text-title font-semibold">{{ t('featurePage.locked.memberTitle') }}</h2>
       <p class="mt-1 text-caption text-muted">{{ owner ? t('featurePage.locked.memberBody', { owner }) : t('featurePage.locked.memberBodyNoName') }}</p>
+      <p v-if="asked" class="mt-3 flex items-center gap-2 font-medium text-success" role="status"><UiIcon name="check" :size="16" />{{ t('featurePage.requests.asked') }}</p>
+      <UiButton v-else-if="!isOwner" block class="mt-3" :loading="busy" data-ask-owner @click="askOwner">{{ owner ? t('featurePage.requests.ask', { owner }) : t('featurePage.requests.askNoName') }}</UiButton>
     </section>
 
     <p v-if="whatsapp" class="px-0.5 text-caption text-muted">

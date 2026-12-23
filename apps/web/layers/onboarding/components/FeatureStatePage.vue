@@ -15,6 +15,7 @@ const props = defineProps<{ feature: string; view: FeatureView; turnedOff?: bool
 const { t, locale } = useI18n()
 const { detail } = useFeatures()
 const { name } = useFeaturePage(() => props.feature)
+const { busy, told, tellMe } = useFeatureRequests(() => props.feature)
 const kind = computed(() => featurePageKind(props.view, !!props.turnedOff))
 const expected = computed(() => detail(props.feature)?.expected ?? null)
 </script>
@@ -35,7 +36,11 @@ const expected = computed(() => detail(props.feature)?.expected ?? null)
         <div role="status"><h2 class="text-title font-semibold">{{ t('featurePage.soon.headline', { name }) }}</h2></div>
         <p class="mt-1 text-muted">{{ expected ? t('featurePage.soon.expected', { date: formatDate(expected, locale, 'long') }) : t('featurePage.soon.noDate') }}</p>
         <p class="mt-1 text-caption text-muted">{{ t('featurePage.soon.body') }}</p>
-        <div class="mt-3"><UiButton to="/" variant="secondary" size="sm">{{ t('featurePage.hidden.home') }}</UiButton></div>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <p v-if="told" class="flex items-center gap-2 font-medium text-success" role="status"><UiIcon name="check" :size="16" />{{ t('featurePage.requests.told') }}</p>
+          <UiButton v-else size="sm" variant="secondary" :loading="busy" data-tell-me @click="tellMe"><UiIcon name="bell" :size="14" />{{ t('featurePage.requests.tell') }}</UiButton>
+          <UiButton to="/" variant="ghost" size="sm">{{ t('featurePage.hidden.home') }}</UiButton>
+        </div>
       </section>
       <section v-else class="rounded-card border border-line bg-surface p-5">
         <div role="status"><h2 class="text-title font-semibold">{{ t('featurePage.hidden.headline') }}</h2></div>

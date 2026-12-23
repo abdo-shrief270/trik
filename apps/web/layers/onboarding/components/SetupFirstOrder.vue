@@ -1,0 +1,50 @@
+<script setup lang="ts">
+/**
+ * "Your first order, confirmed" (W52), from the shop's own orders: the latest one confirmed, its total and what happened
+ * to it. Until there is one it says what is being waited for. The 3D mark turns once here, never on a list.
+ */
+const { t, locale } = useI18n()
+const session = useSessionStore()
+const { enabled } = useFeatures()
+const { can } = usePermissions()
+const { data: order, status, refresh } = useAsyncData(
+  () => `setup-first-order:${session.workspaceId}`,
+  async () => {
+    if (!session.workspaceId || !enabled('orders') || !can('orders.orders.view')) return null
+    try {
+      return (await call(useApi().GET('/orders', { params: { ...inWorkspace(), query: { status: 'confirmed', per_page: 1 } } }))).data?.[0] ?? null
+    } catch {
+      return null
+    }
+  },
+  { watch: [() => session.workspaceId, () => can('orders.orders.view')], default: () => null },
+)
+// it is watched for: the moment a customer confirms is the moment to show
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => (timer = setInterval(() => !order.value && document.visibilityState === 'visible' && void refresh(), 15_000)))
+onBeforeUnmount(() => clearInterval(timer))
+</script>
+
+<template>
+  <UiSkeletonRows v-if="status === 'pending' && !order" shape="lines" :rows="4" />
+  <div v-else-if="order">
+    <h2 tabindex="-1" class="font-display text-h1 font-bold outline-none">{{ t('setup.first.title') }}</h2>
+    <p class="mt-1 text-muted">{{ t('setup.first.sub') }}</p>
+    <div class="mt-4 grid items-start gap-5 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
+      <div class="on-dark flex flex-col items-center rounded-card bg-night px-4 py-6 text-center text-white" data-first-order>
+        <UiTrik3D scene="success" :size="96" />
+        <p class="mt-3 font-display text-h2 font-bold">{{ t('setup.first.trikd', { n: orderNo(order.number) }) }}</p>
+        <p class="mt-0.5 text-caption text-mist"><bdi>{{ order.customer?.name || '' }}</bdi><template v-if="order.customer?.name"> · </template>{{ formatMoney(order.total, locale) }}</p>
+      </div>
+      <OrderActivity :order-id="order.id" />
+    </div>
+    <div class="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4"><slot name="next" /><NuxtLink to="/confirmations" class="relative text-indigo hit-44 hover:underline">{{ t('setup.first.board') }}</NuxtLink></div>
+  </div>
+  <div v-else>
+    <h2 tabindex="-1" class="font-display text-h1 font-bold outline-none">{{ t('setup.first.waiting') }}</h2>
+    <p class="mt-1 max-w-xl text-muted">{{ t('setup.first.waitingBody') }}</p>
+    <div class="mt-4 flex flex-wrap items-center gap-3"><slot name="next" />
+      <UiButton v-if="enabled('orders') && can('orders.orders.create')" variant="secondary" to="/orders/new">{{ t('setup.first.create') }}</UiButton>
+    </div>
+  </div>
+</template>

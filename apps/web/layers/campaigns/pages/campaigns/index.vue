@@ -13,6 +13,7 @@ const { timeZone } = useWorkspaceSettings()
 const { nameOf: segmentName } = useSegments()
 const { meter } = useCostMeter()
 const toast = useToast()
+const intro = useFeatureIntro('campaigns')
 const tablet = useMediaQuery(FRAME_QUERY.tablet)
 useHead({ title: () => `${t('nav.campaigns')} · ${t('brand.name')}` })
 
@@ -100,6 +101,7 @@ const totalsWaiting = computed(() => totalsStatus.value === 'pending' && !totals
   <UiFrame :title="t('nav.campaigns')">
     <template #side><CampaignSide :current="status" /></template>
     <template #topbar>
+      <FeatureBadge feature="campaigns" />
       <div class="ms-auto flex items-center gap-2">
         <UiMenu v-if="mayReport" :label="t('campaigns.period.label')" placement="end" width="w-48">
           <template #trigger="{ toggle, attrs }"><UiFilterChip icon="calendar" :label="t(`campaigns.period.${period}`)" v-bind="attrs" @click="toggle" /></template>
@@ -111,6 +113,7 @@ const totalsWaiting = computed(() => totalsStatus.value === 'pending' && !totals
     </template>
 
     <div class="flex flex-col gap-4 px-gutter py-4">
+      <FeatureNewTip v-if="intro.tip.value" feature="campaigns" @done="intro.gotIt()" />
       <UiAlert v-if="meter" icon="card">
         {{ t('campaigns.fees.body') }} {{ t('campaigns.fees.month') }} <strong class="font-semibold whitespace-nowrap"><bdi>{{ formatUsd(meter.month.cost_micros, locale) }}</bdi></strong>.
         <a :href="helpUrl('costs-and-budget', locale)" target="_blank" rel="noopener" class="ms-1 text-indigo hover:underline">{{ t('campaigns.fees.how') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>

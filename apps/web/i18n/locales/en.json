@@ -70,7 +70,8 @@
       "newOrder": "New order",
       "switchTo": "Switch workspace: {workspace}",
       "status": "Set my status to {status}",
-      "theme": "Theme: {theme}"
+      "theme": "Theme: {theme}",
+      "setup": "Set up step by step"
     },
     "feature": {
       "turnedOff": {
@@ -6750,6 +6751,141 @@
       "note": "This is new and may change.",
       "tell": "Tell us what is missing",
       "until": "On for your shop until {date}."
+    },
+    "requests": {
+      "ask": "Ask {owner} to upgrade",
+      "askNoName": "Ask the owner to upgrade",
+      "asked": "The owner has your request",
+      "tell": "Tell me",
+      "told": "We will tell you",
+      "changed": "This feature just changed. We refreshed the page."
+    }
+  },
+  "setup": {
+    "title": "Setup",
+    "progress": "{done} of {total} done",
+    "skip": "Skip for now",
+    "finish": "Open Trik",
+    "stepsLabel": "Setup steps",
+    "others": "All steps",
+    "stepOf": "Step {n} of {total}",
+    "continue": "Continue: {step}",
+    "later": "Later. Next: {step}",
+    "workspace": "Setting up:",
+    "askAdmin": "This step needs a permission you don't have. Ask an owner or admin of this workspace.",
+    "emailConfirmed": "Email confirmed",
+    "fees": {
+      "title": "You pay Meta directly for WhatsApp messages",
+      "body": "Replies to customers are free. Your Trik plan covers the platform only."
+    },
+    "whatsapp": {
+      "quality": "Quality: {quality}",
+      "tier": "Limit: {n} chats a day",
+      "notReady": "Not ready yet?",
+      "testBody": "Create a test number and try everything without WhatsApp: orders, confirmations and the inbox, with nothing sent to real customers.",
+      "testHave": "Keep trying things on your test number. Customers never see it, and it doesn't count towards your plan.",
+      "testOpen": "Open the test number"
+    },
+    "store": {
+      "which": "Which store do you use?",
+      "shopify": "Your Shopify store address",
+      "none": "No store?",
+      "manual": "Use Trik with manual orders",
+      "or": "or",
+      "api": "connect via API",
+      "another": "Connect another store"
+    },
+    "first": {
+      "title": "Your first order, confirmed",
+      "sub": "This is what every customer gets from now on.",
+      "trikd": "Order #{n} is Trik'd",
+      "board": "See it on the confirmation board",
+      "waiting": "Waiting for your first confirmed order",
+      "waitingBody": "When an order arrives from your store, Trik sends the confirmation on WhatsApp. The moment the customer confirms, it shows here. The confirmation rules have to be on.",
+      "create": "Create an order yourself"
+    },
+    "after": {
+      "title": "After setup you get",
+      "confirm": "Every COD order confirmed on WhatsApp",
+      "risk": "Risky orders marked before they ship",
+      "team": "Your whole team on the same chats and orders",
+      "answers": "Every order and message in one place"
+    },
+    "help": {
+      "title": "Need help?",
+      "whatsapp": "Talk to Trik on WhatsApp",
+      "support": "Contact support"
+    },
+    "problems": {
+      "title": "Connect WhatsApp",
+      "back": "Back to numbers",
+      "connect": "Connect a number",
+      "todo": "What to do",
+      "stopped": "Stopped at {at}. Nothing changed on the number and nothing was charged.",
+      "need": "What you need",
+      "this": "This is what stopped you.",
+      "stuck": "Still stuck?",
+      "stuckBody": "A real person answers, in Arabic or English.",
+      "stuckCode": "A real person answers. Give them this code so they see what happened.",
+      "all": "Every way it can stop, and the fix",
+      "allSub": "What happened, and the one next step.",
+      "yours": "Your case",
+      "groups": {
+        "window": "In the WhatsApp window",
+        "number": "The number",
+        "back": "The way back to Trik",
+        "ours": "Before you start, and on our side"
+      },
+      "general": {
+        "plan-number-limit": {
+          "title": "You have reached the numbers in your plan.",
+          "body": "You have connected all the numbers your plan includes. The test number doesn't count."
+        },
+        "number-limit": {
+          "title": "You have reached the limit of WhatsApp numbers.",
+          "body": "A workspace can only have so many connected numbers. The test number doesn't count."
+        }
+      }
+    },
+    "steps": {
+      "whatsapp": {
+        "title": "Connect WhatsApp",
+        "sub": "The number your customers know",
+        "body": "Connect the number your customers know. You sign in at the WhatsApp provider, pick the number, and Trik finishes the setup."
+      },
+      "store": {
+        "title": "Connect your store",
+        "sub": "Orders flow in automatically",
+        "body": "We import the last 90 days of orders where the store allows it, then new orders arrive as they are placed."
+      },
+      "payments": {
+        "title": "Connect a payment gateway",
+        "sub": "For deposits and paid orders",
+        "body": "Customers pay by link, straight to your own account. Trik never holds the money.",
+        "action": "Open payments",
+        "done": "Your payment gateway is connected."
+      },
+      "couriers": {
+        "title": "Connect couriers",
+        "sub": "Your own courier accounts",
+        "body": "Connect your own courier account to book and follow shipments from Trik.",
+        "action": "Open shipping",
+        "done": "Your courier account is connected."
+      },
+      "rules": {
+        "title": "Set confirmation rules",
+        "sub": "The message, the reminder and when to call",
+        "body": "Choose the message the customer gets, the reminder, and when an order goes to a call.",
+        "action": "Open the rules",
+        "done": "Confirmation is on."
+      },
+      "team": {
+        "title": "Invite your team",
+        "sub": "Agents and confirmation callers",
+        "body": "Invite the people who answer customers and confirm orders. Each sees what their role allows.",
+        "action": "Open the team",
+        "done": "Your team is here."
+      }
     }
   }
 }
