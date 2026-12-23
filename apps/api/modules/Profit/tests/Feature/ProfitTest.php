@@ -546,3 +546,44 @@ describe('review follow-ups (#593)', function (): void {
         expect($old->spread)->toBe(0);
     });
 });
+
+describe('review follow-ups (2026-12-22)', function (): void {
+    it('holds a queued day\'s unique lock for its delay plus 900 s, so a long backfill delay never lets a second copy in', function (): void {
+        config(['queue.default' => 'redis']);
+        Queue::fake();
+        $day = profitDay(3);
+        $from = profitDay(10);
+        $count = fn (): int => Queue::pushed(RecomputeProfitDay::class)->filter(fn (RecomputeProfitDay $j): bool => $j->day === $day)->count();
+
+        inWs($this->ws, function () use ($day): void {
+            RecomputeProfitDay::dispatch($this->ws, $day)->delay(6000);
+        });
+        expect((new RecomputeProfitDay($this->ws, $day))->delay(6000)->uniqueFor())->toBe(6900)
+            ->and((new RecomputeProfitDay($this->ws, $day))->delay(now()->addSeconds(100))->uniqueFor())->toBe(1000)
+            ->and((new RecomputeProfitDay($this->ws, $day))->uniqueFor())->toBe(900);
+
+        // past the old fixed 900 s, the first copy still waits: the second is not queued
+        $this->travel(1000)->seconds();
+        inWs($this->ws, function () use ($day): void {
+            RecomputeProfitDay::dispatch($this->ws, $day)->delay(60);
+        });
+        expect($count())->toBe(1);
+
+        // after the delay and the margin the lock is gone
+        $this->travel(6000)->seconds();
+        inWs($this->ws, function () use ($day): void {
+            RecomputeProfitDay::dispatch($this->ws, $day)->delay(60);
+        });
+        expect($count())->toBe(2);
+
+        // the same for the range job
+        inWs($this->ws, function () use ($from): void {
+            RecomputeProfitSince::dispatch($this->ws, $from, 60)->delay(3000);
+        });
+        $this->travel(2000)->seconds();
+        inWs($this->ws, function () use ($from): void {
+            RecomputeProfitSince::dispatch($this->ws, $from, 60);
+        });
+        expect(Queue::pushed(RecomputeProfitSince::class)->count())->toBe(1);
+    });
+});

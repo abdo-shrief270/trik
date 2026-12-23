@@ -1746,18 +1746,19 @@ r = patient("PUT", "/v1/admin/features/plans", HQ_ADMIN["admin"], body={"changes
 check("only the owner changes which plans include a feature", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 if args.redis:
     for m, path, body in [("PATCH", "/v1/admin/features/gulf", FF_CHANGE), ("POST", "/v1/admin/features/gulf/emergency-off", REASON),
+                          ("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", REASON), ("DELETE", f"/v1/admin/features/gulf/picks/{C['ws']}", REASON),
                           ("POST", "/v1/admin/features/releases/pause", REASON)]:
         r = patient(m, path, HQ_ADMIN["admin"], body=body)
-        check(f"an app-wide feature change needs a fresh step-up code: {m} {path}", r.status_code == 401 and "step-up-required" in r.text, f"{r.status_code} {r.text[:120]}")
+        check(f"a feature change or a pick needs a fresh step-up code: {m} {path}", r.status_code == 401 and "step-up-required" in r.text, f"{r.status_code} {r.text[:120]}")
 for forged in [{"state": "sideways", **REASON}, {"percent": 500, **REASON}, {"state": "plans", "plans": ["platinum"], **REASON},
                {"steps": [{"percent": 50}, {"percent": 20}], **REASON}, {"state": "everyone", "reason": "x"}, {"seller_view": "<script>", **REASON}]:
     r = patient("POST", "/v1/admin/features/gulf/preview", HQ_ADMIN["admin"], body=forged)
     check(f"a forged feature change is refused ({list(forged)[0]}: {str(list(forged.values())[0])[:20]})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
-r = patient("PUT", f"/v1/admin/features/gulf/picks/{uuid.uuid4()}", HQ_ADMIN["admin"], body=REASON)
+r = patient("PUT", f"/v1/admin/features/gulf/picks/{uuid.uuid4()}", HQ_OWNER["admin"], body=REASON)
 check("picking an unknown workspace is a 404", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
-r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_ADMIN["admin"], body={})
+r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_OWNER["admin"], body={})
 check("picking a customer needs a reason", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
-r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_ADMIN["admin"], body=REASON)
+r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_OWNER["admin"], body=REASON)
 check("staff pick a customer for a feature, audited", r.status_code == 200
       and sql(f"select count(*) from platform_audit_events where action = 'features.picked' and target_id = 'gulf' and workspace_id = '{C['ws']}'") == "1", f"{r.status_code} {r.text[:120]}")
 r = patient("GET", "/v1/admin/features/teleport", HQ_ADMIN["admin"])
@@ -1807,6 +1808,8 @@ LINK = r.json()["data"] if r.status_code == 201 else {"id": str(uuid.uuid4()), "
 check("an owner makes a chat link", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
 row = data_sql(f"select code || '/' || workspace_id from channels_chat_links where id = '{LINK['id']}'")
 check("a chat link ignores a forged code, workspace and counts", row == f"{LINK['code']}/{A['ws']}" and LINK["code"] != "aaaaaaaaaa" and LINK.get("stats", {}).get("clicks") == 0, row)
+check("a chat link's attribution window is the server's, never the request's (review 2026-12-22)",
+      isinstance(LINK.get("stats", {}).get("attribution_days"), int) and LINK["stats"]["attribution_days"] >= 1, LINK.get("stats"))
 NB = data_sql(f"select id from whatsapp_numbers where workspace_id = '{B['ws']}' limit 1") or str(uuid.uuid4())
 r = patient("POST", "/v1/chat-links", A["token"], A["ws"], {"name": "x", "message": {"ar": "x"}, "number_id": NB})
 check("a chat link can't use another workspace's number", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
@@ -2007,6 +2010,20 @@ r = call("GET", f"/v1/automations/{AUTO}", B["token"], A["ws"])
 check("a non-member cannot read a workspace's automation", r.status_code == 403, r.status_code)
 r = call("GET", f"/v1/automations/{AUTO}/runs", SUP["token"], A["ws"])
 check("a supervisor sees an automation's runs", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+# review 2026-12-22: someone who may build automations but not see customers reads their names masked
+r = call("POST", "/v1/workspace/roles", A["token"], A["ws"], {"name": f"auto-builder-{uuid.uuid4().hex[:4]}", "permissions": ["automations.automations.view", "automations.automations.manage"]})
+AUTO_ROLE = r.json()["data"]["id"] if r.status_code == 201 else None
+if AUTO_ROLE:
+    AUTO_BUILDER = member(A["ws"], "custom", AUTO_ROLE)
+    r = call("GET", f"/v1/automations/{AUTO}/runs", AUTO_BUILDER["token"], A["ws"])
+    _names = [((x.get("contact") or {}).get("name")) for x in (r.json().get("data") or [])] if r.status_code == 200 else []
+    check("run history masks customers' names without contacts.contacts.view", r.status_code == 200 and all(n is None or n.endswith("•••") for n in _names), f"{r.status_code} {_names[:3]}")
+    r = call("GET", f"/v1/automations/{AUTO}/runs", AUTO_BUILDER["token"], OUT["ws"])
+    check("a custom-role member cannot read another workspace's runs", r.status_code in (403, 404), r.status_code)
+    r = call("POST", f"/v1/automations/{AUTO}/test", AUTO_BUILDER["token"], A["ws"], {"contact_id": str(uuid.uuid4()), "reveal_names": True})
+    check("a forged reveal flag on a test run is ignored (unknown customer: 404, nothing revealed)", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+else:
+    check("a custom role for automations can be made", False, f"{r.status_code} {r.text[:120]}")
 
 # ---------------- CRM depth (WP27, the `crm` flag): segments, pipeline, tasks, duplicates and merge
 # Agents work their own deals and tasks; segments are the marketers'; merging is the supervisors'; another workspace
@@ -2983,6 +3000,19 @@ check("two people taking over a stale public reply claim at once post one reply;
 r = pcall("POST", f"/v1/channels/comments/{CMT4}/private-reply", A["token"], A["ws"], {"text": "Hi", "recipient_id": "7001", "commenter_id": "882", "workspace_id": CH_OUT["ws"]}, headers=IDEM())
 check("a private reply never takes a commenter link from the request",
       r.status_code == 200 and data_sql(f"select count(*) from channels_commenter_links where workspace_id in ('{A['ws']}', '{CH_OUT['ws']}')") == "0", f"{r.status_code} {r.text[:120]}")
+# review 2026-12-22: Meta got the reply but no answer came back (the fake's [timeout]): the claim holds, a retry never posts
+CMT5, CMT6 = str(uuid.uuid4()), str(uuid.uuid4())
+for _cid, _ext in [(CMT5, "probe_c5"), (CMT6, "probe_c6")]:
+    data_sql(f"insert into channels_comments (id, workspace_id, account_id, channel, comment_id, post_id, author_id, author_name, text, commented_at, created_at, updated_at) "
+             f"values ('{_cid}', '{A['ws']}', '{MSG_ACC}', 'facebook', '{_ext}', 'probe_p1', '883', 'Mai', 'Price?', now(), now(), now())")
+r = pcall("POST", f"/v1/channels/comments/{CMT5}/reply", A["token"], A["ws"], {"text": "Thanks [timeout]"}, headers=IDEM())
+check("a reply whose outcome is unknown answers 503 meta-no-answer", r.status_code == 503 and r.json().get("code") == "meta-no-answer" and r.headers.get("Retry-After"), f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/comments/{CMT5}/reply", A["token"], A["ws"], {"text": "Again", "public_reply_at": None}, headers=IDEM())
+check("a retry after an unknown outcome is refused while the claim holds (forged claim fields ignored)", r.status_code == 409 and r.json().get("code") == "comment-replied", f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/comments/{CMT6}/reply", A["token"], A["ws"], {"text": "Thanks [fail]"}, headers=IDEM())
+check("a refusal by Meta gives the claim back", r.status_code == 422 and data_sql(f"select public_reply_at is null from channels_comments where id = '{CMT6}'") == "t", f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/channels/comments/{CMT5}/reply", CH_OUT["token"], CH_OUT["ws"], {"text": "x"}, headers=IDEM())
+check("IDOR POST /v1/channels/comments/{A-claimed-comment}/reply from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
 # the people search (trigram indexes through a definer function) stays inside the workspace
 data_sql(f"insert into channels_identities (id, workspace_id, account_id, channel, external_id, name, username, created_at, updated_at) "
          f"values (gen_random_uuid(), '{CH_OUT['ws']}', '{OUT_ACC}', 'messenger', 'probe-out-person', 'Probeoutsider Zed', 'probeoutsider', now(), now())")

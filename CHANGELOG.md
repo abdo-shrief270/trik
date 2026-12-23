@@ -16,7 +16,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   workspace's override (now with an optional end), the System Lab, the feature's rule (off, picked customers, by plan,
   everyone; now, at a date or in percent steps, dates evaluated when read), else today's config. Needs declared in code
   (`deposit_links` → `deposits` → `risk_actions` → `risk`, the store connectors → `commerce`, `ai_agent` → `ai_assist`)
-  for features with a rule. With empty tables every answer is today's. Trik HQ: the feature list and one feature with
+  once HQ's rules decide either feature. With empty tables every answer is today's. Trik HQ: the feature list and one feature with
   counts per rule, previews of how many workspaces a change turns on and off, picked customers, pause, resume (steps keep
   their spacing), roll back, reschedule, cancel, emergency off, "pause all releases", the release calendar and the plan
   matrix (taking a feature out of a plan needs a choice for current customers: until renewal, for good, or lock). Every
@@ -24,7 +24,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   Sellers: `GET /v1/workspace/features` adds `items` (on, locked with the plan, coming soon with a date, beta or pilot
   label, new since, this person's marks; hidden features absent), "seen", "tell me when it's ready" (one email when it
   turns on), "ask the owner to upgrade" (an email to the owners, weekly at most) and an owner's "hide from my team"
-  (display only). New scheduled task `platform:features-tick`.
+  (display only). New scheduled task `platform:features-tick`; `platform:features-rollback-guard`
+  before going back to a release without it.
 - **Selling in chat** (WP23, API part; flag `chat_commerce`, `none` in production): a built-in catalogue with variants,
   SKUs, prices, stock, weight, images and collections (#119); product cards with "Add to cart" and product lists or
   collections without a Meta catalogue, stock-aware (#213, #219); an in-chat cart per conversation with a guided checkout
@@ -287,6 +288,35 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   a gift", "I act as an agent for…", "can these earbuds act as a translator?", "role play costumes", "you are my
   brother" as thanks, "خليك جدي معايا", "خليك حبيبي", "الدور التالت") don't. The attack and ordinary corpus grew in both
   languages.
+
+### Fixed (channels, AI, selling, analytics, profit and automations, review follow-ups 2026-12-22; behind flags that are `none` in production)
+- **A public reply's claim holds when Meta may have posted** (Channels): a read timeout, a 5xx after the request reached
+  Meta, or a success without a reply id gave the claim back at once, so a retry could post a second reply. The claim now
+  holds until it gets stale (`CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS`, 120): 503 `meta-no-answer` with `Retry-After`. Only
+  an answer that proves nothing was posted (a refusal, a connection never made, the hourly limit) gives it back at once.
+- **Erasure of a customer's Messenger people** (Channels) deletes their Facebook commenter links in one statement per
+  batch of 500 customers, not one per person.
+- **Back-in-stock alerts past the per-run cap** (Selling) continue on the next five-minute run (the job carries its
+  workspace, ids in the cache) instead of waiting for the next full sweep (up to 30 minutes); a run stopped at `--limit`
+  workspaces looks at the same changes again.
+- **Profit's unique locks** (Profit) last the job's delay plus 900 s: a backfill delays a day's job by up to 6,000 s, so
+  the fixed 900 s lock ran out while it waited and a second copy could be queued.
+- **Automations:** at most `AUTOMATIONS_MAX_MESSAGES_PER_RUN` (10) messages per run (the step past it fails the run,
+  `message-cap-reached`, audited `automation.message_cap_reached`); a template step's approval is looked up before the
+  run's row is locked (no provider call under the lock); a keyword or button answer whose run doesn't start (blocked,
+  once per customer, cooldown, daily limit, conditions) no longer holds back "message received" automations, and
+  `KeywordAnswers::answers()` takes the customer (optional) so Team's welcome message can ask the same; the Persian yeh
+  and kaf (ی ک) match the Arabic ي ك; abandoned carts are paged by (update time, id) (`automations_automations.cursor_key`,
+  read through Commerce's new `AbandonedCartPages`), so carts updated at the same moment at a batch boundary are never
+  skipped; run history and test runs show customers' names masked (`M•••`) to people without `contacts.contacts.view`.
+- **Analytics:** scheduled reports skip System Lab (sandbox) workspaces like the digest; old digest rows are pruned once a
+  day per shard instead of every 15 minutes; chat link stats carry the attribution window (`attribution_days`,
+  `ANALYTICS_ATTRIBUTION_DAYS`); the raw SQL of attribution, conversation and order sources, link and click-to-chat stats and the
+  campaign results' attribution names the workspace instead of relying on row-level security alone.
+- Already on main and left as they were (checked): the Channels foreign-key indexes, the confirmed-only privacy export,
+  the 422 `ai-channel-unsupported` for channel conversations, AI hand-off notes as the agent, the knowledge caps under a
+  lock, the inline-queue lock skip, one spend source per platform and day, CSV formula escaping, idempotent cart adds,
+  restoring a cancelled order's final items, and Selling reading products through Commerce.
 
 ### Changed
 - **The billing currency follows the workspace's country, with a Trik HQ override (Billing, part of #147, owner decision

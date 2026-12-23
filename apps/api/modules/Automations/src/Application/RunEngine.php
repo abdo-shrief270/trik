@@ -29,6 +29,7 @@ use Modules\Automations\Infrastructure\Models\AutomationVersion;
 use Modules\Automations\Infrastructure\Models\Run;
 use Modules\Automations\Infrastructure\Models\RunStep;
 use Modules\Commerce\Application\AbandonedCarts;
+use Modules\Workspaces\Application\AuditLog;
 use Modules\Workspaces\Application\SandboxWorkspaces;
 use Psr\Http\Message\ResponseInterface;
 
@@ -44,6 +45,10 @@ use Psr\Http\Message\ResponseInterface;
  * A wait (or marketing in quiet hours) puts the run to sleep (`waiting`, `next_at`); the minute tick queues it again
  * when it is due. A job takes at most `automations.steps_per_job` steps, then queues itself again.
  *
+ * A run sends at most `automations.max_messages_per_run` messages (10): the sending step past it fails the run
+ * (`message-cap-reached`) and is audited (`automation.message_cap_reached`). A template step's approval is looked up
+ * before its transaction (the provider is never called while the run's row is locked).
+ *
  * Steps act within the publisher's permissions as they are when the step runs, not as they were at publish: a step
  * that needs a permission the publisher no longer holds (or a publisher who left the workspace) fails the run
  * (`publisher-missing-permission`, shown as the automation's last error), and a webhook carries the phone only while
@@ -57,12 +62,15 @@ final class RunEngine
         private readonly SafeUrl $safe,
         private readonly WorkspacePermissions $permissions,
         private readonly PermissionRegistry $registry,
+        private readonly AuditLog $audit,
     ) {}
 
     public function advance(string $runId): void
     {
         $max = max(1, (int) config('automations.steps_per_job', 25));
         for ($i = 0; $i < $max; $i++) {
+            // a template step's approval may need the provider (Meta): asked here, before the run's row is locked
+            $this->prefetch($runId);
             $next = DB::transaction(fn (): bool|array => $this->step($runId));
             if (is_array($next)) {
                 $this->callWebhook($next);
@@ -74,6 +82,29 @@ final class RunEngine
             }
         }
         AdvanceRun::dispatch($runId); // more to do: a fresh job
+    }
+
+    /**
+     * Before a template step's transaction: its approval is looked up now (it may ask the provider when the number's
+     * cached list doesn't have it), so no provider call runs while the run's row is locked. Read without a lock; the
+     * step's transaction checks everything again and uses this answer only for the same number and template.
+     */
+    private function prefetch(string $runId): void
+    {
+        $this->runner->forget();
+        /** @var Run|null $run */
+        $run = Run::query()->find($runId);
+        if ($run === null || ! $run->status->isLive() || $run->current_step === null
+            || ($run->status === RunStatus::Waiting && $run->next_at !== null && $run->next_at->isFuture())) {
+            return;
+        }
+        $version = AutomationVersion::query()->find($run->version_id);
+        $step = $version === null ? null : Definition::of($version->definition)->step($run->current_step);
+        if ($step === null || ($step['type'] ?? null) !== StepType::SendTemplate->value
+            || RunStep::query()->where('run_id', $run->id)->where('step_id', $run->current_step)->exists()) {
+            return;
+        }
+        $this->runner->prefetch($step, new RunFacts($run->contact_id, $run->context));
     }
 
     /**
@@ -164,6 +195,18 @@ final class RunEngine
             $this->fail($run, $automation, 'publisher-missing-permission', $stepId);
 
             return false;
+        }
+
+        if ($type->sends()) {
+            $cap = max(1, (int) config('automations.max_messages_per_run', 10));
+            if (RunStep::query()->where('run_id', $run->id)->whereNotNull('message_id')->count() >= $cap) {
+                $this->record($run, $stepId, $type, StepOutcome::failed('message-cap-reached', ['cap' => $cap]), null);
+                $this->fail($run, $automation, 'message-cap-reached', $stepId);
+                $entry = ['automation_id' => $automation->id, 'name' => $automation->name, 'run_id' => $run->id, 'step_id' => $stepId, 'cap' => $cap];
+                DB::afterCommit(fn () => $this->audit->workspace($workspaceId, 'automation.message_cap_reached', null, null, $entry));
+
+                return false;
+            }
         }
 
         $facts = new RunFacts($run->contact_id, $run->context);

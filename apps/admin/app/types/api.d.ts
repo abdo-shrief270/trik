@@ -6226,7 +6226,7 @@ export interface paths {
         put?: never;
         /**
          * Test-run against a customer (nothing is sent)
-         * @description Requires `automations.automations.manage`. Runs the draft (or the published version) against one customer as of now and says what each step would do: entry conditions, each message planned with its window, consent, quiet hours, budget, template and variables checked and its cost estimated, the branch taken. Nothing is sent, written or called; a wait is assumed over. 404 `contact-not-found`; 409 `not-published` for `source: published` before a first publish; 422 `definition-invalid`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         * @description Requires `automations.automations.manage`. Runs the draft (or the published version) against one customer as of now and says what each step would do: entry conditions, each message planned with its window, consent, quiet hours, budget, template and variables checked and its cost estimated, the branch taken. Nothing is sent, written or called; a wait is assumed over. Without `contacts.contacts.view` the customer's name reads masked in the texts (`M•••`). 404 `contact-not-found`; 409 `not-published` for `source: published` before a first publish; 422 `definition-invalid`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
          */
         post: operations["testAutomation"];
         delete?: never;
@@ -6244,7 +6244,7 @@ export interface paths {
         };
         /**
          * Run history, newest first
-         * @description Requires `automations.automations.view`. One run per customer per trigger (a message, an order event, a cart). The phone is masked without `contacts.pii.view` (#85). Finished runs are kept `automations.keep_days` (90). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         * @description Requires `automations.automations.view`. One run per customer per trigger (a message, an order event, a cart). The phone is masked without `contacts.pii.view` (#85), and the name (first letter, `M•••`) without `contacts.contacts.view`. A run sends at most `AUTOMATIONS_MAX_MESSAGES_PER_RUN` (10) messages: the sending step past it fails the run (`message-cap-reached`). Finished runs are kept `automations.keep_days` (90). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
          */
         get: operations["listAutomationRuns"];
         put?: never;
@@ -6264,7 +6264,7 @@ export interface paths {
         };
         /**
          * A run with each step it took
-         * @description Requires `automations.automations.view`. Each step once, oldest first, with its result, the reason it was skipped or failed (`code`), the message sent and its estimated cost. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         * @description Requires `automations.automations.view`. Each step once, oldest first, with its result, the reason it was skipped or failed (`code`), the message sent and its estimated cost. The customer's phone and name are masked as in the run list. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
          */
         get: operations["getAutomationRun"];
         put?: never;
@@ -10283,7 +10283,7 @@ export interface paths {
         put?: never;
         /**
          * Reply publicly under the comment
-         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`): the comment is claimed before Meta is asked, so two people answering at once never both post; a refusal or the hourly limit gives the claim back, and a claim left without a reply (an error after the claim, a worker that died) can be taken over after `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120), still by one person at a time. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.
+         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`): the comment is claimed before Meta is asked, so two people answering at once never both post; a refusal or the hourly limit gives the claim back, and a claim left without a reply (an error after the claim, a worker that died) can be taken over after `CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS` (120), still by one person at a time. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. When Meta got the request but the outcome is unknown (a read timeout, a 5xx), 503 `meta-no-answer` and the claim holds until it gets stale (`Retry-After`), so a retry never posts a second reply. 404 where both `instagram` and `messenger` are off.
          */
         post: operations["replyToChannelComment"];
         delete?: never;
@@ -10494,7 +10494,7 @@ export interface paths {
         get: operations["adminFeaturePlans"];
         /**
          * Change which plans include features
-         * @description Ticks and unticks plans per feature sold by plan (422 `feature-not-by-plan`, `unknown-plan`). Taking a feature out of a plan never cuts the workspaces that have it mid-period without a choice (`keep`). Owner only (platform.plans.manage), a reason and a fresh authenticator code. Audited as `features.plans_changed` with the preview.
+         * @description Ticks and unticks plans per feature sold by plan (422 `feature-not-by-plan`, `unknown-plan`). Taking a feature out of a plan never cuts the workspaces that have it mid-period without a choice (`keep`). Adding a feature to a plan without what it needs answers 409 `feature-needs` (with `needs`): tick both in one change. Owner only (platform.plans.manage), a reason and a fresh authenticator code. Audited as `features.plans_changed` with the preview.
          */
         put: operations["adminFeaturePlansUpdate"];
         post?: never;
@@ -10543,7 +10543,7 @@ export interface paths {
         head?: never;
         /**
          * Change who gets a feature
-         * @description A change now, at a date (`at`) or in steps (`steps`), and its labels (stage, what sellers without it see, expected date). Dates are evaluated when read: a release happens at its minute even if the scheduler is down. A change a need would keep off answers 409 `feature-needs` (with `needs`) unless `with_needs`, which widens each need in the same change. App-wide: a reason and a fresh authenticator code. Audited as `features.changed` with the preview. Returns the feature and `result`.
+         * @description A change now, at a date (`at`) or in steps (`steps`), and its labels (stage, what sellers without it see, expected date). Dates are evaluated when read: a release happens at its minute even if the scheduler is down. A change a need would keep off answers 409 `feature-needs` (with `needs`) unless `with_needs`, which widens each need in the same change. Taking a plan out of a feature sold by plan while workspaces on it have the feature answers 422 `choice-required`: use PUT /admin/features/plans, which asks what they keep. A percent is only lowered now, never at a later date (422 `steps-out-of-order`). App-wide: a reason and a fresh authenticator code. Audited as `features.changed` with the preview. Returns the feature and `result`.
          */
         patch: operations["adminFeatureUpdate"];
         trace?: never;
@@ -10559,7 +10559,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a change
-         * @description How many workspaces a change turns on and off (per feature it touches) once it has fully applied, and the needs that would keep it off, without saving. Same body as PATCH; `reason` optional.
+         * @description How many workspaces a change turns on and off (per feature it touches) once it has fully applied (`turns_off` also counts those who would lose it on the way, between steps), and the needs that would keep it off, without saving. Same body as PATCH; `reason` optional.
          */
         post: operations["adminFeaturePreview"];
         delete?: never;
@@ -10578,13 +10578,13 @@ export interface paths {
         get?: never;
         /**
          * Pick a customer
-         * @description The workspace gets the feature whatever its plan, outside the percent steps (its own override still wins, and so does an emergency off). A reason; audited as `features.picked`.
+         * @description The workspace gets the feature whatever its plan, outside the percent steps (its own override still wins, and so does an emergency off). A reason and a fresh authenticator code (`step-up-required`), like an override; audited as `features.picked`.
          */
         put: operations["adminFeaturePick"];
         post?: never;
         /**
          * Remove a picked customer
-         * @description 404 `not-picked` when it isn't one. A reason; audited as `features.unpicked`.
+         * @description 404 `not-picked` when it isn't one. A reason and a fresh authenticator code (`step-up-required`); audited as `features.unpicked`.
          */
         delete: operations["adminFeatureUnpick"];
         options?: never;
@@ -10711,7 +10711,7 @@ export interface paths {
         head?: never;
         /**
          * Reschedule a change
-         * @description Move a change that hasn't happened yet (or is waiting for a resume) to `at` (404 `unknown-change`, 409 `change-applied`). A reason and a fresh authenticator code; audited as `features.rescheduled` with from and to.
+         * @description Move a change that hasn't happened yet (or is waiting for a resume) to `at` (404 `unknown-change`, 409 `change-applied`, 422 `steps-out-of-order` past a step with a higher percent or before one with a lower). A reason and a fresh authenticator code; audited as `features.rescheduled` with from and to.
          */
         patch: operations["adminFeatureReschedule"];
         trace?: never;
@@ -15460,6 +15460,8 @@ export interface components {
             visitors: number;
             /** @description Customers who wrote with this link's reference. */
             conversations: number;
+            /** @description The attribution window: an order counts for the link when it was placed within this many days of the customer's last touch (`ANALYTICS_ATTRIBUTION_DAYS`, 7). */
+            attribution_days: number;
         };
         ChatLink: {
             /** Format: uuid */
@@ -44341,6 +44343,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
             422: components["responses"]["ValidationFailed"];
         };

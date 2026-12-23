@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $published_version
  * @property string|null $recipe_key
  * @property Carbon|null $cursor_at where the tick got to (carts: their last update; inactive customers: the day)
+ * @property string|null $cursor_key carts: the last cart's exact update time and id (`time|id`, keyset)
  * @property array{code: string, detail: string, at: string, run_id?: string|null}|null $last_error
  * @property string|null $created_by
  * @property string|null $updated_by
