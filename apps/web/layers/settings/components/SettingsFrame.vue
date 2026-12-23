@@ -18,6 +18,9 @@
  *   opened through `v-model:aside-open`.
  * - `back`: where the phone's back arrow leads (default: the settings menu; a page below a section names its parent).
  * - `wide`: tables that need the full width.
+ * - `feature` (one, or several where any is enough) and `permission`: the page of a section that is not on in this
+ *   workspace, or that this role may not open, explains itself instead of drawing the slot (hidden, locked with
+ *   "See plans", coming soon, no permission). A courtesy: the API refuses too, and pages still handle its 404.
  * - On a phone there is no side panel: `/settings` is the menu (X4), and each page has a back arrow to it.
  */
 const props = withDefaults(defineProps<{
@@ -32,7 +35,9 @@ const props = withDefaults(defineProps<{
   asideLabel?: string
   back?: string
   wide?: boolean
-}>(), { title: undefined, subtitle: undefined, dirty: undefined, saving: false, invalid: false, saveLabel: undefined, panel: false, asideLabel: undefined, back: '/settings', wide: false })
+  feature?: ShellFeature | readonly ShellFeature[]
+  permission?: string
+}>(), { feature: undefined, permission: undefined, title: undefined, subtitle: undefined, dirty: undefined, saving: false, invalid: false, saveLabel: undefined, panel: false, asideLabel: undefined, back: '/settings', wide: false })
 const emit = defineEmits<{ save: []; discard: [] }>()
 const asideOpen = defineModel<boolean>('asideOpen', { default: false })
 const { t } = useI18n()
@@ -46,7 +51,17 @@ const group = computed(() => SETTINGS_NAV.find((g) => g.items.some((i) => i.id =
 const heading = computed(() => props.title ?? (section.value ? t(`settingsNav.${section.value}`) : t('nav.settings')))
 // the phone's second line: whose settings these are
 const context = computed(() => [session.workspace?.name, group.value ? t(`settingsNav.groups.${group.value}`) : ''].filter(Boolean).join(' · '))
-const savable = computed(() => props.dirty !== undefined)
+const { can } = usePermissions()
+const features = useFeatures()
+/** Why the page cannot be used, or null. Until the features have loaded nothing is blocked (the page's own request decides). */
+const blocked = computed<'permission' | 'locked' | 'soon' | 'hidden' | null>(() => {
+  if (props.permission && !can(props.permission)) return 'permission'
+  const list = props.feature === undefined ? [] : typeof props.feature === 'string' ? [props.feature] : props.feature
+  if (!list.length || !features.loaded.value || list.some((f) => features.enabled(f))) return null
+  const views = list.map((f) => features.view(f))
+  return views.includes('locked') ? 'locked' : views.includes('coming_soon') ? 'soon' : 'hidden'
+})
+const savable = computed(() => props.dirty !== undefined && !blocked.value)
 useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
 </script>
 
@@ -72,9 +87,12 @@ useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
     </template>
 
     <div class="flex w-full flex-col gap-4 px-gutter py-5" :class="wide ? '' : 'max-w-5xl'" data-settings-page>
-      <slot />
+      <UiProblemState v-if="blocked" :kind="blocked">
+        <UiButton v-if="blocked === 'locked' && can('billing.subscription.view') && features.enabled('billing')" to="/settings/billing" size="sm">{{ t('settingsUi.seePlans') }}</UiButton>
+      </UiProblemState>
+      <slot v-else />
       <!-- cards that explain: below the page until there is room beside it -->
-      <div v-if="$slots.aside && !panel && !desk" class="flex flex-col gap-4"><slot name="aside" /></div>
+      <div v-if="$slots.aside && !blocked && !panel && !desk" class="flex flex-col gap-4"><slot name="aside" /></div>
     </div>
     <UiBottomBar v-if="savable && dirty" phone-only :label="t('settingsUi.saveBar')">
       <template #note><span class="text-warning">{{ t('settingsUi.unsaved', { n: dirty }, dirty!) }}</span></template>
@@ -82,7 +100,7 @@ useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
       <UiButton :disabled="invalid" :loading="saving" @click="emit('save')">{{ saveLabel ?? t('settingsUi.save') }}</UiButton>
     </UiBottomBar>
 
-    <template v-if="$slots.aside && (panel || desk)" #aside>
+    <template v-if="$slots.aside && !blocked && (panel || desk)" #aside>
       <slot v-if="panel" name="aside" />
       <div v-else class="flex flex-col gap-4 p-3.5"><slot name="aside" /></div>
     </template>

@@ -5820,6 +5820,7 @@
       "copiedShort": "Copied",
       "copyFailed": "Could not copy. Select the text and copy it yourself.",
       "done": "I have saved it"
-    }
+    },
+    "seePlans": "See plans"
   }
 }
