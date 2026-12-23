@@ -10,22 +10,35 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Modules\Channels\Application\Identities;
 use Modules\Channels\Domain\Channel;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Domain\Priority;
 use Modules\Inbox\Infrastructure\Models\Conversation;
+use Modules\Orders\Application\ConversationOrders;
+use Modules\Orders\Application\OrderGroups;
+use Modules\Orders\Domain\OrderGroup;
 
 /**
  * The inbox list's filters (#57), shared by the list and saved views: status, assignee (me, unassigned, someone),
  * unread, tag, priority, snoozed (hidden by default), mentioned (a note mentions me), the search (#69), the team (#84:
- * a team id or `none`) and overdue (#231: a person still has to answer and the response target passed); in the list
+ * a team id or `none`), overdue (#231: a person still has to answer and the response target passed) and order (W1); in the list
  * only, contact_id and blocked (blocked contacts are hidden by default, #72).
  */
 final class ConversationFilters
 {
-    public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue', 'number', 'channel'];
+    public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue', 'number', 'channel', 'order'];
 
-    public function __construct(private readonly ConversationSearch $search, private readonly ContactDirectory $contacts) {}
+    /** The `order` filter: no open order, any open order, or one in a group (Orders' OrderGroup). */
+    public const string NO_ORDER = 'none';
+
+    public function __construct(
+        private readonly ConversationSearch $search,
+        private readonly ContactDirectory $contacts,
+        private readonly OrderGroups $orders,
+        private readonly ConversationOrders $orderRows,
+        private readonly Identities $identities,
+    ) {}
 
     /** @return array<string, mixed> validation rules */
     public static function rules(string $prefix = '', bool $json = false): array
@@ -55,6 +68,8 @@ final class ConversationFilters
                     $fail('Use channels from: '.implode(', ', Channel::values()).' (comma-separated).');
                 }
             }],
+            // the customer's open order (W1): `any`, `none`, or what it waits for
+            $prefix.'order' => ['sometimes', Rule::in([self::NO_ORDER, ...OrderGroup::values()])],
             // the list only (not saved views): one contact's conversation, and blocked contacts (#72)
             $prefix.'contact_id' => ['sometimes', 'uuid'],
             $prefix.'blocked' => $flag,
@@ -113,6 +128,11 @@ final class ConversationFilters
             ->when(is_string($filters['number'] ?? null) && Str::isUuid($filters['number']), fn ($q) => $q->where('number_id', $filters['number']))
             ->when(is_string($filters['channel'] ?? null) && $filters['channel'] !== '', fn ($q) => $q->whereIn('channel', array_values(array_intersect(explode(',', (string) $filters['channel']), Channel::values()))));
 
+        $order = is_string($filters['order'] ?? null) ? $filters['order'] : '';
+        if ($order !== '') {
+            $this->byOrder($query, $order);
+        }
+
         if ($text !== '') {
             // customers (WhatsApp), and the people of the other channels by name or through their linked customer
             $contactIds = $this->search->contactIds($text);
@@ -133,6 +153,32 @@ final class ConversationFilters
         }
 
         return $query;
+    }
+
+    /**
+     * Conversations by their customer's open order (W1), also through the customer a Messenger, Instagram or website
+     * chat person is linked to. The orders are read once (a hashed subplan), never per conversation. Needs the
+     * permission to see orders: without it the answer would tell who ordered.
+     *
+     * @param  Builder<Conversation>  $query
+     */
+    private function byOrder(Builder $query, string $order): void
+    {
+        if (! $this->orderRows->visible()) {
+            throw Problem::forbidden('orders-not-visible', 'Filtering conversations by order needs permission to see orders.');
+        }
+        if ($order === OrderGroup::HighRisk->value && ! $this->orderRows->riskVisible()) {
+            throw Problem::invalid(['order' => ['The refusal risk score is not on for this workspace.']]);
+        }
+        if ($order === self::NO_ORDER) {
+            $customers = $this->orders->contactIds(OrderGroup::Any);
+            $query->where(fn ($q) => $q->whereNull('contact_id')->orWhereNotIn('contact_id', $customers))
+                ->where(fn ($q) => $q->whereNull('identity_id')->orWhereNotIn('identity_id', $this->identities->linkedTo($customers)));
+
+            return;
+        }
+        $customers = $this->orders->contactIds(OrderGroup::from($order));
+        $query->where(fn ($q) => $q->whereIn('contact_id', $customers)->orWhereIn('identity_id', $this->identities->linkedTo($customers)));
     }
 
     private static function flag(mixed $value): bool

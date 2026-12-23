@@ -9,6 +9,7 @@ use Modules\Inbox\Http\Controllers\ConversationCustomerController;
 use Modules\Inbox\Http\Controllers\ConversationMergeController;
 use Modules\Inbox\Http\Controllers\ConversationMessageController;
 use Modules\Inbox\Http\Controllers\ConversationOrderController;
+use Modules\Inbox\Http\Controllers\CountsController;
 use Modules\Inbox\Http\Controllers\MentionController;
 use Modules\Inbox\Http\Controllers\NoteController;
 use Modules\Inbox\Http\Controllers\PresenceController;
@@ -21,6 +22,7 @@ use Modules\Inbox\Http\PublicApi\PublicConversationsController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox'])->prefix('inbox')->name('inbox.')->group(function (): void {
     Route::get('conversations', [ConversationController::class, 'index'])->middleware('can:inbox.conversations.view')->name('conversations.index');
+    Route::get('counts', CountsController::class)->middleware('can:inbox.conversations.view')->name('counts');
     Route::post('conversations/bulk', [BulkController::class, 'store'])->middleware(['can:inbox.conversations.reply', 'idempotency:required'])->name('conversations.bulk');
 
     Route::prefix('conversations/{conversation}')->whereUuid('conversation')->name('conversations.')->group(function (): void {

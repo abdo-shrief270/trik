@@ -12,6 +12,7 @@ use Modules\Contacts\Application\ContactDirectory;
 use Modules\Contacts\Application\ContactFlags;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\MessageCosts\Application\FreeAllowance;
+use Modules\Orders\Application\ConversationOrders;
 
 /** The API shape of conversations, with their contacts and tags loaded in one query each. */
 final class ConversationPresenter
@@ -22,6 +23,7 @@ final class ConversationPresenter
         private readonly ContactFlags $flags,
         private readonly FreeAllowance $allowance,
         private readonly Identities $identities,
+        private readonly ConversationOrders $orders,
     ) {}
 
     /**
@@ -48,6 +50,10 @@ final class ConversationPresenter
         // the free service tier left on each conversation's number this month (#135): one query for the page
         $numbers = array_values(array_unique(array_filter(array_map(fn (Conversation $c): ?string => $c->number_id, $conversations))));
         $tiers = $conversations === [] ? [] : $this->allowance->forNumbers($conversations[0]->workspace_id, $numbers);
+
+        // the customer's open order on each row (W1), for people who see orders: one query for the page
+        $showOrders = $this->orders->visible();
+        $orders = $showOrders ? $this->orders->forContacts(array_keys($contacts)) : [];
 
         return array_map(fn (Conversation $c): array => [
             'id' => $c->id,
@@ -82,6 +88,7 @@ final class ConversationPresenter
                 'overdue' => $c->overdue(),
                 'breached_at' => $c->awaiting_since === null ? null : $c->response_breached_at?->toIso8601String(),
             ],
+            ...($showOrders ? ['order' => $orders[self::contactId($c, $identities) ?? ''] ?? null] : []),
             'closed_at' => $c->closed_at?->toIso8601String(),
             'created_at' => $c->created_at?->toIso8601String(),
         ], $conversations);
@@ -116,12 +123,22 @@ final class ConversationPresenter
     private static function contact(Conversation $c, array $contacts, array $identities): array
     {
         $identity = $c->identity_id === null ? null : ($identities[$c->identity_id] ?? null);
-        $id = $c->contact_id ?? $identity['contact_id'] ?? null;
+        $id = self::contactId($c, $identities);
         if ($id !== null) {
             return $contacts[$id] ?? ['id' => $id, 'name' => null, 'phone' => null, 'blocked' => false, 'flags' => []];
         }
 
         return ['name' => $identity['name'] ?? $identity['username'] ?? null, 'phone' => null, 'blocked' => false, 'flags' => []];
+    }
+
+    /**
+     * The conversation's customer: its own, or the one its Messenger, Instagram or website chat person is linked to.
+     *
+     * @param  array<string, array{id: string, channel: string, account_id: string, name: string|null, username: string|null, contact_id: string|null, suggested_contact_id: string|null}>  $identities
+     */
+    private static function contactId(Conversation $c, array $identities): ?string
+    {
+        return $c->contact_id ?? ($c->identity_id === null ? null : ($identities[$c->identity_id]['contact_id'] ?? null));
     }
 
     /**
