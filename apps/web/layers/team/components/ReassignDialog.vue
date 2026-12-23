@@ -44,7 +44,7 @@ async function save() {
       <legend class="mb-2 text-muted">{{ t('reports.live.reassignTo') }}</legend>
       <label v-for="c in [...choices, { id: QUEUE, name: t('reports.live.backToQueue'), status: '', load: '' }]" :key="c.id" class="flex min-h-11 cursor-pointer items-center gap-3 rounded-control border px-3 py-1.5 has-focus-visible:outline-2 has-focus-visible:outline-indigo" :class="to === c.id ? 'border-indigo bg-surface-selected' : 'border-line hover:bg-surface-hover'">
         <input v-model="to" type="radio" name="reassign-to" :value="c.id" class="accent-indigo">
-        <bdi class="min-w-0 flex-1 truncate font-medium">{{ c.name }}</bdi>
+        <span class="min-w-0 flex-1 truncate font-medium"><bdi>{{ c.name }}</bdi></span>
         <span v-if="c.status" class="text-caption text-muted">{{ t(`agentStatus.${c.status}`, c.status) }} · {{ t('reports.live.chats', { v: c.load }) }}</span>
       </label>
     </fieldset>

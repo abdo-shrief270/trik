@@ -38,7 +38,7 @@ const link = computed(() => (can('message_costs.budget.manage') ? t(percent.valu
       <NuxtLink v-else-if="!props.short && link" to="/settings/message-costs" class="relative text-caption text-indigo hit-44 hover:underline">{{ link }}</NuxtLink>
     </template>
     <p class="flex flex-wrap items-baseline justify-between gap-x-3">
-      <span><bdi class="font-bold tabular-nums" :class="props.short ? 'text-h2' : ''">{{ usd(meter.month.cost_micros) }}</bdi><span v-if="percent !== null" class="text-muted"> {{ t('reports.budget.of', { budget: usd(budget?.monthly_micros) }) }}</span></span>
+      <span><bdi class="font-bold tabular-nums" :class="props.short ? 'text-h2' : ''">{{ usd(meter.month.cost_micros) }}</bdi><span v-if="percent !== null" class="text-muted">{{ ' ' }}{{ t('reports.budget.of', { budget: usd(budget?.monthly_micros) }) }}</span></span>
       <span v-if="percent !== null" class="font-semibold tabular-nums" :class="{ 'text-warning': tone === 'warning', 'text-danger': tone === 'danger' }">{{ num(percent) }}%</span>
     </p>
     <UiProgress v-if="percent !== null" class="mt-2" :value="Math.min(100, percent)" :label="t('reports.budget.title')" :value-text="`${num(percent)}%`" :tone="tone === 'default' ? 'indigo' : tone" />

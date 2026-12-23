@@ -124,7 +124,7 @@ const card = (r: Line) => [
           <ReportKpis :items="kpis" :label="t('reports.agents.title')" />
           <UiAlert v-if="late || overdue" tone="warning">
             <template v-if="late">{{ t('reports.agents.late', late) }}</template>
-            <template v-if="overdue"> {{ t(`reports.agents.overdue.${pluralForm(overdue, locale)}`, { n: num(overdue) }) }} <NuxtLink :to="{ path: '/inbox', query: { od: '1' } }" class="font-medium text-indigo hover:underline">{{ t('reports.agents.seeWaiting') }}</NuxtLink></template>
+            <template v-if="overdue">{{ ' ' }}{{ t(`reports.agents.overdue.${pluralForm(overdue, locale)}`, { n: num(overdue) }) }} <NuxtLink :to="{ path: '/inbox', query: { od: '1' } }" class="font-medium text-indigo hover:underline">{{ t('reports.agents.seeWaiting') }}</NuxtLink></template>
             <template v-if="liveOn || can('workspace.teams.view')">{{ ' ' }}<NuxtLink v-if="liveOn" to="/reports/agents/live" class="font-medium text-indigo hover:underline">{{ t('reports.agents.seeLive') }}</NuxtLink><template v-if="liveOn && can('workspace.teams.view')"> · </template><NuxtLink v-if="can('workspace.teams.view')" :to="{ path: '/settings/team-hours', query: { tab: 'panel' } }" class="font-medium text-indigo hover:underline">{{ t('reports.agents.checkHours') }}</NuxtLink></template>
           </UiAlert>
 
@@ -150,7 +150,7 @@ const card = (r: Line) => [
             <template #help><UiHelp :title="t('reports.agents.firstResponse')" :text="t('reports.agents.medianHelp')" :href="helpUrl('reports-agents', locale)" /></template>
             <template v-if="can('workspace.teams.view')" #actions><NuxtLink :to="{ path: '/settings/team-hours', query: { tab: 'assignment' } }" class="relative text-caption text-indigo hit-44 hover:underline">{{ t('responseTimes.setTargets') }}</NuxtLink></template>
             <UiTable class="!rounded-none !border-0 [&_[data-row-key=all]]:bg-surface-page [&_[data-row-key=all]]:font-semibold" :caption="t('reports.agents.title')" :columns="columns" :rows="rows">
-              <template #cell-name="{ row }"><span class="inline-flex items-center gap-2.5"><UiAvatar v-if="row.id !== 'all'" :id="row.id" :name="row.name" size="xs" /><span class="min-w-0"><bdi class="block max-w-64 truncate font-semibold" :title="row.name">{{ row.name }}</bdi><span v-if="row.role" class="block text-caption text-muted">{{ row.role }}</span></span></span></template>
+              <template #cell-name="{ row }"><span class="inline-flex items-center gap-2.5"><UiAvatar v-if="row.id !== 'all'" :id="row.id" :name="row.name" size="xs" /><span class="min-w-0"><span class="block max-w-64 truncate font-semibold" :title="row.name"><bdi>{{ row.name }}</bdi></span><span v-if="row.role" class="block text-caption text-muted">{{ row.role }}</span></span></span></template>
               <template #cell-handled="{ row }"><span class="block">{{ row.handled }}</span><span class="block text-caption font-normal text-muted">{{ row.messages }}</span></template>
               <template #cell-first="{ row }"><span class="block">{{ row.first }}</span><span class="block text-caption text-muted">{{ row.firsts }}</span></template>
               <template #cell-resolved="{ row }"><span class="block">{{ row.resolved }}</span><span class="block text-caption text-muted">{{ row.resolution }}</span></template>

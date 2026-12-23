@@ -10,7 +10,7 @@ const pages = computed(() => teamPages(can, view))
 </script>
 
 <template>
-  <nav v-if="pages.length > 1" :aria-label="t('reports.team.label')" class="mb-3.5 flex gap-1.5 max-md:gap-0.5 max-md:rounded-control max-md:bg-surface-sunken max-md:p-0.5">
+  <nav v-if="pages.length > 1" :aria-label="t('reports.team.label')" class="flex gap-1.5 max-md:w-full max-md:gap-0.5 max-md:rounded-control max-md:bg-surface-sunken max-md:p-0.5">
     <NuxtLink
       v-for="p in pages"
       :key="p.id"

@@ -557,9 +557,15 @@ function reportsPack(pathname, method, state, url = '') {
   if (pathname === '/message-costs/rates') return ok(Object.entries(RATES).flatMap(([market, r]) => COST_CATEGORIES.map((category, i) => ({ market, category, currency: 'USD', rate_micros: r[i], effective_from: '2026-10-01', source: 'meta-rate-card-2026-10' }))))
   if (pathname === '/analytics/dashboard') return ok(blank ? { ...DASHBOARD(), now: { open_conversations: 0, unread_conversations: 0, overdue_conversations: 0 }, periods: [ZERO_PERIOD('today', 1), ZERO_PERIOD('7d', 7), ZERO_PERIOD('30d', 30)] } : DASHBOARD())
   if (pathname === '/analytics/funnel') {
-    const by = new URL(url, 'http://x').searchParams.get('by')
-    const groups = blank ? [] : (FUNNEL_GROUPS[by] ?? []).map(([key, share]) => ({ key, stages: scale(share) }))
-    return ok({ ...range, by: by ?? null, stages: blank ? scale(0) : STAGES, rates: { contacted: 0.965, confirmed: 0.821, delivered: 0.87, refused: 0.103 }, groups })
+    const q = new URL(url, 'http://x').searchParams
+    const by = q.get('by')
+    const n = q.get('from') && q.get('to') ? (Date.parse(q.get('to')) - Date.parse(q.get('from'))) / 86_400_000 + 1 : 30
+    const past = q.get('to') && q.get('to') < dayOf(0)
+    const size = Math.min(1, n / 30) * (past ? 0.92 : 1)
+    const worse = (s) => (past ? { ...s, confirmed: Math.round(s.confirmed * 0.95), cancelled: Math.round(s.cancelled * 1.2), refused: Math.round(s.refused * 1.3) } : s)
+    const groups = blank ? [] : (FUNNEL_GROUPS[by] ?? []).map(([key, share], i) => ({ key, stages: worse({ ...scale(share * size), refused: Math.round(97 * share * size * (0.7 + (i % 4) * 0.25)) }) }))
+    const stages = blank ? scale(0) : worse(scale(size))
+    return ok({ ...range, by: by ?? null, stages, rates: { contacted: 0.965, confirmed: past ? 0.785 : 0.821, delivered: 0.87, refused: past ? 0.132 : 0.103 }, groups })
   }
   if (pathname === '/analytics/agents') return ok({ ...range, scope: state === 'agentown' ? 'own' : 'all', agents: blank ? [] : state === 'agentown' ? [{ ...AGENT_ROWS[1], name: 'Abdo Sherif' }] : AGENT_ROWS })
   if (pathname === '/analytics/campaigns') return ok(blank ? [] : CAMPAIGN_RESULTS())
@@ -604,10 +610,11 @@ const REVIEWS = [[1, 92, 'واضحة في العربون. اقفلي بالخط�
 const target = (i, month, [c, d, v], [tc, td, tv], amount) => ({ user_id: member(i), name: NAMES[i], month, currency: 'EGP', results: { confirmed_orders: c, confirmed_value: v * 2, delivered_orders: d, delivered_value: v }, targets: { confirmed_orders: tc, delivered_orders: td, delivered_value: tv }, progress: { confirmed_orders: tc ? c / tc : null, delivered_orders: td ? d / td : null, delivered_value: tv ? v / tv : null }, commission: { per_delivered: 500, rate_bp: 100, amount } })
 const NOTES = [{ id: uuid('note', 0), agent_id: member(2), author_id: uuid('user', 1), conversation_id: null, body: 'ردود بالليل بتتأخر. اتفقنا: تسلّم المحادثات قبل ما تبعد.', created_at: ago(170) }]
 function insightsPack(pathname, method, state, url) {
-  if (!/^\/(profit\/(ad-|fx)|analytics\/(profit|ads|confirmation|pilot)|couriers\/scorecard|team\/(supervision|quality|targets|activity|me\/))/.test(pathname)) return null
+  if (!/^\/(addresses\/governorates$|profit\/(ad-|fx)|analytics\/(profit|ads|confirmation|pilot)|couriers\/scorecard|team\/(supervision|quality|targets|activity|me\/))/.test(pathname)) return null
   const blank = state === 'empty' || state === 'firstrun'
   const q = new URL(url, 'http://x').searchParams
   const ok = (data, meta, status = 200) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
+  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['GH', 'الغربية', 'Gharbia'], ['SHR', 'الشرقية', 'Sharqia'], ['ASN', 'أسوان', 'Aswan'], ['AST', 'أسيوط', 'Asyut']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
   const range = { from: q.get('from') ?? dayOf(29), to: q.get('to') ?? dayOf(0), timezone: 'Africa/Cairo' }
   const count = Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / 86_400_000) + 1)
   // the period before is a little worse, so a change shows

@@ -136,11 +136,11 @@ const queueLink = (id: string) => ({ path: '/inbox', query: { f: 'unassigned', t
             <template #cell-name="{ row }">
               <button type="button" class="relative flex items-center gap-2.5 text-start hit-44" :aria-expanded="picked === row.id" @click="pick(row.id)">
                 <span class="relative shrink-0"><UiAvatar :id="row.id" :name="row.name" size="xs" /><span class="absolute -end-1 -bottom-1 size-2.5 rounded-pill border-2 border-surface" :class="DOT[row.status]" aria-hidden="true" /></span>
-                <span class="min-w-0"><bdi class="block max-w-44 truncate font-semibold" :title="row.name">{{ row.name }}</bdi><span class="block text-caption text-muted">{{ row.role }}</span></span>
+                <span class="min-w-0"><span class="block max-w-44 truncate font-semibold" :title="row.name"><bdi>{{ row.name }}</bdi></span><span class="block text-caption text-muted">{{ row.role }}</span></span>
               </button>
             </template>
             <template #cell-status="{ row }"><span class="flex flex-wrap items-center gap-x-1.5"><UiChip :tone="TONE[row.status] ?? 'mute'">{{ row.statusText }}</UiChip><span class="text-caption whitespace-nowrap text-muted">{{ row.since }}</span></span></template>
-            <template #cell-open="{ row }"><span class="inline-flex items-center gap-2.5 whitespace-nowrap"><UiProgress v-if="row.max" class="w-[70px]" :value="row.a.open_conversations" :max="row.max" :label="t('reports.live.openChats')" :value-text="t('reports.live.of', { n: row.open, max: num(row.max) })" :tone="loadTone(row.a.open_conversations, row.max)" /><span><b class="font-semibold">{{ row.open }}</b><span class="text-muted"> {{ row.max ? t('reports.live.ofMax', { max: num(row.max) }) : `· ${t('reports.live.noLimit')}` }}</span></span></span></template>
+            <template #cell-open="{ row }"><span class="inline-flex items-center gap-2.5 whitespace-nowrap"><UiProgress v-if="row.max" class="w-[70px]" :value="row.a.open_conversations" :max="row.max" :label="t('reports.live.openChats')" :value-text="t('reports.live.of', { n: row.open, max: num(row.max) })" :tone="loadTone(row.a.open_conversations, row.max)" /><span><b class="font-semibold">{{ row.open }}</b><span class="text-muted">{{ ' ' }}{{ row.max ? t('reports.live.ofMax', { max: num(row.max) }) : `· ${t('reports.live.noLimit')}` }}</span></span></span></template>
             <template #cell-longest="{ row }"><span :class="{ 'font-semibold text-danger': row.late }">{{ row.longest }}</span></template>
           </UiTable>
           <ReportMore :left="left" @more="more" />

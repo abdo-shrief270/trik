@@ -56,7 +56,7 @@ const Panel = resolveComponent('UiEndPanel')
           <div class="flex gap-2.5">
             <UiAvatar :id="c.contact?.id" :name="c.contact?.name ?? c.identity?.name ?? '?'" size="xs" />
             <div class="min-w-0 flex-1">
-              <p class="flex items-baseline justify-between gap-2"><NuxtLink :to="{ path: '/inbox', query: { c: c.id } }" class="min-w-0 truncate font-semibold hover:text-indigo hover:underline"><bdi>{{ c.contact?.name ?? c.identity?.name ?? formatPhone(c.contact?.phone) }}</bdi></NuxtLink><span class="shrink-0 text-caption font-semibold tabular-nums" :class="c.response?.overdue ? 'text-danger' : 'text-muted'">{{ wait(c.response?.awaiting_since) }}<span v-if="c.response?.overdue" class="sr-only"> {{ t('reports.dash.overdue') }}</span></span></p>
+              <p class="flex items-baseline justify-between gap-2"><NuxtLink :to="{ path: '/inbox', query: { c: c.id } }" class="min-w-0 truncate font-semibold hover:text-indigo hover:underline"><bdi>{{ c.contact?.name ?? c.identity?.name ?? formatPhone(c.contact?.phone) }}</bdi></NuxtLink><span class="shrink-0 text-caption font-semibold tabular-nums" :class="c.response?.overdue ? 'text-danger' : 'text-muted'">{{ wait(c.response?.awaiting_since) }}<span v-if="c.response?.overdue" class="sr-only">{{ ' ' }}{{ t('reports.dash.overdue') }}</span></span></p>
               <p class="truncate text-caption text-muted" dir="auto">{{ c.last_message?.preview }}</p>
             </div>
           </div>

@@ -85,11 +85,11 @@ const elsewhere = computed(() => !!picked.value && !!data.value && !data.value.s
               <UiTable class="!rounded-none !border-0 [&_[data-row-key=all]]:cursor-default [&_[data-row-key=all]]:bg-surface-page [&_[data-row-key=all]]:font-semibold" :caption="t('reports.campaigns.title')" :columns="columns" :rows="rows" clickable :current="picked" @row-click="(r) => r.id !== 'all' && pick(r.id)">
                 <template #cell-name="{ row }">
                   <bdi v-if="row.id === 'all'">{{ row.name }}</bdi>
-                  <button v-else type="button" class="relative block max-w-72 text-start font-semibold hit-44 hover:text-indigo" :aria-expanded="picked === row.id" @click="pick(row.id)"><bdi class="line-clamp-2">{{ row.name }}</bdi><span class="block text-caption font-normal text-muted">{{ row.kind }}</span></button>
+                  <button v-else type="button" class="relative block max-w-72 text-start font-semibold hit-44 hover:text-indigo" :aria-expanded="picked === row.id" @click="pick(row.id)"><span class="line-clamp-2"><bdi>{{ row.name }}</bdi></span><span class="block text-caption font-normal text-muted">{{ row.kind }}</span></button>
                 </template>
                 <template #cell-status="{ row }"><UiChip v-if="row.status" :tone="TONE[row.status]">{{ t(`campaigns.status.${row.status}`) }}</UiChip><template v-else>{{ ' ' }}</template></template>
-                <template #cell-delivered="{ row }"><span class="block">{{ row.delivered }}</span><bdi v-if="row.deliveredShare" class="block text-caption font-normal text-muted">{{ row.deliveredShare }}</bdi></template>
-                <template #cell-read="{ row }"><span class="block">{{ row.read }}</span><bdi v-if="row.readShare" class="block text-caption font-normal text-muted">{{ row.readShare }}</bdi></template>
+                <template #cell-delivered="{ row }"><span class="block">{{ row.delivered }}</span><span v-if="row.deliveredShare" class="block text-caption font-normal text-muted"><bdi>{{ row.deliveredShare }}</bdi></span></template>
+                <template #cell-read="{ row }"><span class="block">{{ row.read }}</span><span v-if="row.readShare" class="block text-caption font-normal text-muted"><bdi>{{ row.readShare }}</bdi></span></template>
                 <template #cell-cost="{ row }"><bdi>{{ row.cost }}</bdi></template>
               </UiTable>
             </UiCard>

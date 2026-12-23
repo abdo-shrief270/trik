@@ -16,7 +16,7 @@ export function useReportText() {
     const d = durationUnit(seconds)
     return d ? t(`reports.duration.${d.unit}`, { n: num(d.n, 1) }) : '–'
   }
-  const day = (d: string, style: 'short' | 'medium' = 'short') => formatDate(`${d}T12:00:00`, locale.value, style)
+  const day = (d: string, style: 'short' | 'medium' = 'short') => formatDate(`${d}T12:00:00`, locale.value, style === 'medium' && locale.value === 'ar' ? 'long' : style)
   const count = (key: string, n: number) => t(`reports.count.${key}.${pluralForm(n, locale.value)}`, { n: num(n) })
   const delta = (d: Delta | null, text: (abs: number) => string): ReportDeltaText | null =>
     d ? { text: d.sign === 0 ? t('reports.compare.same') : text(Math.abs(d.value)), sign: d.sign, tone: d.good === null ? 'flat' : d.good ? 'good' : 'bad' } : null

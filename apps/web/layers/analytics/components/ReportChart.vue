@@ -27,12 +27,12 @@ const props = withDefaults(defineProps<{
 }>(), { sub: undefined, axis: undefined, peak: false })
 const { t, locale } = useI18n()
 
-const H = 200
 const TOP = 18
 const BOTTOM = 24
 const LEFT = 48
 const box = ref<HTMLElement | null>(null)
 const width = ref(640)
+const H = computed(() => (width.value < 480 ? 130 : 200))
 let observer: ResizeObserver | undefined
 onMounted(() => {
   if (!box.value) return
@@ -47,7 +47,7 @@ const FILL = { indigo: 'fill-indigo', success: 'fill-success', danger: 'fill-dan
 const KEY = { indigo: 'bg-indigo', success: 'bg-success', danger: 'bg-danger/75', muted: 'bg-line-strong/50' } as const
 const total = (d: ChartDay) => d.values.reduce((a, b) => a + b, 0)
 const scale = computed(() => niceScale(props.days.map(total)))
-const y = (v: number) => TOP + ((scale.value.max - v) / (scale.value.max - scale.value.min)) * H
+const y = (v: number) => TOP + ((scale.value.max - v) / (scale.value.max - scale.value.min)) * H.value
 const step = computed(() => (width.value - LEFT - 4) / Math.max(1, props.days.length))
 const bar = computed(() => Math.max(1, Math.min(40, step.value - (step.value > 8 ? 4 : step.value > 3 ? 1 : 0))))
 const x = (i: number) => LEFT + i * step.value + (step.value - bar.value) / 2
@@ -104,11 +104,11 @@ const rows = computed(() => [...props.days].reverse().map((d) => ({ id: d.date, 
     <div v-else ref="box" class="relative mt-1">
       <!-- the day being pointed at, in words; its place is kept so nothing jumps -->
       <p class="min-h-[18px] text-caption" aria-live="polite">
-        <template v-if="on"><span class="text-muted">{{ day(on.date) }}</span><template v-for="(s, i) in series" :key="s.id"> · <bdi class="font-semibold tabular-nums">{{ format(on.values[i] ?? 0) }}</bdi><span v-if="series.length > 1" class="text-muted"> {{ s.label }}</span></template></template>
+        <template v-if="on"><span class="text-muted">{{ day(on.date) }}</span><template v-for="(s, i) in series" :key="s.id"> · <bdi class="font-semibold tabular-nums">{{ format(on.values[i] ?? 0) }}</bdi><span v-if="series.length > 1" class="text-muted">{{ ' ' }}{{ s.label }}</span></template></template>
       </p>
       <svg
         ref="el"
-        dir="ltr"
+        style="direction: ltr"
         :width="width"
         :height="TOP + H + BOTTOM"
         class="block touch-pan-y select-none"

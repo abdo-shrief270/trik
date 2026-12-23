@@ -51,7 +51,7 @@ async function send() {
       <p class="text-muted">{{ t('reports.ads.import.intro') }}</p>
       <UiField v-slot="{ id, describedBy, invalid }" :label="t('reports.ads.import.file')" :error="error || undefined">
         <input :id="id" ref="input" type="file" accept=".csv,.txt,text/csv,text/plain" class="sr-only" :aria-describedby="describedBy" :aria-invalid="invalid" @change="pick">
-        <div class="flex items-center gap-3 rounded-control border border-dashed border-line-strong px-3 py-3"><UiButton size="sm" variant="secondary" tabindex="-1" @click="input?.click()"><UiIcon name="upload" :size="14" />{{ t('reports.ads.import.choose') }}</UiButton><bdi class="min-w-0 truncate text-caption text-muted">{{ file?.name ?? t('reports.ads.import.none') }}</bdi></div>
+        <div class="flex items-center gap-3 rounded-control border border-dashed border-line-strong px-3 py-3"><UiButton size="sm" variant="secondary" tabindex="-1" @click="input?.click()"><UiIcon name="upload" :size="14" />{{ t('reports.ads.import.choose') }}</UiButton><span class="min-w-0 truncate text-caption text-muted"><bdi>{{ file?.name ?? t('reports.ads.import.none') }}</bdi></span></div>
       </UiField>
       <UiSelect v-model="platform" :label="t('reports.ads.form.platform')" :options="platforms" />
       <p class="text-caption text-muted">{{ t('reports.ads.import.wins') }}</p>

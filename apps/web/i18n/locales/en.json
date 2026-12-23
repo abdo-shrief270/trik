@@ -5871,7 +5871,7 @@
       "perParcel": "{v} a parcel",
       "ofCash": "{p} of cash collected",
       "collected": "Cash collected",
-      "settlements": "Shipping settings",
+      "settlements": "From the couriers' settlements",
       "parcels": "Parcels",
       "daysShort": "Days",
       "tries": "Tries",
@@ -6234,6 +6234,16 @@
       "saved": "Target saved.",
       "mark": "The dark mark is today: {n} of {days} days gone.",
       "note": "An order counts for the person who confirmed it. Commission is earned when it is delivered, so refused orders pay nothing."
+    },
+    "zones": {
+      "Africa/Cairo": "Cairo",
+      "Asia/Riyadh": "Riyadh",
+      "Asia/Dubai": "Dubai",
+      "Asia/Kuwait": "Kuwait",
+      "Asia/Qatar": "Qatar",
+      "Asia/Bahrain": "Bahrain",
+      "Asia/Muscat": "Muscat",
+      "Asia/Amman": "Amman"
     }
   },
   "calls": {

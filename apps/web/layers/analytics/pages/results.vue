@@ -137,7 +137,7 @@ async function downloadWeekly() {
             <p class="flex min-w-0 flex-1 basis-64 items-start gap-3">
               <template v-if="data.live_at">
                 <UiIcon name="check" :size="16" class="mt-0.5 shrink-0 text-success" />
-                <span><b class="font-semibold">{{ t('results.liveOn', { date: formatDate(data.live_at, locale, 'medium', data.timezone) }) }}</b><span class="text-muted"> · {{ data.live_at_source === 'set' ? t('results.liveSet') : t('results.liveFirst') }} · {{ t('results.baselineDays', { n: data.baseline_days }) }}</span></span>
+                <span><b class="font-semibold">{{ t('results.liveOn', { date: formatDate(data.live_at, locale, locale === 'ar' ? 'long' : 'medium', data.timezone) }) }}</b><span class="text-muted"> · {{ data.live_at_source === 'set' ? t('results.liveSet') : t('results.liveFirst') }} · {{ t('results.baselineDays', { n: data.baseline_days }) }}</span></span>
               </template>
               <template v-else>{{ t('results.notLive') }}</template>
             </p>
@@ -198,8 +198,8 @@ async function downloadWeekly() {
                   <template #head-before><span class="whitespace-normal">{{ t('results.before') }}<span class="max-md:hidden"> · </span><span class="font-normal max-md:block">{{ dateFmt(data.baseline.from) }} – {{ dateFmt(data.baseline.to) }}</span></span></template>
                   <template #head-after><span class="whitespace-normal">{{ t('results.after') }}<span class="max-md:hidden"> · </span><span class="font-normal max-md:block">{{ t('results.since', { date: dateFmt(data.after.from) }) }}</span></span></template>
                   <template #cell-label="{ row }">{{ row.label }}<span v-if="row.base" class="text-caption text-muted max-md:block"><span class="max-md:hidden"> · </span>{{ row.base }}</span></template>
-                  <template #cell-before="{ row }">{{ row.before }}<bdi class="text-caption text-muted md:inline-block md:w-14" :class="{ 'max-md:hidden': !row.beforeShare }"><span class="md:hidden"> · </span>{{ row.beforeShare }}</bdi></template>
-                  <template #cell-after="{ row }"><span class="font-semibold">{{ row.after }}</span><bdi class="text-caption text-muted md:inline-block md:w-14" :class="{ 'max-md:hidden': !row.afterShare }"><span class="md:hidden"> · </span>{{ row.afterShare }}</bdi></template>
+                  <template #cell-before="{ row }">{{ row.before }}<span class="text-caption text-muted md:inline-block md:w-14" :class="{ 'max-md:hidden': !row.beforeShare }"><span class="md:hidden"> · </span><bdi>{{ row.beforeShare }}</bdi></span></template>
+                  <template #cell-after="{ row }"><span class="font-semibold">{{ row.after }}</span><span class="text-caption text-muted md:inline-block md:w-14" :class="{ 'max-md:hidden': !row.afterShare }"><span class="md:hidden"> · </span><bdi>{{ row.afterShare }}</bdi></span></template>
                 </UiTable>
               </UiCard>
               <p class="mt-3 text-caption text-muted">{{ t('results.note') }}</p>

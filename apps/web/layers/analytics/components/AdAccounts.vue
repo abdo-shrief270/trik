@@ -97,7 +97,7 @@ async function save() {
         <div v-if="manage" class="mt-2 flex gap-2 max-md:[&>*:first-child]:flex-1">
           <UiButton v-if="a.last_error === 'token-invalid' || a.last_error === 'secret-unreadable'" size="sm" class="max-md:h-10" @click="start(a)">{{ t('reports.ads.reconnect') }}</UiButton>
           <UiButton v-else size="sm" variant="secondary" class="max-md:h-10" :loading="syncing === a.id" @click="sync(a)"><UiIcon name="refresh" :size="14" />{{ t('reports.ads.sync') }}</UiButton>
-          <UiButton size="sm" variant="ghost" class="text-danger max-md:h-10" @click="disconnect(a)">{{ t('reports.ads.disconnect') }}</UiButton>
+          <UiButton size="sm" variant="ghost" class="!text-danger max-md:h-10" @click="disconnect(a)">{{ t('reports.ads.disconnect') }}</UiButton>
         </div>
       </li>
     </ul>

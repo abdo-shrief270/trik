@@ -139,11 +139,11 @@ const canSet = computed(() => can('team.targets.manage') && people.value.length 
             <template #actions><UiSegmented v-model="every" size="sm" class="max-xl:hidden" :label="t('reports.quality.every')" :options="[{ value: 'week', label: t('reports.quality.byWeek') }, { value: 'month', label: t('reports.quality.byMonth') }]" /><UiButton size="sm" variant="secondary" data-checklists @click="managing = true"><UiIcon name="rules" :size="14" />{{ t('reports.quality.checklists.title') }}</UiButton></template>
             <UiEmptyState v-if="!scoreRows.length" compact icon="star" :title="t('reports.quality.noScores')" :body="t('reports.quality.noScoresBody')" />
             <ul v-else-if="phone" class="divide-y divide-line-soft px-4">
-              <li v-for="r in scoresShown" :key="r.id" class="flex items-center gap-2.5 py-3"><UiAvatar :id="r.id" :name="r.name" /><span class="min-w-0 flex-1"><bdi class="block truncate font-semibold">{{ r.name }}</bdi><span class="block text-caption text-muted">{{ t('reports.quality.reviewsN', { n: num(r.reviews) }) }}</span></span><UiChip v-if="r.score !== null" :tone="scoreTone(r.score)">{{ num(r.score) }}</UiChip><UiButton v-if="can('team.quality.review') && r.id !== session.user?.id" size="sm" variant="secondary" class="max-md:h-10" data-review @click="startReview(r.id)">{{ t('reports.quality.reviewChat') }}</UiButton></li>
+              <li v-for="r in scoresShown" :key="r.id" class="flex items-center gap-2.5 py-3"><UiAvatar :id="r.id" :name="r.name" /><span class="min-w-0 flex-1"><span class="block truncate font-semibold"><bdi>{{ r.name }}</bdi></span><span class="block text-caption text-muted">{{ t('reports.quality.reviewsN', { n: num(r.reviews) }) }}</span></span><UiChip v-if="r.score !== null" :tone="scoreTone(r.score)">{{ num(r.score) }}</UiChip><UiButton v-if="can('team.quality.review') && r.id !== session.user?.id" size="sm" variant="secondary" class="max-md:h-10" data-review @click="startReview(r.id)">{{ t('reports.quality.reviewChat') }}</UiButton></li>
               <li class="flex items-center justify-between py-3"><span>{{ t('reports.agents.whole') }}</span><span class="text-caption text-muted">{{ t('reports.quality.reviewsN', { n: num(scoreAll.n) }) }} <b class="ms-2 text-h2 text-ink">{{ num(scoreAll.score) }}</b></span></li>
             </ul>
             <UiTable v-else class="!rounded-none !border-0 [&_[data-row-key=all]]:bg-surface-page [&_[data-row-key=all]]:font-semibold" :caption="t('reports.quality.scores')" :columns="scoreColumns" :rows="[...scoresShown, { id: 'all', name: t('reports.agents.whole'), reviews: scoreAll.n, score: scoreAll.score, trend: [] }]">
-              <template #cell-name="{ row }"><span class="flex items-center gap-2.5"><UiAvatar v-if="row.id !== 'all'" :id="row.id" :name="row.name" size="xs" /><bdi class="max-w-56 truncate font-semibold" :title="row.name">{{ row.name }}</bdi></span></template>
+              <template #cell-name="{ row }"><span class="flex items-center gap-2.5"><UiAvatar v-if="row.id !== 'all'" :id="row.id" :name="row.name" size="xs" /><span class="max-w-56 truncate font-semibold" :title="row.name"><bdi>{{ row.name }}</bdi></span></span></template>
               <template #cell-reviews="{ row }">{{ num(row.reviews) }}</template>
               <template #cell-score="{ row }"><span v-if="row.score === null" class="text-muted">–</span><template v-else-if="row.id === 'all'">{{ num(row.score) }}</template><UiChip v-else :tone="scoreTone(row.score)">{{ num(row.score) }}</UiChip></template>
               <template #cell-trend="{ row }"><ScoreLine v-if="row.trend.length > 1" :values="row.trend" :bad="row.trend.at(-1)! < 70" :title="t('reports.quality.trend', { from: num(row.trend[0]), to: num(row.trend.at(-1)) })" /><template v-else>{{ ' ' }}</template></template>
@@ -161,13 +161,13 @@ const canSet = computed(() => can('team.targets.manage') && people.value.length 
           <div v-else-if="phone" class="px-4"><ReportRows :label="t('reports.quality.reviews')" pick :rows="reviews.map((r) => ({ id: r.id, title: nameOf(r.agent_id), sub: `${listName(r.checklist_id)} · ${when(r.created_at)} · ${reviewer(r.reviewer_id)}`, chip: { tone: scoreTone(r.score), text: num(r.score) }, line: r.comment ?? '' }))" @pick="(id) => showReview(reviews.find((r) => r.id === id)!)" /></div>
           <UiTable v-else class="!rounded-none !border-0" :caption="t('reports.quality.reviews')" :columns="reviewColumns" :rows="reviews" clickable :current="picked?.review?.id ?? null" @row-click="showReview">
             <template #cell-when="{ row }"><button type="button" class="relative hit-44 hover:text-indigo" @click="showReview(row)">{{ when(row.created_at) }}</button></template>
-            <template #cell-agent="{ row }"><span class="flex items-center gap-2"><UiAvatar :id="row.agent_id" :name="nameOf(row.agent_id)" size="xs" /><bdi class="max-w-40 truncate">{{ nameOf(row.agent_id) }}</bdi></span></template>
+            <template #cell-agent="{ row }"><span class="flex items-center gap-2"><UiAvatar :id="row.agent_id" :name="nameOf(row.agent_id)" size="xs" /><span class="max-w-40 truncate"><bdi>{{ nameOf(row.agent_id) }}</bdi></span></span></template>
             <template #cell-list="{ row }"><bdi>{{ listName(row.checklist_id) }}</bdi></template>
             <template #cell-score="{ row }"><UiChip :tone="scoreTone(row.score)">{{ num(row.score) }}</UiChip></template>
             <template #cell-by="{ row }"><bdi>{{ reviewer(row.reviewer_id) }}</bdi></template>
             <template #cell-comment="{ row }"><span class="line-clamp-2 max-w-80 text-caption break-words" :class="{ 'text-muted': !row.comment }" dir="auto">{{ row.comment ?? t('reports.quality.noComment') }}</span></template>
           </UiTable>
-          <div v-if="next" class="border-t border-line px-4 py-2"><UiButton size="sm" :variant="phone ? 'secondary' : 'ghost'" :block="phone" :class="phone ? '' : 'text-indigo'" :loading="loading" @click="loadReviews(true)">{{ t('reports.quality.older') }}</UiButton></div>
+          <div v-if="next" class="border-t border-line px-4 py-2"><UiButton size="sm" :variant="phone ? 'secondary' : 'ghost'" :block="phone" :class="phone ? '' : '!text-indigo'" :loading="loading" @click="loadReviews(true)">{{ t('reports.quality.older') }}</UiButton></div>
         </UiCard>
       </template>
 
@@ -184,14 +184,14 @@ const canSet = computed(() => can('team.targets.manage') && people.value.length 
             <UiCard v-if="targetRows.length > 1" :title="t('reports.agents.whole')"><ReportFacts :items="totalFacts" /></UiCard>
           </div>
           <UiTable v-else class="!rounded-none !border-0 [&_[data-row-key=all]]:bg-surface-page [&_[data-row-key=all]]:font-semibold" :caption="t('reports.targets.title')" :columns="targetColumns" :rows="targetLines">
-            <template #cell-name="{ row }"><span class="flex items-center gap-2.5"><UiAvatar v-if="row.row" :id="row.id" :name="row.name" size="xs" /><bdi class="max-w-48 truncate font-semibold" :title="row.name">{{ row.name }}</bdi></span></template>
+            <template #cell-name="{ row }"><span class="flex items-center gap-2.5"><UiAvatar v-if="row.row" :id="row.id" :name="row.name" size="xs" /><span class="max-w-48 truncate font-semibold" :title="row.name"><bdi>{{ row.name }}</bdi></span></span></template>
             <template v-for="(m, i) in MEASURES" :key="m" #[`cell-${m}`]="{ row }"><TargetBar v-if="row.row" class="ms-auto w-28" :label="t(`reports.targets.${LABEL[m]}`)" v-bind="cell(row.row, m)" :elapsed="elapsed.share" /><bdi v-else class="whitespace-nowrap">{{ totals[i]!.value }}</bdi></template>
             <template #cell-rule="{ row }"><template v-if="row.row">{{ rule(row.row.commission) }}</template><template v-else>{{ ' ' }}</template></template>
             <template #cell-earned="{ row }"><bdi class="font-semibold whitespace-nowrap">{{ money(row.row ? row.row.commission.amount : earned, cur) }}</bdi></template>
             <template #cell-act="{ row }"><UiButton v-if="row.row" icon="edit" size="sm" variant="ghost" :label="t('reports.targets.setOne', { name: row.name })" @click="setTarget(row.id)" /><template v-else>{{ ' ' }}</template></template>
           </UiTable>
           <ReportMore :left="targetsLeft" @more="moreTargets" />
-          <p v-if="targetRows.length" class="border-t border-line px-4 py-2.5 text-caption text-muted max-md:mt-2.5 max-md:border-0 max-md:px-0"><template v-if="elapsed.share > 0 && elapsed.share < 1">{{ t('reports.targets.mark', { n: num(elapsed.day), days: num(elapsed.days) }) }} </template>{{ t('reports.targets.note') }}</p>
+          <p v-if="targetRows.length" class="border-t border-line px-4 py-2.5 text-caption text-muted max-md:mt-2.5 max-md:border-0 max-md:px-0"><template v-if="elapsed.share > 0 && elapsed.share < 1">{{ t('reports.targets.mark', { n: num(elapsed.day), days: num(elapsed.days) }) }}{{ ' ' }}</template>{{ t('reports.targets.note') }}</p>
         </UiCard>
       </ReportBody>
     </div>

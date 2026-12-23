@@ -61,7 +61,7 @@ async function remove(r: Rate) {
     <ul class="mt-1 divide-y divide-line-soft">
       <li v-for="r in shown" :key="`${r.currency}${r.effective_from}`" class="flex items-center justify-between gap-2 py-1.5">
         <span class="text-muted">{{ t('reports.fx.from', { currency: r.currency, day: day(r.effective_from) }) }}</span>
-        <span class="flex shrink-0 items-center gap-1"><bdi class="font-semibold tabular-nums">{{ currencyLabel(currency, locale) }} {{ r.rate }}</bdi><UiButton v-if="manage" icon="x" size="sm" variant="ghost" :label="t('reports.fx.removeOne', { currency: r.currency, day: day(r.effective_from) })" @click="remove(r)" /></span>
+        <span class="flex shrink-0 items-center gap-1"><bdi class="font-semibold tabular-nums">{{ locale === 'ar' ? `${r.rate} ${currencyLabel(currency, locale)}` : `${currency} ${r.rate}` }}</bdi><UiButton v-if="manage" icon="x" size="sm" variant="ghost" :label="t('reports.fx.removeOne', { currency: r.currency, day: day(r.effective_from) })" @click="remove(r)" /></span>
       </li>
       <li v-for="m in missing.slice(0, 3)" :key="`m${m.currency}${m.day}`" class="flex items-center justify-between gap-2 py-1.5"><span class="text-muted">{{ m.currency }} · {{ day(m.day) }}</span><span class="font-semibold text-warning">{{ t('reports.fx.missing') }}</span></li>
     </ul>

@@ -58,7 +58,7 @@ const dayColumns = computed(() => [
   { id: 'messages', label: t('reports.costs.delivered'), numeric: true },
   { id: 'billable', label: t('reports.costs.paid'), numeric: true },
   { id: 'free', label: t('reports.costs.free'), numeric: true },
-  { id: 'cost', label: t('costs.report.cost'), numeric: true },
+  { id: 'cost', label: t('reports.campaigns.cost'), numeric: true },
 ])
 const MARKETS = ['egypt', 'saudi_arabia', 'uae', 'rest_of_middle_east', 'other'] as const
 const price = (micros?: number) => (micros === undefined ? '–' : micros === 0 ? t('reports.costs.freeWord') : num(micros / 1_000_000, 4))
@@ -95,7 +95,7 @@ const rateRows = computed(() => MARKETS.filter((m) => rates.value.some((r) => r.
             <UiCard v-if="busy.length" class="min-w-0 overflow-hidden" flush :title="t('costs.report.days')">
               <div v-if="phone" class="px-4"><ReportRows :label="t('costs.report.days')" :rows="dayRows.map((d) => ({ id: d.id, title: d.date, sub: t('reports.costs.dayLine', { n: d.messages, paid: d.billable }), end: d.cost }))" /></div>
               <UiTable v-else class="!rounded-none !border-0" :caption="t('costs.report.days')" :columns="dayColumns" :rows="dayRows" />
-              <div v-if="busy.length > 7" class="border-t border-line px-4 py-2"><UiButton size="sm" :variant="phone ? 'secondary' : 'ghost'" :block="phone" :class="phone ? '' : 'text-indigo'" @click="all = !all">{{ all ? t('reports.costs.fewerDays') : t('reports.costs.allDays', { n: num(busy.length) }) }}</UiButton></div>
+              <div v-if="busy.length > 7" class="border-t border-line px-4 py-2"><UiButton size="sm" :variant="phone ? 'secondary' : 'ghost'" :block="phone" :class="phone ? '' : '!text-indigo'" @click="all = !all">{{ all ? t('reports.costs.fewerDays') : t('reports.costs.allDays', { n: num(busy.length) }) }}</UiButton></div>
             </UiCard>
             <UiCard v-if="rateRows.length" class="min-w-0 overflow-hidden" flush :title="t('costs.report.rates')">
               <UiTable class="!rounded-none !border-0 max-md:text-caption max-md:[&_td]:px-2 max-md:[&_th]:px-2 max-md:[&_th]:whitespace-normal" :caption="t('costs.report.rates')" :columns="rateColumns" :rows="rateRows" />

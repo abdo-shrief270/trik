@@ -46,7 +46,7 @@ const kpis = computed<ReportKpi[]>(() => {
     { id: 'days', label: t('reports.couriers.avgDays'), value: num(s.days, 1), hint: s.attempts === null ? undefined : t('reports.couriers.attempts', { n: num(s.attempts, 1) }) },
     { id: 'refused', label: t('reports.dash.refusal'), value: s.refused, tone: s.refused ? 'danger' : 'default', hint: pct(refusedShare(s)) },
     { id: 'fees', label: t('reports.couriers.fees'), value: round(s.fees), hint: [s.shipments ? t('reports.couriers.perParcel', { v: money(Math.round(s.fees / s.shipments)) }) : '', s.collected ? t('reports.couriers.ofCash', { p: pct(s.fees / s.collected) }) : ''].filter(Boolean).join(' · ') },
-    { id: 'cash', label: t('reports.couriers.collected'), value: round(s.collected), ...(can('couriers.settlements.view') && can('couriers.settings.view') ? { link: { to: '/settings/shipping', label: t('reports.couriers.settlements') } } : {}) },
+    { id: 'cash', label: t('reports.couriers.collected'), value: round(s.collected), hint: t('reports.couriers.settlements') },
   ]
 })
 const columns = computed(() => [
@@ -142,7 +142,7 @@ const tone = (rate: number | null) => (rate !== null && total.value.rate !== nul
                 <UiTable class="!rounded-none !border-0 [&_[data-row-key=all]]:bg-surface-page [&_[data-row-key=all]]:font-semibold" :caption="t('reports.funnel.tableTitle.courier')" :columns="columns" :rows="lines">
                   <template #cell-name="{ row }"><span class="inline-flex items-center gap-2"><UiAvatar v-if="row.id !== 'all'" :id="row.id" :name="row.name" square size="xs" /><span><span class="block font-semibold whitespace-nowrap">{{ row.name }}</span><span v-if="row.share" class="block text-caption whitespace-nowrap text-muted">{{ row.share }}</span></span></span></template>
                   <template #cell-parcels="{ row }">{{ row.parcels }}<span v-if="row.moving" class="block text-caption whitespace-nowrap text-muted">{{ row.moving }}</span></template>
-                  <template #cell-refused="{ row }">{{ row.refused }}<bdi class="block text-caption font-normal text-muted">{{ row.refusedShare }}</bdi></template>
+                  <template #cell-refused="{ row }">{{ row.refused }}<span class="block text-caption font-normal text-muted"><bdi>{{ row.refusedShare }}</bdi></span></template>
                   <template #cell-rate="{ row }"><span class="inline-flex items-center gap-2.5"><span v-if="row.id !== 'all'" class="h-1.5 w-11 overflow-hidden rounded-pill bg-surface-sunken" aria-hidden="true"><span class="block h-full rounded-pill" :class="tone(row.rate)" :style="{ width: `${(row.rate ?? 0) * 100}%` }" /></span><bdi class="font-semibold">{{ pct(row.rate) }}</bdi></span></template>
                   <template #cell-pays="{ row }"><span class="whitespace-nowrap">{{ row.pays }}</span></template>
                   <template #cell-cash="{ row }"><bdi class="whitespace-nowrap">{{ row.cash }}</bdi></template>
@@ -178,7 +178,7 @@ const tone = (rate: number | null) => (rate !== null && total.value.rate !== nul
                     </template>
                     <span v-else class="text-muted">—</span>
                   </template>
-                  <template #cell-refused="{ row }">{{ num(row.refused) }}<bdi class="block text-caption text-muted">{{ pct(refusedShare(row)) }}</bdi></template>
+                  <template #cell-refused="{ row }">{{ num(row.refused) }}<span class="block text-caption text-muted"><bdi>{{ pct(refusedShare(row)) }}</bdi></span></template>
                   <template #cell-best="{ row }"><span v-if="row.best" class="whitespace-nowrap"><b class="font-semibold">{{ name(row.best.provider) }}</b> <bdi class="text-caption text-muted">{{ lead(row) }}</bdi></span><span v-else class="text-caption text-muted">{{ t('reports.couriers.tooFew') }}</span></template>
                 </UiTable>
                 <div class="max-md:px-4"><ReportMore :left="left" @more="more" /></div>
@@ -187,9 +187,9 @@ const tone = (rate: number | null) => (rate !== null && total.value.rate !== nul
 
             <UiCard v-if="compared.length || suggestions?.decided" :title="t('reports.couriers.best')" :description="t('reports.couriers.bestSub')">
               <ul v-if="compared.length" class="divide-y divide-line-soft">
-                <li v-for="p in compared" :key="p.key" class="flex items-center justify-between gap-2 py-2"><bdi class="min-w-0 truncate">{{ placeName(p) }}</bdi><span class="flex shrink-0 items-center gap-2 text-caption text-muted"><bdi>{{ pct(p.best!.rate) }}</bdi><UiChip>{{ name(p.best!.provider) }}</UiChip></span></li>
+                <li v-for="p in compared" :key="p.key" class="flex items-center justify-between gap-2 py-2"><span class="min-w-0 truncate"><bdi>{{ placeName(p) }}</bdi></span><span class="flex shrink-0 items-center gap-2 text-caption text-muted"><bdi>{{ pct(p.best!.rate) }}</bdi><UiChip>{{ name(p.best!.provider) }}</UiChip></span></li>
               </ul>
-              <p class="mt-3 text-caption text-muted">{{ t('reports.couriers.suggest') }}<template v-if="suggestions?.decided"> {{ t('reports.couriers.followed', { n: num(suggestions.decided - (suggestions.overridden ?? 0)), all: num(suggestions.decided), p: pct(suggestions.override_rate) }) }}</template></p>
+              <p class="mt-3 text-caption text-muted">{{ t('reports.couriers.suggest') }}<template v-if="suggestions?.decided">{{ ' ' }}{{ t('reports.couriers.followed', { n: num(suggestions.decided - (suggestions.overridden ?? 0)), all: num(suggestions.decided), p: pct(suggestions.override_rate) }) }}</template></p>
               <UiButton v-if="rules" class="mt-3" size="sm" variant="secondary" :to="rules">{{ t('reports.couriers.rules') }}<UiIcon name="chevronRight" :size="14" /></UiButton>
             </UiCard>
           </div>

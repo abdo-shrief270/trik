@@ -61,7 +61,7 @@ const rule = computed(() => { const c = row.value?.commission; return c ? [c.per
         <p v-else-if="failed" class="text-danger">{{ t('errors.generic') }} <button type="button" class="relative text-indigo hit-44" @click="load()">{{ t('inbox.retry') }}</button></p>
         <p v-else-if="!reviews.length" class="text-muted">{{ t('reports.quality.noneMine') }}</p>
         <ul class="divide-y divide-line-soft"><li v-for="r in reviews" :key="r.id" class="flex items-start justify-between gap-3 py-2.5"><div class="min-w-0"><p class="text-caption text-muted">{{ formatDate(r.created_at, locale) }}</p><p class="break-words" dir="auto">{{ r.comment ?? t('reports.quality.noComment') }}</p><NuxtLink v-if="r.conversation_id" :to="{ path: '/inbox', query: { c: r.conversation_id } }" class="relative text-caption text-indigo hit-44 hover:underline">{{ t('reports.quality.openChat') }}</NuxtLink></div><UiChip :tone="scoreTone(r.score)">{{ num(r.score) }}</UiChip></li></ul>
-        <UiButton v-if="next" size="sm" variant="ghost" class="text-indigo" :loading="loading" @click="load(true)">{{ t('reports.quality.older') }}</UiButton>
+        <UiButton v-if="next" size="sm" variant="ghost" class="!text-indigo" :loading="loading" @click="load(true)">{{ t('reports.quality.older') }}</UiButton>
       </UiCard>
       <CoachingNotes />
     </div>

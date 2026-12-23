@@ -177,7 +177,7 @@ const columns = computed(() => [
                 <NuxtLink :to="l.to" class="flex items-center gap-3 py-2.5">
                   <span class="min-w-0 flex-1">
                     <span class="flex items-baseline justify-between gap-3"><span class="font-semibold">{{ l.title }}</span><ReportDelta v-if="l.delta" :delta="l.delta" class="text-caption" /></span>
-                    <UiSkeleton v-if="l.loading" class="mt-1 h-4 w-32" /><bdi v-else class="block break-words">{{ l.value }}</bdi>
+                    <UiSkeleton v-if="l.loading" class="mt-1 h-4 w-32" /><span v-else class="block break-words"><bdi>{{ l.value }}</bdi></span>
                     <span v-if="l.note" class="block text-caption text-muted"><bdi>{{ l.note }}</bdi></span>
                   </span>
                   <UiIcon name="chevronRight" :size="16" class="shrink-0 text-muted" />
@@ -186,7 +186,7 @@ const columns = computed(() => [
             </ul>
             <UiTable class="!rounded-none !border-0 max-md:hidden" :caption="t('reports.overview.title')" :columns="columns" :rows="lines" :row-to="(l) => l.to">
               <template #cell-title="{ row }"><span class="font-semibold">{{ row.title }}</span><span class="block max-w-72 text-caption text-muted">{{ row.about }}</span></template>
-              <template #cell-value="{ row }"><UiSkeleton v-if="row.loading" class="h-4 w-28" /><template v-else><bdi class="block font-semibold">{{ row.value }}</bdi><bdi v-if="row.note" class="block max-w-64 text-caption text-muted">{{ row.note }}</bdi></template></template>
+              <template #cell-value="{ row }"><UiSkeleton v-if="row.loading" class="h-4 w-28" /><template v-else><span class="block font-semibold"><bdi>{{ row.value }}</bdi></span><span v-if="row.note" class="block max-w-64 text-caption text-muted"><bdi>{{ row.note }}</bdi></span></template></template>
               <template #cell-delta="{ row }"><ReportDelta v-if="row.delta" :delta="row.delta" /><template v-else>{{ ' ' }}</template></template>
               <template #cell-spark="{ row }"><ReportSpark v-if="row.spark.length > 2" :values="row.spark" :tone="row.sparkTone" /><template v-else>{{ ' ' }}</template></template>
               <template #cell-open="{ row }"><UiButton size="sm" variant="secondary" :to="row.to" :aria-label="t('reports.overview.openReport', { report: row.title })">{{ t('reports.overview.open') }}<UiIcon name="chevronRight" :size="14" /></UiButton></template>

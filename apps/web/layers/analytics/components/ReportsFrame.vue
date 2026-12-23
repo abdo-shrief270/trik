@@ -30,7 +30,7 @@ const props = withDefaults(defineProps<{
 }>(), { sub: undefined, ranged: true, comparable: false, maxDays: undefined, help: 'reports', helpLabel: undefined, exportAs: undefined, exportExtra: undefined, asideLabel: undefined })
 const asideOpen = defineModel<boolean>('asideOpen', { default: false })
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const { can } = usePermissions()
 const { view } = useFeatures()
 const { range, shortened, timeZone } = useReportRange({ max: props.maxDays })
@@ -38,9 +38,11 @@ const { exporting, download } = useReportExport()
 useHead({ title: () => `${t(`reports.tabs.${props.report}`)} · ${t('reports.title')} · ${t('brand.name')}` })
 
 const tabs = computed(() => reportTabs(can, view).map((x) => ({ ...x, label: t(`reports.tabs.${x.id}`) })))
-const day = (d: string, style: 'short' | 'medium') => formatDate(`${d}T12:00:00`, locale.value, style)
+const { day } = useReportText()
+// the sentence goes on with the days: it doesn't stop before them
+const about = computed(() => (props.ranged ? props.sub?.replace(/\.$/, '') : props.sub))
 const days = computed(() => (range.value.from === range.value.to ? day(range.value.from, 'medium') : t('reports.range.span', { from: day(range.value.from, range.value.from.slice(0, 4) === range.value.to.slice(0, 4) ? 'short' : 'medium'), to: day(range.value.to, 'medium') })))
-const zone = computed(() => t('reports.range.zone', { zone: timeZone.value.split('/').pop()!.replaceAll('_', ' '), offset: zoneOffsetLabel(timeZone.value) }))
+const zone = computed(() => t('reports.range.zone', { zone: te(`reports.zones.${timeZone.value}`) ? t(`reports.zones.${timeZone.value}`) : timeZone.value.split('/').pop()!.replaceAll('_', ' '), offset: zoneOffsetLabel(timeZone.value) }))
 const exportable = computed(() => !!props.exportAs && can('analytics.reports.view'))
 </script>
 
@@ -62,13 +64,13 @@ const exportable = computed(() => !!props.exportAs && can('analytics.reports.vie
 
     <UiTabs v-if="tabs.length > 1" :model-value="report" :tabs="tabs" :label="t('reports.tabsLabel')" class="sticky top-0 z-sticky shrink-0 bg-surface px-gutter" />
     <div class="flex-1 bg-surface px-gutter py-4 md:bg-surface-page" data-report>
-      <slot name="before" />
-      <div v-if="sub || $slots.sub" class="mb-3.5 flex flex-wrap items-start justify-between gap-x-6 gap-y-1 text-caption text-muted">
-        <p class="min-w-0 flex-1 basis-80">
-          <slot name="sub">{{ sub }}</slot><template v-if="ranged"> · <bdi>{{ days }}</bdi> · {{ zone }}</template>
+      <div class="mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-caption text-muted">
+        <slot name="before" />
+        <p v-if="sub" class="min-w-0 flex-1 basis-80">
+          {{ about }}<template v-if="ranged"> · <bdi>{{ days }}</bdi> · {{ zone }}</template>
           <span v-if="shortened" class="block text-warning">{{ t('reports.range.shortened', { n: maxDays }) }}</span>
         </p>
-        <a :href="helpUrl(help, locale)" target="_blank" rel="noopener" class="relative inline-flex shrink-0 items-center gap-1.5 text-indigo hit-44 hover:underline"><UiIcon name="book" :size="14" />{{ helpLabel ?? t('reports.howItWorks') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>
+        <a :href="helpUrl(help, locale)" target="_blank" rel="noopener" class="relative ms-auto inline-flex shrink-0 items-center gap-1.5 text-indigo max-md:ms-0 hit-44 hover:underline"><UiIcon name="book" :size="14" />{{ helpLabel ?? t('reports.howItWorks') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>
       </div>
       <slot />
     </div>

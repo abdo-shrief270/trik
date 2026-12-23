@@ -73,7 +73,7 @@ const providers = computed(() => {
   return [...n].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k]) => k)
 })
 const HEAT = ['bg-indigo/8', 'bg-indigo/20', 'bg-indigo/35', 'bg-indigo/55', 'bg-indigo text-white'] as const
-const legend = ['<70', '70–74', '75–79', '80–84', '85+']
+const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
 </script>
 
 <template>
@@ -114,7 +114,7 @@ const legend = ['<70', '70–74', '75–79', '80–84', '85+']
                     </tbody>
                   </table>
                 </div>
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-caption text-muted"><p class="flex-1 basis-60">{{ t('reports.profit.heatNote') }}</p><UiButton v-if="zonesLeft" size="sm" variant="ghost" class="text-indigo" @click="moreZones">{{ t('reports.more', { n: num(zonesLeft) }) }}</UiButton><NuxtLink to="/reports/couriers" class="relative text-indigo hit-44 hover:underline">{{ t('reports.profit.allCouriers') }}</NuxtLink></div>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-caption text-muted"><p class="flex-1 basis-60">{{ t('reports.profit.heatNote') }}</p><UiButton v-if="zonesLeft" size="sm" variant="ghost" class="!text-indigo" @click="moreZones">{{ t('reports.more', { n: num(zonesLeft) }) }}</UiButton><NuxtLink to="/reports/couriers" class="relative text-indigo hit-44 hover:underline">{{ t('reports.profit.allCouriers') }}</NuxtLink></div>
               </UiCard>
             </div>
 
@@ -137,7 +137,7 @@ const legend = ['<70', '70–74', '75–79', '80–84', '85+']
                   :columns="[{ id: 'name', label: t('reports.profit.product') }, { id: 'delivered', label: t('reports.funnel.stage.delivered'), numeric: true }, { id: 'net', label: t('reports.profit.netIn', { currency: currencyLabel(cur, locale) }), numeric: true }]"
                   :rows="topProducts"
                 >
-                  <template #cell-name="{ row }"><bdi class="line-clamp-2 break-words" :title="row.name">{{ row.name }}</bdi></template>
+                  <template #cell-name="{ row }"><span class="line-clamp-2 break-words" :title="row.name"><bdi>{{ row.name }}</bdi></span></template>
                   <template #cell-net="{ row }"><bdi dir="ltr" class="font-semibold whitespace-nowrap" :class="row.net < 0 ? 'text-danger' : 'text-success'">{{ row.net < 0 ? '−' : '' }}{{ num(Math.abs(row.net) / 100) }}</bdi></template>
                 </UiTable>
                 <p v-if="loser" class="flex items-start gap-1.5 border-t border-line px-4 py-2.5 text-caption text-danger"><UiIcon name="alert" :size="14" class="mt-0.5 shrink-0" /><span>{{ t(loser.ads && loser.net + loser.ads >= 0 ? 'reports.profit.losesAfterAds' : 'reports.profit.loses', { name: loser.name }) }}</span></p>
