@@ -355,3 +355,15 @@ describe('status page history (C9 to C11)', function (): void {
         test()->flushHeaders()->getJson("/v1/status/incidents/{$m['id']}")->assertOk()->assertJsonPath('data.duration_seconds', 0)->assertJsonPath('data.ongoing', false);
     });
 });
+
+it('takes true and false on the yes/no filters HQ sends', function (string $path): void {
+    foreach (['true', 'false', '1', '0'] as $value) {
+        paAs($this->admin)->getJson("/v1/admin/{$path}={$value}")->assertOk();
+    }
+})->with(['workspaces?include_lab', 'workspaces?needs_look', 'audit?step_up', 'audit?actions_only']);
+
+it('reads false as no: lab workspaces stay out', function (): void {
+    Catalog::table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]);
+    expect(paAs($this->admin)->getJson('/v1/admin/workspaces?include_lab=false')->json('data'))->toBe([])
+        ->and(paAs($this->admin)->getJson('/v1/admin/workspaces?include_lab=true')->json('data.0.id'))->toBe($this->ws);
+});

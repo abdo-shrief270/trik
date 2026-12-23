@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Selling\Http\Controllers;
 
 use App\Support\Http\CursorPage;
+use App\Support\Http\QueryFlag;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -49,7 +50,7 @@ final class SellingController
 
     public function discounts(Request $request): JsonResponse
     {
-        $request->validate(['archived' => ['sometimes', 'boolean']]);
+        $request->validate(['archived' => QueryFlag::rules()]);
         $page = Discount::query()->when(! $request->boolean('archived'), fn ($q) => $q->whereNull('archived_at'))->orderByDesc('created_at')->orderByDesc('id')
             ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
 
