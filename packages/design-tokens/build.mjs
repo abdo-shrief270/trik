@@ -33,7 +33,10 @@ export function buildCss(tokens) {
     '/* Generated from tokens.json. Do not edit by hand. */',
     // [data-theme="light"] too: an element inside a dark page can ask for the light values (a printed invoice's preview)
     ...block(':root, [data-theme="light"]', variables(tokens, 'light'), ['  color-scheme: light;']),
+    // Not in print: paper is white, and browsers drop backgrounds, so dark-theme text would print pale on white.
+    '@media not print {',
     ...block('[data-theme="dark"]', variables(tokens, 'dark'), ['  color-scheme: dark;']),
+    '}',
     '',
   ].join('\n')
 }

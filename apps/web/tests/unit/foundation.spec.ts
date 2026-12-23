@@ -270,6 +270,10 @@ describe('command bar', () => {
     expect(isCommandKey(key({ ctrlKey: true, shiftKey: true }))).toBe(false)
   })
 
+  it('offers a new order only to a member who may create one', () => {
+    expect(read('apps/web/app/components/AppCommandBar.vue')).toContain("if (enabled('orders') && can('orders.orders.create')) list.push({ id: 'do:new-order'")
+  })
+
   it('offers only the pages the member may open, and never a locked or coming-soon one', () => {
     const all = () => true
     const nav = shellNav(all, (f) => f !== 'campaigns', (f) => ({ view: f === 'campaigns' ? 'locked' : 'on' })).rail
@@ -392,7 +396,8 @@ describe('theme', () => {
     for (const name of Object.keys(dark)) expect(light[name], name).toBeTypeOf('string') // dark only overrides what light defines
     const css = read('packages/design-tokens/tokens.css')
     expect(css).toMatch(/:root, \[data-theme="light"\] \{\n {2}color-scheme: light;/)
-    expect(css).toMatch(/\[data-theme="dark"\] \{\n {2}color-scheme: dark;/)
+    // the dark values are left out of print: paper is white, and dark-theme text would be pale on it
+    expect(css).toMatch(/@media not print \{\n\[data-theme="dark"\] \{\n {2}color-scheme: dark;/)
     // lime is the same in both themes, with ink text
     expect(dark['--trik-color-lime']).toBeUndefined()
     expect(dark['--trik-color-on-lime']).toBeUndefined()
@@ -413,9 +418,13 @@ describe('theme', () => {
       ['color-tag-teal-text', 'surface-card'], ['color-tag-blue-text', 'surface-card'], ['color-tag-purple-text', 'surface-card'], ['color-tag-pink-text', 'surface-card'],
     ]
     for (const [fg, bg] of text) expect(contrastRatio(v(fg), v(bg)), `dark: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
-    for (const bg of ['surface-card', 'surface-page', 'surface-raised']) expect(contrastRatio(v('surface-border-control'), v(bg)), bg).toBeGreaterThanOrEqual(3)
     // and the new light pairs
     const lv = (name: string) => l[`--trik-${name}`] as string
+    // a checkbox sits on hovered and selected rows too
+    for (const bg of ['surface-card', 'surface-page', 'surface-raised', 'surface-hover', 'surface-selected', 'surface-sunken']) {
+      expect(contrastRatio(v('surface-border-control'), v(bg)), `dark: ${bg}`).toBeGreaterThanOrEqual(3)
+      expect(contrastRatio(lv('surface-border-control'), lv(bg)), `light: ${bg}`).toBeGreaterThanOrEqual(3)
+    }
     for (const [fg, bg] of [['surface-text', 'surface-page'], ['surface-text-muted', 'surface-page'], ['surface-text-muted', 'surface-hover'], ['surface-text-soft', 'surface-sunken'], ['color-indigo-strong', 'surface-selected'], ['color-white', 'color-alert'], ['color-on-lime', 'color-lime']] as const) {
       expect(contrastRatio(lv(fg), lv(bg)), `light: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
     }

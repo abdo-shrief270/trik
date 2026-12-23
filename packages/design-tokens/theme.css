@@ -8,7 +8,11 @@
  */
 @import "./tokens.css";
 
-@theme {
+/*
+ * `inline`: a class reads the token itself (`var(--trik-…)`), not a copy resolved once on <html>. So the tokens can
+ * change below the root: an element with data-theme="light" inside a dark page is light, with everything in it.
+ */
+@theme inline {
   /*
    * Colours. A token may paint differently by role in the dark theme (indigo is #5B48F5 as a fill and #A69BFF as
    * text), so each role has its own slot: --color-* is the fill (bg-*), --text-color-* the text (text-*),
@@ -135,7 +139,9 @@
   --spacing-aside: var(--trik-layout-aside);
   --spacing-topbar: var(--trik-layout-topbar);
   --spacing-tabbar: var(--trik-layout-tabbar);
+}
 
+@theme {
   /*
    * Fonts: Geist for Latin, Cairo for Arabic, self-hosted by each app's `fonts` config. No component names a font.
    * The names are written out here (the same values as font.* in tokens.json): @nuxt/fonts reads the families from

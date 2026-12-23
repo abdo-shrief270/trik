@@ -103,7 +103,7 @@ async function copySnippet() {
         <div class="space-y-3">
           <UiSegmented v-model="pageLang" size="sm" :label="t('chatLinks.button.previewPage')" :options="[{ value: 'ar', label: t('chatLinks.button.languages.ar') }, { value: 'en', label: t('chatLinks.button.languages.en') }]" />
           <!-- a sketch of a shop page with the button where the script puts it -->
-          <div class="relative h-56 overflow-hidden rounded-card border border-line bg-paper" :dir="preview.lang === 'ar' ? 'rtl' : 'ltr'" aria-hidden="true" data-button-preview>
+          <div class="relative h-56 overflow-hidden rounded-card border border-line bg-paper" :dir="preview.lang === 'ar' ? 'rtl' : 'ltr'" aria-hidden="true" data-button-preview data-theme="light">
             <div class="space-y-2 p-4">
               <div class="h-3 w-2/3 rounded bg-ink/10" />
               <div class="h-3 w-1/2 rounded bg-ink/10" />

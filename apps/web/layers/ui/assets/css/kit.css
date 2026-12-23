@@ -32,10 +32,9 @@ html[dir="rtl"] .font-sans { font-family: var(--font-arabic); letter-spacing: 0;
 /* Dialogs and sheets: one scrim. */
 dialog::backdrop { background: var(--trik-surface-scrim); }
 
-/* Printed pages (the courier label, invoices) are always light, whatever the theme. */
-@media print {
-  :root, [data-theme="dark"] { color-scheme: light; }
-}
+/* An element that asks for one theme (data-theme="light" on a preview of paper) also starts from that theme's text colour. */
+@layer base { [data-theme] { color: var(--trik-surface-text); } }
+/* Printed pages are always light, whatever the theme: tokens.css leaves the dark values out of print. */
 
 /*
  * Screens that are not redrawn yet use `bg-paper` as a hover colour ("hover on white"). Paper is now nearly white,
@@ -50,7 +49,7 @@ dialog::backdrop { background: var(--trik-surface-scrim); }
  * The layout restarts the animation on its <main> when the path changes (usePageMotion): no <Transition>, so a
  * page with several root nodes is as safe as before.
  */
-.ui-page-in { animation: ui-page-in 160ms var(--trik-ease-out-expo) both; }
+.ui-page-in { animation: ui-page-in 160ms var(--trik-ease-out-expo); }
 @keyframes ui-page-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* Lists (UiListMotion): new rows slide in, moved rows glide (FLIP), done rows collapse. */
@@ -60,6 +59,8 @@ dialog::backdrop { background: var(--trik-surface-scrim); }
 .ui-list-leave-active { transition: opacity var(--trik-duration-glide) var(--trik-ease-out-expo), transform var(--trik-duration-glide) var(--trik-ease-out-expo); position: absolute; inset-inline: 0; }
 .ui-list-leave-to { opacity: 0; transform: scaleY(0.6); }
 .ui-list-still .ui-list-move, .ui-list-still .ui-list-enter-active, .ui-list-still .ui-list-leave-active { transition: none; }
+/* More than 12 rows: a new row still slides in, but the rows below it do not glide, and a row that leaves is gone at once. */
+.ui-list-long .ui-list-move, .ui-list-long .ui-list-leave-active { transition: none; }
 
 /* A new message: the bubble rises 8 px. */
 .ui-rise { animation: ui-rise var(--trik-duration-base) var(--trik-ease-out-expo) both; }
@@ -119,7 +120,7 @@ dialog.ui-drawer-start[open] > * { animation: ui-drawer-start var(--trik-duratio
 @keyframes ui-trik-flood { from { background-color: var(--trik-surface-sunken); color: var(--trik-surface-text-soft); } }
 .ui-trik-play::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px var(--trik-color-lime); opacity: 0; pointer-events: none; animation: ui-trik-ring 300ms ease-out 480ms; }
 @keyframes ui-trik-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.25, 1.6); } }
-/* A row that is done collapses: UiCollapseRow animates the wrapper's grid track. */
+/* Buttons give a little under the pointer. */
 .ui-press:active { transform: scale(.97); }
 
 /* Charts draw once: bars grow from the baseline, 30 ms apart (set --i on each); lines draw their stroke. */

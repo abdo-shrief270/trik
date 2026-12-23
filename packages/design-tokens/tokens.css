@@ -97,7 +97,7 @@
   --trik-surface-border: #E5E7EB;
   --trik-surface-border-soft: #F0F1F3;
   --trik-surface-border-outline: #D9DCE1;
-  --trik-surface-border-control: #7F8696;
+  --trik-surface-border-control: #878C97;
   --trik-surface-text: #1F2328;
   --trik-surface-text-muted: #5F6673;
   --trik-surface-text-soft: #3F4650;
@@ -147,6 +147,7 @@
   --trik-z-dialog: 60;
   --trik-z-toast: 100;
 }
+@media not print {
 [data-theme="dark"] {
   color-scheme: dark;
   --trik-color-ink: #ECEAF4;
@@ -198,7 +199,7 @@
   --trik-surface-border: #2B2A38;
   --trik-surface-border-soft: #252432;
   --trik-surface-border-outline: #3D3B4D;
-  --trik-surface-border-control: #8F95A3;
+  --trik-surface-border-control: #706E80;
   --trik-surface-text: #ECEAF4;
   --trik-surface-text-muted: #A5A3B8;
   --trik-surface-text-soft: #CBC9D8;
@@ -206,4 +207,5 @@
   --trik-shadow-2: 0 10px 30px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
   --trik-shadow-3: 0 24px 48px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.06);
   --trik-shadow-focus: 0 0 0 3px rgb(129 114 255 / 0.3);
+}
 }
