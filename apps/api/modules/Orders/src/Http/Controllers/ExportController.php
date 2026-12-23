@@ -52,6 +52,7 @@ final class ExportController
         if ($found === null) {
             throw Problem::notFound();
         }
+        $exports->authorizeDownload($found);
         if ($found->status !== 'ready' || $found->path === null || ($found->expires_at !== null && $found->expires_at->isPast())) {
             throw Problem::make(410, 'export-unavailable', 'This export is not ready or has expired.');
         }

@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * CSV exports of the orders list and the confirmation board (W3, W5), as contacts_exports (#78): who asked, the filters
- * as they were applied, and the file until it expires. A new table: the release before never reads it.
+ * as they were applied (until the file is built), what personal or money columns the file holds, and the file until it
+ * expires. A new table: the release before never reads it.
  */
 return new class extends Migration
 {
@@ -27,6 +28,8 @@ return new class extends Migration
                 path varchar(255),
                 size bigint,
                 rows integer,
+                with_phones boolean not null default false,
+                with_profit boolean not null default false,
                 error varchar(255),
                 ready_at timestamptz,
                 expires_at timestamptz,

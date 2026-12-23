@@ -34,7 +34,8 @@ use Throwable;
  * built in the queue in id order (chunks of 1,000, flat memory), at most `orders.exports.per_day` a day per workspace and
  * `max_rows` rows, kept `ttl_hours`; the requester is emailed a link to the orders page, where they download it signed
  * in. Cells a spreadsheet would run as a formula are quoted (CsvWriter). Requests and downloads are audited. Phones are
- * in clear, and the profit column is there, only while the requester may still see them when the file is built.
+ * in clear, and the profit column is there, only while the requester may still see them when the file is built; the file is
+ * downloaded only by people who may see what it holds (`authorizeDownload`).
  */
 final class OrderExports
 {
@@ -93,11 +94,15 @@ final class OrderExports
         }
         $export->forceFill(['status' => 'running'])->save();
         $workspaceId = $this->tenant->require();
+        $path = self::path($export);
         $tmp = tempnam(sys_get_temp_dir(), 'trik-orders-');
-        $out = $tmp !== false ? fopen($tmp, 'w') : false;
+        $out = $tmp !== false ? fopen($tmp, 'w+') : false;
+        if ($tmp !== false) {
+            @unlink($tmp); // only the open handle keeps it: customers' data never stays behind, even when the worker is killed
+        }
 
         try {
-            if ($tmp === false || $out === false) {
+            if ($out === false) {
                 throw new RuntimeException('No temporary file.');
             }
             // the requester's role may have changed since they asked: what they may see is checked now
@@ -124,18 +129,16 @@ final class OrderExports
 
                 return $left > 0;
             });
-            fclose($out);
-            $out = false;
-
-            $path = "order-exports/{$workspaceId}/{$export->id}.csv";
-            $stream = fopen($tmp, 'r');
-            Storage::disk($export->disk)->put($path, $stream === false ? '' : $stream);
-            if (is_resource($stream)) {
-                fclose($stream);
+            fflush($out);
+            $size = (int) (fstat($out)['size'] ?? 0);
+            rewind($out);
+            if (Storage::disk($export->disk)->put($path, $out) === false) {
+                throw new RuntimeException('The file could not be stored.');
             }
-            // still wanted: a customer erased while it was built takes it back (forgetFiles)
-            $kept = OrderExport::query()->whereKey($export->id)->where('status', 'running')->update(['status' => 'ready', 'path' => $path,
-                'size' => (int) filesize($tmp), 'rows' => $rows, 'ready_at' => now(), 'expires_at' => now()->addHours(max(1, (int) config('orders.exports.ttl_hours', 72)))]);
+            // still wanted: a customer erased while it was built takes it back (forgetFiles). The filters may hold what the
+            // person searched for (a name, a phone): nobody needs them once the file is there.
+            $kept = OrderExport::query()->whereKey($export->id)->where('status', 'running')->update(['status' => 'ready', 'path' => $path, 'filters' => '{}',
+                'with_phones' => $reveal, 'with_profit' => $profit, 'size' => $size, 'rows' => $rows, 'ready_at' => now(), 'expires_at' => now()->addHours(max(1, (int) config('orders.exports.ttl_hours', 72)))]);
             $export->refresh();
             if ($kept === 0) {
                 Storage::disk($export->disk)->delete($path);
@@ -143,14 +146,11 @@ final class OrderExports
                 return $export;
             }
         } catch (Throwable $e) {
-            $export->forceFill(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 255), 'filters' => (object) []])->save();
+            $this->failed($export->id, $e->getMessage());
             throw $e;
         } finally {
             if (is_resource($out)) {
                 fclose($out);
-            }
-            if ($tmp !== false) {
-                @unlink($tmp);
             }
         }
         $this->notify($export);
@@ -158,9 +158,40 @@ final class OrderExports
         return $export;
     }
 
-    /** Deletes the files of this workspace's exports past their time (the hourly command, inside the workspace). */
+    /** It could not be built (also when the queue gave up on it: a worker killed or past its time): nothing of it stays. */
+    public function failed(string $exportId, string $error): void
+    {
+        $export = OrderExport::query()->whereIn('status', ['queued', 'running'])->find($exportId);
+        if ($export === null) {
+            return;
+        }
+        $export->forceFill(['status' => 'failed', 'path' => null, 'error' => mb_substr($error, 0, 255), 'filters' => (object) []])->save();
+        Storage::disk($export->disk)->delete(self::path($export));
+    }
+
+    /**
+     * May the current person download this file? It holds what its requester could see: phones in clear need
+     * contacts.pii.view and the profit columns need profit, for whoever downloads it, today.
+     *
+     * @throws Problem 403 export-not-visible
+     */
+    public function authorizeDownload(OrderExport $export): void
+    {
+        if (($export->with_phones && ! PersonalDataMask::reveals()) || ($export->with_profit && ! $this->profits->visible())) {
+            throw Problem::forbidden('export-not-visible', 'This file holds phones or profit you may not see. Make your own export.');
+        }
+    }
+
+    /**
+     * Deletes the files of this workspace's exports past their time, and closes the ones a lost worker left unfinished
+     * for a day (the hourly command, inside the workspace).
+     */
     public function expire(): int
     {
+        foreach (OrderExport::query()->whereIn('status', ['queued', 'running'])->where('created_at', '<', now()->subDay())->limit(100)->pluck('id') as $id) {
+            $this->failed((string) $id, 'Never finished.');
+        }
+
         return $this->remove(OrderExport::query()->where('status', 'ready')->where('expires_at', '<=', now())->limit(100));
     }
 
@@ -248,6 +279,11 @@ final class OrderExports
         return round($minor / 10 ** $digits, $digits);
     }
 
+    private static function path(OrderExport $export): string
+    {
+        return "order-exports/{$export->workspace_id}/{$export->id}.csv";
+    }
+
     /** @param Builder<OrderExport> $exports */
     private function remove(Builder $exports): int
     {
@@ -256,7 +292,6 @@ final class OrderExports
             if ($export->path !== null) {
                 Storage::disk($export->disk)->delete($export->path);
             }
-            // the filters may hold what the person searched for (a name, a phone): gone with the file
             $export->forceFill(['status' => 'expired', 'path' => null, 'filters' => (object) []])->save();
             $n++;
         }

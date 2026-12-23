@@ -9,6 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Modules\Orders\Application\OrderExports;
+use Throwable;
 
 /** Builds an orders export (W5) in its workspace (QueueTenancy), then emails the requester a link. */
 final class BuildOrderExport implements ShouldQueue
@@ -26,5 +27,11 @@ final class BuildOrderExport implements ShouldQueue
     public function handle(OrderExports $exports): void
     {
         $exports->build($this->exportId);
+    }
+
+    /** Killed or past its time: the row must not say "running" for ever, nor a half-written file stay. */
+    public function failed(?Throwable $e): void
+    {
+        app(OrderExports::class)->failed($this->exportId, $e?->getMessage() ?? 'The job failed.');
     }
 }

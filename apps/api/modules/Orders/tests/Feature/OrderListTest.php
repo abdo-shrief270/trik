@@ -22,6 +22,7 @@ use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderExport;
 use Modules\Orders\Infrastructure\Notifications\OrderExportReady;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\CustomRole;
 use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 /*
@@ -69,9 +70,20 @@ it('filters by payment, courier, store and day', function (): void {
         ->and(listedOrders($h, 'source=chat'))->toBe(['#2'])
         ->and(listedOrders($h, 'payment=cod&courier=jt'))->toBe([]);
 
-    foreach (['payment=card', 'source=amazon', 'placed_from=yesterday', 'q=x', 'profit=maybe', 'courier='.urlencode("a';drop")] as $bad) {
+    foreach (['payment=card', 'source=amazon', 'placed_from=yesterday', 'q=x', 'profit=maybe', 'courier='.str_repeat('x', 61)] as $bad) {
         inboxAs($h)->getJson('/v1/orders?'.$bad)->assertUnprocessable();
     }
+});
+
+it('filters by a courier\'s name as the store wrote it, Arabic too', function (): void {
+    inWs($this->ws, fn () => Order::query()->whereKey($this->cod->id)->update(['courier' => 'بوسطة (القاهرة)']));
+    $h = $this->owner['headers'];
+    $name = collect(inboxAs($h)->getJson('/v1/orders/counts')->assertOk()->json('data.courier'))->pluck('courier')->first(fn (string $c): bool => $c !== 'jt');
+    expect($name)->toBe('بوسطة (القاهرة)')
+        ->and(listedOrders($h, 'courier='.urlencode($name)))->toBe(['#1'])
+        ->and(listedOrders($h, 'courier='.urlencode($name).',jt'))->toBe(['#1', '#2'])
+        ->and(listedOrders($h, 'courier='.urlencode("a';drop")))->toBe([]); // text, never SQL
+    inboxAs($h)->getJson('/v1/orders?courier='.urlencode("a\0b"))->assertUnprocessable();
 });
 
 it('reads days in the workspace\'s own time zone, the last one included', function (): void {
@@ -216,6 +228,60 @@ describe('exports', function (): void {
         expect(fn () => inWs($this->ws, fn () => app(OrderExports::class)->build($id)))->toThrow(RuntimeException::class);
         expect(inWs($this->ws, fn () => OrderExport::query()->find($id)?->status))->toBe('failed')
             ->and(Storage::disk('local')->allFiles())->toBe([]);
+    });
+
+    it('hands a file with phones or profit only to people who may see them, today', function (): void {
+        config(['trik.features.profit' => 'all']);
+        $id = requestOrderExport($this->owner['headers'], ['kind' => 'orders', 'q' => 'Hana'])->assertStatus(202)->json('data.id');
+        $export = inWs($this->ws, fn () => OrderExport::query()->find($id));
+        expect($export->with_phones)->toBeTrue()->and($export->with_profit)->toBeTrue()->and($export->filters)->toBe([]); // the searched name isn't kept
+
+        $as = function (array $permissions): array {
+            $role = inWs($this->ws, fn () => CustomRole::query()->create(['name' => 'Exports '.count($permissions), 'permissions' => $permissions]));
+            $who = teammate($this->ws, WorkspaceRole::Agent);
+            WorkspaceMember::query()->where('workspace_id', $this->ws)->where('user_id', $who['user']->id)->first()?->update(['role' => WorkspaceRole::Custom, 'custom_role_id' => $role->id]);
+            app(PermissionGate::class)->forget();
+
+            return $who['headers'];
+        };
+        $masked = $as(['orders.orders.view', 'orders.orders.export']);
+        inboxAs($masked)->getJson("/v1/orders/exports/{$id}/download")->assertForbidden()->assertJsonPath('code', 'export-not-visible');
+        $noProfit = $as(['orders.orders.view', 'orders.orders.export', 'contacts.pii.view']);
+        inboxAs($noProfit)->getJson("/v1/orders/exports/{$id}/download")->assertForbidden();
+
+        // their own file: phones masked, no profit, and anyone who may export may have it
+        $own = requestOrderExport($masked, ['kind' => 'orders'])->assertStatus(202)->json('data.id');
+        $csv = inboxAs($masked)->get("/v1/orders/exports/{$own}/download")->assertOk()->streamedContent();
+        expect($csv)->toContain('#1')->not->toContain('201011110001')->not->toContain('net_profit');
+        inboxAs($noProfit)->get("/v1/orders/exports/{$own}/download")->assertOk();
+    });
+
+    it('leaves no file behind when the build fails, is killed or never runs', function (): void {
+        Queue::fake([BuildOrderExport::class]);
+        $status = fn (string $id): ?string => inWs($this->ws, fn () => OrderExport::query()->find($id)?->status);
+        $request = fn (): string => requestOrderExport($this->owner['headers'], ['kind' => 'orders', 'q' => 'Hana'])->assertStatus(202)->json('data.id');
+
+        // killed half way: the queue calls the job's failed()
+        $killed = $request();
+        inWs($this->ws, fn () => OrderExport::query()->whereKey($killed)->update(['status' => 'running']));
+        Storage::disk('local')->put("order-exports/{$this->ws}/{$killed}.csv", 'half');
+        inWs($this->ws, fn () => (new BuildOrderExport($killed))->failed(new RuntimeException('timed out')));
+        expect($status($killed))->toBe('failed')->and(Storage::disk('local')->allFiles())->toBe([])
+            ->and(inWs($this->ws, fn () => OrderExport::query()->find($killed)?->filters))->toBe([]);
+
+        // a lost worker says nothing: the hourly command closes it after a day
+        $lost = $request();
+        expect(inWs($this->ws, fn () => app(OrderExports::class)->expire()))->toBe(0)->and($status($lost))->toBe('queued');
+        $this->travel(25)->hours();
+        inWs($this->ws, fn () => app(OrderExports::class)->expire());
+        expect($status($lost))->toBe('failed');
+
+        // a ready one is not touched by a late failure
+        $ready = $request();
+        inWs($this->ws, fn () => app(OrderExports::class)->build($ready));
+        inWs($this->ws, fn () => (new BuildOrderExport($ready))->failed(new RuntimeException('late')));
+        expect($status($ready))->toBe('ready')->and(Storage::disk('local')->allFiles())->toHaveCount(1)
+            ->and(glob(sys_get_temp_dir().'/trik-orders-*'))->toBe([]);
     });
 
     it('deletes the file when it expires, and at once when a customer is erased', function (): void {

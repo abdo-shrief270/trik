@@ -50,7 +50,8 @@ final class OrderListFilters
             'phone' => ['sometimes', 'string', 'max:40'],
             'branch_id' => ['sometimes', 'uuid'],
             'payment' => ['sometimes', 'string', 'max:40', self::listOf(PaymentKind::values())],
-            'courier' => ['sometimes', 'string', 'max:200', 'regex:/^[A-Za-z0-9 _&.\-]{1,60}(,[A-Za-z0-9 _&.\-]{1,60}){0,9}$/'],
+            // the names on the orders themselves (a store's are free text, Arabic too), as GET /orders/counts lists them
+            'courier' => ['sometimes', 'string', 'max:610', 'regex:/^[^,\p{C}]{1,60}(,[^,\p{C}]{1,60}){0,9}$/u'],
             'source' => ['sometimes', 'string', 'max:100', self::listOf(array_map(fn (OrderSource $s): string => $s->value, OrderSource::cases()))],
             'placed_from' => ['sometimes', 'date_format:Y-m-d'],
             'placed_to' => ['sometimes', 'date_format:Y-m-d'],
