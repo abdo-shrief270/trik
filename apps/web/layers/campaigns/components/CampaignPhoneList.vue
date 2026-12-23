@@ -22,6 +22,7 @@ const num = (n: number) => formatNumber(n, locale.value)
           <span>{{ t('campaigns.col.read') }} <strong class="font-semibold text-ink">{{ num(c.stats.reached.read) }}</strong></span>
           <span v-if="c.stats.failed" class="text-danger">{{ t('campaigns.stat.failed') }} <strong class="font-semibold">{{ num(c.stats.failed) }}</strong></span>
         </span>
+        <span v-if="c.status === 'scheduled' && (c.deferred_for_daily_limit || c.deferred_for_quiet_hours)" class="mt-1 block text-caption text-warning">{{ t(c.deferred_for_daily_limit ? 'campaigns.limitShort' : 'campaigns.quietShort') }}</span>
         <span v-if="partsState(c)" class="mt-1 block text-caption text-warning">{{ t('campaigns.parts.badge', { current: num(partsState(c)!.current), total: num(partsState(c)!.total) }) }}</span>
         <span v-else-if="c.failure" class="mt-1 block text-caption text-danger">{{ t(failureKey(c.failure.code)) }}</span>
       </NuxtLink>

@@ -10,6 +10,7 @@ const session = useSessionStore()
 const { can } = usePermissions()
 const { enabled } = useFeatures()
 const { timeZone } = useWorkspaceSettings()
+const whenOf = useWhen()
 const { nameOf: segmentName } = useSegments()
 const { meter } = useCostMeter()
 const toast = useToast()
@@ -76,8 +77,8 @@ const rowTo = (c: Campaign) => (c.status === 'draft' && can('campaigns.campaigns
 /** The state, with the moment that matters for it: "Sent · 18 Dec", "26 Dec, 18:00". */
 function when(c: Campaign): string {
   const name = t(`campaigns.status.${c.status}`)
-  if (c.status === 'scheduled' && c.schedule_at) return formatDateTime(c.schedule_at, locale.value, timeZone.value)
-  if (c.status === 'completed' && c.started_at) return `${name} · ${formatDate(c.started_at, locale.value, 'short', timeZone.value)}`
+  if (c.status === 'scheduled' && c.schedule_at) return whenOf(c.schedule_at, true)
+  if (c.status === 'completed' && c.started_at) return `${name} · ${whenOf(c.started_at)}`
   return name
 }
 const who = (c: Campaign) => segmentName(c.audience.segment_id) ?? (c.audience.segment_id ? t('campaigns.who.segment') : t(`campaigns.who.${c.audience.purpose}`))

@@ -73,7 +73,7 @@ const shows = (s: typeof step.value) => tablet.value || step.value === s
             <UiButton v-if="stepError.whatsapp" to="/settings/whatsapp" variant="secondary" size="sm">{{ t('campaigns.wizard.noNumber.action') }}</UiButton>
             <UiButton v-else-if="stepError.billing" to="/settings/billing" variant="secondary" size="sm">{{ t('campaigns.errors.billing-action') }}</UiButton>
             <UiButton v-else-if="stepError.budget && can('message_costs.budget.manage')" to="/settings/message-costs" variant="secondary" size="sm">{{ t('campaigns.cost.changeBudget') }}</UiButton>
-            <UiButton v-else-if="stepError.retry" variant="secondary" size="sm" @click="d.save()">{{ t('ui.error.retry') }}</UiButton>
+            <UiButton v-else-if="stepError.retry" variant="secondary" size="sm" @click="stepError.retry === 'send' ? d.send() : d.save()">{{ t('ui.error.retry') }}</UiButton>
           </template>
         </UiAlert>
 

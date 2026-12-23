@@ -7,7 +7,7 @@ type Version = components['schemas']['AutomationVersion']
 defineProps<{ automation: AutomationDetail; versions: Version[] | null; failed: boolean; restoring: number | null; editable: boolean }>()
 const emit = defineEmits<{ restore: [v: Version]; retry: [] }>()
 const { t, locale } = useI18n()
-const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
 const { personName } = useAutomationText()
 const all = ref(false)
 </script>
@@ -25,7 +25,7 @@ const all = ref(false)
       <ul class="border-t border-line">
         <li v-for="v in all ? versions : versions.slice(0, 6)" :key="v.id" class="flex items-center gap-3 border-b border-line-soft px-4 py-2">
           <strong class="w-9 shrink-0 font-semibold" dir="ltr">v{{ v.version }}</strong>
-          <span class="min-w-0 flex-1"><span class="block">{{ formatDateTime(v.published_at, locale, timeZone) }}</span><span v-if="personName(v.published_by)" class="block truncate text-caption text-muted"><bdi>{{ personName(v.published_by) }}</bdi></span></span>
+          <span class="min-w-0 flex-1"><span class="block">{{ when(v.published_at, true) }}</span><span v-if="personName(v.published_by)" class="block truncate text-caption text-muted"><bdi>{{ personName(v.published_by) }}</bdi></span></span>
           <UiChip v-if="v.version === automation.published_version" :tone="automation.status === 'active' ? 'ok' : 'mute'">{{ t(automation.status === 'active' ? 'automations.versions.live' : 'automations.versions.last') }}</UiChip>
           <UiButton v-else-if="editable" variant="secondary" size="sm" :loading="restoring === v.version" :disabled="restoring !== null" :aria-label="t('automations.versions.restoreOf', { v: `v${v.version}` })" @click="emit('restore', v)">{{ t('automations.versions.restore') }}</UiButton>
         </li>

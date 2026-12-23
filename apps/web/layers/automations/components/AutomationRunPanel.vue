@@ -27,7 +27,8 @@ async function load() {
   }
 }
 watch(() => props.run.id, () => { detail.value = null; void load() }, { immediate: true })
-const at = (iso?: string | null) => formatDateTime(iso, locale.value, timeZone.value)
+const when = useWhen()
+const at = (iso?: string | null) => when(iso, true)
 const text = (id: unknown) => (typeof id === 'string' && id ? id : null)
 const order = computed(() => text(props.run.context.order_id))
 const chat = computed(() => text(props.run.context.conversation_id))

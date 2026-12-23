@@ -14,7 +14,6 @@ const { t, locale } = useI18n()
 const toast = useToast()
 const session = useSessionStore()
 const { can, loaded } = usePermissions()
-const { timeZone } = useWorkspaceSettings()
 const { summary, marketing, status: summaryStatus, refresh: refreshSummary, allowed } = useConsentSummary()
 const tablet = useMediaQuery(FRAME_QUERY.tablet)
 const mayImport = computed(() => can('contacts.consent.manage'))
@@ -70,6 +69,7 @@ async function submit() {
   const f = file.value
   if (!f || fileProblem.value || !attested.value || uploading.value) return
   uploading.value = true
+  const workspace = session.workspaceId
   try {
     // the same file and purpose keep the same key: "Try again" replays the first answer instead of importing twice
     const key = keys.keyFor({ name: f.name, size: f.size, modified: f.lastModified, purpose: purpose.value })
@@ -85,6 +85,7 @@ async function submit() {
         return form
       },
     }))
+    if (session.workspaceId !== workspace) return // its report belongs to the workspace that was left
     report.value = res.data
     reported.value = { name: f.name, at: new Date().toISOString() }
     keys.reset()
@@ -206,9 +207,9 @@ const errorColumns = computed<TableColumn[]>(() => [
       </form>
       <UiAlert v-else-if="loaded" tone="info" :title="t('consent.import.noPermission.title')">{{ t('consent.import.noPermission.body') }}</UiAlert>
 
-      <ConsentAbout v-if="!tablet" :recent="summary?.recent ?? []" :time-zone="timeZone" />
+      <ConsentAbout v-if="!tablet" :recent="summary?.recent ?? []" />
     </div>
 
-    <template v-if="tablet" #aside><div class="p-3.5"><ConsentAbout :recent="summary?.recent ?? []" :time-zone="timeZone" /></div></template>
+    <template v-if="tablet" #aside><div class="p-3.5"><ConsentAbout :recent="summary?.recent ?? []" /></div></template>
   </UiFrame>
 </template>

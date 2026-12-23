@@ -1436,6 +1436,12 @@
       "type": "Area name",
       "pickGovernorate": "Choose the governorate to see its districts.",
       "didYouMean": "Did you mean:"
+    },
+    "when": {
+      "today": "today {time}",
+      "tomorrow": "tomorrow {time}",
+      "yesterday": "yesterday {time}",
+      "on": "{day} {time}"
     }
   },
   "create": {
@@ -3375,7 +3381,8 @@
         "name-long": "Keep the name under 120 characters.",
         "number": "Choose the number to send from.",
         "template": "Choose a template.",
-        "values": "Fill in this value."
+        "values": "Fill in this value.",
+        "segment": "Choose which segment, or send to everyone who agreed."
       },
       "template": {
         "title": "What do you want to send?",
@@ -3434,7 +3441,7 @@
       "schedule": {
         "date": "Date",
         "time": "Time",
-        "hint": "Your device's time, up to 30 days ahead.",
+        "hint": "Your shop's time, up to 30 days ahead.",
         "action": "Schedule campaign",
         "missing": "Choose the day and the time.",
         "invalid": "That date or time doesn't look right.",
@@ -3442,7 +3449,7 @@
         "too-far": "Choose a time within the next 30 days."
       },
       "quiet": {
-        "deferredTitle": "It's quiet hours now: this would start at {at}",
+        "deferredTitle": "It's quiet hours now, so this would start {at}",
         "body": "Marketing never goes out between {start} and {end} ({tz} time). A start inside those hours moves to when they end."
       },
       "blocker": {
@@ -3459,9 +3466,10 @@
         "nowTitle": "Send to {n} customers now?",
         "laterTitle": "Schedule for {n} customers?",
         "nowBody": "Messages start going out within a minute. You can cancel while it's sending: messages already sent stay sent.",
-        "laterBody": "It starts at {at}. You can cancel it any time before.",
-        "deferredBody": "It's quiet hours, so it starts at {at}. You can cancel it any time before.",
-        "cost": "Estimated cost: {cost}, billed by Meta."
+        "laterBody": "It starts {at}. You can cancel it any time before.",
+        "deferredBody": "It's quiet hours, so it starts {at}. You can cancel it any time before.",
+        "cost": "Estimated cost: {cost}, billed by Meta.",
+        "moved": "The numbers changed while you were deciding. Check them and confirm again."
       },
       "capSource": {
         "override": "Set for your account by the Trik team",
@@ -3469,10 +3477,10 @@
         "default": "Trik's standard limit",
         "meta_tier": "WhatsApp's current limit for this number"
       },
-      "capResets": "Starts again at {at}",
+      "capResets": "Starts again {at}",
       "split": {
         "title": "This campaign goes out in {parts} parts",
-        "body": "{first} messages today, then up to {perDay} a day. The last part goes on {at}. You can cancel the remaining parts any time."
+        "body": "{first} messages today, then up to {perDay} a day. The last part goes {at}. You can cancel the remaining parts any time."
       }
     },
     "estimate": {
@@ -3500,7 +3508,7 @@
       "continue": "Continue editing",
       "failedTitle": "This campaign didn't start",
       "openWhatsapp": "WhatsApp settings",
-      "startsAt": "Starts at {at}",
+      "startsAt": "Starts {at}",
       "deferred": "Moved to the end of quiet hours: marketing doesn't go out at night.",
       "scheduledBody": "The list of customers is fixed when it starts. You can cancel it any time before.",
       "draftBody": "This is a draft: nothing has been sent.",
@@ -3757,7 +3765,8 @@
       "savedAt": "Saved as a draft · {at}",
       "asks": "You confirm the count and the cost before anything is sent.",
       "change": "Change",
-      "now": "Now"
+      "now": "Now",
+      "changedElsewhere": "This draft was changed somewhere else. This is how it is now: check it before you send."
     }
   },
   "consent": {
@@ -6554,6 +6563,13 @@
       "cart-completed": "The cart was bought",
       "merged": "The customer was merged with another",
       "other": "It left before the end"
+    },
+    "redo": "Redo",
+    "conflict": {
+      "title": "Someone else saved changes here",
+      "body": "This draft changed after you opened it. If you save, your changes replace theirs. To see theirs first, cancel and reload the page: your changes here would be lost.",
+      "mine": "Save mine over it",
+      "theirs": "Someone else changed this draft after you opened it. This is how it is now: check it before you publish."
     }
   },
   "onboarding": {
@@ -6804,7 +6820,15 @@
       "waiting": "Waiting for your first confirmed order",
       "waitingBody": "When an order arrives from your store, Trik sends the confirmation on WhatsApp. The moment the customer confirms, it shows here. The confirmation rules have to be on.",
       "create": "Create an order yourself",
-      "latest": "Your latest confirmed order"
+      "latest": "Your latest confirmed order",
+      "story": {
+        "label": "How it went",
+        "arrived": "The order arrived",
+        "arrivedFrom": "The order arrived from {store}",
+        "asked": "Confirmation sent on WhatsApp",
+        "confirmed": "The customer confirmed",
+        "confirmedTeam": "Your team confirmed it"
+      }
     },
     "after": {
       "title": "After setup you get",

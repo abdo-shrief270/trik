@@ -2,8 +2,9 @@
 import type { ConsentSummary } from '../composables/useConsentSummary'
 
 /** Beside the consent page: who gets which kind of message, how an import works, and the latest opt-ins and opt-outs. */
-defineProps<{ recent: ConsentSummary['recent']; timeZone: string }>()
-const { t, te, locale } = useI18n()
+defineProps<{ recent: ConsentSummary['recent'] }>()
+const { t, te } = useI18n()
+const when = useWhen()
 const { can } = usePermissions()
 const named = (c: ConsentSummary['recent'][number]['contact']) => c?.name || (isMaskedPhone(c?.phone) ? c?.phone : formatPhone(c?.phone)) || '—'
 const RULES = ['format', 'normalised', 'optedOut', 'repeat'] as const
@@ -33,7 +34,7 @@ const source = (s: string) => (te(`consent.source.${s}`) ? t(`consent.source.${s
           <span class="min-w-0 flex-1">
             <NuxtLink v-if="r.contact?.id && can('contacts.contacts.view')" :to="`/contacts/${r.contact?.id}`" class="block truncate font-medium hover:underline"><bdi>{{ named(r.contact) }}</bdi></NuxtLink>
             <span v-else class="block truncate font-medium"><bdi>{{ named(r.contact) }}</bdi></span>
-            <span class="block text-caption text-muted">{{ source(r.source) }} · {{ formatDateTime(r.created_at, locale, timeZone) }}</span>
+            <span class="block text-caption text-muted">{{ source(r.source) }} · {{ when(r.created_at) }}</span>
           </span>
           <UiChip :tone="r.status === 'granted' ? 'ok' : 'bad'">{{ t(`consent.entry.${r.status}`) }}</UiChip>
         </li>

@@ -15,7 +15,7 @@ const session = useSessionStore()
 const toast = useToast()
 const confirm = useConfirm()
 const { can } = usePermissions()
-const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
 const tablet = useMediaQuery(FRAME_QUERY.tablet)
 const { put } = useAutomations()
 const { stepTitle } = useAutomationText()
@@ -107,7 +107,7 @@ const draft = computed(() => readFlow(automation.value?.definition))
 const live = computed<Flow | null>(() => { const v = versions.value?.find((x) => x.version === automation.value?.published_version); return v ? readFlow(v.definition) : null })
 function where(r: AutomationRun): { step: string; note: string } {
   const s = findStep(flowOf(r)?.flow ?? { steps: [] }, r.current_step)
-  const note = r.status === 'failed' ? t(codeKey(r.error?.code)) : r.status === 'exited' ? t(exitKey(r.exit_reason)) : r.status === 'waiting' && r.next_at ? t('automations.run.until', { at: formatDateTime(r.next_at, locale.value, timeZone.value) }) : ''
+  const note = r.status === 'failed' ? t(codeKey(r.error?.code)) : r.status === 'exited' ? t(exitKey(r.exit_reason)) : r.status === 'waiting' && r.next_at ? t('automations.run.until', { at: when(r.next_at, true) }) : ''
   return { step: s ? stepTitle(s) : r.status === 'completed' ? t('automations.run.done') : '', note }
 }
 const who = (r: AutomationRun) => r.contact?.name || shownPhone(r.contact?.phone, formatPhone)
@@ -169,7 +169,7 @@ const trigger = computed(() => (automation.value?.trigger ?? draft.value.trigger
                 <span class="flex items-start justify-between gap-2"><bdi class="min-w-0 truncate font-medium">{{ who(r) }}</bdi><UiChip :tone="runTone(r.status)">{{ t(`automations.runStatus.${r.status}`) }}</UiChip></span>
                 <span v-if="where(r).step" class="block break-words">{{ where(r).step }}</span>
                 <span v-if="where(r).note" class="block text-caption" :class="r.status === 'failed' ? 'text-danger' : 'text-muted'">{{ where(r).note }}</span>
-                <span class="block text-caption text-muted">{{ t('automations.run.nSteps', { n: formatNumber(r.steps_taken, locale) }, r.steps_taken) }} · {{ formatDateTime(r.started_at, locale, timeZone) }}</span>
+                <span class="block text-caption text-muted">{{ t('automations.run.nSteps', { n: formatNumber(r.steps_taken, locale) }, r.steps_taken) }} · {{ when(r.started_at) }}</span>
               </span>
             </button>
           </li>
@@ -185,7 +185,7 @@ const trigger = computed(() => (automation.value?.trigger ?? draft.value.trigger
           </template>
           <template #cell-status="{ row: r }"><UiChip :tone="runTone(r.status)">{{ t(`automations.runStatus.${r.status}`) }}</UiChip></template>
           <template #cell-where="{ row: r }"><span class="block max-w-80"><span class="block truncate">{{ where(r).step || (where(r).note ? '' : '—') }}</span><span v-if="where(r).note" class="block text-caption" :class="r.status === 'failed' ? 'text-danger' : 'text-muted'">{{ where(r).note }}</span></span></template>
-          <template #cell-started="{ row: r }">{{ formatDateTime(r.started_at, locale, timeZone) }}</template>
+          <template #cell-started="{ row: r }">{{ when(r.started_at) }}</template>
           <template #error><UiErrorState :message="t(problemMessageKey(runsError!.problem))" :request-id="runsError?.problem.requestId" @retry="page()" /></template>
           <template #empty>
             <UiEmptyState v-if="status !== 'all'" variant="filtered" :title="t('automations.run.emptyFiltered')"><UiButton variant="secondary" size="sm" @click="chip = 'all'">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState>
