@@ -64,14 +64,14 @@ async function remove(d: Discount) {
     await load()
   }, t(used ? 'discounts.archived' : 'discounts.deleted'))
 }
-const { currency } = useWorkspaceSettings()
+const { currency, timeZone } = useWorkspaceSettings()
 const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const takes = (d: Discount) => {
   if (d.kind === 'free_shipping') return t('discounts.kind.free_shipping')
   if (d.kind === 'fixed') return money(d.value)
   return d.max_discount ? t('discounts.upTo', { percent: `${d.value}%`, max: money(d.max_discount) }) : `${d.value}%`
 }
-const day = (iso: string) => formatDate(iso, locale.value, 'short')
+const day = (iso: string) => formatDate(iso, locale.value, 'short', timeZone.value)
 const runs = (d: Discount) => (d.starts_at && d.ends_at ? t('discounts.between', { from: day(d.starts_at), to: day(d.ends_at) }) : d.ends_at ? t('discounts.until', { date: day(d.ends_at) }) : d.starts_at ? t('discounts.from', { date: day(d.starts_at) }) : t('discounts.always'))
 const columns = computed<SettingsColumn[]>(() => [
   { id: 'discount', label: t('discounts.one'), primary: true }, { id: 'takes', label: t('discounts.takes') }, { id: 'min', phone: 'line', phoneLabel: true, label: t('discounts.minimum'), numeric: true }, { id: 'used', phone: 'line', phoneLabel: true, label: t('discounts.used'), numeric: true },

@@ -88,7 +88,9 @@ export function formatDate(value: DateInput, locale: string, style: 'short' | 'm
   const d = toDate(value)
   if (!d) return ''
   const options: Intl.DateTimeFormatOptions = style === 'short' ? { day: 'numeric', month: 'short' } : style === 'medium' ? MEDIUM : { dateStyle: style }
-  return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone }).format(d)
+  // "2026-12-14" alone is a day, not a moment: it is the same day in every zone (read as midnight UTC, New York showed the 13th)
+  const zone = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : timeZone
+  return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: zone }).format(d)
 }
 
 /** "14 Dec 2026, 15:04"; empty or invalid → "". Pass `timeZone` (e.g. "Africa/Cairo") when the viewer's zone is wrong. */
