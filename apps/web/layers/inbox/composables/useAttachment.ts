@@ -1,3 +1,4 @@
+import { plainName } from '../utils/bidi'
 import { attachErrorKey, type MediaFile } from '../utils/attachments'
 
 /**
@@ -14,7 +15,7 @@ export function useAttachment() {
 
   async function pick(picked: File) {
     const mine = ++run
-    name.value = picked.name
+    name.value = plainName(picked.name)
     file.value = null
     error.value = ''
     uploading.value = true
@@ -47,7 +48,7 @@ export function useAttachment() {
   /** A file whose message was refused (a teammate answered first): back in the box, already uploaded. */
   function restore(f: MediaFile) {
     clear()
-    name.value = f.filename || t(`inbox.kind.${f.kind}`)
+    name.value = plainName(f.filename) || t(`inbox.kind.${f.kind}`)
     file.value = f
   }
   return { restore, name, file, uploading, error, active: computed(() => !!name.value), pick, clear }

@@ -46,7 +46,7 @@ export const WEB = [
   ['campaign-review', `/campaigns/new?id=${ORDER}`],
   // the inbox redrawn (W1, W16, W18, W19, W62–W64, X2, X3, X5, A15): the suggested reply, a payment link, blocking,
   // the merge dialog, comments and their rules, duplicates, notifications (the panel and the page), the website chat
-  ['inbox-template', `/inbox?c=${CONVERSATION}`], ['inbox-assist', `/inbox?c=${CONVERSATION}`], ['inbox-payment', `/inbox?c=${CONVERSATION}`], ['inbox-block', `/inbox?c=${CONVERSATION}&p=customer`], ['inbox-merge', `/inbox?c=${CONVERSATION}&p=customer`],
+  ['inbox-template', `/inbox?c=${CONVERSATION}`], ['inbox-tools', `/inbox?c=${CONVERSATION}`], ['inbox-assist', `/inbox?c=${CONVERSATION}`], ['inbox-payment', `/inbox?c=${CONVERSATION}`], ['inbox-block', `/inbox?c=${CONVERSATION}&p=customer`], ['inbox-merge', `/inbox?c=${CONVERSATION}&p=customer`],
   ['comments', '/inbox/comments'], ['comment', `/inbox/comments?c=${CONVERSATION}`], ['comment-rule-new', `/inbox/comments?c=${CONVERSATION}`],
   ['duplicates', '/contacts/duplicates'], ['notifications', '/notifications'], ['notifications-panel', '/inbox'], ['widget', `/widget/${WIDGET_KEY}`],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],

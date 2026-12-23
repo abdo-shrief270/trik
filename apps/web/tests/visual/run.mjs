@@ -110,6 +110,8 @@ async function act(page, job) {
       await page.waitForTimeout(300)
     }
   }
+  // a phone keeps the reply tools behind "+"
+  if (job.viewport.phone && ['inbox-note', 'inbox-assist', 'inbox-payment', 'inbox-create-order', 'inbox-tools'].includes(job.name)) await click('main [data-more-tools]')
   if (job.name === 'inbox-note') {
     await click('main [data-mode=note]')
     const note = page.locator('main textarea#note')

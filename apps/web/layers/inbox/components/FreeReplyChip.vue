@@ -20,8 +20,8 @@ const time = computed(() => (state.value?.kind === 'free' ? t('inbox.freeReply.t
 
 <template>
   <UiBadge v-if="state?.kind === 'template'" tone="warning" data-free-reply="template" :title="t('inbox.freeReply.templateHint')"><UiIcon name="clock" :size="13" />{{ t('inbox.freeReply.template') }}</UiBadge>
-  <UiBadge v-else-if="state?.kind === 'free'" tone="success" data-free-reply="free" :title="`${t('inbox.freeReply.free', { time })}. ${t(`inbox.freeReply.why.${state.reason}`)}`">
-    {{ compact ? t('inbox.freeReply.short') : t('inbox.freeReply.free', { time }) }}<template v-if="left !== null"> · {{ t('inbox.freeReply.left', { n: formatNumber(left, locale) }) }}</template>
+  <UiBadge v-else-if="state?.kind === 'free'" tone="success" data-free-reply="free" :title="`${t('inbox.freeReply.free', { time })}. ${t(`inbox.freeReply.why.${state.reason}`)}${left === null ? '' : ` ${t('inbox.freeReply.left', { n: formatNumber(left, locale) })}`}`">
+    {{ compact ? t('inbox.freeReply.short') : t('inbox.freeReply.free', { time }) }}<template v-if="left !== null"> · {{ t(compact ? 'inbox.freeReply.leftShort' : 'inbox.freeReply.left', { n: formatNumber(left, locale) }) }}</template>
   </UiBadge>
   <UiBadge v-else-if="state?.kind === 'paid'" tone="neutral" data-free-reply="paid" :title="t('inbox.freeReply.paidHint')">{{ t('inbox.freeReply.paid') }}</UiBadge>
 </template>
