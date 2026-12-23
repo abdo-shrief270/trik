@@ -801,6 +801,8 @@ function featureStates(pathname, state, hand) {
     const item = state === 'featuresoon' ? FEATURE_ITEM('campaigns', 'coming_soon', { expected_at: days(27) }) : FEATURE_ITEM('campaigns', 'locked', { plan: 'growth' })
     return { data: { features: { ...features, campaigns: false }, items: [item] } }
   }
+  // a member, not the owner: "Ask the owner to upgrade" is theirs
+  if (state === 'featuremember' && pathname === '/auth/me') { const me = hand[pathname](); return { ...me, workspaces: me.workspaces.map((w) => ({ ...w, role: 'agent' })) } }
   if (state === 'featuremember' && pathname === '/workspace/permissions') return { data: { permissions: hand[pathname]().data.permissions.filter((p) => !p.startsWith('billing.')) } }
   if (state === 'featuremember' && pathname === '/workspace/members') return { data: [{ id: uuid('member', 0), user_id: uuid('user_id', 9), name: 'ليلى حسن', email: 'owner@example.test', role: 'owner' }], meta: { next_cursor: null } }
   if (state === 'featurelocked' && pathname === '/billing/offer') return { data: PLANS, meta: { currency: 'EGP', workspace_billing_currency: 'EGP' } }
@@ -903,6 +905,8 @@ function growthPack(pathname, method, state, at, url) {
     })
   }
   if (pathname === '/contacts/consent/imports') return ok({ rows: 1240, accepted: 1198, granted: 1046, already_granted: 118, opted_out: 34, duplicates: 22, rejected: 20, errors: [{ line: 14, value: '0100-abc', reason: 'invalid-phone' }, { line: 88, value: '', reason: 'missing-phone' }] })
+  // the guided setup's first confirmed order: the history the API really writes, most of it not told there
+  if (/^\/orders\/[^/]+\/timeline$/.test(pathname) && at.includes('/setup')) return ok([['created', 26, { source: 'shopify' }], ['risk_flagged', 26, { score: 12 }], ['confirmation_sent', 25.9, { attempt: 1 }], ['status_changed', 25.8, { from: 'new', to: 'confirming' }], ['confirmation_reply', 25.5, { action: 'confirm' }], ['status_changed', 25.5, { from: 'confirming', to: 'confirmed', channel: 'whatsapp' }], ['store_updated', 25.4, { store: 'shopify' }]].map(([type, hours, data]) => ({ type, at: ago(hours), actor_id: null, data })))
   if (/^\/campaigns\/[^/]+\/failures$/.test(pathname)) return ok([['not_on_whatsapp', 8], ['marketing_limit', 4], ['template', 2]].map(([cause, count]) => ({ cause, count, codes: [{ code: '131026', count }] })), { failed: 14 })
   if (pathname === '/campaigns' && method === 'GET' && state !== 'parts') return ok(blank ? [] : CAMPAIGNS(), { per_page: 25, next_cursor: null, prev_cursor: null })
   // the wizard resumes a draft; the campaign's own page shows one that is going out in parts

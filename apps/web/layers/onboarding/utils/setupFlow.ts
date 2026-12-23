@@ -28,6 +28,20 @@ export function afterStep(steps: readonly FlowStep[], id: SetupStepId): FlowStep
   return steps[steps.findIndex((s) => s.id === id) + 1] ?? null
 }
 
+// ---- the first confirmed order (W52) ------------------------------------------------------------------------------------
+
+export interface OrderMoment { id: 'arrived' | 'asked' | 'confirmed'; at: string; /** A person of the team did it, not the customer or the store. */ byTeam: boolean }
+/** The three moments the page tells, from the order's history: it arrived, it was asked about, it was confirmed. Everything else is left out. */
+export function orderMoments(events: readonly { type?: string; at?: string; actor_id?: string | null; data?: Record<string, unknown> | null }[]): OrderMoment[] {
+  const list = events.filter((e) => !!e.at).sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!))
+  const found = [
+    ['arrived', list.find((e) => e.type === 'created')],
+    ['asked', list.find((e) => e.type === 'confirmation_sent')],
+    ['confirmed', list.findLast((e) => e.type === 'status_changed' && e.data?.to === 'confirmed')],
+  ] as const
+  return found.flatMap(([id, e]) => (e ? [{ id, at: e.at!, byTeam: !!e.actor_id }] : [])).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+}
+
 // ---- every way connecting WhatsApp can stop (W53) -----------------------------------------------------------------------
 
 /** In the order the page lists them. `state-forged` and `onboarding-state-invalid` say the same: one row. */

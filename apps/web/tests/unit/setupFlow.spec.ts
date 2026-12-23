@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
-import { afterStep, doneSteps, openStep, PROBLEM_GROUPS, problemAction, problemRow, SETUP_STEPS, setupFlow } from '../../layers/onboarding/utils/setupFlow'
+import { afterStep, doneSteps, openStep, orderMoments, PROBLEM_GROUPS, problemAction, problemRow, SETUP_STEPS, setupFlow } from '../../layers/onboarding/utils/setupFlow'
 import { ONBOARDING_FAILURES } from '../../layers/settings/utils/whatsappSetup'
 
 const get = (o: unknown, path: string): unknown => path.split('.').reduce<unknown>((n, k) => (n && typeof n === 'object' ? (n as Record<string, unknown>)[k] : undefined), o)
@@ -25,6 +25,18 @@ describe('the guided setup (W50)', () => {
     expect(openStep(setupFlow(Object.fromEntries(SETUP_STEPS.map((s) => [s, 'done']))), null)).toBe('team')
     expect(afterStep(steps, 'store')?.id).toBe('rules')
     expect(afterStep(steps, 'team')).toBeNull()
+  })
+
+  it('tells the first order in three moments, and never an event it has no words for', () => {
+    const e = (type: string, at: string, data: object = {}, actor_id: string | null = null) => ({ type, at, actor_id, data: data as Record<string, unknown> })
+    const story = orderMoments([
+      e('status_changed', '2026-12-23T10:03:00Z', { from: 'confirming', to: 'confirmed' }), e('created', '2026-12-23T10:00:00Z'), e('risk_flagged', '2026-12-23T10:00:01Z'), e('updated', '2026-12-23T10:00:02Z'),
+      e('confirmation_sent', '2026-12-23T10:01:00Z'), e('status_changed', '2026-12-23T10:01:00Z', { from: 'new', to: 'confirming' }), e('something_new', '2026-12-23T10:02:00Z'),
+    ])
+    expect(story.map((m) => [m.id, m.byTeam])).toEqual([['arrived', false], ['asked', false], ['confirmed', false]])
+    expect(orderMoments([e('status_changed', '2026-12-23T10:03:00Z', { to: 'confirmed' }, 'u1')])[0]).toMatchObject({ id: 'confirmed', byTeam: true })
+    expect(orderMoments([e('updated', '2026-12-23T10:00:00Z'), e('updated', '2026-12-23T11:00:00Z')])).toEqual([])
+    for (const k of ['label', 'arrived', 'arrivedFrom', 'asked', 'confirmed', 'confirmedTeam']) both(`setup.first.story.${k}`)
   })
 
   it('has its words', () => {

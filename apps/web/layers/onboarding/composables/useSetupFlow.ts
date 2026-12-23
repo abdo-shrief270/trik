@@ -16,7 +16,7 @@ export function useSetupFlow() {
   const { can } = usePermissions()
 
   // a page another part of the app adds later appears here by itself (the router knows it, a catch-all does not count)
-  const hasPage = (id: SetupStepId) => !!SETUP_PAGES[id] && router.resolve(SETUP_PAGES[id]).matched[0]?.path === SETUP_PAGES[id]
+  const hasPage = (id: SetupStepId) => { const to = SETUP_PAGES[id] ? router.resolve(SETUP_PAGES[id]) : null; return !!to && to.matched[0]?.path === to.path }
 
   // the two steps the home checklist does not have: an account with a payment gateway, and one with a courier
   const { data: extra, refresh } = useAsyncData(
