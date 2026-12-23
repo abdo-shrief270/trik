@@ -16,7 +16,7 @@ const { timeZone } = useWorkspaceSettings()
 const NuxtLink = resolveComponent('NuxtLink')
 const id = useId()
 const num = (n: number) => formatNumber(n, locale.value)
-const name = (c: Customer) => c.name || formatPhone(c.phone) || t('contacts.noName')
+const name = (c: Customer) => c.name || (c.phone ? formatPhone(c.phone) : '') || t('contacts.noName')
 const mayOpen = computed(() => can('contacts.contacts.view'))
 
 const all = ref(false)

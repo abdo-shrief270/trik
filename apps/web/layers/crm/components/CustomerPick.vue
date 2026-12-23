@@ -16,7 +16,7 @@ const listId = useId()
 const input = ref<HTMLInputElement | null>(null)
 let run = 0
 let timer: ReturnType<typeof setTimeout> | undefined
-const name = (c: Customer) => c.name || formatPhone(c.phone) || t('contacts.noName')
+const name = (c: Customer) => c.name || (c.phone ? formatPhone(c.phone) : '') || t('contacts.noName')
 
 async function look() {
   const s = customerSearch(q.value, can('contacts.pii.view'))

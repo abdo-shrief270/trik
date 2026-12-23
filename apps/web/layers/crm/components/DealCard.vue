@@ -9,7 +9,7 @@ const props = defineProps<{ deal: Deal; stages: readonly Stage[]; task?: 'overdu
 const emit = defineEmits<{ open: []; move: [stage: Stage]; drag: [on: boolean] }>()
 const { t, locale } = useI18n()
 const { timeZone } = useWorkspaceSettings()
-const customer = computed(() => props.deal.contact.name || formatPhone(props.deal.contact.phone) || t('contacts.noName'))
+const customer = computed(() => props.deal.contact.name || (props.deal.contact.phone ? formatPhone(props.deal.contact.phone) : '') || t('contacts.noName'))
 const beside = computed(() => besideStage(props.stages, props.deal.stage_id))
 const late = computed(() => closeIsLate(props.deal, todayIn(timeZone.value)))
 const note = computed(() => {

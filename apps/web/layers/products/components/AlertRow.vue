@@ -10,7 +10,7 @@ const { t, locale } = useI18n()
 const { can } = usePermissions()
 const { timeZone } = useWorkspaceSettings()
 const { nameOf } = useInboxPeople()
-const name = computed(() => props.customer?.name || formatPhone(props.customer?.phone) || t('products.alerts.customer'))
+const name = computed(() => props.customer?.name || (props.customer?.phone ? formatPhone(props.customer.phone) : '') || t('products.alerts.customer'))
 const variant = computed(() => props.product?.variants.find((v) => v.id === props.alert.variant_id)?.title ?? null)
 const day = (iso: string | null | undefined) => formatDate(iso, locale.value, 'short', timeZone.value)
 const facts = computed(() => {

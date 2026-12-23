@@ -9,7 +9,7 @@ const { t, locale } = useI18n()
 const { timeZone } = useWorkspaceSettings()
 const now = new Date()
 const group = computed(() => (props.task.status === 'open' ? taskGroup(props.task.due_at, now, timeZone.value) : null))
-const customer = computed(() => (props.task.contact ? props.task.contact.name || formatPhone(props.task.contact.phone) || t('contacts.noName') : ''))
+const customer = computed(() => (props.task.contact ? props.task.contact.name || (props.task.contact.phone ? formatPhone(props.task.contact.phone) : '') || t('contacts.noName') : ''))
 const time = (iso: string) => formatTime(iso, locale.value, timeZone.value)
 const when = computed(() => {
   const x = props.task

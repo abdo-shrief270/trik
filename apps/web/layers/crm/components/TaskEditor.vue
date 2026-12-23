@@ -61,7 +61,7 @@ async function save() {
     saving.value = false
   }
 }
-const customer = computed(() => (props.task.contact ? props.task.contact.name || formatPhone(props.task.contact.phone) || t('contacts.noName') : ''))
+const customer = computed(() => (props.task.contact ? props.task.contact.name || (props.task.contact.phone ? formatPhone(props.task.contact.phone) : '') || t('contacts.noName') : ''))
 const by = computed(() => {
   const x = props.task
   const when = formatDate(x.created_at, locale.value, 'medium', timeZone.value)

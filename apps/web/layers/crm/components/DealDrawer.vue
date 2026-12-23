@@ -103,7 +103,7 @@ watch(() => [open.value, props.deal?.id, mayTasks.value], async () => {
     // the deal opens without them
   }
 }, { immediate: true })
-const name = computed(() => customer.value?.name || formatPhone(customer.value?.phone) || t('contacts.noName'))
+const name = computed(() => customer.value?.name || (customer.value?.phone ? formatPhone(customer.value?.phone) : '') || t('contacts.noName'))
 </script>
 
 <template>

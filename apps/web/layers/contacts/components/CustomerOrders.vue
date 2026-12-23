@@ -51,7 +51,7 @@ function what(o: Order): string {
         </NuxtLink>
       </li>
     </ul>
-    <UiTable v-else class="!rounded-none !border-x-0 !border-b-0" :caption="t('customers.orders.title')" :columns="columns" :rows="orders" :row-to="(o) => `/orders/${o.id}`" stack :stack-below="560">
+    <UiTable v-else class="!rounded-none !border-x-0 !border-b-0" :caption="t('customers.orders.title')" :columns="columns" :rows="orders" :row-to="(o) => `/orders/${o.id}`" stack :stack-below="620">
       <template #cell-number="{ row: o }"><bdi dir="ltr">#{{ orderNo(o.number) }}</bdi></template>
       <template #cell-placed_at="{ row: o }">{{ date(o.placed_at) }}</template>
       <template #cell-items="{ row: o }"><span class="line-clamp-2 max-w-60"><bdi>{{ items(o) }}</bdi></span></template>
