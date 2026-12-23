@@ -47,6 +47,8 @@ export const WEB = [
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
   // automations (W40 to W42): the list with the recipes, the builder with a step open, its phone sheet, runs, a test and versions
   ['automations', '/automations'], ['automations-recipes', '/automations?recipes=all'], ['automation', `/automations/${ORDER}`], ['automation-step', `/automations/${ORDER}`], ['automation-add', `/automations/${ORDER}`],
+  // the guided setup (W50 to W52) and every way connecting WhatsApp can stop (W53)
+  ['setup', '/setup'], ['setup-whatsapp', '/setup?step=whatsapp'], ['setup-store', '/setup?step=store'], ['setup-payments', '/setup?step=payments'], ['setup-rules', '/setup?step=rules'], ['whatsapp-problems', '/settings/whatsapp-problems?code=number-registered-elsewhere'],
   ['automation-runs', `/automations/${ORDER}/runs`], ['automation-run', `/automations/${ORDER}/runs`],
 ]
 
@@ -75,7 +77,7 @@ export const WEB_STATES = {
   masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours'],
   blocked: ['contact', 'inbox-customer'],
   empty: ['automations', 'automation-runs', 'campaign-consent', 'settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
-  firstrun: ['home'],
+  firstrun: ['home', 'setup', 'setup-store'],
   // reports: an agent sees only their own numbers; the month's budget nearly spent with the hard stop on (the meter,
   // the settings, and a campaign the budget refuses before it is sent)
   agentown: ['reports-agents', 'home'],
@@ -89,7 +91,7 @@ export const WEB_STATES = {
   parts: ['campaign', 'campaigns'],
   // WhatsApp: the screen as it was (Connect WhatsApp not turned on), one number, and the provider return while it
   // connects, refused (the number is on WhatsApp elsewhere), over the plan, and connected (the test-message step)
-  walegacy: ['settings-whatsapp'],
+  walegacy: ['settings-whatsapp', 'whatsapp-problems'],
   wasingle: ['settings-whatsapp', 'inbox', 'settings-whatsapp-connect'],
   waconnecting: ['settings-whatsapp-return'],
   wafailed: ['settings-whatsapp-return'],
@@ -133,7 +135,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
+  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
 }
 export const TABLET = { width: 1024, height: 768, phone: false }

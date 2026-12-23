@@ -7,18 +7,21 @@ const { t, locale } = useI18n()
 const session = useSessionStore()
 const { enabled } = useFeatures()
 const { can } = usePermissions()
-const { data: order, status, refresh } = useAsyncData(
+const { data, status, refresh } = useAsyncData(
   () => `setup-first-order:${session.workspaceId}`,
   async () => {
     if (!session.workspaceId || !enabled('orders') || !can('orders.orders.view')) return null
     try {
-      return (await call(useApi().GET('/orders', { params: { ...inWorkspace(), query: { status: 'confirmed', per_page: 1 } } }))).data?.[0] ?? null
+      return (await call(useApi().GET('/orders', { params: { ...inWorkspace(), query: { status: 'confirmed', per_page: 2 } } }))).data ?? null
     } catch {
       return null
     }
   },
   { watch: [() => session.workspaceId, () => can('orders.orders.view')], default: () => null },
 )
+const order = computed(() => data.value?.[0] ?? null)
+/** With more than one confirmed, this is the latest and not the first. */
+const first = computed(() => data.value?.length === 1)
 // it is watched for: the moment a customer confirms is the moment to show
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => (timer = setInterval(() => !order.value && document.visibilityState === 'visible' && void refresh(), 15_000)))
@@ -28,7 +31,7 @@ onBeforeUnmount(() => clearInterval(timer))
 <template>
   <UiSkeletonRows v-if="status === 'pending' && !order" shape="lines" :rows="4" />
   <div v-else-if="order">
-    <h2 tabindex="-1" class="font-display text-h1 font-bold outline-none">{{ t('setup.first.title') }}</h2>
+    <h2 tabindex="-1" class="font-display text-h1 font-bold outline-none">{{ t(first ? 'setup.first.title' : 'setup.first.latest') }}</h2>
     <p class="mt-1 text-muted">{{ t('setup.first.sub') }}</p>
     <div class="mt-4 grid items-start gap-5 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
       <div class="on-dark flex flex-col items-center rounded-card bg-night px-4 py-6 text-center text-white" data-first-order>

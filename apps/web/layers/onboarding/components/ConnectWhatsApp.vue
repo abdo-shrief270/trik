@@ -59,6 +59,8 @@ defineExpose({ start })
           <p class="font-semibold">{{ t('setup.problems.todo') }}</p>
           <p class="mt-1">{{ words.next }}</p>
         </div>
+        <!-- starting again is off for a reason of its own: said, never a dead button -->
+        <ConnectBlocked v-if="action === 'restart' && (!emailVerified || full)" class="mt-3 md:ms-12" :email="!emailVerified" :plan="limit?.source === 'plan'" />
         <div class="mt-3 flex flex-wrap items-center gap-2 md:ms-12">
           <UiButton v-if="action === 'billing'" to="/settings/billing">{{ t('whatsapp.onboard.actions.billing') }}</UiButton>
           <UiButton v-else-if="action === 'support'" to="/support">{{ t('whatsapp.onboard.actions.support') }}</UiButton>
@@ -80,14 +82,7 @@ defineExpose({ start })
           </li>
         </ul>
         <p class="mt-4 text-caption text-muted">{{ t('whatsapp.onboard.need.what') }}</p>
-        <UiAlert v-if="!emailVerified" class="mt-4" tone="warning" :title="t('whatsapp.onboard.email.title')">
-          {{ t('whatsapp.onboard.email.body') }}
-          <template #action><UiButton to="/settings" variant="secondary" size="sm">{{ t('whatsapp.onboard.email.action') }}</UiButton></template>
-        </UiAlert>
-        <UiAlert v-else-if="full" class="mt-4" tone="warning">
-          {{ t(limit?.source === 'plan' ? 'whatsapp.list.limitFullPlan' : 'whatsapp.list.limitFull') }}
-          <template #action><UiButton :to="limit?.source === 'plan' ? '/settings/billing' : '/support'" variant="secondary" size="sm">{{ t(limit?.source === 'plan' ? 'whatsapp.onboard.actions.billing' : 'whatsapp.onboard.actions.support') }}</UiButton></template>
-        </UiAlert>
+        <ConnectBlocked v-if="!emailVerified || full" class="mt-4" :email="!emailVerified" :plan="limit?.source === 'plan'" />
         <div class="mt-5 flex flex-wrap items-center gap-3">
           <UiButton :loading="stage === 'starting'" :disabled="!emailVerified || full" data-connect-start @click="start"><UiIcon name="chat" :size="16" />{{ t('whatsapp.onboard.start') }}</UiButton>
           <a :href="helpUrl('connect-whatsapp', locale)" target="_blank" rel="noopener" class="relative inline-flex items-center gap-1.5 text-indigo hit-44 hover:underline"><UiIcon name="book" :size="16" />{{ t('whatsapp.onboard.guide') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>

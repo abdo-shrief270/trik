@@ -6793,16 +6793,18 @@
       "manual": "Use Trik with manual orders",
       "or": "or",
       "api": "connect via API",
-      "another": "Connect another store"
+      "another": "Connect another store",
+      "shopifyHint": "It ends in myshopify.com"
     },
     "first": {
       "title": "Your first order, confirmed",
-      "sub": "This is what every customer gets from now on.",
+      "sub": "Every order a customer confirms looks like this.",
       "trikd": "Order #{n} is Trik'd",
       "board": "See it on the confirmation board",
       "waiting": "Waiting for your first confirmed order",
       "waitingBody": "When an order arrives from your store, Trik sends the confirmation on WhatsApp. The moment the customer confirms, it shows here. The confirmation rules have to be on.",
-      "create": "Create an order yourself"
+      "create": "Create an order yourself",
+      "latest": "Your latest confirmed order"
     },
     "after": {
       "title": "After setup you get",

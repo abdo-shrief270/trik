@@ -61,7 +61,7 @@ async function connect() {
     <section v-for="s in stores" :key="s.id" class="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-4">
       <span class="grid size-9 shrink-0 place-items-center rounded-control bg-success-bg text-success"><UiIcon name="store" :size="18" /></span>
       <div class="min-w-0 flex-1"><p class="font-semibold">{{ s.platform === 'custom' ? t('stores.custom.platform') : platformName(s.platform) }}</p><p class="text-caption break-words text-muted"><bdi>{{ nameOf(s) }}</bdi><template v-if="line(s)"> · {{ line(s) }}</template></p></div>
-      <UiSpinner v-if="backfillView(s.backfill).busy" :size="16" /><UiChip v-else tone="ok" icon="check">{{ t('stores.status.active') }}</UiChip>
+      <UiSpinner v-if="line(s) && backfillView(s.backfill).busy" :size="16" /><UiChip v-else tone="ok" icon="check">{{ t('stores.status.active') }}</UiChip>
     </section>
 
     <section class="rounded-card border-line bg-surface md:border md:p-6">
@@ -82,7 +82,7 @@ async function connect() {
             </div>
           </fieldset>
           <div v-if="picked === 'shopify'" class="mt-4 flex flex-col gap-2 md:flex-row md:items-start">
-            <div class="flex-1"><UiInput v-model="shop" dir="ltr" :label="t('setup.store.shopify')" suffix=".myshopify.com" placeholder="laila-fashion" :error="shopError || undefined" autocomplete="off" /></div>
+            <div class="flex-1"><UiInput v-model="shop" dir="ltr" :label="t('setup.store.shopify')" :hint="t('setup.store.shopifyHint')" placeholder="laila-fashion.myshopify.com" :error="shopError || undefined" autocomplete="off" /></div>
             <UiButton type="submit" class="md:mt-[1.6875rem]" :loading="busy">{{ t('stores.connectShopify') }}</UiButton>
           </div>
           <div v-else class="mt-4">
@@ -92,7 +92,7 @@ async function connect() {
         </form>
         <p v-if="enabled('orders') && can('orders.orders.create')" class="mt-3 text-caption text-muted">
           {{ t('setup.store.none') }} <NuxtLink to="/orders/new" class="text-indigo hover:underline">{{ t('setup.store.manual') }}</NuxtLink>
-          <template v-if="optIn('commerce_custom') && mayManage"> {{ t('setup.store.or') }} <NuxtLink to="/settings/stores" class="text-indigo hover:underline">{{ t('setup.store.api') }}</NuxtLink></template>.
+          <template v-if="optIn('commerce_custom') && mayManage">{{ ' ' }}{{ t('setup.store.or') }} <NuxtLink to="/settings/stores" class="text-indigo hover:underline">{{ t('setup.store.api') }}</NuxtLink></template>.
         </p>
       </template>
       <template v-else>

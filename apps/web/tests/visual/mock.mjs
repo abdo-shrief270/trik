@@ -892,6 +892,8 @@ function growthPack(pathname, method, state, at, url) {
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, meta, status = 200) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
   if (pathname === '/crm/segments') return ok(blank ? [] : SEGMENTS)
+  if (blank && ['/commerce/stores', '/payments/accounts', '/couriers/accounts'].includes(pathname) && method === 'GET') return ok([])
+  if (/^\/workspace\/features\/[^/]+\/(seen|notify|upgrade-request)$/.test(pathname)) return ok(FEATURE_ITEM(pathname.split('/')[3], 'locked', { plan: 'growth', notify: true, upgrade_requested: true }))
   if (pathname === '/contacts/consent/summary') {
     return ok({
       total_contacts: blank ? 0 : 9400, purposes: [{ purpose: 'marketing', granted: blank ? 0 : 4120, revoked: blank ? 0 : 212, unknown: blank ? 0 : 5068 }, { purpose: 'utility', granted: 0, revoked: blank ? 0 : 212, unknown: blank ? 0 : 9188 }],
