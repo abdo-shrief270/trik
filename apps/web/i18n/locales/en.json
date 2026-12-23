@@ -575,6 +575,7 @@
       "received": "Received"
     },
     "notSent": "Not sent.",
+    "notSentTo": "Your message to {name} was not sent. It is waiting in that chat.",
     "retry": "Try again",
     "discard": "Discard",
     "closed": "Closed",
@@ -736,6 +737,7 @@
       "mode": "Note",
       "modeLabel": "Write a reply or a note",
       "teamOnly": "Only your team sees this",
+      "backToReply": "Back to reply",
       "label": "Internal note",
       "boxLabel": "Your note for the team",
       "placeholder": "Write a note for your team. Type {'@'} to mention someone…",
@@ -1032,7 +1034,8 @@
       },
       "paid": "Paid reply",
       "paidHint": "This number has used its free messages for the month, so a reply now is billed as a service message.",
-      "short": "Free"
+      "short": "Free",
+      "leftShort": "{n} left"
     },
     "channel": {
       "all": "All channels",
@@ -1064,7 +1067,8 @@
       "clearN": "Clear filters ({n})"
     },
     "list": {
-      "waiting": "1 new conversation · Show | {n} new conversations · Show"
+      "waiting": "1 new conversation · Show | {n} new conversations · Show",
+      "moreFailed": "Couldn't load more. Try again."
     },
     "row": {
       "blocked": "Blocked",
@@ -1121,7 +1125,8 @@
       "suggest": "Suggest a reply",
       "payment": "Payment link",
       "order": "Order",
-      "label": "Reply tools"
+      "label": "Reply tools",
+      "more": "More reply tools"
     },
     "humanAgent": {
       "note": "The 24 hours are over. You can still answer as a person until {until}.",

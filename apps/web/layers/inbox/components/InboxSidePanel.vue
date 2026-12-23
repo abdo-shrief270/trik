@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SideItem } from '../../ui/components/UiSideGroup.vue'
 import { useInboxPeople } from '../composables/useInboxPeople'
+import { useInboxSearch } from '../composables/useInboxSearch'
 import { useInboxTags, useMentionCount, useSavedViews } from '../composables/useInboxTools'
 import { INBOX_QUEUES, clearedView, sameFilters, savableFilters, stateFromFilters, tagDot, viewFilters, viewFromQuery, viewQuery, type InboxChannel, type InboxViewState } from '../utils/tools'
 
@@ -74,12 +75,13 @@ const { tags } = useInboxTags()
 const tagItems = computed<SideItem[]>(() => tags.value.map((x) => ({ key: x.id, label: x.name, to: to({ tag: state.value.tag === x.id ? null : x.id }), active: onInbox.value && state.value.tag === x.id })))
 const tagColor = (id: string) => tagDot(tags.value.find((x) => x.id === id)?.color)
 
-// Saved views: a link each (its search text travels as ?q=); the one the list shows now is marked.
+// Saved views: a link each (its search is found by the view's id, ?v=); the one the list shows now is marked.
 const saved = useSavedViews()
-const current = computed(() => savableFilters(viewFilters(state.value, typeof route.query.q === 'string' ? route.query.q : null)))
+const asked = useInboxSearch()
+const current = computed(() => savableFilters(viewFilters(state.value, asked.value)))
 const views = computed<SideItem[]>(() => saved.views.value.map((v) => {
-  const { state: s, q } = stateFromFilters(v.filters)
-  return { key: v.id, label: v.name, icon: 'filter' as const, to: { path: '/inbox', query: { ...viewQuery({ ...clearedView(s), ...s }), q: q || undefined } }, active: onInbox.value && sameFilters(v.filters ?? {}, current.value) }
+  const { state: s } = stateFromFilters(v.filters)
+  return { key: v.id, label: v.name, icon: 'filter' as const, to: { path: '/inbox', query: { ...viewQuery({ ...clearedView(s), ...s }), v: v.id } }, active: onInbox.value && sameFilters(v.filters ?? {}, current.value) }
 }))
 </script>
 
