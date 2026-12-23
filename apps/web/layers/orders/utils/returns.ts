@@ -67,3 +67,28 @@ export function closesSoon(iso: string | null | undefined, now: number = Date.no
   const at = new Date(iso).getTime()
   return Number.isFinite(at) && at - now < 12 * 3_600_000
 }
+
+interface OrderLine { title?: string; quantity?: number }
+export interface ReturnDraft { kind: 'return' | 'exchange'; reason_code: (typeof RETURN_REASONS)[number]; reason: string; quantities: number[] }
+
+/**
+ * POST /orders/{order}/returns from the form: the items ticked with their quantities (never more than ordered), left
+ * out when the whole order comes back (the API's default). Null when nothing is ticked.
+ */
+export function returnBody(d: ReturnDraft, items: readonly OrderLine[]): { kind: 'return' | 'exchange'; reason_code: ReturnDraft['reason_code']; reason: string | null; items?: { title: string; quantity: number }[] } | null {
+  const lines = items.map((i, n) => ({ title: i.title ?? '', quantity: Math.min(i.quantity ?? 1, Math.max(0, Math.floor(d.quantities[n] ?? 0))) })).filter((i) => i.quantity > 0 && i.title)
+  if (items.length && !lines.length) return null
+  const whole = lines.length === items.length && lines.every((l, n) => l.quantity === (items[n]?.quantity ?? 1))
+  return { kind: d.kind, reason_code: d.reason_code, reason: d.reason.trim() || null, ...(whole || !items.length ? {} : { items: lines }) }
+}
+
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+export const MAX_RETURN_PHOTOS = 5
+/** Up to five JPEG, PNG or WebP photos (the API checks their bytes again). */
+export const photosOk = (files: readonly { type: string }[]): boolean => files.length <= MAX_RETURN_PHOTOS && files.every((f) => PHOTO_TYPES.includes(f.type))
+
+/** The days a courier can be asked for: tomorrow to 14 days ahead (the API's own limits), from today in the shop's zone. */
+export function rescheduleDays(today: string): { min: string; max: string } {
+  const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+  return { min: day(1), max: day(14) }
+}

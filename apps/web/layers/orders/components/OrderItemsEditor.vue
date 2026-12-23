@@ -24,7 +24,7 @@ const err = (k: keyof DraftErrors) => (props.errors[k] ? t(`create.err.${props.e
       <li
         v-for="(item, i) in items"
         :key="i"
-        class="grid gap-3 rounded-control bg-paper p-4"
+        class="grid gap-3 rounded-control bg-surface-sunken p-4"
         :class="narrow ? 'grid-cols-2' : 'sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_4.5rem_7.5rem_2.25rem] sm:items-start'"
       >
         <UiInput v-model="item.title" dir="auto" required :disabled="disabled" :class="narrow ? 'col-span-2' : ''" :label="t('orders.item')" :error="err(`item.${i}.title`)" />

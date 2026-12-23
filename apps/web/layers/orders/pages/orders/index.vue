@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import { ORDER_STATUSES, hasLabel, isOrderStatus, itemsSummary, paymentKind, readyToShip } from '../../utils/orders'
+import { ORDER_STATUSES, hasLabel, isOrderStatus, itemsSummary, paymentKind, needsCourier } from '../../utils/orders'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
 import { phoneFromQuery, phoneSearch } from '../../../contacts/utils/contacts'
@@ -115,7 +115,7 @@ const canShip = computed(() => view('couriers') === 'on' && can('couriers.shipme
 const canReturns = computed(() => view('couriers') === 'on')
 const handoff = useHandoff()
 const picked = computed(() => rows.value.filter((o) => selected.value.includes(o.id)))
-const shippable = computed(() => picked.value.filter(readyToShip))
+const shippable = computed(() => picked.value.filter(needsCourier))
 const printable = computed(() => picked.value.filter(hasLabel))
 const explainOps = useOpsError()
 async function shipPicked() {
@@ -138,7 +138,7 @@ function shipReady() {
 }
 function tickReady() {
   pickReady.value = false
-  selected.value = rows.value.filter(readyToShip).map((o) => o.id).slice(0, 100)
+  selected.value = rows.value.filter(needsCourier).map((o) => o.id).slice(0, 100)
   if (!selected.value.length) toast.info(t('orders.ship.none'))
 }
 watch(loading, (now) => { if (!now && pickReady.value && status.value === 'confirmed') tickReady() })

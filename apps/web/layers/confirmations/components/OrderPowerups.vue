@@ -165,15 +165,15 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
 <template>
   <section v-if="visible" class="space-y-4" :aria-label="t('powerups.title')">
     <!-- Held: nothing goes out and it can't be confirmed until someone releases it -->
-    <div v-if="order.hold" class="rounded-xl bg-danger-bg px-4 py-3 text-danger">
+    <div v-if="order.hold" class="rounded-control bg-danger-bg px-3 py-2.5 text-danger">
       <p class="flex items-start gap-2 font-semibold"><UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" />{{ t(`powerups.hold.reason.${order.hold.reason === 'duplicate' ? 'duplicate' : 'risk_hold'}`) }}</p>
-      <p class="mt-1 text-sm">{{ t('powerups.hold.body') }}</p>
+      <p class="mt-1 text-caption">{{ t('powerups.hold.body') }}</p>
       <UiButton v-if="can('confirmation.holds.release')" size="sm" variant="secondary" class="mt-3" :loading="releasing" @click="release">{{ t('powerups.hold.release') }}</UiButton>
     </div>
 
     <!-- Deposit -->
-    <div v-if="depositsOn && (order.deposit || (pending && order.payment_method === 'cod' && can('payments.deposits.record')))" class="rounded-xl border border-line p-4">
-      <h3 class="flex items-center gap-1 font-bold">{{ t('powerups.deposit.title') }}<UiHelp :title="t('powerups.deposit.title')" :text="t('powerups.deposit.help')" :href="helpUrl('confirmation-rules', locale)" /></h3>
+    <div v-if="depositsOn && (order.deposit || (pending && order.payment_method === 'cod' && can('payments.deposits.record')))" class="rounded-control border border-line p-4">
+      <h3 class="flex items-center gap-1 font-semibold">{{ t('powerups.deposit.title') }}<UiHelp :title="t('powerups.deposit.title')" :text="t('powerups.deposit.help')" :href="helpUrl('confirmation-rules', locale)" /></h3>
       <template v-if="deposit">
         <p class="mt-2 flex flex-wrap items-center gap-2 text-body">
           <bdi class="font-semibold tabular-nums" dir="ltr">{{ money(deposit.amount) }}</bdi>
@@ -183,8 +183,8 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
         <p v-if="deposit.status === 'requested' && deposit.expires_at" class="mt-1 text-caption text-muted">{{ t('powerups.deposit.expires', { at: shortTime(deposit.expires_at, locale) + ' · ' + clockTime(deposit.expires_at, locale) }) }}</p>
         <p v-if="deposit.gateway === 'fake'" class="mt-1 text-caption text-warning">{{ t('powerups.deposit.fake') }}</p>
         <p v-if="deposit.link_url" class="mt-1 truncate text-caption" dir="ltr"><a :href="deposit.link_url" target="_blank" rel="noopener" class="text-indigo underline">{{ deposit.link_url }}</a></p>
-        <p v-if="deposit.received_via" class="mt-1 text-sm text-muted">{{ t('powerups.deposit.receivedVia', { via: t(`powerups.deposit.via.${deposit.received_via}`) }) }}</p>
-        <p v-if="deposit.waive_reason" class="mt-1 text-sm text-muted">{{ t('powerups.deposit.waivedBecause') }}: <bdi>{{ deposit.waive_reason }}</bdi></p>
+        <p v-if="deposit.received_via" class="mt-1 text-caption text-muted">{{ t('powerups.deposit.receivedVia', { via: t(`powerups.deposit.via.${deposit.received_via}`) }) }}</p>
+        <p v-if="deposit.waive_reason" class="mt-1 text-caption text-muted">{{ t('powerups.deposit.waivedBecause') }}: <bdi>{{ deposit.waive_reason }}</bdi></p>
         <div class="mt-3 flex flex-wrap gap-2">
           <UiButton v-if="deposit.has_proof" size="sm" variant="ghost" @click="openProof"><UiIcon name="eye" :size="15" />{{ t('powerups.deposit.proof') }}</UiButton>
           <UiButton v-if="depositOpen && can('payments.deposits.record')" size="sm" @click="receiving = !receiving">{{ t('powerups.deposit.markReceived') }}</UiButton>
@@ -192,7 +192,7 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
         </div>
       </template>
       <div v-else-if="pending && can('payments.deposits.record')" class="mt-2">
-        <p class="text-sm text-muted">{{ t('powerups.deposit.none') }}</p>
+        <p class="text-caption text-muted">{{ t('powerups.deposit.none') }}</p>
         <div class="mt-3 flex flex-wrap gap-2">
           <UiButton size="sm" variant="secondary" :loading="asking" @click="ask('manual')">{{ t('powerups.deposit.askManual') }}</UiButton>
           <UiButton v-if="optIn('deposit_links')" size="sm" variant="ghost" :disabled="asking" @click="ask('link')">{{ t('powerups.deposit.askLink') }}</UiButton>
@@ -202,9 +202,9 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
       <form v-if="receiving" class="mt-4 space-y-3 border-t border-line pt-4" novalidate @submit.prevent="received">
         <UiSelect v-model="via" :label="t('powerups.deposit.viaLabel')" :options="viaOptions" />
         <div class="flex flex-col gap-1.5">
-          <label for="deposit-proof" class="text-sm font-semibold">{{ t('powerups.deposit.proofLabel') }}</label>
-          <input id="deposit-proof" type="file" accept="image/jpeg,image/png,image/webp" class="text-sm" @change="pick">
-          <p v-if="proofError" role="alert" class="text-[13px] text-danger">{{ proofError }}</p>
+          <label for="deposit-proof" class="text-caption font-semibold">{{ t('powerups.deposit.proofLabel') }}</label>
+          <input id="deposit-proof" type="file" accept="image/jpeg,image/png,image/webp" class="text-caption" @change="pick">
+          <p v-if="proofError" role="alert" class="text-caption text-danger">{{ proofError }}</p>
         </div>
         <UiInput v-model="note" :label="t('powerups.deposit.noteLabel')" :hint="t('powerups.deposit.noteHint')" />
         <div class="flex justify-end gap-2">
@@ -222,12 +222,12 @@ const stepName = (a: Attempt) => t(`powerups.attempts.step.${a.step ?? 'first'}`
     </div>
 
     <!-- The ladder: each step and what it cost (#194) -->
-    <div v-if="!compact && attempts.list.length" class="rounded-xl border border-line p-4">
-      <h3 class="flex items-center justify-between gap-2 font-bold">
+    <div v-if="!compact && attempts.list.length" class="rounded-control border border-line p-4">
+      <h3 class="flex items-center justify-between gap-2 font-semibold">
         <span>{{ t('powerups.attempts.title') }}</span>
         <span class="text-caption font-normal text-muted tabular-nums" dir="ltr">{{ t('powerups.attempts.cost', { egp: attempts.costEgp.toFixed(2) }) }}</span>
       </h3>
-      <ol class="mt-3 space-y-1.5 text-sm">
+      <ol class="mt-3 space-y-1.5 text-caption">
         <li v-for="a in attempts.list" :key="a.id" class="flex flex-wrap items-center gap-x-2">
           <UiIcon :name="a.channel === 'call' ? 'phone' : 'inbox'" :size="14" class="text-muted" />
           <span class="font-medium">{{ stepName(a) }}</span>

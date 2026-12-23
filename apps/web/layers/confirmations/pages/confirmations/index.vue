@@ -3,7 +3,7 @@ import { resendConfirmation, useOpsError } from '../../../orders/composables/use
 import type { CancelReasonCode } from '../../../orders/utils/orders'
 import type { BoardOrder } from '../../composables/useBoard'
 import { useBoard, useGovernorates } from '../../composables/useBoard'
-import { STAGES, activeFilters, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, withPinned, type BoardFilters, type Stage } from '../../utils/board'
+import { STAGES, activeFilters, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, withPinned, type BoardFilters } from '../../utils/board'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
 import type { DateRange } from '../../../ui/utils/daterange'
 

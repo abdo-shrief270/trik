@@ -443,7 +443,101 @@
       "new": "New orders",
       "awaiting": "{n} waiting for the customer"
     },
-    "missing": "Setup step {n} of {total} is missing: {title}."
+    "missing": "Setup step {n} of {total} is missing: {title}.",
+    "morning": "Good morning, {name}",
+    "afternoon": "Good afternoon, {name}",
+    "evening": "Good evening, {name}",
+    "side": {
+      "waiting": "Waiting for you",
+      "everything": "Everything",
+      "mine": "My conversations",
+      "mentions": "Mentions",
+      "orders": "Orders",
+      "issues": "Delivery issue",
+      "brands": "Workspaces"
+    },
+    "period": {
+      "label": "Period",
+      "today": "Today",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days"
+    },
+    "kpi": {
+      "awaiting": "Awaiting confirmation",
+      "awaitingHint": "{asked} asked, {fresh} new",
+      "calls": "Need a call",
+      "callsNone": "Nobody to call",
+      "callsOldest": "Oldest waiting {time}",
+      "mine": "Your conversations",
+      "mineHint": "{n} unread in the inbox",
+      "confirmed": {
+        "today": "Confirmed today",
+        "7d": "Confirmed in 7 days",
+        "30d": "Confirmed in 30 days"
+      },
+      "confirmedHint": "of {placed} cash orders placed",
+      "confirmedBoard": "Confirmed orders"
+    },
+    "next": {
+      "title": "Do next",
+      "sub": "Sorted by what loses money first",
+      "all": "See all",
+      "done": "Nothing is waiting for you",
+      "doneBody": "Orders that need a person, delivery problems and unread chats show here.",
+      "failed": "We couldn't load what is waiting.",
+      "kind": {
+        "rescue": "Delivery issue",
+        "review_change": "Wants a change",
+        "deposit_paid": "Deposit paid",
+        "call": "Needs a call",
+        "fix_address": "Address needs fixing",
+        "held": "Held",
+        "confirm": "New",
+        "deposit_due": "Awaiting deposit",
+        "reply": "Unread chat"
+      },
+      "detail": {
+        "rescue": "The courier couldn't deliver it",
+        "rescueCloses": "The courier couldn't deliver it · closes {at}",
+        "review_change": "Approve or reject what the customer asked for",
+        "deposit_paid": "Paid {amount} · ready to confirm",
+        "fix_address": "It can't be confirmed until the address is clear",
+        "held": "Nothing goes out until someone releases it",
+        "confirm": "Not asked on WhatsApp yet",
+        "deposit_due": "{amount} asked for, not paid yet",
+        "waiting": "waiting {time}"
+      },
+      "act": {
+        "confirm": "Confirm order",
+        "rescue": "Rescue order",
+        "review": "Review",
+        "call": "Call",
+        "fix": "Fix address",
+        "open": "Open order",
+        "chat": "Open chat",
+        "reply": "Reply"
+      },
+      "actFor": "{action}: {name}"
+    },
+    "profit": {
+      "title": "Profit this month",
+      "sub": "After products, shipping, ads and refusals",
+      "estimated": "{n} orders are still an estimate",
+      "open": "Open analytics"
+    },
+    "cost": {
+      "title": "WhatsApp cost",
+      "of": "{used} of {budget}",
+      "month": "{used} this month",
+      "stop": "Campaigns stop at 100%. Order messages keep going.",
+      "stopped": "The budget is used up: campaigns have stopped. Order messages keep going.",
+      "today": "{used} today"
+    },
+    "team": {
+      "title": "Team now",
+      "you": "{name} (you)",
+      "chats": "one chat | {n} chats"
+    }
   },
   "settings": {
     "account": "Account",
@@ -495,7 +589,74 @@
     "cancelTitle": "Cancel order #{n}?",
     "cancelBody": "The customer won't get it. You can't undo this from the inbox.",
     "keep": "Keep the order",
-    "cancelYes": "Cancel the order"
+    "cancelYes": "Cancel the order",
+    "first": {
+      "title": "Your first Trik'd order",
+      "body": "One order is confirmed and ready to ship. The next ones confirm themselves on WhatsApp.",
+      "done": "Keep going"
+    },
+    "courier": {
+      "title": "Courier",
+      "titleFor": "Courier for {area}",
+      "delivered": "{share} delivered",
+      "days": "{n} days",
+      "finished": "{n} finished parcels",
+      "noHistory": "No history here yet",
+      "booked": "Booked",
+      "suggested": "Suggested",
+      "basis": {
+        "area": "From your own deliveries in this area.",
+        "governorate": "From your own deliveries in this governorate.",
+        "overall": "From all your deliveries: too few in this area yet.",
+        "default": "Your default courier: not enough deliveries to compare yet.",
+        "none": "Not enough deliveries to compare yet."
+      }
+    },
+    "profit": {
+      "title": {
+        "open": "Profit if delivered",
+        "delivered": "Profit",
+        "refused": "Lost on this order",
+        "cancelled": "Profit"
+      },
+      "estimate": "Estimate",
+      "revenue": "Revenue",
+      "product_cost": "Product cost",
+      "shipping_cost": "Shipping",
+      "ad_cost": "Ad spend",
+      "cod_fee": "Cash collection fee",
+      "payment_fee": "Payment fee",
+      "message_cost": "WhatsApp messages",
+      "return_cost": "Return shipping",
+      "net": "Net profit",
+      "missingNote": "Not counted yet: {parts}.",
+      "missing": {
+        "product_cost": "the product cost",
+        "shipping_cost": "the shipping cost",
+        "cod_fee": "the cash collection fee",
+        "payment_fee": "the payment fee",
+        "fx_rate": "an exchange rate"
+      }
+    },
+    "page": {
+      "edit": "Edit address",
+      "label": "Print label",
+      "actions": "Order actions",
+      "more": "More actions",
+      "addNote": "Add note",
+      "editNote": "Edit note",
+      "call": "Call the customer",
+      "view": "View",
+      "source": "{store} · {at}",
+      "recordReturn": "Record a return",
+      "returns": "Returns and exchanges",
+      "by": "by {name}",
+      "riskChip": "Risk {n}",
+      "riskChange": "Change",
+      "noOwner": "Owner: nobody yet",
+      "depositPaid": "Deposit received",
+      "depositPending": "Deposit asked for, not paid"
+    }
   },
   "inbox": {
     "title": "Inbox",
@@ -1096,7 +1257,9 @@
     "unit": {
       "d": "{n} d",
       "h": "{n} h",
-      "m": "{n} min"
+      "m": "{n} min",
+      "hShort": "h",
+      "minShort": "min"
     },
     "prepaid": "Prepaid",
     "callReason": {
@@ -1130,7 +1293,15 @@
       "failed": "{n} not done: {reason}",
       "gone": "{n} no longer here",
       "all": "Select all {n}",
-      "allLoaded": "Select the {n} loaded"
+      "allLoaded": "Select the {n} loaded",
+      "confirmN": "Confirm {n}",
+      "note": {
+        "only": "Only {orders} can be confirmed now. | Only these can be confirmed now: {orders}.",
+        "none": "None of these can be confirmed yet.",
+        "change": "{orders} has a change to decide. | {orders} have changes to decide.",
+        "held": "{orders} is held. | {orders} are held.",
+        "address": "{orders} needs its address fixed. | {orders} need their addresses fixed."
+      }
     },
     "reason": "Reason (optional)",
     "reasonHint": "Kept on the order for your team.",
@@ -1237,7 +1408,10 @@
       "upsell_failed": "The add-on couldn't be added",
       "risk_action_deposit": "Risk {score}: deposit asked",
       "risk_action_call": "Risk {score}: sent to the call queue",
-      "risk_action_hold": "Risk {score}: order held"
+      "risk_action_hold": "Risk {score}: order held",
+      "return_requested": "Return requested",
+      "delivery_rescheduled": "New delivery day sent to the courier",
+      "delivery_address_sent": "New address sent to the courier"
     },
     "rowLabel": "order #{n}",
     "openOrder": "Open order #{n}",
@@ -1252,7 +1426,42 @@
       "connect": "Connect a store"
     },
     "fixOne": "Fix address of order #{n}",
-    "reviewOne": "Review the change requested on order {n}"
+    "reviewOne": "Review the change requested on order {n}",
+    "reset": "Reset",
+    "riskFrom": "{n} and above",
+    "denied": {
+      "title": "You can't see orders here",
+      "body": "Your role in this workspace doesn't include orders. An owner or admin can change that."
+    },
+    "moreFor": "More for order #{n}",
+    "openChat": "Open chat",
+    "panel": {
+      "label": "Order",
+      "address": "Delivery address",
+      "blocked": {
+        "change": "You can confirm once the change request is approved or rejected.",
+        "held": "You can confirm once the hold is released."
+      }
+    },
+    "more": "More filters",
+    "also": "Go to",
+    "report": "Confirmation report",
+    "placed": "Placed",
+    "kpi": {
+      "rate": "Confirmation rate",
+      "rateHint": "{confirmed} of {placed} orders placed",
+      "time": "Median time to confirm",
+      "withinHour": "{share} within an hour",
+      "self": "Confirmed on WhatsApp, no agent",
+      "selfHint": "{n} of {total} confirmed"
+    },
+    "keys": {
+      "move": "move",
+      "select": "select",
+      "confirm": "confirm"
+    },
+    "timelineAll": "Show all {n}",
+    "timelineLess": "Show less"
   },
   "rules": {
     "title": "Confirmation rules",
@@ -1413,7 +1622,8 @@
         "order-not-pending": "This order isn't waiting for confirmation any more, so the customer can't be asked.",
         "no-number": "Connect a WhatsApp number first: there is no number to ask from.",
         "forbidden": "Your role can't message customers. Ask an owner or admin.",
-        "rate-limited": "Your team sent a lot of templates in the last minute. Try again shortly."
+        "rate-limited": "Your team sent a lot of templates in the last minute. Try again shortly.",
+        "address-request-busy": "Another address request for this order is going out right now. Wait a moment and try again."
       }
     },
     "paste": {
@@ -1433,6 +1643,29 @@
       "type": "Area name",
       "pickGovernorate": "Choose the governorate to see its districts.",
       "didYouMean": "Did you mean:"
+    },
+    "pay": {
+      "cod": "COD",
+      "prepaid": "Paid online",
+      "deposit_cod": "Deposit + COD"
+    },
+    "date": "Date",
+    "city": "City",
+    "total": "Total",
+    "courier": "Courier",
+    "create": "Create order",
+    "after": "After delivery",
+    "help": "Every order from your stores, chats and calls, newest first. Open one to see its risk, address and timeline.",
+    "ship": {
+      "ready": "Ship ready orders",
+      "n": "Hand {n} to couriers",
+      "labels": "Print labels ({n})",
+      "running": "Booking {n} orders. They keep going in the background.",
+      "some": "{booked} booked, {failed} not booked. Open those orders to see why.",
+      "done": "One shipment booked. | {n} shipments booked.",
+      "none": "No confirmed order is waiting for a courier.",
+      "progress": "{done} of {total} done",
+      "onlyReady": "{n} of the {total} selected can be shipped now: confirmed, and not booked yet."
     }
   },
   "create": {
@@ -1457,7 +1690,42 @@
       "phone": "Enter a valid phone number.",
       "quantity": "A whole number, 1 or more.",
       "money": "Enter an amount, e.g. 1,250."
-    }
+    },
+    "customerSub": "Taken on a call or in a chat",
+    "known": "{name} is already a customer",
+    "knownNoName": "Already a customer",
+    "newCustomer": "New customer: first order with you.",
+    "history": {
+      "orders": "no orders yet | one order | {n} orders",
+      "delivered": "{share} delivered",
+      "refused": "Refused {share}",
+      "noRefusals": "No refusals",
+      "blocked": "Blocked"
+    },
+    "profile": "Profile",
+    "useName": "Use this name",
+    "pick": "Pick from products",
+    "pickTitle": "Your products",
+    "pickSearch": "Product name or SKU",
+    "pickNone": "No product matches",
+    "pickFailed": "We couldn't load your products.",
+    "pickAdd": "Add {name}",
+    "stock": "{n} in stock",
+    "stockOut": "Out of stock",
+    "stockIn": "In stock",
+    "addressSub": "You can add it later; the order needs it before confirming.",
+    "estimate": {
+      "title": "Before you create it",
+      "tag": "Estimate",
+      "above": "Your limit is {n}: this one is above it.",
+      "below": "Below your limit of {n}."
+    },
+    "noteHint": "Stays inside Trik, on the order. Up to 2,000 characters.",
+    "joins": "It joins the confirmation board like any other.",
+    "submitTotal": "Create the order · {total}",
+    "guide": "Guide",
+    "qtyLess": "One less",
+    "qtyMore": "One more"
   },
   "settingsNav": {
     "account": "Account",
@@ -5618,7 +5886,26 @@
       "unreachable": "Unreachable",
       "reminded": "Reminder sent",
       "settled": "Settled"
-    }
+    },
+    "order": "Order",
+    "takeOne": "Take the call for order #{n}",
+    "copied": "Number copied.",
+    "why": "Why they need a call",
+    "back": "Back to the board",
+    "rules": "Call queue rules",
+    "nextCalls": "Next calls",
+    "order1": "Most urgent first",
+    "noneFor": "No call for this reason",
+    "yourCall": "Your call",
+    "customer": "Customer",
+    "masked": "The number goes to your phone when you tap Call.",
+    "copy": "Copy the number",
+    "how": "How did it go?",
+    "howHint": "Pick one to finish this call",
+    "callbackNeeded": "Pick when to call back first.",
+    "callbackHint": "Used with \"Call back later\".",
+    "notePlaceholder": "Anything the team should know",
+    "dialName": "Call {name}"
   },
   "powerups": {
     "title": "Confirmation extras",
@@ -5780,5 +6067,266 @@
         "anyone": "Anyone who may call"
       }
     }
+  },
+  "returns": {
+    "title": "Delivery and returns",
+    "tabs": {
+      "rescue": "Delivery rescue",
+      "returns": "Returns"
+    },
+    "help": "Parcels the courier couldn't deliver and Trik couldn't fix in the chat, then the returns and exchanges your customers asked for.",
+    "off": {
+      "title": "Couriers aren't on here",
+      "body": "Delivery rescue and returns come with couriers. Trik turns them on per workspace."
+    },
+    "group": {
+      "couriers": "Couriers"
+    },
+    "scorecard": "Scorecard by area",
+    "settings": "Delivery settings",
+    "rescue": {
+      "title": "Delivery rescue",
+      "sub": "Failed attempts Trik couldn't fix in the chat",
+      "view": {
+        "needs_agent": "Needs you",
+        "waiting": "Waiting for the customer",
+        "rescued": "Rescued"
+      },
+      "empty": {
+        "needs_agent": "No parcel needs you",
+        "waiting": "Nobody to wait for",
+        "rescued": "No rescued parcels yet"
+      },
+      "emptyBody": "When a delivery attempt fails, Trik asks the customer and it shows here.",
+      "failed": "We couldn't load the delivery rescues.",
+      "col": {
+        "order": "Order",
+        "customer": "Customer",
+        "what": "What happened",
+        "answer": "The customer answered",
+        "closes": "Closes"
+      },
+      "attempt": "attempt {n}",
+      "status": {
+        "scheduled": "Message is about to go out",
+        "sent": "Asked on WhatsApp",
+        "skipped": "Not asked",
+        "awaiting_address": "Waiting for the new address",
+        "rescheduled": "New day sent to the courier",
+        "address_updated": "New address sent to the courier",
+        "needs_agent": "The courier couldn't deliver it",
+        "expired": "No answer in time",
+        "closed": "Closed"
+      },
+      "why": {
+        "opted_out": "The customer asked not to be messaged",
+        "window_closed": "The 24-hour window is closed",
+        "no_number": "No WhatsApp number to ask from",
+        "no_answer": "The customer didn't answer",
+        "next_attempt": "The courier tried again",
+        "delivered": "It was delivered",
+        "returned": "It was returned"
+      },
+      "courier": {
+        "unsupported": "This courier can't take the answer by itself",
+        "unavailable": "The courier wasn't answering"
+      },
+      "answer": {
+        "date": "Deliver on {date}",
+        "dateOnly": "Asked for another day",
+        "address": "Sent a new address",
+        "none": "No answer yet"
+      },
+      "reschedule": "Reschedule",
+      "fixAddress": "Fix address",
+      "openOrder": "Open order",
+      "dialog": {
+        "title": "New day for order #{n}",
+        "date": "Deliver on",
+        "hint": "From tomorrow, up to 14 days ahead. Trik sends the day to the courier.",
+        "send": "Send to the courier",
+        "done": "The courier has the new day."
+      },
+      "address": {
+        "title": "New address for order #{n}",
+        "body": "Fix the address on the order first, then send it to the courier.",
+        "edit": "Edit it on the order",
+        "send": "Send the order's address",
+        "done": "The courier has the order's address.",
+        "now": "On the order now"
+      }
+    },
+    "list": {
+      "title": "Returns and exchanges",
+      "failed": "We couldn't load the returns."
+    },
+    "view": {
+      "all": "All",
+      "requested": "Requested",
+      "approved": "Approved",
+      "pickup_booked": "Pickup booked",
+      "received": "Received, to settle",
+      "refunded": "Refunded",
+      "exchanged": "Exchanged",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled"
+    },
+    "status": {
+      "requested": "Requested",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "pickup_booked": "Pickup booked",
+      "picked_up": "On its way back",
+      "received": "Received",
+      "refunded": "Refunded",
+      "exchanged": "Exchanged",
+      "closed": "Closed",
+      "cancelled": "Cancelled"
+    },
+    "kind": {
+      "return": "Return",
+      "exchange": "Exchange"
+    },
+    "reason": {
+      "damaged": "Damaged",
+      "wrong_item": "Wrong item",
+      "not_as_described": "Not as described",
+      "size": "Size",
+      "changed_mind": "Changed mind",
+      "late": "Late",
+      "other": "Other"
+    },
+    "col": {
+      "order": "Order",
+      "customer": "Customer",
+      "kind": "Kind",
+      "reason": "Reason and items",
+      "status": "Status",
+      "asked": "Asked",
+      "action": "Action"
+    },
+    "empty": "No returns here",
+    "emptyBody": "Returns and exchanges your team records show here.",
+    "showAll": "Show all returns",
+    "open": "Open the return of order #{n}",
+    "review": "Review",
+    "panel": {
+      "title": "{kind} · order #{n}",
+      "loading": "Return",
+      "wants": "What the customer wants",
+      "paid": "Order total",
+      "reason": "Reason",
+      "photos": "Photos",
+      "photo": "Photo {n}",
+      "delivered": "Delivered {at}",
+      "asked": "Asked {at}",
+      "decide": "Decide",
+      "next": "What happens next",
+      "note": "Note",
+      "noteHint": "Optional when you approve, needed when you reject.",
+      "noteNeeded": "Say why you are rejecting it.",
+      "readOnly": "Your role can see returns but not decide them.",
+      "decisionNote": "Your note",
+      "pickup": "Pickup",
+      "refunded": "Refunded {amount} · {method}",
+      "exchangeOrder": "Open the new order"
+    },
+    "act": {
+      "approve": "Approve",
+      "reject": "Reject",
+      "cancel": "Cancel request",
+      "pickup": "Book pickup",
+      "receive": "It arrived",
+      "resolve": "Settle"
+    },
+    "done": {
+      "approve": "Return approved.",
+      "reject": "Return rejected.",
+      "cancel": "Return cancelled.",
+      "pickup": "Pickup booked with the courier.",
+      "receive": "Marked as received.",
+      "resolve": "Return settled."
+    },
+    "cancelAsk": {
+      "title": "Cancel this return request?",
+      "body": "Use this when the customer changed their mind. You can record a new one later.",
+      "keep": "Keep it"
+    },
+    "step": {
+      "requested": "Requested",
+      "decision": "Your decision",
+      "pickup": "Pickup",
+      "received": "Received",
+      "settled": "Refund or exchange"
+    },
+    "stepState": {
+      "done": "done",
+      "current": "now",
+      "next": "next",
+      "stopped": "stopped"
+    },
+    "resolve": {
+      "title": "Settle the return",
+      "how": "How did it end?",
+      "refunded": "Refund",
+      "exchanged": "Exchange",
+      "closed": "Close without either",
+      "amount": "Amount returned",
+      "amountHint": "Up to the order's total, {total}. Trik records it; it doesn't move money.",
+      "amountBad": "Enter an amount up to the order's total.",
+      "method": "How it was returned",
+      "reference": "Reference (optional)",
+      "save": "Settle"
+    },
+    "method": {
+      "cash": "Cash",
+      "wallet": "Mobile wallet",
+      "bank": "Bank transfer",
+      "gateway": "Payment gateway",
+      "store_credit": "Store credit"
+    },
+    "record": {
+      "button": "Record a return",
+      "title": "Record a return",
+      "titleFor": "Record a return for order #{n}",
+      "pick": "Pick the delivered order",
+      "search": "Customer's phone",
+      "none": "No delivered order found",
+      "kind": "The customer wants",
+      "reason": "Reason",
+      "items": "Items",
+      "itemsNeeded": "Pick at least one item.",
+      "words": "What they said (optional)",
+      "photos": "Photos (optional, up to 5)",
+      "photosBad": "Up to 5 photos: JPEG, PNG or WebP.",
+      "save": "Record it",
+      "done": "Return recorded.",
+      "another": "Another order"
+    },
+    "errors": {
+      "return-transition": "This return already moved on. Here is where it stands now.",
+      "return-open": "This order already has an open return.",
+      "order-not-delivered": "Only a delivered order can be returned.",
+      "return-not-approved": "Approve the return first.",
+      "courier-unsupported": "This courier can't do that through Trik. Arrange it with them directly.",
+      "courier-unavailable": "The courier isn't answering right now. Try again in a minute.",
+      "not-shipped": "This order has no shipment on its way."
+    }
+  },
+  "labels": {
+    "title": "Courier labels",
+    "count": "one label | {n} labels",
+    "size": "100 × 150 mm · one per page · this bar does not print",
+    "back": "Back to orders",
+    "pdf": "Download PDF",
+    "print": "Print",
+    "barcode": "Barcode {n}",
+    "empty": "No label to print",
+    "emptyBody": "A label needs a booked shipment with a tracking number.",
+    "skipped": "{orders} has no tracking number yet, so it has no label. | {orders} have no tracking number yet, so they have no labels.",
+    "missing": "One order could not be loaded. | {n} orders could not be loaded.",
+    "masked": "Your role sees phone numbers hidden, so these labels would print without the full number. Use the PDF instead.",
+    "denied": "Your role can't print labels.",
+    "loading": "Loading the labels"
   }
 }

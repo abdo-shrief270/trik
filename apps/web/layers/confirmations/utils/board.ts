@@ -1,3 +1,5 @@
+import { waitParts } from '../../orders/utils/home'
+
 /** Pure helpers for the confirmation board (tested in tests/unit/board.spec.ts). */
 
 export const STAGES = ['new', 'awaiting_customer', 'needs_call', 'confirmed', 'cancelled'] as const
@@ -71,11 +73,7 @@ export function activeFilters(f: BoardFilters): number {
 /** The ageing timer: "12 min", "7 h 12 min", "2 d 3 h"; amber after an hour, red after six. */
 export function waiting(seconds: number | null | undefined): { parts: { n: number; unit: 'd' | 'h' | 'm' }[]; tone: 'muted' | 'warning' | 'danger' } {
   const s = Math.max(0, Math.floor(seconds ?? 0))
-  const d = Math.floor(s / 86_400)
-  const h = Math.floor((s % 86_400) / 3_600)
-  const m = Math.floor((s % 3_600) / 60)
-  const parts: { n: number; unit: 'd' | 'h' | 'm' }[] = d ? [{ n: d, unit: 'd' }, { n: h, unit: 'h' }] : h ? [{ n: h, unit: 'h' }, { n: m, unit: 'm' }] : [{ n: m, unit: 'm' }]
-  return { parts: parts.filter((p, i) => i === 0 || p.n > 0), tone: s >= 6 * 3_600 ? 'danger' : s >= 3_600 ? 'warning' : 'muted' }
+  return { parts: waitParts(s), tone: s >= 6 * 3_600 ? 'danger' : s >= 3_600 ? 'warning' : 'muted' }
 }
 
 export interface BulkResult { order_id?: string; result?: string; code?: string }
@@ -154,6 +152,9 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
     case 'upsell_accepted':
     case 'upsell_declined':
     case 'upsell_failed':
+    case 'return_requested': // couriers (#196, #197)
+    case 'delivery_rescheduled':
+    case 'delivery_address_sent':
       return { key: `board.event.${e.type}`, params: {} }
     case 'risk_action':
       return ['deposit', 'call', 'hold'].includes(s(data.action))
@@ -257,4 +258,32 @@ export function withPinned<T extends { id: string }>(rows: readonly T[], pinned:
 export function countsWithPinned(counts: Partial<Record<Stage, number>>, stage: Stage, pinned: number): Partial<Record<Stage, number>> {
   if (!pinned || stage === 'confirmed') return counts
   return { ...counts, [stage]: (counts[stage] ?? 0) + pinned, confirmed: Math.max(0, (counts.confirmed ?? 0) - pinned) }
+}
+
+/** The icon and tone of a timeline event (UiTimeline): messages are chats, money is a card, a problem is red. */
+export function eventLook(type: string | undefined, data?: Record<string, unknown> | null): { icon: 'orders' | 'chat' | 'phone' | 'card' | 'alert' | 'edit' | 'truck' | 'check' | 'x' | 'flag' | 'user' | 'store' | 'star' | 'undo' | 'clock'; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' } {
+  const kind = type ?? ''
+  if (kind === 'created') return { icon: 'orders', tone: 'neutral' }
+  if (kind === 'status_changed') {
+    const to = data?.to
+    if (to === 'confirmed' || to === 'delivered') return { icon: 'check', tone: 'success' }
+    if (to === 'cancelled' || to === 'returned') return { icon: 'x', tone: 'danger' }
+    return { icon: 'clock', tone: 'info' }
+  }
+  if (/failed$/.test(kind) || kind === 'deposit_expired') return { icon: 'alert', tone: 'danger' }
+  if (kind.startsWith('deposit_')) return { icon: 'card', tone: kind === 'deposit_paid' ? 'success' : 'warning' }
+  if (kind === 'delivery_status') {
+    const s = data?.status ?? data?.to
+    return { icon: 'truck', tone: s === 'delivered' ? 'success' : s === 'failed_attempt' || s === 'returned' ? 'danger' : 'info' }
+  }
+  if (kind.startsWith('shipment_') || kind.startsWith('shipping_') || kind.startsWith('delivery_')) return { icon: 'truck', tone: 'info' }
+  if (kind.startsWith('return_')) return { icon: 'undo', tone: 'warning' }
+  if (kind.startsWith('review_')) return { icon: 'star', tone: 'neutral' }
+  if (kind === 'needs_call' || kind === 'needs_call_cleared' || kind === 'confirmation_escalated') return { icon: 'phone', tone: kind === 'needs_call_cleared' ? 'success' : 'warning' }
+  if (/^(risk_|order_held|order_checks|address_flagged)/.test(kind)) return { icon: 'alert', tone: 'warning' }
+  if (kind === 'address_captured' || kind === 'address_fixed' || kind === 'hold_released' || kind === 'change_approved') return { icon: 'check', tone: 'success' }
+  if (kind === 'owner_changed') return { icon: 'user', tone: 'neutral' }
+  if (kind === 'store_updated') return { icon: 'store', tone: 'neutral' }
+  if (/^(confirmation_|address_re|change_|upsell_)/.test(kind)) return { icon: 'chat', tone: 'success' }
+  return { icon: 'edit', tone: 'neutral' }
 }

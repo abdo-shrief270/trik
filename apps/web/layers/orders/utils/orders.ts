@@ -106,7 +106,7 @@ export function paymentKind(o: { payment_method?: string; deposit?: { status?: s
 }
 
 /** Can the order be handed to a courier from the list ("Ship ready orders")? Confirmed, and not booked yet. */
-export function readyToShip(o: { status?: string; delivery?: { tracking_number?: string | null; status?: string | null } | null }): boolean {
+export function needsCourier(o: { status?: string; delivery?: { tracking_number?: string | null; status?: string | null } | null }): boolean {
   return (o.status === 'confirmed' || o.status === 'ready_to_ship') && !o.delivery?.tracking_number && !o.delivery?.status
 }
 

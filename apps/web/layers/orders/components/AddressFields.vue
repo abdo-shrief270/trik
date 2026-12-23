@@ -119,14 +119,14 @@ function pick(d: DistrictLike) {
 
 <template>
   <div class="space-y-3">
-    <div class="rounded-xl bg-paper p-3">
+    <div class="rounded-control bg-surface-sunken p-3">
       <UiTextarea v-model="pasted" dir="auto" :rows="2" :maxlength="500" :label="t('orders.paste.label')" :hint="t('orders.paste.hint')" />
       <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <UiButton size="sm" variant="secondary" :loading="parsing" :disabled="!pasted.trim()" @click="parse()">{{ t('orders.paste.button') }}</UiButton>
         <UiButton v-if="canReplace" size="sm" variant="ghost" :disabled="parsing" @click="parse(true)">{{ t('orders.paste.replaceAll') }}</UiButton>
         <AddressConfidence v-if="parsed" :address="{ check: parsed }" />
       </div>
-      <p v-if="pasteNote" role="status" class="mt-2 text-sm" :class="TONE_TEXT[pasteNote.tone]">{{ pasteNote.text }}</p>
+      <p v-if="pasteNote" role="status" class="mt-2 text-caption" :class="TONE_TEXT[pasteNote.tone]">{{ pasteNote.text }}</p>
     </div>
 
     <UiSelect v-model="governorate" :required="required" :label="t('board.governorate')" :options="[{ value: '', label: t('orders.chooseGovernorate') }, ...governorates.options.value]" :error="requiredError('governorate')" />
@@ -140,7 +140,7 @@ function pick(d: DistrictLike) {
     />
     <div v-if="typing">
       <UiInput v-model="area" dir="auto" :required="required" :label="districts.length ? t('orders.district.type') : t('orders.area')" :hint="form.governorate ? undefined : t('orders.district.pickGovernorate')" :error="requiredError('area')" />
-      <p v-if="suggestions.length" class="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+      <p v-if="suggestions.length" class="mt-2 flex flex-wrap items-center gap-1.5 text-caption text-muted">
         {{ t('orders.district.didYouMean') }}
         <button v-for="d in suggestions" :key="d.code" type="button" class="relative rounded-chip border border-line-strong bg-surface px-2.5 py-1 font-medium text-ink hit-44 hover:border-indigo hover:text-indigo" @click="pick(d)">
           <bdi>{{ districtName(d, locale) }}</bdi><span v-if="d.governorate !== form.governorate" class="text-muted"> · {{ governorates.nameOf(d.governorate) }}</span>

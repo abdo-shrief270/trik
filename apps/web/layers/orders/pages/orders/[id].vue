@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import type { CancelReasonCode, AddressForm } from '../../utils/orders'
+import type { CancelReasonCode } from '../../utils/orders'
 import type { components } from '~/types/api'
-import { addressBody, addressForm, addressLooksComplete, missingAddressFields } from '../../utils/orders'
-import { orderTone } from '../../../inbox/utils/inbox'
+import { hasLabel, paymentKind } from '../../utils/orders'
 import { resendConfirmation, useOpsError } from '../../composables/useOrderOps'
 import { canResendConfirmation, needsDecision, nextStep } from '../../utils/ops'
 
 type Order = components['schemas']['Order']
 
+/**
+ * One order (W6): what was ordered and what to collect, everything that happened, the address and the courier, the
+ * customer, the risk and the money. Confirming plays the signature on the status chip; nothing leaves the page.
+ * From 1024 px two columns; on a phone one column in the order of the phone drawing, the main action pinned below.
+ */
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -56,7 +60,6 @@ const canUpdate = computed(() => can('orders.orders.update'))
 const canConfirm = computed(() => can('orders.orders.confirm'))
 const isOpen = computed(() => !!order.value && ['new', 'confirming', 'awaiting_deposit'].includes(order.value.status))
 const activityKey = ref(0)
-const money = (m?: Order['total']) => formatMoney(m, locale.value)
 
 const explain = useOpsError()
 const step = computed(() => nextStep(order.value))
@@ -101,16 +104,12 @@ async function patch(body: Record<string, unknown>, done: string) {
   }
 }
 
-// Address
+// Address: the form itself is OrderAddressCard's
 const editing = ref(false)
-const address = ref<AddressForm>(addressForm(null))
-const savingAddress = ref(false)
 function startEdit() {
-  address.value = addressForm(order.value?.address)
-  addressTried.value = false
   editing.value = true
+  void nextTick(() => document.getElementById('order-address')?.scrollIntoView({ block: 'start' }))
 }
-const addressTried = ref(false)
 // "Fix address" on the board lands here with ?edit=address: open the form once the order is loaded (and drop the
 // query, so a refresh or Back does not reopen it).
 watch(() => [order.value?.id, route.query.edit, permsLoaded.value] as const, ([loaded, edit, perms]) => {
@@ -118,38 +117,19 @@ watch(() => [order.value?.id, route.query.edit, permsLoaded.value] as const, ([l
   if (canUpdate.value) startEdit()
   void router.replace({ query: { ...route.query, edit: undefined } })
 }, { immediate: true })
-const missing = computed(() => (addressTried.value ? missingAddressFields(address.value) : []))
-async function saveAddress() {
-  // The API only takes a deliverable address (governorate, area, street): say what's missing before sending.
-  addressTried.value = true
-  if (missing.value.length) return
-  savingAddress.value = true
-  // A fixed, complete address clears the "needs fix" flag (the API records address_fixed).
-  const body: Record<string, unknown> = { address: addressBody(address.value) }
-  if (order.value?.address?.needs_fix && addressLooksComplete(address.value)) body.address_needs_fix = false
-  if (await patch(body, t('orders.addressSaved'))) editing.value = false
-  savingAddress.value = false
-}
-const governorates = useGovernorates()
-const addressLines = computed(() => {
-  const a = order.value?.address
-  if (!a) return []
-  // The API's `line` is the whole address for people (street … area, governorate — landmark): show it alone.
-  if (a.line) return [a.line]
-  return [
-    [a.street, a.building && `${t('order.building')} ${a.building}`, a.floor && `${t('order.floor')} ${a.floor}`, a.apartment && `${t('orders.apartment')} ${a.apartment}`].filter(Boolean).join('، '),
-    [a.area, governorates.nameOf(a.governorate)].filter(Boolean).join('، '),
-    a.landmark ? `${t('orders.landmark')}: ${a.landmark}` : '',
-  ].filter(Boolean)
-})
-
 // Note
 const note = ref('')
 watch(() => order.value?.note, (n) => (note.value = n ?? ''), { immediate: true })
 const savingNote = ref(false)
+const noteOpen = ref(false)
+const noteField = ref<HTMLTextAreaElement | null>(null)
+function openNote() {
+  noteOpen.value = true
+  void nextTick(() => noteField.value?.focus())
+}
 async function saveNote() {
   savingNote.value = true
-  await patch({ note: note.value.trim() || null }, t('orders.noteSaved'))
+  if (await patch({ note: note.value.trim() || null }, t('orders.noteSaved'))) noteOpen.value = false
   savingNote.value = false
 }
 
@@ -158,17 +138,23 @@ const owner = computed({
   get: () => order.value?.owner_id ?? '',
   set: (v: string) => void patch({ owner_id: v || null }, v ? t('orders.ownerSet') : t('orders.ownerCleared')),
 })
+const names = computed(() => Object.fromEntries(members.value.map((m) => [m.user_id ?? '', m.name ?? ''])))
 const ownerOptions = computed(() => [{ value: '', label: t('board.ownerNone') }, ...members.value.map((m) => ({ value: m.user_id ?? '', label: m.user_id === session.user?.id ? t('inbox.youName') : m.name ?? '' }))])
 
 // Confirm / cancel
 const busy = ref<'confirm' | 'cancel' | null>(null)
-const changeCard = ref<HTMLElement | null>(null)
+const changeCard = ref<HTMLElement[] | null>(null)
 const cancelOpen = ref(false)
 const reason = ref('')
 const reasonCode = ref<CancelReasonCode | ''>('')
+// The signature (M6): the chip plays at the press and stays; a refusal puts the old chip back and says why.
+const trikd = useTrikd({ stay: true })
+const firstConfirm = useFirstConfirm()
+watch(id, () => trikd.undo())
 async function act(action: 'confirm' | 'cancel') {
-  if (!order.value) return
+  if (!order.value || busy.value) return
   busy.value = action
+  if (action === 'confirm') trikd.play()
   cancelOpen.value = false
   try {
     const p = { ...inWorkspace(), path: { order: order.value.id } }
@@ -177,8 +163,11 @@ async function act(action: 'confirm' | 'cancel') {
       : await call(useApi().POST('/orders/{order}/cancel', { params: p, body: { ...(reason.value.trim() ? { reason: reason.value.trim() } : {}), ...(reasonCode.value ? { reason_code: reasonCode.value } : {}) } }))
     if ((res as { data?: Order }).data) order.value = (res as { data: Order }).data
     activityKey.value++
-    toast.success(t(action === 'confirm' ? 'order.confirmedDone' : 'order.cancelledDone', { n: orderNo(order.value.number) }))
+    // no toast for a confirm: the chip is the message (and is announced)
+    if (action === 'confirm') void firstConfirm.celebrate()
+    else toast.success(t('order.cancelledDone', { n: orderNo(order.value.number) }))
   } catch (e) {
+    trikd.fail()
     toast.error(explain(e))
   } finally {
     busy.value = null
@@ -186,162 +175,159 @@ async function act(action: 'confirm' | 'cancel') {
     reasonCode.value = ''
   }
 }
+
+// ---- couriers: the label of a booked shipment, and a return of a delivered order ----
+const { view } = useFeatures()
+const couriersOn = computed(() => view('couriers') === 'on')
+const canLabel = computed(() => couriersOn.value && can('couriers.shipments.create') && !!order.value && hasLabel(order.value))
+const canReturn = computed(() => couriersOn.value && can('couriers.returns.request') && order.value?.status === 'delivered')
+const recording = ref(false)
+
+const chat = computed(() => (order.value?.conversation_id ? { path: '/inbox', query: { c: order.value.conversation_id } } : null))
+const tel = computed(() => {
+  const p = order.value?.customer?.phone
+  return p && !isMaskedPhone(p) ? `tel:+${p.replace(/\D/g, '')}` : null
+})
+const canAct = computed(() => canConfirm.value && isOpen.value)
+const needsFix = computed(() => !!order.value?.address?.needs_fix || order.value?.next_action === 'fix_address')
+const risk = computed(() => order.value?.risk_score ?? null)
+const playing = computed(() => trikd.phase.value !== 'idle')
+
+// One list of cards, dealt into two columns on a wide window and one on a narrow one, so the reading and tab order is
+// always the order on screen.
+const wide = useMediaQuery('(min-width: 1024px)')
+const COLUMNS = {
+  wide: [['change', 'items', 'timeline', 'place'], ['customer', 'powerups', 'risk', 'profit', 'returns']],
+  narrow: [['change', 'customer', 'items', 'powerups', 'risk', 'place', 'returns', 'profit', 'timeline']],
+} as const
+const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
 </script>
 
 <template>
-  <UiPage width="wide">
-    <NuxtLink to="/orders" class="relative inline-flex items-center gap-1.5 text-sm font-semibold text-indigo hit-44 hover:underline"><UiIcon name="arrowStart" :size="16" />{{ t('nav.orders') }}</NuxtLink>
+  <UiFrame>
+    <template #topbar>
+      <NuxtLink to="/orders" class="relative inline-flex items-center gap-1 text-muted hit-44 hover:text-ink"><UiIcon name="arrowStart" :size="14" />{{ t('nav.orders') }}</NuxtLink>
+      <span class="text-muted" aria-hidden="true">/</span>
+      <h1 v-if="order" class="font-display text-h1 font-bold"><bdi dir="ltr">#{{ orderNo(order.number) }}</bdi></h1>
+      <h1 v-else class="sr-only">{{ t(status === 'pending' ? 'orders.loadingOne' : 'orders.notFound') }}</h1>
+      <template v-if="order">
+        <span class="flex flex-wrap items-center gap-1.5 max-md:hidden">
+          <UiTrikChip v-if="playing" playing /><OrderStatusChip v-else :status="order.status" />
+          <UiChip>{{ t(`orders.pay.${paymentKind(order)}`) }}</UiChip>
+          <OrderFlags :order="order" />
+          <UiChip v-if="risk !== null" :tone="risk >= 60 ? 'bad' : risk >= 40 ? 'warn' : 'mute'">{{ t('order.page.riskChip', { n: risk }) }}</UiChip>
+        </span>
+        <div class="ms-auto flex items-center gap-2">
+          <UiButton v-if="chat" :to="chat" size="sm" variant="secondary" class="max-desk:hidden"><UiIcon name="chat" :size="14" />{{ t('board.openChat') }}</UiButton>
+          <UiButton v-if="canLabel" :to="{ path: '/orders/labels', query: { ids: order.id } }" size="sm" variant="secondary" class="max-md:hidden"><UiIcon name="print" :size="14" />{{ t('order.page.label') }}</UiButton>
+          <UiButton v-if="canUpdate && !editing" size="sm" variant="secondary" class="max-desk:hidden" @click="startEdit"><UiIcon name="edit" :size="14" />{{ t('order.page.edit') }}</UiButton>
+          <UiButton v-if="canAct" size="sm" variant="danger-quiet" class="max-desk:hidden" :disabled="!!busy" @click="cancelOpen = true">{{ t('order.cancel') }}</UiButton>
+          <UiMenu v-if="chat || canLabel || canUpdate || canAct || canReturn || tel" :label="t('order.page.more')" placement="end" width="w-60" :class="canReturn || canResendConfirmation(order) ? '' : 'desk:hidden'">
+            <template #trigger="{ toggle, attrs }"><UiButton size="sm" variant="secondary" icon="dots" :label="t('order.page.more')" v-bind="attrs" @click="toggle" /></template>
+            <template #default="{ close }">
+              <UiMenuItem v-if="canAct && canResendConfirmation(order)" icon="send" :disabled="resending || !!busy" @click="close(); resend()">{{ t('ops.next.resend') }}</UiMenuItem>
+              <UiMenuItem v-if="canReturn" icon="undo" @click="close(); recording = true">{{ t('order.page.recordReturn') }}</UiMenuItem>
+              <UiMenuItem v-if="chat" class="desk:hidden" icon="chat" :to="chat">{{ t('board.openChat') }}</UiMenuItem>
+              <UiMenuItem v-if="canLabel" class="md:hidden" icon="print" :to="{ path: '/orders/labels', query: { ids: order.id } }">{{ t('order.page.label') }}</UiMenuItem>
+              <UiMenuItem v-if="canUpdate" class="desk:hidden" icon="edit" @click="close(); startEdit()">{{ t('order.page.edit') }}</UiMenuItem>
+              <UiMenuItem v-if="canAct" class="desk:hidden" icon="x" tone="danger" @click="close(); cancelOpen = true">{{ t('order.cancel') }}</UiMenuItem>
+            </template>
+          </UiMenu>
+          <template v-if="canAct && !playing">
+            <UiButton v-if="!needsFix" class="max-md:hidden" size="sm" :variant="step === 'review_change' ? 'secondary' : 'primary'" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="14" />{{ t('order.confirm') }}</UiButton>
+            <UiButton v-else-if="canUpdate && !editing" class="max-md:hidden" size="sm" @click="startEdit">{{ t('orders.fixAddress') }}</UiButton>
+          </template>
+        </div>
+      </template>
+    </template>
 
-    <!-- Loading: the header, then the two columns of cards -->
-    <div v-if="status === 'pending' && !order" class="mt-4" aria-busy="true">
-      <h1 class="sr-only">{{ t('orders.loadingOne') }}</h1>
-      <div class="flex flex-wrap items-center gap-3"><UiSkeleton class="h-9 w-32" /><UiSkeleton class="h-6 w-20 !rounded-chip" /><span class="flex-1" /><UiSkeleton class="h-11 w-28" /></div>
-      <div class="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        <div class="space-y-6"><UiSkeleton class="h-64 w-full !rounded-card" /><UiSkeleton class="h-40 w-full !rounded-card" /></div>
-        <div class="space-y-6"><UiSkeleton class="h-32 w-full !rounded-card" /><UiSkeleton class="h-48 w-full !rounded-card" /></div>
-      </div>
+    <!-- Loading: the two columns of cards -->
+    <div v-if="status === 'pending' && !order" class="grid flex-1 content-start gap-4 bg-surface-page px-gutter py-4 lg:grid-cols-[minmax(0,1fr)_20rem] desk:grid-cols-[minmax(0,1fr)_23.75rem]" aria-busy="true">
+      <div class="space-y-4"><UiSkeleton class="h-64 w-full !rounded-card" /><UiSkeleton class="h-72 w-full !rounded-card" /></div>
+      <div class="space-y-4"><UiSkeleton class="h-32 w-full !rounded-card" /><UiSkeleton class="h-56 w-full !rounded-card" /></div>
     </div>
-    <UiErrorState v-else-if="loadError" :message="loadError" :request-id="loadRequestId" @retry="refresh()" />
-    <UiEmptyState v-else-if="error || !order" icon="orders" :title="t('orders.notFound')" :body="t('orders.notFoundBody')">
+    <UiErrorState v-else-if="loadError" class="m-gutter" :message="loadError" :request-id="loadRequestId" support-to="/support" @retry="refresh()" />
+    <UiEmptyState v-else-if="error || !order" class="m-gutter" icon="orders" :title="t('orders.notFound')" :body="t('orders.notFoundBody')">
       <UiButton to="/orders" variant="secondary" size="sm">{{ t('orders.back') }}</UiButton>
     </UiEmptyState>
 
-    <template v-else>
-      <!-- Header -->
-      <header class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 class="font-display text-h1 font-bold tracking-[-0.02em] lg:text-h1-lg" dir="ltr">#{{ orderNo(order.number) }}</h1>
-        <UiBadge :tone="orderTone(order.status)"><BrandMark v-if="order.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${order.status}`) }}</UiBadge>
-        <span class="text-muted">{{ t(`board.source.${order.source ?? 'chat'}`) }} · {{ placedAt }}</span>
-        <OrderFlags :order="order" />
-        <span class="flex-1" />
-        <div v-if="canConfirm && isOpen" class="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
-          <UiButton v-if="canResendConfirmation(order)" variant="secondary" :loading="resending" :disabled="!!busy" @click="resend">{{ t('ops.next.resend') }}</UiButton>
-          <UiButton v-if="order.next_action !== 'fix_address'" :variant="step === 'review_change' ? 'secondary' : 'primary'" :loading="busy === 'confirm'" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="18" />{{ t('order.confirm') }}</UiButton>
-          <UiButton v-else-if="canUpdate && !editing" @click="startEdit">{{ t('orders.fixAddress') }}</UiButton>
-          <UiButton variant="secondary" class="!text-danger" :disabled="!!busy" @click="cancelOpen = true">{{ t('order.cancel') }}</UiButton>
-        </div>
-      </header>
-
-      <p v-if="order.address?.needs_fix || order.next_action === 'fix_address'" class="mt-5 flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-body text-warning">
-        <UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" /><span class="flex-1">{{ t('orders.fixBanner') }}</span>
-        <UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" />
-      </p>
-
-      <p v-if="needsDecision(order.change_request)" class="mt-5 flex flex-wrap items-center gap-2 rounded-xl bg-warning-bg px-4 py-3 text-body text-warning">
-        <UiIcon name="alert" :size="18" class="shrink-0" /><span class="min-w-0 flex-1">{{ t('order.next.review_change') }}</span>
-        <UiButton size="sm" variant="secondary" @click="changeCard?.scrollIntoView({ block: 'start' }); changeCard?.focus()">{{ t('ops.change.review') }}</UiButton>
-      </p>
-      <p v-else-if="step === 'resend_deposit_link'" class="mt-5 flex items-start gap-2 rounded-xl bg-paper px-4 py-3 text-body text-muted">
-        <UiIcon name="clock" :size="18" class="mt-0.5 shrink-0" />{{ t('order.next.resend_deposit_link') }}
-      </p>
-
-      <div class="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        <div class="space-y-6">
-          <!-- What the customer asked to change (#111) -->
-          <div ref="changeCard" tabindex="-1" class="rounded-card outline-none empty:hidden">
-            <ChangeRequestCard :order="order" :can-update="canUpdate" :can-reply="can('inbox.conversations.reply')" class="rounded-card border border-line bg-surface p-4 sm:p-6" @changed="opsChanged" />
-          </div>
-
-          <!-- Items -->
-          <section class="rounded-card border border-line bg-surface" :aria-label="t('orders.items')">
-            <h2 class="px-4 sm:px-6 pt-5 text-lg font-bold">{{ t('orders.items') }}</h2>
-            <div class="mt-3 overflow-x-auto">
-            <table class="w-full text-body">
-              <thead><tr class="border-y border-line text-caption text-muted"><th scope="col" class="px-4 sm:px-6 py-2.5 text-start font-medium">{{ t('orders.item') }}</th><th scope="col" class="px-3 py-2.5 text-end font-medium">{{ t('orders.qty') }}</th><th scope="col" class="px-3 py-2.5 text-end font-medium">{{ t('orders.price') }}</th><th scope="col" class="px-4 sm:px-6 py-2.5 text-end font-medium">{{ t('order.total') }}</th></tr></thead>
-              <tbody>
-                <tr v-for="(i, n) in order.items" :key="n" class="border-b border-line">
-                  <td class="px-4 sm:px-6 py-3"><div class="font-medium"><bdi>{{ i.title }}</bdi></div><div v-if="i.variant || i.sku" class="text-caption text-muted"><bdi>{{ [i.variant, i.sku].filter(Boolean).join(' · ') }}</bdi></div></td>
-                  <td class="px-3 py-3 text-end tabular-nums">{{ i.quantity }}</td>
-                  <td class="px-3 py-3 text-end tabular-nums" dir="ltr">{{ money(i.unit_price) }}</td>
-                  <td class="px-4 sm:px-6 py-3 text-end font-medium tabular-nums" dir="ltr">{{ money(i.total) }}</td>
-                </tr>
-              </tbody>
-            </table>
-            </div>
-            <dl class="space-y-1.5 px-4 sm:px-6 py-4 text-body">
-              <div class="flex justify-between"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(order.subtotal) }}</dd></div>
-              <div class="flex justify-between"><dt class="text-muted">{{ t('orders.shipping') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(order.shipping) }}</dd></div>
-              <div v-if="order.discount?.amount" class="flex justify-between"><dt class="text-muted">{{ t('orders.discount') }}</dt><dd class="tabular-nums" dir="ltr">−{{ money(order.discount) }}</dd></div>
-              <div class="flex justify-between border-t border-line pt-2 text-lg font-bold"><dt>{{ t('order.total') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(order.total) }}</dd></div>
-              <div class="flex justify-between">
-                <dt class="flex items-center gap-1 text-muted">{{ order.payment_method === 'cod' ? t('order.cod') : t('board.prepaid') }}<UiHelp :title="t('help.payment.title')" :text="t('help.payment.body')" :href="helpUrl('board-row', locale)" side="top" /></dt>
-                <dd class="tabular-nums" dir="ltr">{{ money(order.cod_amount) }}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <!-- Shipping (#113, #114) -->
-          <ShipmentCard :order="order" :can-book="can('couriers.shipments.create')" class="rounded-card border border-line bg-surface p-4 sm:p-6" @booked="opsChanged" />
-
-          <!-- Note -->
-          <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
-            <label for="order-note" class="text-lg font-bold">{{ t('orders.note') }}</label>
-            <p class="mt-1 text-sm text-muted">{{ t('orders.noteHint') }}</p>
-            <textarea id="order-note" v-model="note" rows="3" maxlength="2000" dir="auto" :disabled="!canUpdate" class="mt-3 w-full rounded-lg border border-line px-3.5 py-2.5 text-body outline-none focus:border-indigo disabled:bg-paper" />
-            <div v-if="canUpdate" class="mt-3 flex justify-end">
-              <UiButton size="sm" variant="secondary" :loading="savingNote" :disabled="note === (order.note ?? '')" @click="saveNote">{{ t('orders.saveNote') }}</UiButton>
-            </div>
-          </section>
+    <div v-else class="flex flex-1 flex-col bg-surface-page">
+      <div class="flex flex-1 flex-col gap-3 px-gutter py-4 md:gap-4">
+        <div class="flex flex-wrap items-center gap-1.5 md:hidden">
+          <UiTrikChip v-if="playing" playing /><OrderStatusChip v-else :status="order.status" />
+          <UiChip>{{ t(`orders.pay.${paymentKind(order)}`) }}</UiChip>
+          <OrderFlags :order="order" />
+          <UiChip v-if="risk !== null" :tone="risk >= 60 ? 'bad' : risk >= 40 ? 'warn' : 'mute'">{{ t('order.page.riskChip', { n: risk }) }}</UiChip>
         </div>
 
-        <div class="space-y-6">
-          <!-- Customer -->
-          <section class="rounded-card border border-line bg-surface p-4 sm:p-6" :aria-label="t('inbox.customer')">
-            <div class="flex items-center gap-3">
-              <UiAvatar :id="order.contact_id" :name="order.customer?.name || '?'" size="lg" />
-              <div class="min-w-0">
-                <p class="truncate text-lg font-bold"><bdi>{{ order.customer?.name || formatPhone(order.customer?.phone) }}</bdi></p>
-                <p class="text-sm text-muted" dir="ltr">{{ formatPhone(order.customer?.phone) }}</p>
-              </div>
-            </div>
-            <div class="mt-4"><UiSelect v-model="owner" :label="t('orders.owner')" :options="ownerOptions" :class="{ 'pointer-events-none opacity-60': !canUpdate }" /></div>
-          </section>
+        <UiAlert v-if="needsFix" tone="warning">
+          {{ t('orders.fixBanner') }}
+          <UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" />
+        </UiAlert>
+        <UiAlert v-if="needsDecision(order.change_request)" tone="warning">
+          {{ t('order.next.review_change') }}
+          <template #action><UiButton size="sm" variant="secondary" @click="changeCard?.[0]?.scrollIntoView({ block: 'start' }); changeCard?.[0]?.focus()">{{ t('ops.change.review') }}</UiButton></template>
+        </UiAlert>
+        <UiAlert v-else-if="step === 'resend_deposit_link'" tone="info" icon="clock">{{ t('order.next.resend_deposit_link') }}</UiAlert>
 
-          <!-- Address -->
-          <section class="rounded-card border border-line bg-surface p-4 sm:p-6" :aria-label="t('order.address')">
-            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <h2 class="text-lg font-bold">{{ t('order.address') }}</h2>
-              <UiBadge v-if="order.address?.needs_fix || order.next_action === 'fix_address'" tone="warning"><UiIcon name="alert" :size="13" />{{ t('orders.needsFix') }}</UiBadge>
-              <UiBadge v-else-if="order.address?.fixed_at" tone="success">{{ t('orders.fixed') }}</UiBadge>
-            </div>
-
-            <form v-if="editing" class="mt-4 space-y-3" novalidate @submit.prevent="saveAddress">
-              <AddressFields v-model="address" :missing="missing" required />
-              <p v-if="missing.length" role="alert" class="text-sm text-danger">{{ t('orders.addressNeeds') }}</p>
-              <div class="flex justify-end gap-2 pt-1">
-                <UiButton variant="ghost" size="sm" @click="editing = false">{{ t('orders.discard') }}</UiButton>
-                <UiButton type="submit" size="sm" :loading="savingAddress">{{ t('orders.saveAddress') }}</UiButton>
+        <div class="grid items-start gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] desk:grid-cols-[minmax(0,1fr)_23.75rem]">
+          <div v-for="(cards, c) in columns" :key="c" class="flex min-w-0 flex-col gap-3 md:gap-4">
+            <template v-for="card in cards" :key="card">
+              <!-- What the customer asked to change (#111) -->
+              <div v-if="card === 'change'" ref="changeCard" tabindex="-1" class="rounded-card outline-none empty:hidden">
+                <ChangeRequestCard :order="order" :can-update="canUpdate" :can-reply="can('inbox.conversations.reply')" class="rounded-card border border-indigo bg-surface p-4" @changed="opsChanged" />
               </div>
-            </form>
-            <template v-else>
-              <div v-if="addressLines.length" class="mt-3 space-y-0.5 text-body">
-                <p v-for="(l, i) in addressLines" :key="i" :class="i ? 'text-muted' : ''"><bdi>{{ l }}</bdi></p>
+              <OrderItemsCard v-else-if="card === 'items'" :order="order" :placed="placedAt" />
+              <OrderActivity v-else-if="card === 'timeline'" :order-id="order.id" :refresh-key="activityKey" :level="2" :names="names" class="rounded-card border border-line bg-surface p-4">
+                <template v-if="canUpdate && !noteOpen" #actions><UiButton size="sm" variant="secondary" @click="openNote"><UiIcon name="edit" :size="14" />{{ t(order.note ? 'order.page.editNote' : 'order.page.addNote') }}</UiButton></template>
+                <template #note>
+                  <form v-if="noteOpen" class="mt-3" @submit.prevent="saveNote">
+                    <label for="order-note" class="font-medium">{{ t('orders.note') }}</label>
+                    <textarea id="order-note" ref="noteField" v-model="note" rows="3" maxlength="2000" dir="auto" aria-describedby="order-note-hint" class="mt-1.5 w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-body text-ink outline-none focus:border-indigo focus:shadow-focus" />
+                    <div class="mt-1.5 flex flex-wrap items-center gap-2">
+                      <p id="order-note-hint" class="text-caption text-muted">{{ t('orders.noteHint') }}</p>
+                      <span class="ms-auto flex gap-2">
+                        <UiButton variant="ghost" size="sm" @click="note = order.note ?? ''; noteOpen = false">{{ t('orders.discard') }}</UiButton>
+                        <UiButton type="submit" size="sm" :loading="savingNote" :disabled="note === (order.note ?? '')">{{ t('orders.saveNote') }}</UiButton>
+                      </span>
+                    </div>
+                  </form>
+                  <div v-else-if="order.note" class="mt-2.5 rounded-control bg-warning-bg px-3 py-2">
+                    <p class="text-caption font-medium text-warning">{{ t('orders.note') }}</p>
+                    <p class="break-words whitespace-pre-line" dir="auto">{{ order.note }}</p>
+                  </div>
+                </template>
+              </OrderActivity>
+              <div v-else-if="card === 'place'" class="grid items-start gap-3 md:gap-4 xl:grid-cols-2">
+                <OrderAddressCard v-model:editing="editing" :order="order" :can-update="canUpdate" :pending="isOpen" :refresh-key="activityKey" :save="patch" @asked="activityKey++" />
+                <div class="flex min-w-0 flex-col gap-3 md:gap-4">
+                  <OrderCourierCard :order-id="order.id" :area="order.address?.area" :refresh-key="activityKey" />
+                  <!-- Shipping (#113, #114) -->
+                  <ShipmentCard :order="order" :can-book="can('couriers.shipments.create')" class="rounded-card border border-line bg-surface p-4" @booked="opsChanged" />
+                </div>
               </div>
-              <p v-else class="mt-3 text-muted">{{ t('orders.noAddress') }}</p>
-              <p v-if="order.address?.raw && order.address?.line" class="mt-3 rounded-lg bg-paper px-3 py-2 text-sm text-muted">{{ t('orders.asWritten') }}: <bdi>{{ order.address.raw }}</bdi></p>
-              <div v-if="canUpdate" class="mt-4 flex flex-wrap gap-2">
-                <UiButton size="sm" variant="secondary" @click="startEdit"><UiIcon name="rules" :size="15" />{{ t('orders.editAddress') }}</UiButton>
-                <UiButton v-if="!order.address?.needs_fix" size="sm" variant="ghost" @click="patch({ address_needs_fix: true }, t('orders.flagged'))">{{ t('orders.flag') }}</UiButton>
-                <UiButton v-else size="sm" variant="ghost" @click="patch({ address_needs_fix: false }, t('orders.unflagged'))">{{ t('orders.unflag') }}</UiButton>
-              </div>
-              <AddressConfidence :address="order.address" detail class="mt-5 border-t border-line pt-4" />
-              <!-- Ask the customer: offered while the address needs fixing; afterwards only the request's outcome shows -->
-              <AddressAsk :order-id="order.id" :pending="isOpen && (!!order.address?.needs_fix || order.next_action === 'fix_address')" :refresh-key="activityKey" class="mt-4 border-t border-line pt-4" @asked="activityKey++" />
+              <OrderCustomerCard v-else-if="card === 'customer'" v-model:owner="owner" :order="order" :owner-options="ownerOptions" :can-update="canUpdate" />
+              <!-- Hold, deposit and the confirmation ladder (#190–#194) -->
+              <OrderPowerups v-else-if="card === 'powerups'" :order="order" class="rounded-card border border-line bg-surface p-4 empty:hidden" @changed="opsChanged" />
+              <OrderRisk v-else-if="card === 'risk'" :order-id="order.id" :refresh-key="activityKey" :level="2" all class="rounded-card border border-line bg-surface p-4" />
+              <OrderProfitCard v-else-if="card === 'profit'" :order-id="order.id" :refresh-key="activityKey" />
+              <OrderReturnsCard v-else-if="card === 'returns'" :order-id="order.id" :refresh-key="activityKey" />
             </template>
-          </section>
-
-          <!-- Hold, deposit and the confirmation ladder (#190–#194) -->
-          <OrderPowerups :order="order" class="rounded-card border border-line bg-surface p-4 sm:p-6 empty:hidden" @changed="opsChanged" />
-
-          <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
-            <OrderRisk :order-id="order.id" :refresh-key="activityKey" class="mb-6 border-b border-line pb-6" />
-            <OrderActivity :order-id="order.id" :refresh-key="activityKey" />
-          </section>
+          </div>
         </div>
       </div>
 
+      <UiBottomBar v-if="chat || tel || (canAct && !playing)" :label="t('order.page.actions')" phone-only>
+        <UiButton v-if="chat" class="!flex-none" size="lg" variant="secondary" icon="chat" :label="t('board.openChat')" :to="chat" />
+        <UiButton v-if="tel" class="!flex-none" size="lg" variant="secondary" icon="phone" :label="t('order.page.call')" :to="tel" />
+        <template v-if="canAct && !playing">
+          <UiButton v-if="!needsFix" size="lg" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="18" />{{ t('order.confirm') }}</UiButton>
+          <UiButton v-else-if="canUpdate && !editing" size="lg" @click="startEdit">{{ t('orders.fixAddress') }}</UiButton>
+        </template>
+      </UiBottomBar>
+
       <UiModal v-model="cancelOpen" size="sm" :title="t('order.cancelTitle', { n: orderNo(order.number) })">
-        <p class="text-body leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
+        <p class="text-body text-muted">{{ t('order.cancelBody') }}</p>
         <div class="mt-4"><CancelReasonSelect v-model="reasonCode" /></div>
         <div class="mt-3"><UiInput v-model="reason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>
         <template #footer>
@@ -349,6 +335,8 @@ async function act(action: 'confirm' | 'cancel') {
           <UiButton variant="danger" @click="act('cancel')">{{ t('order.cancelYes') }}</UiButton>
         </template>
       </UiModal>
-    </template>
-  </UiPage>
+      <ReturnRecordDialog v-model="recording" :order="order" @recorded="opsChanged" />
+      <FirstConfirmMoment />
+    </div>
+  </UiFrame>
 </template>

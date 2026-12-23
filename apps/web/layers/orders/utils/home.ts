@@ -28,7 +28,7 @@ export interface NextConversation { id?: string; unread_count?: number; contact?
 export type NextKind = 'rescue' | 'review_change' | 'deposit_paid' | 'call' | 'fix_address' | 'held' | 'confirm' | 'deposit_due' | 'reply'
 
 export interface NextItem {
-  key: string
+  id: string
   kind: NextKind
   orderId?: string
   conversationId?: string
@@ -78,28 +78,52 @@ export function doNext(input: { orders: NextOrder[]; rescues?: NextRescue[]; con
   for (const r of input.rescues ?? []) {
     if (r.status !== 'needs_agent' || !r.order_id || seen.has(r.order_id)) continue
     seen.add(r.order_id)
-    items.push({ key: `rescue:${r.id}`, kind: 'rescue', orderId: r.order_id, number: r.order_number ?? undefined, name: r.customer_name ?? '', reason: r.reason, closesAt: r.expires_at, waiting: r.attempt, weight: NEXT_WEIGHT.rescue })
+    items.push({ id: `rescue:${r.id}`, kind: 'rescue', orderId: r.order_id, number: r.order_number ?? undefined, name: r.customer_name ?? '', reason: r.reason, closesAt: r.expires_at, waiting: r.attempt, weight: NEXT_WEIGHT.rescue })
   }
   for (const o of input.orders) {
     const kind = orderNeeds(o)
     if (!kind || seen.has(o.id)) continue
     seen.add(o.id)
     items.push({
-      key: `order:${o.id}`, kind, orderId: o.id, conversationId: o.conversation_id ?? undefined, contactId: o.contact_id, number: o.number, name: o.customer?.name ?? '', phone: o.customer?.phone,
+      id: `order:${o.id}`, kind, orderId: o.id, conversationId: o.conversation_id ?? undefined, contactId: o.contact_id, number: o.number, name: o.customer?.name ?? '', phone: o.customer?.phone,
       total: o.total, risk: o.risk_score ?? null, waiting: o.waiting_seconds, reason: o.needs_call?.reason ?? o.hold?.reason ?? null,
       deposit: o.deposit?.paid ?? o.deposit?.due, weight: NEXT_WEIGHT[kind] + Math.min(99, stake(o) / 100),
     })
   }
   for (const c of input.conversations ?? []) {
     if (!c.id || !(c.unread_count ?? 0)) continue
-    items.push({ key: `chat:${c.id}`, kind: 'reply', conversationId: c.id, contactId: c.contact?.id, name: c.contact?.name ?? '', phone: c.contact?.phone ?? undefined, preview: c.last_message?.preview ?? null, weight: NEXT_WEIGHT.reply })
+    items.push({ id: `chat:${c.id}`, kind: 'reply', conversationId: c.id, contactId: c.contact?.id, name: c.contact?.name ?? '', phone: c.contact?.phone ?? undefined, preview: c.last_message?.preview ?? null, weight: NEXT_WEIGHT.reply })
   }
   return items
-    .sort((a, b) => b.weight - a.weight || (b.waiting ?? 0) - (a.waiting ?? 0) || a.key.localeCompare(b.key))
+    .sort((a, b) => b.weight - a.weight || (b.waiting ?? 0) - (a.waiting ?? 0) || a.id.localeCompare(b.id))
     .slice(0, limit)
 }
 
 /** Morning until noon, afternoon until 17:00, then evening: the greeting's key. */
 export function dayPart(hour: number): 'morning' | 'afternoon' | 'evening' {
   return hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : 'evening'
+}
+
+/** A wait as one or two units, "2 h 5 min": the number and its unit key (`board.unit.*`), for any list that shows it. */
+export function waitParts(seconds: number | null | undefined): { n: number; unit: 'd' | 'h' | 'm' }[] {
+  const s = Math.max(0, Math.floor(seconds ?? 0))
+  const d = Math.floor(s / 86_400)
+  const h = Math.floor((s % 86_400) / 3_600)
+  const m = Math.floor((s % 3_600) / 60)
+  const parts: { n: number; unit: 'd' | 'h' | 'm' }[] = d ? [{ n: d, unit: 'd' }, { n: h, unit: 'h' }] : h ? [{ n: h, unit: 'h' }, { n: m, unit: 'm' }] : [{ n: m, unit: 'm' }]
+  return parts.filter((p, i) => i === 0 || p.n > 0)
+}
+
+/** The hour now in a time zone (0 to 23), for the greeting: the shop's clock, not the laptop's. */
+export function hourIn(timeZone: string, now: Date = new Date()): number {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone }).format(now))
+  return Number.isFinite(h) ? h : now.getHours()
+}
+
+interface TeamAgent { user_id: string; name?: string | null; status: string; open_conversations: number }
+
+/** "Team now": yourself first, then who is online, away, offline; the busiest first within each; at most `limit`. */
+export function teamNow<T extends TeamAgent>(agents: readonly T[], me: string | null | undefined, limit = 6): T[] {
+  const rank = (a: T) => (a.user_id === me ? 0 : a.status === 'online' ? 1 : a.status === 'away' ? 2 : 3)
+  return [...agents].sort((a, b) => rank(a) - rank(b) || b.open_conversations - a.open_conversations || (a.name ?? '').localeCompare(b.name ?? '')).slice(0, limit)
 }
