@@ -270,3 +270,120 @@ it('refunds a link once at a time, needs the amount and currency on a payment, a
     inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$prepaid['id']}/refund")->assertOk()->assertJsonPath('data.status', 'refunded');
     expect(array_column(FakeGateway::refunds('tx-n'), 0))->toBe([47500]);
 });
+
+it('counts a gateway\'s refunds from their running total: repeated, late and echoed callbacks never count twice', function (): void {
+    $acct = payConnect($this->h);
+    [$account, $secret] = [$acct->json('data.id'), $acct->json('data.webhook_secret')];
+    $order = inWs($this->s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('CR-1')));
+    $link = payLink($this->h, $order->id)->assertCreated()->json('data');
+    paySays($account, $secret, ['id' => 'p1', 'link_id' => $link['id'], 'type' => 'paid', 'transaction_id' => 'tx-g', 'amount' => 95000, 'currency' => 'EGP'])->assertOk()->assertJsonPath('outcome', 'paid');
+    $refunded = fn (): array => inWs($this->s['ws'], fn () => PaymentLink::query()->find($link['id'])->only(['refunded_amount', 'status']));
+    $says = fn (string $id, ?int $total): TestResponse => paySays($account, $secret, array_filter(['id' => $id, 'link_id' => $link['id'], 'type' => 'refunded', 'transaction_id' => 'tx-g', 'amount' => $total, 'currency' => 'EGP'], fn ($v) => $v !== null));
+
+    $says('g1', 10000)->assertOk()->assertJsonPath('outcome', 'refunded');
+    $says('g1', 10000)->assertOk()->assertJsonPath('outcome', 'duplicate'); // the same delivery again
+    $says('g2', 10000)->assertOk()->assertJsonPath('outcome', 'ignored'); // another callback with the same total
+    expect($refunded())->toBe(['refunded_amount' => 10000, 'status' => 'paid']);
+
+    $says('g3', 30000)->assertOk()->assertJsonPath('outcome', 'refunded'); // a second refund of 20000: the total grew
+    $says('g4', 10000)->assertOk()->assertJsonPath('outcome', 'ignored'); // the older total, arriving late
+    expect($refunded())->toBe(['refunded_amount' => 30000, 'status' => 'paid']);
+
+    // a refund through Trik adds to the total once; the gateway's webhook for it (the new total) doesn't add it again
+    inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$link['id']}/refund", ['amount' => 5000])->assertOk()->assertJsonPath('data.refunded_amount', 35000);
+    $says('g5', 35000)->assertOk()->assertJsonPath('outcome', 'ignored');
+    expect($refunded())->toBe(['refunded_amount' => 35000, 'status' => 'paid']);
+
+    // never more than was paid; a refund without an amount is all of it
+    $says('g6', 10_000_000)->assertOk()->assertJsonPath('outcome', 'refunded');
+    expect($refunded())->toBe(['refunded_amount' => 95000, 'status' => 'refunded']);
+    $says('g7', null)->assertOk()->assertJsonPath('outcome', 'ignored');
+
+    $timeline = inWs($this->s['ws'], fn () => OrderEvent::query()->where('order_id', $order->id)->where('type', 'payment_refunded')->get());
+    expect($timeline->filter(fn (OrderEvent $e): bool => ($e->data['via'] ?? null) === 'gateway')->map(fn (OrderEvent $e): array => [$e->data['amount'], $e->data['total']])->values()->all())
+        ->toEqualCanonicalizing([[10000, 10000], [20000, 30000], [60000, 95000]])
+        ->and($timeline)->toHaveCount(4); // and Trik's own refund of 5000
+});
+
+it('reads Paymob\'s cumulative refunded amount once per total, even when its callback lands during Trik\'s refund (HTTP fakes only: untested against the live API)', function (): void {
+    config(['payments.paymob.enabled' => true, 'payments.paymob.base_url' => 'https://paymob.test']);
+    $this->duringRefund = null;
+    $test = $this;
+    Http::preventStrayRequests();
+    Http::fake([
+        'paymob.test/v1/intention/' => Http::response(['id' => 'pi_2', 'client_secret' => 'egy_csk_test_2'], 201),
+        'paymob.test/api/acceptance/void_refund/refund' => function () use ($test) {
+            if ($test->duringRefund instanceof Closure) {
+                ($test->duringRefund)(); // Paymob calls back before it answers the refund request
+            }
+
+            return Http::response(['id' => 9002, 'success' => true]);
+        },
+    ]);
+    $acct = payConnect($this->h, provider: 'paymob', credentials: ['secret_key' => 'egy_sk_test_0123456789', 'public_key' => 'egy_pk_test_1', 'integration_id' => '4567', 'hmac_secret' => 'HMACSECRET'])->assertCreated();
+    $accountId = $acct->json('data.id');
+    $order = inWs($this->s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('PM-R')));
+    $link = payLink($this->h, $order->id, ['purpose' => 'order', 'account_id' => $accountId])->assertCreated()->json('data');
+
+    $obj = ['id' => 888, 'amount_cents' => 95000, 'created_at' => '2026-12-17T10:00:00', 'currency' => 'EGP', 'error_occured' => false, 'has_parent_transaction' => false,
+        'integration_id' => 4567, 'is_3d_secure' => true, 'is_auth' => false, 'is_capture' => false, 'is_refunded' => false, 'is_standalone_payment' => true, 'is_voided' => false,
+        'order' => ['id' => 556, 'merchant_order_id' => $link['id']], 'owner' => 1, 'pending' => false, 'source_data' => ['pan' => '2346', 'sub_type' => 'MasterCard', 'type' => 'card'], 'success' => true,
+        'refunded_amount_cents' => 0];
+    $call = function (array $obj) use ($accountId): TestResponse {
+        app('auth')->forgetGuards();
+
+        return test()->flushHeaders()->call('POST', "/webhooks/payments/paymob/{$accountId}?hmac=".PaymobGateway::hmac($obj, 'HMACSECRET'), [], [], [],
+            ['CONTENT_TYPE' => 'application/json'], (string) json_encode(['type' => 'TRANSACTION', 'obj' => $obj]));
+    };
+    $refunded = fn (): array => inWs($this->s['ws'], fn () => PaymentLink::query()->find($link['id'])->only(['refunded_amount', 'status']));
+    $call($obj)->assertOk()->assertJsonPath('outcome', 'paid');
+
+    // the parsed event carries the running total, and its key includes it
+    $parsed = app(PaymobGateway::class)->parseWebhook(inWs($this->s['ws'], fn () => Account::query()->findOrFail($accountId)->toAccount()),
+        (string) json_encode(['obj' => [...$obj, 'is_refunded' => true, 'refunded_amount_cents' => 20000]]), [], ['hmac' => PaymobGateway::hmac([...$obj, 'is_refunded' => true], 'HMACSECRET')]);
+    expect([$parsed->type, $parsed->amount, $parsed->eventKey])->toBe([GatewayEvent::REFUNDED, 20000, '888:refunded:20000']);
+
+    // two refunds made in Paymob's dashboard: 20000, then 30000 more (Paymob says 50000)
+    $call([...$obj, 'is_refunded' => true, 'refunded_amount_cents' => 20000])->assertOk()->assertJsonPath('outcome', 'refunded');
+    $call([...$obj, 'is_refunded' => true, 'refunded_amount_cents' => 20000])->assertOk()->assertJsonPath('outcome', 'duplicate');
+    $call([...$obj, 'is_refunded' => true, 'refunded_amount_cents' => 50000])->assertOk()->assertJsonPath('outcome', 'refunded');
+    $call([...$obj, 'is_refunded' => true, 'refunded_amount_cents' => '20000'])->assertOk()->assertJsonPath('outcome', 'duplicate'); // late, as a string
+    expect($refunded())->toBe(['refunded_amount' => 50000, 'status' => 'paid']);
+
+    // a refund through Trik: Paymob's callback (total 60000) lands while the refund request is still open
+    $this->duringRefund = fn () => app(PaymentLinks::class)->event($accountId, 'paymob', new GatewayEvent('888:refunded:60000', $link['id'], GatewayEvent::REFUNDED, '888', 60000, 'EGP'));
+    inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$link['id']}/refund", ['amount' => 10000])->assertOk()->assertJsonPath('data.refunded_amount', 60000);
+    $this->duringRefund = null;
+    Http::assertSent(fn (Request $r): bool => str_ends_with($r->url(), '/void_refund/refund') && $r['transaction_id'] === '888' && $r['amount_cents'] === 10000);
+    $call([...$obj, 'is_refunded' => true, 'refunded_amount_cents' => 60000])->assertOk()->assertJsonPath('outcome', 'duplicate');
+    expect($refunded())->toBe(['refunded_amount' => 60000, 'status' => 'paid']);
+
+    // a refund callback without its total is refused, never guessed (the unsigned total is capped at what was paid)
+    $call([...array_diff_key($obj, ['refunded_amount_cents' => 1]), 'is_refunded' => true])->assertUnprocessable()->assertJsonPath('code', 'invalid-payload');
+    $call([...$obj, 'is_refunded' => true, 'refunded_amount_cents' => -5])->assertUnprocessable();
+    $call([...$obj, 'is_refunded' => true, 'refunded_amount_cents' => 10_000_000])->assertOk()->assertJsonPath('outcome', 'refunded');
+    expect($refunded())->toBe(['refunded_amount' => 95000, 'status' => 'refunded']);
+});
+
+it('reads a voided Paymob transaction as a full refund (HTTP fakes only: untested against the live API)', function (): void {
+    config(['payments.paymob.enabled' => true, 'payments.paymob.base_url' => 'https://paymob.test']);
+    Http::preventStrayRequests();
+    Http::fake(['paymob.test/v1/intention/' => Http::response(['id' => 'pi_3', 'client_secret' => 'egy_csk_test_3'], 201)]);
+    $acct = payConnect($this->h, provider: 'paymob', credentials: ['secret_key' => 'egy_sk_test_0123456789', 'public_key' => 'egy_pk_test_1', 'integration_id' => '4567', 'hmac_secret' => 'HMACSECRET'])->assertCreated();
+    $accountId = $acct->json('data.id');
+    $order = inWs($this->s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('PM-V')));
+    $link = payLink($this->h, $order->id, ['purpose' => 'order', 'account_id' => $accountId])->assertCreated()->json('data');
+    $obj = ['id' => 889, 'amount_cents' => 95000, 'currency' => 'EGP', 'is_refunded' => false, 'is_voided' => false, 'pending' => false, 'success' => true,
+        'order' => ['id' => 557, 'merchant_order_id' => $link['id']]];
+    $call = function (array $obj) use ($accountId): TestResponse {
+        app('auth')->forgetGuards();
+
+        return test()->flushHeaders()->call('POST', "/webhooks/payments/paymob/{$accountId}?hmac=".PaymobGateway::hmac($obj, 'HMACSECRET'), [], [], [],
+            ['CONTENT_TYPE' => 'application/json'], (string) json_encode(['type' => 'TRANSACTION', 'obj' => $obj]));
+    };
+
+    $call($obj)->assertOk()->assertJsonPath('outcome', 'paid');
+    $call([...$obj, 'is_voided' => true])->assertOk()->assertJsonPath('outcome', 'refunded');
+    $call([...$obj, 'is_voided' => true])->assertOk()->assertJsonPath('outcome', 'duplicate');
+    expect(inWs($this->s['ws'], fn () => PaymentLink::query()->find($link['id'])->only(['refunded_amount', 'status'])))->toBe(['refunded_amount' => 95000, 'status' => 'refunded']);
+});

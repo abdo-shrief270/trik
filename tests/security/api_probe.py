@@ -2175,6 +2175,7 @@ D = (datetime.date.today() + datetime.timedelta(days=2)).isoformat()
 TODAY = (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=1)).isoformat()
 for method, path, body, agent_ok, sup_ok in [
     ("GET", "/v1/couriers/accounts", None, False, True),
+    ("GET", "/v1/couriers/providers", None, False, False),
     ("POST", "/v1/couriers/accounts", {"provider": "fake", "credentials": {"api_key": "escalate-1"}}, False, False),
     ("PATCH", f"/v1/couriers/accounts/{CP_ACC}", {"label": "x", "rotate_webhook_secret": True}, False, False),
     ("DELETE", f"/v1/couriers/accounts/{CP_ACC}", None, False, False),
@@ -2214,6 +2215,18 @@ for method, path, body, agent_ok, sup_ok in [
     if any(x in path for x in (CP_ACC, CP_ORDER, CP_RET, CP_SET, CP_HAND)):
         r = patient(method, path, CP_OUT["token"], CP_OUT["ws"], body) if hdr is None else call(method, path, CP_OUT["token"], CP_OUT["ws"], body, hdr)
         check(f"IDOR {method} {shown} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+# the couriers to book with (code review): only for those who book, nothing about the accounts, never another workspace's
+r = call("GET", "/v1/couriers/providers", A["token"], A["ws"])
+check("the courier list shows keys and names only: no credentials, secrets or accounts",
+      r.status_code == 200 and "probe-key-123" not in r.text and (not CP_SECRET or CP_SECRET not in r.text) and CP_ACC not in r.text
+      and all(set(p) == {"key", "name", "enabled", "connected"} for p in r.json()["data"]), f"{r.status_code} {r.text[:160]}")
+for who, tok in (("a supervisor", CP_SUP["token"]), ("a read-only member", CP_RO["token"])):
+    r = call("GET", "/v1/couriers/providers", tok, A["ws"])
+    check(f"{who} cannot list the couriers to book with", r.status_code == 403, r.status_code)
+r = patient("GET", "/v1/couriers/providers", CP_OUT["token"], A["ws"])
+check("another workspace's member cannot list this workspace's couriers with a forged X-Workspace-Id", r.status_code in (403, 404), f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/couriers/providers", CP_OUT["token"], CP_OUT["ws"])
+check("the courier list shows only your own workspace's connections", r.status_code == 200 and CP_ACC not in r.text, f"{r.status_code} {r.text[:120]}")
 r = patient("POST", "/v1/couriers/labels", CP_OUT["token"], CP_OUT["ws"], {"order_ids": [CP_ORDER]})
 check("another workspace can't print this workspace's labels", r.status_code in (400, 422) and CP_TRACK not in r.text, f"{r.status_code} {r.text[:120]}")
 r = patient("GET", "/v1/couriers/scorecard", CP_OUT["token"], CP_OUT["ws"])

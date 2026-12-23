@@ -12,6 +12,7 @@ use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
+use Modules\Commerce\Application\Shopify\ShopifyInstall;
 use Modules\Commerce\Application\Shopify\ShopifyQueries;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
@@ -166,9 +167,65 @@ describe('connecting a store', function (): void {
     it('opens Trik for a connected shop arriving from Shopify, and refuses an unsigned launch', function (): void {
         connectedStore($this->ws);
         $this->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP, 'host' => 'abc']))
-            ->assertRedirect('https://app.trik.test/settings/stores?shopify=open&shop='.urlencode(SHOP));
+            ->assertRedirect('https://app.trik.test/settings/stores?shopify=open&shop='.urlencode(SHOP).'&notice=shopify-opened');
         $this->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP], 'nope'))
             ->assertRedirect('https://app.trik.test/settings/stores?shopify_error=invalid-signature');
+    });
+
+    it('opens Trik with a valid session token, signed with the current or the previous secret', function (): void {
+        connectedStore($this->ws);
+        $open = 'https://app.trik.test/settings/stores?shopify=open&shop='.urlencode(SHOP).'&notice=shopify-opened';
+
+        $this->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP, 'host' => 'abc', 'embedded' => '1', 'id_token' => sessionToken()]))
+            ->assertRedirect($open);
+
+        config(['commerce.shopify.client_secret' => 'new-secret', 'commerce.shopify.previous_client_secret' => 'shh']);
+        $this->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP, 'id_token' => sessionToken(secret: 'new-secret')], 'new-secret'))->assertRedirect($open);
+        $this->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP, 'id_token' => sessionToken(secret: 'shh')], 'new-secret'))->assertRedirect($open);
+    });
+
+    it('refuses a launch whose query is stale, or whose session token does not check out', function (array $query, string $error): void {
+        connectedStore($this->ws);
+
+        $this->get('/webhooks/shopify/app?'.signedQuery($query))
+            ->assertRedirect('https://app.trik.test/settings/stores?shopify_error='.$error);
+        expect($this->calls)->toBe([]);
+    })->with([
+        'stale query' => [fn () => ['shop' => SHOP, 'timestamp' => (string) (now()->getTimestamp() - 3600)], 'expired'],
+        'token signed with another secret' => [fn () => ['shop' => SHOP, 'id_token' => sessionToken(secret: 'not-the-app')], 'invalid-signature'],
+        'token for another app' => [fn () => ['shop' => SHOP, 'id_token' => sessionToken(['aud' => 'someone-else'])], 'invalid-signature'],
+        'unsigned token (alg none)' => [fn () => ['shop' => SHOP, 'id_token' => sessionToken(header: ['alg' => 'none', 'typ' => 'JWT'])], 'invalid-signature'],
+        'garbage token' => [fn () => ['shop' => SHOP, 'id_token' => 'not.a.jwt'], 'invalid-signature'],
+        'empty token' => [fn () => ['shop' => SHOP, 'id_token' => ''], 'invalid-signature'],
+        'expired token' => [fn () => ['shop' => SHOP, 'id_token' => sessionToken(['exp' => now()->getTimestamp() - 30])], 'expired'],
+        'token not valid yet' => [fn () => ['shop' => SHOP, 'id_token' => sessionToken(['nbf' => now()->getTimestamp() + 120])], 'expired'],
+        'token for another shop' => [fn () => ['shop' => SHOP, 'id_token' => sessionToken(shop: 'someone-else.myshopify.com')], 'shop-mismatch'],
+        'dest of another shop' => [fn () => ['shop' => SHOP, 'id_token' => sessionToken(['dest' => 'https://someone-else.myshopify.com'])], 'shop-mismatch'],
+        'issuer of another shop' => [fn () => ['shop' => SHOP, 'id_token' => sessionToken(['iss' => 'https://someone-else.myshopify.com/admin'])], 'shop-mismatch'],
+    ]);
+
+    it('accepts a session token within the clock-skew leeway', function (): void {
+        connectedStore($this->ws);
+
+        $this->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP, 'id_token' => sessionToken(['exp' => now()->getTimestamp() - 5, 'nbf' => now()->getTimestamp() + 5])]))
+            ->assertRedirectContains('shopify=open');
+    });
+
+    it('never signs a launch with the System Lab secret, even for a lab shop', function (): void {
+        $lab = 'trik-lab-0123456789ab.myshopify.com';
+        $secret = ShopifyInstall::labSecret();
+
+        $this->get('/webhooks/shopify/app?'.signedQuery(['shop' => $lab, 'id_token' => sessionToken(secret: $secret, shop: $lab)], $secret))
+            ->assertRedirect('https://app.trik.test/settings/stores?shopify_error=invalid-signature');
+    });
+
+    it('does not open Trik for a store that is no longer active: it goes through OAuth again', function (): void {
+        $store = connectedStore($this->ws);
+        inWs($this->ws, fn () => $store->update(['status' => StoreStatus::Uninstalled, 'access_token' => null, 'uninstalled_at' => now()]));
+
+        $launch = browserWith()->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP, 'id_token' => sessionToken()]))->assertRedirect();
+        expect((string) $launch->headers->get('Location'))->toStartWith('https://'.SHOP.'/admin/oauth/authorize?')
+            ->not->toContain('shopify=open');
     });
 });
 
