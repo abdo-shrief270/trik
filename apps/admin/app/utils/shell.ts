@@ -3,7 +3,7 @@
  * readable names of permissions, and the scale of the overview charts. No Vue here, so it is unit-tested.
  */
 
-export type NavIcon = 'tag' | 'home' | 'inbox' | 'building' | 'user' | 'results' | 'settings' | 'globe' | 'bell' | 'devices' | 'trash' | 'book' | 'eye' | 'link'
+export type NavIcon = 'tag' | 'home' | 'inbox' | 'building' | 'user' | 'users' | 'results' | 'settings' | 'globe' | 'bell' | 'devices' | 'trash' | 'book' | 'eye' | 'link' | 'store' | 'activity' | 'card' | 'megaphone' | 'shield' | 'flask' | 'lock' | 'check'
 
 export interface NavItem {
   to: string
@@ -12,6 +12,8 @@ export interface NavItem {
   icon: NavIcon
   /** the `platform.*` permission that shows the item; null: every signed-in staff member */
   permission: string | null
+  /** Also an icon of the rail (the places staff open most). */
+  rail?: boolean
 }
 
 export interface NavGroup {
@@ -25,30 +27,30 @@ export const NAV: readonly NavGroup[] = [
   {
     id: 'support',
     items: [
-      { to: '/', key: 'overview', icon: 'home', permission: null },
-      { to: '/desk', key: 'desk', icon: 'inbox', permission: 'platform.desk.view' },
-      { to: '/workspaces', key: 'workspaces', icon: 'building', permission: 'platform.workspaces.view' },
-      { to: '/users', key: 'users', icon: 'user', permission: 'platform.users.view' },
+      { to: '/', key: 'overview', icon: 'home', permission: null, rail: true },
+      { to: '/desk', key: 'desk', icon: 'inbox', permission: 'platform.desk.view', rail: true },
+      { to: '/workspaces', key: 'workspaces', icon: 'store', permission: 'platform.workspaces.view', rail: true },
+      { to: '/users', key: 'users', icon: 'users', permission: 'platform.users.view' },
     ],
   },
   {
     id: 'platform',
     items: [
-      { to: '/health', key: 'health', icon: 'results', permission: 'platform.maintenance.manage' },
+      { to: '/health', key: 'health', icon: 'activity', permission: 'platform.maintenance.manage', rail: true },
       { to: '/operations', key: 'operations', icon: 'settings', permission: 'platform.maintenance.manage' },
-      { to: '/status', key: 'status', icon: 'globe', permission: 'platform.maintenance.manage' },
-      { to: '/announcements', key: 'announcements', icon: 'bell', permission: 'platform.maintenance.manage' },
-      { to: '/plans', key: 'plans', icon: 'tag', permission: 'platform.plans.manage' },
+      { to: '/status', key: 'status', icon: 'check', permission: 'platform.maintenance.manage' },
+      { to: '/announcements', key: 'announcements', icon: 'megaphone', permission: 'platform.maintenance.manage', rail: true },
+      { to: '/plans', key: 'plans', icon: 'card', permission: 'platform.plans.manage', rail: true },
       { to: '/coupons', key: 'coupons', icon: 'link', permission: 'platform.billing.manage' },
-      { to: '/lab', key: 'lab', icon: 'devices', permission: 'platform.lab.run' },
+      { to: '/lab', key: 'lab', icon: 'flask', permission: 'platform.lab.run' },
     ],
   },
   {
     id: 'governance',
     items: [
       { to: '/deletions', key: 'deletions', icon: 'trash', permission: 'platform.deletions.request' },
-      { to: '/audit', key: 'audit', icon: 'book', permission: 'platform.audit.view' },
-      { to: '/staff', key: 'staff', icon: 'eye', permission: 'platform.staff.view' },
+      { to: '/audit', key: 'audit', icon: 'lock', permission: 'platform.audit.view' },
+      { to: '/staff', key: 'staff', icon: 'shield', permission: 'platform.staff.view', rail: true },
     ],
   },
 ]
@@ -56,6 +58,11 @@ export const NAV: readonly NavGroup[] = [
 /** The groups a staff member sees: items their permissions allow; a group with nothing left is dropped. */
 export function navGroups(can: (permission: string) => boolean): NavGroup[] {
   return NAV.map((g) => ({ id: g.id, items: g.items.filter((i) => i.permission === null || can(i.permission)) })).filter((g) => g.items.length > 0)
+}
+
+/** The rail's icons for a staff member: the marked destinations their permissions allow, in the order of the menu. */
+export function railItems(can: (permission: string) => boolean): NavItem[] {
+  return navGroups(can).flatMap((g) => g.items).filter((i) => i.rail)
 }
 
 /** The `nav.*` key of the page a path belongs to (a detail page belongs to its list), for the phone top bar. */
