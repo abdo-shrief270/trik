@@ -246,7 +246,7 @@ describe('the resolver', function (): void {
         expect(Features::enabled('upsell', $this->ws))->toBeTrue();
     });
 
-    it('loads everything in three statements when nothing is cached', function (): void {
+    it('loads everything in two statements when nothing is cached, and the plan only once a feature is sold by plan', function (): void {
         ffStaff($this->staff)->change('campaigns', ['state' => 'everyone'], 'launch');
         Cache::flush();
         Memo::flush();
@@ -255,7 +255,20 @@ describe('the resolver', function (): void {
             $queries++;
         });
         Features::all($this->ws);
-        expect($queries)->toBeLessThanOrEqual(3); // the workspace's state, its plan, the app-wide rules
+        expect($queries)->toBe(2); // the workspace's state and the app-wide rules; no plan: nothing is sold by plan
+
+        // cached before a feature was sold by plan: the plan is read once, then cached again
+        putOnPlan($this->ws, 'growth');
+        Features::all($this->ws);
+        Catalog::table('platform_feature_changes')->update(['state' => 'plans', 'plans' => '["growth"]']);
+        Catalog::transaction(fn () => Registry::invalidate());
+        Memo::flush();
+        expect(Features::decide('campaigns', $this->ws)->rule)->toBe(Decision::PLAN);
+        Memo::flush();
+        Features::all($this->ws);
+        Memo::flush();
+        $queries = 0;
+        expect(Features::decide('campaigns', $this->ws)->rule)->toBe(Decision::PLAN)->and($queries)->toBe(0);
     });
 
     it('is one cached read: no query per feature, and another worker sees a change at once', function (): void {

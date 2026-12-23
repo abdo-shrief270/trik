@@ -31,7 +31,7 @@ use Throwable;
  *
  * @phpstan-type Override array{enabled: bool, ends_at: int|null, updated_at: int|null}
  * @phpstan-type Plan array{plan: string, until: string|null, period_end: string|null}
- * @phpstan-type State array{sandbox: bool, overrides: array<string, Override>, picks: array<string, int|null>, plan: Plan|null}
+ * @phpstan-type State array{sandbox: bool, overrides: array<string, Override>, picks: array<string, int|null>, plan: Plan|null, plan_checked?: bool}
  */
 final class Features
 {
@@ -207,6 +207,11 @@ final class Features
         try {
             /** @var State $state */
             $state = Generational::remember(self::NAME, $workspaceId, self::TTL, static fn (): array => self::load($workspaceId));
+            if (! ($state['plan_checked'] ?? true) && Registry::soldByPlan()) {
+                // cached before any feature was sold by plan: loaded again, with the plan, once for everyone
+                $state = self::load($workspaceId);
+                self::refresh($workspaceId);
+            }
         } catch (PlanUnavailable $e) {
             // the plan is on the workspace's shard: when it can't be read, features not sold by plan answer as always,
             // those sold by plan are off, and nothing is cached beyond this request
@@ -243,7 +248,11 @@ final class Features
             $picks[(string) $p['feature']] = Registry::int($p['added_at']);
         }
 
-        $state = ['sandbox' => (bool) ($row->sandbox ?? false), 'overrides' => $overrides, 'picks' => $picks, 'plan' => null];
+        $state = ['sandbox' => (bool) ($row->sandbox ?? false), 'overrides' => $overrides, 'picks' => $picks, 'plan' => null, 'plan_checked' => true];
+        if (! Registry::soldByPlan()) {
+            // nothing is sold by plan: no need to ask the shard (state() loads again once something is)
+            return [...$state, 'plan_checked' => false];
+        }
         try {
             $state['plan'] = app(WorkspacePlans::class)->of($workspaceId);
         } catch (Throwable $e) {
@@ -251,6 +260,16 @@ final class Features
         }
 
         return $state;
+    }
+
+    /** Drops an entry cached without the plan: the next read caches one with it. A cache that is down keeps nothing anyway. */
+    private static function refresh(string $workspaceId): void
+    {
+        try {
+            Generational::bump(self::NAME, $workspaceId);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /** Call in the transaction that changes a workspace's overrides, picks or sandbox flag (bumps again after commit). */

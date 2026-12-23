@@ -76,6 +76,20 @@ final class Registry
         return $rules;
     }
 
+    /** Whether any feature is (or is scheduled to be) sold by plan: only then is a workspace's plan read. */
+    public static function soldByPlan(): bool
+    {
+        foreach (self::raw()['changes'] as $changes) {
+            foreach ($changes as $change) {
+                if ($change['state'] === Rule::STATE_PLANS) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public static function now(): int
     {
         return CarbonImmutable::now()->getTimestamp();
