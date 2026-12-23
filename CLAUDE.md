@@ -12,7 +12,10 @@ ones, and expects security, load and edge cases checked before he merges.
 |---|---|
 | Product plan, milestones, every feature as an issue | `docs/plan/PLAN.md` (GitHub issues are generated from it) |
 | Architecture decisions | `docs/architecture/adr/` (0009 BSP first, 0010 scale path, 0011 Hostinger first, 0012 organizations, 0013 HQ, 0014 System Lab, 0015 replicas and shards) |
-| Runbooks (deploy, backups, failover, edge, shared host) | `docs/runbooks/` |
+| Runbooks (deploy, releasing a feature, backups, failover, edge, shared host) | `docs/runbooks/` |
+| Release notes with the owner's steps | `docs/releases/` |
+| User guides (sellers, HQ handbook): change them with the screen | `docs/guides/README.md` |
+| The UI: foundation, kit, visual checks | `docs/frontend/` |
 | Security review and its fixes | `docs/security/2026-11-review.md` |
 | HTTP API contract (source of truth) | `packages/contracts/openapi/trik.v1.yaml` |
 | Event contracts | `packages/contracts/events/*.schema.json` |
@@ -223,27 +226,24 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
-**State after v1.7.0** (to be published from main after #565; its checklist is `docs/releases/v1.7.0.md`; v1.6.0 was
-published 2026-12-14 from `d78c08a`): production gains the inbox tools screens (notes, mentions, quick replies, tags,
-snooze, saved views, bulk actions), teams, working hours and smart assignment with agent status and response targets,
-masked phones for roles without `contacts.pii.view`, customers (profile, value and tier, risk flags, block list,
-timeline, custom fields, CSV import and export, list filters), plans and prices editable in HQ with a daily broadcast
-limit per plan and campaigns that continue tomorrow, WhatsApp onboarding, templates and number health (flag
-`whatsapp_onboarding`), message costs and budgets and reports (flag `reports`), click-to-chat links, QR codes, the
-website button and attribution, the confirmation power-ups (flags `risk_actions`, `deposits`, `deposit_links`,
-`call_queue`, `confirmation_ladder`, `order_checks`, `upsell`) and the store connectors WooCommerce, Google Sheets and
-custom API, with Shopify completed (flags `commerce_woocommerce`, `commerce_sheets`, `commerce_custom`, on top of
-`commerce`). All new flags are `none` in production. Before enabling Sheets or WooCommerce for a pilot, do the security
-follow-ups in the release notes. Behind flags since v1.6.0 (default `none`): `campaigns`, `billing` (no real gateway
-yet), `commerce`, `risk`. Not done: real payment gateways and couriers (#149, #202), the APP_KEY rotation itself, the
-Redis cutover in production (a locked owner step), Meta templates for address requests, shipping and reviews.
+**v1.7.0 is live** (published 2026-12-22 from `0fa3098`). It contains everything merged up to #602: what
+`docs/releases/v1.7.0.md` describes, both parts. Nearly every feature since v1.6.0 is off in production (`none`); the full
+list of keys is in `config/trik.php`. Owner steps still open are in the table at the top of that file: the Redis roles
+cutover first (Ansible refuses `--tags app` until then), then the tombstone key, the shared `app_private` volume, JSON logs
+and encrypted sessions.
+
+**v1.8.0 is next** (from `next/ui`, through `main`; notes and the owner's steps in `docs/releases/v1.8.0.md`): the UI refresh of
+every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #623). New flags, `none` in
+production: `notifications`, `command_bar`, `order_exports`, `customer_pages`. From this release features are released in
+**HQ › Features**, not with `FEATURE_*` settings: `docs/runbooks/feature-rollout.md`. Not done: real payment gateways and
+couriers (#149, #202), showing the website chat inside a shop's site (the edge forbids framing the app), the APP_KEY
+rotation itself, Meta templates for address requests, shipping and reviews.
 
 Marketing site: `apps/landing` (static Nuxt, Arabic first, `/en`), see its README. Every call to action opens a WhatsApp
 chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy in
 `apps/landing/i18n/locales/{ar,en}.json` in step, and keep the brand rules (lime only for "confirmed", never on light).
 
-Runbook: `docs/runbooks/deploy.md` (server, Cloudflare, DNS, email, releases, rollback). Feature flags `commerce`, `risk`, `campaigns` and `billing`
-default to `none`: turn them on per pilot workspace in HQ.
+Runbook: `docs/runbooks/deploy.md` (server, Cloudflare, DNS, email, releases, rollback).
 
 **Trik HQ** (trikhq.cloud, behind Cloudflare Access; ADR 0013, epic #414) is on `main`:
 - **Accounts:** viewing and diagnostics; suspend and reactivate; account actions; workspace deletion (two staff, 24 h).
@@ -272,15 +272,11 @@ Dependabot bumps both together).
 **Still open:**
 - support sessions and impersonation (A4), after a penetration test;
 - the desk's WhatsApp channel (Trik's support number) and its later phases (D3–D6);
-- per-account limit overrides, the last part of HQ account actions (#424; the other actions are built);
 - the legal review of privacy and terms 1.1 (#430).
 
 **Release v1.4.0** (2026-12-13) ships the fix for the failed-jobs flood (#478), the security updates (#493), the HQ
 workspace page fix (#492) and the small fixes (#498). Database HA (`infra/docker/ha`, #485) is in the repo, not in
 production. Off-server backups (pgBackRest repo2) and the status Worker still need credentials from Abdo.
-
-**HQ per-account limit overrides** (#502, closes #424) are on main. Open work (PRs #505, #511, #512, #513, `wip/` branches
-for #504 and #514, and planned tracks for #515, ops alerts and Campaigns v1) is described in `docs/agents/HANDOFF.md`.
 
 Next: pilot installs (#335) once the Shopify app exists; infra (#346, #350, #352, #360–#362, mostly needs the server);
 the mobile app. (The real-time token endpoint, `POST /v1/realtime/token`, and team invitations already exist.)

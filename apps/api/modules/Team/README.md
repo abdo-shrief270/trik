@@ -235,6 +235,7 @@ inside each workspace; suspended workspaces wait). `team:tick --prune` daily at 
 
 ## Not yet
 
+- Screens for branches in the web app (the API is below).
 - Routing new conversations to a team by number or keyword (today a person moves them; reopened ones keep theirs).
 - Skills-based routing; a resolution-time target; warnings before a target is missed (only the breach is sent).
 - Placeholders in welcome and away texts (`{name}`).

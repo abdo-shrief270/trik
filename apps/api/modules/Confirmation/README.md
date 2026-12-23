@@ -179,6 +179,5 @@ deposit, done…) in one query for the page.
 
 ## Not yet
 
-- Writing the confirmed / cancelled status back to the store (with the connectors, #332 #117).
 - A real SMS provider for the ladder's SMS step (only the fake sender exists).
 - Writing an accepted add-on back to the store.

@@ -270,7 +270,6 @@ currency, for the true profit of its order (#220).
 ## Not yet
 
 - Bosta checked against its live API (a sandbox account), and more couriers (Mylerz, Aramex, J&T).
-- Screens in the web app for accounts, handoff, labels, settlements, scorecard, rescue and returns (API only so far).
 - Refunds through a payment gateway for returns (recorded only).
 
 ## Delivery rescues in one list (W9)

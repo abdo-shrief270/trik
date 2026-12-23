@@ -3,7 +3,7 @@
 The developer platform (WP24): workspace API keys with scopes (#286), webhook subscriptions (#285), the messaging API
 (#146), the one-time code API (#287), developer tools (#288: the public OpenAPI document, a Postman collection, the
 sandbox, the guide), REST hooks for Zapier, Make and n8n (#208) and the order-tracking data for widgets (#289, in the
-Orders module). API only: the Settings › Developers screens are still to do.
+Orders module). The screens are Settings › Developers in the seller app.
 
 **Phase:** Growth  ·  **Table prefix:** `developer_`  ·  **Feature flag:** `developer_api` (`FEATURE_DEVELOPER_API`;
 `none` in production, `all` elsewhere)
@@ -169,5 +169,4 @@ Polling triggers for Zapier, Make and n8n use `updated_since` and the records' i
 
 ## Not done here
 
-The Settings › Developers screens, the embeddable order-tracking widget and a Zapier / Make app
-listing (an owner step) are to do.
+The embeddable order-tracking widget and a Zapier / Make app listing (an owner step) are to do.

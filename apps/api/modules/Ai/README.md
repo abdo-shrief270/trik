@@ -188,7 +188,8 @@ Roles: agents and supervisors get `ai.assist.use`; supervisors and read-only mem
 
 ## Not done
 
-- The web screens (composer buttons, settings, knowledge, review queue, results) and mobile.
+- In the web app: voice note transcripts, the template category advice, and pausing or resuming the agent in one chat. The
+  suggested reply, rewriting, the summary, settings, knowledge, review and results have their screens. Mobile.
 - A real speech-to-text adapter and a real embeddings adapter (both behind the same interface).
 - Transcripts in inbox search (#232: the transcript is stored and shown; search reads message text only).
 - PDF/Office documents as knowledge (needs a text extractor).

@@ -33,32 +33,33 @@ const orders = await call(api.GET('/orders', { params: { ...inWorkspace(), query
   contract).
 - Pages are signed-in only unless they say `definePageMeta({ auth: 'guest' | 'public' })`.
 
-## What's built
+## What's here
 
-Sign-up, sign-in, forgot and reset password, the email-verified page (#36); the shell with the icon rail,
-workspace switcher with badges, account menu and verification banner (#35); home with where work is waiting
-and a live setup checklist; settings with language and signed-in devices; base components in `layers/ui`
-(#34); the typed client and error handling (#37). The **shared inbox** (`layers/inbox`): filters, conversations,
-chat with the 24-hour window, replies, assignment, close/reopen, the order bar and the customer's orders with
-confirm/cancel. The **confirmation board** (`layers/confirmations`): stages with counts, filters (owner,
-governorate, risk, amount, dates), bulk confirm/remind/cancel with per-order results, an order drawer with the
-WhatsApp confirmation run and the timeline, and the **confirmation rules** page. **Orders** (`layers/orders`): the
-list (status and "address needs fixing" filters), the order page (items and totals, note, owner, address edit and
-flag, confirm/cancel, confirmation run and timeline) and **New order** for orders taken on a call or in a chat.
-**Settings** (`layers/settings`, with a section nav): account, **Stores** (connect Shopify or EasyOrders, the first import's
-progress, what Trik writes back, disconnect, re-import; handles the platforms' redirects back), **Refusal risk** (threshold
-and per-rule points), **Privacy requests** (store platforms' data and erasure requests, export download). Orders show their
-refusal risk and top reasons (`OrderRisk`). Sections whose feature isn't rolled out for the workspace say so. **Team** (members, roles,
-invitations; `/invite/[token]` joins). **Live updates** (`useRealtime`, `plugins/realtime.client.ts`): one Centrifugo
-connection per tab for the current workspace, with a token from `POST /realtime/token`. Badges, the inbox list, the open
-chat and the board refetch on `badges.updated`, `conversation.updated`, `order.updated` and `confirmation.escalated`
-(`onRealtime`), and poll only while it is down; the open chat still checks every 30 s for delivery ticks.
-**Settings pack:** feature flags from `GET /workspace/features` (`useFeatures()`: navigation, settings sections and
-pages of a feature that is off are hidden); the built-in roles with their descriptions and a "what can this role do?"
-summary in the invite and change-role pickers; the **audit log** (`/settings/audit`: person, action or group, days on
-the workspace's clock); the account's **language** (`useLanguage()`, saved with `PATCH /auth/me`); **Workspace**
-settings (time zone with search, currency); **Organisation** (rename); **Contacts** (`layers/contacts`, phone search,
-also on the orders list); Ctrl / Cmd + 1…9 switches workspace. Not yet: dark mode.
+Every screen sits in the same shell (`app/layouts/default.vue`): a slim icon rail, a side panel with the page's views and
+filters, the page, and an end panel for the picked row. On a phone: the tabs Home, Inbox, Confirm, Orders and More, and
+panels that open as sheets. Ctrl+K / Cmd+K opens the command bar. Light and dark, Arabic and English.
+
+| Area | Layer | Pages |
+|---|---|---|
+| Home, support, help, customer pages | `app/pages` | `/`, `/support`, `/help`, `/more`, `/pay/<token>`, `/track/<token>` (the last two never load a seller's session) |
+| Sign-in | `auth` | `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/verified`, `/invite/<token>` |
+| Guided setup | `onboarding` | `/setup`, `/settings/whatsapp-problems` |
+| Inbox | `inbox` | `/inbox`, `/inbox/comments`, `/contacts/duplicates`, `/notifications`, quick replies, tags, `/widget/<key>` |
+| Confirmation | `confirmations` | `/confirmations`, `/confirmations/calls`, `/confirmations/settings` |
+| Orders | `orders` | `/orders`, one order, `/orders/new`, `/orders/returns`, `/orders/labels` |
+| Customers | `contacts`, `crm` | `/contacts`, one customer, `/contacts/import`, segments, deals, tasks, customer fields |
+| Products | `products` | `/products` |
+| Growth | `campaigns`, `automations` | `/campaigns` (new, one, consent), `/automations` (builder, runs) |
+| Reports | `analytics`, `team` | `/reports` and one page per report, `/results`, the live team view, quality |
+| Settings | `settings`, `billing` | `/settings/…`, one `SettingsFrame` per section |
+| The kit | `ui` | `Ui*` components, tokens, formatters; shared with Trik HQ |
+
+**Features.** `useFeatures()` (from `GET /workspace/features`) decides what shows: on, locked in a bigger plan, coming soon or
+hidden. Most areas above are off in production until Trik turns them on (`docs/runbooks/feature-rollout.md`).
+
+**Live updates** (`useRealtime`, `plugins/realtime.client.ts`): one Centrifugo connection per tab for the current workspace,
+with a token from `POST /realtime/token`. Badges, lists, the open chat and the board refetch on its events (`onRealtime`) and
+poll only while it is down.
 
 ## Layout
 
@@ -66,18 +67,8 @@ The app is split into **Nuxt layers**, one per product area, so each area owns i
 
 ```
 apps/web/
-├── app/                   # Shell: app.vue, default layout, global middleware
-├── layers/
-│   ├── ui/                # Design system: Trik tokens, base components (Button, Chip, Table, Drawer…)
-│   ├── auth/              # Sign-in, workspace switcher
-│   ├── onboarding/        # WhatsApp signup, store, gateway, couriers, rules, team
-│   ├── inbox/             # Conversations, order bar, side panel
-│   ├── confirmations/     # Confirmation desk, ladder, call queue
-│   ├── orders/            # Order list and order page
-│   ├── campaigns/         # Broadcasts, templates, segments
-│   ├── automations/       # Flow builder
-│   ├── analytics/         # Profit, funnel, couriers, team
-│   └── settings/          # Workspace, billing, developers, compliance
+├── app/                   # Shell: app.vue, layouts, global middleware, home, support, customer pages
+├── layers/                # One folder per area (the table above)
 ├── i18n/locales/          # ar.json, en.json
 ├── public/
 └── tests/                 # Vitest unit tests, Playwright end-to-end tests, visual checks (pnpm visual)
@@ -86,12 +77,12 @@ apps/web/
 ## Rules
 
 - Before a PR that touches a screen: `pnpm visual` (screenshots of web, admin and landing in Arabic and English at
-  1440 and 390 px; fails on sideways scrolling, unnamed controls and unlabelled fields). See
+  1440, 1024 and 390 px, light and dark; fails on sideways scrolling, unnamed controls and unlabelled fields). See
   `docs/frontend/visual-checks.md`. CI does not run it yet.
 - Colours, fonts and spacing come only from `packages/design-tokens`. No hard-coded hex values.
 - Every string goes through i18n. Use logical CSS properties (`margin-inline-start`) so RTL works without extra code.
 - Server state through a typed API client generated from `packages/contracts/openapi`.
-- Real-time updates through Centrifugo channels, never polling.
+- Real-time updates through Centrifugo channels; polling only while it is down.
 
 The design system (tokens, formatters, every `Ui*` component, the RTL and Western-digit rules) is documented in
 `docs/frontend/ui-kit.md`; `/dev/kit` in `pnpm dev` shows all of it live.

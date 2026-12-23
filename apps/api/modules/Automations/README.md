@@ -1,7 +1,7 @@
 # Automations
 
-Rules, flows and journeys (WP21: #245, #240), keyword and FAQ answers (#131) and the recipe library (#130). API only:
-the builder screens are still to do.
+Rules, flows and journeys (WP21: #245, #240), keyword and FAQ answers (#131) and the recipe library (#130). The
+seller app's screens are `apps/web/layers/automations` (list, builder, runs).
 
 **Phase:** Growth  ·  **Table prefix:** `automations_`  ·  **Feature flag:** `automations` (`FEATURE_AUTOMATIONS`;
 `none` in production, `all` elsewhere)
@@ -272,7 +272,7 @@ migration (new tables: no locks on existing ones).
 
 ## Not done yet
 
-The builder screens (UI); forms in flows (#249); surveys and NPS (#255); retargeting audiences (#241); coupons
+Forms in flows (#249); surveys and NPS (#255); retargeting audiences (#241); coupons
 (#242); triggers for payments, low stock, ad clicks, comments and
 pipeline stages; steps that create or change orders or hand over to an AI agent; signed webhook payloads; A/B splits
 and goals; per-step rate limits other than the daily cap.
