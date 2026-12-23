@@ -108,3 +108,13 @@ describe('maintenance mode (#434)', function (): void {
         asUser($this->seller)->getJson('/v1/admin/announcements')->assertNotFound();
     });
 });
+
+it('keeps the moment of an announcement or planned maintenance written with a time offset', function (): void {
+    $admin = paSignIn(paUser(PlatformRole::Admin));
+    $at = now()->addHours(5)->startOfSecond();
+    $r = paAs($admin)->postJson('/v1/admin/announcements', ['tone' => 'info', 'body_ar' => 'نص تجربة', 'body_en' => 'A test', 'reason' => 'probe it', 'starts_at' => $at->copy()->setTimezone('+03:00')->toIso8601String()]);
+    expect([$r->status(), $r->json('data.starts_at')])->toBe([201, $at->copy()->utc()->toIso8601String()]);
+    $m = paAs($admin)->postJson('/v1/admin/status/incidents', ['kind' => 'maintenance', 'status' => 'scheduled', 'impact' => 'minor', 'components' => ['api'], 'title_ar' => 'صيانة مخططة', 'title_en' => 'Planned', 'body_ar' => 'تحديث', 'body_en' => 'Upgrade',
+        'scheduled_start' => $at->copy()->setTimezone('+03:00')->toIso8601String(), 'scheduled_end' => $at->copy()->addHour()->setTimezone('+03:00')->toIso8601String()]);
+    expect([$m->status(), $m->json('data.scheduled_start')])->toBe([201, $at->copy()->utc()->toIso8601String()]);
+});

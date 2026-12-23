@@ -37,6 +37,12 @@ final class DeletionsController
         return response()->json(['data' => $deletions->present($deletions->request($workspace, $in['reason'], $in['confirm_name']))], 201);
     }
 
+    /** Counts of what the deletion removes, before an owner approves it (ui-refresh H10). */
+    public function impact(string $deletion, WorkspaceDeletions $deletions): JsonResponse
+    {
+        return response()->json(['data' => $deletions->impact($this->id($deletion))]);
+    }
+
     public function approve(string $deletion, WorkspaceDeletions $deletions): JsonResponse
     {
         return response()->json(['data' => $deletions->present($deletions->approve($this->id($deletion)))]);
