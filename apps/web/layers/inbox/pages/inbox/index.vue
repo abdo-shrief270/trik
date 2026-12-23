@@ -498,10 +498,11 @@ function focusView(v: View) {
 watch(view, (v, was) => !md.value && v !== was && nextTick(() => focusView(v)))
 // The chat arrives after its outline: the outline's back button had focus and is gone.
 watch(() => chat.conversation.value?.id, (id) => id && !md.value && nextTick(() => (document.activeElement === document.body || !document.activeElement) && focusView(view.value)))
-// From 1200 px the new order is a column beside the chat: the keyboard goes there with it, and back to the reply.
+// The new order is a column beside the chat, or a drawer on a tablet: the keyboard goes there with it (once it is
+// open), and back to the reply.
 watch(ordering, (on) => {
-  if (!desk.value) return
-  void nextTick(() => {
+  if (!md.value) return
+  requestAnimationFrame(() => {
     if (on) quietFocus(document.querySelector<HTMLElement>('[data-order-form] [data-order-title]'))
     else if (!document.activeElement || document.activeElement === document.body) chatView.value?.focusComposer()
   })
