@@ -67,6 +67,12 @@ const minuteOptions = (current: number | undefined) => withCurrent([15, 30, 60, 
 
 const errors = ref<Record<string, string>>({})
 const refused = useRefusedTemplates()
+// another template or another language: what was refused about the last one isn't true of this one
+const TEMPLATES = ['template_name', 'template_language', 'reminder_template_name', 'address_template_name'] as const
+watch(() => TEMPLATES.map((k) => draft.value?.[k]), (now, was) => {
+  const other = TEMPLATES.filter((_, i) => now[1] !== was[1] || now[i] !== was[i]) as string[] // [1]: the language, which all of them share
+  if (other.length) errors.value = Object.fromEntries(Object.entries(errors.value).filter(([k]) => !other.includes(k)))
+})
 function explain(e: unknown): string | undefined {
   const wrong = refused(e)
   if (wrong) {
