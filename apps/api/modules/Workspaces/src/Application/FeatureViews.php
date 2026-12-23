@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Modules\Workspaces\Domain\FeatureNames;
 use Modules\Workspaces\Infrastructure\Notifications\FeatureNoticeMail;
+use stdClass;
 
 /**
  * What sellers see of feature flags v2 (FLAGS.md, "What sellers get"): per feature, `on`, `locked` (in a bigger plan),
@@ -152,6 +153,7 @@ final class FeatureViews
      */
     public function sendReadyNotices(string $url, int $limit = 500): int
     {
+        /** @var list<stdClass> $waiting */
         $waiting = Catalog::select('select id, workspace_id, feature from workspaces_feature_waiting(?)', [$limit]);
         $sent = 0;
         foreach ($waiting as $mark) {
