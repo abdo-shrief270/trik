@@ -63,7 +63,9 @@ export function writeFlow(flow: Flow): Definition {
     }),
   }
 }
-export const sameFlow = (a: Flow, b: Flow) => JSON.stringify(writeFlow(a)) === JSON.stringify(writeFlow(b))
+/** The order of an object's keys means nothing (the database gives them back in its own order); the order of a list does. */
+const canonical = (v: unknown): string => JSON.stringify(v, (_, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x))
+export const sameFlow = (a: Flow, b: Flow) => canonical(writeFlow(a)) === canonical(writeFlow(b))
 
 // ---- where steps go -----------------------------------------------------------------------------------------------------
 

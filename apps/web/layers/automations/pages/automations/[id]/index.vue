@@ -16,7 +16,7 @@ const { put } = useAutomations()
 
 const ed = useAutomationEditor(id, put)
 provide(AUTOMATION_EDITOR, ed)
-const { automation, error, loading, flow, selected, step, checked, past, busy, failure, editable, dirty, issues } = ed
+const { automation, error, loading, flow, selected, step, checked, past, future, busy, failure, editable, dirty, issues } = ed
 const { busy: acting, pause, resume, archive } = useAutomationActions((a) => { ed.show(a); put(a) })
 useHead({ title: () => `${automation.value?.name ?? t('automations.title')} · ${t('brand.name')}` })
 
@@ -42,11 +42,12 @@ onBeforeRouteUpdate(async (to) => to.params.id === route.params.id || !dirty.val
 const guard = (e: BeforeUnloadEvent) => { if (dirty.value) e.preventDefault() }
 onMounted(() => window.addEventListener('beforeunload', guard))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', guard))
-// Ctrl / Cmd + Z undoes a change to the flow; inside a field it stays the field's own undo
+// Ctrl / Cmd + Z undoes a change to the flow, with Shift (or Ctrl + Y) it comes back; inside a field it stays the field's own undo
 const onUndo = (e: KeyboardEvent) => {
-  if (e.code !== 'KeyZ' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || isTypingTarget(e.target as HTMLElement | null)) return
+  const way = !(e.ctrlKey || e.metaKey) || e.altKey ? null : e.code === 'KeyZ' ? (e.shiftKey ? 'redo' : 'undo') : e.code === 'KeyY' && e.ctrlKey && !e.shiftKey ? 'redo' : null
+  if (!way || isTypingTarget(e.target as HTMLElement | null) || document.querySelector('dialog[open]')) return
   e.preventDefault()
-  ed.undo()
+  ed[way]()
 }
 onMounted(() => window.addEventListener('keydown', onUndo))
 onBeforeUnmount(() => window.removeEventListener('keydown', onUndo))
@@ -92,6 +93,7 @@ async function doArchive() {
         <UiMenu v-if="editable" :label="t('campaigns.menu.of', { name: automation.name })" placement="end" width="w-56">
           <template #trigger="{ toggle, attrs }"><UiButton icon="more" :label="t('campaigns.menu.of', { name: automation.name })" variant="ghost" size="sm" v-bind="attrs" @click="toggle" /></template>
           <template #default="{ close: shut }">
+            <UiMenuItem v-if="future.length" icon="refresh" data-redo @click="shut(); ed.redo()">{{ t('automations.redo') }}</UiMenuItem>
             <UiMenuItem icon="edit" @click="shut(); openRename()">{{ t('automations.rename') }}</UiMenuItem>
             <UiMenuItem v-if="automation.status === 'active'" icon="ban" :disabled="!!acting" @click="shut(); pause(automation)">{{ t('automations.pause') }}</UiMenuItem>
             <UiMenuItem v-if="automation.status === 'paused'" icon="bolt" :disabled="!!acting" @click="shut(); resume(automation)">{{ t('automations.resume') }}</UiMenuItem>

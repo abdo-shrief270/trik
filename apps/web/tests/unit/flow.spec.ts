@@ -17,6 +17,14 @@ describe('reading and writing a definition', () => {
     expect(sameFlow(f, readFlow(writeFlow(f)))).toBe(true)
   })
 
+  it('takes the same flow for the same, whatever order the database gives its keys back in', () => {
+    const f = flow({ id: 'a', type: 'send_text', text: { ar: 'x', en: 'y' } }, wait('b'))
+    const back = { ...f, steps: [{ type: 'send_text' as const, text: { en: 'y', ar: 'x' }, next: 'b', id: 'a' }, f.steps[1]!] }
+    expect(sameFlow(f, back)).toBe(true)
+    expect(sameFlow(f, { ...f, steps: [...f.steps].reverse() })).toBe(false)
+    expect(sameFlow(f, updateStep(f, 'b', { minutes: 6 }))).toBe(false)
+  })
+
   it('reads an empty draft, and PHP\'s [] for an empty object', () => {
     expect(readFlow(null)).toMatchObject({ trigger: null, steps: [], conditions: [], onOrder: false })
     expect(readFlow({ exit: [], settings: [] } as unknown as Definition).settings).toEqual({ purpose: 'utility', cooldown_minutes: 0, once_per_contact: false })

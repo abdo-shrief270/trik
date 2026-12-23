@@ -28,6 +28,8 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
   const refused = ref<Issue[]>([])
   const checked = ref(false)
   const past = shallowRef<Flow[]>([])
+  /** What was undone, to put back; a new edit empties it. */
+  const future = shallowRef<Flow[]>([])
   const busy = ref<'save' | 'publish' | null>(null)
   const failure = ref<string | null>(null)
 
@@ -37,10 +39,16 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
   const issuesOf = (at: string) => issues.value.filter((i) => i.at === at)
   const step = computed(() => flow.value.steps.find((s) => s.id === selected.value) ?? null)
 
+  /** The automation as an action answered it: its state and name. What this page read of the draft stays what edits are compared to. */
   function show(a: AutomationDetail) {
+    if (a.id !== id.value) return
     automation.value = a
-    saved.value = readFlow(a.definition)
     onChange(a)
+  }
+  /** The same, and its draft is the one this page now has. */
+  function adopt(a: AutomationDetail) {
+    show(a)
+    saved.value = readFlow(a.definition)
   }
   async function load() {
     const asked = id.value
@@ -51,13 +59,13 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
     selected.value = null
     refused.value = []
     checked.value = false
-    past.value = []
+    past.value = future.value = []
     failure.value = null
     const at = { params: { ...inWorkspace(), path: { automation: asked } } }
     try {
       const a = (await call(useApi().GET('/automations/{automation}', at))).data
       if (asked !== id.value) return
-      show(a)
+      adopt(a)
       flow.value = readFlow(a.definition)
       // how many customers reached each step: the flow is complete without it
       if (a.published_version) void call(useApi().GET('/automations/{automation}/stats', at)).then((r) => { if (asked === id.value) stats.value = r.data }).catch(() => {})
@@ -67,7 +75,12 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
       if (asked === id.value) loading.value = false
     }
   }
-  watch([id, () => session.workspaceId], ([, ws], before) => (before && before[1] && ws !== before[1] ? void navigateTo('/automations') : void load()), { immediate: true })
+  watch([id, () => session.workspaceId], ([, ws], before) => {
+    if (!before?.[1] || ws === before[1]) return void load()
+    // another workspace: this automation can't be saved any more, so there is nothing to ask about on the way out
+    flow.value = saved.value
+    void navigateTo('/automations')
+  }, { immediate: true })
 
   // ---- edits --------------------------------------------------------------------------------------------------------
   let lastKey = ''
@@ -76,18 +89,30 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
     if (!editable.value || next === flow.value) return
     if (!key || key !== lastKey) past.value = [...past.value.slice(-49), flow.value]
     lastKey = key
+    future.value = []
     flow.value = next
     refused.value = []
     failure.value = null
   }
   function undo() {
     const before = past.value.at(-1)
-    if (!before) return
+    if (!before || !editable.value) return
     past.value = past.value.slice(0, -1)
+    future.value = [...future.value, flow.value]
+    turnTo(before)
+  }
+  function redo() {
+    const next = future.value.at(-1)
+    if (!next || !editable.value) return
+    future.value = future.value.slice(0, -1)
+    past.value = [...past.value, flow.value]
+    turnTo(next)
+  }
+  function turnTo(f: Flow) {
     lastKey = ''
-    flow.value = before
+    flow.value = f
     refused.value = []
-    if (selected.value !== 'trigger' && !before.steps.some((s) => s.id === selected.value)) selected.value = null
+    if (selected.value !== 'trigger' && !f.steps.some((s) => s.id === selected.value)) selected.value = null
   }
   const setFlow = (patch: Partial<Flow>, key?: string) => change({ ...flow.value, ...patch }, key)
   const setStep = (sid: string, patch: Partial<Step>) => change(updateStep(flow.value, sid, patch), `step:${sid}:${Object.keys(patch).join()}`)
@@ -104,7 +129,9 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
     if (r.removed.length > 1 && !(await confirm({ title: t('automations.remove.title'), body: t('automations.remove.body', { n: r.removed.length - 1 }, r.removed.length - 1), confirmLabel: t('automations.remove.action'), tone: 'danger' }))) return false
     change(r.flow)
     if (r.removed.includes(selected.value ?? '')) selected.value = null
-    toast.info(t('automations.remove.done'), { action: { label: t('ui.undo'), onClick: undo } })
+    // the toast's Undo is for this removal only: gone as soon as something else changes
+    const shown = toast.info(t('automations.remove.done'), { action: { label: t('ui.undo'), onClick: () => { if (flow.value === r.flow) undo() } } })
+    const stop = watch(flow, () => { toast.dismiss(shown); stop() }, { flush: 'sync' })
     return true
   }
   const move = (sid: string, dir: 'up' | 'down') => change(moveStep(flow.value, sid, dir))
@@ -113,17 +140,41 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
   function explain(e: unknown, sent: ReturnType<typeof writeFlow>) {
     if (!(e instanceof ApiError)) return void (failure.value = t('errors.generic'))
     failure.value = t(automationError(e.problem))
-    if (e.status === 422) refused.value = refusedIssues(e.problem.errors, sent)
+    if (e.status === 422) {
+      refused.value = refusedIssues(e.problem.errors, sent)
+      checked.value = true // a draft with an empty step is refused too: every step says what it misses
+    }
     // the publisher lacks what a step needs: the step is named
     if (e.code === 'missing-permission' && typeof e.problem.extra?.step === 'string') refused.value = [{ at: e.problem.extra.step, code: 'permission' }]
     const at = refused.value[0]?.at
     if (at && at !== 'flow') selected.value = at
   }
   const path = () => ({ params: { ...inWorkspace(), path: { automation: id.value } } })
+  /**
+   * The API keeps the last draft it is given, so before giving it ours: is its draft still the one read here? If someone
+   * else saved in between, with nothing changed here theirs is shown; with changes here the person decides.
+   */
+  async function unmoved(): Promise<boolean> {
+    const asked = id.value
+    const a = (await call(useApi().GET('/automations/{automation}', path()))).data
+    if (asked !== id.value) return false
+    if (sameFlow(readFlow(a.definition), saved.value)) return true
+    if (dirty.value) return confirm({ title: t('automations.conflict.title'), body: t('automations.conflict.body'), confirmLabel: t('automations.conflict.mine'), cancelLabel: t('ui.cancel'), tone: 'danger' })
+    adopt(a)
+    flow.value = readFlow(a.definition)
+    past.value = future.value = []
+    selected.value = null
+    failure.value = t('automations.conflict.theirs')
+    return false
+  }
   async function put(): Promise<boolean> {
     const sent = writeFlow(flow.value)
+    const asked = id.value
     try {
-      show((await call(useApi().PATCH('/automations/{automation}', { ...path(), body: { definition: sent } }))).data)
+      if (!(await unmoved())) return false
+      const a = (await call(useApi().PATCH('/automations/{automation}', { ...path(), body: { definition: sent } }))).data
+      if (asked !== id.value) return false
+      adopt(a)
       // what was typed while it was saving is kept, as an unsaved change
       return true
     } catch (e) {
@@ -158,11 +209,12 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
         body: [t(live ? 'automations.publish.bodyLive' : 'automations.publish.body'), sends(flow.value) ? t('automations.publish.fees') : ''].filter(Boolean).join(' '),
         confirmLabel: t('automations.publish.action'),
       })
-      if (!ok || (dirty.value && !(await put()))) return
+      if (!ok || !(dirty.value ? await put() : await unmoved())) return
       const now = (await call(useApi().POST('/automations/{automation}/publish', path()))).data
-      show(now)
-      flow.value = readFlow(now.definition)
-      past.value = []
+      if (now.id !== id.value) return
+      // what was edited while it was being published stays, as an unsaved change
+      adopt(now)
+      if (!dirty.value) past.value = future.value = []
       checked.value = false
       toast.success(t('automations.toast.published'))
     } catch (e) {
@@ -175,7 +227,7 @@ export function useAutomationEditor(id: Ref<string>, onChange: (a: AutomationDet
     show((await call(useApi().PATCH('/automations/{automation}', { ...path(), body }))).data)
   }
 
-  return { automation, error, loading, flow, stats, selected, step, checked, past, busy, failure, editable, dirty, issues, issuesOf, load, show, undo, setFlow, setStep, setTrigger, add, remove, move, save, publish, rename }
+  return { automation, error, loading, flow, stats, selected, step, checked, past, future, busy, failure, editable, dirty, issues, issuesOf, load, show, undo, redo, setFlow, setStep, setTrigger, add, remove, move, save, publish, rename }
 }
 
 export type AutomationEditor = ReturnType<typeof useAutomationEditor>
