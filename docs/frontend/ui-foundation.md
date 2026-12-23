@@ -51,7 +51,8 @@ Light, dark, or "same as my device". The choice is kept per person on the device
 - `dark:` exists as a variant for the rare element that must be hidden or shown by theme. Colours never need it.
 - **Printed pages** are always light: the dark values are not generated for print, so there is nothing to do. (The
   courier label and the PDF invoice come from the API and were never themed.)
-- The landing site has no dark theme yet (it never sets `data-theme`): that is the landing builder's call.
+- The landing site and the status page follow the device: their builds rewrite the dark block to
+  `prefers-color-scheme: dark` (`apps/landing/modules/theme`, `services/status-worker/src/build/deviceTheme.ts`).
 - The theme is not saved to the account: there is no field for it in `PATCH /auth/me` (see the PR, "needs an API").
 
 ### Colour roles
