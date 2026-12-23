@@ -100,7 +100,7 @@ const need = computed(() => (['number', 'facebook', 'details'] as const).map((k)
           <ul v-if="tablet || open === g.id">
             <li v-for="c in g.codes" :id="c" :key="c" class="grid gap-x-6 gap-y-1.5 border-b border-line-soft px-4 py-3 last:border-b-0 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_auto]" :class="c === now ? 'bg-surface-selected' : ''" :aria-current="c === now ? 'true' : undefined">
               <div><p class="font-semibold">{{ text(c).title }} <UiChip v-if="c === now" tone="bad">{{ t('setup.problems.yours') }}</UiChip></p><p class="text-caption text-muted">{{ text(c).body }}</p></div>
-              <p><span class="font-semibold md:sr-only">{{ t('whatsapp.onboard.next') }} </span>{{ text(c).next }}</p>
+              <p><span class="font-semibold md:sr-only">{{ t('whatsapp.onboard.next') }}</span>{{ ' ' }}{{ text(c).next }}</p>
               <div class="md:text-end">
                 <UiButton v-if="target(c)" variant="secondary" size="sm" :to="target(c)!">{{ button(c) }}</UiButton>
                 <UiButton v-else-if="mayConnect" variant="secondary" size="sm" @click="act">{{ button(c) }}</UiButton>
