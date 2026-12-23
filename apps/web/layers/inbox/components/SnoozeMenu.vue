@@ -5,7 +5,7 @@ import { MENU_ITEM, customUntil, laterToday, snoozeBounds, type SnoozeChoice } f
  * Snooze until: later today, tomorrow 9:00, next week 9:00, or a date and time. Times are the workspace's (its time
  * zone, never the browser's): the presets are resolved by the API, a custom time is sent without an offset.
  */
-const props = withDefaults(defineProps<{ timeZone: string; disabled?: boolean; placement?: 'start' | 'end' }>(), { disabled: false, placement: 'start' })
+const props = withDefaults(defineProps<{ timeZone: string; disabled?: boolean; placement?: 'start' | 'end'; /** Only the clock (the chat header). */ compact?: boolean }>(), { disabled: false, placement: 'start', compact: false })
 const emit = defineEmits<{ pick: [SnoozeChoice] }>()
 const { t, locale } = useI18n()
 
@@ -41,7 +41,10 @@ function saveCustom() {
 <template>
   <UiMenu :label="t('inbox.snooze.label')" :placement="placement" width="w-64">
     <template #trigger="{ toggle, attrs }">
-      <UiButton variant="secondary" size="sm" data-tool="snooze" :disabled="disabled" v-bind="attrs" @click="opening(toggle)">
+      <UiTooltip v-if="compact" :text="t('inbox.snooze.action')" keys="S">
+        <UiButton variant="secondary" size="sm" icon="clock" :label="t('inbox.snooze.action')" data-tool="snooze" :disabled="disabled" v-bind="attrs" @click="opening(toggle)" />
+      </UiTooltip>
+      <UiButton v-else variant="secondary" size="sm" data-tool="snooze" :disabled="disabled" v-bind="attrs" @click="opening(toggle)">
         <UiIcon name="clock" :size="16" />{{ t('inbox.snooze.action') }}<UiIcon name="chevronDown" :size="14" />
       </UiButton>
     </template>

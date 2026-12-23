@@ -740,7 +740,7 @@
     "windowClosedShort": "24h window closed",
     "reply": "Reply",
     "replyLabel": "Your reply",
-    "placeholder": "Type a reply, or / for a quick reply…",
+    "placeholder": "Type a reply, or / for saved replies",
     "enterHint": "Enter to send · Shift+Enter for a new line",
     "send": "Send",
     "windowLeft": "24h window: {h}:{m} left",
@@ -825,7 +825,17 @@
         "rate-limited-wait": "Your team sent a lot of templates in the last minute. Try again in {s} seconds."
       },
       "open": "Choose a template",
-      "sheetTitle": "Send a template"
+      "sheetTitle": "Send a template",
+      "category": {
+        "marketing": "Marketing",
+        "utility": "Utility",
+        "authentication": "Sign-in"
+      },
+      "billedAs": "Billed as a {category} message.",
+      "search": "Find a template",
+      "noMatch": "No template matches.",
+      "pickHint": "Pick a template to see it here.",
+      "filled": "Filled from the customer and the order. Check every value."
     },
     "unreadOnlyLong": "Unread only",
     "emptyUnread": {
@@ -877,7 +887,9 @@
       "errors": {
         "view-exists": "You already have a view with this name.",
         "too-many-views": "You have 20 saved views, the most allowed. Delete one first."
-      }
+      },
+      "count": "{n} of {max}",
+      "noChannel": "The channel filter is not kept in a saved view."
     },
     "notes": {
       "mode": "Note",
@@ -895,7 +907,8 @@
       "saveEdit": "Save",
       "delete": "Delete",
       "deleteTitle": "Delete this note?",
-      "deleteBody": "It disappears for the whole team, and anyone it mentioned loses the mention."
+      "deleteBody": "It disappears for the whole team, and anyone it mentioned loses the mention.",
+      "backToReply": "Back to reply"
     },
     "mentions": {
       "title": "Mentions",
@@ -1105,7 +1118,8 @@
         "refused": "not allowed"
       },
       "team": "Move to team",
-      "teamHint": "They join that team's queue. Conversations nobody holds go through the team's assignment."
+      "teamHint": "They join that team's queue. Conversations nobody holds go through the team's assignment.",
+      "selectAll": "Select every conversation shown"
     },
     "automatic": "Automatic",
     "due": {
@@ -1177,7 +1191,211 @@
         "free_tier": "Replies inside the 24 hours use this number's free monthly messages."
       },
       "paid": "Paid reply",
-      "paidHint": "This number has used its free messages for the month, so a reply now is billed as a service message."
+      "paidHint": "This number has used its free messages for the month, so a reply now is billed as a service message.",
+      "short": "Free",
+      "leftShort": "{n} left"
+    },
+    "notSentTo": "Your message to {name} was not sent. It is waiting in that chat.",
+    "channel": {
+      "all": "All channels",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram",
+      "messenger": "Messenger",
+      "webchat": "Live chat"
+    },
+    "side": {
+      "label": "Inbox views",
+      "open": "Open the views",
+      "inbox": "Inbox",
+      "channels": "Channels",
+      "whatsappNumber": "WhatsApp · {name}",
+      "comments": "Comments",
+      "team": "Team",
+      "you": "{name} (you)",
+      "teams": "Teams",
+      "tags": "Tags",
+      "views": "Saved views"
+    },
+    "narrow": {
+      "status": "Status",
+      "channel": "Channel",
+      "assignee": "Assigned to",
+      "anyone": "Anyone",
+      "me": "Me",
+      "nobody": "Nobody",
+      "clearN": "Clear filters ({n})"
+    },
+    "list": {
+      "waiting": "1 new conversation · Show | {n} new conversations · Show",
+      "moreFailed": "Couldn't load more. Try again."
+    },
+    "row": {
+      "blocked": "Blocked",
+      "flagged": "Flagged"
+    },
+    "order": {
+      "open": "Open the order",
+      "latest": "Latest order",
+      "older": "Earlier orders",
+      "all": "All their orders",
+      "profit": "Net profit",
+      "profitEstimated": "Net profit (estimate)",
+      "shippingAds": "Shipping + ads",
+      "otherCosts": "Product and fees",
+      "riskOver": "Above your line ({n}).",
+      "riskUnder": "Under your line ({n})."
+    },
+    "delivery": {
+      "title": "Delivery",
+      "noAddress": "No address yet.",
+      "confidence": "Address {n}%",
+      "rate": "{rate} delivered here",
+      "change": "Change",
+      "track": "Track"
+    },
+    "rescue": {
+      "title": "Delivery rescue",
+      "attempt": "Attempt {n} failed",
+      "needsYou": "Needs you",
+      "status": {
+        "scheduled": "A message to the customer is about to go out",
+        "sent": "Asked the customer for a new day",
+        "skipped": "The customer was not asked",
+        "awaiting_address": "Waiting for the new address",
+        "rescheduled": "New day: {date}",
+        "address_updated": "The customer sent a new address",
+        "needs_agent": "Someone on the team has to decide",
+        "expired": "The customer did not answer in time",
+        "closed": "Closed"
+      }
+    },
+    "customerSince": "Customer since {when}",
+    "profileLink": "Profile",
+    "noContact": "Not linked to a customer yet, so there are no orders to show.",
+    "customerActions": "Customer actions",
+    "findDuplicates": "Find duplicates",
+    "call": "Call",
+    "teamNotes": "Team notes",
+    "addNote": "Note",
+    "noteTab": "Internal note",
+    "tools": {
+      "quick": "Quick replies",
+      "attach": "Attach a file",
+      "suggest": "Suggest a reply",
+      "payment": "Payment link",
+      "order": "Order",
+      "label": "Reply tools",
+      "more": "More reply tools"
+    },
+    "humanAgent": {
+      "note": "The 24 hours are over. You can still answer as a person until {until}.",
+      "closed": "The customer last wrote too long ago for {channel}. The chat reopens as soon as they write again."
+    },
+    "typingWait": "Wait for it, or take the conversation yourself.",
+    "takeOver": "Take over",
+    "attach": {
+      "uploading": "Uploading…",
+      "ready": "Ready to send",
+      "remove": "Remove the file",
+      "caption": "The text goes with the file.",
+      "errors": {
+        "media-type-not-allowed": "WhatsApp does not accept this kind of file.",
+        "media-too-large": "This file is too big for WhatsApp.",
+        "media-empty": "This file is empty.",
+        "media-quota-reached": "Your workspace has no file storage left.",
+        "media-quarantined": "The virus scan stopped this file.",
+        "media-scan-failed": "We could not scan this file. Upload it again.",
+        "media-deleted": "This file is gone. Upload it again.",
+        "failed": "The file did not upload. Try again."
+      }
+    },
+    "file": {
+      "open": "Open",
+      "download": "Download",
+      "loading": "Loading the photo",
+      "failed": "Could not open the file. Try again.",
+      "status": {
+        "pending": "Being checked for viruses",
+        "downloading": "Downloading from WhatsApp",
+        "infected": "Stopped by the virus scan",
+        "failed": "Could not be opened",
+        "deleted": "Deleted",
+        "expired": "Expired on WhatsApp",
+        "too_large": "Too big to keep",
+        "quota_reached": "Not kept: storage is full",
+        "not_downloaded": "Not kept"
+      }
+    },
+    "assist": {
+      "title": "Suggested reply",
+      "draft": "a draft, never sent for you",
+      "again": "Suggest again",
+      "close": "Close the suggestion",
+      "working": "Writing a draft…",
+      "from": "From:",
+      "missing": "A fact is missing, marked [?]. Fill it in before you send.",
+      "use": "Use this reply",
+      "tone": "Tone",
+      "tones": {
+        "friendly": "Friendly",
+        "formal": "Formal",
+        "concise": "Concise",
+        "apologetic": "Apologetic",
+        "playful": "Playful",
+        "shorter": "Shorter"
+      },
+      "toArabic": "Translate to Arabic",
+      "toEnglish": "Translate to English",
+      "spelling": "Fix spelling",
+      "summarise": "Summarise the chat",
+      "summary": "Summary",
+      "errors": {
+        "not-configured": "Suggestions are not set up in this workspace yet.",
+        "provider-error": "The assistant did not answer. Try again in a moment.",
+        "rate-limited": "Too many suggestions at once. Wait a minute.",
+        "refused": "The assistant could not write a reply for this chat.",
+        "unsupported": "Suggestions read WhatsApp chats only for now.",
+        "budget": "This month's AI budget is used up.",
+        "off": "Suggestions are not turned on here.",
+        "empty": "Nothing to suggest for this chat yet.",
+        "failed": "That didn't work. Try again."
+      }
+    },
+    "pay": {
+      "title": "Payment link for order #{n}",
+      "body": "The customer pays what is left on the order, and the order follows by itself.",
+      "toPay": "To pay",
+      "expires": "Open until {when}",
+      "createSend": "Create and send",
+      "send": "Send in chat",
+      "resend": "Send it again",
+      "copy": "Copy the link",
+      "copied": "Link copied.",
+      "cancel": "Cancel the link",
+      "cancelled": "Link cancelled.",
+      "sent": "Payment link sent.",
+      "created": "The link is ready, but it was not sent. Copy it or send it again.",
+      "status": {
+        "open": "Unpaid",
+        "paid": "Paid",
+        "failed": "Failed",
+        "expired": "Expired",
+        "cancelled": "Cancelled",
+        "refunded": "Refunded"
+      },
+      "errors": {
+        "no-gateway-account": "Connect a payment gateway in Settings first.",
+        "order-not-payable": "This order can't be paid by link now.",
+        "nothing-to-pay": "Nothing is left to pay on this order.",
+        "link-open": "This order already has an open link.",
+        "gateway-unavailable": "The payment gateway did not answer. Try again."
+      }
+    },
+    "orderForm": {
+      "back": "Back to the chat",
+      "riskAbout": "Risk about {n}: {level}",
+      "riskHint": "An estimate before the order exists.",
+      "riskOver": "Above your line ({n})."
     }
   },
   "board": {
@@ -6334,5 +6552,608 @@
     "masked": "Your role sees phone numbers hidden, so these labels would print without the full number. Use the PDF instead.",
     "denied": "Your role can't print labels.",
     "loading": "Loading the labels"
+  },
+  "notify": {
+    "title": "Notifications",
+    "readAll": "Mark all as read",
+    "allReadDone": "All notifications are marked as read.",
+    "readFailed": "Couldn't mark it as read. Try again.",
+    "settings": "Notification settings",
+    "show": "Show",
+    "seeAll": "See all",
+    "kept": "Notifications are kept for {n} days.",
+    "keptChoose": "Kept for {n} days. Choose what reaches you in your profile.",
+    "choose": "Choose what reaches you in your profile.",
+    "unreadOne": "Unread",
+    "incoming": "{n} new · Show",
+    "tabs": {
+      "all": "All",
+      "mention": "Mentions",
+      "assignment": "Assigned",
+      "order": "Orders",
+      "system": "System"
+    },
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "empty": {
+      "all": {
+        "title": "Nothing new",
+        "body": "Mentions, conversations assigned to you and order problems show here."
+      },
+      "mention": {
+        "title": "No mentions yet",
+        "body": "When a teammate mentions you in a note, it shows here."
+      },
+      "assignment": {
+        "title": "Nothing assigned yet",
+        "body": "Conversations assigned to you show here."
+      },
+      "order": {
+        "title": "No order alerts",
+        "body": "Delivery problems on your orders show here."
+      },
+      "system": {
+        "title": "Nothing from the system",
+        "body": "A campaign you made shows here when it finishes."
+      }
+    },
+    "off": {
+      "title": "Notifications aren't turned on here",
+      "body": "Trik turns notifications on workspace by workspace. Write to support if you need them."
+    },
+    "event": {
+      "mentioned": {
+        "by": "{name} mentioned you in a note",
+        "someone": "A teammate mentioned you in a note"
+      },
+      "assigned": "A conversation was assigned to you",
+      "customerReplied": {
+        "named": "{customer} replied",
+        "someone": "A customer replied"
+      },
+      "orderNeedsCall": "An order needs a call",
+      "deliveryFailed": "Delivery problem",
+      "campaignFinished": {
+        "named": "Campaign “{name}” finished",
+        "unnamed": "A campaign finished"
+      },
+      "campaignFailed": {
+        "named": "Campaign “{name}” failed",
+        "unnamed": "A campaign failed"
+      },
+      "dailySummary": "Your daily summary",
+      "other": "Something new"
+    },
+    "detail": {
+      "quoteFrom": "{customer}: “{quote}”",
+      "quote": "“{quote}”",
+      "inChat": "In {customer}'s chat",
+      "by": "by {name}",
+      "auto": "assigned automatically",
+      "failedAttempt": "the courier couldn't deliver it"
+    },
+    "action": {
+      "openOrder": "Open order"
+    }
+  },
+  "webchat": {
+    "pageTitle": "Chat",
+    "title": "Chat with us",
+    "minimise": "Minimise chat",
+    "close": "Close chat",
+    "log": "Messages",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "you": "You",
+    "shop": "The shop",
+    "sending": "Sending…",
+    "notSent": "Not sent",
+    "reason": {
+      "network": "Check your connection.",
+      "limited": "Too many messages at once.",
+      "links": "Too many links.",
+      "too-long": "The message is too long.",
+      "refused": "The chat did not accept it."
+    },
+    "retry": "Try again",
+    "edit": "Edit",
+    "unsupported": "This message can't be shown here.",
+    "renewed": "A new chat has started. The shop sees what you write next as a new conversation.",
+    "empty": "Write your question and the shop replies here.",
+    "field": "Message",
+    "placeholder": "Write a message",
+    "send": "Send",
+    "left": "{n} characters left",
+    "tooLong": "Too long: {max} characters at most. Remove {over}.",
+    "tooManyLinks": "{max} links at most in one message.",
+    "offline": "You are offline. Reconnect to send.",
+    "limited": "Too many messages. Try again in {n} sec.",
+    "limitedShort": "Too many messages. Wait a moment, then try again.",
+    "newReply": "New reply from the shop: {text}",
+    "whatsapp": {
+      "title": "Leaving the site?",
+      "body": "Carry on in WhatsApp and keep this chat.",
+      "action": "Continue",
+      "open": "Open WhatsApp",
+      "ready": "Your link is ready. Send the message that opens in WhatsApp to carry on.",
+      "unavailable": "This chat can't continue in WhatsApp right now.",
+      "limited": "You asked several times. Try again later.",
+      "network": "The link did not arrive. Check your connection and try again."
+    },
+    "state": {
+      "unavailable": {
+        "title": "This chat is not available",
+        "body": "The shop may have turned its chat off."
+      },
+      "blocked": {
+        "title": "This chat is not available on this website",
+        "body": "The shop has not turned its chat on for this page."
+      },
+      "unreachable": {
+        "title": "This chat is not available right now",
+        "body": "The shop's chat did not answer. Try again in a moment."
+      },
+      "offline": {
+        "title": "You are offline",
+        "body": "The chat opens by itself when your connection is back."
+      },
+      "busy": {
+        "title": "The chat is busy",
+        "body": "Too many tries from this connection. It opens again by itself in a moment."
+      },
+      "error": {
+        "title": "The chat did not open",
+        "body": "Something went wrong on our side. Try again in a moment."
+      }
+    },
+    "by": "Chat by",
+    "privacy": "Privacy"
+  },
+  "comments": {
+    "title": "Comments",
+    "openCount": "{n} loaded",
+    "status": {
+      "label": "Show",
+      "open": "Open",
+      "done": "Done",
+      "all": "All"
+    },
+    "filters": {
+      "channel": "Channel or page",
+      "allChannels": "All channels and pages",
+      "post": "Post",
+      "anyPost": "Any post",
+      "clear": "Clear filters"
+    },
+    "channel": {
+      "instagram": "Instagram",
+      "facebook": "Facebook"
+    },
+    "commentOn": "{channel} comment",
+    "unknownAuthor": "Someone",
+    "noText": "No text (a sticker or a photo)",
+    "onPost": "on post",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "back": "Back to comments",
+    "pick": {
+      "title": "Pick a comment",
+      "body": "Choose a comment to read it and answer."
+    },
+    "markDone": "Mark done",
+    "reopen": "Reopen",
+    "hide": "Hide on the post",
+    "show": "Show on the post",
+    "openChat": "Open conversation",
+    "details": "Comment details",
+    "doneToast": "Comment marked done.",
+    "reopenedToast": "Comment reopened.",
+    "hiddenToast": "Hidden on the post.",
+    "shownToast": "Visible on the post again.",
+    "sentPublic": "Public reply sent.",
+    "sentPrivate": "Private message sent.",
+    "empty": {
+      "open": {
+        "title": "No open comments",
+        "body": "New comments on your posts land here."
+      },
+      "done": {
+        "title": "Nothing is done yet",
+        "body": "Comments you finish show here."
+      },
+      "all": {
+        "title": "No comments yet",
+        "body": "Comments on your Facebook and Instagram posts show here."
+      },
+      "filtered": {
+        "title": "No comment matches these filters",
+        "body": "Take a filter off to see more."
+      }
+    },
+    "problem": {
+      "permission": {
+        "title": "You can't see comments",
+        "body": "Ask an owner or an admin for a role that can."
+      },
+      "off": {
+        "title": "Comments aren't turned on here",
+        "body": "They come with the Instagram and Messenger channels."
+      }
+    },
+    "chips": {
+      "privateSent": "Private message sent",
+      "privateFailed": "Private message failed",
+      "publicSent": "Replied in public",
+      "publicFailed": "Public reply failed",
+      "needsPublic": "Needs a public reply",
+      "blocked": "Blocked customer: no auto-reply",
+      "optedOut": "Opted out: no auto-reply",
+      "repeat": "Already messaged today",
+      "hidden": "Hidden",
+      "inThread": "In a thread",
+      "noRule": "No rule matched",
+      "rule": "Rule: {name}"
+    },
+    "composer": {
+      "modes": "Kind of answer",
+      "public": "Public reply",
+      "private": "Private message",
+      "publicState": {
+        "sent": "sent",
+        "closed": "closed"
+      },
+      "privateState": {
+        "sent": "sent",
+        "closed": "7 days over"
+      },
+      "publicHint": "Everyone can see this · one reply per comment",
+      "privateHint": "Only they see it · one message per comment",
+      "publicPlaceholder": "Write a reply everyone sees…",
+      "privatePlaceholder": "Write to their inbox…",
+      "publicSend": "Reply in public",
+      "privateSend": "Send privately",
+      "nothingLeft": "Both answers were used, or the 7 days for a private message are over.",
+      "fromRule": "From the rule:",
+      "as": "As",
+      "readOnly": "You can read comments but your role can't answer them."
+    },
+    "facts": {
+      "title": "This comment",
+      "rule": "Rule",
+      "ruleGone": "A deleted rule",
+      "ruleNotRun": "Not checked yet",
+      "ruleNone": "None matched",
+      "private": "Private message",
+      "public": "Public reply",
+      "shown": "Shown on the post",
+      "visible": "Visible",
+      "hidden": "Hidden",
+      "window": "Private message window",
+      "windowUsed": "Used",
+      "windowClosed": "Closed",
+      "commented": "Commented",
+      "sentAt": "Sent {time}",
+      "failed": "Failed",
+      "notSent": "Not sent",
+      "notYet": "Not yet",
+      "automatic": "automatic",
+      "byPerson": "by the team",
+      "daysLeft": {
+        "one": "1 day left",
+        "two": "2 days left",
+        "few": "{n} days left",
+        "many": "{n} days left",
+        "other": "{n} days left"
+      },
+      "hoursLeft": {
+        "one": "1 hour left",
+        "two": "2 hours left",
+        "few": "{n} hours left",
+        "many": "{n} hours left",
+        "other": "{n} hours left"
+      }
+    },
+    "list": {
+      "label": "Comments",
+      "moreFailed": "Couldn't load more. Try again."
+    },
+    "rules": {
+      "title": "Comment rules",
+      "count": "{n} of {max}",
+      "new": "New rule",
+      "hint": "The first rule that matches wins. The rest wait for a person.",
+      "full": "You have {max} rules, the most allowed.",
+      "failed": "Couldn't load the rules.",
+      "empty": "No rules yet. Add one to answer price or shipping questions by itself.",
+      "emptyRead": "No rules yet. An owner or an admin can add them.",
+      "matched": "Matched",
+      "on": "On",
+      "off": "Off",
+      "words": "Words: {words}",
+      "everyComment": "Every comment",
+      "everyPost": "every post",
+      "oneAccount": "one page",
+      "posts": {
+        "one": "1 post",
+        "two": "2 posts",
+        "few": "{n} posts",
+        "many": "{n} posts",
+        "other": "{n} posts"
+      },
+      "sends": {
+        "both": "Private message + public reply",
+        "private": "Private message",
+        "public": "Public reply",
+        "none": "Sends nothing"
+      },
+      "switch": "Turn on the rule {name}",
+      "actions": "Actions for {name}",
+      "edit": "Edit",
+      "up": "Move up",
+      "down": "Move down",
+      "delete": "Delete",
+      "deleteTitle": "Delete the rule \"{name}\"?",
+      "deleteBody": "Comments it already answered stay as they are.",
+      "deleteYes": "Delete rule",
+      "deleted": "Rule deleted.",
+      "saved": "Rule saved."
+    },
+    "rule": {
+      "newTitle": "New rule",
+      "editTitle": "Edit rule",
+      "name": "Name",
+      "namePlaceholder": "e.g. Price questions",
+      "account": "Page or account",
+      "allAccounts": "All pages and accounts",
+      "keywords": "Words that trigger it",
+      "keywordsPlaceholder": "price, how much",
+      "keywordsHint": "Separate them with commas. Empty: every comment.",
+      "posts": "Post ids",
+      "postsHint": "One per line. Empty: every post.",
+      "addPost": "Add this comment's post",
+      "private": "Private message",
+      "privateHint": "Sent once to the person's inbox.",
+      "public": "Public replies",
+      "publicHint": "One of them is picked for each comment.",
+      "publicN": "Public reply {n}",
+      "addReply": "Add another reply",
+      "removeReply": "Remove reply {n}",
+      "active": "Rule is on",
+      "activeHint": "Off: it is kept but answers nothing.",
+      "create": "Add rule",
+      "save": "Save",
+      "fix": "Fix the highlighted fields.",
+      "errors": {
+        "required": "Required.",
+        "tooLong": "Up to {max} characters.",
+        "tooMany": "Up to {max}.",
+        "invalid": "Check this field.",
+        "noAction": "Write a private message, a public reply, or both.",
+        "postIds": "Post ids are digits and _ only."
+      }
+    },
+    "thread": {
+      "inbox": {
+        "instagram": "sent to their Instagram inbox",
+        "facebook": "sent to their Messenger inbox"
+      },
+      "teammate": "A teammate",
+      "publicComment": "public comment",
+      "threadReply": "reply in a thread",
+      "hidden": "Hidden on the post.",
+      "ruleMatched": "Rule \"{name}\" matched",
+      "ruleGone": "A rule that was since deleted matched",
+      "noRule": "No rule matched. It waits for a person.",
+      "noRuleThread": "Rules do not run on replies in a thread.",
+      "privateAuto": "Automatic private message",
+      "private": "Private message",
+      "privateRule": "One private message per comment, within 7 days.",
+      "publicAuto": "Automatic public reply",
+      "public": "Public reply",
+      "underComment": "under the comment",
+      "done": "Marked done",
+      "blocked": "This customer is blocked, so no rule answered.",
+      "optedOut": "This customer refused messages, so no rule answered.",
+      "repeat": "This person already got a private message about this post today.",
+      "publicFailed": "The automatic public reply did not go out.",
+      "noPublic": "No public reply yet. Other people reading the post still see an unanswered question.",
+      "doneUnanswered": "Marked done without an answer.",
+      "privateFailed": {
+        "rate-limited": "The private message did not go: too many in this hour.",
+        "recipient-unavailable": "The private message did not go: this person can't get messages.",
+        "disconnected": "The private message did not go: the page is disconnected.",
+        "other": "The private message did not go out."
+      }
+    },
+    "errors": {
+      "comment-replied": "Someone already replied in public to this comment.",
+      "private-reply-sent": "A private message already went to this person for this comment.",
+      "private-reply-window-closed": "The 7 days for a private message are over.",
+      "reply-rate-limited": "Too many replies from this page in the last hour. Try again later.",
+      "waitMinutes": "Too many replies from this page. Try again in {n} min.",
+      "meta-no-answer": "Meta did not say whether it went out. Check the post before you try again.",
+      "meta-unavailable": "Meta is not answering. Try again in a moment.",
+      "meta-not-configured": "Replies to comments are not set up yet.",
+      "meta-refused": "Meta refused this reply. Change the text and try again.",
+      "channel-disconnected": "This page is disconnected. Connect it again in Settings.",
+      "channel-token-invalid": "This page has to be connected again in Settings.",
+      "secret-unreadable": "This page has to be connected again in Settings.",
+      "recipient-unavailable": "This person can't get messages.",
+      "window-closed": "The time to answer this person is over.",
+      "comment-rule-limit": "You have the most rules allowed. Delete one first.",
+      "feature-disabled": "Comments are not turned on here."
+    }
+  },
+  "customerSafety": {
+    "teamOnly": "Only your team sees it.",
+    "block": {
+      "stops": {
+        "lead": "Stops",
+        "rest": "every automatic message to them: order confirmations, reminders, shipping updates and campaigns."
+      },
+      "hides": {
+        "lead": "Hides",
+        "rest": "their conversation from the inbox list."
+      },
+      "received": "Their messages are still received, and your team can still reply by hand.",
+      "whatsapp": "WhatsApp itself is not told.",
+      "openOrder": "Order {order} ({detail}) stays open. Blocking does not cancel it, and they will not get its reminders.",
+      "openOrders": {
+        "one": "1 open order stays open. Blocking does not cancel it.",
+        "two": "2 open orders stay open. Blocking does not cancel them.",
+        "few": "{n} open orders stay open. Blocking does not cancel them.",
+        "many": "{n} open orders stay open. Blocking does not cancel them.",
+        "other": "{n} open orders stay open. Blocking does not cancel them."
+      },
+      "reason": "Reason (optional)",
+      "reasonExample": "For example: abusive messages",
+      "canUnblock": "You can unblock them at any time."
+    },
+    "unblock": {
+      "title": "Unblock {name}?",
+      "messages": "Automatic messages about their orders start again.",
+      "inbox": "Their conversation comes back to the inbox list.",
+      "blockedOn": "Blocked on {date}"
+    },
+    "flag": {
+      "already": "Already on this customer",
+      "byTrik": "Added by Trik",
+      "refusedOf": "refused {refused} of {finished} finished orders"
+    },
+    "errors": {
+      "sameContact": "These are the same customer already.",
+      "alreadyMerged": "One of them was merged a moment ago. The list is up to date now.",
+      "mergeNotFound": "We couldn't find this merge.",
+      "alreadyUndone": "This merge was already undone.",
+      "undoExpired": "The 24 hours to undo are over.",
+      "undoBlocked": "This merge can't be undone: the customer was merged again since.",
+      "undoNewConversation": "This merge can't be undone: the customer wrote in a new conversation since.",
+      "scanRecently": "A scan ran a short while ago. Try again later.",
+      "gone": "One of these customers is no longer here.",
+      "notACustomer": "This customer can't be merged."
+    },
+    "merge": {
+      "title": "Duplicates",
+      "sub": "Customers that look like the same person",
+      "scan": "Scan again",
+      "scanStarted": "Scan started. New pairs show here in a few minutes.",
+      "tabs": {
+        "label": "Show",
+        "open": "To review",
+        "merged": "Merged",
+        "dismissed": "Not the same"
+      },
+      "reason": {
+        "phone": "Same phone",
+        "email": "Same email",
+        "name": "Same name"
+      },
+      "col": {
+        "customers": "Customers",
+        "why": "Why Trik thinks so",
+        "match": "Match",
+        "action": "Review"
+      },
+      "and": "{a} and {b}",
+      "review": "Review",
+      "reviewing": "Reviewing",
+      "score": "Match {n} of 100",
+      "gone": "One of them no longer exists.",
+      "same": "Same person?",
+      "pairOf": "Pair {n} of {total}",
+      "previous": "Previous pair",
+      "next": "Next pair",
+      "keeps": "Keeps the profile",
+      "mergesIn": "Merges in",
+      "swap": "Swap",
+      "after": "After merging",
+      "field": "Field",
+      "rows": {
+        "name": "Name",
+        "phone": "Phone",
+        "email": "Email",
+        "language": "Language",
+        "since": "Customer since",
+        "orders": "Orders",
+        "conversations": "Conversations",
+        "marketing": "Marketing messages",
+        "utility": "Order messages",
+        "flags": "Risk flags",
+        "blocked": "Blocked"
+      },
+      "notes": {
+        "phoneAlso": "Messages from the other number open this customer too.",
+        "filled": "Filled from {name}.",
+        "folded": "The two fold into one, history kept.",
+        "optOutCarries": "An opt-out always carries over.",
+        "optInStays": "An opt-in never carries over.",
+        "blockCarries": "The block carries over.",
+        "flagCarries": "The team's flag carries over.",
+        "flagsRecounted": "Trik counts these again from all the orders."
+      },
+      "sameFields": "{n} fields are the same or stay as they are",
+      "differencesOnly": "Differences only",
+      "none": "None",
+      "empty": "Empty",
+      "notBlocked": "Not blocked",
+      "oneConversation": "One conversation",
+      "warnOptOut": {
+        "marketing": "{other} opted out of marketing. After merging, {keeper} is opted out too.",
+        "utility": "{other} opted out of order messages. After merging, {keeper} is opted out too."
+      },
+      "warnBlock": "{other} is blocked. After merging, {keeper} is blocked too.",
+      "confirm": "Merge into {name}",
+      "dismiss": "Not the same person",
+      "later": "Decide later",
+      "undoNote": "You can undo a merge for 24 hours.",
+      "done": "Merged into {name}.",
+      "dismissed": "Marked as two different people.",
+      "recent": "Recent merges",
+      "recentHint": "Undo within 24 hours. After that the two stay one customer.",
+      "recentEmpty": "No merges yet.",
+      "tookIn": "took in {name}",
+      "unknown": "a customer",
+      "by": "Merged by {name}",
+      "undo": "Undo",
+      "undone": "Undone",
+      "expired": "Undo time passed",
+      "hoursLeft": "{n} h left",
+      "undoTitle": "Undo this merge?",
+      "undoBody": "The other customer comes back with their orders, chat and consent. Messages received since the merge stay with {name}.",
+      "undoYes": "Undo the merge",
+      "undoKeep": "Keep it merged",
+      "undoDone": "Merge undone. They are two customers again.",
+      "howTitle": "How merging works",
+      "how1": "Trik looks every night for the same phone number, the same email or the same full name.",
+      "how2": "You decide every pair. Trik never merges by itself.",
+      "how3": "Nothing is deleted: orders, chats, notes and tasks move over.",
+      "emptyState": {
+        "open": {
+          "title": "No duplicates to review",
+          "body": "Trik looks every night. New pairs show here."
+        },
+        "merged": {
+          "title": "No merged pairs",
+          "body": "Suggested pairs you merge show here."
+        },
+        "dismissed": {
+          "title": "Nothing marked \"not the same\"",
+          "body": "Pairs you turn down show here and are not suggested again."
+        }
+      },
+      "off": {
+        "title": "Duplicates aren't turned on here",
+        "body": "Trik turns it on workspace by workspace. Write to support if you need it."
+      },
+      "permission": {
+        "title": "You can't merge customers",
+        "body": "Ask an owner or an admin for a role that can."
+      },
+      "dialogTitle": "Duplicates of {name}",
+      "dialogNone": "No other customer looks like this one.",
+      "openPage": "All duplicates"
+    }
   }
 }
