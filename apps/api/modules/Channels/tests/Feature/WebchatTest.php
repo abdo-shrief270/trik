@@ -6,6 +6,7 @@ use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Channels\Domain\FirstName;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Domain\Provider;
@@ -189,4 +190,47 @@ it('offers no WhatsApp hand-off without a working chat link', function (): void 
     $key = wp26Widget($owner['headers'])['webchat']['key'];
     $token = wp26Visitor('POST', "/webchat/{$key}/session")->json('data.visitor_token');
     wp26Visitor('POST', "/webchat/{$key}/handoff", [], $token)->assertStatus(409)->assertJsonPath('code', 'handoff-unavailable');
+});
+
+it('shows the shop, who answered by first name only, and what the team has seen (A15)', function (): void {
+    $owner = ownerWithWorkspace('Laila Fashion');
+    $widget = wp26Widget($owner['headers'], ['logo_url' => 'https://shop.example/logo.png']);
+    expect($widget['webchat']['logo_url'])->toBe('https://shop.example/logo.png');
+    foreach (['http://shop.example/logo.png', 'javascript:alert(1)', 'data:image/png;base64,x'] as $bad) {
+        inboxAs($owner['headers'])->patchJson("/v1/channels/web-widgets/{$widget['id']}", ['logo_url' => $bad])->assertUnprocessable();
+    }
+    $key = $widget['webchat']['key'];
+    $session = wp26Visitor('POST', "/webchat/{$key}/session")->assertCreated()->json('data');
+    expect($session['shop'])->toBe(['name' => 'Laila Fashion', 'logo_url' => 'https://shop.example/logo.png']);
+    $token = $session['visitor_token'];
+
+    expect(wp26Visitor('GET', "/webchat/{$key}/messages", [], $token)->json('meta.seen_up_to'))->toBeNull();
+    $first = wp26Visitor('POST', "/webchat/{$key}/messages", ['text' => 'Hello?'], $token)->json('data');
+    expect($first['agent'])->toBeNull()->and(wp26Visitor('GET', "/webchat/{$key}/messages", [], $token)->json('meta.seen_up_to'))->toBeNull();
+
+    // the team opens the conversation: seen, and told on the visitor's own channel
+    $conversation = inboxAs($owner['headers'])->getJson('/v1/inbox/conversations')->json('data.0.id');
+    inboxAs($owner['headers'])->postJson("/v1/inbox/conversations/{$conversation}/read")->assertOk();
+    expect(wp26Visitor('GET', "/webchat/{$key}/messages", [], $token)->json('meta.seen_up_to'))->toBe($first['id']);
+    $seen = collect($this->realtime->sent)->where('data.type', 'messages.seen')->values();
+    expect($seen)->toHaveCount(1)->and($seen[0]['channel'])->toBe($session['realtime']['channel'])->and($seen[0]['data'])->toBe(['type' => 'messages.seen', 'seen_up_to' => $first['id']]);
+
+    // what they write next isn't seen yet; earlier messages stay seen
+    $this->travel(5)->seconds();
+    wp26Visitor('POST', "/webchat/{$key}/messages", ['text' => 'Anyone?'], $token)->assertCreated();
+    expect(wp26Visitor('GET', "/webchat/{$key}/messages", [], $token)->json('meta.seen_up_to'))->toBe($first['id']);
+
+    $agent = teammate($owner['workspace'], WorkspaceRole::Agent);
+    $agent['user']->forceFill(['name' => 'Karim Abdelaziz'])->save();
+    $this->travel(5)->seconds();
+    inboxAs($agent['headers'])->withHeader('Idempotency-Key', 'fn-1')->postJson("/v1/inbox/conversations/{$conversation}/messages", ['type' => 'text', 'text' => 'Hi!'])->assertStatus(202);
+    $page = wp26Visitor('GET', "/webchat/{$key}/messages", [], $token);
+    expect($page->json('data.2.agent'))->toBe('Karim')->and($page->getContent())->not->toContain('Abdelaziz')->not->toContain($agent['user']->id)
+        ->and($page->json('meta.seen_up_to'))->toBe($page->json('data.1.id')) // answered means seen
+        ->and(collect($this->realtime->sent)->last(fn (array $m): bool => ($m['data']['type'] ?? '') === 'message.created')['data']['message']['agent'])->toBe('Karim');
+});
+
+it('keeps compound first names and hides an email used as a name', function (): void {
+    expect(FirstName::of('Karim Ali'))->toBe('Karim')->and(FirstName::of('عبد الرحمن محمد'))->toBe('عبد الرحمن')
+        ->and(FirstName::of('Abdel Rahman Aly'))->toBe('Abdel Rahman')->and(FirstName::of('karim@example.com'))->toBeNull()->and(FirstName::of('  '))->toBeNull();
 });

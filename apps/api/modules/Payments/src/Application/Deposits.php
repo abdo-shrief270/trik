@@ -281,6 +281,24 @@ final class Deposits
         return strlen($token) === 40 && ctype_alnum($token) ? $this->route(hash('sha256', $token), null) : null;
     }
 
+    /**
+     * What customers paid as deposits in [$from, $to), per currency (through a link or a transfer the team recorded).
+     *
+     * @return list<array{amount: int, currency: string, orders: int}>
+     */
+    public function collected(\DateTimeInterface $from, \DateTimeInterface $to): array
+    {
+        $rows = DB::select(
+            'select currency, sum(coalesce(received_amount, amount))::bigint as amount, count(distinct order_id) as orders from payments_deposits'
+            ." where workspace_id = ?::uuid and status = 'paid' and paid_at >= ? and paid_at < ? group by currency order by 2 desc, currency",
+            [$this->tenant->require(), $from->format(DATE_ATOM), $to->format(DATE_ATOM)],
+        );
+
+        return array_values(array_map(fn (object $r): array => [
+            'amount' => (int) ($r->amount ?? 0), 'currency' => trim((string) ($r->currency ?? '')), 'orders' => (int) ($r->orders ?? 0),
+        ], $rows));
+    }
+
     /** The order closed (confirmed without it, cancelled): an open deposit is no longer asked for. */
     public function cancelForOrder(string $orderId): void
     {

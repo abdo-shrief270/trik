@@ -57,6 +57,12 @@ it('finds duplicates by national number, email and name', function (): void {
     expect($candidates)->toHaveCount(1)->and($candidates[0]['reasons'])->toBe(['phone']);
 
     inboxAs($this->h)->postJson("/v1/crm/duplicates/{$pairs[1]['id']}/dismiss")->assertNoContent();
+    // each tab's total and the last scan (W63), whatever the tab
+    $meta = inboxAs($this->h)->getJson('/v1/crm/duplicates?status=merged')->assertOk()->assertJsonCount(0, 'data')->json('meta');
+    expect($meta['totals'])->toBe(['open' => 1, 'merged' => 0, 'dismissed' => 1])->and($meta['last_scan']['customers'])->toBe(5)
+        ->and($meta['last_scan']['at'])->not->toBeEmpty();
+    $other = ownerWithWorkspace('Never scanned');
+    expect(inboxAs($other['headers'])->getJson('/v1/crm/duplicates')->assertOk()->json('meta'))->toMatchArray(['totals' => ['open' => 0, 'merged' => 0, 'dismissed' => 0], 'last_scan' => null]);
     expect(inWs($this->ws, fn () => app(Duplicates::class)->scan()))->toBe(1); // a dismissed pair stays dismissed
     inboxAs($this->h)->getJson('/v1/crm/duplicates?status=dismissed')->assertOk()->assertJsonCount(1, 'data');
 

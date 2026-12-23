@@ -56,7 +56,9 @@ final class WebchatController
         return $this->respond($request, $key, $webchat, function (Account $widget) use ($request, $webchat): JsonResponse {
             $data = $request->validate(['after' => ['sometimes', 'uuid']]);
 
-            return response()->json(['data' => $webchat->messages($widget, self::token($request), $data['after'] ?? null)]);
+            $page = $webchat->messages($widget, self::token($request), $data['after'] ?? null);
+
+            return response()->json(['data' => $page['messages'], 'meta' => ['seen_up_to' => $page['seen_up_to']]]);
         });
     }
 

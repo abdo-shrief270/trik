@@ -6,6 +6,10 @@ scorecard by area and the courier suggestion, returns and exchanges.
 
 **Phase:** Growth  ·  **Table prefix:** `couriers_`
 
+**The returns queue (W9).** `GET /v1/returns` rows name the order, the customer and the courier (never the phone); filters
+`status` (one, or `open`), `kind`, `reason`, `courier` (the one on the order), and `counts` per filter value under the other
+filters (`ReturnQueue`). Pickups load in one query for the page. `GET /v1/couriers/rescues` rows carry the parcel's `courier`.
+
 ## The courier contract (#113, #202)
 
 `Application\Contracts\CourierProvider`: `key`, `name`, `capabilities()` (`CourierCapability`: `labels`, `bulk_labels`,
