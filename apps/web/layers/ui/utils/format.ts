@@ -63,18 +63,21 @@ export function formatMoney(money: { amount: number; currency: string } | null |
   }).format(money.amount / 100)
 }
 
-/** "14 Dec 2026" (`medium`), "14 December 2026" (`long`) or "14 Dec" (`short`); empty or invalid → "". */
+// The month in words: `dateStyle: 'medium'` writes Arabic dates in digits only ("23/12/2026").
+const MEDIUM = { day: 'numeric', month: 'short', year: 'numeric' } as const satisfies Intl.DateTimeFormatOptions
+
+/** "14 Dec 2026" (`medium`; in Arabic "14 ديسمبر 2026"), "14 December 2026" (`long`) or "14 Dec" (`short`); empty or invalid → "". */
 export function formatDate(value: DateInput, locale: string, style: 'short' | 'medium' | 'long' = 'medium', timeZone?: string): string {
   const d = toDate(value)
   if (!d) return ''
-  const options: Intl.DateTimeFormatOptions = style === 'short' ? { day: 'numeric', month: 'short' } : { dateStyle: style }
+  const options: Intl.DateTimeFormatOptions = style === 'short' ? { day: 'numeric', month: 'short' } : style === 'medium' ? MEDIUM : { dateStyle: style }
   return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone }).format(d)
 }
 
 /** "14 Dec 2026, 15:04"; empty or invalid → "". Pass `timeZone` (e.g. "Africa/Cairo") when the viewer's zone is wrong. */
 export function formatDateTime(value: DateInput, locale: string, timeZone?: string): string {
   const d = toDate(value)
-  return d ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(d) : ''
+  return d ? new Intl.DateTimeFormat(intlLocale(locale), { ...MEDIUM, hour: '2-digit', minute: '2-digit', timeZone }).format(d) : ''
 }
 
 /** "15:04" (or "3:04 م"); empty or invalid → "". */

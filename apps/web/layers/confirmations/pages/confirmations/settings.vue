@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { previewFromComponents } from '../../../settings/utils/whatsappTemplates'
-import { rulesFlow, rulesForm, withCurrent, type ConfirmationSettings } from '../../utils/rules'
+import { approvedLanguages, missingIn, pickLanguage } from '../../../settings/utils/templateLanguage'
+import { rulesFlow, rulesForm, templateProblems, withCurrent, wrongLanguage, type ConfirmationSettings } from '../../utils/rules'
 
 /**
  * S14, confirmation rules (PUT /confirmation/settings): the number and the approved template, reminders, the address
@@ -26,13 +27,38 @@ const draft = form.draft
 const problem = computed(() => { const e: unknown = error.value?.cause ?? error.value; return e instanceof ApiError ? e : null })
 
 const { numbers, active, loaded } = useWhatsAppNumbers()
-const { templates, options: templateOptions, numberId } = useApprovedTemplates(() => draft.value?.number_id)
+const { templates, options: templateOptions, numberId, known } = useApprovedTemplates(() => draft.value?.number_id)
 const numberOptions = computed(() => numbers.value.map((n) => ({ value: n.id ?? '', label: [n.verified_name, n.display_phone_number].filter(Boolean).join(' · ') || (n.external_id ?? '') })))
 const LANGUAGE: Record<string, string> = { ar: 'shipping.lang.ar', en: 'shipping.lang.en', en_US: 'shipping.lang.en', en_GB: 'shipping.lang.en' }
-const withLanguage = (current: string | null | undefined, none: string) => templateOptions(current, none).map((o) => {
-  const language = templates.value.find((tpl) => tpl.name === o.value)?.language
-  return language ? { ...o, label: `${o.label} · ${LANGUAGE[language] ? t(LANGUAGE[language]!) : language}` } : o
+const languageName = (code: string) => (LANGUAGE[code] ? t(LANGUAGE[code]!) : code)
+/** Two English codes would read the same: then the code is said too. */
+const languageLabel = (code: string, among: readonly string[]) => (among.some((l) => l !== code && languageName(l) === languageName(code)) ? `${languageName(code)} (${code})` : languageName(code))
+const withLanguage = (current: string | null | undefined, none: string, only?: string) => templateOptions(current, none, only).map((o) => {
+  const all = approvedLanguages(templates.value, o.value)
+  return all.length ? { ...o, label: `${o.label} · ${all.map((l) => languageLabel(l, all)).join(t('customers.listJoin'))}` } : o
 })
+
+// ---- the language: the confirmation, the reminder and the address request are all sent in the confirmation template's
+const languages = computed(() => approvedLanguages(templates.value, draft.value?.template_name))
+function chooseTemplate(name: string) {
+  if (!draft.value) return
+  draft.value.template_name = name || null
+  const language = pickLanguage(approvedLanguages(templates.value, name), form.base.value?.template_language)
+  if (language) draft.value.template_language = language
+}
+/** The number, the template and its language are as saved. */
+const asSaved = computed(() => (['number_id', 'template_name', 'template_language'] as const).every((k) => form.base.value?.[k] === draft.value?.[k]))
+/** Another number has its own templates: the same name may be approved there in another language. */
+watch(templates, () => {
+  const now = draft.value
+  if (known.value && now && !asSaved.value && missingIn(templates.value, now.template_name, now.template_language)) chooseTemplate(now.template_name ?? '')
+})
+const outOfLanguage = computed(() => (known.value && draft.value ? templateProblems(draft.value, templates.value) : []))
+const languageError = (field: 'reminder_template_name' | 'address_template_name') =>
+  outOfLanguage.value.includes(field) ? t('rulesPage.language.missing', { language: languageName(draft.value?.template_language ?? 'ar') }) : errors.value[field]
+/** What is saved can't be sent. Said while the template, its language and the number are as saved: an edit already settles it. */
+const savedWrong = computed(() => (known.value && draft.value && asSaved.value ? wrongLanguage(draft.value, templates.value) : null))
+const fixLanguage = (language: string) => run('language', () => put({ template_language: language }), t('rulesPage.language.fixed', { language: languageName(language) }), explain)
 const minutes = (m: number) => (m < 60 || m % 60 ? t(`rules.minutes.${pluralForm(m, locale.value)}`, { n: m }) : t(`rules.hours.${pluralForm(m / 60, locale.value)}`, { n: m / 60 }))
 const minuteOptions = (current: number | undefined) => withCurrent([15, 30, 60, 120, 240, 720, 1440], current).map((m) => ({ value: String(m), label: minutes(m) }))
 
@@ -50,7 +76,7 @@ async function save() {
   const untitled = draft.value.upsell.offers?.findIndex((o) => !o.title.trim()) ?? -1
   if (untitled >= 0) errors.value[`upsell.offers.${untitled}.title`] = t('rulesPage.offerTitle')
   if (draft.value.enabled && !draft.value.template_name) errors.value.template_name = t('rules.needTemplate')
-  if (Object.keys(errors.value).length) {
+  if (Object.keys(errors.value).length || outOfLanguage.value.length) {
     toast.error(t('rulesPage.fix'))
     return void nextTick(() => focusFirstInvalid(document))
   }
@@ -71,7 +97,8 @@ const savedTemplate = computed(() => !!form.base.value?.template_name)
 
 // ---- beside the page: the message, the path of an order, and how it went
 const preview = computed(() => {
-  const tpl = templates.value.find((x) => x.name === draft.value?.template_name)
+  const named = templates.value.filter((x) => x.name === draft.value?.template_name)
+  const tpl = named.find((x) => x.language === draft.value?.template_language) ?? named[0]
   return tpl ? previewFromComponents(tpl.components, tpl.language ?? 'ar') : null
 })
 const fromName = computed(() => numberOptions.value.find((o) => o.value === numberId.value)?.label ?? '')
@@ -133,6 +160,10 @@ const ready = computed(() => !!draft.value && loaded.value && numbers.value.leng
     </UiEmptyState>
     <template v-else>
       <UiAlert v-if="readOnly" tone="info">{{ t('rules.readOnly') }}</UiAlert>
+      <UiAlert v-if="savedWrong" tone="danger" data-wrong-language>
+        {{ t('rulesPage.language.wrong', { template: `\u2066${draft.template_name}\u2069`, saved: languageName(draft.template_language ?? 'ar') }) }}
+        <template v-if="!readOnly" #action><UiButton size="sm" :loading="busy === 'language'" @click="fixLanguage(savedWrong)">{{ t('rulesPage.language.fix', { language: languageName(savedWrong) }) }}</UiButton></template>
+      </UiAlert>
       <SettingsCard>
         <SettingsRow :label="t('rules.enabled')" :hint="savedTemplate ? t('rules.enabledSub') : t('rulesPage.saveTemplateFirst')" inline>
           <span class="text-caption text-muted max-md:hidden">{{ t('settingsUi.savedAtOnce') }}</span>
@@ -146,7 +177,10 @@ const ready = computed(() => !!draft.value && loaded.value && numbers.value.leng
         </SettingsRow>
         <SettingsRow :label="t('rules.template')" :hint="t('rules.templateHint')">
           <template #label-end><UiHelp :title="t('help.templateStatus.title')" :text="t('help.templateStatus.body')" :href="helpUrl('template-status', locale)" /></template>
-          <UiSelect :model-value="draft.template_name ?? ''" class="w-full" :label="t('rules.template')" hide-label :options="withLanguage(draft.template_name, t('rules.chooseTemplate'))" :error="errors.template_name" :disabled="readOnly" @update:model-value="draft.template_name = $event || null" />
+          <UiSelect :model-value="draft.template_name ?? ''" class="w-full" :label="t('rules.template')" hide-label :options="withLanguage(draft.template_name, t('rules.chooseTemplate'))" :error="errors.template_name" :disabled="readOnly" @update:model-value="chooseTemplate" />
+        </SettingsRow>
+        <SettingsRow v-if="languages.length > 1" :label="t('rulesPage.language.label')" :hint="t('rulesPage.language.hint')">
+          <UiSelect :model-value="draft.template_language ?? 'ar'" class="w-full" :label="t('rulesPage.language.label')" hide-label :options="languages.map((l) => ({ value: l, label: languageLabel(l, languages) }))" :error="errors.template_language" :disabled="readOnly" @update:model-value="draft.template_language = $event" />
         </SettingsRow>
         <template v-if="!templates.length" #footer>{{ t('rules.noTemplates') }} <NuxtLink to="/settings/whatsapp?tab=templates" class="text-indigo hover:underline">{{ t('settingsNav.whatsapp') }}</NuxtLink></template>
       </SettingsCard>
@@ -159,7 +193,7 @@ const ready = computed(() => !!draft.value && loaded.value && numbers.value.leng
           <UiSelect :model-value="String(draft.max_reminders)" class="w-full" :label="t('rules.maxReminders')" hide-label :options="withCurrent([0, 1, 2, 3, 4, 5], draft.max_reminders).map((n) => ({ value: String(n), label: String(n) }))" :disabled="readOnly" @update:model-value="draft.max_reminders = Number($event)" />
         </SettingsRow>
         <SettingsRow :label="t('rules.reminderTemplate')">
-          <UiSelect :model-value="draft.reminder_template_name ?? ''" class="w-full" :label="t('rules.reminderTemplate')" hide-label :options="withLanguage(draft.reminder_template_name, t('rules.sameTemplate'))" :error="errors.reminder_template_name" :disabled="readOnly || !draft.max_reminders" @update:model-value="draft.reminder_template_name = $event || null" />
+          <UiSelect :model-value="draft.reminder_template_name ?? ''" class="w-full" :label="t('rules.reminderTemplate')" hide-label :options="withLanguage(draft.reminder_template_name, t('rules.sameTemplate'), draft.template_language)" :error="languageError('reminder_template_name')" :disabled="readOnly || !draft.max_reminders" @update:model-value="draft.reminder_template_name = $event || null" />
         </SettingsRow>
         <SettingsRow :label="t('rules.escalateAfter')" :hint="t('rules.escalateHint')">
           <UiSelect :model-value="String(draft.escalate_after_minutes)" class="w-full" :label="t('rules.escalateAfter')" hide-label :options="minuteOptions(draft.escalate_after_minutes)" :disabled="readOnly" @update:model-value="draft.escalate_after_minutes = Number($event)" />
@@ -173,7 +207,7 @@ const ready = computed(() => !!draft.value && loaded.value && numbers.value.leng
           <UiSwitch v-model="draft.address_capture" :label="t('rules.address.capture')" hide-label :disabled="readOnly" />
         </SettingsRow>
         <SettingsRow :label="t('rules.address.template')" :hint="t('rules.address.templateHint')">
-          <UiSelect :model-value="draft.address_template_name ?? ''" class="w-full" :label="t('rules.address.template')" hide-label :options="withLanguage(draft.address_template_name, t('rules.address.noTemplate'))" :error="errors.address_template_name" :disabled="readOnly" @update:model-value="draft.address_template_name = $event || null" />
+          <UiSelect :model-value="draft.address_template_name ?? ''" class="w-full" :label="t('rules.address.template')" hide-label :options="withLanguage(draft.address_template_name, t('rules.address.noTemplate'), draft.template_language)" :error="languageError('address_template_name')" :disabled="readOnly" @update:model-value="draft.address_template_name = $event || null" />
         </SettingsRow>
         <SettingsRow :label="t('rules.change.options')" :hint="t('rules.change.optionsHint')" inline>
           <template #label-end><UiHelp :title="t('rules.change.title')" :text="t('rules.change.help')" :href="helpUrl('change-requests', locale)" /></template>

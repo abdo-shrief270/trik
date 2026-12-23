@@ -229,9 +229,9 @@ Additions to existing components are optional props:
 | `UiBadge` | `tone="alert"` (the red count). For a status use `UiChip` |
 | `UiAvatar` | `size="xs"` (26 px). A person shows one letter, a workspace or store (`square`) two |
 | `UiIcon` | `stroke` (width); about 30 more icons (`utils/icons.ts`) |
-| `UiTable` | `#bulk` slot (`{ selected, clear }`), `current` (the row open in the end panel) |
+| `UiTable` | `#bulk` slot (`{ selected, clear }`), `current` (the row open in the end panel), a last row of sums with `#total-<column id>` slots (`total-label` names it) |
 | `UiTooltip` | `side="start" \| "end"`, `keys` (a key cap) |
-| `UiMenu` | `placement="up-start" \| "up-end"`; write items as `UiMenuItem` |
+| `UiMenu` | `placement="up-start" \| "up-end"`; write items as `UiMenuItem`; inside a box that would clip it (a table's row menu) it is lifted out by itself |
 | `UiSheet` | `flush`, `#header` |
 | `UiSearchField` | Nothing new. In a filter row give it `class="w-full md:w-72"`: it fills its row on a phone |
 | `UiEmptyState` | `art="mark" \| "parcel"`, `art-size`, `centered`; the text now sits at the reading start |
@@ -349,16 +349,11 @@ Ctrl+K / Cmd+K from any page and any focus, or the search icon in the rail. `App
 member may open (from `shellNav` and `settingsNav`) and their actions: a new order, switching workspace, their own
 status, the theme, the language, the shortcuts, support, signing out. `>` lists actions only.
 
-**Server search is a typed hook, not wired yet** (it needs the search API):
-
-```ts
-// once, from the screen or plugin that owns search
-useCommandBar().provideSearch(async (query, signal) => {
-  // query: { mode: 'all' | 'actions' | 'orders' | 'people', text }
-  const found = await call(useApi().GET('/search', { params: { query: { q: query.text } }, signal }))
-  return found.data.customers.map((c): CommandItem => ({ id: `c:${c.id}`, kind: 'result', group: t('nav.contacts'), label: c.name, hint: formatPhone(c.phone), to: `/contacts/${c.id}`, scope: 'people' }))
-})
-```
+**Server search** (`useServerSearch()`, called by `AppCommandBar`) asks `GET /search` from two characters while the
+`command_bar` feature is on: customers, orders and conversations, each only for people who may see them (the API sends
+null for the others). Digits put orders first, `#` lists orders only, `@` people only. The rows are made in
+`app/utils/search.ts` (pure, tested). On a phone the bar opens from the top of the More page. It plugs in through
+`useCommandBar().provideSearch(fn | null)`; nothing typed is kept or put in the address.
 
 `CommandItem` and `CommandSearch` are in `layers/ui/utils/command.ts`. Results come grouped, three per group, best
 match first and already selected. A dangerous action sets `danger` and its `run` opens the confirm dialog
@@ -368,5 +363,5 @@ match first and already selected. A dangerous action sets `danger` and its `run`
 ## What is not here
 
 - Feature screens are not redrawn: that is wave 2. They run in the new shell with the new look.
-- Notifications panel (W64), server search (M5), saving the theme to the account, the rich feature pages
+- Saving the theme to the account, the rich feature pages
   (W60, W61), the landing site's dark theme and redrawn pages, HQ pages on `UiFrame`.

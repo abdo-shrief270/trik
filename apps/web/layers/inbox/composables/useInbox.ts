@@ -1,5 +1,6 @@
 import type { components } from '~/types/api'
-import { mergeConversations } from '../utils/inbox'
+import { refreshedList } from '../utils/inbox'
+import { mergeActivity, type ConversationPayment, type OrderEvent } from '../utils/orders'
 import { lastSeenMessageId, mergeNotes, type Priority, type SnoozeChoice, type ViewFilters } from '../utils/tools'
 import { humanAgentOpen, type TemplatePayload } from '../utils/templates'
 import type { MediaFile } from '../utils/attachments'
@@ -97,12 +98,7 @@ export function useConversationList(filters: Ref<ViewFilters>) {
     try {
       const r = await page()
       if (mine !== run) return
-      // Conversations that left the filter (closed, reassigned) disappear from the first page: keep only
-      // those still on it or on pages beyond it.
-      const firstIds = new Set(r.data.map((c) => c.id))
-      const oldest = r.data.at(-1)?.last_message?.at
-      const beyond = items.value.filter((c) => !firstIds.has(c.id) && oldest && (c.last_message?.at ?? '') < oldest)
-      items.value = mergeConversations(r.data, beyond)
+      items.value = refreshedList(r.data, items.value, filters.value.sort ?? 'newest', !!r.next)
     } catch {
       // A failed background refresh is not worth an error on screen; the next one will try again.
     }
@@ -119,6 +115,8 @@ export function useConversationList(filters: Ref<ViewFilters>) {
   const soon = settle(refresh)
   // (a wait that passed its response target, #231, moves in and out of the "Overdue" filter and gets its badge)
   onRealtime((e) => (e.type === 'conversation.updated' || e.type === 'conversation.snooze_ended' || e.type === 'conversation.response_overdue' || e.type === 'tags.updated' || e.type === 'resync') && soon())
+  // an order moved on: its row says so, and it may have joined or left a list of one kind of orders
+  onRealtime((e) => e.type === 'order.updated' && (!!filters.value.order || (!!e.contact_id && items.value.some((c) => c.contact?.id === e.contact_id))) && soon())
 
   return { items, hasMore: computed(() => !!next.value), loading, error, moreFailed, reload, loadMore, refresh, patchLocal }
 }
@@ -136,6 +134,10 @@ export function useConversation(id: Ref<string | null>) {
   /** Internal notes of the loaded pages, newest first (each page of messages carries the notes of its time span). */
   const notes = ref<Note[]>([])
 
+  /** What happened to the customer's orders, and what they were asked to pay, in the loaded pages (W1). */
+  const orderEvents = ref<OrderEvent[]>([])
+  const payments = ref<ConversationPayment[]>([])
+
   const path = (cid: string) => ({ ...inWorkspace(), path: { conversation: cid } })
   const unsentKey = (cid: string) => `${useSessionStore().user?.id}:${cid}`
   /** An answer about conversation `cid`: only for the screen while it is still the open one. */
@@ -148,7 +150,7 @@ export function useConversation(id: Ref<string | null>) {
     const res = await call(useApi().GET('/inbox/conversations/{conversation}/messages', {
       params: { ...path(cid), query: { per_page: 40, ...(cursor ? { cursor } : {}) } },
     }))
-    return { data: (res.data ?? []) as Message[], next: res.meta?.next_cursor ?? null, notes: res.notes ?? [] }
+    return { data: (res.data ?? []) as Message[], next: res.meta?.next_cursor ?? null, notes: res.notes ?? [], events: res.order_events ?? [], payments: res.payments ?? [] }
   }
 
   async function open(cid: string) {
@@ -165,6 +167,8 @@ export function useConversation(id: Ref<string | null>) {
       messages.value = [...unsentOf(unsentKey(cid)), ...m.data]
       older.value = m.next
       notes.value = m.notes
+      orderEvents.value = m.events
+      payments.value = m.payments
       void loadOrders(cid)
       if ((conversation.value?.unread_count ?? 0) > 0) void markRead(cid)
     } catch (e) {
@@ -184,6 +188,8 @@ export function useConversation(id: Ref<string | null>) {
       messages.value = [...messages.value, ...m.data.filter((x) => !messages.value.some((y) => y.id === x.id))]
       older.value = m.next
       notes.value = [...notes.value, ...m.notes.filter((n) => !notes.value.some((x) => x.id === n.id))]
+      orderEvents.value = [...orderEvents.value, ...m.events.filter((n) => !orderEvents.value.some((x) => x.id === n.id))]
+      payments.value = [...payments.value, ...m.payments.filter((n) => !payments.value.some((x) => x.id === n.id))]
     } catch {
       // the button is still there to ask again
     } finally {
@@ -203,7 +209,10 @@ export function useConversation(id: Ref<string | null>) {
       const pending = messages.value.filter((x) => x.local)
       const kept = messages.value.filter((x) => !x.local && !fresh.has(x.id))
       messages.value = [...pending, ...m.data, ...kept.filter((x) => (x.created_at ?? '') < (m.data.at(-1)?.created_at ?? ''))]
-      notes.value = mergeNotes(notes.value, m.notes, m.next ? m.data.at(-1)?.created_at ?? null : null)
+      const from = m.next ? m.data.at(-1)?.created_at ?? null : null
+      notes.value = mergeNotes(notes.value, m.notes, from)
+      orderEvents.value = mergeActivity(orderEvents.value, m.events, from)
+      payments.value = mergeActivity(payments.value, m.payments, from)
       if ((conversation.value?.unread_count ?? 0) > 0) void markRead(cid)
     } catch {
       // try again next tick
@@ -369,6 +378,8 @@ export function useConversation(id: Ref<string | null>) {
     messages.value = []
     older.value = null
     notes.value = []
+    orderEvents.value = []
+    payments.value = []
     // what the chat before this one was waiting for no longer counts
     error.value = null
     loading.value = false
@@ -386,13 +397,16 @@ export function useConversation(id: Ref<string | null>) {
     if (e.type === 'conversation.snooze_ended' && e.conversation_id === id.value) soon()
     if (e.type === 'tags.updated') soon()
     const contact = conversation.value?.contact?.id
-    if ((e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'review.unhappy') && contact && e.contact_id === contact) ordersSoon()
+    if ((e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'review.unhappy') && contact && e.contact_id === contact) {
+      ordersSoon()
+      soon() // its line between the messages, and a payment's state
+    }
     // a change request carries its order, not the contact: refetch when it is one of this customer's
     if (e.type === 'change_request.updated' && orders.value?.some((o) => o.id === e.order_id)) ordersSoon()
   })
 
   return {
-    conversation, messages, notes, loading, loadingOlder, error, orders, ordersHidden,
+    conversation, messages, notes, orderEvents, payments, loading, loadingOlder, error, orders, ordersHidden,
     hasOlder: computed(() => !!older.value),
     loadOlder, refresh, send, sendTemplate, markWindowClosed, discard, update, orderAction, addOrder,
     snooze, unsnooze, addNote, editNote, deleteNote,

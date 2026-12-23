@@ -48,6 +48,8 @@ export interface TableColumn {
  * - `row-to`: the row opens a page. The `primary` cell holds the real link (keyboard, screen readers, middle-click);
  *   a click elsewhere in the row follows it too. Buttons, links and checkboxes inside the row keep working.
  * - States: `loading` with no rows shows skeleton rows; `error` shows the `#error` slot; no rows shows `#empty`.
+ * - Total row: `#total-<column id>` slots print a last row of sums under the rows (`total-label` names it, in the first column).
+ *   Stacked, it is a card of its own. Only sums of everything the list holds belong there, never of the loaded page.
  * - Footer: with `loaded` it shows the count and, with `has-more`, "Load more" (UiPagination). `#footer` replaces it.
  * - `sticky`: the header stays put while the body scrolls inside the table (give `max-height`, or put the table in
  *   a flex column of fixed height: it fills what is left). Stacked cards scroll with the page instead.
@@ -79,10 +81,12 @@ const props = withDefaults(
     loadingMore?: boolean
     /** The key of the row that is open beside the table (the end panel): tinted like a selected row. */
     current?: string | null
+    /** The first cell of the total row (`#total-<id>` slots): "Total". */
+    totalLabel?: string
   }>(),
   {
     rowKey: undefined, density: 'comfortable', stack: false, stackBelow: undefined, sticky: false, maxHeight: undefined, loading: false, skeletonRows: 5, error: false,
-    selectable: false, rowLabel: undefined, rowTo: undefined, clickable: false, loaded: undefined, total: undefined, hasMore: false, loadingMore: false, current: undefined,
+    selectable: false, rowLabel: undefined, rowTo: undefined, clickable: false, loaded: undefined, total: undefined, hasMore: false, loadingMore: false, current: undefined, totalLabel: undefined,
   },
 )
 const emit = defineEmits<{ 'load-more': []; 'row-click': [row: Row] }>()
@@ -90,9 +94,13 @@ const selected = defineModel<string[]>('selected', { default: () => [] })
 defineSlots<
   { [K in `cell-${string}`]?: (props: { row: Row; value: unknown; index: number }) => unknown }
   & { [K in `head-${string}`]?: (props: { column: TableColumn }) => unknown }
+  & { [K in `total-${string}`]?: (props: { column: TableColumn }) => unknown }
   & { empty?: () => unknown; error?: () => unknown; footer?: () => unknown; bulk?: (props: { selected: string[]; clear: () => void }) => unknown }
 >()
 const { t } = useI18n()
+const slots = useSlots()
+/** The columns that have a sum. Read at each render: slots are not reactive. */
+const hasTotals = () => props.columns.some((c) => !!slots[`total-${c.id}`])
 
 const keyOf = (row: Row, index: number): string => {
   const k = props.rowKey
@@ -231,6 +239,23 @@ const cellClass = (c: TableColumn, n: number) =>
             </td>
           </tr>
         </tbody>
+        <tfoot v-if="hasTotals() && rows.length && !showSkeleton" role="rowgroup" :class="stacked ? 'block' : ''" data-total>
+          <tr role="row" :class="stacked ? [CARD, 'mt-2 border-line bg-surface-page'] : 'border-t border-line bg-surface-page font-semibold'">
+            <td v-if="selectable && !stacked" role="cell" />
+            <template v-for="(c, n) in columns" :key="c.id">
+              <component
+                :is="n === 0 ? 'th' : 'td'"
+                v-if="!stacked || n === 0 || $slots[`total-${c.id}`]"
+                :role="n === 0 ? 'rowheader' : 'cell'"
+                :scope="n === 0 ? 'row' : undefined"
+                :class="stacked ? (n === 0 ? TITLE : [LINE, c.numeric ? 'tabular-nums' : '']) : [pad, 'align-middle', n === 0 ? 'text-start' : align(c), c.numeric ? 'tabular-nums' : '', ...edge(n)]"
+                :data-label="n === 0 || c.hideLabel ? undefined : c.label"
+              >
+                <template v-if="n === 0">{{ totalLabel ?? t('ui.table.total') }}</template><slot :name="`total-${c.id}`" :column="c" />
+              </component>
+            </template>
+          </tr>
+        </tfoot>
       </table>
     </div>
     <slot v-else-if="error" name="error" />

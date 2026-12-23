@@ -38,6 +38,13 @@ let idle = 0
 let cancelled = false
 let loading = false
 const epoch = ref(0) // a WebGL canvas cannot be used again once its context was let go: a new drawing gets a new canvas
+// The flat drawing of the mark. Its third tick is lime: the mark is one of the two places lime belongs.
+const TICKS = [
+  { d: 'M3 19 L11 27 L27 9', top: '3d-tick-1', side: '3d-slab-shade' },
+  { d: 'M15 19 L23 27 L39 9', top: '3d-tick-2', side: '3d-tick-1' },
+  { d: 'M27 19 L35 27 L51 9', top: 'lime', side: '3d-lime-shade' },
+] as const
+const offset = (i: number, n: number) => `translate(${(2.3 * (2 - i) - 0.255 * n).toFixed(2)} ${(3.5 * (2 - i) - 0.389 * n).toFixed(2)})`
 const isMark = computed(() => props.scene === 'mark' || props.scene === 'success')
 
 function environment() {
@@ -144,7 +151,17 @@ onBeforeUnmount(() => {
   >
     <!-- the flat drawing: always there first, and the fallback -->
     <span class="grid place-items-center transition-opacity duration-base" :class="live ? 'opacity-0' : ''">
-      <BrandMark v-if="isMark" tone="tile" :size="Math.round(size * 0.62)" />
+      <!-- the three ticks with depth (the landing's TrikMark3D): each stroke a few times, a hair apart, in its shade, then once on top. Under 40 px only the flat tile is clear -->
+      <svg v-if="isMark && size >= 40" :width="size" :height="Math.round(size * 0.75)" viewBox="-8 -4 72 54" fill="none" stroke-linecap="round" stroke-linejoin="round" data-flat-mark>
+        <g transform="rotate(-5 28 20)">
+          <ellipse cx="31" cy="38.5" rx="24" ry="3.2" style="fill: var(--trik-color-3d-ground)" />
+          <template v-for="(tick, i) in TICKS" :key="i">
+            <path v-for="n in 10" :key="n" :d="tick.d" :transform="offset(i, n - 1)" stroke-width="7" :style="{ stroke: `var(--trik-color-${tick.side})` }" />
+            <path :d="tick.d" :transform="offset(i, 9)" stroke-width="6" :style="{ stroke: `var(--trik-color-${tick.top})` }" />
+          </template>
+        </g>
+      </svg>
+      <BrandMark v-else-if="isMark" tone="tile" :size="Math.round(size * 0.62)" />
       <svg v-else :width="Math.round(size * 0.7)" :height="Math.round(size * 0.7)" viewBox="0 0 64 64" fill="none">
         <path d="M32 6 6 19v26l26 13 26-13V19z" style="fill: var(--trik-color-3d-parcel-lit)" />
         <path d="M32 6 6 19l26 13 26-13z" style="fill: var(--trik-color-3d-parcel-top)" />

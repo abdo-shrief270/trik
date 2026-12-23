@@ -35,6 +35,7 @@ const tagOf = (id: string) => props.tags.find((x) => `tag:${x.id}` === id)
         <span class="size-2 shrink-0 rounded-pill" :class="number.color ? '' : 'bg-muted'" :style="number.color ? { backgroundColor: number.color } : undefined" aria-hidden="true" /><span class="sr-only">{{ t('inbox.number.label') }}:</span><span class="max-w-24 truncate" :dir="number.named ? 'auto' : 'ltr'">{{ c.label }}</span><span v-if="number.test">· {{ t('whatsapp.list.test') }}</span>
       </UiChip>
       <InboxTagChip v-else-if="c.kind === 'tag' && tagOf(c.id)" :tag="tagOf(c.id)!" class="!max-w-28 !py-0 leading-[18px]" />
+      <UiChip v-else-if="c.kind === 'order'" tone="out" dir="ltr" data-order-chip>{{ c.label }}</UiChip>
       <UiChip v-else :tone="c.tone" :icon="c.icon" class="min-w-0" :data-due="c.kind === 'due' ? c.id : undefined"><span class="max-w-40 truncate" dir="auto">{{ c.label }}</span></UiChip>
     </span>
     <span v-if="hidden.length" class="shrink-0 text-caption text-muted tabular-nums" :title="hidden.map((c) => c.label).join(' · ')"><span aria-hidden="true" dir="ltr">+{{ hidden.length }}</span><span class="sr-only">{{ hidden.map((c) => c.label).join(' · ') }}</span></span>

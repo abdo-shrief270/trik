@@ -84,7 +84,9 @@
       "switchTo": "Switch workspace: {workspace}",
       "status": "Set my status to {status}",
       "theme": "Theme: {theme}",
-      "setup": "Set up step by step"
+      "setup": "Set up step by step",
+      "conversations": "Conversations",
+      "find": "Search customers, orders and chats"
     },
     "feature": {
       "turnedOff": {
@@ -176,7 +178,8 @@
     },
     "table": {
       "selectAll": "Select all",
-      "selectRow": "Select {label}"
+      "selectRow": "Select {label}",
+      "total": "Total"
     },
     "copy": "Copy",
     "copied": "Copied",
@@ -294,6 +297,12 @@
         "orders": "Orders",
         "people": "People"
       }
+    },
+    "when": {
+      "today": "today {time}",
+      "tomorrow": "tomorrow {time}",
+      "yesterday": "yesterday {time}",
+      "on": "{day} {time}"
     }
   },
   "verify": {
@@ -630,7 +639,8 @@
       "title": "Team now",
       "you": "{name} (you)",
       "chats": "one chat | {n} chats"
-    }
+    },
+    "setupGuided": "Open the guided setup"
   },
   "settings": {
     "account": "Account",
@@ -875,7 +885,8 @@
       "mention-not-member": "Someone you mentioned can't see the inbox, so they can't be mentioned.",
       "not-note-author": "Only the person who wrote a note can change or delete it.",
       "unknown-tag": "One of these tags no longer exists. Open the tags again and retry.",
-      "conversation-closed": "A closed conversation can't be snoozed. Reopen it first."
+      "conversation-closed": "A closed conversation can't be snoozed. Reopen it first.",
+      "orders-not-visible": "Your role can't see orders, so conversations can't be filtered by them."
     },
     "templates": {
       "pick": "Pick an approved template",
@@ -981,7 +992,8 @@
         "too-many-views": "You have 20 saved views, the most allowed. Delete one first."
       },
       "count": "{n} of {max}",
-      "noChannel": "The channel filter is not kept in a saved view."
+      "noChannel": "The channel filter is not kept in a saved view.",
+      "noSort": "The sort is not kept in a saved view."
     },
     "notes": {
       "mode": "Note",
@@ -1306,7 +1318,8 @@
       "you": "{name} (you)",
       "teams": "Teams",
       "tags": "Tags",
-      "views": "Saved views"
+      "views": "Saved views",
+      "orders": "Orders"
     },
     "narrow": {
       "status": "Status",
@@ -1323,7 +1336,11 @@
     },
     "row": {
       "blocked": "Blocked",
-      "flagged": "Flagged"
+      "flagged": "Flagged",
+      "noOrder": "No order yet",
+      "depositPaid": "Deposit paid",
+      "risk": "Risk {n}",
+      "shippedBy": "Shipped · {courier}"
     },
     "order": {
       "open": "Open the order",
@@ -1488,6 +1505,87 @@
       "riskAbout": "Risk about {n}: {level}",
       "riskHint": "An estimate before the order exists.",
       "riskOver": "Above your line ({n})."
+    },
+    "byOrder": {
+      "label": "Order",
+      "filter": "Filter by order",
+      "all": "Any order state",
+      "any": "Has order",
+      "none": "No open order",
+      "awaiting_confirmation": "Awaiting confirmation",
+      "awaiting_deposit": "Awaiting deposit",
+      "high_risk": "High risk",
+      "no_reply": "No reply",
+      "delivery_issue": "Delivery issue",
+      "notVisible": "Your role can't see orders, so conversations can't be filtered by them."
+    },
+    "sort": {
+      "label": "Sort",
+      "newest": "Newest",
+      "oldest_waiting": "Longest wait",
+      "hint": "Only customers who are waiting for a reply, the longest wait first.",
+      "empty": {
+        "title": "Nobody is waiting for a reply",
+        "body": "\"Longest wait\" lists only customers a person still has to answer."
+      }
+    },
+    "event": {
+      "on": "{what} · {order}",
+      "by": "{what} · {name}",
+      "created": "Order placed",
+      "status": {
+        "confirmed": "Order confirmed",
+        "cancelled": "Order cancelled",
+        "shipped": "Order shipped",
+        "delivered": "Order delivered",
+        "returned": "Order refused"
+      },
+      "items_changed": "Items changed",
+      "items_variant": "{title}: {from} changed to {to}",
+      "items_quantity": "{title}: quantity {from} changed to {to}",
+      "risk_deposit": "Risk score {score} is at or above your limit ({limit}). Deposit asked for automatically",
+      "risk_call": "Risk score {score} is at or above your limit ({limit}). Sent to the call queue",
+      "risk_hold": "Risk score {score} is at or above your limit ({limit}). Order held",
+      "risk_deposit_plain": "High refusal risk. Deposit asked for automatically",
+      "risk_call_plain": "High refusal risk. Sent to the call queue",
+      "risk_hold_plain": "High refusal risk. Order held",
+      "order_held": "Order held",
+      "hold_released": "Hold released",
+      "needs_call": "Needs a call",
+      "address_fixed": "Address fixed",
+      "address_captured": "Address saved from the customer's reply",
+      "deposit_requested": "Deposit asked for",
+      "deposit_requested_amount": "Deposit of {amount} asked for",
+      "deposit_paid": "Deposit received",
+      "deposit_paid_amount": "Deposit of {amount} received",
+      "deposit_waived": "Deposit waived",
+      "deposit_expired": "Deposit not paid in time",
+      "payment_link_sent": "Payment link sent",
+      "payment_link_cancelled": "Payment link cancelled",
+      "payment_link_expired": "Payment link expired",
+      "paid_online": "Paid online",
+      "paid_online_amount": "{amount} paid online",
+      "payment_refunded": "Payment refunded",
+      "payment_refunded_amount": "{amount} refunded",
+      "shipment_created": "Shipment booked",
+      "shipment_courier": "Shipment booked with {courier}",
+      "delivery": {
+        "picked_up": "Courier picked up the parcel",
+        "in_transit": "Parcel in transit",
+        "out_for_delivery": "Parcel out for delivery",
+        "failed_attempt": "Delivery attempt failed",
+        "delivered": "Parcel delivered",
+        "returned": "Parcel returned"
+      },
+      "return_requested": "Return requested"
+    },
+    "payment": {
+      "link": "Payment link",
+      "linkBy": "Payment link · {provider}",
+      "depositLink": "Deposit link",
+      "depositLinkBy": "Deposit link · {provider}",
+      "transfer": "Deposit by transfer",
+      "waived": "Waived"
     }
   },
   "board": {
@@ -1583,7 +1681,8 @@
       "not_on_whatsapp": "Not on WhatsApp: call",
       "invalid_number": "Invalid number",
       "duplicate": "Possible duplicate",
-      "deposit_expired": "Deposit unpaid: call"
+      "deposit_expired": "Deposit unpaid: call",
+      "team_request": "Your team asked: call"
     },
     "bulk": {
       "label": "Bulk actions",
@@ -1595,7 +1694,8 @@
       "done": {
         "confirm": "{n} confirmed",
         "cancel": "{n} cancelled",
-        "remind": "{n} reminded"
+        "remind": "{n} reminded",
+        "call": "{n} added to the call queue"
       },
       "skipped": "{n} skipped (already there)",
       "failed": "{n} not done: {reason}",
@@ -1611,7 +1711,8 @@
         "address": "{orders} needs its address fixed. | {orders} need their addresses fixed.",
         "deposit": "{orders} waits for its deposit. | {orders} wait for their deposits."
       },
-      "stopped": "The rest were not sent: {reason} They stay ticked."
+      "stopped": "The rest were not sent: {reason} They stay ticked.",
+      "call": "Add to call queue"
     },
     "reason": "Reason (optional)",
     "reasonHint": "Kept on the order for your team.",
@@ -1738,7 +1839,6 @@
     "fixOne": "Fix address of order #{n}",
     "reviewOne": "Review the change requested on order {n}",
     "reset": "Reset",
-    "riskFrom": "{n} and above",
     "denied": {
       "title": "You can't see orders here",
       "body": "Your role in this workspace doesn't include orders. An owner or admin can change that."
@@ -1765,7 +1865,8 @@
       "time": "Median time to confirm",
       "withinHour": "{share} within an hour",
       "self": "Confirmed on WhatsApp, no agent",
-      "selfHint": "{n} of {total} confirmed"
+      "selfHint": "{n} of {total} confirmed",
+      "deposits": "Deposits collected today"
     },
     "keys": {
       "move": "move",
@@ -1774,7 +1875,34 @@
     },
     "timelineAll": "Show all {n}",
     "timelineLess": "Show less",
-    "open": "Open"
+    "open": "Open",
+    "otherGovernorate": "Another governorate",
+    "riskChip": "Risk: {level}",
+    "band": {
+      "from": "({n}+)",
+      "between": "({from}–{to})",
+      "under": "(under {n})"
+    },
+    "ladder": {
+      "none": "Nothing sent yet",
+      "nextAt": "Next step {when}",
+      "whatsapp": {
+        "done": "WhatsApp sent",
+        "now": "WhatsApp sent, waiting for an answer",
+        "problem": "Not reached on WhatsApp",
+        "sending": "WhatsApp message on its way"
+      },
+      "reminder": {
+        "done": "Reminders sent: {n} of {max}",
+        "now": "Reminders sent: {n} of {max}, waiting for an answer"
+      },
+      "call": {
+        "now": "In the call queue"
+      },
+      "sms": {
+        "now": "SMS sent"
+      }
+    }
   },
   "rules": {
     "title": "Confirmation rules",
@@ -1957,7 +2085,8 @@
     "pay": {
       "cod": "COD",
       "prepaid": "Paid online",
-      "deposit_cod": "Deposit + COD"
+      "deposit_cod": "Deposit + COD",
+      "deposit": "Deposit + COD"
     },
     "date": "Date",
     "city": "City",
@@ -1977,11 +2106,66 @@
       "progress": "{done} of {total} done",
       "onlyReady": "{n} of the {total} selected can be shipped now: confirmed, and not booked yet."
     },
-    "when": {
-      "today": "today {time}",
-      "tomorrow": "tomorrow {time}",
-      "yesterday": "yesterday {time}",
-      "on": "{day} {time}"
+    "export": {
+      "title": "Export orders",
+      "body": "Get orders as a spreadsheet (CSV) that opens in Excel and Google Sheets.",
+      "scope": {
+        "orders": "all orders.",
+        "ordersFiltered": "the orders list as you filtered it.",
+        "board": "this column of the confirmation board.",
+        "boardFiltered": "this column of the confirmation board, as you filtered it."
+      },
+      "holds": {
+        "both": "The file has customers' phone numbers and the net profit of each order. Share it with care.",
+        "phones": "The file has customers' phone numbers. Share it with care.",
+        "profit": "The file has the net profit of each order. Phone numbers are masked for your role.",
+        "neither": "Phone numbers are masked for your role, and net profit is left out."
+      },
+      "requested": "Export requested. We'll email you the link when the file is ready, and it shows here too.",
+      "kind": {
+        "orders": "Orders list",
+        "board": "Confirmation board"
+      },
+      "rows": {
+        "one": "1 order",
+        "two": "2 orders",
+        "few": "{n} orders",
+        "many": "{n} orders",
+        "other": "{n} orders"
+      },
+      "lost": "The export this link opens is not in this workspace's list any more. Files are deleted after 72 hours, or as soon as a customer's data is erased. Request a new one.",
+      "errors": {
+        "export-limit": "You have reached today's 5 order exports. Try again tomorrow, or download one from the list.",
+        "export-not-visible": "This file holds phone numbers or profit your role can't see. Request your own export.",
+        "export-unavailable": "This file is no longer available: exports are deleted after 72 hours, or as soon as a customer's data is erased. Request a new one.",
+        "profit-not-visible": "Your role can't filter by profit. Clear that filter, then export."
+      }
+    },
+    "search": "Order number, name, phone or tracking number",
+    "searchShort": "Type at least 2 characters.",
+    "searchNoPhone": "Phone numbers are hidden for your role: search by order number, name or tracking number.",
+    "filter": {
+      "payment": "Payment",
+      "courier": "Courier",
+      "courierHint": "Up to 10 at a time.",
+      "store": "Store",
+      "allStores": "All",
+      "profit": "Profit",
+      "placed": "Any date"
+    },
+    "profitSign": {
+      "profitable": "Profitable",
+      "loss": "Loss-making"
+    },
+    "netProfit": "Net profit",
+    "profitShort": "profit {amount}",
+    "profitEstimate": "Estimate: the order is not settled yet",
+    "count": {
+      "one": "1 order",
+      "two": "2 orders",
+      "few": "{n} orders",
+      "many": "{n} orders",
+      "other": "{n} orders"
     }
   },
   "create": {
@@ -5031,7 +5215,8 @@
       "delayRange": "A whole number from 1 to 168.",
       "https": "Enter a link that starts with https://.",
       "language": "Choose a language.",
-      "template": "Choose one of your approved templates."
+      "template": "Choose one of your approved templates.",
+      "notInLanguage": "WhatsApp hasn't approved this template in {language}. Choose another one or change the language."
     }
   },
   "billing": {
@@ -7725,7 +7910,7 @@
       "title": "Returns and exchanges"
     },
     "view": {
-      "all": "All",
+      "all": "All returns",
       "requested": "Requested",
       "approved": "Approved",
       "pickup_booked": "Pickup booked",
@@ -7733,7 +7918,8 @@
       "refunded": "Refunded",
       "exchanged": "Exchanged",
       "rejected": "Rejected",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "open": "All open"
     },
     "status": {
       "requested": "Requested",
@@ -7876,7 +8062,10 @@
       "not-shipped": "This order has no shipment on its way.",
       "secret-unreadable": "The courier account's keys can't be read any more. Enter them again in Settings.",
       "shipment-booking": "This order is already being booked with the courier. Give it a minute."
-    }
+    },
+    "anyReason": "Any reason",
+    "emptyFiltered": "No returns match these filters",
+    "emptyOpen": "No open returns"
   },
   "labels": {
     "title": "Courier labels",
@@ -7929,15 +8118,15 @@
       },
       "assignment": {
         "title": "Nothing assigned yet",
-        "body": "Conversations assigned to you show here."
+        "body": "Conversations assigned to you, and replies in them, show here."
       },
       "order": {
         "title": "No order alerts",
-        "body": "Delivery problems on your orders show here."
+        "body": "Paid deposits, refused orders, orders that need a call and delivery problems show here."
       },
       "system": {
         "title": "Nothing from the system",
-        "body": "A campaign you made shows here when it finishes."
+        "body": "A campaign you made shows here when it finishes, and a template when Meta approves it."
       }
     },
     "off": {
@@ -7965,7 +8154,10 @@
         "unnamed": "A campaign failed"
       },
       "dailySummary": "Your daily summary",
-      "other": "Something new"
+      "other": "Something new",
+      "depositPaid": "Deposit paid",
+      "orderRefused": "Order refused at the door",
+      "templateApproved": "Meta approved a template"
     },
     "detail": {
       "quoteFrom": "{customer}: “{quote}”",
@@ -7973,10 +8165,13 @@
       "inChat": "In {customer}'s chat",
       "by": "by {name}",
       "auto": "assigned automatically",
-      "failedAttempt": "the courier couldn't deliver it"
+      "failedAttempt": "the courier couldn't deliver it",
+      "paidOn": "{customer} paid {amount} on {order}"
     },
     "action": {
-      "openOrder": "Open order"
+      "openOrder": "Open order",
+      "confirm": "Confirm",
+      "rescue": "Rescue"
     }
   },
   "webchat": {
@@ -8050,11 +8245,12 @@
       }
     },
     "by": "Chat by",
-    "privacy": "Privacy"
+    "privacy": "Privacy",
+    "seen": "Seen"
   },
   "comments": {
     "title": "Comments",
-    "openCount": "{n} loaded",
+    "openCount": "{n} open",
     "status": {
       "label": "Show",
       "open": "Open",
@@ -8325,6 +8521,17 @@
       "window-closed": "The time to answer this person is over.",
       "comment-rule-limit": "You have the most rules allowed. Delete one first.",
       "feature-disabled": "Comments are not turned on here."
+    },
+    "post": {
+      "posted": "Posted {day}",
+      "view": "View post",
+      "comments": {
+        "one": "1 comment",
+        "two": "2 comments",
+        "few": "{n} comments",
+        "many": "{n} comments",
+        "other": "{n} comments"
+      }
     }
   },
   "customerSafety": {
@@ -8494,7 +8701,16 @@
       },
       "dialogTitle": "Duplicates of {name}",
       "dialogNone": "No other customer looks like this one.",
-      "openPage": "All duplicates"
+      "openPage": "All duplicates",
+      "lastScan": "Last scan {when} · {customers}",
+      "neverScanned": "Not scanned yet",
+      "customers": {
+        "one": "1 customer",
+        "two": "2 customers",
+        "few": "{n} customers",
+        "many": "{n} customers",
+        "other": "{n} customers"
+      }
     }
   },
   "crm": {
@@ -10080,6 +10296,18 @@
         "campaign_finished": {
           "title": "My campaign finishes",
           "hint": "Every message went out"
+        },
+        "deposit_paid": {
+          "title": "A deposit is paid",
+          "hint": "The order is ready to confirm"
+        },
+        "order_refused": {
+          "title": "An order is refused at the door",
+          "hint": "The courier is bringing it back"
+        },
+        "template_approved": {
+          "title": "Meta approves a template",
+          "hint": "It can be sent from now on"
         }
       }
     },
@@ -10666,6 +10894,14 @@
       "alone": "Of these, by the customer alone",
       "cancelled": "Cancelled",
       "open": "Confirmation report"
+    },
+    "language": {
+      "label": "Language",
+      "hint": "The reminder and the address request go out in this language too.",
+      "missing": "WhatsApp hasn't approved this template in {language}. Choose another one, or another language for the confirmation.",
+      "wrong": "Confirmations can't be sent: {template} isn't approved in the saved language ({saved}), so WhatsApp refuses it.",
+      "fix": "Send it in {language}",
+      "fixed": "Confirmations now go out in {language}"
     }
   },
   "riskPage": {

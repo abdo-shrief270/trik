@@ -57,7 +57,8 @@ function onKey(e: KeyboardEvent, i: number) {
   refs.value[to]?.focus()
 }
 
-// keep the current tab in view when it changes (a deep link to the 7th settings tab on a phone)
+// keep the current tab in view when it changes (a deep link to the 7th settings tab on a phone); `scroll-px-9` stops it
+// clear of the faded edge (28 px)
 watch(current, async (id) => {
   await nextTick()
   const el = refs.value[props.tabs.findIndex((t) => t.id === id)]
@@ -78,7 +79,7 @@ const tabClass = (on: boolean) => [
       ref="scroller"
       :role="linkMode ? undefined : 'tablist'"
       :aria-label="label"
-      class="fade-edges -mb-px flex gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      class="fade-edges -mb-px flex scroll-px-9 gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       :data-fade-left="edges.left || undefined"
       :data-fade-right="edges.right || undefined"
     >

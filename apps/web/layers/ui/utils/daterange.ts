@@ -123,6 +123,6 @@ export function weekdayLabels(locale: string, weekStart = 6): { short: string; l
 
 /** "16 Dec to 22 Dec 2026" parts for the footer and the chip: the full date of a day, for labels. */
 export function calendarDayLabel(day: string, locale: string, style: 'short' | 'medium' | 'full' = 'medium'): string {
-  const options: Intl.DateTimeFormatOptions = style === 'short' ? { day: 'numeric', month: 'short' } : style === 'full' ? { dateStyle: 'full' } : { dateStyle: 'medium' }
+  const options: Intl.DateTimeFormatOptions = style === 'short' ? { day: 'numeric', month: 'short' } : style === 'full' ? { dateStyle: 'full' } : { day: 'numeric', month: 'short', year: 'numeric' }
   return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: 'UTC' }).format(toUtc(day))
 }

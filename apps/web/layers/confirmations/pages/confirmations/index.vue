@@ -3,7 +3,7 @@ import { resendConfirmation, useOpsError } from '../../../orders/composables/use
 import type { CancelReasonCode } from '../../../orders/utils/orders'
 import type { BoardOrder } from '../../composables/useBoard'
 import { useBoard, useGovernorates } from '../../composables/useBoard'
-import { STAGES, activeFilters, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, withPinned, type BoardFilters } from '../../utils/board'
+import { RISK_BANDS, STAGES, activeFilters, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, toggleBand, withPinned, type BoardFilters, type BulkAction } from '../../utils/board'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
 import type { DateRange } from '../../../ui/utils/daterange'
 
@@ -17,7 +17,7 @@ const toast = useToast()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
 const { optIn, enabled } = useFeatures()
-const { timeZone } = useWorkspaceSettings()
+const { timeZone, currency } = useWorkspaceSettings()
 const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.confirmations')} · ${t('brand.name')}` })
 
@@ -25,7 +25,14 @@ const filters = ref<BoardFilters>(emptyFilters(isStage(route.query.stage) ? rout
 watch(() => filters.value.stage, (stage) => router.replace({ query: { ...route.query, stage } }))
 // A link from Home or the rail changes the address, not the filter: follow it.
 watch(() => route.query.stage, (s) => { if (isStage(s) && s !== filters.value.stage) filters.value = { ...filters.value, stage: s } })
-const board = useBoard(filters)
+// The open queue in numbers: risk bands, cities, deposits collected today (GET /confirmation/summary).
+const { data: summary, changed: summaryChanged } = useLiveCounts({
+  key: () => (permsLoaded.value && can('orders.orders.view') && enabled('orders') ? 'board' : null),
+  ask: async () => (await call(useApi().GET('/confirmation/summary', { params: inWorkspace() }))).data,
+  events: ['order.updated', 'confirmation.escalated'],
+})
+const bands = computed(() => summary.value?.risk_bands ?? null)
+const board = useBoard(filters, () => bands.value)
 const desk = useMediaQuery(FRAME_QUERY.desk)
 const tablet = useMediaQuery(FRAME_QUERY.tablet)
 const phone = computed(() => !tablet.value)
@@ -52,7 +59,26 @@ const firstConfirm = useFirstConfirm()
 // ---- the side panel ----
 const sideOpen = ref(false)
 const stageItems = computed<SideItem[]>(() => STAGES.map((s) => ({ key: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0, tone: s === 'needs_call' && (counts.value[s] ?? 0) > 0 ? 'danger' : 'default', active: s === filters.value.stage })))
-const riskItems = computed<SideItem[]>(() => ([0, 40, 60] as const).map((n) => ({ key: String(n), label: n ? t('board.riskFrom', { n }) : t('board.any'), active: filters.value.minRisk === n })))
+/** The three bands with the seller's own limits in their names, and how many orders still to confirm each has. */
+const riskOptions = computed(() => {
+  const [high, medium] = [bands.value?.high_from ?? 60, bands.value?.medium_from ?? 40]
+  const range = { high: t('board.band.from', { n: high }), medium: t('board.band.between', { from: medium, to: high - 1 }), low: t('board.band.under', { n: medium }) }
+  return RISK_BANDS.map((b) => ({ value: b, label: `${t(`board.risk.${b}`)} ${range[b]}`, count: summary.value?.risk?.[b], dot: { high: 'bg-danger', medium: 'bg-risk-medium', low: 'bg-success' }[b] }))
+})
+// the risk score turned off while its filter was on: the filter's boxes are gone, and the API refuses the whole list with it
+watch(() => enabled('risk'), (on) => { if (!on && filters.value.risk.length) filters.value = { ...filters.value, risk: [] } })
+const risk = computed({ get: () => filters.value.risk as string[], set: (v: string[]) => (filters.value = { ...filters.value, risk: toggleBand(filters.value.risk, v) }) })
+/** The cities with the most orders still to confirm, one press away; every other one is in the list under them. */
+const TOP_CITIES = 5
+const cityOptions = computed(() => (summary.value?.governorates ?? []).filter((g) => g.code).slice(0, TOP_CITIES).map((g) => ({ value: g.code as string, label: governorates.nameOf(g.code) ?? (g.code as string), count: g.count })))
+const city = computed({ get: () => (filters.value.governorate ? [filters.value.governorate] : []), set: (v: string[]) => (filters.value = { ...filters.value, governorate: v[0] ?? '' }) })
+/** Deposits that came in today, per currency. Null where deposits are off. */
+const deposits = computed(() => {
+  const list = summary.value?.deposits_today
+  if (!list) return null
+  const orders = list.reduce((n, d) => n + d.orders, 0)
+  return { value: list.length ? list.map((d) => formatMoney(d, locale.value)).join(' + ') : formatMoney({ amount: 0, currency: currency.value }, locale.value), hint: t(`orders.count.${pluralForm(orders, locale.value)}`, { n: formatNumber(orders, locale.value) }) }
+})
 const ownerItems = computed<SideItem[]>(() => ([['', 'ownerAll'], ['me', 'ownerMe'], ['unassigned', 'ownerNone']] as const).map(([key, label]) => ({ key: key || 'all', label: t(`board.${label}`), active: filters.value.owner === key })))
 const setStage = (s: string) => { if (isStage(s)) filters.value = { ...filters.value, stage: s } }
 const filterCount = computed(() => activeFilters(filters.value))
@@ -83,6 +109,7 @@ const { data: report, status: reportStatus } = useAsyncData(
   },
   { watch: [canReport, placed, today, () => session.workspaceId] },
 )
+const showReport = computed(() => canReport.value && (!!report.value || reportStatus.value === 'pending'))
 const kpis = computed(() => {
   const r = report.value
   if (!r) return null
@@ -100,7 +127,7 @@ const kpis = computed(() => {
 
 // ---- the call queue (#193), where Trik turned it on ----
 const callQueueOn = computed(() => optIn('call_queue') && can('confirmation.calls.work'))
-const { data: callsDue } = useAsyncData(
+const { data: callsDue, refresh: refreshCalls } = useAsyncData(
   () => `board-calls:${session.workspaceId}`,
   async () => {
     if (!callQueueOn.value) return null
@@ -113,6 +140,24 @@ const { data: callsDue } = useAsyncData(
   { watch: [callQueueOn, () => session.workspaceId] },
 )
 
+// Putting orders in the queue needs the queue itself, not the right to work it.
+const canCallQueue = computed(() => optIn('call_queue'))
+
+// ---- the spreadsheet of this column, as it is filtered (feature `order_exports`, owners and admins) ----
+const canExport = computed(() => optIn('order_exports') && can('orders.orders.export'))
+const exporting = ref(false)
+const exportChips = computed(() => {
+  const [f, q] = [filters.value, board.query.value]
+  return [
+    t(`board.stage.${f.stage}`),
+    ...(q.risk || q.min_risk ? f.risk.map((b) => t('board.riskChip', { level: t(`board.risk.${b}`) })) : []),
+    ...(f.owner ? [t(f.owner === 'me' ? 'board.ownerMe' : 'board.ownerNone')] : []),
+    ...(q.governorate ? [governorates.nameOf(q.governorate) ?? q.governorate] : []),
+    ...(q.min_total !== undefined || q.max_total !== undefined ? [`${q.min_total === undefined ? '' : formatMoney({ amount: q.min_total, currency: currency.value }, locale.value)} – ${q.max_total === undefined ? '' : formatMoney({ amount: q.max_total, currency: currency.value }, locale.value)}`.trim()] : []),
+    ...(placed.value ? [`${formatDate(placed.value.from, locale.value, 'medium')} – ${formatDate(placed.value.to, locale.value, 'medium')}`] : []),
+  ]
+})
+
 // Why the list is empty decides what it says: filters hide it, nothing has ever arrived, or the queue is done.
 const emptyKind = computed<'filtered' | 'first-run' | 'done' | 'default'>(() => {
   if (filterCount.value) return 'filtered'
@@ -122,7 +167,7 @@ const emptyKind = computed<'filtered' | 'first-run' | 'done' | 'default'>(() => 
 
 const canConfirm = computed(() => can('orders.orders.confirm'))
 const canUpdate = computed(() => can('orders.orders.update'))
-const busyBulk = ref<'confirm' | 'cancel' | 'remind' | null>(null)
+const busyBulk = ref<BulkAction | null>(null)
 const explainOps = useOpsError()
 
 // ---- the open order (the end panel) ----
@@ -230,7 +275,7 @@ const bulkNote = computed(() => {
 
 /** Why the API refused an order, in the person's words: never its code. */
 const whyNot = (code: string) => (te(`inbox.errors.${code}`) ? t(`inbox.errors.${code}`) : t(problemMessageKey({ status: 409, code } as ApiProblem)))
-async function runBulk(action: 'confirm' | 'cancel' | 'remind', reason?: string, code?: CancelReasonCode) {
+async function runBulk(action: BulkAction, reason?: string, code?: CancelReasonCode) {
   if (busyBulk.value) return
   busyBulk.value = action
   // Bulk confirm: the rows play the chip together (at most 8; the rest leave at once).
@@ -249,6 +294,8 @@ async function runBulk(action: 'confirm' | 'cancel' | 'remind', reason?: string,
     for (const [code, n] of Object.entries(s.errors)) lines.push(t('board.bulk.failed', { n, reason: whyNot(code) }))
     if (s.notFound) lines.push(t('board.bulk.gone', { n: s.notFound }))
     if (s.stopped) lines.push(t('board.bulk.stopped', { reason: explain(s.stopped) }))
+    summaryChanged()
+    if (action === 'call') void refreshCalls()
     if (s.confirmed.length && action === 'confirm') void firstConfirm.celebrate()
     if (s.stopped || Object.keys(s.errors).length) toast.error(lines.join(' · '))
     else toast.success(lines.join(' · '))
@@ -329,10 +376,11 @@ useShortcuts({
         <button v-if="filterCount" type="button" class="relative text-caption font-medium text-indigo hit-44 hover:underline" @click="clearFilters">{{ t('board.reset') }}</button>
       </div>
       <UiSideGroup :title="t('board.queue')" :items="stageItems" collapsible @select="setStage" />
-      <UiSideGroup :title="t('board.minRisk')" :items="riskItems" collapsible @select="(k) => (filters.minRisk = Number(k) as BoardFilters['minRisk'])" />
+      <SideChecks v-if="enabled('risk')" v-model="risk" :title="t('board.minRisk')" :options="riskOptions" data-filter="risk" />
+      <SideChecks v-if="cityOptions.length" v-model="city" one :title="t('board.governorate')" :options="cityOptions" data-filter="city" />
       <UiSideGroup :title="t('board.owner')" :items="ownerItems" collapsible @select="(k) => (filters.owner = (k === 'all' ? '' : k) as BoardFilters['owner'])" />
       <section id="board-filters" class="mt-3.5 space-y-3 px-2" :aria-label="t('board.more')">
-        <UiSelect v-model="filters.governorate" :label="t('board.governorate')" :options="[{ value: '', label: t('board.anyGovernorate') }, ...governorates.options.value]" />
+        <UiSelect v-model="filters.governorate" :label="t(cityOptions.length ? 'board.otherGovernorate' : 'board.governorate')" :options="[{ value: '', label: t('board.anyGovernorate') }, ...governorates.options.value]" />
         <div class="grid grid-cols-2 gap-2">
           <UiInput v-model="filters.minTotal" :label="t('board.minTotal')" inputmode="decimal" dir="ltr" />
           <UiInput v-model="filters.maxTotal" :label="t('board.maxTotal')" inputmode="decimal" dir="ltr" />
@@ -353,6 +401,7 @@ useShortcuts({
       <UiDateRange v-model="placed" clearable :label="t('board.placed')" :today="today" :max="today" />
       <div class="ms-auto flex items-center gap-2">
         <UiButton v-if="callQueueOn" to="/confirmations/calls" variant="secondary" size="sm"><UiIcon name="call" :size="14" />{{ t('calls.title') }}<UiBadge v-if="callsDue" tone="alert" :count="callsDue" /></UiButton>
+        <UiButton v-if="canExport" variant="secondary" size="sm" class="max-md:hidden" aria-haspopup="dialog" data-export-open @click="exporting = true"><UiIcon name="download" :size="14" />{{ t('customers.export.action') }}</UiButton>
         <UiButton to="/confirmations/settings" variant="secondary" size="sm" class="max-md:hidden"><UiIcon name="sliders" :size="14" />{{ t('board.rules') }}</UiButton>
         <UiHelp :title="t(`board.stage.${filters.stage}`)" :text="t(`help.stage.${filters.stage}`)" :href="helpUrl('board-stages', locale)" />
       </div>
@@ -362,10 +411,13 @@ useShortcuts({
 
     <div v-else class="flex min-h-full flex-col gap-3 py-4 md:px-gutter">
       <!-- The period's numbers, for people who see reports -->
-      <div v-if="canReport && (kpis || reportStatus === 'pending') && enabled('orders')" class="grid gap-3 px-gutter sm:grid-cols-3 md:px-0 max-md:hidden">
+      <div v-if="(showReport || deposits) && enabled('orders')" class="grid gap-3 px-gutter md:px-0 max-md:hidden" :class="showReport && deposits ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-3'">
+        <template v-if="showReport">
         <UiKpi :label="t('board.kpi.rate')" :value="kpis?.rate ?? null" :hint="kpis?.rateHint" :loading="!kpis" to="/reports/confirmation" />
         <UiKpi :label="t('board.kpi.time')" :value="kpis?.time ?? null" :hint="kpis?.timeHint" :loading="!kpis" />
         <UiKpi :label="t('board.kpi.self')" :value="kpis?.self ?? null" :hint="kpis?.selfHint" :loading="!kpis" />
+        </template>
+        <UiKpi v-if="deposits" :label="t('board.kpi.deposits')" :value="deposits.value" :hint="deposits.hint" data-kpi-deposits />
       </div>
 
       <UiFilterChips v-if="phone" v-model="stageChip" class="px-gutter" :label="t('board.queue')" :chips="stageChips" />
@@ -389,6 +441,7 @@ useShortcuts({
       >
         <UiButton v-if="eligibleFor('confirm', filters.stage) && filters.stage !== 'confirmed'" size="sm" :loading="busyBulk === 'confirm'" :disabled="!!busyBulk || !split.ok.length" @click="runBulk('confirm')"><UiIcon name="check" :size="14" />{{ t('board.bulk.confirmN', { n: split.ok.length }) }}</UiButton>
         <UiButton v-if="eligibleFor('remind', filters.stage)" size="sm" variant="secondary" :loading="busyBulk === 'remind'" :disabled="!!busyBulk" @click="runBulk('remind')"><UiIcon name="bell" :size="14" />{{ t('board.bulk.remind') }}</UiButton>
+        <UiButton v-if="canCallQueue && eligibleFor('call', filters.stage)" size="sm" variant="secondary" :loading="busyBulk === 'call'" :disabled="!!busyBulk" data-bulk-call @click="runBulk('call')"><UiIcon name="call" :size="14" />{{ t('board.bulk.call') }}</UiButton>
         <UiButton v-if="eligibleFor('cancel', filters.stage)" size="sm" variant="danger-quiet" :disabled="!!busyBulk" @click="cancelTarget = 'bulk'">{{ t('board.bulk.cancel') }}</UiButton>
         <template v-if="bulkNote" #note>{{ bulkNote }}</template>
       </UiBulkBar>
@@ -403,6 +456,7 @@ useShortcuts({
           :can-update="canUpdate"
           :playing="trikd.playing.value"
           :governorate="governorates.nameOf"
+          :bands="bands"
           :has-more="board.hasMore.value"
           :loading-more="board.loading.value && board.rows.value.length > 0"
           :total="counts[filters.stage] ?? null"
@@ -426,6 +480,7 @@ useShortcuts({
           :current="panel?.id ?? null"
           :compact="desk && !!panel"
           :governorate="governorates.nameOf"
+          :bands="bands"
           :loading="board.loading.value && !rows.length"
           :failed="!!board.error.value"
           :has-more="board.hasMore.value"
@@ -472,6 +527,7 @@ useShortcuts({
           <UiButton variant="danger" @click="doCancel">{{ t('order.cancelYes') }}</UiButton>
         </template>
       </UiModal>
+      <OrderExportsDialog v-if="canExport" v-model="exporting" kind="board" :body="board.query.value" :chips="exportChips" />
       <FirstConfirmMoment />
     </div>
 

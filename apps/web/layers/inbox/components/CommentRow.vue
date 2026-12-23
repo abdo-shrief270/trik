@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { commentChips, shortPostId, type ChannelComment } from '../utils/comments'
+import { commentChips, postTitle, shortPostId, type ChannelComment } from '../utils/comments'
 
 /**
  * One comment in the queue: who, where, when, the words, and what has happened to it so far (chips).
@@ -30,7 +30,7 @@ const channel = computed(() => t(`comments.channel.${props.comment.channel === '
         <span class="ms-auto shrink-0 ps-1 text-caption text-muted">{{ shortTime(comment.commented_at, locale) }}</span>
       </span>
       <span class="mt-px block truncate text-caption" dir="auto">{{ comment.text?.trim() || t('comments.noText') }}</span>
-      <span v-if="comment.post_id" class="block truncate text-caption text-muted">{{ t('comments.onPost') }} <bdi dir="ltr">{{ shortPostId(comment.post_id) }}</bdi></span>
+      <span v-if="comment.post_id" class="block truncate text-caption text-muted">{{ t('comments.onPost') }} <bdi v-if="postTitle(comment.post)">{{ postTitle(comment.post) }}</bdi><bdi v-else dir="ltr">{{ shortPostId(comment.post_id) }}</bdi></span>
       <span v-if="chips.length" class="mt-1.5 flex flex-wrap gap-1.5">
         <UiChip v-for="chip in chips" :key="chip.id" :tone="chip.tone" class="max-w-full"><span class="truncate">{{ t(`comments.chips.${chip.key}`, chip.params ?? {}) }}</span></UiChip>
       </span>

@@ -271,7 +271,7 @@ const date = (iso: string | null | undefined) => when(iso) || '—'
                       <UiIcon name="chat" :size="15" class="text-muted" />
                       <span class="min-w-0 flex-1 truncate">{{ t(`customers.conversations.${c.status}`) }}<span v-if="c.id === conversation?.id && nameOf(conversation.assignee_id)" class="text-caption text-muted"> · <bdi>{{ nameOf(conversation.assignee_id) }}</bdi></span></span>
                       <template v-if="c.unread_count"><UiBadge :count="c.unread_count" tone="indigo" /><span class="sr-only">{{ t('customers.conversations.unread') }}</span></template>
-                      <span class="text-caption text-muted">{{ relativeTime(c.last_message_at, locale) }}</span>
+                      <span class="text-caption text-muted">{{ sentenceStart(relativeTime(c.last_message_at, locale)) }}</span>
                     </span>
                     <span v-if="c.id === conversation?.id && conversation.last_message?.preview" class="mt-1 block truncate text-caption text-muted"><bdi>{{ conversation.last_message.preview }}</bdi></span>
                   </NuxtLink>

@@ -29,7 +29,7 @@ function detail(flag: ContactFlag): string {
       <div class="min-w-0 flex-1">
         <p class="text-body font-medium">{{ t(`customers.flags.code.${f.code}`) }}</p>
         <p class="text-caption text-muted"><bdi>{{ detail(f) }}</bdi></p>
-        <p v-if="f.at" class="text-caption text-muted"><bdi>{{ when(f.at) }}</bdi></p>
+        <p v-if="f.at" class="text-caption text-muted"><bdi>{{ when.cell(f.at) }}</bdi></p>
       </div>
       <slot :flag="f" />
     </li>

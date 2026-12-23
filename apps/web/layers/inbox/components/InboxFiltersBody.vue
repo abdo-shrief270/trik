@@ -2,10 +2,12 @@
 import type { InboxTag, InboxView } from '../composables/useInboxTools'
 import type { Team } from '~/composables/useTeams'
 import type { components } from '~/types/api'
+import { isOrderFilter } from '../utils/orders'
 import { INBOX_CHANNELS, PRIORITIES, type InboxChannel, type InboxQueue, type InboxViewState, type Priority } from '../utils/tools'
 
 /**
- * What is inside "Filters and views" (W18 on a desktop, X2 on a phone): unread only, past the response target,
+ * What is inside "Filters and views" (W18 on a desktop, X2 on a phone): unread only, past the response target, the
+ * customer's order, the sort,
  * and, where the side panel is folded away, the status, channel and teammate; then priority, tag, team, WhatsApp
  * number and the person's saved views (apply, rename, delete, save the current filters as a new one).
  */
@@ -20,6 +22,8 @@ const props = defineProps<{
   channels?: InboxChannel[]
   /** Teammates to filter by (empty: this person can't see the team). */
   people?: { id: string; name: string }[]
+  /** The order filters this person may use, with their counts (empty: they can't see orders). */
+  orders?: { id: string; label: string; count?: number }[]
   views: InboxView[]
   /** The saved view the current filters match, if any. */
   activeView: string | null
@@ -42,6 +46,8 @@ const unread = computed({ get: () => props.state.unread, set: (v: boolean) => em
 const overdue = computed({ get: () => !!props.state.overdue, set: (v: boolean) => emit('change', { overdue: v }) })
 const team = computed({ get: () => props.state.team ?? 'any', set: (v: string | string[] | undefined) => emit('change', { team: one(v) }) })
 const number = computed({ get: () => props.state.number ?? 'any', set: (v: string | string[] | undefined) => emit('change', { number: one(v) }) })
+const order = computed({ get: () => props.state.order ?? 'all', set: (v: string | string[] | undefined) => emit('change', { order: isOrderFilter(v) ? v : null }) })
+const sort = computed({ get: () => props.state.sort ?? 'newest', set: (v: string) => emit('change', { sort: v === 'oldest_waiting' ? v : null }) })
 const numberName = (n: components['schemas']['WhatsAppNumber']) => n.label?.trim() || n.display_phone_number || n.external_id || ''
 
 // Folded side panel: the status (open, snoozed, closed), the channel and whose conversations.
@@ -121,6 +127,16 @@ const full = computed(() => props.views.length >= 20)
         <UiFilterChips v-model="who" wrap :label="t('inbox.narrow.assignee')" :chips="whoChips" />
       </section>
     </template>
+
+    <section v-if="orders?.length" data-filter="order">
+      <h3 class="mb-1.5 text-caption font-medium text-muted">{{ t('inbox.byOrder.label') }}</h3>
+      <UiFilterChips v-model="order" wrap :label="t('inbox.byOrder.filter')" :chips="[{ id: 'all', label: t('inbox.byOrder.all') }, ...orders]" />
+    </section>
+    <section data-filter="sort">
+      <h3 class="mb-1.5 text-caption font-medium text-muted">{{ t('inbox.sort.label') }}</h3>
+      <UiSegmented v-model="sort" block size="sm" :label="t('inbox.sort.label')" :options="[{ value: 'newest', label: t('inbox.sort.newest') }, { value: 'oldest_waiting', label: t('inbox.sort.oldest_waiting') }]" />
+      <p class="mt-1 text-caption text-muted">{{ t('inbox.sort.hint') }}</p>
+    </section>
 
     <section>
       <h3 class="mb-1.5 text-caption font-medium text-muted">{{ t('inbox.priority.label') }}</h3>

@@ -22,7 +22,7 @@ const columns = computed<TableColumn[]>(() => [
   { id: 'what', label: t('customers.orders.what') },
 ])
 const items = (o: Order) => (o.items ?? []).map((i) => `${i.title ?? ''}${i.variant ? ` (${i.variant})` : ''}${(i.quantity ?? 1) > 1 ? ` ×${i.quantity}` : ''}`).join(t('customers.listJoin')) || '—'
-const date = (iso: string | null | undefined) => when(iso) || '—'
+const date = (iso: string | null | undefined) => when.cell(iso) || '—'
 /** What the order's own fields say happened: the courier and where the parcel is, the deposit, the risk while it is open. */
 function what(o: Order): string {
   const open = !['delivered', 'returned', 'cancelled'].includes(o.status)

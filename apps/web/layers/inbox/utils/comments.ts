@@ -68,14 +68,24 @@ export function mergeComments(first: ChannelComment[], loaded: ChannelComment[],
   return sortComments([...first, ...beyond])
 }
 
+export type CommentPost = NonNullable<ChannelComment['post']>
+export interface PostChoice { id: string; caption: string | null; open: number | null }
+
 /** The posts of the loaded comments, in the order they first appear: all the post filter can offer without a posts API. */
-export function postsOf(list: ChannelComment[], extra: string | null = null): string[] {
-  const out: string[] = []
-  for (const id of [extra, ...list.map((c) => c.post_id)]) if (id && !out.includes(id)) out.push(id)
-  return out
+export function postsOf(list: ChannelComment[], extra: string | null = null): PostChoice[] {
+  const out = new Map<string, PostChoice>()
+  if (extra) out.set(extra, { id: extra, caption: null, open: null })
+  for (const c of list) if (c.post_id && !out.get(c.post_id)?.caption) out.set(c.post_id, { id: c.post_id, caption: postTitle(c.post), open: c.post?.open ?? null })
+  return [...out.values()]
 }
 
-/** A post has no title in the API: its id, shortened to the end that tells posts apart ("…482193"). */
+/** What a post is called: the first line of its caption, when Meta said one. */
+export function postTitle(post: Pick<CommentPost, 'caption'> | null | undefined): string | null {
+  const line = post?.caption?.split('\n').map((l) => l.trim()).find(Boolean)
+  return line ? [...line].slice(0, 120).join('') : null
+}
+
+/** A post without a caption: its id, shortened to the end that tells posts apart ("…482193"). */
 export function shortPostId(id: string | null | undefined): string {
   const s = (id ?? '').trim()
   return s.length > 8 ? `…${s.slice(-6)}` : s

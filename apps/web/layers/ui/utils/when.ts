@@ -1,4 +1,4 @@
-import { formatDate, formatTime, intlLocale, todayIn } from '../../ui/utils/format'
+import { formatDate, formatTime, intlLocale, todayIn } from './format'
 
 /** Short times for lists, deadlines and timelines. Pure; tested in tests/unit/when.spec.ts. */
 export type WhenDay = 'today' | 'tomorrow' | 'yesterday' | 'weekday' | 'date'
@@ -20,3 +20,9 @@ export function whenOf(iso: string | null | undefined, locale: string, timeZone:
   return { day: 'date', time, date: formatDate(at, locale, day.slice(0, 4) === today.slice(0, 4) ? 'short' : 'medium', timeZone) }
 }
 const weekday = (at: Date, locale: string, timeZone: string) => new Intl.DateTimeFormat(intlLocale(locale), { weekday: 'short', timeZone }).format(at)
+
+/** The first letter as a sentence starts: "today 10:34" → "Today 10:34". Arabic has no capitals, and nothing else changes. */
+export const sentenceStart = (text: string): string => {
+  const first = text.match(/[\p{L}\p{N}]/u)
+  return first ? text.slice(0, first.index) + first[0].toLocaleUpperCase('en') + text.slice(first.index! + first[0].length) : text
+}

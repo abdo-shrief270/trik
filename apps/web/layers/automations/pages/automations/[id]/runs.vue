@@ -185,7 +185,7 @@ const trigger = computed(() => (automation.value?.trigger ?? draft.value.trigger
           </template>
           <template #cell-status="{ row: r }"><UiChip :tone="runTone(r.status)">{{ t(`automations.runStatus.${r.status}`) }}</UiChip></template>
           <template #cell-where="{ row: r }"><span class="block max-w-80"><span class="block truncate">{{ where(r).step || (where(r).note ? '' : '—') }}</span><span v-if="where(r).note" class="block text-caption" :class="r.status === 'failed' ? 'text-danger' : 'text-muted'">{{ where(r).note }}</span></span></template>
-          <template #cell-started="{ row: r }">{{ when(r.started_at) }}</template>
+          <template #cell-started="{ row: r }">{{ when.cell(r.started_at) }}</template>
           <template #error><UiErrorState :message="t(problemMessageKey(runsError!.problem))" :request-id="runsError?.problem.requestId" @retry="page()" /></template>
           <template #empty>
             <UiEmptyState v-if="status !== 'all'" variant="filtered" :title="t('automations.run.emptyFiltered')"><UiButton variant="secondary" size="sm" @click="chip = 'all'">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState>

@@ -5,12 +5,28 @@ export const RETURN_STATUSES = ['requested', 'approved', 'rejected', 'pickup_boo
 export type ReturnStatus = (typeof RETURN_STATUSES)[number]
 export const isReturnStatus = (v: unknown): v is ReturnStatus => typeof v === 'string' && (RETURN_STATUSES as readonly string[]).includes(v)
 
-/** The returns list's views in the side panel: each one status of the API (the list filters by one status at a time). */
-export const RETURN_VIEWS = ['all', 'requested', 'approved', 'pickup_booked', 'received', 'refunded', 'exchanged', 'rejected', 'cancelled'] as const
+/** The returns list's views in the side panel: everything not settled yet (`open`), one status each, and all of them. */
+export const RETURN_VIEWS = ['open', 'requested', 'approved', 'pickup_booked', 'received', 'refunded', 'exchanged', 'rejected', 'cancelled', 'all'] as const
 export type ReturnView = (typeof RETURN_VIEWS)[number]
 export const isReturnView = (v: unknown): v is ReturnView => typeof v === 'string' && (RETURN_VIEWS as readonly string[]).includes(v)
 
 export const RETURN_REASONS = ['damaged', 'wrong_item', 'not_as_described', 'size', 'changed_mind', 'late', 'other'] as const
+
+export const isReturnReason = (v: unknown): v is (typeof RETURN_REASONS)[number] => typeof v === 'string' && (RETURN_REASONS as readonly string[]).includes(v)
+
+export interface ReturnFilters { kind: 'return' | 'exchange' | null; reason: (typeof RETURN_REASONS)[number] | null; courier: string | null }
+/** What narrows the returns list, as the address has it (?kind=, ?reason=, ?courier=); anything else is left out. */
+export function returnFiltersFrom(q: Record<string, unknown>): ReturnFilters {
+  const courier = typeof q.courier === 'string' ? q.courier.trim() : ''
+  return { kind: q.kind === 'return' || q.kind === 'exchange' ? q.kind : null, reason: isReturnReason(q.reason) ? q.reason : null, courier: courier && [...courier].length <= 60 ? courier : null }
+}
+
+/** How many returns a view holds, from the list's counts: every status for `all`. */
+export function returnViewCount(view: ReturnView, counts: { open: number; status: Record<string, number> } | null | undefined): number | null {
+  if (!counts) return null
+  if (view === 'open') return counts.open
+  return view === 'all' ? Object.values(counts.status).reduce((n, x) => n + x, 0) : counts.status[view] ?? 0
+}
 
 export function returnTone(status: string | undefined): ChipTone {
   if (status === 'requested') return 'warn'

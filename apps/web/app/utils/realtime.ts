@@ -23,6 +23,8 @@ export type RealtimeEvent =
   | { type: 'call.updated'; id: string; order_id: string; status: string; claimed_by: string | null }
   // a return or exchange moved on (#197): a hint to refetch
   | { type: 'return.updated'; return_id: string; order_id: string; status: string }
+  // a failed delivery Trik could not fix in the chat (#196): a person has to
+  | { type: 'delivery_rescue.needs_agent'; order_id: string; rescue_id: string; reason: string | null }
   // number health (#54): a quality drop, a restriction, 80% of the messaging limit… (a hint to refetch)
   | { type: 'whatsapp.number_alert'; number_id: string; kind: string }
   // message costs (#133, #136): spend moved after a batch of deliveries (no amounts: refetch the meter); a budget level was crossed
@@ -35,7 +37,7 @@ const EVENT_TYPES = new Set([
   'conversation.updated', 'order.updated', 'confirmation.escalated', 'badges.updated', 'change_request.updated', 'review.unhappy',
   'note.created', 'note.updated', 'note.deleted', 'presence.updated', 'tags.updated', 'mention.created', 'conversation.snooze_ended',
   'agent.status_changed', 'conversation.response_overdue', 'whatsapp.number_alert', 'message_costs.changed', 'message_costs.budget_alert',
-  'call.updated', 'return.updated', 'notification.created', 'notification.read',
+  'call.updated', 'return.updated', 'delivery_rescue.needs_agent', 'notification.created', 'notification.read',
 ])
 
 /** Recognises our messages; anything else is ignored (never trust a payload's shape blindly). */

@@ -16,6 +16,8 @@ const props = defineProps<{
   numbers?: components['schemas']['WhatsAppNumber'][]
   channels?: InboxChannel[]
   people?: { id: string; name: string }[]
+  /** The order filters this person may use, with their counts (empty: they can't see orders). */
+  orders?: { id: string; label: string; count?: number }[]
   views: InboxView[]
   activeView: string | null
   saveView: (name: string) => Promise<string | null>

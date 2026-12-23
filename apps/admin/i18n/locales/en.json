@@ -47,7 +47,8 @@
     },
     "table": {
       "selectAll": "Select all",
-      "selectRow": "Select {label}"
+      "selectRow": "Select {label}",
+      "total": "Total"
     },
     "copy": "Copy",
     "copied": "Copied",
@@ -165,6 +166,12 @@
         "orders": "Orders",
         "people": "People"
       }
+    },
+    "when": {
+      "today": "today {time}",
+      "tomorrow": "tomorrow {time}",
+      "yesterday": "yesterday {time}",
+      "on": "{day} {time}"
     }
   },
   "shell": {

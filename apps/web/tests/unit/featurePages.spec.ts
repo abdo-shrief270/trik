@@ -13,7 +13,7 @@ const both = (key: string) => {
 }
 const plan = (key: string, over: Partial<PlanLike> = {}): PlanLike => ({ key, name: key[0]!.toUpperCase() + key.slice(1), currency: 'EGP', monthly_price: 49900, included_orders: 300, seats: 1, numbers: 1, daily_broadcast_limit: 1000, ...over })
 const detail = (over: Partial<FeatureDetail> = {}): FeatureDetail => ({
-  view: 'on', plan: null, newSince: null, seen: true, expected: null, badge: null, until: null, notify: false, upgradeRequested: false, hiddenForTeam: false, canHide: false, ...over,
+  view: 'on', plan: null, planNames: null, newSince: null, seen: true, expected: null, badge: null, until: null, notify: false, upgradeRequested: false, hiddenForTeam: false, canHide: false, ...over,
 })
 
 describe('which page a feature shows (M9)', () => {

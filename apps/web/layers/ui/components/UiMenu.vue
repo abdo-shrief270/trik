@@ -5,6 +5,9 @@
  * `placement`: `start` / `end` open below the trigger, `up-start` / `up-end` above it; `side` opens beside it going
  * down, `side-up` beside it going up (a trigger at the bottom of the rail).
  *
+ * Inside a box that scrolls or cuts what sticks out of it (a table, a panel), a menu that would be clipped is lifted out: same
+ * place, fixed to the window, and it follows its trigger while the page scrolls.
+ *
  * Items are best written as UiMenuItem (icon, label, key cap, danger tone); any [role="menuitem"] works.
  *
  *   <UiMenu :label="t('x.actions')" placement="end">
@@ -23,13 +26,46 @@ function items(): HTMLElement[] {
   return [...(panel.value?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? [])] // and menuitemradio, menuitemcheckbox
 }
 
+/** Fixed coordinates while the panel is lifted out of a box that would clip it; null: it sits under its trigger. */
+const lifted = ref<{ top: string; left: string } | null>(null)
+function wouldBeClipped(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect()
+  for (let box = root.value?.parentElement; box && box !== document.body; box = box.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(box)
+    if (overflowX === 'visible' && overflowY === 'visible') continue
+    const b = box.getBoundingClientRect()
+    if (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1) return true
+  }
+  return false
+}
+function lift() {
+  const trigger = root.value?.querySelector<HTMLElement>('[aria-haspopup]') ?? root.value
+  if (!trigger || !panel.value) return
+  const at = placeMenu(trigger.getBoundingClientRect(), { width: panel.value.offsetWidth, height: panel.value.offsetHeight }, { width: document.documentElement.clientWidth, height: window.innerHeight }, props.placement, getComputedStyle(trigger).direction === 'rtl')
+  lifted.value = { top: `${at.top}px`, left: `${at.left}px` }
+}
+const follow = () => { if (lifted.value) lift() }
+watch(open, (on) => {
+  if (!on) return
+  lifted.value = null
+  window.addEventListener('scroll', follow, true)
+  window.addEventListener('resize', follow)
+})
+watch(open, (on) => { if (!on) unfollow() })
+function unfollow() {
+  window.removeEventListener('scroll', follow, true)
+  window.removeEventListener('resize', follow)
+}
+onBeforeUnmount(unfollow)
+
 async function toggle() {
   open.value = !open.value
   if (open.value) {
     await nextTick()
+    if (panel.value && wouldBeClipped(panel.value)) lift()
     // always inside the panel, so the arrows and Esc reach it even when there is nothing to pick
     const target = items()[0] ?? panel.value
-    target?.focus()
+    target?.focus({ preventScroll: !!lifted.value })
   }
 }
 
@@ -71,8 +107,11 @@ defineExpose({ close })
         role="menu"
         tabindex="-1"
         :aria-label="props.label"
-        class="ui-menu absolute outline-none z-menu rounded-card border border-line bg-surface-raised p-1.5 text-ink shadow-2"
+        class="ui-menu outline-none z-menu rounded-card border border-line bg-surface-raised p-1.5 text-ink shadow-2"
+        :style="lifted ? { inset: 'auto', margin: 0, ...lifted } : undefined"
+        :data-lifted="lifted ? '' : undefined"
         :class="[
+          lifted ? 'fixed' : 'absolute',
           props.width,
           props.placement === 'side' ? 'start-full top-0 ms-2 origin-top-left rtl:origin-top-right' : props.placement === 'side-up' ? 'start-full bottom-0 ms-2 origin-bottom-left rtl:origin-bottom-right' : props.placement.startsWith('up') ? 'bottom-full mb-1.5 origin-bottom' : 'top-full mt-1.5 origin-top',
           props.placement.endsWith('end') ? 'end-0' : props.placement.endsWith('start') ? 'start-0' : '',

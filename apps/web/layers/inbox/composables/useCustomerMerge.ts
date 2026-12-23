@@ -283,6 +283,9 @@ export function useDuplicatePairs(status: () => PairStatus) {
   const loading = ref(true)
   const loadingMore = ref(false)
   const error = ref<ApiError | null>(null)
+  /** Pairs per tab, and when Trik last looked (null: it never did, or the first answer is not here). */
+  const totals = ref<Record<PairStatus, number> | null>(null)
+  const lastScan = ref<{ at: string; customers: number } | null>(null)
   /** The API said the feature is not on (404) or the role may not (403): the page shows that, not an error. */
   const refused = ref<'permission' | 'feature' | null>(null)
   let run = 0
@@ -308,6 +311,8 @@ export function useDuplicatePairs(status: () => PairStatus) {
       if (mine !== run) return
       pairs.value = res.data ?? []
       cursor.value = res.meta?.next_cursor ?? null
+      totals.value = res.meta?.totals ?? null
+      lastScan.value = res.meta?.last_scan ?? null
     } catch (e) {
       if (mine !== run) return
       pairs.value = []
@@ -336,7 +341,11 @@ export function useDuplicatePairs(status: () => PairStatus) {
       loadingMore.value = false
     }
   }
-  const remove = (id: string) => { pairs.value = pairs.value.filter((p) => p.id !== id) }
+  /** A pair just decided: out of this tab, and out of its number (the next answer has the real ones). */
+  const remove = (id: string) => {
+    if (totals.value && pairs.value.some((p) => p.id === id)) totals.value = { ...totals.value, [status()]: Math.max(0, totals.value[status()] - 1) }
+    pairs.value = pairs.value.filter((p) => p.id !== id)
+  }
   watch([status, allowed, () => session.workspaceId], reload, { immediate: true })
-  return { pairs, loading, loadingMore, error, refused, hasMore: computed(() => !!cursor.value), reload, more, remove }
+  return { pairs, totals, lastScan, loading, loadingMore, error, refused, hasMore: computed(() => !!cursor.value), reload, more, remove }
 }

@@ -22,3 +22,13 @@ export const fileWaiting = (f: Pick<MediaFile, 'status'> | null | undefined): bo
 const CODES = ['media-type-not-allowed', 'media-too-large', 'media-empty', 'media-quota-reached', 'media-quarantined', 'media-scan-failed', 'media-deleted'] as const
 /** The i18n key (under `inbox.attach.errors`) of a refused file, or null when the general message fits better. */
 export const attachErrorKey = (code: string | null | undefined): string | null => ((CODES as readonly string[]).includes(code ?? '') ? `inbox.attach.errors.${code}` : null)
+
+/** The address of a picture kept elsewhere, only when it is https; null for anything else. */
+export function pictureUrl(raw: string | null | undefined): string | null {
+  try {
+    const url = new URL(raw ?? '')
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null
+  } catch {
+    return null
+  }
+}

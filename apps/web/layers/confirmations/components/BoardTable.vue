@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BoardOrder } from '../composables/useBoard'
-import { confirmBlock, waiting, type Stage } from '../utils/board'
+import { confirmBlock, waiting, type BandLimits, type Stage } from '../utils/board'
 import type { TableColumn } from '../../ui/components/UiTable.vue'
 
 /**
@@ -20,6 +20,8 @@ const props = defineProps<{
   /** The end panel is open beside it: it carries the actions, and the columns get narrower. */
   compact?: boolean
   governorate: (code?: string | null) => string | null
+  /** The seller's own risk bands (else 60 and 40). */
+  bands?: BandLimits | null
   loading: boolean
   failed: boolean
   hasMore: boolean
@@ -90,7 +92,7 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
       <bdi class="font-medium">{{ formatMoney(o.total, locale) }}</bdi>
       <span v-if="o.payment_method === 'prepaid'" class="block text-caption text-success">{{ t('board.prepaid') }}</span>
     </template>
-    <template #cell-risk="{ row: o }"><RiskMeter :score="o.risk_score" :words="!compact" /></template>
+    <template #cell-risk="{ row: o }"><RiskMeter :score="o.risk_score" :words="!compact" :bands="bands" /></template>
     <template #cell-step="{ row: o }"><BoardStep :order="o" :stage="stage" :playing="playing.includes(o.id)" /></template>
     <template #cell-waiting="{ row: o }">
       <span :class="waitTone[waited(o).tone]">{{ waited(o).parts.map((p) => t(`board.unit.${p.unit}`, { n: p.n })).join(' ') }}</span>
