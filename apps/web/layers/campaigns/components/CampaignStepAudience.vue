@@ -17,7 +17,8 @@ const options = computed(() => [
   ...(draft.segmentId && !chosen.value ? [{ value: draft.segmentId, label: t('campaigns.who.segment') }] : []),
   ...segments.value.map((s) => ({ value: s.id, label: s.count === null ? s.name : `${s.name} (${num(s.count)})` })),
 ])
-const purpose = computed(() => preview.value?.purpose ?? d.category.value ?? 'marketing')
+// the chosen template's kind at once, not the one last counted: it decides who may get it
+const purpose = computed(() => d.category.value ?? 'marketing')
 const stale = computed(() => busy.value || dirty.value)
 </script>
 
