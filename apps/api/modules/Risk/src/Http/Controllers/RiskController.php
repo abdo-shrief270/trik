@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Modules\Addresses\Application\AddressRules;
 use Modules\Addresses\Domain\Address;
+use Modules\Orders\Application\OrderReader;
 use Modules\Risk\Application\Jobs\RescoreWorkspace;
 use Modules\Risk\Application\RiskReasons;
 use Modules\Risk\Application\ScoreOrder;
@@ -25,14 +26,15 @@ use Modules\Workspaces\Application\WorkspaceLocale;
 final class RiskController
 {
     /** An order's refusal risk: the score, whether it is flagged, and why, in Arabic and English. */
-    public function show(string $order): JsonResponse
+    public function show(string $order, OrderReader $orders, TenantContext $tenant, WorkspaceLocale $locale): JsonResponse
     {
         $assessment = Str::isUuid($order) ? RiskAssessment::query()->find($order) : null;
         if ($assessment === null) {
             throw Problem::notFound('risk-not-scored', 'This order has no risk score yet.');
         }
         $threshold = RiskSettings::current()->threshold;
-        $reasons = array_map(fn (array $r): array => RiskReasons::describe($r), $assessment->reasons);
+        $currency = $orders->find($order)->currency ?? $locale->get($tenant->require())['currency'];
+        $reasons = array_map(fn (array $r): array => RiskReasons::describe($r, $currency), $assessment->reasons);
 
         return response()->json(['data' => [
             'order_id' => $assessment->order_id,
@@ -53,7 +55,7 @@ final class RiskController
      * history counts the score used. It says whether a number is a customer and how their orders went, so it needs
      * `contacts.pii.view` like every lookup by phone (403 `pii-required`).
      */
-    public function estimate(Request $request, ScoreOrder $scoring): JsonResponse
+    public function estimate(Request $request, ScoreOrder $scoring, TenantContext $tenant, WorkspaceLocale $locale): JsonResponse
     {
         PersonalDataMask::guardPhoneSearch();
         $data = $request->validate([
@@ -69,7 +71,8 @@ final class RiskController
         }
         $address = isset($data['address']) && is_array($data['address']) ? Address::fromArray($data['address']) : null;
         ['score' => $score, 'input' => $input, 'threshold' => $threshold] = $scoring->estimate($phone, (int) $data['total'], ($data['payment_method'] ?? 'cod') === 'prepaid', $address);
-        $reasons = array_map(fn (array $r): array => RiskReasons::describe($r), $score->reasons);
+        $currency = $locale->get($tenant->require())['currency']; // `total` is in the shop's own minor units
+        $reasons = array_map(fn (array $r): array => RiskReasons::describe($r, $currency), $score->reasons);
 
         return response()->json(['data' => [
             'score' => $score->score,
