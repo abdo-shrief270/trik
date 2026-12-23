@@ -27,7 +27,7 @@ async function finish(outcome: 'paid' | 'failed') {
     await call(useApi().POST('/billing/payments/{payment}/fake-complete', { params: { ...inWorkspace(), path: { payment: payment.value } }, body: { outcome, save_method: outcome === 'paid' && save.value } }))
     forgetCheckout(sessionStorage)
     await refresh()
-    await navigateTo({ path: '/settings/billing', query: { paid: outcome === 'paid' ? '1' : '0' } }, { replace: true })
+    await navigateTo({ path: '/settings/billing', query: { payment: payment.value } }, { replace: true })
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 404 ? t('billing.fake.gone') : explain(e)
   } finally {

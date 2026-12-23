@@ -5,8 +5,9 @@ import type { Condition, TriggerType } from '../utils/flow'
 /** One condition: what is looked at, how it compares, and with what. The choices follow the field; ids are picked by name. */
 const props = defineProps<{ modelValue: Condition | null | undefined; trigger?: TriggerType | null; disabled?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [c: Condition] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { tags, segments, fields } = useAutomationText()
+const { currency } = useWorkspaceSettings()
 const key = (f: string) => f.replace('.', '_')
 const rule = computed(() => (props.modelValue ? fieldRule(props.modelValue.field) : null))
 
@@ -46,15 +47,15 @@ const single = computed({ get: () => String(props.modelValue?.value ?? ''), set:
 const several = computed({ get: () => (Array.isArray(props.modelValue?.value) ? (props.modelValue!.value as string[]) : []), set: (v: string[]) => set({ value: v.slice(0, 10) }) })
 const list = computed({ get: () => several.value.join(', '), set: (v: string) => set({ value: v.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 10) }) })
 const typed = ref('')
-watch(() => [props.modelValue?.field, props.modelValue?.value] as const, ([, v]) => {
+watch(() => [props.modelValue?.field, props.modelValue?.value, currency.value] as const, ([, v]) => {
   const kind = rule.value?.kind
-  const now = kind === 'money' ? parseMinorUnits(typed.value) : Number.parseInt(toWesternDigits(typed.value), 10)
-  if ((kind === 'money' || kind === 'int') && now !== v) typed.value = kind === 'money' ? minorUnitsToInput(Number(v)) : String(v ?? '')
+  const now = kind === 'money' ? parseMinorUnits(typed.value, undefined, currency.value) : Number.parseInt(toWesternDigits(typed.value), 10)
+  if ((kind === 'money' || kind === 'int') && now !== v) typed.value = kind === 'money' ? minorUnitsToInput(Number(v), currency.value) : String(v ?? '')
 }, { immediate: true })
 function type(v: string) {
   typed.value = v
   const west = toWesternDigits(v).trim()
-  const n = rule.value?.kind === 'money' ? parseMinorUnits(west) : /^\d{1,9}$/.test(west) ? Number(west) : null
+  const n = rule.value?.kind === 'money' ? parseMinorUnits(west, undefined, currency.value) : /^\d{1,9}$/.test(west) ? Number(west) : null
   set({ value: n ?? '' })
 }
 </script>
@@ -68,7 +69,7 @@ function type(v: string) {
         <UiMultiSelect v-if="modelValue.op === 'in' && values" v-model="several" :label="t('automations.conditions.value')" :options="values" :disabled="disabled" />
         <UiInput v-else-if="modelValue.op === 'in'" v-model="list" :label="t('automations.conditions.value')" :hint="t('automations.trigger.commas')" :disabled="disabled" dir="auto" />
         <UiSelect v-else-if="values" v-model="single" :label="t('automations.conditions.value')" :options="values" :placeholder="t('automations.conditions.pick')" :disabled="disabled" />
-        <UiInput v-else-if="rule.kind === 'int' || rule.kind === 'money'" :model-value="typed" inputmode="decimal" dir="ltr" :label="t('automations.conditions.value')" :suffix="rule.kind === 'money' ? 'EGP' : undefined" :disabled="disabled" @update:model-value="type" />
+        <UiInput v-else-if="rule.kind === 'int' || rule.kind === 'money'" :model-value="typed" inputmode="decimal" dir="ltr" :label="t('automations.conditions.value')" :suffix="rule.kind === 'money' ? currencyLabel(currency, locale) : undefined" :disabled="disabled" @update:model-value="type" />
         <UiInput v-else v-model="single" :label="t('automations.conditions.value')" :maxlength="200" dir="auto" :disabled="disabled" />
       </template>
     </template>

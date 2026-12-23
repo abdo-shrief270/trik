@@ -10,9 +10,12 @@ const { can } = usePermissions()
 const governorates = useGovernorates()
 type District = components['schemas']['District']
 
-const form = ref(rateForm(props.rate))
-const original = JSON.stringify(form.value)
-const dirty = computed(() => JSON.stringify(form.value) !== original)
+const { currency } = useWorkspaceSettings()
+const form = ref(rateForm(props.rate, currency.value))
+const original = ref(JSON.stringify(form.value))
+const dirty = computed(() => JSON.stringify(form.value) !== original.value)
+// the amounts are written with the currency's decimals: once it is known
+watch(currency, (c) => { if (!dirty.value) { form.value = rateForm(props.rate, c); original.value = JSON.stringify(form.value) } })
 watch(dirty, (v) => emit('dirty', v))
 const errors = ref<RateErrors>({})
 const err = (k: keyof RateErrors) => (errors.value[k] ? t(`rates.errors.${errors.value[k]}`) : undefined)
@@ -44,13 +47,13 @@ const { busy, run, message } = useSettingsAction()
 const problem = ref('')
 const once = inWorkspaceOnce()
 async function save() {
-  errors.value = validateRate(form.value)
+  errors.value = validateRate(form.value, currency.value)
   problem.value = ''
   if (Object.keys(errors.value).length) return void nextTick(() => focusFirstInvalid(document))
   await run('save', async () => {
-    const all = rateBody(form.value)
+    const all = rateBody(form.value, currency.value)
     const res = props.rate
-      ? await call(useApi().PATCH('/selling/shipping-rates/{rate}', { params: { ...inWorkspace(), path: { rate: props.rate.id } }, body: onlyChanges(rateBody(rateForm(props.rate)), all) as typeof all })) // the row's switch may have been used since
+      ? await call(useApi().PATCH('/selling/shipping-rates/{rate}', { params: { ...inWorkspace(), path: { rate: props.rate.id } }, body: onlyChanges(rateBody(rateForm(props.rate, currency.value), currency.value), all) as typeof all })) // the row's switch may have been used since
       : await call(useApi().POST('/selling/shipping-rates', { params: once, body: all }))
     emit('dirty', false)
     emit('saved', res.data)
@@ -68,7 +71,7 @@ watch(quote, () => { answer.value = null })
 async function tryQuote() {
   quoteProblem.value = ''
   const grams = kgToGrams(quote.weight)
-  const subtotal = quote.subtotal.trim() ? parseMinorUnits(quote.subtotal) : 0
+  const subtotal = quote.subtotal.trim() ? parseMinorUnits(quote.subtotal, undefined, currency.value) : 0
   if (grams === null || subtotal === null) { quoteProblem.value = t(grams === null ? 'rates.errors.weight' : 'rates.errors.money'); return }
   await run('quote', async () => {
     const district = quote.governorate === form.value.governorate ? form.value.district : ''
@@ -80,7 +83,7 @@ const answerText = computed(() => {
   if (!a) return ''
   if (!a.quoted) return t('rates.quote.none')
   const time = a.min_days == null || a.max_days == null ? '' : daysText(a.min_days, a.max_days)
-  return [a.free ? t('rates.quote.free') : formatMoney({ amount: a.fee, currency: 'EGP' }, locale.value), time].filter(Boolean).join(' · ')
+  return [a.free ? t('rates.quote.free') : formatMoney({ amount: a.fee, currency: currency.value }, locale.value), time].filter(Boolean).join(' · ')
 })
 const daysText = (a: number, b: number) => (a === b ? dayCount(t, a, locale.value) : t('rates.daysRange', { a, b }))
 </script>
@@ -95,10 +98,10 @@ const daysText = (a: number, b: number) => (a === b ? dayCount(t, a, locale.valu
           <UiSelect v-if="form.governorate" v-model="form.district" :label="t('rates.district')" :options="districtOptions" />
           <UiInput v-model="form.name" :label="t('rates.name')" :hint="t('rates.nameHint')" maxlength="60" dir="auto" />
           <div class="grid grid-cols-2 gap-3">
-            <UiInput v-model="form.fee" :label="t('rates.fee')" :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" required :error="err('fee')" />
+            <UiInput v-model="form.fee" :label="t('rates.fee')" :prefix="currencyLabel(currency, locale)" inputmode="decimal" dir="ltr" required :error="err('fee')" />
             <UiInput v-model="form.includedKg" :label="t('rates.covers')" :suffix="t('rates.kg')" inputmode="decimal" dir="ltr" :error="err('includedKg')" />
-            <UiInput v-model="form.perKg" :label="t('rates.extra')" :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" :error="err('perKg')" />
-            <UiInput v-model="form.freeOver" :label="t('rates.free')" :prefix="currencyLabel('EGP', locale)" :placeholder="t('rates.never')" inputmode="decimal" dir="ltr" :error="err('freeOver')" />
+            <UiInput v-model="form.perKg" :label="t('rates.extra')" :prefix="currencyLabel(currency, locale)" inputmode="decimal" dir="ltr" :error="err('perKg')" />
+            <UiInput v-model="form.freeOver" :label="t('rates.free')" :prefix="currencyLabel(currency, locale)" :placeholder="t('rates.never')" inputmode="decimal" dir="ltr" :error="err('freeOver')" />
             <UiInput v-model="form.minDays" :label="t('rates.fastest')" :suffix="t('rates.dayUnit')" inputmode="numeric" dir="ltr" :error="err('minDays')" />
             <UiInput v-model="form.maxDays" :label="t('rates.slowest')" :suffix="t('rates.dayUnit')" inputmode="numeric" dir="ltr" :error="err('maxDays')" />
           </div>
@@ -110,7 +113,7 @@ const daysText = (a: number, b: number) => (a === b ? dayCount(t, a, locale.valu
         <UiSelect v-model="quote.governorate" :label="t('rates.quote.to')" :options="governorates.options.value" />
         <div class="grid grid-cols-2 gap-3">
           <UiInput v-model="quote.weight" :label="t('rates.quote.weight')" :suffix="t('rates.kg')" inputmode="decimal" dir="ltr" />
-          <UiInput v-model="quote.subtotal" :label="t('rates.quote.subtotal')" :prefix="currencyLabel('EGP', locale)" placeholder="0" inputmode="decimal" dir="ltr" />
+          <UiInput v-model="quote.subtotal" :label="t('rates.quote.subtotal')" :prefix="currencyLabel(currency, locale)" placeholder="0" inputmode="decimal" dir="ltr" />
         </div>
         <UiButton size="sm" variant="secondary" type="submit" :loading="busy === 'quote'">{{ t('rates.quote.run') }}</UiButton>
         <p v-if="quoteProblem" class="text-caption text-danger" role="alert">{{ quoteProblem }}</p>

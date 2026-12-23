@@ -60,29 +60,31 @@ async function accountRemoved(id: string) {
 const deposits = useAsyncData(() => `deposit-settings:${session.workspaceId}:${showDeposits.value}`, async () => {
   if (!showDeposits.value) return null
   const s = (await call(useApi().GET('/confirmation/settings', { params: inWorkspace() }))).data
-  return { form: { ...depositForm(s.deposits) }, at: s.risk_actions?.deposit_at ?? null }
+  return { saved: s.deposits, at: s.risk_actions?.deposit_at ?? null }
 }, { watch: [showDeposits, () => session.workspaceId] })
-const offer = useAsyncData(() => `payment-settings:${session.workspaceId}:${showLinks.value}`, async () => (showLinks.value ? { ...offerForm((await call(useApi().GET('/payments/settings', { params: inWorkspace() }))).data) } : null), { watch: [showLinks, () => session.workspaceId] })
-const depositDraft = useSettingsDraft(() => deposits.data.value?.form)
-const offerDraft = useSettingsDraft(() => offer.data.value)
+const offer = useAsyncData(() => `payment-settings:${session.workspaceId}:${showLinks.value}`, async () => (showLinks.value ? (await call(useApi().GET('/payments/settings', { params: inWorkspace() }))).data : null), { watch: [showLinks, () => session.workspaceId] })
+// the forms are written with the currency's decimals: once it is known
+const { currency, loaded: currencyRead } = useWorkspaceSettings()
+const depositDraft = useSettingsDraft(() => (deposits.data.value && currencyRead.value ? { ...depositForm(deposits.data.value.saved, currency.value) } : null))
+const offerDraft = useSettingsDraft(() => (offer.data.value && currencyRead.value ? { ...offerForm(offer.data.value, currency.value) } : null))
 const d = depositDraft.draft
 const o = offerDraft.draft
 const depositErrors = ref<DepositErrors>({})
 const offerErrors = ref<OfferErrors>({})
 const { busy, run } = useSettingsAction()
 async function save() {
-  depositErrors.value = d.value ? validateDeposit(d.value) : {}
-  offerErrors.value = o.value ? validateOffer(o.value) : {}
+  depositErrors.value = d.value ? validateDeposit(d.value, currency.value) : {}
+  offerErrors.value = o.value ? validateOffer(o.value, currency.value) : {}
   if (Object.keys(depositErrors.value).length || Object.keys(offerErrors.value).length) return void nextTick(() => focusFirstInvalid(document))
   await run('save', async () => {
     if (depositDraft.dirty.value && d.value) {
-      const res = await call(useApi().PUT('/confirmation/settings', { params: inWorkspace(), body: { deposits: depositBody(d.value) } as components['schemas']['ConfirmationSettings'] }))
-      deposits.data.value = { form: { ...depositForm(res.data.deposits) }, at: res.data.risk_actions?.deposit_at ?? null }
-      depositDraft.commit(deposits.data.value.form)
+      const res = await call(useApi().PUT('/confirmation/settings', { params: inWorkspace(), body: { deposits: depositBody(d.value, currency.value) } as components['schemas']['ConfirmationSettings'] }))
+      deposits.data.value = { saved: res.data.deposits, at: res.data.risk_actions?.deposit_at ?? null }
+      depositDraft.commit({ ...depositForm(res.data.deposits, currency.value) })
     }
     if (offerDraft.dirty.value && o.value) {
-      offer.data.value = { ...offerForm((await call(useApi().PUT('/payments/settings', { params: inWorkspace(), body: offerBody(o.value) }))).data) }
-      offerDraft.commit(offer.data.value)
+      offer.data.value = (await call(useApi().PUT('/payments/settings', { params: inWorkspace(), body: offerBody(o.value, currency.value) }))).data
+      offerDraft.commit({ ...offerForm(offer.data.value, currency.value) })
     }
   }, t('settingsUi.saved'))
 }
@@ -124,7 +126,7 @@ const failed = computed(() => deposits.error.value || offer.error.value)
         <UiSegmented v-model="d.mode" :label="t('powerups.settings.deposits.mode')" :options="[{ value: 'percent', label: t('powerups.settings.deposits.percent'), disabled: !mayDeposits }, { value: 'fixed', label: t('powerups.settings.deposits.fixed'), disabled: !mayDeposits }]" />
       </SettingsRow>
       <SettingsRow :label="d.mode === 'fixed' ? t('payments.amount') : t('powerups.settings.deposits.share')" :hint="t('payments.deposit.amountHint')" auto>
-        <UiInput v-if="d.mode === 'fixed'" v-model="d.amount" class="w-full md:w-36" :label="t('payments.amount')" hide-label :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" :error="depositErrors.amount ? t('payments.errors.money') : undefined" :disabled="!mayDeposits" />
+        <UiInput v-if="d.mode === 'fixed'" v-model="d.amount" class="w-full md:w-36" :label="t('payments.amount')" hide-label :prefix="currencyLabel(currency, locale)" inputmode="decimal" dir="ltr" :error="depositErrors.amount ? t('payments.errors.money') : undefined" :disabled="!mayDeposits" />
         <UiInput v-else v-model="d.percent" class="w-full md:w-36" :label="t('powerups.settings.deposits.share')" hide-label suffix="%" inputmode="numeric" dir="ltr" :error="depositErrors.percent ? t('payments.errors.percent') : undefined" :disabled="!mayDeposits" />
       </SettingsRow>
       <SettingsRow :label="t('payments.deposit.how')" auto>
@@ -149,7 +151,7 @@ const failed = computed(() => deposits.error.value || offer.error.value)
         <div class="flex w-full flex-wrap items-start gap-2 md:w-auto">
           <UiSegmented v-model="o.type" :label="t('payments.offer.discount')" :options="[{ value: 'percent', label: t('payments.percent'), disabled: !mayLinks }, { value: 'fixed', label: t('payments.fixed'), disabled: !mayLinks }]" />
           <UiInput v-if="o.type === 'percent'" v-model="o.percent" class="w-28" :label="t('payments.percent')" hide-label suffix="%" inputmode="decimal" dir="ltr" :error="offerErrors.percent ? t('payments.errors.half') : undefined" :disabled="!mayLinks || !o.enabled" />
-          <UiInput v-else v-model="o.amount" class="w-32" :label="t('payments.amount')" hide-label :prefix="currencyLabel('EGP', locale)" inputmode="decimal" dir="ltr" :error="offerErrors.amount ? t('payments.errors.money') : undefined" :disabled="!mayLinks || !o.enabled" />
+          <UiInput v-else v-model="o.amount" class="w-32" :label="t('payments.amount')" hide-label :prefix="currencyLabel(currency, locale)" inputmode="decimal" dir="ltr" :error="offerErrors.amount ? t('payments.errors.money') : undefined" :disabled="!mayLinks || !o.enabled" />
         </div>
       </SettingsRow>
       <SettingsRow :label="t('payments.offer.hours')"><UiSelect v-model="o.hours" class="w-full" :label="t('payments.offer.hours')" hide-label :options="hours(o.hours)" :disabled="!mayLinks" /></SettingsRow>

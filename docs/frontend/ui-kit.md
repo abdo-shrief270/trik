@@ -75,6 +75,7 @@ All take the UI language: `const { locale } = useI18n()` → `locale.value`.
 | `formatNumber(n, locale, options?)` | `1,234,567.5` |
 | `formatPercent(ratio, locale, digits = 1)` | `0.3333` → `33.3%`; `null` → `—` |
 | `formatMoney({ amount, currency }, locale)` | minor units: `125050` → `EGP 1,250.50`, in Arabic `1,250.50 ج.م` (it carries its own direction) |
+| `currencyDigits(currency)` / `minorPerUnit(currency)` / `minorToMajor(amount, currency)` | Decimals of a currency: 3 for KWD, BHD, OMR and JOD, else 2. Never divide by 100 yourself |
 | `currencyLabel(currency, locale)` | the currency beside a field or in a title: `EGP`, in Arabic `ج.م` |
 | `formatDate(value, locale, 'short' \| 'medium' \| 'long', timeZone?)` | `14 Dec` / `14 Dec 2026` / `14 December 2026` |
 | `formatDateTime(value, locale, timeZone?)` | `14 Dec 2026, 15:04` |
@@ -89,8 +90,9 @@ All take the UI language: `const { locale } = useI18n()` → `locale.value`.
 Dates return `''` for a missing or invalid value. The seller app's chat times (`shortTime`, `clockTime`,
 `dayLabel`) stay in `apps/web/app/utils/format.ts`; HQ's Cairo-time helpers stay in `apps/admin/app/utils`.
 
-Money typed by a person (`layers/ui/utils/money.ts`): `parseMinorUnits(text, max)` turns "250.50" (Arabic digits and
-separators too) into whole piastres with string arithmetic, never a float; `minorUnitsToInput()` goes back. Amounts
+Money typed by a person (`layers/ui/utils/money.ts`): `parseMinorUnits(text, max, currency)` turns "250.50" (Arabic digits and
+separators too) into whole piastres with string arithmetic, never a float; `minorUnitsToInput(minor, currency)` goes back. Pass the currency (it is `EGP` when left out) and, for the
+workspace's own, wait for `useWorkspaceSettings().loaded` before writing amounts into a form. Amounts
 from the API are integer piastres: show them with `formatMoney`, and never multiply or divide them as decimals.
 
 ## Components

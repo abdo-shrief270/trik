@@ -120,6 +120,7 @@ export interface CourierRow {
   avg_settlement_days?: number | null
   cod_collected?: number
   fees?: number
+  other_currencies?: { currency: string; cod_collected: number; fees: number }[]
 }
 export interface CourierPlace {
   key: string; governorate: string | null; area: string | null; shipments: number; delivered: number; refused: number; cells: Record<string, CourierRow>
@@ -171,6 +172,16 @@ export function courierTotals(rows: readonly CourierRow[]) {
     shipments: sum((r) => r.shipments), inTransit: sum((r) => r.in_transit), delivered, refused, rate: delivered + refused ? delivered / (delivered + refused) : null,
     days: weighted((r) => r.avg_days_to_deliver, (r) => r.delivered), attempts: weighted((r) => r.avg_attempts, (r) => finished(r).of), collected: sum((r) => r.cod_collected), fees: sum((r) => r.fees),
   }
+}
+
+/** What couriers settled in currencies that aren't the shop's, one line each: two currencies are never added. */
+export function otherCurrencies(rows: readonly Pick<CourierRow, 'other_currencies'>[]): { currency: string; cod_collected: number; fees: number }[] {
+  const all = new Map<string, { currency: string; cod_collected: number; fees: number }>()
+  for (const o of rows.flatMap((r) => r.other_currencies ?? [])) {
+    const sum = all.get(o.currency) ?? { currency: o.currency, cod_collected: 0, fees: 0 }
+    all.set(o.currency, { currency: o.currency, cod_collected: sum.cod_collected + o.cod_collected, fees: sum.fees + o.fees })
+  }
+  return [...all.values()].sort((a, b) => a.currency.localeCompare(b.currency))
 }
 
 /** The five steps of the delivery-rate map: under 70, 70 to 74, 75 to 79, 80 to 84, 85 and up. */

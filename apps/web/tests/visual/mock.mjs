@@ -126,7 +126,7 @@ const QUICK_REPLIES = [
 const NOTE = (i, hours, author, body, mentions = [], edited = false) => ({ id: uuid('note', i), conversation_id: FIRST_ID, author_id: author, body, mentions, edited_at: edited ? ago(hours - 0.1) : null, created_at: ago(hours) })
 const VIEWS = [
   { id: uuid('view', 0), name: 'شكاوى عاجلة', filters: { status: 'open', tag: TAGS[2].id, priority: 'urgent,high' }, created_at: ago(300) },
-  { id: uuid('view', 1), name: 'Unassigned returns', filters: { status: 'open', assignee: 'unassigned', tag: TAGS[0].id }, created_at: ago(200) },
+  { id: uuid('view', 1), name: 'Unassigned returns', filters: { status: 'open', assignee: 'unassigned', tag: TAGS[0].id }, sort: 'newest', created_at: ago(200) },
 ]
 const MENTIONS = [
   ['@Abdo Sherif العميلة عايزة تغيّر العنوان قبل الشحن، ممكن تراجع؟', 0.4, 2, null],
@@ -641,7 +641,7 @@ function reportsPack(pathname, method, state, url = '') {
     return ok({ ...range, by: by ?? null, stages, rates: { contacted: 0.965, confirmed: past ? 0.785 : 0.821, delivered: 0.87, refused: past ? 0.132 : 0.103 }, groups })
   }
   if (pathname === '/analytics/agents') return ok({ ...range, scope: state === 'agentown' ? 'own' : 'all', agents: blank ? [] : state === 'agentown' ? [{ ...AGENT_ROWS[1], name: 'Abdo Sherif' }] : AGENT_ROWS })
-  if (pathname === '/analytics/campaigns') return ok(blank ? [] : CAMPAIGN_RESULTS())
+  if (pathname === '/analytics/campaigns') return { status: 200, body: { data: blank ? [] : CAMPAIGN_RESULTS(), meta: { per_page: 100, next_cursor: blank || new URL(url, 'http://x').searchParams.get('cursor') ? null : 'more', prev_cursor: null } } }
   if (/^\/analytics\/campaigns\/[^/]+\/results$/.test(pathname)) {
     const c = CAMPAIGN_RESULTS()[0]
     return ok({ ...c, attribution_days: 7, replied: 41, opted_out: 2, orders: 18, revenue_minor: 1_305_000, currency: 'EGP', cost_per_order_micros: Math.round(c.cost_micros / 18), local_estimate: egp(c.cost_micros) })
@@ -718,9 +718,9 @@ function insightsPack(pathname, method, state, url) {
   }
   if (pathname === '/couriers/scorecard') {
     const suggestions = { decided: 1071, overridden: 59, override_rate: 0.055 }
-    const meta = { from: range.from, to: range.to, suggestions }
+    const meta = { from: range.from, to: range.to, suggestions, timezone: 'Africa/Cairo', currency: 'EGP' }
     if (blank) return ok([], { ...meta, suggestions: { decided: 0, overridden: 0, override_rate: null } })
-    if (q.get('group') === 'courier') return ok(COURIER_ROWS.map(([provider, shipments, in_transit, delivered, refused, d, a, s, cod_collected, fees]) => ({ provider, governorate: null, area: null, shipments, in_transit, delivered: Math.round(delivered * (past === 1 ? 1 : 0.97)), refused, delivery_rate: delivered / (delivered + refused) - (past === 1 ? 0 : 0.018), refusal_rate: refused / (delivered + refused), avg_days_to_deliver: d, avg_attempts: a, avg_settlement_days: s, cod_collected, fees, score: 1 })), meta)
+    if (q.get('group') === 'courier') return ok(COURIER_ROWS.map(([provider, shipments, in_transit, delivered, refused, d, a, s, cod_collected, fees]) => ({ provider, governorate: null, area: null, shipments, in_transit, delivered: Math.round(delivered * (past === 1 ? 1 : 0.97)), refused, delivery_rate: delivered / (delivered + refused) - (past === 1 ? 0 : 0.018), refusal_rate: refused / (delivered + refused), avg_days_to_deliver: d, avg_attempts: a, avg_settlement_days: s, cod_collected, fees, score: 1, currency: 'EGP', other_currencies: provider === 'bosta' ? [{ currency: 'SAR', cod_collected: 412_500, fees: 22_000 }] : [] })), meta)
     const area = q.get('group') === 'area'
     return ok(PLACES.flatMap(([g, bn, br, bd, mn, mr, md]) => [courierRow('bosta', g, area ? 'المعادي' : null, bn, br, bd), courierRow('mylerz', g, area ? 'المعادي' : null, mn, mr, md)]), meta)
   }
@@ -846,7 +846,7 @@ function sellerHandlers(state, locale = 'ar') {
     // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
     '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...SETTINGS_REFRESH_PERMS, ...INBOX_PERMS, ...ORDER_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs|profit|couriers\.scorecard|team\.(supervision|quality|targets|commission))\b/.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, command_bar: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, command_bar: true, customer_pages: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
       confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true,
       // orders and home: the catalogue picker
@@ -1313,6 +1313,8 @@ function sellerBilling(pathname, method, state) {
   if (/^\/(organization\/)?billing\/invoices\/[^/]+\/html$/.test(pathname)) return { __html: INVOICE_HTML }
   if (/^\/billing\/invoices\/[^/]+$/.test(pathname)) return { data: invoices[0] ?? invoice(0) }
   if (pathname === '/billing/payment-methods') return { data: [] }
+  // back from a checkout: decided by the gateway, whatever the address says
+  if (/^\/billing\/payments\/[^/]+$/.test(pathname)) return { data: { id: pathname.split('/').at(-1), status: state === 'paying' ? 'pending' : state === 'payfailed' ? 'failed' : 'paid', method: 'checkout', amount: 149900, currency: 'EGP', invoice_id: uuid('invoice', 0), invoice_status: state === 'data' ? 'paid' : 'open', failure_code: null, created_at: ago(0.1), completed_at: state === 'data' ? ago(0.01) : null } }
   if (pathname === '/billing/exports') {
     return { data: trial ? [] : [
       { id: uuid('export', 1), status: 'running', size: null, counts: null, error: null, created_at: ago(0.05), ready_at: null, expires_at: null },
@@ -1505,7 +1507,7 @@ const PAYMENT = (status) => ({
 const TRACKING_PAGE = (at) => {
   const steps = ['placed', 'confirmed', 'shipped', 'out_for_delivery', 'delivered'].map((key, i) => ({ key, at: i <= ['placed', 'confirmed', 'shipped', 'out', 'delivered'].indexOf(at) ? ago(90 - i * 20) : null }))
   return {
-    number: '1041', status: 'shipped', store: 'بيت القطن', delivery_status: null, courier: at === 'placed' ? null : 'Bosta', tracking_number: at === 'placed' ? null : 'BST48210937', tracking_url: at === 'placed' ? null : 'https://track.example.test/BST48210937', total: 89_000, currency: 'EGP', payment_method: 'cod',
+    number: '1041', status: 'shipped', store: 'بيت القطن', delivery_status: null, courier: at === 'placed' ? null : 'Bosta', tracking_number: at === 'placed' ? null : 'BST48210937', tracking_url: at === 'placed' ? null : 'https://track.example.test/BST48210937', total: 89_000, remaining_on_delivery: at === 'cancelled' || at === 'delivered' ? 0 : 69_000, currency: 'EGP', payment_method: 'cod',
     items: [{ title: 'قميص قطن', variant: 'أبيض · L', quantity: 2 }], placed_at: ago(90), delivered_at: null, steps: at === 'cancelled' ? [steps[0], { key: 'cancelled', at: ago(70) }].map((s) => ({ ...s, at: s.at ?? ago(90) })) : steps, whatsapp_url: 'https://wa.me/201055501234?text=1041',
   }
 }
@@ -1607,6 +1609,10 @@ function ordersPack(pathname, method, state, url) {
   if (method === 'GET' && !blank) {
     const one = pathname.match(/^\/orders\/([0-9a-f-]{36})$/)
     // the order page's own states (`shipped`, `book`) keep the story they had
+    if (pathname === '/orders/by-ids') {
+      const asked = (q.get('ids') ?? '').split(',')
+      return ok(asked.flatMap((id) => { const o = SHOP_DAY.find((x) => x.id === id); return o ? [mask(o)] : [] }), { meta: { missing: asked.filter((id) => !SHOP_DAY.some((x) => x.id === id)) } })
+    }
     if (one && state !== 'shipped' && state !== 'book') return ok(mask(SHOP_DAY.find((o) => o.id === one[1]) ?? SHOP_DAY[0]))
     if (pathname === '/orders') return list(SHOP_DAY.filter((o) => (!q.get('status') || o.status === q.get('status')) && (!q.get('needs_address_fix') || o.address.needs_fix)).map(withProfit).map(mask))
     if (pathname === '/orders/board') {

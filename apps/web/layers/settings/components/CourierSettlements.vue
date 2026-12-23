@@ -42,8 +42,10 @@ const money = (amount: number, currency: string) => formatMoney({ amount, curren
 const readable = computed(() => props.accounts.filter((a) => a.status === 'active' && a.capabilities?.includes('settlements')))
 const dialog = ref<'sync' | 'csv' | null>(null)
 const accountId = ref('')
-const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10)
+const { timeZone } = useWorkspaceSettings()
+const day = (back: number) => addDays(todayIn(timeZone.value), -back)
 const range = reactive({ from: day(30), to: day(0) })
+watch(timeZone, () => Object.assign(range, { from: day(30), to: day(0) }))
 const file = ref<File | null>(null)
 const reference = ref('')
 const problem = ref('')
@@ -99,7 +101,7 @@ async function submit() {
     >
       <template #cell-reference="{ row }"><button type="button" class="relative font-medium text-indigo hit-44 hover:underline" dir="ltr" @click="emit('open', row)">{{ row.reference }}</button></template>
       <template #cell-courier="{ row }"><bdi>{{ name(row.provider) }}</bdi></template>
-      <template #cell-on="{ row }">{{ row.settled_on ? formatDate(row.settled_on, locale, 'short') : '—' }}</template>
+      <template #cell-on="{ row }">{{ row.settled_on ? formatDate(row.settled_on, locale, 'short', 'UTC') : '—' }}</template>
       <template #cell-from="{ row }">{{ row.source === 'csv' ? 'CSV' : 'API' }}</template>
       <template #cell-lines="{ row }">{{ formatNumber(row.lines, locale) }}</template>
       <template #cell-unmatched="{ row }"><span :class="row.lines > row.matched ? 'font-semibold text-danger' : ''">{{ formatNumber(row.lines - row.matched, locale) }}</span></template>

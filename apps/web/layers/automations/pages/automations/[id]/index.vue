@@ -141,12 +141,13 @@ async function doArchive() {
       </div>
 
       <UiBottomBar v-if="!tablet && editable" :label="t('campaigns.menu.label')">
-        <UiButton v-if="dirty" variant="secondary" :loading="busy === 'save'" :disabled="!!busy" @click="ed.save">{{ t('automations.saveDraft') }}</UiButton>
+        <UiButton v-if="dirty" variant="secondary" :loading="busy === 'save'" :disabled="!!busy" data-save @click="ed.save">{{ t('automations.saveDraft') }}</UiButton>
         <UiButton v-else variant="secondary" :to="{ path: `/automations/${id}/runs`, hash: '#test' }">{{ t('automations.test.title') }}</UiButton>
-        <UiButton :loading="busy === 'publish'" :disabled="!!busy || !publishable" @click="ed.publish">{{ t('automations.publish.action') }}</UiButton>
+        <UiButton :loading="busy === 'publish'" :disabled="!!busy || !publishable" data-publish @click="ed.publish">{{ t('automations.publish.action') }}</UiButton>
       </UiBottomBar>
     </div>
 
+    <AutomationConflict />
     <AutomationAddStep v-model="adding" />
     <UiModal v-model="renaming" size="sm" :title="t('automations.rename')" :dismissible="!form.busy">
       <form id="automation-rename" class="flex flex-col gap-3" novalidate @submit.prevent="rename">

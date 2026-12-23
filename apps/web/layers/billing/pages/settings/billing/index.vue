@@ -22,17 +22,10 @@ async function changed() {
   invoices.value?.reload()
 }
 
-// Back from a checkout: the payment is settled by the gateway's webhook, so the plan may take a moment to change.
+// Back from a checkout: only the API knows whether it was paid (never the address)
 const route = useRoute()
 const router = useRouter()
-const returned = computed(() => (route.query.paid === '1' ? 'paid' : route.query.paid === '0' ? 'failed' : null))
-let poll: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  if (!returned.value && typeof route.query.payment !== 'string') return // a gateway comes back with ?payment=<id>, whatever happened there
-  let tries = 0
-  poll = setInterval(() => { if (++tries > 5) clearInterval(poll); else void changed() }, 3000)
-})
-onBeforeUnmount(() => clearInterval(poll))
+const { state: checkout, slow, stopped, payment, check } = useCheckoutReturn(() => void changed())
 
 // ---- one invoice in the end panel (?invoice=…, so emails can link to it)
 const openId = computed(() => (typeof route.query.invoice === 'string' ? route.query.invoice : null))
@@ -75,8 +68,12 @@ const orgBilling = computed(() => mayOrganisationBilling(session.organizations.f
 
 <template>
   <SettingsFrame v-model:aside-open="panel" :subtitle="t('billing.sub')" feature="billing" permission="billing.subscription.view" panel :aside-label="t('billing.invoices.one')" :dirty="canManage && sub ? overageDirty : undefined" :saving="busy === 'overage'" @save="saveOverage" @discard="overage.reset()">
-    <UiAlert v-if="returned === 'paid'" tone="success" :title="t('billing.returned.paidTitle')">{{ t('billing.returned.paidBody') }}</UiAlert>
-    <UiAlert v-else-if="returned === 'failed'" tone="warning" :title="t('billing.returned.failedTitle')">{{ t('billing.returned.failedBody') }}</UiAlert>
+    <div role="status" class="empty:hidden" data-checkout>
+      <UiAlert v-if="checkout === 'checking'" tone="info" :title="t('billing.returned.checkingTitle')">{{ t(stopped ? 'billing.returned.stoppedBody' : slow ? 'billing.returned.slowBody' : 'billing.returned.checkingBody') }}<template v-if="slow" #action><UiButton size="sm" variant="secondary" @click="check">{{ t('billing.returned.again') }}</UiButton></template></UiAlert>
+      <UiAlert v-else-if="checkout === 'paid'" tone="success" :title="t('billing.returned.paidTitle')">{{ payment ? t('billing.returned.paidAmount', { amount: money(payment.amount, locale, payment.currency) }) : '' }} {{ t('billing.returned.paidBody') }}</UiAlert>
+      <UiAlert v-else-if="checkout === 'failed'" tone="warning" :title="t('billing.returned.failedTitle')">{{ t('billing.returned.failedBody') }}</UiAlert>
+      <UiAlert v-else-if="checkout === 'unknown'" tone="warning" :title="t('billing.returned.unknownTitle')">{{ t('billing.returned.unknownBody') }}</UiAlert>
+    </div>
 
     <UiProblemState v-if="problem?.status === 404" kind="hidden" :title="t('billing.off.title')" :body="t('billing.off.body')" />
     <UiErrorState v-else-if="problem" :message="t(problemMessageKey(problem.problem))" :request-id="problem.problem.requestId" support-to="/support" @retry="refresh()" />

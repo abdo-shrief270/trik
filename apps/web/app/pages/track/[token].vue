@@ -76,6 +76,11 @@ const card = 'mt-4 rounded-card border border-line bg-surface px-3.5 py-3'
           <p class="text-h2 font-bold"><bdi>{{ shopperMoney(order.total, order.currency, locale) }}</bdi></p>
         </div>
         <p v-if="order.payment_method === 'cod'" class="text-caption text-muted">{{ t('trackPage.cod') }}</p>
+        <div v-if="order.remaining_on_delivery > 0" class="mt-2.5 flex items-baseline justify-between gap-4 border-t border-line-soft pt-2.5" data-remaining>
+          <p class="font-medium">{{ t('trackPage.remaining') }}</p>
+          <p class="text-title font-bold"><bdi>{{ shopperMoney(order.remaining_on_delivery, order.currency, locale) }}</bdi></p>
+        </div>
+        <p v-else-if="!over" class="mt-2.5 border-t border-line-soft pt-2.5 text-muted" data-remaining>{{ t('trackPage.nothingLeft') }}</p>
         <ul v-if="order.items.length" class="mt-2.5 divide-y divide-line-soft border-t border-line-soft">
           <li v-for="(item, i) in order.items" :key="i" class="pt-2.5 pb-2 last:pb-0">
             <p class="font-medium break-words"><bdi>{{ item.title }}</bdi></p>

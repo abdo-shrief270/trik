@@ -52,7 +52,7 @@ async function request() {
   } catch (e) {
     const text = !(e instanceof ApiError) ? t('errors.generic')
       : e.status === 429 ? t('customers.export.limit')
-        : e.code === 'pii-required' ? t('customers.piiRequired')
+        : e.code === 'pii-required' || e.code === 'export-not-visible' ? t('customers.piiRequired')
           : t(problemMessageKey(e.problem))
     notice.value = { tone: e instanceof ApiError && e.status === 429 ? 'warning' : 'danger', text }
   } finally {
@@ -62,6 +62,7 @@ async function request() {
 
 async function download(e: ContactExport) {
   downloading.value = e.id
+  notice.value = null
   try {
     const file = await call(useApi().GET('/contacts/exports/{export}/download', { params: { ...inWorkspace(), path: { export: e.id } }, parseAs: 'blob' })) as unknown as Blob
     const url = URL.createObjectURL(file)
@@ -75,6 +76,8 @@ async function download(e: ContactExport) {
     if (err instanceof ApiError && err.status === 410) {
       notice.value = { tone: 'warning', text: t('customers.export.expired') }
       void load()
+    } else if (err instanceof ApiError && err.code === 'export-not-visible') {
+      notice.value = { tone: 'warning', text: t('customers.export.notVisible') }
     } else toast.error(t(err instanceof ApiError ? problemMessageKey(err.problem) : 'errors.generic'))
   } finally {
     downloading.value = null

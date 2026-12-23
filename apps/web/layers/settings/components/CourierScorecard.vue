@@ -7,17 +7,18 @@ const props = defineProps<{ name: (provider: string) => string }>()
 const { t, locale } = useI18n()
 const session = useSessionStore()
 const governorates = useGovernorates()
+const { timeZone, currency: shopCurrency } = useWorkspaceSettings()
 const group = ref<string>('governorate')
 const period = ref('90')
 const periods = computed(() => [30, 90, 180, 365].map((n) => ({ value: String(n), label: t('shippingPage.lastDays', { n }) })))
 const { data, status, error, refresh } = useAsyncData(
-  () => `courier-scorecard:${session.workspaceId}:${group.value}:${period.value}`,
+  () => `courier-scorecard:${session.workspaceId}:${group.value}:${period.value}:${timeZone.value}`,
   async () => {
-    const to = new Date()
-    const from = new Date(to.getTime() - (Number(period.value) - 1) * 86_400_000)
-    return call(useApi().GET('/couriers/scorecard', { params: { ...inWorkspace(), query: { group: group.value as 'courier' | 'governorate' | 'area', from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) } } }))
+    const to = todayIn(timeZone.value) // the shop's days, as the API counts them
+    const from = addDays(to, 1 - Number(period.value))
+    return call(useApi().GET('/couriers/scorecard', { params: { ...inWorkspace(), query: { group: group.value as 'courier' | 'governorate' | 'area', from, to } } }))
   },
-  { watch: [group, period, () => session.workspaceId] },
+  { watch: [group, period, timeZone, () => session.workspaceId] },
 )
 const rows = computed(() => (data.value?.data ?? []).map((r: ScorecardRow, i: number) => ({ ...r, id: `${r.provider}:${r.governorate ?? ''}:${r.area ?? ''}:${i}` })))
 const columns = computed<SettingsColumn[]>(() => [
@@ -32,6 +33,10 @@ const columns = computed<SettingsColumn[]>(() => [
   { id: 'fee', label: t('shippingPage.score.fee'), numeric: true },
   { id: 'score', phone: 'end', label: t('shippingPage.score.score'), numeric: true },
 ])
+/** The fee of a delivery in the shop's currency, then in any other a courier settled in: never added. */
+const fees = (row: ScorecardRow) => [
+  { currency: row.currency ?? data.value?.meta.currency ?? shopCurrency.value, fees: row.fees }, ...(row.other_currencies ?? []),
+].flatMap((c) => { const amount = feePerDelivery({ ...row, fees: c.fees }); return amount === null ? [] : [formatMoney({ amount, currency: c.currency }, locale.value)] })
 const one = (n: number | null | undefined) => (n == null ? '—' : formatNumber(n, locale.value, { maximumFractionDigits: 1 }))
 const pct = (n: number | null | undefined) => (n == null ? '—' : formatPercent(n, locale.value, 0))
 const overridden = computed(() => data.value?.meta.suggestions)
@@ -53,7 +58,7 @@ const TONE = { ok: 'text-success', warn: 'text-warning', bad: 'text-danger', mut
       <template #cell-days="{ row }">{{ one(row.avg_days_to_deliver) }}</template>
       <template #cell-attempts="{ row }">{{ one(row.avg_attempts) }}</template>
       <template #cell-cash="{ row }">{{ row.avg_settlement_days == null ? '—' : dayCount(t, row.avg_settlement_days, locale) }}</template>
-      <template #cell-fee="{ row }"><bdi>{{ feePerDelivery(row) === null ? '—' : formatMoney({ amount: feePerDelivery(row)!, currency: 'EGP' }, locale) }}</bdi></template>
+      <template #cell-fee="{ row }"><template v-if="!fees(row).length">—</template><bdi v-for="f in fees(row)" :key="f" class="block">{{ f }}</bdi></template>
       <template #cell-score="{ row }"><span class="font-semibold" :class="TONE[scoreTone(row.score)]">{{ row.score == null ? '—' : formatNumber(Math.round(row.score), locale) }}</span></template>
       <template #empty><UiEmptyState compact :title="t('shippingPage.score.empty')" :body="t('shippingPage.score.emptyBody')" /></template>
       <template #error><UiErrorState compact :message="t('errors.generic')" @retry="refresh()" /></template>

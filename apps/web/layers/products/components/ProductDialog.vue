@@ -25,7 +25,7 @@ watch(open, (v) => {
   failure.value = ''
 }, { immediate: true })
 const money = computed(() => props.product?.currency ?? currency.value)
-const problems = computed(() => (attempted.value ? productProblems(form.value) : {}))
+const problems = computed(() => (attempted.value ? productProblems(form.value, money.value) : {}))
 const say = (field: string) => (problems.value[field] ? t(`products.problem.${problems.value[field]}`) : undefined)
 const statuses = computed(() => (['active', 'draft', 'archived'] as const).map((value) => ({ value, label: t(`products.status.${value}`) })))
 const status = computed({ get: () => form.value.status as string, set: (v) => (form.value.status = v as Product['status']) })
@@ -34,9 +34,9 @@ async function save() {
   failure.value = ''
   await nextTick()
   if (saving.value) return
-  if (Object.keys(productProblems(form.value)).length) return void focusFirstInvalid(document.getElementById(id) ?? document)
+  if (Object.keys(productProblems(form.value, money.value)).length) return void focusFirstInvalid(document.getElementById(id) ?? document)
   const p = props.product
-  const body = { ...productBody(form.value), currency: money.value }
+  const body = { ...productBody(form.value, money.value), currency: money.value }
   saving.value = true
   try {
     let patch: ReturnType<typeof productPatch> | null = null

@@ -4,15 +4,19 @@ import type { UpdatesForm } from '../utils/shipping'
 
 /** S16, "Customer updates": which delivery statuses the customer hears about, the rescue of a failed delivery and the review request. Edits the page's form in place. */
 const form = defineModel<UpdatesForm>({ required: true })
-const props = defineProps<{ readOnly: boolean; errors: CourierErrors }>()
+const props = defineProps<{ readOnly: boolean; errors: CourierErrors; refused?: Record<string, string> }>()
 const { t, locale } = useI18n()
 const { numbers } = useWhatsAppNumbers()
 const { templates, options, known } = useApprovedTemplates(() => form.value.numberId)
-const { enabled } = useFeatures()
+const { enabled, optIn } = useFeatures()
+/** Trik's page only where customers can open it; a shop that chose it before still sees its choice. */
+const trikPage = computed(() => optIn('customer_pages'))
+const showLink = computed(() => trikPage.value || form.value.trackingLink === 'trik')
 /** Every message goes out in the one language above: one whose template isn't approved in it would be refused. */
 const outOfLanguage = computed(() => (known.value ? updatesOutOfLanguage(form.value, templates.value, enabled('couriers')) : []))
 const templateError = (id: string) => {
   if (props.errors[`template.${id}` as keyof CourierErrors]) return t('shipping.err.template')
+  if (props.refused?.[id]) return props.refused[id]
   return outOfLanguage.value.includes(id) ? t('shipping.err.notInLanguage', { language: languageOptions.value.find((o) => o.value === form.value.language)?.label ?? form.value.language }) : undefined
 }
 const none = computed(() => t('shipping.noTemplate'))
@@ -39,6 +43,9 @@ const delayHint = computed(() => {
         <UiSelect v-model="form.updates[id].template" class="max-md:col-span-2" :label="t('shipping.template', { status: t(`ops.delivery.${id}`) })" hide-label :options="templateOptions(form.updates[id].template)" :error="templateError(id)" :disabled="readOnly || !form.updates[id].enabled" />
       </li>
     </ul>
+    <SettingsRow v-if="showLink" :label="t('shippingPage.link.label')" :hint="t(form.trackingLink === 'trik' && !trikPage ? 'shippingPage.link.off' : `shippingPage.link.hint.${form.trackingLink}`)" auto data-tracking-link>
+      <UiSegmented v-model="form.trackingLink" :label="t('shippingPage.link.label')" :options="[{ value: 'courier', label: t('shippingPage.link.courier'), disabled: readOnly }, { value: 'trik', label: t('shippingPage.link.trik'), disabled: readOnly || !trikPage }]" />
+    </SettingsRow>
     <template #footer>{{ t('shipping.updates.variables') }}</template>
   </SettingsCard>
 

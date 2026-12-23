@@ -17,7 +17,9 @@ const canManage = computed(() => can('selling.settings.manage'))
 const { data, error, status, refresh } = useAsyncData(() => `selling-settings:${session.workspaceId}`, async () => (await call(useApi().GET('/selling/settings', { params: inWorkspace() }))).data, { watch: [() => session.workspaceId] })
 const problem = computed(() => { const e: unknown = error.value?.cause ?? error.value; return e instanceof ApiError ? e : null })
 const { busy, run } = useSettingsAction()
-const set = (key: string, body: components['schemas']['SellingSettingsUpdate']) => run(key, async () => { data.value = (await call(useApi().PUT('/selling/settings', { params: inWorkspace(), body }))).data }, t('settingsUi.saved'))
+const refusedTexts = useRefusedTemplates()
+const templateError = ref<string>()
+const set = (key: string, body: components['schemas']['SellingSettingsUpdate']) => { templateError.value = undefined; return run(key, async () => { data.value = (await call(useApi().PUT('/selling/settings', { params: inWorkspace(), body }))).data }, t('settingsUi.saved'), (e) => (templateError.value = Object.values(refusedTexts(e) ?? {})[0])) }
 
 // ---- discounts
 const discounts = ref<Discount[]>([])
@@ -62,13 +64,14 @@ async function remove(d: Discount) {
     await load()
   }, t(used ? 'discounts.archived' : 'discounts.deleted'))
 }
-const money = (amount: number) => formatMoney({ amount, currency: 'EGP' }, locale.value)
+const { currency, timeZone } = useWorkspaceSettings()
+const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const takes = (d: Discount) => {
   if (d.kind === 'free_shipping') return t('discounts.kind.free_shipping')
   if (d.kind === 'fixed') return money(d.value)
   return d.max_discount ? t('discounts.upTo', { percent: `${d.value}%`, max: money(d.max_discount) }) : `${d.value}%`
 }
-const day = (iso: string) => formatDate(iso, locale.value, 'short')
+const day = (iso: string) => formatDate(iso, locale.value, 'short', timeZone.value)
 const runs = (d: Discount) => (d.starts_at && d.ends_at ? t('discounts.between', { from: day(d.starts_at), to: day(d.ends_at) }) : d.ends_at ? t('discounts.until', { date: day(d.ends_at) }) : d.starts_at ? t('discounts.from', { date: day(d.starts_at) }) : t('discounts.always'))
 const columns = computed<SettingsColumn[]>(() => [
   { id: 'discount', label: t('discounts.one'), primary: true }, { id: 'takes', label: t('discounts.takes') }, { id: 'min', phone: 'line', phoneLabel: true, label: t('discounts.minimum'), numeric: true }, { id: 'used', phone: 'line', phoneLabel: true, label: t('discounts.used'), numeric: true },
@@ -124,7 +127,7 @@ const setLanguage = (v: string) => { if (v !== data.value?.language) void set('l
 
       <SettingsCard :title="t('stockAlerts.title')" :description="t('stockAlerts.sub')">
         <template v-if="data">
-          <SettingsRow :label="t('stockAlerts.template')" :hint="t('stockAlerts.templateHint')"><UiSelect :model-value="data.back_in_stock_template ?? ''" class="w-full" :label="t('stockAlerts.template')" hide-label :options="templateOptions" :disabled="!canManage || busy === 'template'" @update:model-value="setTemplate" /></SettingsRow>
+          <SettingsRow :label="t('stockAlerts.template')" :hint="t('stockAlerts.templateHint')"><UiSelect :model-value="data.back_in_stock_template ?? ''" class="w-full" :label="t('stockAlerts.template')" hide-label :options="templateOptions" :error="templateError" :disabled="!canManage || busy === 'template'" @update:model-value="setTemplate" /></SettingsRow>
           <SettingsRow :label="t('stockAlerts.keep')" :hint="t('stockAlerts.keepHint')" auto><UiInput v-model="days" class="w-full md:w-28" type="number" inputmode="numeric" min="1" max="90" dir="ltr" :label="t('stockAlerts.keep')" hide-label :suffix="t('rates.dayUnit')" :error="daysOk ? undefined : t('stockAlerts.daysError')" :disabled="!canManage" @change="saveDays" /></SettingsRow>
         </template>
         <StockAlerts v-if="can('selling.carts.manage')" />

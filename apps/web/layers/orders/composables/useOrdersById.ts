@@ -1,54 +1,51 @@
 import type { components } from '~/types/api'
+import { inChunks } from '../../confirmations/utils/board'
 
 type Order = components['schemas']['Order']
 
+/** The most orders one request may name (GET /orders/by-ids). */
+export const ORDERS_BY_ID_MAX = 100
+
 /**
- * Orders by id, asked for once each, a few at a time: the returns list carries only an order's id, and a page of
- * labels is a list of ids. `get(id)` is undefined until it arrives and null when it could not be read. A hundred of
- * them reach the API's 120 requests a minute: then it waits as long as the API says and goes on, so a label is never
- * missing because the others were asked for too fast.
+ * Orders by id, all in one request (a hundred at most): the returns list carries only an order's id, and a page of
+ * labels is a list of ids. `get(id)` is undefined until it arrives and null when it could not be read (`missing`: not
+ * an order of this workspace, or a failure). A request the API was too busy for is asked again, as late as it says.
  */
-export function useOrdersById(ids: () => readonly string[], parallel = 6) {
+export function useOrdersById(ids: () => readonly string[]) {
   const orders = reactive(new Map<string, Order | null>())
   const session = useSessionStore()
-  let queue: string[] = []
-  let running = 0
-  let resumeAt = 0
   let stopped = false
   let owner = session.workspaceId
-  async function worker() {
-    running++
-    for (let id = queue.shift(); id; id = queue.shift()) {
-      const workspace = owner
-      let order: Order | null = null
-      for (let tries = 0; tries < 4 && workspace === owner && !stopped; tries++) {
-        const wait = resumeAt - Date.now()
-        if (wait > 0) await new Promise((r) => setTimeout(r, wait))
-        if (workspace !== owner || stopped) break
-        try {
-          order = (await call(useApi().GET('/orders/{order}', { params: { ...inWorkspace(), path: { order: id } } }))).data ?? null
-          break
-        } catch (e) {
-          if (!isTransient(e)) break // shown as missing
-          resumeAt = Math.max(resumeAt, Date.now() + Math.min(65, (e as ApiError).problem.retryAfter ?? 2 ** tries) * 1000)
-        }
-      }
-      if (workspace === owner) orders.set(id, order)
-    }
-    running--
-  }
   const asked = new Set<string>()
+  async function read(list: readonly string[]) {
+    const workspace = owner
+    let found: Order[] = []
+    for (let tries = 0; tries < 4; tries++) {
+      try {
+        found = (await call(useApi().GET('/orders/by-ids', { params: { ...inWorkspace(), query: { ids: list.join(',') } } }))).data ?? []
+        break
+      } catch (e) {
+        if (!isTransient(e)) break // shown as missing
+        await new Promise((r) => setTimeout(r, Math.min(65, (e as ApiError).problem.retryAfter ?? 2 ** tries) * 1000))
+        if (workspace !== owner || stopped) return
+      }
+    }
+    if (workspace !== owner || stopped) return
+    const byId = new Map(found.map((o) => [o.id, o]))
+    for (const id of list) orders.set(id, byId.get(id) ?? null)
+  }
   watch(() => [session.workspaceId, ...ids()].join(), () => {
-    if (owner !== session.workspaceId) { owner = session.workspaceId; orders.clear(); asked.clear(); queue = [] }
-    for (const id of ids()) if (!asked.has(id)) { asked.add(id); queue.push(id) }
-    while (running < parallel && queue.length) void worker()
+    if (owner !== session.workspaceId) { owner = session.workspaceId; orders.clear(); asked.clear() }
+    const fresh = ids().filter((id) => !asked.has(id))
+    for (const id of fresh) asked.add(id)
+    for (const list of inChunks(fresh, ORDERS_BY_ID_MAX)) void read(list)
   }, { immediate: true })
-  onScopeDispose(() => { stopped = true; queue = [] })
+  onScopeDispose(() => { stopped = true })
   const pending = computed(() => ids().some((id) => !orders.has(id)))
+  const missing = computed(() => ids().filter((id) => orders.get(id) === null))
   function refresh(id: string) {
     asked.add(id)
-    queue.push(id)
-    if (running < parallel) void worker()
+    void read([id])
   }
-  return { get: (id: string) => orders.get(id), orders, pending, refresh }
+  return { get: (id: string) => orders.get(id), orders, pending, missing, refresh }
 }

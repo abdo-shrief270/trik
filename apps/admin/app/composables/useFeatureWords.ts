@@ -49,7 +49,15 @@ export function useFeatureWords() {
     const c = changes?.find((x) => x.id === f.next_change?.id)
     return c ? `${day(f.next_change.at, 'short')} · ${change(c)}` : day(f.next_change.at, 'short')
   }
-  const explain = (p: ApiProblem) => { const key = featureErrorKey(p); return key ? t(key) : null }
+  /** Where a feature stands, on one line: "By plan · Growth · at 25%". */
+  const standing = (f: Feature) => [where(f), ...whereSub(f)].join(' · ')
+  const explain = (p: ApiProblem) => {
+    // someone changed it since: what it is now, and the same button asks again
+    const now = featureNow(p)
+    if (now) return t('ff.changedNow', { feature: name(now.feature), now: standing(now) })
+    const key = featureErrorKey(p)
+    return key ? t(key) : null
+  }
 
   /** The plans' names and how many workspaces are on each (read once; the matrix page refreshes it). */
   async function loadPlans() {
@@ -61,5 +69,5 @@ export function useFeatureWords() {
   function setPlans(rows: { key?: string; name?: string; name_ar?: string; workspaces?: number }[]) {
     plans.value = rows.map((p) => ({ key: p.key ?? '', name: p.name ?? p.key ?? '', name_ar: p.name_ar ?? p.name ?? p.key ?? '', workspaces: p.workspaces ?? 0 }))
   }
-  return { name, plan, planList, plans, loadPlans, setPlans, stage, view, where, whereSub, percent, change, why, rule, action, nextChange, explain, when, day, num, count, workspaces: (n?: number | null) => count('workspaces', n) }
+  return { name, plan, planList, plans, loadPlans, setPlans, stage, view, where, whereSub, standing, percent, change, why, rule, action, nextChange, explain, when, day, num, count, workspaces: (n?: number | null) => count('workspaces', n) }
 }

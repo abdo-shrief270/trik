@@ -33,12 +33,12 @@ const openStages = computed(() => props.stages.filter((s) => s.kind === 'open'))
 function fill() {
   const d = props.deal
   customer.value = d?.contact ?? props.contact
-  Object.assign(form, { title: d?.title ?? '', value: d ? minorUnitsToInput(d.value) : '', owner: d ? d.owner_id ?? '' : session.user?.id ?? '', close: d?.expected_close_on ?? '', stage: d?.stage_id ?? props.startIn ?? openStages.value[0]?.id ?? '' })
+  Object.assign(form, { title: d?.title ?? '', value: d ? minorUnitsToInput(d.value, d.currency) : '', owner: d ? d.owner_id ?? '' : session.user?.id ?? '', close: d?.expected_close_on ?? '', stage: d?.stage_id ?? props.startIn ?? openStages.value[0]?.id ?? '' })
   attempted.value = false
   failure.value = ''
 }
 watch(() => [open.value, props.deal?.id], ([v]) => { if (v) fill() }, { immediate: true })
-const amount = computed(() => (form.value.trim() ? parseMinorUnits(form.value) : 0))
+const amount = computed(() => (form.value.trim() ? parseMinorUnits(form.value, undefined, props.deal?.currency ?? currency.value) : 0))
 const errors = computed(() => (attempted.value ? {
   title: !form.title.trim() ? t('forms.required') : [...form.title.trim()].length > 160 ? t('forms.tooLong') : undefined,
   value: amount.value === null ? t('crm.segments.problem.money') : undefined,

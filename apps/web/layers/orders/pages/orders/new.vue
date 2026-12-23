@@ -21,6 +21,7 @@ const discount = ref('')
 const method = ref<'cod' | 'prepaid'>('cod')
 const note = ref('')
 const address = ref(emptyAddress())
+const { currency } = useWorkspaceSettings()
 
 const errors = ref<DraftErrors>({})
 const tried = ref(false)
@@ -32,11 +33,10 @@ const serverError = ref('')
 let key = crypto.randomUUID()
 watch([phone, name, items, shipping, discount, method, note, address], () => {
   key = crypto.randomUUID()
-  if (tried.value) errors.value = validateDraft({ phone: phone.value, items: items.value, shipping: shipping.value, discount: discount.value })
+  if (tried.value) errors.value = validateDraft({ phone: phone.value, items: items.value, shipping: shipping.value, discount: discount.value }, currency.value)
 }, { deep: true })
 
-const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, method.value))
-const { currency } = useWorkspaceSettings()
+const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, method.value, currency.value))
 const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const err = (k: keyof DraftErrors) => (errors.value[k] ? t(`create.err.${errors.value[k]}`) : undefined)
 
@@ -44,7 +44,7 @@ async function submit() {
   if (saving.value) return
   tried.value = true
   serverError.value = ''
-  errors.value = validateDraft({ phone: phone.value, items: items.value, shipping: shipping.value, discount: discount.value })
+  errors.value = validateDraft({ phone: phone.value, items: items.value, shipping: shipping.value, discount: discount.value }, currency.value)
   if (Object.keys(errors.value).length) {
     await nextTick()
     return void document.querySelector<HTMLElement>('#new-order [aria-invalid=true]')?.focus()
@@ -58,7 +58,7 @@ async function submit() {
       body: {
         customer_phone: phoneBody(phone.value),
         customer_name: name.value.trim() || null,
-        items: items.value.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, ...(i.sku ? { sku: i.sku } : {}), quantity: Number(i.quantity), unit_price: parsePounds(i.price) ?? 0 })),
+        items: items.value.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, ...(i.sku ? { sku: i.sku } : {}), quantity: Number(i.quantity), unit_price: parsePounds(i.price, currency.value) ?? 0 })),
         shipping: totals.value.shipping,
         discount: totals.value.discount,
         payment_method: method.value,
