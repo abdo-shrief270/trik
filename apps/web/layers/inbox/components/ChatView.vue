@@ -2,8 +2,9 @@
 import type { Conversation, Message, Note, Order } from '../composables/useInbox'
 import type { InboxTag } from '../composables/useInboxTools'
 import type { Collision } from './ChatComposer.vue'
-import { groupByDay, isOrderMark, messageView, orderTone, withOrderMarks } from '../utils/inbox'
-import { isNoteMark, untilLabel, withNotes, type Person, type Priority, type SnoozeChoice } from '../utils/tools'
+import type { MediaFile } from '../utils/attachments'
+import { groupByDay, isOrderMark, messageView, withOrderMarks } from '../utils/inbox'
+import { PRIORITIES, PRIORITY_STYLE, isNoteMark, untilLabel, withNotes, type Person, type Priority, type SnoozeChoice } from '../utils/tools'
 import { canResendConfirmation, needsDecision, nextStep } from '../../orders/utils/ops'
 import { customerLanguage, type TemplatePayload } from '../utils/templates'
 
@@ -37,7 +38,7 @@ const props = defineProps<{
   headingTag?: 'h1' | 'h2'
 }>()
 const emit = defineEmits<{
-  send: [string]
+  send: [text: string, file: MediaFile | null]
   retry: [Message]
   discard: [Message]
   older: []
@@ -49,7 +50,7 @@ const emit = defineEmits<{
   unsnooze: []
   removeNote: [Note]
   typing: [boolean]
-  sendAnyway: [string]
+  sendAnyway: [text: string, file: MediaFile | null]
   review: []
   windowClosed: []
   tagsCreated: []
@@ -57,16 +58,49 @@ const emit = defineEmits<{
   createOrder: []
   /** Phone: back to the list. */
   back: []
-  /** Below `2xl`: show the customer and their orders. */
+  /** Below 1200 px: show the customer and their orders. */
   customer: []
 }>()
 const { t, locale } = useI18n()
 const session = useSessionStore()
 
-const name = computed(() => props.conversation.contact?.name || formatPhone(props.conversation.contact?.phone))
+const name = computed(() => props.conversation.contact?.name || props.conversation.identity?.name || formatPhone(props.conversation.contact?.phone))
+const desk = useMediaQuery(FRAME_QUERY.desk)
+const md = useBreakpoint('md')
+const channel = computed(() => props.conversation.channel ?? 'whatsapp')
+// Under the name: the channel, then the number the chat is on when there are several, else the customer's phone.
+const { byId: numberById, active: waNumbers } = useWhatsAppNumbers()
+const line = computed(() => {
+  const n = waNumbers.value.length > 1 ? numberById(props.conversation.number_id) : null
+  return n ? n.label?.trim() || n.display_phone_number || '' : ''
+})
+const PRIORITY_LIST = PRIORITIES
+// The confirm signature (M6) on the order bar: the chip draws itself while the request is already on its way.
+const trikd = useTrikd({ stay: true })
+const confirmed = ref<string | null>(null)
+function confirmOrder(order: Order) {
+  confirmed.value = order.id
+  trikd.play()
+  emit('orderAction', order, 'confirm')
+}
+watch(() => props.busyOrder, (now, was) => {
+  // the request ended: if the order did not become confirmed, the chip goes back
+  if (was && !now && confirmed.value && props.orders?.find((o) => o.id === confirmed.value)?.status !== 'confirmed') {
+    trikd.fail()
+    confirmed.value = null
+  }
+})
+watch(() => props.conversation.id, () => {
+  trikd.undo()
+  confirmed.value = null
+})
 // Messages, and the orders created from this chat where they happened.
 const groups = computed(() => groupByDay(withNotes(withOrderMarks(props.messages, props.orders, props.conversation.id, props.hasOlder), props.notes ?? [])))
 const asMessage = (m: unknown) => m as Message
+// Only what arrives while the chat is open moves: a message of the other side, or your own as it leaves (not again
+// when the server's copy takes its place).
+const openedAt = Date.now()
+const arrived = (m: Message) => (m.local ? m.local.state === 'sending' : Date.parse(m.created_at ?? '') > openedAt && !(m.direction === 'out' && !!m.sent_by && m.sent_by === session.user?.id))
 const asNote = (m: unknown) => (m as { note: Note }).note
 const memberName = (id?: string | null) => (id ? (id === session.user?.id ? t('inbox.youName') : props.members.find((m) => m.user_id === id)?.name ?? t('inbox.teammate')) : null)
 const assignee = computed(() => memberName(props.conversation.assignee_id))
@@ -93,29 +127,46 @@ const language = computed(() => {
   const text = last ? messageView(last.type ?? '', last.content as Record<string, unknown> | null).text : null
   return customerLanguage(text, props.conversation.contact?.phone, locale.value)
 })
+// What a template's first values start from: the customer's name and their open order's number.
+const templateValues = computed(() => [props.conversation.contact?.name ?? '', openOrder.value ? orderNo(openOrder.value.number) : ''])
+// A payment link for the open order (feature `payment_links`): sent in the chat, so WhatsApp only.
+const { optIn } = useFeatures()
+const paying = ref(false)
+const payable = computed(() => (openOrder.value && ['new', 'confirming', 'awaiting_deposit', 'confirmed', 'ready_to_ship'].includes(openOrder.value.status) ? openOrder.value : null))
+const canPay = computed(() => canReply.value && channel.value === 'whatsapp' && optIn('payment_links') && props.can('payments.links.create') && !!payable.value)
 const canAssignOthers = computed(() => props.can('inbox.conversations.assign') && props.members.length > 0)
 // The order the bar is about: the open one, else one whose change request waits for a decision.
-const openOrder = computed(() => props.orders?.find((o) => ['new', 'confirming', 'awaiting_deposit'].includes(o.status)) ?? props.orders?.find((o) => needsDecision(o.change_request)) ?? null)
+const openOrder = computed(() => props.orders?.find((o) => ['new', 'confirming', 'awaiting_deposit'].includes(o.status)) ?? props.orders?.find((o) => needsDecision(o.change_request)) ?? props.orders?.find((o) => o.id === confirmed.value) ?? props.orders?.find((o) => o.delivery?.status === 'failed_attempt' && o.status === 'shipped') ?? null)
+const failedDelivery = computed(() => openOrder.value?.delivery?.status === 'failed_attempt')
 const step = computed(() => nextStep(openOrder.value))
 
 // Keep the newest message in view when it arrives, unless the user scrolled up to read history.
 const scroller = ref<HTMLElement | null>(null)
 const nearBottom = ref(true)
+let lastTop = 0
 function onScroll() {
   const el = scroller.value
   if (!el) return
-  nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 120
-  if (el.scrollTop < 80 && props.hasOlder && !props.loadingOlder) {
-    const before = el.scrollHeight
-    emit('older')
-    // keep the reading position once older messages are prepended
-    const stop = watch(() => props.messages.length, async () => {
-      await nextTick()
-      el.scrollTop += el.scrollHeight - before
-      stop()
-    })
-  }
+  // only scrolling up leaves the bottom: content that grew under the reader (a photo, late text) does not
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  if (atBottom) nearBottom.value = true
+  else if (el.scrollTop < lastTop) nearBottom.value = false
+  lastTop = el.scrollTop
+  if (el.scrollTop < 80) older()
 }
+/** Asks for the page before; when it is there, what was being read stays where it was on the screen. */
+function older() {
+  if (props.hasOlder && !props.loadingOlder) emit('older')
+}
+let before: { height: number; top: number } | null = null
+watch(() => props.messages.at(-1)?.id, () => {
+  const el = scroller.value
+  before = el && !nearBottom.value ? { height: el.scrollHeight, top: el.scrollTop } : null
+}, { flush: 'pre' })
+watch(() => props.messages.at(-1)?.id, () => {
+  if (before && scroller.value) scroller.value.scrollTop = before.top + scroller.value.scrollHeight - before.height
+  before = null
+}, { flush: 'post' })
 watch(() => [props.messages[0]?.id, props.notes?.[0]?.id], async () => {
   await nextTick()
   if (nearBottom.value && scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
@@ -126,12 +177,25 @@ watch(() => props.conversation.id, async () => {
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 }, { immediate: true })
 
+// What is around or inside the log may change its height after it opened (the suggested reply, a photo, a teammate's
+// notice): someone reading the newest message keeps reading it.
+let sizes: ResizeObserver | undefined
+onMounted(() => {
+  if (typeof ResizeObserver !== 'function' || !scroller.value) return
+  sizes = new ResizeObserver(() => nearBottom.value && toBottom())
+  sizes.observe(scroller.value)
+  if (log.value) sizes.observe(log.value)
+})
+onBeforeUnmount(() => sizes?.disconnect())
+const log = ref<HTMLElement | null>(null)
+
 const composer = ref<{ focus: () => void; focusNote: () => unknown } | null>(null)
 const tools = ref<HTMLElement | null>(null)
 /** Keyboard shortcuts: press a tool's button (S snooze, P priority), or open the tag picker (T). False: nothing to act on. */
 function openTool(tool: 'snooze' | 'priority' | 'tags') {
   if (!canReply.value) return false
   if (tool === 'tags') return void (tagging.value = true)
+  // priority lives in the "More" menu; snooze is its own button (or "Wake up" while snoozed)
   const button = tools.value?.querySelector<HTMLElement>(`[data-tool="${tool}"]`)
   if (!button) return false
   button.click()
@@ -143,102 +207,117 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-1 flex-col" :aria-label="t('inbox.chatWith', { name })">
-    <!-- Header -->
-    <header class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-3 py-2.5 md:px-5 md:py-3">
-      <div class="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
-        <UiButton class="md:hidden" data-view-focus="chat" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="emit('back')" />
-        <UiAvatar :id="conversation.contact?.id" :name="name" />
-        <div class="min-w-0 flex-1">
-          <component :is="headingTag ?? 'h2'" class="truncate font-bold" dir="auto">{{ name }}</component>
-          <p class="truncate text-sm text-muted" dir="ltr">{{ formatPhone(conversation.contact?.phone) }}</p>
-        </div>
-        <UiButton class="2xl:hidden" variant="ghost" size="sm" :aria-label="t('inbox.customerInfo')" @click="emit('customer')">
-          <UiIcon name="user" :size="16" /><span class="max-sm:sr-only">{{ t('inbox.customer') }}</span>
-        </UiButton>
+  <section ref="tools" class="flex min-h-0 min-w-0 flex-1 flex-col bg-surface" :aria-label="t('inbox.chatWith', { name })">
+    <!-- Header: who, on which channel, then assign, snooze, close and the rest -->
+    <header class="flex min-h-topbar shrink-0 items-center gap-2 border-b border-line px-2.5 py-2 md:gap-2.5 md:px-3.5">
+      <UiButton class="md:hidden" data-view-focus="chat" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="emit('back')" />
+      <UiAvatar :id="conversation.contact?.id" :name="name" />
+      <div class="min-w-0 flex-1">
+        <component :is="headingTag ?? 'h2'" class="truncate font-semibold"><bdi>{{ name }}</bdi></component>
+        <p class="flex min-w-0 items-center gap-1 truncate text-caption text-muted">
+          <ChannelIcon :channel="channel" :size="12" /><span class="shrink-0">{{ t(`inbox.channel.${channel}`) }}</span>
+          <template v-if="line"><span aria-hidden="true">·</span><bdi class="truncate">{{ line }}</bdi></template>
+          <template v-else-if="conversation.contact?.phone"><span aria-hidden="true">·</span><span class="truncate" dir="ltr">{{ formatPhone(conversation.contact.phone) }}</span></template>
+        </p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 max-md:w-full max-md:[&>*]:flex-1">
+      <!-- who holds it -->
       <UiMenu v-if="canAssignOthers" :label="t('inbox.assign')" placement="end" width="w-64">
         <template #trigger="{ toggle, attrs }">
-          <UiButton variant="secondary" size="sm" v-bind="attrs" @click="toggle">
-            <UiIcon name="user" :size="16" />{{ assignee ?? t('inbox.unassigned') }}<UiIcon name="chevronDown" :size="14" />
+          <UiButton variant="secondary" size="sm" class="max-md:hidden" data-assign v-bind="attrs" @click="toggle">
+            <UiAvatar v-if="conversation.assignee_id" :id="conversation.assignee_id" :name="assignee ?? '?'" size="xs" class="-ms-1 !size-5" />
+            <UiIcon v-else name="user" :size="15" />
+            <span class="max-w-28 truncate">{{ assignee ?? t('inbox.unassigned') }}</span><UiIcon name="chevronDown" :size="14" />
           </UiButton>
         </template>
         <template #default="{ close }">
-          <button
-            v-for="m in members"
-            :key="m.user_id"
-            type="button"
-            role="menuitem"
-            class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start hover:bg-paper focus:bg-paper focus:outline-none"
-            @click="emit('assign', m.user_id ?? null); close()"
-          >
-            <UiAvatar :id="m.user_id" :name="m.name ?? '?'" size="sm" />
-            <span class="flex-1 truncate">{{ m.user_id === session.user?.id ? t('inbox.youName') : m.name }}</span>
-            <UiIcon v-if="m.user_id === conversation.assignee_id" name="check" :size="16" class="text-indigo" />
-          </button>
-          <button
-            v-if="conversation.assignee_id"
-            type="button"
-            role="menuitem"
-            class="mt-1 flex w-full items-center gap-3 rounded-lg border-t border-line px-3 py-2 text-start text-muted hover:bg-paper focus:bg-paper focus:outline-none"
-            @click="emit('assign', null); close()"
-          >
-            <UiIcon name="x" :size="16" />{{ t('inbox.unassign') }}
-          </button>
+          <UiMenuItem v-for="m in members" :key="m.user_id" :checked="m.user_id === conversation.assignee_id" @click="emit('assign', m.user_id ?? null); close()">
+            <template #icon><UiAvatar :id="m.user_id" :name="m.name ?? '?'" size="xs" /></template>
+            <span dir="auto">{{ m.user_id === session.user?.id ? t('inbox.youName') : m.name }}</span>
+          </UiMenuItem>
+          <template v-if="conversation.assignee_id">
+            <UiMenuDivider />
+            <UiMenuItem icon="x" @click="emit('assign', null); close()">{{ t('inbox.unassign') }}</UiMenuItem>
+          </template>
         </template>
       </UiMenu>
-      <UiButton
-        v-else-if="canReply && conversation.assignee_id !== session.user?.id"
-        variant="secondary"
-        size="sm"
-        @click="emit('assign', session.user?.id ?? null)"
-      >
-        <UiIcon name="user" :size="16" />{{ t('inbox.assignMe') }}
+      <UiButton v-else-if="canReply && conversation.assignee_id !== session.user?.id" variant="secondary" size="sm" class="max-md:hidden" @click="emit('assign', session.user?.id ?? null)">
+        <UiIcon name="user" :size="15" />{{ t('inbox.assignMe') }}
       </UiButton>
-      <span v-else-if="assignee" class="text-sm text-muted">{{ assignee }}</span>
+      <span v-else-if="assignee" class="text-caption text-muted max-md:hidden">{{ assignee }}</span>
 
-      <UiButton v-if="canCreateOrder" variant="secondary" size="sm" data-create-order @click="emit('createOrder')">
-        <UiIcon name="plus" :size="16" />{{ t('ops.chatOrder.action') }}
-      </UiButton>
-      <UiButton v-if="canReply && conversation.status === 'open'" variant="secondary" size="sm" @click="emit('status', 'closed')">
-        <UiIcon name="check" :size="16" />{{ t('inbox.close') }}
-      </UiButton>
-      <UiButton v-else-if="canReply" variant="secondary" size="sm" @click="emit('status', 'open')">{{ t('inbox.reopen') }}</UiButton>
-      </div>
+      <template v-if="canReply">
+        <UiButton v-if="snoozedUntil" variant="secondary" size="sm" class="max-md:hidden" data-tool="snooze" @click="emit('unsnooze')"><UiIcon name="bell" :size="15" />{{ t('inbox.snooze.wake') }}</UiButton>
+        <SnoozeMenu v-else-if="conversation.status === 'open'" compact placement="end" :time-zone="timeZone ?? 'Africa/Cairo'" @pick="emit('snooze', $event)" />
+        <UiTooltip v-if="conversation.status === 'open'" :text="t('inbox.close')" keys="E" class="max-md:hidden">
+          <UiButton variant="secondary" size="sm" data-close @click="emit('status', 'closed')"><UiIcon name="check" :size="15" />{{ t('inbox.close') }}</UiButton>
+        </UiTooltip>
+        <UiButton v-else variant="secondary" size="sm" class="max-md:hidden" @click="emit('status', 'open')">{{ t('inbox.reopen') }}</UiButton>
+      </template>
+      <UiButton v-if="!desk" variant="ghost" size="sm" icon="sidebarEnd" data-customer-open :label="t('inbox.customerInfo')" @click="emit('customer')" />
+
+      <UiMenu v-if="canReply || canCreateOrder || (canAssignOthers && !md)" :label="t('inbox.more')" placement="end" width="w-60">
+        <template #trigger="{ toggle, attrs }">
+          <UiButton variant="ghost" size="sm" icon="more" :label="t('inbox.more')" data-tool="priority" v-bind="attrs" @click="toggle" />
+        </template>
+        <template #default="{ close }">
+          <template v-if="canReply">
+            <!-- a phone: what the header has no room for -->
+            <UiMenuItem v-if="!canAssignOthers && conversation.assignee_id !== session.user?.id" class="md:hidden" icon="user" @click="emit('assign', session.user?.id ?? null); close()">{{ t('inbox.assignMe') }}</UiMenuItem>
+            <UiMenuItem v-if="conversation.status === 'open'" class="md:hidden" icon="check" @click="emit('status', 'closed'); close()">{{ t('inbox.close') }}</UiMenuItem>
+            <UiMenuItem v-else class="md:hidden" icon="undo" @click="emit('status', 'open'); close()">{{ t('inbox.reopen') }}</UiMenuItem>
+            <UiMenuItem v-if="snoozedUntil" class="md:hidden" icon="bell" @click="emit('unsnooze'); close()">{{ t('inbox.snooze.wake') }}</UiMenuItem>
+            <UiMenuItem icon="tag" keys="T" data-tool="tags" @click="close(false); tagging = true">{{ t(conversation.tags?.length ? 'inbox.tags.change' : 'inbox.tags.add') }}</UiMenuItem>
+          </template>
+          <UiMenuItem v-if="canCreateOrder" icon="plus" keys="N" data-create-order @click="emit('createOrder'); close()">{{ t('ops.chatOrder.action') }}</UiMenuItem>
+          <template v-if="canReply">
+            <UiMenuDivider />
+            <p class="px-2.5 pt-1 pb-0.5 text-caption text-muted">{{ t('inbox.priority.label') }}</p>
+            <UiMenuItem v-for="p in PRIORITY_LIST" :key="p" :icon="PRIORITY_STYLE[p].icon" :checked="priority === p" @click="emit('priority', p); close()">{{ t(`inbox.priority.${p}`) }}</UiMenuItem>
+          </template>
+          <!-- a phone: whose it is (the header's own menu from 768 px) -->
+          <template v-if="canAssignOthers && !md">
+            <UiMenuDivider />
+            <p class="px-2.5 pt-1 pb-0.5 text-caption text-muted">{{ t('inbox.assign') }}</p>
+            <div class="relative max-h-52 overflow-y-auto" data-assign-phone>
+              <UiMenuItem v-for="m in members" :key="m.user_id" :checked="m.user_id === conversation.assignee_id" @click="emit('assign', m.user_id ?? null); close()">
+                <template #icon><UiAvatar :id="m.user_id" :name="m.name ?? '?'" size="xs" /></template>
+                <span dir="auto">{{ m.user_id === session.user?.id ? t('inbox.youName') : m.name }}</span>
+              </UiMenuItem>
+              <UiMenuItem v-if="conversation.assignee_id" icon="x" @click="emit('assign', null); close()">{{ t('inbox.unassign') }}</UiMenuItem>
+            </div>
+          </template>
+        </template>
+      </UiMenu>
+      <TagPicker v-model="tagging" :tags="tags ?? []" :selected="tagIds" :can-manage="canManageTags" @apply="applyTags" @created="emit('tagsCreated')" />
     </header>
 
-    <!-- Tools: priority, tags, snooze -->
-    <div v-if="canReply || conversation.tags?.length || snoozedUntil || priority !== 'none'" ref="tools" class="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 md:px-5" data-chat-tools>
-      <PriorityMenu v-if="canReply" :current="priority" @pick="emit('priority', $event)" />
-      <UiBadge v-else-if="priority !== 'none'" :tone="priority === 'urgent' ? 'danger' : priority === 'high' ? 'warning' : 'neutral'">{{ t(`inbox.priority.${priority}`) }}</UiBadge>
-      <template v-if="snoozedUntil">
-        <UiBadge tone="neutral"><UiIcon name="clock" :size="13" />{{ t('inbox.snooze.snoozedUntil') }} <span dir="ltr">{{ snoozedUntil }}</span></UiBadge>
-        <UiButton v-if="canReply" variant="ghost" size="sm" data-tool="snooze" @click="emit('unsnooze')">{{ t('inbox.snooze.wake') }}</UiButton>
-      </template>
-      <SnoozeMenu v-else-if="canReply && conversation.status === 'open'" :time-zone="timeZone ?? 'Africa/Cairo'" @pick="emit('snooze', $event)" />
-      <span class="flex min-w-0 flex-wrap items-center gap-1.5">
-        <InboxTagChip v-for="tag in conversation.tags ?? []" :key="tag.id" :tag="tag" />
-        <UiButton v-if="canReply" variant="ghost" size="sm" data-tool="tags" aria-haspopup="dialog" @click="tagging = true"><UiIcon name="tag" :size="16" />{{ t(conversation.tags?.length ? 'inbox.tags.change' : 'inbox.tags.add') }}</UiButton>
-      </span>
-      <TagPicker v-model="tagging" :tags="tags ?? []" :selected="tagIds" :can-manage="canManageTags" @apply="applyTags" @created="emit('tagsCreated')" />
+    <!-- What is set on it: priority, snoozed until, tags. Nothing set, no line. -->
+    <div v-if="conversation.tags?.length || snoozedUntil || priority !== 'none' || conversation.status === 'closed'" class="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line-soft px-3.5 py-1.5" data-chat-tools>
+      <UiChip v-if="conversation.status === 'closed'" tone="mute">{{ t('inbox.closed') }}</UiChip>
+      <UiChip v-if="priority !== 'none'" :tone="priority === 'urgent' ? 'bad' : priority === 'high' ? 'warn' : 'mute'" :icon="PRIORITY_STYLE[priority].icon">{{ t(`inbox.priority.${priority}`) }}</UiChip>
+      <UiChip v-if="snoozedUntil" tone="mute" icon="clock">{{ t('inbox.snooze.snoozedUntil') }} <span dir="ltr">{{ snoozedUntil }}</span></UiChip>
+      <InboxTagChip v-for="tag in conversation.tags ?? []" :key="tag.id" :tag="tag" />
     </div>
 
     <!-- The open order, with its next step -->
-    <div v-if="openOrder" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-indigo/15 bg-indigo-soft/60 px-3 py-2.5 md:px-5 md:py-3">
-      <BrandMark :size="30" class="max-sm:hidden" />
-      <div class="min-w-0 flex-1">
-        <p class="font-semibold"><span dir="ltr">#{{ orderNo(openOrder.number) }}</span> · <span dir="ltr">{{ formatMoney(openOrder.total, locale) }}</span></p>
-        <p class="text-sm" :class="step === 'fix_address' || step === 'review_change' ? 'text-warning' : 'text-muted'">
-          {{ step ? t(`order.next.${step}`) : t(`order.status.${openOrder.status}`) }}
+    <div v-if="openOrder" class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3.5 py-2.5" :class="failedDelivery ? 'border-danger/20 bg-danger-bg' : 'border-indigo/15 bg-surface-selected'" data-order-bar>
+      <span v-if="failedDelivery" class="grid size-9 shrink-0 place-items-center rounded-card border border-danger/20 bg-surface text-danger max-sm:hidden"><UiIcon name="truck" :size="18" /></span>
+      <BrandMark v-else tone="tile" :size="36" class="max-sm:hidden" />
+      <div class="min-w-0 flex-1 max-md:basis-40">
+        <p class="font-semibold">
+          <NuxtLink :to="`/orders/${openOrder.id}`" class="hover:underline">{{ t('order.title', { n: `#${orderNo(openOrder.number)}` }) }}</NuxtLink>
+          <span class="font-normal"> · <span dir="ltr">{{ formatMoney(openOrder.total, locale) }}</span></span>
+        </p>
+        <p class="text-caption" :class="failedDelivery ? 'text-danger' : step === 'fix_address' || step === 'review_change' || openOrder.status === 'awaiting_deposit' ? 'text-warning' : 'text-muted'">
+          {{ failedDelivery ? t('ops.delivery.failed_attempt') : step ? t(`order.next.${step}`) : t(`order.status.${openOrder.status}`) }}
         </p>
       </div>
-      <UiBadge v-if="needsDecision(openOrder.change_request)" tone="warning">{{ t('ops.change.badge') }}</UiBadge>
-      <UiBadge :tone="orderTone(openOrder.status)">{{ t(`order.status.${openOrder.status}`) }}</UiBadge>
-      <DeliveryChip :status="openOrder.delivery?.status" />
+      <UiTrikChip v-if="confirmed === openOrder.id || openOrder.status === 'confirmed'" :playing="trikd.phase.value !== 'idle' || openOrder.status === 'confirmed'" before-tone="info"><template #before>{{ t(`order.status.${openOrder.status}`) }}</template></UiTrikChip>
+      <DeliveryChip v-else-if="!failedDelivery" :status="openOrder.delivery?.status" />
       <UiButton v-if="step === 'review_change'" size="sm" :to="`/orders/${openOrder.id}`">{{ t('ops.change.review') }}</UiButton>
       <UiButton v-else-if="step === 'fix_address' && can('orders.orders.update')" size="sm" :to="{ path: `/orders/${openOrder.id}`, query: { edit: 'address' } }">{{ t('orders.fixAddress') }}</UiButton>
+      <UiButton v-else-if="failedDelivery" size="sm" variant="secondary" :to="`/orders/${openOrder.id}`">{{ t('inbox.order.open') }}</UiButton>
       <template v-else-if="can('orders.orders.confirm') && step === 'confirm'">
         <UiButton
           v-if="canResendConfirmation(openOrder)"
@@ -250,31 +329,23 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
         >
           {{ t('ops.next.resend') }}
         </UiButton>
-        <UiButton
-          size="sm"
-          :loading="busyOrder?.id === openOrder.id && busyOrder.action === 'confirm'"
-          :disabled="!!busyOrder"
-          @click="emit('orderAction', openOrder, 'confirm')"
-        >
-          {{ t('order.confirm') }}
-        </UiButton>
+        <UiButton size="sm" :disabled="!!busyOrder" data-confirm-order @click="confirmOrder(openOrder)">{{ t('order.confirm') }}</UiButton>
       </template>
     </div>
 
     <!-- Messages -->
-    <div ref="scroller" class="flex-1 overflow-y-auto px-3 py-4 md:px-5" role="log" aria-live="polite" :aria-label="t('inbox.messages')" @scroll.passive="onScroll">
-      <div v-if="hasOlder" class="flex justify-center py-2">
-        <UiButton variant="ghost" size="sm" :loading="loadingOlder" @click="emit('older')">{{ t('inbox.older') }}</UiButton>
+    <div ref="scroller" class="relative min-h-0 flex-1 overflow-y-auto px-3.5 py-3 contain-strict [overflow-anchor:none] md:px-5" role="log" aria-live="polite" :aria-label="t('inbox.messages')" @scroll.passive="onScroll">
+     <div ref="log">
+      <div v-if="hasOlder" class="flex justify-center py-1">
+        <UiButton variant="ghost" size="sm" :loading="loadingOlder" @click="nearBottom = false; older()">{{ t('inbox.older') }}</UiButton>
       </div>
       <template v-for="g in groups" :key="g.day">
-        <p class="my-4 text-center text-sm font-medium text-muted">
-          <span class="rounded-chip bg-surface px-3 py-1 shadow-1">{{ dayLabel(g.day, locale, { today: t('inbox.today'), yesterday: t('inbox.yesterday') }) }}</span>
-        </p>
-        <ul class="space-y-3">
+        <p class="my-3 text-center text-caption text-muted">{{ dayLabel(g.day, locale, { today: t('inbox.today'), yesterday: t('inbox.yesterday') }) }}</p>
+        <ul class="space-y-3.5">
           <li v-for="m in g.items" :key="m.id">
-            <p v-if="isOrderMark(m)" class="text-center text-sm text-muted">
-              <NuxtLink :to="`/orders/${m.order.id}`" class="relative inline-flex items-center gap-1.5 rounded-chip border border-line bg-surface px-3 py-1 font-medium text-indigo hit-44 hover:underline">
-                <UiIcon name="orders" :size="14" />{{ t('ops.chatOrder.mark', { n: orderNo(m.order.number) }) }}
+            <p v-if="isOrderMark(m)" class="text-center text-caption text-muted">
+              <NuxtLink :to="`/orders/${m.order.id}`" class="relative inline-flex items-center gap-1.5 font-medium text-indigo hit-44 hover:underline">
+                <UiIcon name="orders" :size="13" />{{ t('ops.chatOrder.mark', { n: orderNo(m.order.number) }) }}
               </NuxtLink>
             </p>
             <NoteBubble
@@ -287,11 +358,12 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
               :save="editNote ?? (async () => false)"
               @remove="emit('removeNote', $event)"
             />
-            <MessageBubble v-else :message="asMessage(m)" :sender-name="asMessage(m).direction === 'out' ? memberName(asMessage(m).sent_by) : null" @retry="emit('retry', $event)" @discard="emit('discard', $event)" />
+            <MessageBubble v-else :message="asMessage(m)" :fresh="arrived(asMessage(m))" :contact-name="name" :contact-id="conversation.contact?.id" :sender-name="asMessage(m).direction === 'out' ? memberName(asMessage(m).sent_by) : null" @retry="emit('retry', $event)" @discard="emit('discard', $event)" />
           </li>
         </ul>
       </template>
       <UiEmptyState v-if="!messages.length && !notes?.length" icon="inbox" :title="t('inbox.noMessages')" />
+     </div>
     </div>
 
     <ChatComposer
@@ -304,14 +376,23 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
       :presence="presentNames"
       :collision="collision"
       :can-templates="can('whatsapp.templates.view')"
+      :can-create-order="canCreateOrder"
+      :can-assist="can('ai.assist.use')"
+      :can-payment-link="canPay"
+      :mine="!!session.user?.id && conversation.assignee_id === session.user.id"
+      :template-values="templateValues"
       :language="language"
       :just-closed="justClosed"
       :send-template="sendTemplate"
       @typing="emit('typing', $event)"
-      @send-anyway="emit('sendAnyway', $event)"
+      @send-anyway="(text, file) => emit('sendAnyway', text, file)"
       @review="emit('review')"
       @window-closed="emit('windowClosed')"
-      @send="emit('send', $event)"
+      @send="(text, file) => emit('send', text, file)"
+      @payment-link="paying = true"
+      @create-order="emit('createOrder')"
+      @take-over="emit('assign', session.user?.id ?? null)"
     />
+    <PaymentLinkDialog v-if="canPay" v-model="paying" :order="payable" />
   </section>
 </template>

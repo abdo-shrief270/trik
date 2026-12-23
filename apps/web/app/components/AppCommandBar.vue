@@ -28,6 +28,7 @@ const items = computed<CommandItem[]>(() => {
   const actions = t('shell.command.actions')
   const list: CommandItem[] = [...pages]
   if (enabled('orders') && can('orders.orders.create')) list.push({ id: 'do:new-order', kind: 'action', group: actions, label: t('shell.command.newOrder'), icon: 'plus', to: '/orders/new', keywords: ['order', 'new'] })
+  if (can('whatsapp.numbers.manage') || can('commerce.stores.manage')) list.push({ id: 'do:setup', kind: 'action', group: actions, label: t('shell.command.setup'), icon: 'rules', to: '/setup', keywords: ['setup', 'onboarding', 'start'] })
   for (const w of switcherOrder(session.organizations, session.workspaces)) {
     if (!w.id || w.id === session.workspaceId) continue
     list.push({

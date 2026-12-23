@@ -23,9 +23,11 @@
       "contacts": "Contacts",
       "campaigns": "Campaigns",
       "results": "Results",
-      "reports": "Reports"
+      "reports": "Reports",
+      "automations": "Automations"
     },
-    "reports": "Reports"
+    "reports": "Reports",
+    "automations": "Automations"
   },
   "shell": {
     "skip": "Skip to content",
@@ -68,7 +70,8 @@
       "newOrder": "New order",
       "switchTo": "Switch workspace: {workspace}",
       "status": "Set my status to {status}",
-      "theme": "Theme: {theme}"
+      "theme": "Theme: {theme}",
+      "setup": "Set up step by step"
     },
     "feature": {
       "turnedOff": {
@@ -575,13 +578,14 @@
       "received": "Received"
     },
     "notSent": "Not sent.",
+    "notSentTo": "Your message to {name} was not sent. It is waiting in that chat.",
     "retry": "Try again",
     "discard": "Discard",
     "closed": "Closed",
     "windowClosedShort": "24h window closed",
     "reply": "Reply",
     "replyLabel": "Your reply",
-    "placeholder": "Type a reply, or / for a quick reply…",
+    "placeholder": "Type a reply, or / for saved replies",
     "enterHint": "Enter to send · Shift+Enter for a new line",
     "send": "Send",
     "windowLeft": "24h window: {h}:{m} left",
@@ -666,7 +670,17 @@
         "rate-limited-wait": "Your team sent a lot of templates in the last minute. Try again in {s} seconds."
       },
       "open": "Choose a template",
-      "sheetTitle": "Send a template"
+      "sheetTitle": "Send a template",
+      "category": {
+        "marketing": "Marketing",
+        "utility": "Utility",
+        "authentication": "Sign-in"
+      },
+      "billedAs": "Billed as a {category} message.",
+      "search": "Find a template",
+      "noMatch": "No template matches.",
+      "pickHint": "Pick a template to see it here.",
+      "filled": "Filled from the customer and the order. Check every value."
     },
     "unreadOnlyLong": "Unread only",
     "emptyUnread": {
@@ -718,12 +732,15 @@
       "errors": {
         "view-exists": "You already have a view with this name.",
         "too-many-views": "You have 20 saved views, the most allowed. Delete one first."
-      }
+      },
+      "count": "{n} of {max}",
+      "noChannel": "The channel filter is not kept in a saved view."
     },
     "notes": {
       "mode": "Note",
       "modeLabel": "Write a reply or a note",
       "teamOnly": "Only your team sees this",
+      "backToReply": "Back to reply",
       "label": "Internal note",
       "boxLabel": "Your note for the team",
       "placeholder": "Write a note for your team. Type {'@'} to mention someone…",
@@ -946,7 +963,8 @@
         "refused": "not allowed"
       },
       "team": "Move to team",
-      "teamHint": "They join that team's queue. Conversations nobody holds go through the team's assignment."
+      "teamHint": "They join that team's queue. Conversations nobody holds go through the team's assignment.",
+      "selectAll": "Select every conversation shown"
     },
     "automatic": "Automatic",
     "due": {
@@ -1018,7 +1036,210 @@
         "free_tier": "Replies inside the 24 hours use this number's free monthly messages."
       },
       "paid": "Paid reply",
-      "paidHint": "This number has used its free messages for the month, so a reply now is billed as a service message."
+      "paidHint": "This number has used its free messages for the month, so a reply now is billed as a service message.",
+      "short": "Free",
+      "leftShort": "{n} left"
+    },
+    "channel": {
+      "all": "All channels",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram",
+      "messenger": "Messenger",
+      "webchat": "Live chat"
+    },
+    "side": {
+      "label": "Inbox views",
+      "open": "Open the views",
+      "inbox": "Inbox",
+      "channels": "Channels",
+      "whatsappNumber": "WhatsApp · {name}",
+      "comments": "Comments",
+      "team": "Team",
+      "you": "{name} (you)",
+      "teams": "Teams",
+      "tags": "Tags",
+      "views": "Saved views"
+    },
+    "narrow": {
+      "status": "Status",
+      "channel": "Channel",
+      "assignee": "Assigned to",
+      "anyone": "Anyone",
+      "me": "Me",
+      "nobody": "Nobody",
+      "clearN": "Clear filters ({n})"
+    },
+    "list": {
+      "waiting": "1 new conversation · Show | {n} new conversations · Show",
+      "moreFailed": "Couldn't load more. Try again."
+    },
+    "row": {
+      "blocked": "Blocked",
+      "flagged": "Flagged"
+    },
+    "order": {
+      "open": "Open the order",
+      "latest": "Latest order",
+      "older": "Earlier orders",
+      "all": "All their orders",
+      "profit": "Net profit",
+      "profitEstimated": "Net profit (estimate)",
+      "shippingAds": "Shipping + ads",
+      "otherCosts": "Product and fees",
+      "riskOver": "Above your line ({n}).",
+      "riskUnder": "Under your line ({n})."
+    },
+    "delivery": {
+      "title": "Delivery",
+      "noAddress": "No address yet.",
+      "confidence": "Address {n}%",
+      "rate": "{rate} delivered here",
+      "change": "Change",
+      "track": "Track"
+    },
+    "rescue": {
+      "title": "Delivery rescue",
+      "attempt": "Attempt {n} failed",
+      "needsYou": "Needs you",
+      "status": {
+        "scheduled": "A message to the customer is about to go out",
+        "sent": "Asked the customer for a new day",
+        "skipped": "The customer was not asked",
+        "awaiting_address": "Waiting for the new address",
+        "rescheduled": "New day: {date}",
+        "address_updated": "The customer sent a new address",
+        "needs_agent": "Someone on the team has to decide",
+        "expired": "The customer did not answer in time",
+        "closed": "Closed"
+      }
+    },
+    "customerSince": "Customer since {when}",
+    "profileLink": "Profile",
+    "noContact": "Not linked to a customer yet, so there are no orders to show.",
+    "customerActions": "Customer actions",
+    "findDuplicates": "Find duplicates",
+    "call": "Call",
+    "teamNotes": "Team notes",
+    "addNote": "Note",
+    "noteTab": "Internal note",
+    "tools": {
+      "quick": "Quick replies",
+      "attach": "Attach a file",
+      "suggest": "Suggest a reply",
+      "payment": "Payment link",
+      "order": "Order",
+      "label": "Reply tools",
+      "more": "More reply tools"
+    },
+    "humanAgent": {
+      "note": "The 24 hours are over. You can still answer as a person until {until}.",
+      "closed": "The customer last wrote too long ago for {channel}. The chat reopens as soon as they write again."
+    },
+    "typingWait": "Wait for it, or take the conversation yourself.",
+    "takeOver": "Take over",
+    "attach": {
+      "uploading": "Uploading…",
+      "ready": "Ready to send",
+      "remove": "Remove the file",
+      "caption": "The text goes with the file.",
+      "errors": {
+        "media-type-not-allowed": "WhatsApp does not accept this kind of file.",
+        "media-too-large": "This file is too big for WhatsApp.",
+        "media-empty": "This file is empty.",
+        "media-quota-reached": "Your workspace has no file storage left.",
+        "media-quarantined": "The virus scan stopped this file.",
+        "media-scan-failed": "We could not scan this file. Upload it again.",
+        "media-deleted": "This file is gone. Upload it again.",
+        "failed": "The file did not upload. Try again."
+      }
+    },
+    "file": {
+      "open": "Open",
+      "download": "Download",
+      "loading": "Loading the photo",
+      "failed": "Could not open the file. Try again.",
+      "status": {
+        "pending": "Being checked for viruses",
+        "downloading": "Downloading from WhatsApp",
+        "infected": "Stopped by the virus scan",
+        "failed": "Could not be opened",
+        "deleted": "Deleted",
+        "expired": "Expired on WhatsApp",
+        "too_large": "Too big to keep",
+        "quota_reached": "Not kept: storage is full",
+        "not_downloaded": "Not kept"
+      }
+    },
+    "assist": {
+      "title": "Suggested reply",
+      "draft": "a draft, never sent for you",
+      "again": "Suggest again",
+      "close": "Close the suggestion",
+      "working": "Writing a draft…",
+      "from": "From:",
+      "missing": "A fact is missing, marked [?]. Fill it in before you send.",
+      "use": "Use this reply",
+      "tone": "Tone",
+      "tones": {
+        "friendly": "Friendly",
+        "formal": "Formal",
+        "concise": "Concise",
+        "apologetic": "Apologetic",
+        "playful": "Playful",
+        "shorter": "Shorter"
+      },
+      "toArabic": "Translate to Arabic",
+      "toEnglish": "Translate to English",
+      "spelling": "Fix spelling",
+      "summarise": "Summarise the chat",
+      "summary": "Summary",
+      "errors": {
+        "not-configured": "Suggestions are not set up in this workspace yet.",
+        "provider-error": "The assistant did not answer. Try again in a moment.",
+        "rate-limited": "Too many suggestions at once. Wait a minute.",
+        "refused": "The assistant could not write a reply for this chat.",
+        "unsupported": "Suggestions read WhatsApp chats only for now.",
+        "budget": "This month's AI budget is used up.",
+        "off": "Suggestions are not turned on here.",
+        "empty": "Nothing to suggest for this chat yet.",
+        "failed": "That didn't work. Try again."
+      }
+    },
+    "pay": {
+      "title": "Payment link for order #{n}",
+      "body": "The customer pays what is left on the order, and the order follows by itself.",
+      "toPay": "To pay",
+      "expires": "Open until {when}",
+      "createSend": "Create and send",
+      "send": "Send in chat",
+      "resend": "Send it again",
+      "copy": "Copy the link",
+      "copied": "Link copied.",
+      "cancel": "Cancel the link",
+      "cancelled": "Link cancelled.",
+      "sent": "Payment link sent.",
+      "created": "The link is ready, but it was not sent. Copy it or send it again.",
+      "status": {
+        "open": "Unpaid",
+        "paid": "Paid",
+        "failed": "Failed",
+        "expired": "Expired",
+        "cancelled": "Cancelled",
+        "refunded": "Refunded"
+      },
+      "errors": {
+        "no-gateway-account": "Connect a payment gateway in Settings first.",
+        "order-not-payable": "This order can't be paid by link now.",
+        "nothing-to-pay": "Nothing is left to pay on this order.",
+        "link-open": "This order already has an open link.",
+        "gateway-unavailable": "The payment gateway did not answer. Try again."
+      }
+    },
+    "orderForm": {
+      "back": "Back to the chat",
+      "riskAbout": "Risk about {n}: {level}",
+      "riskHint": "An estimate before the order exists.",
+      "riskOver": "Above your line ({n})."
     }
   },
   "board": {
@@ -1433,6 +1654,12 @@
       "type": "Area name",
       "pickGovernorate": "Choose the governorate to see its districts.",
       "didYouMean": "Did you mean:"
+    },
+    "when": {
+      "today": "today {time}",
+      "tomorrow": "tomorrow {time}",
+      "yesterday": "yesterday {time}",
+      "on": "{day} {time}"
     }
   },
   "create": {
@@ -3316,7 +3543,7 @@
       "draft": "Draft",
       "scheduled": "Scheduled",
       "sending": "Sending",
-      "completed": "Completed",
+      "completed": "Sent",
       "cancelled": "Cancelled",
       "failed": "Didn't start"
     },
@@ -3367,9 +3594,10 @@
       "steps": "Steps",
       "done": "Done",
       "step": {
-        "template": "Template",
+        "template": "Message",
         "audience": "Audience",
-        "review": "Review and send"
+        "review": "Review and send",
+        "when": "When to send"
       },
       "name": "Campaign name",
       "nameHint": "Only your team sees it.",
@@ -3387,7 +3615,8 @@
         "name-long": "Keep the name under 120 characters.",
         "number": "Choose the number to send from.",
         "template": "Choose a template.",
-        "values": "Fill in this value."
+        "values": "Fill in this value.",
+        "segment": "Choose which segment, or send to everyone who agreed."
       },
       "template": {
         "title": "What do you want to send?",
@@ -3446,7 +3675,7 @@
       "schedule": {
         "date": "Date",
         "time": "Time",
-        "hint": "Your device's time, up to 30 days ahead.",
+        "hint": "Your shop's time, up to 30 days ahead.",
         "action": "Schedule campaign",
         "missing": "Choose the day and the time.",
         "invalid": "That date or time doesn't look right.",
@@ -3454,7 +3683,7 @@
         "too-far": "Choose a time within the next 30 days."
       },
       "quiet": {
-        "deferredTitle": "It's quiet hours now: this would start at {at}",
+        "deferredTitle": "It's quiet hours now, so this would start {at}",
         "body": "Marketing never goes out between {start} and {end} ({tz} time). A start inside those hours moves to when they end."
       },
       "blocker": {
@@ -3471,8 +3700,10 @@
         "nowTitle": "Send to {n} customers now?",
         "laterTitle": "Schedule for {n} customers?",
         "nowBody": "Messages start going out within a minute. You can cancel while it's sending: messages already sent stay sent.",
-        "laterBody": "It starts at {at}. You can cancel it any time before.",
-        "deferredBody": "It's quiet hours, so it starts at {at}. You can cancel it any time before."
+        "laterBody": "It starts {at}. You can cancel it any time before.",
+        "deferredBody": "It's quiet hours, so it starts {at}. You can cancel it any time before.",
+        "cost": "Estimated cost: {cost}, billed by Meta.",
+        "moved": "The numbers changed while you were deciding. Check them and confirm again."
       },
       "capSource": {
         "override": "Set for your account by the Trik team",
@@ -3480,10 +3711,10 @@
         "default": "Trik's standard limit",
         "meta_tier": "WhatsApp's current limit for this number"
       },
-      "capResets": "Starts again at {at}",
+      "capResets": "Starts again {at}",
       "split": {
         "title": "This campaign goes out in {parts} parts",
-        "body": "{first} messages today, then up to {perDay} a day. The last part goes on {at}. You can cancel the remaining parts any time."
+        "body": "{first} messages today, then up to {perDay} a day. The last part goes {at}. You can cancel the remaining parts any time."
       }
     },
     "estimate": {
@@ -3511,7 +3742,7 @@
       "continue": "Continue editing",
       "failedTitle": "This campaign didn't start",
       "openWhatsapp": "WhatsApp settings",
-      "startsAt": "Starts at {at}",
+      "startsAt": "Starts {at}",
       "deferred": "Moved to the end of quiet hours: marketing doesn't go out at night.",
       "scheduledBody": "The list of customers is fixed when it starts. You can cancel it any time before.",
       "draftBody": "This is a draft: nothing has been sent.",
@@ -3552,7 +3783,8 @@
       "sub": "Out of every customer in the campaign.",
       "sent": "Sent",
       "delivered": "Delivered",
-      "read": "Read"
+      "read": "Read",
+      "replied": "Replied"
     },
     "failure": {
       "broadcast-daily-cap": "Your daily sending limit was 0 when it was due to go out. Ask support to set a limit.",
@@ -3605,7 +3837,12 @@
       "keep": "Keep sending",
       "cancelledBody": "You cancelled the remaining parts. Only the parts already sent went out.",
       "toastCancelled": "Remaining parts cancelled.",
-      "stoppedTitle": "The remaining parts stopped"
+      "stoppedTitle": "The remaining parts stopped",
+      "title": "Parts",
+      "why": "Your daily limit splits the list",
+      "sent": "Parts started",
+      "of": "{n} of {total}",
+      "next": "Next part"
     },
     "cost": {
       "title": "Estimated cost",
@@ -3628,6 +3865,142 @@
       "overTitle": "This goes over your budget",
       "overBody": "The campaign will still be sent: your budget only alerts you. To stop campaigns at 100%, turn that on in Settings › WhatsApp costs & budget.",
       "note": "Meta bills you directly in USD. The EGP amount is an estimate."
+    },
+    "side": {
+      "templates": "Templates",
+      "templatesMine": "Your templates",
+      "templatesLibrary": "Ready templates",
+      "segments": "Send to a segment",
+      "consentTitle": "Consent",
+      "consent": "Consent and import"
+    },
+    "who": {
+      "marketing": "Everyone who agreed",
+      "utility": "All your customers",
+      "segment": "A segment"
+    },
+    "menu": {
+      "label": "Actions",
+      "of": "Actions for {name}",
+      "open": "Open campaign"
+    },
+    "period": {
+      "label": "Period",
+      "month": "This month",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days"
+    },
+    "fees": {
+      "body": "Meta charges WhatsApp message fees directly to your own payment method in WhatsApp Manager.",
+      "month": "Estimated for this month:",
+      "how": "How pricing works"
+    },
+    "kpi": {
+      "delivered": "Messages delivered",
+      "read": "Read rate",
+      "readHint": "Of those delivered",
+      "started": "Campaigns started",
+      "cost": "Cost of campaigns",
+      "costHint": "Estimated, billed by Meta"
+    },
+    "failures": {
+      "title": "Failed to send",
+      "free": "You are not charged for these",
+      "error": "We couldn't load why they failed.",
+      "why": "Why",
+      "todo": "What to do",
+      "cause": {
+        "not_on_whatsapp": "The number isn't on WhatsApp",
+        "marketing_limit": "Meta's limit of marketing messages for this customer",
+        "opted_out": "The customer opted out",
+        "window_closed": "The 24-hour window was closed",
+        "rate_limit": "Too many messages in a short time",
+        "template": "A problem with the template",
+        "media": "A problem with the template's image or file",
+        "account": "A problem with your WhatsApp account or number",
+        "blocked": "You blocked this customer",
+        "not_sent": "Trik could not send it",
+        "other": "Another reason from WhatsApp"
+      },
+      "fix": {
+        "not_on_whatsapp": "Check the numbers with the customers",
+        "marketing_limit": "Nothing: try another day",
+        "opted_out": "They are opted out now",
+        "window_closed": "Send an approved template",
+        "rate_limit": "Send to fewer customers at a time",
+        "template": "Check the template",
+        "media": "Check the template",
+        "account": "Open WhatsApp settings",
+        "blocked": "Unblock them if you want to write to them",
+        "not_sent": "Try another campaign to them",
+        "other": "Contact support"
+      }
+    },
+    "results": {
+      "title": "Results",
+      "soFar": "Results so far",
+      "full": "Full results",
+      "orders": "Orders",
+      "within": "within {n} days of the message",
+      "revenue": "Order value",
+      "cost": "Cost",
+      "about": "about {amount}",
+      "perOrder": "Cost per order",
+      "optedOut": "Opted out of marketing",
+      "note": "Orders are linked by phone number, not by a click."
+    },
+    "audience": {
+      "title": "Audience",
+      "who": "Sent to",
+      "fixed": "Fixed at the start",
+      "skipped": "Left out of a later part"
+    },
+    "compose": {
+      "notes": {
+        "message": "Template and its values",
+        "audience": "Who will receive it",
+        "when": "Now, or on a day you pick",
+        "cost": "What Meta will charge"
+      },
+      "searchTemplates": "Search templates",
+      "noTemplateFound": "No template matches.",
+      "aSegment": "A segment",
+      "segment": "Segment",
+      "segmentPick": "Choose a segment",
+      "inSegment": "In the segment, at the last count",
+      "afterMessage": "Choose the message first, then Trik counts who can receive it.",
+      "when": {
+        "now": "Messages start going out within a minute.",
+        "later": "Pick the day and the time, up to 30 days ahead."
+      },
+      "quiet": "Quiet hours",
+      "short": {
+        "template": "Message",
+        "audience": "People",
+        "when": "Time",
+        "review": "Review"
+      },
+      "nextTo": "Next: {step}",
+      "preview": "Preview",
+      "previewEmpty": "Choose a template to see what customers will see.",
+      "before": "Before it goes",
+      "check": {
+        "template": "Template",
+        "customers": "Customers",
+        "starts": "Starts",
+        "limit": "Daily limit",
+        "cost": "Cost"
+      },
+      "approved": "Approved and filled in",
+      "missing": "Missing",
+      "oneDay": "Fits in one day",
+      "inParts": "Over {n} days",
+      "saving": "Saving…",
+      "savedAt": "Saved as a draft · {at}",
+      "asks": "You confirm the count and the cost before anything is sent.",
+      "change": "Change",
+      "now": "Now",
+      "changedElsewhere": "This draft was changed somewhere else. This is how it is now: check it before you send."
     }
   },
   "consent": {
@@ -3710,7 +4083,8 @@
         "kb": "{n} KB",
         "empty": "Choose a file with at least one phone number.",
         "too-large": "This file is bigger than 1 MB. Split it into smaller files.",
-        "type": "Use a .csv or .txt file."
+        "type": "Use a .csv or .txt file.",
+        "drop": "Drop the file here, or choose it"
       },
       "noPermission": {
         "title": "Only owners and admins import consent",
@@ -3748,6 +4122,19 @@
         "optedOut": "Customers who opted out stay opted out.",
         "repeat": "Uploading the same file twice changes nothing."
       }
+    },
+    "who": {
+      "title": "Who can receive marketing",
+      "granted": "Get your marketing campaigns",
+      "revoked": "Get no campaigns at all",
+      "none": "Utility messages only, until an opt-in is recorded"
+    },
+    "about": {
+      "title": "Good to know"
+    },
+    "recent": {
+      "title": "Latest changes",
+      "all": "Open customers to record or change one"
     }
   },
   "ops": {
@@ -6415,6 +6802,1573 @@
         "attempts": "Tries before \"unreachable\"",
         "team": "Worked by",
         "anyone": "Anyone who may call"
+      }
+    }
+  },
+  "notify": {
+    "title": "Notifications",
+    "readAll": "Mark all as read",
+    "allReadDone": "All notifications are marked as read.",
+    "readFailed": "Couldn't mark it as read. Try again.",
+    "settings": "Notification settings",
+    "show": "Show",
+    "seeAll": "See all",
+    "kept": "Notifications are kept for {n} days.",
+    "keptChoose": "Kept for {n} days. Choose what reaches you in your profile.",
+    "choose": "Choose what reaches you in your profile.",
+    "unreadOne": "Unread",
+    "incoming": "{n} new · Show",
+    "tabs": {
+      "all": "All",
+      "mention": "Mentions",
+      "assignment": "Assigned",
+      "order": "Orders",
+      "system": "System"
+    },
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "empty": {
+      "all": {
+        "title": "Nothing new",
+        "body": "Mentions, conversations assigned to you and order problems show here."
+      },
+      "mention": {
+        "title": "No mentions yet",
+        "body": "When a teammate mentions you in a note, it shows here."
+      },
+      "assignment": {
+        "title": "Nothing assigned yet",
+        "body": "Conversations assigned to you show here."
+      },
+      "order": {
+        "title": "No order alerts",
+        "body": "Delivery problems on your orders show here."
+      },
+      "system": {
+        "title": "Nothing from the system",
+        "body": "A campaign you made shows here when it finishes."
+      }
+    },
+    "off": {
+      "title": "Notifications aren't turned on here",
+      "body": "Trik turns notifications on workspace by workspace. Write to support if you need them."
+    },
+    "event": {
+      "mentioned": {
+        "by": "{name} mentioned you in a note",
+        "someone": "A teammate mentioned you in a note"
+      },
+      "assigned": "A conversation was assigned to you",
+      "customerReplied": {
+        "named": "{customer} replied",
+        "someone": "A customer replied"
+      },
+      "orderNeedsCall": "An order needs a call",
+      "deliveryFailed": "Delivery problem",
+      "campaignFinished": {
+        "named": "Campaign “{name}” finished",
+        "unnamed": "A campaign finished"
+      },
+      "campaignFailed": {
+        "named": "Campaign “{name}” failed",
+        "unnamed": "A campaign failed"
+      },
+      "dailySummary": "Your daily summary",
+      "other": "Something new"
+    },
+    "detail": {
+      "quoteFrom": "{customer}: “{quote}”",
+      "quote": "“{quote}”",
+      "inChat": "In {customer}'s chat",
+      "by": "by {name}",
+      "auto": "assigned automatically",
+      "failedAttempt": "the courier couldn't deliver it"
+    },
+    "action": {
+      "openOrder": "Open order"
+    }
+  },
+  "webchat": {
+    "pageTitle": "Chat",
+    "title": "Chat with us",
+    "minimise": "Minimise chat",
+    "close": "Close chat",
+    "log": "Messages",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "you": "You",
+    "shop": "The shop",
+    "sending": "Sending…",
+    "notSent": "Not sent",
+    "reason": {
+      "network": "Check your connection.",
+      "limited": "Too many messages at once.",
+      "links": "Too many links.",
+      "too-long": "The message is too long.",
+      "refused": "The chat did not accept it."
+    },
+    "retry": "Try again",
+    "edit": "Edit",
+    "unsupported": "This message can't be shown here.",
+    "renewed": "A new chat has started. The shop sees what you write next as a new conversation.",
+    "empty": "Write your question and the shop replies here.",
+    "field": "Message",
+    "placeholder": "Write a message",
+    "send": "Send",
+    "left": "{n} characters left",
+    "tooLong": "Too long: {max} characters at most. Remove {over}.",
+    "tooManyLinks": "{max} links at most in one message.",
+    "offline": "You are offline. Reconnect to send.",
+    "limited": "Too many messages. Try again in {n} sec.",
+    "limitedShort": "Too many messages. Wait a moment, then try again.",
+    "newReply": "New reply from the shop: {text}",
+    "whatsapp": {
+      "title": "Leaving the site?",
+      "body": "Carry on in WhatsApp and keep this chat.",
+      "action": "Continue",
+      "open": "Open WhatsApp",
+      "ready": "Your link is ready. Send the message that opens in WhatsApp to carry on.",
+      "unavailable": "This chat can't continue in WhatsApp right now.",
+      "limited": "You asked several times. Try again later.",
+      "network": "The link did not arrive. Check your connection and try again."
+    },
+    "state": {
+      "unavailable": {
+        "title": "This chat is not available",
+        "body": "The shop may have turned its chat off."
+      },
+      "blocked": {
+        "title": "This chat is not available on this website",
+        "body": "The shop has not turned its chat on for this page."
+      },
+      "unreachable": {
+        "title": "This chat is not available right now",
+        "body": "The shop's chat did not answer. Try again in a moment."
+      },
+      "offline": {
+        "title": "You are offline",
+        "body": "The chat opens by itself when your connection is back."
+      },
+      "busy": {
+        "title": "The chat is busy",
+        "body": "Too many tries from this connection. It opens again by itself in a moment."
+      },
+      "error": {
+        "title": "The chat did not open",
+        "body": "Something went wrong on our side. Try again in a moment."
+      }
+    },
+    "by": "Chat by",
+    "privacy": "Privacy"
+  },
+  "comments": {
+    "title": "Comments",
+    "openCount": "{n} loaded",
+    "status": {
+      "label": "Show",
+      "open": "Open",
+      "done": "Done",
+      "all": "All"
+    },
+    "filters": {
+      "channel": "Channel or page",
+      "allChannels": "All channels and pages",
+      "post": "Post",
+      "anyPost": "Any post",
+      "clear": "Clear filters"
+    },
+    "channel": {
+      "instagram": "Instagram",
+      "facebook": "Facebook"
+    },
+    "commentOn": "{channel} comment",
+    "unknownAuthor": "Someone",
+    "noText": "No text (a sticker or a photo)",
+    "onPost": "on post",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "back": "Back to comments",
+    "pick": {
+      "title": "Pick a comment",
+      "body": "Choose a comment to read it and answer."
+    },
+    "markDone": "Mark done",
+    "reopen": "Reopen",
+    "hide": "Hide on the post",
+    "show": "Show on the post",
+    "openChat": "Open conversation",
+    "details": "Comment details",
+    "doneToast": "Comment marked done.",
+    "reopenedToast": "Comment reopened.",
+    "hiddenToast": "Hidden on the post.",
+    "shownToast": "Visible on the post again.",
+    "sentPublic": "Public reply sent.",
+    "sentPrivate": "Private message sent.",
+    "empty": {
+      "open": {
+        "title": "No open comments",
+        "body": "New comments on your posts land here."
+      },
+      "done": {
+        "title": "Nothing is done yet",
+        "body": "Comments you finish show here."
+      },
+      "all": {
+        "title": "No comments yet",
+        "body": "Comments on your Facebook and Instagram posts show here."
+      },
+      "filtered": {
+        "title": "No comment matches these filters",
+        "body": "Take a filter off to see more."
+      }
+    },
+    "problem": {
+      "permission": {
+        "title": "You can't see comments",
+        "body": "Ask an owner or an admin for a role that can."
+      },
+      "off": {
+        "title": "Comments aren't turned on here",
+        "body": "They come with the Instagram and Messenger channels."
+      }
+    },
+    "chips": {
+      "privateSent": "Private message sent",
+      "privateFailed": "Private message failed",
+      "publicSent": "Replied in public",
+      "publicFailed": "Public reply failed",
+      "needsPublic": "Needs a public reply",
+      "blocked": "Blocked customer: no auto-reply",
+      "optedOut": "Opted out: no auto-reply",
+      "repeat": "Already messaged today",
+      "hidden": "Hidden",
+      "inThread": "In a thread",
+      "noRule": "No rule matched",
+      "rule": "Rule: {name}"
+    },
+    "composer": {
+      "modes": "Kind of answer",
+      "public": "Public reply",
+      "private": "Private message",
+      "publicState": {
+        "sent": "sent",
+        "closed": "closed"
+      },
+      "privateState": {
+        "sent": "sent",
+        "closed": "7 days over"
+      },
+      "publicHint": "Everyone can see this · one reply per comment",
+      "privateHint": "Only they see it · one message per comment",
+      "publicPlaceholder": "Write a reply everyone sees…",
+      "privatePlaceholder": "Write to their inbox…",
+      "publicSend": "Reply in public",
+      "privateSend": "Send privately",
+      "nothingLeft": "Both answers were used, or the 7 days for a private message are over.",
+      "fromRule": "From the rule:",
+      "as": "As",
+      "readOnly": "You can read comments but your role can't answer them."
+    },
+    "facts": {
+      "title": "This comment",
+      "rule": "Rule",
+      "ruleGone": "A deleted rule",
+      "ruleNotRun": "Not checked yet",
+      "ruleNone": "None matched",
+      "private": "Private message",
+      "public": "Public reply",
+      "shown": "Shown on the post",
+      "visible": "Visible",
+      "hidden": "Hidden",
+      "window": "Private message window",
+      "windowUsed": "Used",
+      "windowClosed": "Closed",
+      "commented": "Commented",
+      "sentAt": "Sent {time}",
+      "failed": "Failed",
+      "notSent": "Not sent",
+      "notYet": "Not yet",
+      "automatic": "automatic",
+      "byPerson": "by the team",
+      "daysLeft": {
+        "one": "1 day left",
+        "two": "2 days left",
+        "few": "{n} days left",
+        "many": "{n} days left",
+        "other": "{n} days left"
+      },
+      "hoursLeft": {
+        "one": "1 hour left",
+        "two": "2 hours left",
+        "few": "{n} hours left",
+        "many": "{n} hours left",
+        "other": "{n} hours left"
+      }
+    },
+    "list": {
+      "label": "Comments",
+      "moreFailed": "Couldn't load more. Try again."
+    },
+    "rules": {
+      "title": "Comment rules",
+      "count": "{n} of {max}",
+      "new": "New rule",
+      "hint": "The first rule that matches wins. The rest wait for a person.",
+      "full": "You have {max} rules, the most allowed.",
+      "failed": "Couldn't load the rules.",
+      "empty": "No rules yet. Add one to answer price or shipping questions by itself.",
+      "emptyRead": "No rules yet. An owner or an admin can add them.",
+      "matched": "Matched",
+      "on": "On",
+      "off": "Off",
+      "words": "Words: {words}",
+      "everyComment": "Every comment",
+      "everyPost": "every post",
+      "oneAccount": "one page",
+      "posts": {
+        "one": "1 post",
+        "two": "2 posts",
+        "few": "{n} posts",
+        "many": "{n} posts",
+        "other": "{n} posts"
+      },
+      "sends": {
+        "both": "Private message + public reply",
+        "private": "Private message",
+        "public": "Public reply",
+        "none": "Sends nothing"
+      },
+      "switch": "Turn on the rule {name}",
+      "actions": "Actions for {name}",
+      "edit": "Edit",
+      "up": "Move up",
+      "down": "Move down",
+      "delete": "Delete",
+      "deleteTitle": "Delete the rule \"{name}\"?",
+      "deleteBody": "Comments it already answered stay as they are.",
+      "deleteYes": "Delete rule",
+      "deleted": "Rule deleted.",
+      "saved": "Rule saved."
+    },
+    "rule": {
+      "newTitle": "New rule",
+      "editTitle": "Edit rule",
+      "name": "Name",
+      "namePlaceholder": "e.g. Price questions",
+      "account": "Page or account",
+      "allAccounts": "All pages and accounts",
+      "keywords": "Words that trigger it",
+      "keywordsPlaceholder": "price, how much",
+      "keywordsHint": "Separate them with commas. Empty: every comment.",
+      "posts": "Post ids",
+      "postsHint": "One per line. Empty: every post.",
+      "addPost": "Add this comment's post",
+      "private": "Private message",
+      "privateHint": "Sent once to the person's inbox.",
+      "public": "Public replies",
+      "publicHint": "One of them is picked for each comment.",
+      "publicN": "Public reply {n}",
+      "addReply": "Add another reply",
+      "removeReply": "Remove reply {n}",
+      "active": "Rule is on",
+      "activeHint": "Off: it is kept but answers nothing.",
+      "create": "Add rule",
+      "save": "Save",
+      "fix": "Fix the highlighted fields.",
+      "errors": {
+        "required": "Required.",
+        "tooLong": "Up to {max} characters.",
+        "tooMany": "Up to {max}.",
+        "invalid": "Check this field.",
+        "noAction": "Write a private message, a public reply, or both.",
+        "postIds": "Post ids are digits and _ only."
+      }
+    },
+    "thread": {
+      "inbox": {
+        "instagram": "sent to their Instagram inbox",
+        "facebook": "sent to their Messenger inbox"
+      },
+      "teammate": "A teammate",
+      "publicComment": "public comment",
+      "threadReply": "reply in a thread",
+      "hidden": "Hidden on the post.",
+      "ruleMatched": "Rule \"{name}\" matched",
+      "ruleGone": "A rule that was since deleted matched",
+      "noRule": "No rule matched. It waits for a person.",
+      "noRuleThread": "Rules do not run on replies in a thread.",
+      "privateAuto": "Automatic private message",
+      "private": "Private message",
+      "privateRule": "One private message per comment, within 7 days.",
+      "publicAuto": "Automatic public reply",
+      "public": "Public reply",
+      "underComment": "under the comment",
+      "done": "Marked done",
+      "blocked": "This customer is blocked, so no rule answered.",
+      "optedOut": "This customer refused messages, so no rule answered.",
+      "repeat": "This person already got a private message about this post today.",
+      "publicFailed": "The automatic public reply did not go out.",
+      "noPublic": "No public reply yet. Other people reading the post still see an unanswered question.",
+      "doneUnanswered": "Marked done without an answer.",
+      "privateFailed": {
+        "rate-limited": "The private message did not go: too many in this hour.",
+        "recipient-unavailable": "The private message did not go: this person can't get messages.",
+        "disconnected": "The private message did not go: the page is disconnected.",
+        "other": "The private message did not go out."
+      }
+    },
+    "errors": {
+      "comment-replied": "Someone already replied in public to this comment.",
+      "private-reply-sent": "A private message already went to this person for this comment.",
+      "private-reply-window-closed": "The 7 days for a private message are over.",
+      "reply-rate-limited": "Too many replies from this page in the last hour. Try again later.",
+      "waitMinutes": "Too many replies from this page. Try again in {n} min.",
+      "meta-no-answer": "Meta did not say whether it went out. Check the post before you try again.",
+      "meta-unavailable": "Meta is not answering. Try again in a moment.",
+      "meta-not-configured": "Replies to comments are not set up yet.",
+      "meta-refused": "Meta refused this reply. Change the text and try again.",
+      "channel-disconnected": "This page is disconnected. Connect it again in Settings.",
+      "channel-token-invalid": "This page has to be connected again in Settings.",
+      "secret-unreadable": "This page has to be connected again in Settings.",
+      "recipient-unavailable": "This person can't get messages.",
+      "window-closed": "The time to answer this person is over.",
+      "comment-rule-limit": "You have the most rules allowed. Delete one first.",
+      "feature-disabled": "Comments are not turned on here."
+    }
+  },
+  "customerSafety": {
+    "teamOnly": "Only your team sees it.",
+    "block": {
+      "stops": {
+        "lead": "Stops",
+        "rest": "every automatic message to them: order confirmations, reminders, shipping updates and campaigns."
+      },
+      "hides": {
+        "lead": "Hides",
+        "rest": "their conversation from the inbox list."
+      },
+      "received": "Their messages are still received, and your team can still reply by hand.",
+      "whatsapp": "WhatsApp itself is not told.",
+      "openOrder": "Order {order} ({detail}) stays open. Blocking does not cancel it, and they will not get its reminders.",
+      "openOrders": {
+        "one": "1 open order stays open. Blocking does not cancel it.",
+        "two": "2 open orders stay open. Blocking does not cancel them.",
+        "few": "{n} open orders stay open. Blocking does not cancel them.",
+        "many": "{n} open orders stay open. Blocking does not cancel them.",
+        "other": "{n} open orders stay open. Blocking does not cancel them."
+      },
+      "reason": "Reason (optional)",
+      "reasonExample": "For example: abusive messages",
+      "canUnblock": "You can unblock them at any time."
+    },
+    "unblock": {
+      "title": "Unblock {name}?",
+      "messages": "Automatic messages about their orders start again.",
+      "inbox": "Their conversation comes back to the inbox list.",
+      "blockedOn": "Blocked on {date}"
+    },
+    "flag": {
+      "already": "Already on this customer",
+      "byTrik": "Added by Trik",
+      "refusedOf": "refused {refused} of {finished} finished orders"
+    },
+    "errors": {
+      "sameContact": "These are the same customer already.",
+      "alreadyMerged": "One of them was merged a moment ago. The list is up to date now.",
+      "mergeNotFound": "We couldn't find this merge.",
+      "alreadyUndone": "This merge was already undone.",
+      "undoExpired": "The 24 hours to undo are over.",
+      "undoBlocked": "This merge can't be undone: the customer was merged again since.",
+      "undoNewConversation": "This merge can't be undone: the customer wrote in a new conversation since.",
+      "scanRecently": "A scan ran a short while ago. Try again later.",
+      "gone": "One of these customers is no longer here.",
+      "notACustomer": "This customer can't be merged."
+    },
+    "merge": {
+      "title": "Duplicates",
+      "sub": "Customers that look like the same person",
+      "scan": "Scan again",
+      "scanStarted": "Scan started. New pairs show here in a few minutes.",
+      "tabs": {
+        "label": "Show",
+        "open": "To review",
+        "merged": "Merged",
+        "dismissed": "Not the same"
+      },
+      "reason": {
+        "phone": "Same phone",
+        "email": "Same email",
+        "name": "Same name"
+      },
+      "col": {
+        "customers": "Customers",
+        "why": "Why Trik thinks so",
+        "match": "Match",
+        "action": "Review"
+      },
+      "and": "{a} and {b}",
+      "review": "Review",
+      "reviewing": "Reviewing",
+      "score": "Match {n} of 100",
+      "gone": "One of them no longer exists.",
+      "same": "Same person?",
+      "pairOf": "Pair {n} of {total}",
+      "previous": "Previous pair",
+      "next": "Next pair",
+      "keeps": "Keeps the profile",
+      "mergesIn": "Merges in",
+      "swap": "Swap",
+      "after": "After merging",
+      "field": "Field",
+      "rows": {
+        "name": "Name",
+        "phone": "Phone",
+        "email": "Email",
+        "language": "Language",
+        "since": "Customer since",
+        "orders": "Orders",
+        "conversations": "Conversations",
+        "marketing": "Marketing messages",
+        "utility": "Order messages",
+        "flags": "Risk flags",
+        "blocked": "Blocked"
+      },
+      "notes": {
+        "phoneAlso": "Messages from the other number open this customer too.",
+        "filled": "Filled from {name}.",
+        "folded": "The two fold into one, history kept.",
+        "optOutCarries": "An opt-out always carries over.",
+        "optInStays": "An opt-in never carries over.",
+        "blockCarries": "The block carries over.",
+        "flagCarries": "The team's flag carries over.",
+        "flagsRecounted": "Trik counts these again from all the orders."
+      },
+      "sameFields": "{n} fields are the same or stay as they are",
+      "differencesOnly": "Differences only",
+      "none": "None",
+      "empty": "Empty",
+      "notBlocked": "Not blocked",
+      "oneConversation": "One conversation",
+      "warnOptOut": {
+        "marketing": "{other} opted out of marketing. After merging, {keeper} is opted out too.",
+        "utility": "{other} opted out of order messages. After merging, {keeper} is opted out too."
+      },
+      "warnBlock": "{other} is blocked. After merging, {keeper} is blocked too.",
+      "confirm": "Merge into {name}",
+      "dismiss": "Not the same person",
+      "later": "Decide later",
+      "undoNote": "You can undo a merge for 24 hours.",
+      "done": "Merged into {name}.",
+      "dismissed": "Marked as two different people.",
+      "recent": "Recent merges",
+      "recentHint": "Undo within 24 hours. After that the two stay one customer.",
+      "recentEmpty": "No merges yet.",
+      "tookIn": "took in {name}",
+      "unknown": "a customer",
+      "by": "Merged by {name}",
+      "undo": "Undo",
+      "undone": "Undone",
+      "expired": "Undo time passed",
+      "hoursLeft": "{n} h left",
+      "undoTitle": "Undo this merge?",
+      "undoBody": "The other customer comes back with their orders, chat and consent. Messages received since the merge stay with {name}.",
+      "undoYes": "Undo the merge",
+      "undoKeep": "Keep it merged",
+      "undoDone": "Merge undone. They are two customers again.",
+      "howTitle": "How merging works",
+      "how1": "Trik looks every night for the same phone number, the same email or the same full name.",
+      "how2": "You decide every pair. Trik never merges by itself.",
+      "how3": "Nothing is deleted: orders, chats, notes and tasks move over.",
+      "emptyState": {
+        "open": {
+          "title": "No duplicates to review",
+          "body": "Trik looks every night. New pairs show here."
+        },
+        "merged": {
+          "title": "No merged pairs",
+          "body": "Suggested pairs you merge show here."
+        },
+        "dismissed": {
+          "title": "Nothing marked \"not the same\"",
+          "body": "Pairs you turn down show here and are not suggested again."
+        }
+      },
+      "off": {
+        "title": "Duplicates aren't turned on here",
+        "body": "Trik turns it on workspace by workspace. Write to support if you need it."
+      },
+      "permission": {
+        "title": "You can't merge customers",
+        "body": "Ask an owner or an admin for a role that can."
+      },
+      "dialogTitle": "Duplicates of {name}",
+      "dialogNone": "No other customer looks like this one.",
+      "openPage": "All duplicates"
+    }
+  },
+  "automations": {
+    "title": "Automations",
+    "sub": "Rules that do the follow-up for you",
+    "yes": "Yes",
+    "no": "No",
+    "listJoin": ", ",
+    "gone": "one that isn't here any more",
+    "goneTitle": "We couldn't find this automation",
+    "back": "Back to automations",
+    "open": "Open automation",
+    "search": "Search automations",
+    "switch": "Turn on {name}",
+    "unpublished": "Unpublished changes",
+    "count": "1 automation | {n} automations",
+    "messages": "{n} messages",
+    "failedN": "{n} failed",
+    "lastDays": "Last {n} days",
+    "status": {
+      "active": "Live",
+      "paused": "Paused",
+      "draft": "Draft",
+      "archived": "Archived"
+    },
+    "runStatus": {
+      "running": "Running",
+      "waiting": "Waiting",
+      "completed": "Completed",
+      "exited": "Exited",
+      "failed": "Failed"
+    },
+    "col": {
+      "name": "Automation",
+      "status": "Status",
+      "live": "Running now",
+      "runs": "Runs",
+      "finished": "Finished",
+      "messages": "Messages",
+      "cost": "Cost",
+      "look": "Needs a look",
+      "on": "On"
+    },
+    "tabs": {
+      "label": "Pages of this automation",
+      "steps": "Builder",
+      "runs": "Runs and versions"
+    },
+    "new": {
+      "action": "New automation",
+      "name": "Automation name",
+      "hint": "Only your team sees it. It opens as a draft: nothing runs until you publish it.",
+      "nameNeeded": "Give the automation a name.",
+      "create": "Create draft",
+      "orRecipe": "Or start from a ready one:",
+      "seeRecipes": "see the library"
+    },
+    "empty": {
+      "filtered": "No automations here",
+      "filteredBody": "Change the state or the search to see the others."
+    },
+    "move": {
+      "hint": "Among automations that answer the same message, the one higher in this list answers first. Drag a row to change the order.",
+      "hintPhone": "Among automations that answer the same message, the one higher in this list answers first. Change the order from ⋯ on each row.",
+      "up": "Move up",
+      "down": "Move down",
+      "saved": "Order saved",
+      "stepUp": "Move step up",
+      "stepDown": "Move step down"
+    },
+    "archive": {
+      "action": "Archive",
+      "title": "Archive “{name}”?",
+      "body": "Nothing new starts, and customers in the middle of it stop there. Its history is kept. You can't bring it back."
+    },
+    "archived": "This automation is archived: you can read it, not change it.",
+    "suspended": "This workspace is suspended, so automations can't be changed for now.",
+    "readOnly": "You can see this automation, but your role can't change it.",
+    "draftDiffers": "{v} is what runs. The changes here are not published yet.",
+    "unsaved": "Unsaved changes",
+    "saveDraft": "Save draft",
+    "rename": "Name and description",
+    "description": "Description (optional)",
+    "pause": "Pause",
+    "resume": "Resume",
+    "publish": {
+      "action": "Publish",
+      "title": "Publish “{name}”?",
+      "titleLive": "Publish the changes to “{name}”?",
+      "body": "It starts by itself for each new customer it fits. You can pause it at any time.",
+      "bodyLive": "Customers who enter from now on get the new version. Those already going finish on the one they started with.",
+      "fees": "Its messages count toward your WhatsApp fees like any other."
+    },
+    "toast": {
+      "paused": "Paused. Customers already in it finish.",
+      "resumed": "The automation is live again",
+      "archived": "Archived",
+      "saved": "Draft saved",
+      "savedDraft": "Draft saved. What runs stays the same until you publish.",
+      "published": "Published and live",
+      "renamed": "Name saved"
+    },
+    "leave": {
+      "title": "Leave without saving?",
+      "body": "The changes you made here will be lost.",
+      "action": "Leave",
+      "stay": "Keep editing"
+    },
+    "fix": {
+      "title": "A few things before it can be published"
+    },
+    "canvas": "The steps of this automation",
+    "keys": "With the keyboard: arrows to move around, Enter to open a step, Alt and arrows to move it, Delete to remove it.",
+    "loose": "Steps nothing leads to",
+    "join": "Then, either way",
+    "ends": "The run ends here",
+    "goesOn": "Goes on to: {step}",
+    "reached": "{n} reached",
+    "after": "After {span}",
+    "span": {
+      "minutes": "1 minute | {n} minutes",
+      "hours": "1 hour | {n} hours",
+      "days": "1 day | {n} days"
+    },
+    "add": {
+      "title": "Add a step",
+      "here": "Add a step here",
+      "why": {
+        "full": "That's the most an automation can hold: 50 steps.",
+        "permission": "This step needs a permission you don't have, so you couldn't publish it.",
+        "middle": "It ends the run, so it only goes at the end of a path."
+      }
+    },
+    "remove": {
+      "action": "Remove step",
+      "title": "Remove this step and the ones under it?",
+      "body": "1 more step in its branches goes with it. | {n} more steps in its branches go with it.",
+      "done": "Step removed"
+    },
+    "trigger": {
+      "title": "When it starts",
+      "when": "Starts when",
+      "pick": "Choose",
+      "keywords": "Words",
+      "keywordsHint": "Separate them with commas. Up to 30.",
+      "match": "The message",
+      "matches": {
+        "word": "Has the word",
+        "exact": "Is exactly the word",
+        "contains": "Has these letters anywhere"
+      },
+      "cartAfter": "After it is left for",
+      "days": "Days without an order",
+      "within": "Within this many hours of the campaign",
+      "replies": "Button ids (optional)",
+      "repliesHint": "Leave it empty for any button.",
+      "commas": "Separate them with commas."
+    },
+    "conditions": {
+      "title": "For whom",
+      "sub": "All of these must be true. With none, it starts for everyone.",
+      "add": "Add a condition",
+      "remove": "Remove condition",
+      "what": "Look at",
+      "how": "Compare",
+      "value": "Value",
+      "pick": "Choose",
+      "nth": "Condition {n}",
+      "count": "1 condition | {n} conditions"
+    },
+    "limits": {
+      "title": "Limits",
+      "once": "Only once per customer",
+      "onOrder": "Stop if the customer places an order",
+      "cooldown": "Not again before",
+      "purpose": "Kind of messages",
+      "purposeHint": {
+        "utility": "Reach your customers, except those who opted out.",
+        "marketing": "Reach only customers who agreed, outside quiet hours. A template goes by its own type."
+      }
+    },
+    "panel": {
+      "settings": "Step settings",
+      "arabic": "Message in Arabic",
+      "english": "Message in English",
+      "languageHint": "Each customer gets their language. With only one, everyone gets that.",
+      "window": "This goes only if the customer wrote to you in the last 24 hours. After that you need a template.",
+      "waitFor": "Wait",
+      "unit": "Unit",
+      "units": {
+        "minutes": "Minutes",
+        "hours": "Hours",
+        "days": "Days"
+      },
+      "tag": {
+        "add": "Add",
+        "remove": "Remove",
+        "which": "Tag",
+        "none": "No tags yet."
+      },
+      "team": "Team",
+      "person": "Person",
+      "noTeam": "No team",
+      "noPerson": "No one in particular",
+      "handoffNote": "Note for the team (optional)",
+      "field": "Field",
+      "noFields": "No custom fields yet.",
+      "fieldValue": "Value",
+      "fieldEmpty": "Leave it empty to clear the value.",
+      "note": "Note",
+      "url": "Address",
+      "webhook": "Trik sends the run's data to this address once. It must be a public https address.",
+      "soFar": "So far"
+    },
+    "numbers": {
+      "reached": "Reached",
+      "done": "Done",
+      "waiting": "Waiting",
+      "skipped": "Skipped",
+      "failed": "Failed"
+    },
+    "template": {
+      "pick": "Choose a template",
+      "hint": "Approved marketing and utility templates.",
+      "failed": "We couldn't load the templates.",
+      "notApproved": "{name} (not approved)",
+      "approveFirst": "This template has to be approved on your number before you publish.",
+      "anyNumber": "The number the customer talks to"
+    },
+    "variables": {
+      "insert": "Insert a value",
+      "contact_first_name": "First name",
+      "contact_name": "Name",
+      "order_number": "Order number",
+      "order_total": "Total",
+      "order_status": "Order status",
+      "order_tracking_url": "Tracking link",
+      "order_tracking_number": "Tracking number",
+      "order_courier": "Courier",
+      "cart_url": "Cart link",
+      "cart_total": "Cart total",
+      "keyword": "The word"
+    },
+    "recipes": {
+      "title": "Recipe library",
+      "sub": "Ready-made automations in Arabic and English. A recipe opens in the builder as a draft: nothing runs until you publish it.",
+      "start": "Start with a recipe",
+      "startSub": "You can change every step before it runs",
+      "nothingRuns": "Nothing runs until you publish it. Its messages count toward your WhatsApp fees like any other.",
+      "all": "All recipes",
+      "category": {
+        "orders": "Orders",
+        "marketing": "Marketing",
+        "conversations": "Conversations",
+        "faq": "Common questions"
+      },
+      "starts": "Starts:",
+      "use": "Use",
+      "useLong": "Use recipe",
+      "useOf": "Use the recipe {name}",
+      "inUse": "In use",
+      "see": "See the recipes",
+      "failed": "We couldn't load the library.",
+      "installed": "Opened as a draft. Check it, then publish.",
+      "noTemplate": "No template needed",
+      "approved": "Templates approved",
+      "toApprove": "1 template to approve | {n} templates to approve",
+      "needs": "Needs 1 template | Needs {n} templates",
+      "againOf": "Use the recipe {name} again"
+    },
+    "run": {
+      "title": "Run",
+      "customer": "Customer",
+      "where": "Where it is",
+      "stepsCol": "Steps",
+      "started": "Started",
+      "nSteps": "1 step | {n} steps",
+      "done": "Went through every step",
+      "until": "Waits until {at}",
+      "waiting": "Waiting",
+      "skipped": "Skipped",
+      "steps": "The steps it took",
+      "taken": "Steps taken",
+      "sent": "Messages sent",
+      "cost": "Cost so far",
+      "openOrder": "Open the order",
+      "failed": "We couldn't load this run.",
+      "summary": "{n} runs kept · {cost}",
+      "kept": "One run per customer each time it starts. Finished runs are kept for 90 days.",
+      "empty": "No runs yet",
+      "emptyBody": "The first customer it fits shows here.",
+      "emptyDraft": "Publish the automation to start it. You can test it below without sending anything.",
+      "emptyFiltered": "No runs in this state"
+    },
+    "test": {
+      "title": "Test run",
+      "nothing": "Nothing is sent",
+      "customer": "Customer",
+      "search": "Name or number",
+      "other": "Choose another customer",
+      "none": "No customer with that name or number.",
+      "order": "Order",
+      "keyword": "What they wrote",
+      "which": "Which version",
+      "published": "Published {v}",
+      "run": "Run test",
+      "pickFirst": "Choose a customer first.",
+      "free": "free",
+      "noCustomers": "A test needs a customer, and your role can't see customers.",
+      "enters": "{name} would enter.",
+      "not": "{name} would not enter: a condition is not met.",
+      "blocked": "{name} is blocked, so nothing reaches them.",
+      "would": {
+        "send": "Would send",
+        "wait": "Would wait",
+        "branch": "Branch",
+        "tag": "Would tag",
+        "untag": "Would untag",
+        "assign": "Would assign",
+        "handoff": "Would hand over",
+        "set_field": "Would set",
+        "note": "Would note",
+        "webhook": "Would call",
+        "stop": "Would stop",
+        "skipped": "Would skip",
+        "failed": "Would fail",
+        "other": "Would run"
+      }
+    },
+    "versions": {
+      "title": "Versions",
+      "same": "No unpublished changes",
+      "live": "Live now",
+      "last": "Latest",
+      "restore": "Restore",
+      "restoreOf": "Restore {v}",
+      "none": "Not published yet.",
+      "failed": "We couldn't load the versions.",
+      "all": "All versions ({n})",
+      "note": "Restoring a version publishes it again as a new one. Runs already going finish on the version they started with. The last 100 versions are kept.",
+      "askTitle": "Publish {v} again?",
+      "askBody": "It is published as a new version and starts at once.",
+      "askBodyDraft": "It is published as a new version and starts at once. The changes in your draft are lost."
+    },
+    "triggers": {
+      "none": "Choose when it starts",
+      "noneHint": "An order, a message or a customer",
+      "order_created": {
+        "title": "When an order arrives",
+        "detail": "From your store or from a chat"
+      },
+      "order_confirmed": {
+        "title": "When an order is confirmed",
+        "detail": "By the customer or your team"
+      },
+      "order_shipped": {
+        "title": "When an order ships",
+        "detail": "As soon as the courier has it"
+      },
+      "order_out_for_delivery": {
+        "title": "When an order is out for delivery",
+        "detail": "From the courier's tracking"
+      },
+      "order_delivery_failed": {
+        "title": "When a delivery fails",
+        "detail": "Each failed attempt starts it"
+      },
+      "order_delivered": {
+        "title": "When an order is delivered",
+        "detail": "From the courier or your team"
+      },
+      "order_refused": {
+        "title": "When an order is refused",
+        "detail": "It came back without being delivered"
+      },
+      "order_cancelled": {
+        "title": "When an order is cancelled",
+        "detail": "By the customer or your team"
+      },
+      "message_received": {
+        "title": "When a customer writes",
+        "detail": "Any message no keyword automation answered",
+        "newOnly": "Only the first message of a new conversation"
+      },
+      "keyword": {
+        "title": "When a message has a word"
+      },
+      "button_reply": {
+        "title": "When a customer taps a button",
+        "detail": "A button in a message or a choice from a list"
+      },
+      "campaign_reply": {
+        "title": "When a customer replies to a campaign",
+        "detail": "Within {span} of the campaign"
+      },
+      "cart_abandoned": {
+        "title": "When a cart is left"
+      },
+      "customer_inactive": {
+        "title": "When a customer goes quiet",
+        "detail": "No order for {n} days"
+      },
+      "contact_tagged": {
+        "title": "When a customer is tagged"
+      }
+    },
+    "steps": {
+      "send_text": {
+        "title": "Send a message",
+        "body": "Plain text, inside the 24-hour window."
+      },
+      "send_template": {
+        "title": "Send a WhatsApp template",
+        "body": "An approved template, at any time.",
+        "with": "Send WhatsApp: {name}",
+        "detail": "Template · {language}"
+      },
+      "wait": {
+        "title": "Wait",
+        "body": "From a minute to 90 days.",
+        "with": "Wait {span}"
+      },
+      "branch": {
+        "title": "If… then…",
+        "body": "Two paths, by a condition.",
+        "with": "If {condition}"
+      },
+      "tag": {
+        "title": "Tag",
+        "body": "Add or remove a tag on the conversation.",
+        "add": "Add tag “{tag}”",
+        "remove": "Remove tag “{tag}”"
+      },
+      "assign": {
+        "title": "Assign the chat",
+        "body": "To a person or a team.",
+        "with": "Assign to {to}"
+      },
+      "handoff": {
+        "title": "Hand to a person",
+        "body": "Your team takes over and the run ends.",
+        "with": "Hand to {to}"
+      },
+      "set_field": {
+        "title": "Set a field",
+        "body": "A custom field on the customer.",
+        "with": "Set “{field}”",
+        "clear": "Clear the value"
+      },
+      "create_note": {
+        "title": "Leave a note",
+        "body": "Only your team sees it."
+      },
+      "webhook": {
+        "title": "Call another system",
+        "body": "Send the data to an https address."
+      },
+      "stop": {
+        "title": "Stop",
+        "body": "The run ends here."
+      }
+    },
+    "fields": {
+      "contact_language": "The customer's language",
+      "contact_tag": "The customer's tags",
+      "contact_tier": "The customer's tier",
+      "contact_orders": "The customer's orders",
+      "contact_marketing_consent": "Agreed to marketing",
+      "contact_segment": "A segment",
+      "order_status": "The order's status",
+      "order_total": "The order's total",
+      "order_payment": "How it is paid",
+      "conversation_window_open": "The 24-hour window is open",
+      "time_business_hours": "It is working hours",
+      "message_reply_id": "The button tapped"
+    },
+    "facts": {
+      "contact_marketing_consent": {
+        "yes": "the customer agreed to marketing",
+        "no": "the customer has not agreed to marketing"
+      },
+      "conversation_window_open": {
+        "yes": "the 24-hour window is open",
+        "no": "the 24-hour window is closed"
+      },
+      "time_business_hours": {
+        "yes": "it is working hours",
+        "no": "it is outside working hours"
+      }
+    },
+    "ops": {
+      "eq": "is",
+      "neq": "is not",
+      "in": "is one of",
+      "gte": "is at least",
+      "lte": "is at most",
+      "has": "has",
+      "not_has": "doesn't have",
+      "is": "is",
+      "contains": "contains",
+      "exists": "is filled in",
+      "not_exists": "is empty",
+      "member": "is in",
+      "not_member": "is not in"
+    },
+    "sentence": {
+      "eq": "{field}: {value}",
+      "neq": "{field} is not {value}",
+      "in": "{field}: {value}",
+      "gte": "{field} ≥ {value}",
+      "lte": "{field} ≤ {value}",
+      "has": "the customer has the tag “{value}”",
+      "not_has": "the customer doesn't have the tag “{value}”",
+      "is": "{field}: {value}",
+      "contains": "{field} contains {value}",
+      "exists": "{field} is filled in",
+      "not_exists": "{field} is empty",
+      "member": "the customer is in “{value}”",
+      "not_member": "the customer is not in “{value}”"
+    },
+    "values": {
+      "language": {
+        "ar": "Arabic",
+        "en": "English"
+      },
+      "tier": {
+        "new": "New",
+        "regular": "Regular",
+        "vip": "VIP"
+      },
+      "payment": {
+        "cod": "Cash on delivery",
+        "prepaid": "Prepaid"
+      }
+    },
+    "issues": {
+      "trigger-missing": "Choose when it starts.",
+      "keywords-missing": "Write at least one word.",
+      "tag-missing": "Choose a tag.",
+      "days-range": "From 7 to 365 days.",
+      "cart-range": "From 15 minutes to 7 days.",
+      "reply-range": "From 1 to 168 hours.",
+      "condition": "Finish the condition.",
+      "no-steps": "Add at least one step.",
+      "unreachable": "Nothing leads to this step. Remove it.",
+      "text-empty": "Write the message in Arabic or English.",
+      "text-long": "The text is too long.",
+      "variable-unknown": "A value between braces isn't one Trik knows.",
+      "variable-unusable": "A value doesn't come with this start (an order number without an order).",
+      "note-empty": "Write the note.",
+      "template-missing": "Choose a template.",
+      "params-empty": "Fill in every value of the template.",
+      "wait-range": "From a minute to 90 days.",
+      "assign-missing": "Choose a person or a team.",
+      "field-missing": "Choose a field.",
+      "url": "Write an address that starts with https.",
+      "permission": "This step needs a permission you don't have.",
+      "refused": "Something here isn't right. Check it.",
+      "refused-tag_id": "This tag no longer exists.",
+      "refused-team_id": "This team no longer exists.",
+      "refused-user_id": "This person is no longer in the workspace.",
+      "refused-number_id": "This WhatsApp number isn't connected.",
+      "refused-key": "This field no longer exists.",
+      "refused-url": "This address isn't public, or isn't https.",
+      "refused-template": "This template can't be sent as it is.",
+      "refused-condition": "This condition isn't right."
+    },
+    "errors": {
+      "automation-limit": "You have as many automations as a workspace can hold. Archive one first.",
+      "active-limit": "You have as many live automations as a workspace can run. Pause one first.",
+      "automation-archived": "This automation is archived, so it can't be changed.",
+      "automation-not-active": "This automation isn't live any more.",
+      "automation-not-paused": "This automation isn't paused any more.",
+      "definition-invalid": "Some things need fixing first. We marked them.",
+      "missing-permission": "A step here needs a permission you don't have. Ask the workspace owner to publish it.",
+      "not-published": "It isn't published yet. Test the draft.",
+      "contact-not-found": "This customer no longer exists.",
+      "version-not-found": "This version is gone.",
+      "recipe-not-found": "This recipe is gone.",
+      "gone": "It may have been removed, or it belongs to another store."
+    },
+    "codes": {
+      "window-closed": "The 24-hour window was closed",
+      "opted-out": "No opt-in for this kind of message",
+      "contact-blocked": "The customer is blocked",
+      "quiet-hours": "Quiet hours",
+      "message-budget-reached": "The WhatsApp budget was spent",
+      "missing-variable": "A value of the template was empty",
+      "template-not-approved": "The template isn't approved",
+      "template-category-not-allowed": "This type of template can't be sent here",
+      "templates-unavailable": "WhatsApp didn't answer",
+      "no-conversation": "No conversation with this customer",
+      "no-contact": "The customer no longer exists",
+      "no-number": "No WhatsApp number is connected",
+      "number-disconnected": "The WhatsApp number is disconnected",
+      "empty-text": "No text in the customer's language",
+      "publisher-missing-permission": "Who published it no longer has the permission. Someone who has it must publish it again.",
+      "message-cap-reached": "It reached the most messages one run may send",
+      "outcome-unknown": "We don't know if the other system got it",
+      "invalid-field": "The value doesn't fit the field",
+      "no-author": "Who published it is no longer in the workspace",
+      "sandbox": "A test workspace: nothing goes out",
+      "error": "Something went wrong on our side",
+      "step-missing": "The step isn't in this version",
+      "version-missing": "The version is gone",
+      "other": "Another reason"
+    },
+    "exits": {
+      "ordered": "The customer placed an order",
+      "stop": "It reached a Stop step",
+      "handoff": "Handed to a person",
+      "archived": "The automation was archived",
+      "cart-completed": "The cart was bought",
+      "merged": "The customer was merged with another",
+      "other": "It left before the end"
+    },
+    "redo": "Redo",
+    "conflict": {
+      "title": "Someone else saved changes here",
+      "body": "This draft changed after you opened it. If you save, your changes replace theirs. To see theirs first, cancel and reload the page: your changes here would be lost.",
+      "mine": "Save mine over it",
+      "theirs": "Someone else changed this draft after you opened it. This is how it is now: check it before you publish."
+    }
+  },
+  "onboarding": {
+    "title": "Getting started"
+  },
+  "featurePage": {
+    "title": "Features",
+    "names": {
+      "general": "This feature",
+      "campaigns": "Campaigns",
+      "automations": "Automations",
+      "deposits": "Deposits",
+      "risk_actions": "Risk actions",
+      "risk": "Refusal risk",
+      "call_queue": "Call queue",
+      "reports": "Reports",
+      "commerce": "Stores",
+      "billing": "Billing",
+      "upsell": "Offers after confirmation",
+      "order_checks": "Order checks",
+      "confirmation_ladder": "Confirmation reminders"
+    },
+    "locked": {
+      "sideLabel": "What lives here",
+      "asideLabel": "The plan",
+      "plan": "{plan} plan",
+      "perMonth": "a month",
+      "current": "You are on {plan}, {price} a month.",
+      "limits": {
+        "broadcast": "{n} campaign messages a day",
+        "orders": "{n} orders a month",
+        "seats": "{n} team members",
+        "numbers": "{n} WhatsApp numbers",
+        "today": "{n} today",
+        "label": "What the plan gives you"
+      },
+      "upgrade": "Upgrade",
+      "upgradeTo": "Upgrade to {plan}",
+      "seePlans": "See plans",
+      "compare": "Compare all plans",
+      "opens": "{name} opens the moment the payment goes through. You can go back to your plan from the next term.",
+      "questions": "Questions first?",
+      "talk": "Talk to Trik on WhatsApp",
+      "memberTitle": "Only an owner can change the plan",
+      "memberBody": "Ask {owner} to upgrade. Nothing here is broken: your plan does not include it yet.",
+      "memberBodyNoName": "Ask the workspace owner to upgrade. Nothing here is broken: your plan does not include it yet.",
+      "sample": {
+        "title": "What it looks like",
+        "note": "A sample shop, not your numbers",
+        "chip": "Sample",
+        "foot": "This is a sample shop, not your numbers."
+      }
+    },
+    "stories": {
+      "general": {
+        "headline": "{name} is in a bigger plan",
+        "headlinePlan": "{name} is in the {plan} plan",
+        "lead": "Your plan does not include it yet. Everything you already use keeps working as it is.",
+        "sideNote": "This is where it will live once your plan includes it."
+      },
+      "campaigns": {
+        "headline": "Send offers on WhatsApp to customers who said yes",
+        "lead": "Campaigns is how you write to all the customers who agreed to hear from you, at once.",
+        "points": {
+          "1": {
+            "title": "Pick who gets it",
+            "body": "Everyone who bought in the last 90 days, your VIPs, or people who asked about a product."
+          },
+          "2": {
+            "title": "See what came back",
+            "body": "Delivered, read, replies, orders and revenue for each campaign."
+          },
+          "3": {
+            "title": "Stay safe with Meta",
+            "body": "Only customers who agreed get it. “Stop” takes them off every list. A daily limit protects your number."
+          }
+        },
+        "action": "New campaign",
+        "sideNote": "This is where your campaigns, templates and consent will live.",
+        "side": {
+          "campaigns": "Campaigns",
+          "all": "All",
+          "scheduled": "Scheduled",
+          "sent": "Sent",
+          "drafts": "Drafts",
+          "consent": "Marketing consent"
+        },
+        "sample": {
+          "caption": "A sample list of campaigns",
+          "campaign": "Campaign",
+          "audience": "Audience",
+          "status": "Status",
+          "delivered": "Delivered",
+          "read": "Read",
+          "replies": "Replies",
+          "orders": "Orders",
+          "revenue": "Revenue (EGP)",
+          "winter": "Winter collection launch",
+          "winterSub": "Bought in last 90 days",
+          "winterStatus": "Sent · Nov 18",
+          "cart": "Abandoned cart · 1 h",
+          "cartSub": "Automation · rolling",
+          "cartStatus": "Running",
+          "friday": "Black Friday early access",
+          "fridaySub": "VIP · 3+ orders",
+          "fridayStatus": "Nov 27, 18:00",
+          "line": "{delivered} delivered · {orders} orders · EGP {revenue}"
+        }
+      },
+      "automations": {
+        "headline": "Rules that do the follow-up for you",
+        "lead": "Automations sends the reminder, the thank-you and the tracking link by itself, so your team does not have to remember.",
+        "points": {
+          "1": {
+            "title": "Start with a recipe",
+            "body": "Reminders, thank-yous and tracking links are ready. You can change every step before it runs."
+          },
+          "2": {
+            "title": "It starts by itself",
+            "body": "When an order is placed, confirmed, shipped or delivered, or when a customer goes quiet."
+          },
+          "3": {
+            "title": "You stay in control",
+            "body": "Nothing runs until you turn a rule on. Every run is listed, and messages count toward your WhatsApp fees like any other."
+          }
+        },
+        "action": "New rule",
+        "sideNote": "This is where your rules, recipes and runs will live.",
+        "side": {
+          "automations": "Automations",
+          "recipes": "Recipes",
+          "rules": "Your rules",
+          "runs": "Runs"
+        }
+      }
+    },
+    "soon": {
+      "headline": "{name} is on its way",
+      "expected": "Expected {date}. Dates can move.",
+      "noDate": "It is announced, with no date yet.",
+      "body": "It is not on for any shop like yours yet. Nothing you use today changes."
+    },
+    "hidden": {
+      "title": "Page not here",
+      "headline": "This page is not part of your workspace",
+      "body": "If your team used it before, ask the workspace owner.",
+      "home": "Go to Home"
+    },
+    "turnedOff": {
+      "title": "{name} was turned off a moment ago",
+      "body": "What you saved is kept and nothing was deleted. The page follows its new state from the next page you open.",
+      "home": "Go to Home",
+      "why": "Why did this happen?"
+    },
+    "new": {
+      "tipTitle": "New: {name}",
+      "tipTitleOn": "New: {name} is on for your shop",
+      "gotIt": "Got it",
+      "only": "The only tip for this feature",
+      "label": "A new feature",
+      "tips": {
+        "general": "It is on for your shop now. Have a look when you have a minute.",
+        "automations": "Let Trik send the reminder, the thank-you and the tracking link. Pick a recipe and turn it on.",
+        "campaigns": "Write to every customer who agreed to hear from you, at once. Start with one small campaign."
+      }
+    },
+    "whatsNew": {
+      "title": "What's new",
+      "inTrik": "New in Trik",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "on": "{name} is on for your shop",
+      "open": "Open {name}",
+      "unread": "Not opened yet",
+      "once": "You see this once per new feature.",
+      "list": "Features turned on for your shop",
+      "items": {
+        "general": "Turned on for your shop.",
+        "automations": "Rules that remind, thank and follow up by themselves. Start with a recipe.",
+        "campaigns": "Offers on WhatsApp to the customers who agreed to hear from you.",
+        "deposits": "Ask a risky customer for a deposit before you ship. In Settings, Refusal risk.",
+        "call_queue": "High-risk orders wait for a call instead of a WhatsApp message.",
+        "reports": "Confirmation, team, costs and campaign numbers in one place."
+      }
+    },
+    "button": {
+      "lockedTitle": "{name} is in a bigger plan",
+      "lockedTitlePlan": "{name} is in the {plan} plan",
+      "lockedBody": "Your plan does not include it yet.",
+      "seePlan": "See the plan",
+      "askOwner": "Ask the workspace owner to upgrade.",
+      "close": "Close"
+    },
+    "badge": {
+      "note": "This is new and may change.",
+      "tell": "Tell us what is missing",
+      "until": "On for your shop until {date}."
+    },
+    "requests": {
+      "ask": "Ask {owner} to upgrade",
+      "askNoName": "Ask the owner to upgrade",
+      "asked": "The owner has your request",
+      "tell": "Tell me",
+      "told": "We will tell you",
+      "changed": "This feature just changed. We refreshed the page."
+    }
+  },
+  "setup": {
+    "title": "Setup",
+    "progress": "{done} of {total} done",
+    "skip": "Skip for now",
+    "finish": "Open Trik",
+    "stepsLabel": "Setup steps",
+    "others": "All steps",
+    "stepOf": "Step {n} of {total}",
+    "continue": "Continue: {step}",
+    "later": "Later. Next: {step}",
+    "workspace": "Setting up:",
+    "askAdmin": "This step needs a permission you don't have. Ask an owner or admin of this workspace.",
+    "emailConfirmed": "Email confirmed",
+    "fees": {
+      "title": "You pay Meta directly for WhatsApp messages",
+      "body": "Replies to customers are free. Your Trik plan covers the platform only."
+    },
+    "whatsapp": {
+      "quality": "Quality: {quality}",
+      "tier": "Limit: {n} chats a day",
+      "notReady": "Not ready yet?",
+      "testBody": "Create a test number and try everything without WhatsApp: orders, confirmations and the inbox, with nothing sent to real customers.",
+      "testHave": "Keep trying things on your test number. Customers never see it, and it doesn't count towards your plan.",
+      "testOpen": "Open the test number"
+    },
+    "store": {
+      "which": "Which store do you use?",
+      "shopify": "Your Shopify store address",
+      "none": "No store?",
+      "manual": "Use Trik with manual orders",
+      "or": "or",
+      "api": "connect via API",
+      "another": "Connect another store",
+      "shopifyHint": "It ends in myshopify.com"
+    },
+    "first": {
+      "title": "Your first order, confirmed",
+      "sub": "Every order a customer confirms looks like this.",
+      "trikd": "Order #{n} is Trik'd",
+      "board": "See it on the confirmation board",
+      "waiting": "Waiting for your first confirmed order",
+      "waitingBody": "When an order arrives from your store, Trik sends the confirmation on WhatsApp. The moment the customer confirms, it shows here. The confirmation rules have to be on.",
+      "create": "Create an order yourself",
+      "latest": "Your latest confirmed order",
+      "story": {
+        "label": "How it went",
+        "arrived": "The order arrived",
+        "arrivedFrom": "The order arrived from {store}",
+        "asked": "Confirmation sent on WhatsApp",
+        "confirmed": "The customer confirmed",
+        "confirmedTeam": "Your team confirmed it"
+      }
+    },
+    "after": {
+      "title": "After setup you get",
+      "confirm": "Every COD order confirmed on WhatsApp",
+      "risk": "Risky orders marked before they ship",
+      "team": "Your whole team on the same chats and orders",
+      "answers": "Every order and message in one place"
+    },
+    "help": {
+      "title": "Need help?",
+      "whatsapp": "Talk to Trik on WhatsApp",
+      "support": "Contact support"
+    },
+    "problems": {
+      "title": "Connect WhatsApp",
+      "back": "Back to numbers",
+      "connect": "Connect a number",
+      "todo": "What to do",
+      "stopped": "Stopped at {at}. Nothing changed on the number and nothing was charged.",
+      "need": "What you need",
+      "this": "This is what stopped you.",
+      "stuck": "Still stuck?",
+      "stuckBody": "A real person answers, in Arabic or English.",
+      "stuckCode": "A real person answers. Give them this code so they see what happened.",
+      "all": "Every way it can stop, and the fix",
+      "allSub": "What happened, and the one next step.",
+      "yours": "Your case",
+      "groups": {
+        "window": "In the WhatsApp window",
+        "number": "The number",
+        "back": "The way back to Trik",
+        "ours": "Before you start, and on our side"
+      },
+      "general": {
+        "plan-number-limit": {
+          "title": "You have reached the numbers in your plan.",
+          "body": "You have connected all the numbers your plan includes. The test number doesn't count."
+        },
+        "number-limit": {
+          "title": "You have reached the limit of WhatsApp numbers.",
+          "body": "A workspace can only have so many connected numbers. The test number doesn't count."
+        }
+      }
+    },
+    "steps": {
+      "whatsapp": {
+        "title": "Connect WhatsApp",
+        "sub": "The number your customers know",
+        "body": "Connect the number your customers know. You sign in at the WhatsApp provider, pick the number, and Trik finishes the setup."
+      },
+      "store": {
+        "title": "Connect your store",
+        "sub": "Orders flow in automatically",
+        "body": "We import the last 90 days of orders where the store allows it, then new orders arrive as they are placed."
+      },
+      "payments": {
+        "title": "Connect a payment gateway",
+        "sub": "For deposits and paid orders",
+        "body": "Customers pay by link, straight to your own account. Trik never holds the money.",
+        "action": "Open payments",
+        "done": "Your payment gateway is connected."
+      },
+      "couriers": {
+        "title": "Connect couriers",
+        "sub": "Your own courier accounts",
+        "body": "Connect your own courier account to book and follow shipments from Trik.",
+        "action": "Open shipping",
+        "done": "Your courier account is connected."
+      },
+      "rules": {
+        "title": "Set confirmation rules",
+        "sub": "The message, the reminder and when to call",
+        "body": "Choose the message the customer gets, the reminder, and when an order goes to a call.",
+        "action": "Open the rules",
+        "done": "Confirmation is on."
+      },
+      "team": {
+        "title": "Invite your team",
+        "sub": "Agents and confirmation callers",
+        "body": "Invite the people who answer customers and confirm orders. Each sees what their role allows.",
+        "action": "Open the team",
+        "done": "Your team is here."
       }
     }
   }

@@ -187,6 +187,27 @@ export function windowOpen(window: { open?: boolean; closes_at?: string | null }
   return Number.isFinite(at) && at > now
 }
 
+type ReplyWindow = { open?: boolean; closes_at?: string | null; human_agent_until?: string | null } | null | undefined
+
+/** Messenger and Instagram: after the 24 hours a person may still answer until this moment (the human agent tag). */
+export function humanAgentOpen(window: ReplyWindow, now: number): boolean {
+  const until = Date.parse(window?.human_agent_until ?? '')
+  return Number.isFinite(until) && until > now
+}
+
+/**
+ * Can a free text go out on this channel now? WhatsApp: inside the 24 hours. Messenger and Instagram: also while a
+ * person may still answer. The website chat has no clock of its own (`closes_at` is null): the API's `open` decides.
+ */
+export function replyOpen(channel: string | null | undefined, window: ReplyWindow, now: number): boolean {
+  if (windowOpen(window, now)) return true
+  if (!channel || channel === 'whatsapp') return false
+  return (!!window?.open && !window.closes_at) || humanAgentOpen(window, now)
+}
+
+/** How many characters a text may have on each channel (WhatsApp 4,096; the others as the API checks them). */
+export const textLimit = (channel: string | null | undefined): number => (!channel || channel === 'whatsapp' ? 4096 : channel === 'instagram' ? 1000 : 2000)
+
 /**
  * Keeps one Idempotency-Key per payload: a retry of the same message reuses it (the API sends it once), a changed
  * message gets a new one (the API would refuse a reused key with another body).

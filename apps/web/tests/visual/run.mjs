@@ -93,7 +93,8 @@ async function act(page, job) {
       await page.waitForTimeout(500)
     }
   }
-  if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
+  if (job.name === 'inbox-filters') await click('main [data-inbox-filters]')
+  else if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
   // inbox tools
   if (job.name === 'inbox-search') {
     const search = page.locator('main [data-inbox-search] input').first()
@@ -109,8 +110,10 @@ async function act(page, job) {
       await page.waitForTimeout(300)
     }
   }
+  // a phone keeps the reply tools behind "+"
+  if (job.viewport.phone && ['inbox-note', 'inbox-assist', 'inbox-payment', 'inbox-create-order', 'inbox-tools'].includes(job.name)) await click('main [data-more-tools]')
   if (job.name === 'inbox-note') {
-    await click('main [data-mode-toggle] [role=radio]:nth-child(2)')
+    await click('main [data-mode=note]')
     const note = page.locator('main textarea#note')
     if (await note.isVisible().catch(() => false)) await note.pressSequentially('راجع العنوان @')
     await page.waitForTimeout(400)
@@ -121,7 +124,26 @@ async function act(page, job) {
     await page.waitForTimeout(700)
   }
   if (job.name === 'inbox-snooze') await click('main [data-tool=snooze]')
-  if (job.name === 'inbox-tags') await click('main [data-tool=tags]')
+  if (job.name === 'inbox-tags') {
+    await click('main [data-tool=priority]')
+    await click('main [data-tool=tags]')
+  }
+  if (job.name === 'inbox-assist') await click('main [data-suggest]')
+  if (job.name === 'inbox-payment') await click('main [data-payment]')
+  if (job.name === 'inbox-block' || job.name === 'inbox-merge') {
+    await click('main [data-customer-menu]')
+    await click(job.name === 'inbox-block' ? 'main [data-quick-block]' : 'main [data-merge]')
+    await page.waitForTimeout(400)
+  }
+  if (job.name === 'inbox-template') {
+    await click('main [data-open-templates]')
+    await click('main [data-template]:last-of-type')
+  }
+  if (job.name === 'comment-rule-new') {
+    if (job.viewport.width < 1200) await click('main button[aria-haspopup=dialog][title]:not([data-inbox-side-open])')
+    await click('main [data-new-rule]')
+  }
+  if (job.name === 'notifications-panel') await click(job.viewport.phone ? 'main [data-mentions]' : '[data-notify-bell]')
   if (job.state === 'collision') {
     const reply = page.locator('main textarea#reply')
     if (await reply.isVisible().catch(() => false)) {
@@ -141,7 +163,7 @@ async function act(page, job) {
     if (job.viewport.phone) await click('nav button[aria-haspopup=dialog]:visible') // the tab bar's More, not the hidden rail's search
     else await click('[data-agent-status=rail]')
   }
-  if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')
+  if (job.state === 'closedsheet') await click('main [data-open-templates]')
   if (job.name === 'inbox-create-order') await click('main [data-create-order]')
   if (job.name === 'confirmations-drawer') await click('main [data-row-key] button')
   // settings pack: the invitation's role picker, and "Change role" with one role's "what can this role do?" open
@@ -207,15 +229,17 @@ async function act(page, job) {
   if (job.name === 'reports-quality-target') await click('main [data-set-target]')
   if (job.name === 'settings-report-emails-new') await click('main [data-add-schedule]')
   if (job.name === 'campaign-review') {
-    await click('main form li button[aria-pressed], main form li button[role=radio], main form ul li button')
-    await click('main form button[type=submit]')
-    await page.waitForTimeout(800)
-    await click('main [data-wizard-next]')
-    await page.waitForTimeout(800)
-    // the estimate sits just above the send button: bring it into the picture
-    await page.locator('main [data-campaign-cost]').first().evaluate((el) => el.scrollIntoView({ block: 'start' })).catch(() => {})
+    // a draft without a template: pick the first one, let it save itself, and on a phone walk the steps to the review
+    const template = page.locator('main [data-templates] input[type=radio]').first()
+    if (await template.isVisible().catch(() => false)) await template.check()
+    await page.waitForTimeout(1500)
+    for (let i = 0; i < 3; i++) if (job.viewport.phone) await click('main [data-wizard-next]')
     await page.waitForTimeout(300)
   }
+  // automations: a step's settings, the list of steps to add, one customer's run
+  if (job.name === 'automation-step') await click('main [data-flow-node=hello]')
+  if (job.name === 'automation-add') await click('main [data-add-step]')
+  if (job.name === 'automation-run') await click(job.viewport.phone ? 'main ul li button.w-full' : 'main tbody tr button')
   if (job.name === 'contacts-import-check') {
     const file = page.locator('main input[type=file]').first()
     if (await file.count()) {
