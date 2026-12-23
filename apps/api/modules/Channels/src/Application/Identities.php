@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Channels\Application;
 
 use App\Support\Tenancy\TenantContext;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -141,14 +142,16 @@ final class Identities
     }
 
     /**
-     * The people linked to these customers, as a subquery (the inbox's order filter).
+     * The person of one conversation, when the customer they are linked to matches: for a correlated `exists` (the
+     * inbox's order filter).
      *
-     * @param  Builder  $contactIds  a query selecting the contact ids
+     * @param  string  $identityColumn  the outer query's column with the person's id, table included
+     * @param  Closure(string): Builder  $customer  given the column with the customer's id, a correlated query
      */
-    public function linkedTo(Builder $contactIds): Builder
+    public function linkedWhere(string $identityColumn, Closure $customer): Builder
     {
-        return DB::table('channels_identities')->select('id')->where('workspace_id', $this->tenant->require())
-            ->whereNotNull('contact_id')->whereIn('contact_id', $contactIds);
+        return DB::table('channels_identities')->selectRaw('1')->where('channels_identities.workspace_id', $this->tenant->require())
+            ->whereColumn('channels_identities.id', $identityColumn)->whereExists($customer('channels_identities.contact_id'));
     }
 
     /** The customer a person is linked to (#81: linked by someone on the team, never automatically), or null. */

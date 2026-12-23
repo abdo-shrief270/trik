@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Orders\Domain\OrderGroup;
 
 /**
- * Which customers have an open order in a group (OrderGroup), as subqueries the inbox puts in its own list and counts
+ * Whether a customer has an open order in a group (OrderGroup), as subqueries the inbox puts in its own list and counts
  * (never a list of ids in PHP). The workspace is named in each one, on top of row-level security.
  */
 final class OrderGroups
@@ -23,10 +23,15 @@ final class OrderGroups
 
     public function __construct(private readonly TenantContext $tenant, private readonly RiskThreshold $threshold) {}
 
-    /** The contact ids of the group's orders. */
-    public function contactIds(OrderGroup $group): Builder
+    /**
+     * The group's orders of one customer, for a correlated `exists`.
+     *
+     * @param  string  $contactColumn  the outer query's column with the customer's id, table included
+     */
+    public function ofContact(OrderGroup $group, string $contactColumn): Builder
     {
-        $q = DB::table('orders_orders')->select('contact_id')->where('workspace_id', $this->tenant->require());
+        $q = DB::table('orders_orders')->selectRaw('1')->where('orders_orders.workspace_id', $this->tenant->require())
+            ->whereColumn('orders_orders.contact_id', $contactColumn);
 
         return match ($group) {
             OrderGroup::Any => $q->whereIn('status', self::OPEN),

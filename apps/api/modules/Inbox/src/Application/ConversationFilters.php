@@ -157,8 +157,10 @@ final class ConversationFilters
 
     /**
      * Conversations by their customer's open order (W1), also through the customer a Messenger, Instagram or website
-     * chat person is linked to. The orders are read once (a hashed subplan), never per conversation. Needs the
-     * permission to see orders: without it the answer would tell who ordered.
+     * chat person is linked to. Correlated `exists`: PostgreSQL reads the group once into a hash while it is small, and
+     * probes each customer's own orders (orders_orders_contact_idx) when it isn't; `in (…)` had no way back once a shop's
+     * open orders outgrew its memory (minutes at 400,000). Needs the permission to see orders: without it the answer
+     * would tell who ordered.
      *
      * @param  Builder<Conversation>  $query
      */
@@ -171,14 +173,14 @@ final class ConversationFilters
             throw Problem::invalid(['order' => ['The refusal risk score is not on for this workspace.']]);
         }
         if ($order === self::NO_ORDER) {
-            $customers = $this->orders->contactIds(OrderGroup::Any);
-            $query->where(fn ($q) => $q->whereNull('contact_id')->orWhereNotIn('contact_id', $customers))
-                ->where(fn ($q) => $q->whereNull('identity_id')->orWhereNotIn('identity_id', $this->identities->linkedTo($customers)));
+            $query->whereNotExists($this->orders->ofContact(OrderGroup::Any, 'inbox_conversations.contact_id'))
+                ->whereNotExists($this->identities->linkedWhere('inbox_conversations.identity_id', fn (string $contact) => $this->orders->ofContact(OrderGroup::Any, $contact)));
 
             return;
         }
-        $customers = $this->orders->contactIds(OrderGroup::from($order));
-        $query->where(fn ($q) => $q->whereIn('contact_id', $customers)->orWhereIn('identity_id', $this->identities->linkedTo($customers)));
+        $group = OrderGroup::from($order);
+        $query->where(fn ($q) => $q->whereExists($this->orders->ofContact($group, 'inbox_conversations.contact_id'))
+            ->orWhereExists($this->identities->linkedWhere('inbox_conversations.identity_id', fn (string $contact) => $this->orders->ofContact($group, $contact))));
     }
 
     private static function flag(mixed $value): bool
