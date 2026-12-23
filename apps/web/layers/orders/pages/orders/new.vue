@@ -148,7 +148,7 @@ function pick(item: DraftItem) {
             <dl class="mt-3 space-y-1.5 border-t border-line-soft pt-3">
               <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd><bdi>{{ money(totals.subtotal) }}</bdi></dd></div>
               <div v-if="totals.shipping" class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.shipping') }}</dt><dd><bdi>{{ money(totals.shipping) }}</bdi></dd></div>
-              <div v-if="totals.discount" class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.discount') }}</dt><dd dir="ltr"><bdi>−{{ money(totals.discount) }}</bdi></dd></div>
+              <div v-if="totals.discount" class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.discount') }}</dt><dd dir="ltr">−<bdi>{{ money(totals.discount) }}</bdi></dd></div>
               <div class="flex justify-between gap-3 font-semibold"><dt>{{ t('order.total') }}</dt><dd><bdi>{{ money(totals.total) }}</bdi></dd></div>
               <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('order.cod') }}</dt><dd><bdi>{{ money(totals.cod) }}</bdi></dd></div>
             </dl>

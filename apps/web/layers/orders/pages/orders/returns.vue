@@ -189,9 +189,9 @@ watch(() => session.workspaceId, () => { acting.value = null; single.value = nul
             <UiSkeleton v-if="orders.get(r.order_id) === undefined" class="h-4 w-14" />
             <button v-else type="button" class="relative font-semibold text-indigo hit-44 hover:underline" :aria-label="t('returns.open', { n: orderNo(orders.get(r.order_id)?.number ?? '') })" @click.stop="show(r)"><bdi dir="ltr">#{{ orderNo(orders.get(r.order_id)?.number ?? '') || '—' }}</bdi></button>
           </template>
-          <template #cell-customer="{ row: r }"><UiSkeleton v-if="orders.get(r.order_id) === undefined" class="h-4 w-24" /><span v-else class="block max-w-44 truncate font-medium"><bdi>{{ orders.get(r.order_id)?.customer?.name || formatPhone(orders.get(r.order_id)?.customer?.phone) || '—' }}</bdi></span></template>
+          <template #cell-customer="{ row: r }"><UiSkeleton v-if="orders.get(r.order_id) === undefined" class="h-4 w-24" /><span v-else class="block font-medium"><bdi class="inline-block max-w-44 truncate align-bottom">{{ orders.get(r.order_id)?.customer?.name || formatPhone(orders.get(r.order_id)?.customer?.phone) || '—' }}</bdi></span></template>
           <template #cell-kind="{ row: r }"><UiChip :tone="r.kind === 'exchange' ? 'info' : 'mute'">{{ t(`returns.kind.${r.kind}`) }}</UiChip></template>
-          <template #cell-reason="{ row: r }"><span>{{ t(`returns.reason.${r.reason_code}`) }}</span><span class="block max-w-56 truncate text-caption text-muted"><bdi>{{ items(r) }}</bdi></span></template>
+          <template #cell-reason="{ row: r }"><span>{{ t(`returns.reason.${r.reason_code}`) }}</span><span class="block text-caption text-muted"><bdi class="inline-block max-w-56 truncate align-bottom">{{ items(r) }}</bdi></span></template>
           <template #cell-status="{ row: r }"><UiChip :tone="returnTone(r.status)">{{ t(`returns.status.${r.status}`) }}</UiChip></template>
           <template #cell-asked="{ row: r }"><span class="text-muted">{{ relativeTime(r.created_at ?? '', locale) }}</span></template>
           <template #cell-action="{ row: r }"><UiButton v-if="can('couriers.returns.manage') && returnActions(r.status).length" size="sm" variant="secondary" class="stacked:w-full" @click.stop="show(r)">{{ t(r.status === 'requested' ? 'returns.review' : `returns.act.${returnActions(r.status)[0]}`) }}</UiButton></template>

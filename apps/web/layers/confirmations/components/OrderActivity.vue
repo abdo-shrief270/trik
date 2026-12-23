@@ -46,8 +46,8 @@ const items = computed<TimelineItem[]>(() => [...(data.value?.timeline ?? [])].r
   const who = actor(e.actor_id)
   return {
     id: `${list.length - i}:${e.type}`,
-    title: t(v.key, { ...v.params, from: statusName(v.params.from ?? ''), to: statusName(v.params.to ?? ''), store: storeName(v.params.store) }),
-    meta: [when(e.at), who ? t('order.page.by', { name: isolate(who) }) : ''].filter(Boolean).join(' '),
+    title: isolate(t(v.key, { ...v.params, from: statusName(v.params.from ?? ''), to: statusName(v.params.to ?? ''), store: storeName(v.params.store) })),
+    meta: isolate([when(e.at), who ? t('order.page.by', { name: isolate(who) }) : ''].filter(Boolean).join(' ')),
     ...eventLook(e.type, e.data),
   }
 }))

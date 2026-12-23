@@ -37,7 +37,7 @@ const missing = computed(() => (data.value?.missing ?? []).map((m) => t(`order.p
     </div>
     <dl class="mt-3 space-y-2">
       <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('order.profit.revenue') }}</dt><dd><bdi>{{ money(data.revenue ?? 0) }}</bdi></dd></div>
-      <div v-for="c in costs" :key="c.key" class="flex justify-between gap-3"><dt class="text-muted">{{ t(`order.profit.${c.key}`) }}</dt><dd dir="ltr"><bdi>−{{ money(c.amount) }}</bdi></dd></div>
+      <div v-for="c in costs" :key="c.key" class="flex justify-between gap-3"><dt class="text-muted">{{ t(`order.profit.${c.key}`) }}</dt><dd dir="ltr">−<bdi>{{ money(c.amount) }}</bdi></dd></div>
       <div class="flex justify-between gap-3 border-t border-line pt-2.5 font-semibold">
         <dt>{{ t('order.profit.net') }}</dt>
         <dd :class="(data.profit ?? 0) < 0 ? 'text-danger' : 'text-success'" dir="ltr"><bdi>{{ money(data.profit ?? 0) }}</bdi></dd>

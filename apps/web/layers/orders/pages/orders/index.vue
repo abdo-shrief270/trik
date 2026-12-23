@@ -230,8 +230,8 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
           <span class="flex items-center gap-2 stacked:justify-end">
             <UiAvatar :id="o.contact_id" :name="o.customer?.name || '?'" size="xs" class="stacked:hidden" />
             <span class="min-w-0">
-              <span class="block max-w-44 truncate font-medium"><bdi :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
-              <span class="block max-w-44 truncate text-caption text-muted"><bdi>{{ summary(o).titles.join(locale === 'ar' ? '، ' : ', ') }}</bdi><template v-if="summary(o).more"> +{{ summary(o).more }}</template></span>
+              <span class="block font-medium"><bdi class="inline-block max-w-44 truncate align-bottom" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
+              <span class="block text-caption text-muted"><bdi class="inline-block max-w-40 truncate align-bottom">{{ summary(o).titles.join(locale === 'ar' ? '، ' : ', ') }}</bdi><template v-if="summary(o).more"> +{{ summary(o).more }}</template></span>
             </span>
           </span>
         </template>

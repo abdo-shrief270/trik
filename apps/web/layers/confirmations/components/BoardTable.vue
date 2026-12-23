@@ -81,8 +81,8 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
       <span class="flex items-center gap-2.5 stacked:justify-end">
         <UiAvatar :id="o.contact_id" :name="o.customer?.name || '?'" size="sm" class="stacked:hidden" />
         <span class="block min-w-0">
-          <span class="block truncate font-medium" :class="compact ? 'max-w-28' : 'max-w-48'"><bdi :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
-          <span class="block truncate text-caption text-muted" :class="compact ? 'max-w-28' : 'max-w-48'"><bdi>{{ city(o) }}</bdi></span>
+          <span class="block font-medium"><bdi class="inline-block truncate align-bottom" :class="compact ? 'max-w-28' : 'max-w-48'" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
+          <span class="block text-caption text-muted"><bdi class="inline-block truncate align-bottom" :class="compact ? 'max-w-28' : 'max-w-48'">{{ city(o) }}</bdi></span>
         </span>
       </span>
     </template>

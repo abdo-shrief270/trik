@@ -53,7 +53,7 @@ const lineStock = (n: number, title?: string) => {
     <dl class="mt-2.5 space-y-1 sm:ms-auto sm:max-w-80">
       <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd><bdi>{{ money(order.subtotal) }}</bdi></dd></div>
       <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.shipping') }}</dt><dd><bdi>{{ money(order.shipping) }}</bdi></dd></div>
-      <div v-if="order.discount?.amount" class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.discount') }}</dt><dd dir="ltr"><bdi>−{{ money(order.discount) }}</bdi></dd></div>
+      <div v-if="order.discount?.amount" class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.discount') }}</dt><dd dir="ltr">−<bdi>{{ money(order.discount) }}</bdi></dd></div>
       <div class="flex justify-between gap-3 font-semibold"><dt>{{ t('order.total') }}</dt><dd><bdi>{{ money(order.total) }}</bdi></dd></div>
       <div v-if="order.deposit && order.deposit.status !== 'waived'" class="flex justify-between gap-3">
         <dt class="text-muted">{{ t(order.deposit.status === 'paid' ? 'order.page.depositPaid' : 'order.page.depositPending') }}</dt>
