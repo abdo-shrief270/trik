@@ -173,6 +173,16 @@ it('F-07: CORS allows only the web app, with credentials', function (): void {
         ->assertHeader('Access-Control-Allow-Credentials', 'true');
 });
 
+it('lets the web app send every header the contract asks a browser for', function (): void {
+    // a header missing from the CORS list fails in browsers only: the preflight refuses it and the page cannot load
+    foreach (['X-Workspace-Id', 'X-Organization-Id', 'Idempotency-Key', 'X-XSRF-TOKEN', 'Content-Type'] as $header) {
+        $response = $this->call('OPTIONS', '/v1/organization', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost:3000', 'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'GET', 'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => strtolower($header),
+        ]);
+        expect(strtolower((string) $response->headers->get('Access-Control-Allow-Headers')))->toContain(strtolower($header));
+    }
+});
+
 it('F-08: tokens expire and a password reset signs out browsers too', function (): void {
     expect(config('sanctum.expiration'))->toBeGreaterThan(0);
 
