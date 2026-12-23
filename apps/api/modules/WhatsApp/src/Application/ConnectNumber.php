@@ -40,6 +40,8 @@ final class ConnectNumber
     /** Longer than the provider's calls (number info and webhook) can take. */
     private const int LOCK_SECONDS = 120;
 
+    public const string IN_PROGRESS = 'number-connect-in-progress';
+
     /** @param array<string, string> $credentials */
     public function handle(Provider $provider, string $externalId, array $credentials, ?string $wabaId = null, ?string $displayPhoneNumber = null, bool $test = false): WhatsAppNumber
     {
@@ -60,7 +62,7 @@ final class ConnectNumber
 
     private static function inProgress(): Problem
     {
-        return Problem::conflict('number-connect-in-progress', 'This number is being connected by another request. Try again in a moment.');
+        return Problem::conflict(self::IN_PROGRESS, 'This number is being connected by another request. Try again in a moment.');
     }
 
     /** @param array<string, string> $credentials */

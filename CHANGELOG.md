@@ -512,6 +512,11 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   unique per broadcast and slot); handing sends back is bounded to their monthly partitions; an audience over 25,000 is
   written in steps and each day's part is queued 25,000 per transaction (`part_filling`, resumable), so the broadcast
   lock is never held for a whole big part (`CAMPAIGNS_START_SINGLE_MAX`, `CAMPAIGNS_START_QUEUE_CHUNK`).
+- **A fixed order for workspaces, their members and WhatsApp numbers created in the same second** (by id): the
+  organization's billing page and workspace list, the workspace switcher and the numbers list could change order
+  between two reads.
+- **A signup whose number another request is connecting stays pending** (409 `number-connect-in-progress`) instead of
+  failing for good; a multipart request with bytes that aren't UTF-8 and an `Idempotency-Key` is no longer a 500.
 
 ## [1.7.0] - 2026-12-15
 

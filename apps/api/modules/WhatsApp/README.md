@@ -170,7 +170,7 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
   (`whatsapp_number_alert_dismissals`, per user, on the shard).
 - **No provider call inside a transaction**: `ConnectNumber`, `OnboardNumber::complete()` and `NumberHealth::refresh()`
   ask the provider first and save in a short transaction afterwards (onboarding completions are serialised by a lock
-  per signup, 409 `onboarding-in-progress`).
+  per signup, 409 `onboarding-in-progress`; 409 `number-connect-in-progress` keeps the signup pending).
 - **The tier feeds the daily broadcast cap** (#554): `DailyBroadcastLimit::tierLimit()` takes config
   `whatsapp.tier_limits` for the number if set, else the stored tier (`TIER_250` → 250 … `TIER_UNLIMITED` → none).
 

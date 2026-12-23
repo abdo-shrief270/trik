@@ -210,6 +210,10 @@ final class OnboardNumber
         } catch (UniqueConstraintViolationException) {
             $failure = Problem::conflict('number-connected-elsewhere', 'This number is connected to another Trik workspace. Disconnect it there first.');
         } catch (Problem $p) {
+            if ($p->problemCode === ConnectNumber::IN_PROGRESS) {
+                // another request is connecting this number right now: that passes, so the signup stays pending
+                return ['number' => null, 'created' => false, 'failure' => $p];
+            }
             // the number limit (402 / 409), checked under the workspace's lock in ConnectNumber; connected elsewhere
             $failure = $p;
         } catch (ProviderRequestFailed|UnreadableSecret $e) {

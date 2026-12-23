@@ -89,6 +89,19 @@ it('answers every failure with its stable code and closes the onboarding', funct
     'invalid code' => ['token_invalid', 422, 'onboarding-token-invalid'],
 ]);
 
+it('stays pending while another request connects the same number, then completes', function (): void {
+    $s = obStart($this->owner['headers']);
+    $body = ['state' => $s['state'], 'phone' => '+201001234567'];
+    $held = Durable::store()->getStore()->lock('whatsapp-connect:fake:'.hash('sha256', 'fake-201001234567'), 60);
+    expect($held->get())->toBeTrue();
+    obPost($this->owner['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", $body)->assertConflict()->assertJsonPath('code', 'number-connect-in-progress');
+    expect(inWs($this->ws, fn () => Onboarding::query()->find($s['id'])->status))->toBe('pending')
+        ->and(obAudits($this->ws, 'whatsapp.onboarding_failed'))->toBe(0);
+    $held->release();
+
+    obPost($this->owner['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", $body)->assertCreated();
+});
+
 it('takes a cancel from the browser, and refuses a late completion', function (): void {
     $s = obStart($this->owner['headers']);
     obPost($this->owner['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", ['state' => $s['state'], 'error' => 'cancelled'])
