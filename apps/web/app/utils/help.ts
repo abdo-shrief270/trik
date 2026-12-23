@@ -9,33 +9,53 @@
  */
 export const HELP_GUIDES = [
   'getting-started',
+  'guided-setup',
   'connect-whatsapp',
   'message-templates',
   'connect-store',
   'custom-store-api',
   'developer-api',
   'confirmation-rules',
+  'payments',
   'confirmation-board',
   'call-queue',
   'address-capture',
   'refusal-risk',
   'inbox',
   'quick-replies',
+  'comments',
+  'notifications',
+  'command-bar',
   'orders',
+  'courier-labels',
+  'returns',
   'customers',
+  'segments',
+  'deals',
+  'tasks',
+  'products',
   'shipping-updates',
   'team-and-roles',
+  'account-security',
   'team-and-hours',
+  'live-team',
+  'quality-and-targets',
   'audit-log',
   'workspace-settings',
   'results',
   'reports',
+  'profit',
+  'ad-results',
+  'courier-report',
   'costs-and-budget',
   'campaigns',
+  'automations',
+  'ai-agent',
   'chat-links',
   'billing',
   'privacy-requests',
   'get-support',
+  'features',
 ] as const
 export type HelpGuide = (typeof HELP_GUIDES)[number]
 
@@ -43,6 +63,7 @@ export type HelpGuide = (typeof HELP_GUIDES)[number]
 export const HELP_TOPICS = {
   index: { guide: null },
   'getting-started': { guide: 'getting-started' },
+  'guided-setup': { guide: 'guided-setup' },
   'connect-whatsapp': { guide: 'connect-whatsapp' },
   'whatsapp-problems': { guide: 'connect-whatsapp', anchor: 'problems' },
   'number-health': { guide: 'connect-whatsapp', anchor: 'number-health' },
@@ -62,6 +83,9 @@ export const HELP_TOPICS = {
   'developer-keys': { guide: 'developer-api', anchor: 'keys' },
   'developer-webhooks': { guide: 'developer-api', anchor: 'webhooks' },
   'confirmation-rules': { guide: 'confirmation-rules' },
+  payments: { guide: 'payments' },
+  'payment-links': { guide: 'payments', anchor: 'links' },
+  deposits: { guide: 'payments', anchor: 'deposits' },
   'confirmation-board': { guide: 'confirmation-board' },
   'board-stages': { guide: 'confirmation-board', anchor: 'tabs' },
   'board-row': { guide: 'confirmation-board', anchor: 'read-a-row' },
@@ -77,9 +101,17 @@ export const HELP_TOPICS = {
   'inbox-snooze': { guide: 'inbox', anchor: 'snooze' },
   'inbox-collision': { guide: 'inbox', anchor: 'collision' },
   'quick-replies': { guide: 'quick-replies' },
+  comments: { guide: 'comments' },
+  'comment-rules': { guide: 'comments', anchor: 'rules' },
+  notifications: { guide: 'notifications' },
+  'command-bar': { guide: 'command-bar' },
   orders: { guide: 'orders' },
   'change-requests': { guide: 'orders', anchor: 'change-requests' },
   'order-shipping': { guide: 'orders', anchor: 'shipping' },
+  'courier-labels': { guide: 'courier-labels' },
+  'courier-accounts': { guide: 'courier-labels', anchor: 'accounts' },
+  returns: { guide: 'returns' },
+  'delivery-rescue': { guide: 'returns', anchor: 'rescue' },
   customers: { guide: 'customers' },
   'customer-value': { guide: 'customers', anchor: 'value' },
   'customer-flags': { guide: 'customers', anchor: 'flags' },
@@ -87,16 +119,26 @@ export const HELP_TOPICS = {
   'customer-fields': { guide: 'customers', anchor: 'custom-fields' },
   'customer-import': { guide: 'customers', anchor: 'import' },
   'customer-export': { guide: 'customers', anchor: 'export' },
+  duplicates: { guide: 'customers', anchor: 'duplicates' },
+  segments: { guide: 'segments' },
+  deals: { guide: 'deals' },
+  tasks: { guide: 'tasks' },
+  products: { guide: 'products' },
+  'stock-alerts': { guide: 'products', anchor: 'stock-alerts' },
   'shipping-updates': { guide: 'shipping-updates' },
   'review-request': { guide: 'shipping-updates', anchor: 'review-request' },
   'team-and-roles': { guide: 'team-and-roles' },
   roles: { guide: 'team-and-roles', anchor: 'roles' },
+  'account-security': { guide: 'account-security' },
+  'two-step': { guide: 'account-security', anchor: 'two-step' },
   'team-and-hours': { guide: 'team-and-hours' },
   'working-hours': { guide: 'team-and-hours', anchor: 'working-hours' },
   'auto-messages': { guide: 'team-and-hours', anchor: 'auto-messages' },
   'auto-assignment': { guide: 'team-and-hours', anchor: 'auto-assignment' },
   'response-targets': { guide: 'team-and-hours', anchor: 'response-targets' },
   'agent-status': { guide: 'team-and-hours', anchor: 'agent-status' },
+  'live-team': { guide: 'live-team' },
+  'quality-and-targets': { guide: 'quality-and-targets' },
   'audit-log': { guide: 'audit-log' },
   'workspace-settings': { guide: 'workspace-settings' },
   'workspace-switch': { guide: 'workspace-settings', anchor: 'switch-workspace' },
@@ -109,12 +151,21 @@ export const HELP_TOPICS = {
   'reports-agents': { guide: 'reports', anchor: 'agents' },
   'reports-campaigns': { guide: 'reports', anchor: 'campaign-results' },
   'reports-email': { guide: 'reports', anchor: 'email' },
+  profit: { guide: 'profit' },
+  'product-costs': { guide: 'profit', anchor: 'product-costs' },
+  'ad-results': { guide: 'ad-results' },
+  'courier-report': { guide: 'courier-report' },
   'costs-and-budget': { guide: 'costs-and-budget' },
   'cost-budget': { guide: 'costs-and-budget', anchor: 'budget' },
   'cost-free': { guide: 'costs-and-budget', anchor: 'free' },
   'cost-estimate': { guide: 'costs-and-budget', anchor: 'campaign-estimate' },
   campaigns: { guide: 'campaigns' },
   'campaign-consent': { guide: 'campaigns', anchor: 'consent' },
+  automations: { guide: 'automations' },
+  'automation-recipes': { guide: 'automations', anchor: 'recipes' },
+  'automation-runs': { guide: 'automations', anchor: 'runs' },
+  'ai-agent': { guide: 'ai-agent' },
+  'ai-knowledge': { guide: 'ai-agent', anchor: 'knowledge' },
   'chat-links': { guide: 'chat-links' },
   'website-button': { guide: 'chat-links', anchor: 'website-button' },
   'conversation-source': { guide: 'chat-links', anchor: 'conversation-source' },
@@ -125,6 +176,7 @@ export const HELP_TOPICS = {
   'billing-export': { guide: 'billing', anchor: 'export' },
   'privacy-requests': { guide: 'privacy-requests' },
   'get-support': { guide: 'get-support' },
+  features: { guide: 'features' },
 } as const satisfies Record<string, { guide: HelpGuide | null; anchor?: string }>
 export type HelpTopic = keyof typeof HELP_TOPICS
 
@@ -148,35 +200,63 @@ export function helpUrl(topic: HelpTopic, locale: string): string {
 /** The guide that explains the screen at `path` (the Help menu's "About this page" link), if there is one. */
 export function helpTopicForPath(path: string): HelpTopic | null {
   const under = (p: string) => path === p || path.startsWith(`${p}/`)
+  if (under('/setup')) return 'guided-setup'
   if (under('/confirmations/settings')) return 'confirmation-rules'
   if (under('/confirmations/calls')) return 'call-queue'
+  if (under('/settings/profile') || under('/settings/security')) return 'account-security'
+  if (under('/settings/features')) return 'features'
   if (under('/settings/team-hours')) return 'team-and-hours'
   if (under('/settings/team')) return 'team-and-roles'
   if (under('/settings/audit')) return 'audit-log'
   if (under('/settings/workspace')) return 'workspace-settings'
   if (under('/settings/billing') || under('/settings/organisation/billing')) return 'billing'
   if (under('/settings/organisation')) return 'organisation'
+  if (under('/settings/whatsapp-problems')) return 'whatsapp-problems'
   if (under('/settings/whatsapp')) return 'connect-whatsapp'
+  if (under('/settings/social')) return 'comments'
+  if (under('/settings/website-chat')) return 'website-button'
   if (under('/settings/chat-links')) return 'chat-links'
   if (under('/settings/stores')) return 'connect-store'
   if (under('/settings/risk')) return 'refusal-risk'
   if (under('/settings/shipping')) return 'shipping-updates'
+  if (under('/settings/payments')) return 'payments'
+  if (under('/settings/ai')) return 'ai-agent'
+  if (under('/settings/selling')) return 'products'
   if (under('/settings/privacy')) return 'privacy-requests'
   if (under('/settings/quick-replies')) return 'quick-replies'
   if (under('/settings/tags')) return 'inbox-tags'
   if (under('/settings/custom-fields')) return 'customer-fields'
   if (under('/settings/developers')) return 'developer-api'
+  if (under('/settings/message-costs/products')) return 'product-costs'
   if (under('/settings/message-costs')) return 'costs-and-budget'
   if (under('/settings/report-emails')) return 'reports-email'
   if (under('/contacts/import')) return 'customer-import'
+  if (under('/contacts/duplicates')) return 'duplicates'
+  if (under('/contacts/segments')) return 'segments'
+  if (under('/contacts/deals')) return 'deals'
+  if (under('/contacts/tasks')) return 'tasks'
   if (under('/contacts')) return 'customers'
+  if (under('/products')) return 'products'
+  if (under('/inbox/comments')) return 'comments'
   if (under('/inbox')) return 'inbox'
+  if (under('/notifications')) return 'notifications'
   if (under('/confirmations')) return 'confirmation-board'
+  if (under('/orders/returns')) return 'returns'
+  if (under('/orders/labels')) return 'courier-labels'
   if (under('/orders')) return 'orders'
   if (under('/campaigns/consent')) return 'campaign-consent'
   if (under('/campaigns')) return 'campaigns'
+  if (under('/automations')) return 'automations'
   if (under('/results') || under('/reports/confirmation')) return 'results'
   if (under('/reports/costs')) return 'costs-and-budget'
+  if (under('/reports/profit')) return 'profit'
+  if (under('/reports/ads')) return 'ad-results'
+  if (under('/reports/couriers')) return 'courier-report'
+  if (under('/reports/funnel')) return 'reports-funnel'
+  if (under('/reports/campaigns')) return 'reports-campaigns'
+  if (under('/reports/agents/live')) return 'live-team'
+  if (under('/reports/agents/quality')) return 'quality-and-targets'
+  if (under('/reports/agents')) return 'reports-agents'
   if (under('/reports')) return 'reports'
   if (under('/support')) return 'get-support'
   if (path === '/') return 'getting-started'

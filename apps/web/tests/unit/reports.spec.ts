@@ -354,7 +354,7 @@ describe('reports in the shell', () => {
 
   it('each page opens its own guide', () => {
     expect(helpTopicForPath('/reports')).toBe('reports')
-    expect(helpTopicForPath('/reports/funnel')).toBe('reports')
+    expect(helpTopicForPath('/reports/funnel')).toBe('reports-funnel')
     expect(helpTopicForPath('/reports/costs')).toBe('costs-and-budget')
     expect(helpTopicForPath('/reports/confirmation')).toBe('results')
     expect(helpTopicForPath('/results')).toBe('results')
