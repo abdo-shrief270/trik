@@ -25,7 +25,7 @@ beforeEach(function (): void {
     }
 });
 
-function returned(array $headers, string $query = ''): array
+function returnQueue(array $headers, string $query = ''): array
 {
     return collect(inboxAs($headers)->getJson('/v1/returns?'.$query)->assertOk()->json('data'))->pluck('order_number')->sort()->values()->all();
 }
@@ -38,12 +38,12 @@ it('names the order, the customer and the courier in each row, never the phone',
 
 it('filters by status, kind, reason and courier, and counts each under the others', function (): void {
     $h = $this->owner['headers'];
-    expect(returned($h, 'status=open'))->toBe(['R1', 'R2', 'R4'])
-        ->and(returned($h, 'status=refunded'))->toBe(['R3'])
-        ->and(returned($h, 'kind=exchange'))->toBe(['R2'])
-        ->and(returned($h, 'reason=size'))->toBe(['R1', 'R2'])
-        ->and(returned($h, 'courier=bosta'))->toBe(['R1', 'R3'])
-        ->and(returned($h, 'courier=bosta&reason=size'))->toBe(['R1']);
+    expect(returnQueue($h, 'status=open'))->toBe(['R1', 'R2', 'R4'])
+        ->and(returnQueue($h, 'status=refunded'))->toBe(['R3'])
+        ->and(returnQueue($h, 'kind=exchange'))->toBe(['R2'])
+        ->and(returnQueue($h, 'reason=size'))->toBe(['R1', 'R2'])
+        ->and(returnQueue($h, 'courier=bosta'))->toBe(['R1', 'R3'])
+        ->and(returnQueue($h, 'courier=bosta&reason=size'))->toBe(['R1']);
 
     $counts = inboxAs($h)->getJson('/v1/returns?status=open')->json('counts');
     expect($counts['open'])->toBe(3)->and($counts['status']['refunded'])->toBe(1) // its own filter doesn't empty it
@@ -55,6 +55,6 @@ it('filters by status, kind, reason and courier, and counts each under the other
         inboxAs($h)->getJson('/v1/returns?'.$bad)->assertUnprocessable();
     }
     $other = ownerWithWorkspace('Other');
-    expect(returned($other['headers']))->toBe([])->and(inboxAs($other['headers'])->getJson('/v1/returns')->json('counts.open'))->toBe(0);
+    expect(returnQueue($other['headers']))->toBe([])->and(inboxAs($other['headers'])->getJson('/v1/returns')->json('counts.open'))->toBe(0);
     inboxAs(teammate($this->ws, WorkspaceRole::Custom)['headers'])->getJson('/v1/returns')->assertForbidden();
 });

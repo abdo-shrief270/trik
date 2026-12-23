@@ -39,20 +39,20 @@ beforeEach(function (): void {
     $this->waived = $make('#4', ['status' => OrderStatus::Confirmed, 'deposit_status' => 'waived', 'customer_name' => 'Ziad', 'customer_phone' => '201011110004']);
 });
 
-function listed(array $headers, string $query): array
+function listedOrders(array $headers, string $query): array
 {
     app(PermissionGate::class)->forget();
 
     return collect(inboxAs($headers)->getJson('/v1/orders?'.$query)->assertOk()->json('data'))->pluck('number')->sort()->values()->all();
 }
 
-function profitOf(string $ws, Order $order, int $profit, string $outcome = 'delivered'): void
+function listProfit(string $ws, Order $order, int $profit, string $outcome = 'delivered'): void
 {
     inWs($ws, fn () => DB::table('profit_orders')->insert(['order_id' => $order->id, 'workspace_id' => $ws, 'day' => now()->toDateString(), 'status' => 'x',
         'outcome' => $outcome, 'currency' => 'EGP', 'profit' => $profit, 'computed_at' => now()]));
 }
 
-function exportOrders(array $headers, array $body): TestResponse
+function requestOrderExport(array $headers, array $body): TestResponse
 {
     app(PermissionGate::class)->forget();
 
@@ -61,13 +61,13 @@ function exportOrders(array $headers, array $body): TestResponse
 
 it('filters by payment, courier, store and day', function (): void {
     $h = $this->owner['headers'];
-    expect(listed($h, 'payment=cod'))->toBe(['#1', '#4']) // a waived deposit is plain cash on delivery again
-        ->and(listed($h, 'payment=deposit'))->toBe(['#3'])
-        ->and(listed($h, 'payment=prepaid,deposit'))->toBe(['#2', '#3'])
-        ->and(listed($h, 'courier=bosta'))->toBe(['#1'])
-        ->and(listed($h, 'courier=bosta,jt'))->toBe(['#1', '#2'])
-        ->and(listed($h, 'source=chat'))->toBe(['#2'])
-        ->and(listed($h, 'payment=cod&courier=jt'))->toBe([]);
+    expect(listedOrders($h, 'payment=cod'))->toBe(['#1', '#4']) // a waived deposit is plain cash on delivery again
+        ->and(listedOrders($h, 'payment=deposit'))->toBe(['#3'])
+        ->and(listedOrders($h, 'payment=prepaid,deposit'))->toBe(['#2', '#3'])
+        ->and(listedOrders($h, 'courier=bosta'))->toBe(['#1'])
+        ->and(listedOrders($h, 'courier=bosta,jt'))->toBe(['#1', '#2'])
+        ->and(listedOrders($h, 'source=chat'))->toBe(['#2'])
+        ->and(listedOrders($h, 'payment=cod&courier=jt'))->toBe([]);
 
     foreach (['payment=card', 'source=amazon', 'placed_from=yesterday', 'q=x', 'profit=maybe', 'courier='.urlencode("a';drop")] as $bad) {
         inboxAs($h)->getJson('/v1/orders?'.$bad)->assertUnprocessable();
@@ -78,22 +78,22 @@ it('reads days in the workspace\'s own time zone, the last one included', functi
     // 23:30 UTC on the 1st is 01:30 on the 2nd in Cairo (winter)
     inWs($this->ws, fn () => Order::query()->whereKey($this->cod->id)->update(['placed_at' => '2026-12-01 23:30:00']));
     $h = $this->owner['headers'];
-    expect(listed($h, 'placed_from=2026-12-02&placed_to=2026-12-02'))->toBe(['#1'])
-        ->and(listed($h, 'placed_from=2026-12-01&placed_to=2026-12-01'))->toBe([]);
+    expect(listedOrders($h, 'placed_from=2026-12-02&placed_to=2026-12-02'))->toBe(['#1'])
+        ->and(listedOrders($h, 'placed_from=2026-12-01&placed_to=2026-12-01'))->toBe([]);
 });
 
 it('finds an order by its number, tracking number, name or phone, never by phone for people who see it masked', function (): void {
     $h = $this->owner['headers'];
-    expect(listed($h, 'q='.urlencode('#3')))->toBe(['#3'])
-        ->and(listed($h, 'q=TRK-1'))->toBe(['#1'])
-        ->and(listed($h, 'q='.urlencode('مني')))->toBe(['#1']) // another way to write the same letter
-        ->and(listed($h, 'q=01011110002'))->toBe(['#2'])
-        ->and(listed($h, 'q=nothing-like-it'))->toBe([]);
+    expect(listedOrders($h, 'q='.urlencode('#3')))->toBe(['#3'])
+        ->and(listedOrders($h, 'q=TRK-1'))->toBe(['#1'])
+        ->and(listedOrders($h, 'q='.urlencode('مني')))->toBe(['#1']) // another way to write the same letter
+        ->and(listedOrders($h, 'q=01011110002'))->toBe(['#2'])
+        ->and(listedOrders($h, 'q=nothing-like-it'))->toBe([]);
 
     $readOnly = teammate($this->ws, WorkspaceRole::ReadOnly);
     $masked = inboxAs($readOnly['headers'])->getJson('/v1/orders?q=TRK-1')->assertOk()->json('data.0.customer.phone');
     if (str_contains((string) $masked, '•')) {
-        expect(listed($readOnly['headers'], 'q=01011110002'))->toBe([]);
+        expect(listedOrders($readOnly['headers'], 'q=01011110002'))->toBe([]);
     }
 });
 
@@ -133,15 +133,15 @@ it('counts every filter value under the other filters, in one cached query', fun
 });
 
 it('shows and filters by net profit only for people who may see it', function (): void {
-    profitOf($this->ws, $this->cod, 31800);
-    profitOf($this->ws, $this->prepaid, -9500, 'open');
+    listProfit($this->ws, $this->cod, 31800);
+    listProfit($this->ws, $this->prepaid, -9500, 'open');
     $h = $this->owner['headers'];
 
     $rows = collect(inboxAs($h)->getJson('/v1/orders')->assertOk()->json('data'))->keyBy('number');
     expect($rows['#1']['net_profit'])->toBe(['amount' => 31800, 'currency' => 'EGP', 'estimated' => false])
         ->and($rows['#2']['net_profit'])->toBe(['amount' => -9500, 'currency' => 'EGP', 'estimated' => true])
         ->and($rows['#3']['net_profit'])->toBeNull(); // not computed yet
-    expect(listed($h, 'profit=loss'))->toBe(['#2'])->and(listed($h, 'profit=profitable'))->toBe(['#1']);
+    expect(listedOrders($h, 'profit=loss'))->toBe(['#2'])->and(listedOrders($h, 'profit=profitable'))->toBe(['#1']);
     expect(inboxAs($h)->getJson('/v1/orders/counts')->json('data.profit'))->toBe(['profitable' => 1, 'loss' => 1])
         ->and(inboxAs($h)->getJson('/v1/orders/counts?profit=loss')->json('data.total'))->toBe(1);
 
@@ -165,9 +165,9 @@ describe('exports', function (): void {
 
     it('exports the filtered list as CSV, quoted against formulas, and emails a sign-in link', function (): void {
         inWs($this->ws, fn () => Order::query()->whereKey($this->cod->id)->update(['customer_name' => '=HYPERLINK("https://evil.example")']));
-        profitOf($this->ws, $this->cod, -9500);
+        listProfit($this->ws, $this->cod, -9500);
 
-        $export = exportOrders($this->owner['headers'], ['kind' => 'orders', 'courier' => 'bosta'])->assertStatus(202)->json('data');
+        $export = requestOrderExport($this->owner['headers'], ['kind' => 'orders', 'courier' => 'bosta'])->assertStatus(202)->json('data');
         $ready = inboxAs($this->owner['headers'])->getJson('/v1/orders/exports')->assertOk()->json('data.0');
         expect($ready['id'])->toBe($export['id'])->and($ready['status'])->toBe('ready')->and($ready['rows'])->toBe(1);
 
@@ -180,36 +180,36 @@ describe('exports', function (): void {
     });
 
     it('exports the board\'s open columns, or one of them', function (): void {
-        exportOrders($this->owner['headers'], ['kind' => 'board'])->assertStatus(202);
+        requestOrderExport($this->owner['headers'], ['kind' => 'board'])->assertStatus(202);
         expect(inWs($this->ws, fn () => OrderExport::query()->latest('created_at')->first()?->rows))->toBe(1); // only #3 still waits
-        exportOrders($this->owner['headers'], ['kind' => 'board', 'stage' => 'confirmed', 'min_total' => 0])->assertStatus(202);
+        requestOrderExport($this->owner['headers'], ['kind' => 'board', 'stage' => 'confirmed', 'min_total' => 0])->assertStatus(202);
         expect(inWs($this->ws, fn () => OrderExport::query()->orderByDesc('id')->first()?->rows))->toBe(3);
-        exportOrders($this->owner['headers'], ['kind' => 'everything'])->assertUnprocessable();
-        exportOrders($this->owner['headers'], ['kind' => 'board', 'stage' => 'nope'])->assertUnprocessable();
+        requestOrderExport($this->owner['headers'], ['kind' => 'everything'])->assertUnprocessable();
+        requestOrderExport($this->owner['headers'], ['kind' => 'board', 'stage' => 'nope'])->assertUnprocessable();
     });
 
     it('is for owners and admins, inside their workspace, behind its flag, a few times a day', function (): void {
         foreach ([WorkspaceRole::Agent, WorkspaceRole::Supervisor, WorkspaceRole::ReadOnly] as $role) {
             $who = teammate($this->ws, $role);
-            exportOrders($who['headers'], ['kind' => 'orders'])->assertForbidden();
+            requestOrderExport($who['headers'], ['kind' => 'orders'])->assertForbidden();
             inboxAs($who['headers'])->getJson('/v1/orders/exports')->assertForbidden();
         }
-        $id = exportOrders($this->owner['headers'], ['kind' => 'orders'])->assertStatus(202)->json('data.id');
+        $id = requestOrderExport($this->owner['headers'], ['kind' => 'orders'])->assertStatus(202)->json('data.id');
         $other = ownerWithWorkspace('Other');
         inboxAs($other['headers'])->getJson("/v1/orders/exports/{$id}/download")->assertNotFound();
         inboxAs($other['headers'])->getJson('/v1/orders/exports')->assertOk()->assertJsonCount(0, 'data');
         inboxAs($this->owner['headers'])->postJson('/v1/orders/exports', ['kind' => 'orders'])->assertStatus(400); // no Idempotency-Key
 
         config(['orders.exports.per_day' => 1]);
-        exportOrders($this->owner['headers'], ['kind' => 'orders'])->assertStatus(429)->assertJsonPath('code', 'export-limit');
+        requestOrderExport($this->owner['headers'], ['kind' => 'orders'])->assertStatus(429)->assertJsonPath('code', 'export-limit');
         config(['trik.features.order_exports' => 'none']);
-        exportOrders($this->owner['headers'], ['kind' => 'orders'])->assertNotFound();
+        requestOrderExport($this->owner['headers'], ['kind' => 'orders'])->assertNotFound();
     });
 
     it('checks again what the requester may see when the file is built', function (): void {
         Queue::fake([BuildOrderExport::class]);
         $second = teammate($this->ws, WorkspaceRole::Admin);
-        $id = exportOrders($second['headers'], ['kind' => 'orders'])->assertStatus(202)->json('data.id');
+        $id = requestOrderExport($second['headers'], ['kind' => 'orders'])->assertStatus(202)->json('data.id');
         WorkspaceMember::query()->where('workspace_id', $this->ws)->where('user_id', $second['user']->id)->first()?->update(['role' => WorkspaceRole::Agent]);
         app(PermissionGate::class)->forget();
 
@@ -219,7 +219,7 @@ describe('exports', function (): void {
     });
 
     it('deletes the file when it expires, and at once when a customer is erased', function (): void {
-        $id = exportOrders($this->owner['headers'], ['kind' => 'orders', 'q' => 'Hana'])->assertStatus(202)->json('data.id');
+        $id = requestOrderExport($this->owner['headers'], ['kind' => 'orders', 'q' => 'Hana'])->assertStatus(202)->json('data.id');
         expect(Storage::disk('local')->allFiles())->toHaveCount(1);
         $this->travel(73)->hours();
         inboxAs($this->owner['headers'])->getJson("/v1/orders/exports/{$id}/download")->assertStatus(410);
@@ -227,7 +227,7 @@ describe('exports', function (): void {
             ->and(Storage::disk('local')->allFiles())->toBe([])
             ->and(inWs($this->ws, fn () => OrderExport::query()->find($id)?->filters))->toBe([]); // the searched name is gone too
 
-        exportOrders($this->owner['headers'], ['kind' => 'orders'])->assertStatus(202);
+        requestOrderExport($this->owner['headers'], ['kind' => 'orders'])->assertStatus(202);
         expect(Storage::disk('local')->allFiles())->toHaveCount(1);
         $redacted = inWs($this->ws, fn () => app(OrdersPersonalData::class)->redact(new DataSubject(phones: ['201011110001'], erase: true)));
         expect($redacted)->toBe(1)->and(Storage::disk('local')->allFiles())->toBe([]);

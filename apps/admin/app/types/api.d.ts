@@ -15817,6 +15817,11 @@ export interface components {
              * @description The WhatsApp number (#267)
              */
             number?: string;
+            /**
+             * @description As the list's `order` filter (W1)
+             * @enum {string}
+             */
+            order?: "none" | "any" | "awaiting_confirmation" | "awaiting_deposit" | "high_risk" | "no_reply" | "delivery_issue";
         };
         /**
          * InboxView
