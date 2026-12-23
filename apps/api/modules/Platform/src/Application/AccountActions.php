@@ -74,6 +74,16 @@ final class AccountActions
         return $count;
     }
 
+    /** Ends a sign-in lock (ui-refresh H7). Audited as user.unlocked with whether it was locked. */
+    public function unlockSignIn(string $userId, string $reason): bool
+    {
+        $this->guardUser($userId);
+        $was = $this->accounts->unlockSignIn($userId);
+        $this->record('user.unlocked', ['user', $userId], null, $reason, ['was_locked' => $was]);
+
+        return $was;
+    }
+
     /**
      * At most RESEND_PER_HOUR per target account, whoever asks (the seller's own route has throttle:6,1): a staff
      * account can't be used to mail-bomb an address. Refused tries aren't counted or audited.

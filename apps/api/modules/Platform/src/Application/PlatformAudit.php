@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Modules\Platform\Infrastructure\Models\AuditEvent;
 
 /**
@@ -35,6 +36,9 @@ final class PlatformAudit
     ): void {
         $context = app(StaffContext::class);
         $http = $request === null && ! app()->runningInConsole() ? app(Request::class) : null;
+        $route = $request === null ? app(Request::class)->route() : null;
+        // on a route that needs a fresh code (`platform.step-up`): the audit log's "needed step-up" filter (ui-refresh H19)
+        $stepUp = $route instanceof Route && in_array('platform.step-up', $route->gatherMiddleware(), true);
 
         AuditEvent::query()->create([
             'at' => now(),
@@ -46,13 +50,13 @@ final class PlatformAudit
             'workspace_id' => $workspaceId,
             'organization_id' => $organizationId,
             'reason' => $reason !== null ? mb_substr($reason, 0, 1000) : null,
-            'request' => $request ?? ($http === null ? ['via' => 'console'] : [
+            'request' => ($stepUp ? ['step_up' => true] : []) + ($request ?? ($http === null ? ['via' => 'console'] : [
                 'method' => $http->method(),
                 'path' => '/'.ltrim($http->path(), '/'),
                 'ip' => $http->ip(),
                 'user_agent' => mb_substr((string) $http->userAgent(), 0, 255),
                 'access_email' => $http->header(self::ON_BEHALF_HEADER),
-            ]),
+            ])),
             'data' => $data,
         ]);
     }

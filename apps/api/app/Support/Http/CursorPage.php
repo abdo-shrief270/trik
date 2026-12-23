@@ -25,7 +25,8 @@ final class CursorPage
      * The validated cursor of the request. Cursors are client input: every value is checked
      * against the type of the column it pages on, so a crafted cursor answers 400, not 500.
      *
-     * @param  array<string, 'datetime'|'uuid'|'int'>  $columns  ordering columns and their types
+     * @param  array<string, 'datetime'|'uuid'|'int'>  $columns  ordering columns and their types, spelled as in the
+     *                                                           query's orderBy (`w.created_at`, alias included)
      */
     public static function cursor(Request $request, array $columns): ?Cursor
     {
