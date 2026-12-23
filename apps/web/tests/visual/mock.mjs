@@ -587,7 +587,7 @@ function reportsPack(pathname, method, state, url = '') {
 const REPORT_PERMS = ['analytics.performance.view', 'message_costs.budget.manage']
 
 // the settings sections of the UI refresh (S11, S12, S17 to S20, S22, S27, S28): an owner sees and changes all of them
-const SETTINGS_REFRESH_PERMS = ['channels.accounts.view', 'channels.accounts.manage', 'channels.comments.view', 'channels.comments.rules', 'payments.accounts.view', 'payments.accounts.manage', 'ai.settings.view', 'ai.settings.manage', 'selling.settings.view', 'selling.settings.manage', 'developer.api.manage', 'profit.finance.read', 'profit.costs.manage', 'couriers.accounts.view', 'couriers.accounts.manage', 'compliance.retention.view', 'compliance.retention.manage', 'workspace.branches.view', 'workspace.branches.manage', 'commerce.catalog.view', 'commerce.catalog.manage']
+const SETTINGS_REFRESH_PERMS = ['channels.accounts.view', 'channels.accounts.manage', 'channels.comments.view', 'channels.comments.rules', 'payments.accounts.view', 'payments.accounts.manage', 'ai.settings.view', 'ai.settings.manage', 'selling.settings.view', 'selling.settings.manage', 'developer.api.manage', 'profit.finance.read', 'profit.costs.manage', 'couriers.accounts.view', 'couriers.accounts.manage', 'couriers.scorecard.view', 'couriers.settlements.view', 'couriers.settlements.manage', 'selling.carts.manage', 'compliance.retention.view', 'compliance.retention.manage', 'workspace.branches.view', 'workspace.branches.manage', 'commerce.catalog.view', 'commerce.catalog.manage']
 
 function sellerHandlers(state, locale = 'ar') {
   const fresh = state === 'firstrun' || state === 'empty'
@@ -674,6 +674,45 @@ function settingsScreens(pathname, method) {
   if (pathname === '/organization/reports/brands') {
     const brand = (i, placed, confirmed, delivered, usd) => ({ workspace_id: WORKSPACES[i], name: ['بيت القطن', 'Nile Gadgets', 'عطور الشرق'][i], stages: { placed }, rates: { confirmed, delivered }, message_costs: { messages: placed * 4, billable: placed * 2, free: placed * 2, cost_micros: usd * 1_000_000 } })
     return ok({ from: '2026-12-08', to: '2026-12-22', timezone: 'Africa/Cairo', brands: [brand(0, 742, 0.78, 0.81, 41), brand(1, 214, 0.71, 0.76, 9.8), brand(2, 96, 0.8, 0.84, 5.2)], totals: { stages: { placed: 1052 }, rates: { confirmed: 0.767, delivered: 0.8 }, message_costs: { cost_micros: 56_000_000 } }, hidden: 0 })
+  }
+  if (pathname === '/confirmation/settings') {
+    return ok({
+      enabled: true, number_id: null, template_name: 'order_confirmation_ar', template_language: 'ar', reminder_template_name: null, reminder_after_minutes: 120, max_reminders: 1, escalate_after_minutes: 120,
+      confirmed_reply: 'تمام! طلبك اتأكد وهيتشحن خلال يومين.', cancelled_reply: 'تم إلغاء الطلب. لو غيرتي رأيك كلمينا في أي وقت.', change_reply: 'تمام، قوليلي عايزة تغيري إيه؟', address_capture: true, address_template_name: 'order_followup', change_options: true,
+      ladder: { quiet_hours: '22:00-09:00', stop_on_reply: true }, risk_actions: { deposit_at: 60, call_at: 80, hold_at: null }, checks: { enabled: true, duplicate_window_hours: 24, duplicate_action: 'call', sms_fallback: false },
+      deposits: { mode: 'fixed', value: 20000, methods: ['manual', 'link'], instructions: 'InstaPay: beitelotn@instapay\nابعتي صورة التحويل هنا بعد الدفع.', expiry_hours: 24 },
+      upsell: { enabled: true, offers: [{ title: 'إيشارب حرير', sku: 'SCF-01', price: 18000 }, { title: 'تغليف هدية', sku: 'GFT-00', price: 3500 }] }, calls: { retry_minutes: 30, max_attempts: 3, team_id: null },
+    })
+  }
+  if (pathname === '/risk/settings') {
+    const weights = { baseline: 10, first_order: 10, refused_before: 25, cancelled_before: 10, unreachable_before: 10, delivered_before: -5, high_value: 15, address_incomplete: 15, address_flagged: 10, late_night: 5 }
+    return ok({ threshold: 60, weights: { ...weights, baseline: 15, cancelled_before: 12 }, defaults: { threshold: 70, weights } })
+  }
+  if (/^\/orders\/[^/]+\/risk$/.test(pathname)) {
+    const reason = (code, points, ar, en) => ({ code, points, params: {}, text: { ar, en } })
+    const reasons = [reason('refused_before', 50, 'رفض طلبين قبل كده', 'Refused 2 orders before'), reason('baseline', 15, 'نقطة البداية', 'Starting point'), reason('cancelled_before', 12, 'لغى طلب قبل كده', 'Cancelled 1 order before'), reason('delivered_before', -5, 'استلم طلب قبل كده', 'Received 1 order before')]
+    return ok({ score: 72, threshold: 60, flagged: true, top: reasons.filter((r) => r.code !== 'baseline').slice(0, 3), reasons, model: 'rules-v1', scored_at: ago(3) })
+  }
+  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['ASN', 'أسوان', 'Aswan']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+  // S16, S17: rates, courier accounts, the scorecard and the settlements
+  if (pathname === '/selling/shipping-rates' && method === 'GET') {
+    const rate = (i, governorate, district, name, fee, kg, free, min, max, active = true) => ({ id: uuid('rate', i), governorate, district, name, base_fee: fee * 100, included_grams: 1000, per_kg_fee: kg * 100, free_over: free && free * 100, min_days: min, max_days: max, active, created_at: ago(900), updated_at: ago(400) })
+    return ok([rate(1, 'C', null, 'القاهرة والجيزة', 55, 10, 1500, 1, 2), rate(2, 'C', 'C.maadi', 'المعادي في نفس اليوم', 40, 10, 1000, 0, 1), rate(3, 'GZ', null, 'القاهرة والجيزة', 55, 10, 1500, 1, 2), rate(4, 'ALX', null, 'إسكندرية', 65, 12, 2000, 2, 3), rate(5, 'DK', null, 'الدلتا', 70, 12, null, 2, 4), rate(6, 'ASN', null, 'الصعيد', 95, 15, null, 4, 6, false), rate(7, null, null, 'باقي مصر', 80, 15, null, 3, 5)], { per_page: 100, next_cursor: null, prev_cursor: null })
+  }
+  if (pathname === '/selling/shipping/quote') return ok({ quoted: true, fee: 0, rate_id: uuid('rate', 2), min_days: 0, max_days: 1, free: true, weight_grams: 1800, district: 'C.maadi' })
+  if (pathname === '/selling/settings') return ok({ receipts_enabled: true, language: 'ar', default_weight_grams: 500, back_in_stock_template: 'order_followup', back_in_stock_template_language: 'ar', stock_alert_days: 30, checkout_links_enabled: true })
+  if (pathname === '/couriers/accounts' && method === 'GET') {
+    const account = (i, provider, name, label, extra) => ({ id: uuid('courier', i), provider, name, label, status: 'active', is_default: i === 1, last_error: null, webhook_url: `https://api.example.test/hooks/couriers/${provider}/c_8f2k${i}`, capabilities: ['labels', 'polling'], created_at: ago(1900), updated_at: ago(20), ...extra })
+    const providers = [['bosta', 'Bosta', ['api_key', 'business_location_id']], ['mylerz', 'Mylerz', ['api_key']], ['fake', 'Fake courier', ['api_key']]].map(([key, name, credentials]) => ({ key, name, credentials, capabilities: ['labels', 'polling'] }))
+    return ok([account(1, 'bosta', 'Bosta', 'مخزن القاهرة', { capabilities: ['labels', 'bulk_labels', 'polling', 'reschedule', 'settlements'] }), account(2, 'mylerz', 'Mylerz', 'إسكندرية والدلتا', { last_error: 'unauthorized' })], { providers })
+  }
+  if (pathname === '/couriers/scorecard') {
+    const row = (provider, governorate, shipments, rate, days, attempts, cash, fee, score) => ({ provider, governorate, area: null, shipments, in_transit: 12, delivered: Math.round(shipments * rate), refused: Math.round(shipments * (1 - rate)), delivery_rate: rate, refusal_rate: 1 - rate, avg_days_to_deliver: days, avg_attempts: attempts, avg_settlement_days: cash, cod_collected: shipments * 95000, fees: shipments * fee * 100, score })
+    return ok([row('bosta', 'C', 884, 0.91, 1.4, 1.2, 6, 52, 88), row('bosta', 'GZ', 412, 0.88, 1.8, 1.3, 6, 52, 82), row('bosta', 'ALX', 316, 0.84, 2.6, 1.5, 7, 60, 71), row('mylerz', 'ALX', 228, 0.9, 2.1, 1.2, 9, 58, 84), row('mylerz', 'DK', 176, 0.79, 3.4, 1.7, 9, 64, 58)], { from: '2026-09-25', to: '2026-12-23', suggestions: { decided: 2016, overridden: 142, override_rate: 0.07 } })
+  }
+  if (pathname === '/couriers/settlements' && method === 'GET') {
+    const paid = (i, provider, reference, on, source, lines, miss, cash, fees) => ({ id: uuid('settlement', i), account_id: uuid('courier', provider === 'bosta' ? 1 : 2), provider, reference, source, settled_on: on, lines, matched: lines - miss, unmatched: Array.from({ length: miss }, (_, n) => `7748120${n}`), cod_collected: cash * 100, fees: fees * 100, net: (cash - fees) * 100, currency: 'EGP', created_at: ago(80) })
+    return ok([paid(1, 'bosta', 'BST-1220', '2026-12-20', 'api', 312, 0, 298450, 16224), paid(2, 'bosta', 'BST-1213', '2026-12-13', 'api', 288, 3, 271900, 14976), paid(3, 'mylerz', 'MYL-1211', '2026-12-11', 'csv', 96, 0, 88300, 5568)], { per_page: 10, next_cursor: null, prev_cursor: null })
   }
   if (pathname === '/workspace/permissions/catalog') {
     const by = {}

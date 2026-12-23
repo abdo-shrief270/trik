@@ -14,7 +14,7 @@ export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'cont
  */
 export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns' | 'billing' | 'reports'
   // settings sections of the UI refresh (S11, S12, S18 to S20, S22, S28)
-  | 'instagram' | 'messenger' | 'webchat' | 'payment_links' | 'ai_agent' | 'ai_assist' | 'chat_commerce' | 'developer_api' | 'profit' | 'couriers'
+  | 'instagram' | 'messenger' | 'webchat' | 'payment_links' | 'deposits' | 'ai_agent' | 'ai_assist' | 'chat_commerce' | 'developer_api' | 'profit' | 'couriers'
 
 /** On everywhere unless Trik turns them off: shown while the list is loading, so the shell never starts empty. */
 export const CORE_FEATURES: readonly ShellFeature[] = ['inbox', 'orders']
@@ -286,7 +286,7 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'confirmation', to: '/confirmations/settings', icon: 'confirm', permission: 'confirmation.settings.view' },
       { id: 'risk', to: '/settings/risk', icon: 'alert', permission: 'risk.settings.view', feature: 'risk' },
       { id: 'shipping', to: '/settings/shipping', icon: 'truck', permission: 'couriers.settings.view' },
-      { id: 'payments', to: '/settings/payments', icon: 'card', permission: 'payments.accounts.view', feature: 'payment_links' },
+      { id: 'payments', to: '/settings/payments', icon: 'card', permission: 'payments.accounts.view', anyFeature: ['payment_links', 'deposits'] },
       { id: 'ai', to: '/settings/ai', icon: 'bolt', permission: 'ai.settings.view', anyFeature: ['ai_agent', 'ai_assist'] },
       { id: 'selling', to: '/settings/selling', icon: 'orders', permission: 'selling.settings.view', feature: 'chat_commerce' },
       // what WhatsApp costs, the monthly budget and its alerts (#133, #136)

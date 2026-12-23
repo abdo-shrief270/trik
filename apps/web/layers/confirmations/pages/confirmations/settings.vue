@@ -158,7 +158,7 @@ const ready = computed(() => !!draft.value && loaded.value && numbers.value.leng
           <UiSelect :model-value="String(draft.reminder_after_minutes)" class="w-full" :label="t('rules.reminderAfter')" hide-label :options="minuteOptions(draft.reminder_after_minutes)" :disabled="readOnly || !draft.max_reminders" @update:model-value="draft.reminder_after_minutes = Number($event)" />
         </SettingsRow>
         <SettingsRow :label="t('rules.maxReminders')">
-          <UiSelect :model-value="String(draft.max_reminders)" class="w-full" :label="t('rules.maxReminders')" hide-label :options="[0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n) }))" :disabled="readOnly" @update:model-value="draft.max_reminders = Number($event)" />
+          <UiSelect :model-value="String(draft.max_reminders)" class="w-full" :label="t('rules.maxReminders')" hide-label :options="withCurrent([0, 1, 2, 3, 4, 5], draft.max_reminders).map((n) => ({ value: String(n), label: String(n) }))" :disabled="readOnly" @update:model-value="draft.max_reminders = Number($event)" />
         </SettingsRow>
         <SettingsRow :label="t('rules.reminderTemplate')">
           <UiSelect :model-value="draft.reminder_template_name ?? ''" class="w-full" :label="t('rules.reminderTemplate')" hide-label :options="withLanguage(draft.reminder_template_name, t('rules.sameTemplate'))" :error="errors.reminder_template_name" :disabled="readOnly || !draft.max_reminders" @update:model-value="draft.reminder_template_name = $event || null" />
