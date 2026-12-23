@@ -11,6 +11,7 @@ use App\Support\Http\Problem;
 use App\Support\Privacy\PersonalDataMask;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -29,10 +30,13 @@ use Throwable;
  * (chunks of 1,000, flat memory), kept `contacts.exports.ttl_hours`; the requester is emailed a link to the contacts page,
  * where they download it signed in. Cells a spreadsheet would run as a formula are quoted (CsvWriter, SpreadsheetCell). At most
  * `contacts.exports.per_day` a day per workspace. Requests and downloads are audited. Phones and emails are in clear only
- * while the requester still holds contacts.pii.view when the file is built (#85), masked otherwise.
+ * while the requester still holds contacts.pii.view when the file is built (#85), masked otherwise; a file with them in
+ * clear is downloaded only by people who may see them (`authorizeDownload`).
  */
 final class ContactExports
 {
+    private const string FOLDER = 'contact-exports';
+
     public const array COLUMNS = ['phone', 'name', 'email', 'language', 'created_at', 'blocked', 'blocked_reason', 'flag_reason'];
 
     public function __construct(
@@ -82,16 +86,24 @@ final class ContactExports
         }
         $export->forceFill(['status' => 'running'])->save();
         $workspaceId = $this->tenant->require();
+        $path = self::path($export);
         $tmp = tempnam(sys_get_temp_dir(), 'trik-contacts-');
-        $out = $tmp !== false ? fopen($tmp, 'w') : false;
+        $out = $tmp !== false ? fopen($tmp, 'w+') : false;
+        if ($tmp !== false) {
+            @unlink($tmp); // only the open handle keeps it: customers' data never stays behind, even when the worker is killed
+        }
 
         try {
-            if ($tmp === false || $out === false) {
+            if ($out === false) {
                 throw new RuntimeException('No temporary file.');
             }
             // owners and admins hold contacts.pii.view, but the requester's role may have changed since (#85): checked now
             $access = $this->permissions->access($workspaceId, $export->requested_by);
-            $reveal = $access !== null && $this->registry->allows($access->grants, PersonalDataMask::PERMISSION);
+            $may = fn (string $permission): bool => $access !== null && $this->registry->allows($access->grants, $permission);
+            if (! $may('contacts.contacts.export')) {
+                throw new RuntimeException('The requester may no longer export contacts.');
+            }
+            $reveal = $may(PersonalDataMask::PERMISSION);
             $keys = array_keys($this->attributes->byKey());
             fwrite($out, CsvWriter::BOM); // Excel reads Arabic as UTF-8 with the byte-order mark
             CsvWriter::row($out, [...self::COLUMNS, ...$keys]); // custom field keys are the seller's text too
@@ -118,26 +130,27 @@ final class ContactExports
                         $rows++;
                     }
                 });
-            fclose($out);
-            $out = false;
-
-            $path = "contact-exports/{$workspaceId}/{$export->id}.csv";
-            $stream = fopen($tmp, 'r');
-            Storage::disk($export->disk)->put($path, $stream === false ? '' : $stream);
-            if (is_resource($stream)) {
-                fclose($stream);
+            fflush($out);
+            $size = (int) (fstat($out)['size'] ?? 0);
+            rewind($out);
+            if (Storage::disk($export->disk)->put($path, $out) === false) {
+                throw new RuntimeException('The file could not be stored.');
             }
-            $export->forceFill(['status' => 'ready', 'path' => $path, 'size' => (int) filesize($tmp), 'rows' => $rows, 'ready_at' => now(),
-                'expires_at' => now()->addHours(max(1, (int) config('contacts.exports.ttl_hours', 72)))])->save();
+            // still wanted: a customer erased while it was built takes it back (forgetFiles)
+            $kept = ContactExport::query()->whereKey($export->id)->where('status', 'running')->update(['status' => 'ready', 'path' => $path, 'with_pii' => $reveal,
+                'size' => $size, 'rows' => $rows, 'ready_at' => now(), 'expires_at' => now()->addHours(max(1, (int) config('contacts.exports.ttl_hours', 72)))]);
+            $export->refresh();
+            if ($kept === 0) {
+                Storage::disk($export->disk)->delete($path);
+
+                return $export;
+            }
         } catch (Throwable $e) {
-            $export->forceFill(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 255)])->save();
+            $this->failed($export->id, $e->getMessage());
             throw $e;
         } finally {
             if (is_resource($out)) {
                 fclose($out);
-            }
-            if ($tmp !== false) {
-                @unlink($tmp);
             }
         }
 
@@ -146,19 +159,66 @@ final class ContactExports
         return $export;
     }
 
-    /** Deletes the files of this workspace's exports past their time (the hourly command, inside the workspace). */
+    /** It could not be built (also when the queue gave up on it: a worker killed or past its time): nothing of it stays. */
+    public function failed(string $exportId, string $error): void
+    {
+        $export = ContactExport::query()->whereIn('status', ['queued', 'running'])->find($exportId);
+        if ($export === null) {
+            return;
+        }
+        $export->forceFill(['status' => 'failed', 'path' => null, 'error' => mb_substr($error, 0, 255)])->save();
+        Storage::disk($export->disk)->delete(self::path($export));
+    }
+
+    /**
+     * May the current person download this file? It holds what its requester could see: phones and emails in clear need
+     * contacts.pii.view, for whoever downloads it, today. A file the previous release built doesn't say: taken as clear.
+     *
+     * @throws Problem 403 export-not-visible
+     */
+    public function authorizeDownload(ContactExport $export): void
+    {
+        if ($export->with_pii !== false && ! PersonalDataMask::reveals()) {
+            throw Problem::forbidden('export-not-visible', 'This file holds phones and emails you may not see. Make your own export.');
+        }
+    }
+
+    /**
+     * Deletes the files of this workspace's exports past their time, and closes the ones a lost worker left unfinished
+     * for a day (the hourly command, inside the workspace).
+     */
     public function expire(): int
     {
-        $n = 0;
-        foreach (ContactExport::query()->where('status', 'ready')->where('expires_at', '<=', now())->limit(100)->get() as $export) {
-            if ($export->path !== null) {
-                Storage::disk($export->disk)->delete($export->path);
-            }
-            $export->forceFill(['status' => 'expired', 'path' => null])->save();
-            $n++;
+        foreach (ContactExport::query()->whereIn('status', ['queued', 'running'])->where('created_at', '<', now()->subDay())->limit(100)->pluck('id') as $id) {
+            $this->failed((string) $id, 'Never finished.');
         }
 
-        return $n;
+        return $this->remove(ContactExport::query()->where('status', 'ready')->where('expires_at', '<=', now())->limit(100));
+    }
+
+    /**
+     * A customer was erased or redacted: the files made before may still name them. Every export of the workspace goes
+     * (they can be made again; the ones waiting are built without the customer).
+     */
+    public function forgetFiles(): int
+    {
+        return $this->remove(ContactExport::query()->whereIn('status', ['running', 'ready']));
+    }
+
+    /**
+     * Files no row leads to any more (their workspace was deleted, and its rows with it): every file older than an export
+     * may be, on the exports' disk. Called once an hour, outside any workspace.
+     */
+    public static function sweep(): int
+    {
+        $disk = Storage::disk((string) config('contacts.exports.disk', 'local'));
+        $before = now()->subHours(max(1, (int) config('contacts.exports.ttl_hours', 72)) + 24)->getTimestamp();
+        $old = array_values(array_filter($disk->allFiles(self::FOLDER), fn (string $path): bool => $disk->lastModified($path) < $before));
+        if ($old !== []) {
+            $disk->delete($old);
+        }
+
+        return count($old);
     }
 
     /** @return array<string, mixed> */
@@ -175,6 +235,26 @@ final class ContactExports
             'ready_at' => $e->ready_at?->utc()->toIso8601String(),
             'expires_at' => $e->expires_at?->utc()->toIso8601String(),
         ];
+    }
+
+    private static function path(ContactExport $export): string
+    {
+        return self::FOLDER."/{$export->workspace_id}/{$export->id}.csv";
+    }
+
+    /** @param Builder<ContactExport> $exports */
+    private function remove(Builder $exports): int
+    {
+        $n = 0;
+        foreach ($exports->get() as $export) {
+            if ($export->path !== null) {
+                Storage::disk($export->disk)->delete($export->path);
+            }
+            $export->forceFill(['status' => 'expired', 'path' => null, 'filters' => (object) []])->save(); // a search may be a name or a phone
+            $n++;
+        }
+
+        return $n;
     }
 
     private function notify(ContactExport $export): void

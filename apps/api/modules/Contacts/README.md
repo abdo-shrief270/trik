@@ -89,6 +89,10 @@ how many customers it looked at: `contacts_duplicate_scans`, one row per workspa
 built in the queue (`BuildContactExport`, id order, chunks of 1,000), UTF-8 with a byte-order mark, one column per
 attribute; the requester is emailed a link to the contacts page and downloads it signed in
 (`GET /contacts/exports/{id}/download`, 410 when expired). Kept 72 hours (`contacts:expire-exports`, hourly), 5 a day.
+A file with phones and emails in clear (`with_pii`) is downloaded only by people with `contacts.pii.view`, else 403
+`export-not-visible`. No file is left behind: the temporary file has no name on the disk, a failed or lost build deletes
+what it wrote, a privacy request deletes the workspace's files (they can be made again), and the hourly command also
+sweeps files older than an export may be (their workspace was deleted).
 Cells that would run as a formula (= + - @, tab, CR, also after leading blanks) get a leading quote
 (`App\Support\Csv\SpreadsheetCell`, also used by the billing export now). Requests and downloads are audited.
 

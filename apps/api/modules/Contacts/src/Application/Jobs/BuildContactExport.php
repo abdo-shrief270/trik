@@ -9,6 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Modules\Contacts\Application\ContactExports;
+use Throwable;
 
 /** Builds a contact export (#78) in its workspace (QueueTenancy), then emails the requester a link. */
 final class BuildContactExport implements ShouldQueue
@@ -26,5 +27,11 @@ final class BuildContactExport implements ShouldQueue
     public function handle(ContactExports $exports): void
     {
         $exports->build($this->exportId);
+    }
+
+    /** Killed or past its time: the row must not say "running" for ever, nor a half-written file stay. */
+    public function failed(?Throwable $e): void
+    {
+        app(ContactExports::class)->failed($this->exportId, $e?->getMessage() ?? 'The job failed.');
     }
 }

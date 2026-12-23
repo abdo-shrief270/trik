@@ -26,7 +26,7 @@ use Modules\Contacts\Infrastructure\Models\Contact;
  */
 final class ContactsPersonalData implements PersonalDataSource
 {
-    public function __construct(private readonly OptOutTombstones $tombstones) {}
+    public function __construct(private readonly OptOutTombstones $tombstones, private readonly ContactExports $exports) {}
 
     public function name(): string
     {
@@ -74,22 +74,31 @@ final class ContactsPersonalData implements PersonalDataSource
             // (ContactConsents' bulk writes lock the contact's row) is either committed before the tombstones read the
             // ledger, or waits for the erasure and then creates the contact again, opted out; without the lock, one
             // committed between the read and the deletion would be deleted with the ledger and never tombstoned.
-            Contact::withMerged()->whereIn('phone', $phones)->lockForUpdate()->pluck('id');
+            $found = Contact::withMerged()->whereIn('phone', $phones)->lockForUpdate()->pluck('id')->isNotEmpty();
             $this->tombstones->bury($phones);
+            if ($found) {
+                $this->exports->forgetFiles(); // CSV files made before still name the customer
+            }
 
             return (int) Contact::withMerged()->whereIn('phone', $phones)->delete();
         }
 
         $count = 0;
+        $found = false;
         foreach (array_chunk($subject->phones, 1000) as $phones) {
             $ids = Contact::withMerged()->whereIn('phone', $phones)->pluck('id')->all();
             if ($ids !== []) {
+                $found = true;
                 DB::table('contacts_merges')->where(fn ($q) => $q->whereIn('target_id', $ids)->orWhereIn('source_id', $ids))
                     ->update(['filled' => DB::raw("jsonb_set(filled, '{fields}', '{}'::jsonb)"), 'moved' => DB::raw("moved #- '{conversation,snapshot}'"), 'undo_until' => now()]);
             }
             $count += Contact::withMerged()->whereIn('phone', $phones)
                 ->where(fn ($q) => $q->whereNotNull('name')->orWhereNotNull('email')->orWhereRaw("attributes <> '{}'::jsonb")->orWhereNotNull('blocked_reason')->orWhereNotNull('flag_reason'))
                 ->update(['name' => null, 'email' => null, 'attributes' => '{}', 'blocked_reason' => null, 'flag_reason' => null, 'updated_at' => now()]);
+        }
+
+        if ($found) {
+            $this->exports->forgetFiles();
         }
 
         return $count;
