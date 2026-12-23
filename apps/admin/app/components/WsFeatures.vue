@@ -115,12 +115,12 @@ async function save() {
       <section v-for="g in groups" v-else :key="g.id" class="rounded-card border border-line">
         <h2 class="border-b border-line bg-surface-page px-4 py-2 font-semibold">{{ t(`ff.areas.${g.id}`) }} <span class="text-caption font-normal text-muted">{{ t('wf.onOf', { on: w.num(g.rows.filter((f) => f.enabled).length), n: w.num(g.rows.length) }) }}</span></h2>
         <ul>
-          <li v-for="f in g.rows" :key="f.feature" class="border-b border-line-soft last:border-0">
-            <button type="button" class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-2.5 text-start hover:bg-surface-hover md:grid-cols-[minmax(0,1.2fr)_3rem_minmax(0,1.6fr)_auto]" :class="picked === f.feature ? 'bg-surface-selected' : ''" :aria-current="picked === f.feature ? 'true' : undefined" @click="open(f)">
+          <li v-for="f in g.rows" :key="f.feature" :data-row-key="f.feature" class="border-b border-line-soft last:border-0">
+            <button type="button" class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-2.5 text-start hover:bg-surface-hover md:grid-cols-[minmax(0,1.2fr)_3rem_minmax(0,1.6fr)_11rem]" :class="picked === f.feature ? 'bg-surface-selected' : ''" :aria-current="picked === f.feature ? 'true' : undefined" @click="open(f)">
               <span class="min-w-0"><span class="block font-semibold">{{ w.name(f.feature) }}</span><HqCode :value="f.feature" /></span>
               <span><UiChip :tone="f.rule === 'emergency' ? 'bad' : f.enabled ? 'ok' : 'mute'">{{ t(f.enabled ? 'workspace.on' : 'workspace.off') }}</UiChip></span>
-              <span class="min-w-0 max-md:col-span-2">{{ w.why(f) }}<span v-if="f.reason" class="block text-caption break-words text-muted" dir="auto">“{{ f.reason }}”</span></span>
-              <span class="flex items-center gap-2 max-md:hidden"><UiChip v-if="f.source === 'override'" tone="info">{{ overrideText(f) }}</UiChip><span v-else class="text-caption text-muted">{{ overrideText(f) }}</span><span v-if="mayChange" class="text-caption font-medium text-indigo">{{ t(f.source === 'override' ? 'wf.edit' : 'wf.override') }}</span></span>
+              <span class="min-w-0 max-md:col-span-2">{{ w.why(f) }}<span v-if="f.reason" class="block text-caption break-words text-muted"><bdi>“{{ f.reason }}”</bdi></span></span>
+              <span class="flex items-center justify-end gap-2 max-md:hidden"><UiChip v-if="f.source === 'override'" tone="info">{{ overrideText(f) }}</UiChip><span v-else class="text-caption text-muted">{{ overrideText(f) }}</span><span v-if="mayChange" class="text-caption font-medium text-indigo">{{ t(f.source === 'override' ? 'wf.edit' : 'wf.override') }}</span></span>
             </button>
           </li>
         </ul>
@@ -133,7 +133,7 @@ async function save() {
         <template #subtitle><span class="flex flex-wrap gap-1.5"><HqCode :value="flag.feature" /><UiChip :tone="flag.enabled ? 'ok' : 'mute'">{{ t(flag.enabled ? 'workspace.on' : 'workspace.off') }}</UiChip></span></template>
         <UiEndPanelSection :title="t(flag.enabled ? 'wf.whyOn' : 'wf.whyOff')">
           <p class="font-medium">{{ w.why(flag) }}</p>
-          <p v-if="flag.reason" class="mt-1 text-caption text-muted" dir="auto">“{{ flag.reason }}”</p>
+          <p v-if="flag.reason" class="mt-1 text-caption text-muted"><bdi>“{{ flag.reason }}”</bdi></p>
           <p v-if="flag.ends_at" class="mt-1 text-caption text-muted">{{ t('wf.until', { when: w.when(flag.ends_at) }) }}</p>
           <p class="mt-2 text-caption text-muted">{{ t('ff.order') }}</p>
         </UiEndPanelSection>

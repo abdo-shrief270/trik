@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import UiSheet from '../../../../web/layers/ui/components/UiSheet.vue'
+import HqCard from '~/components/HqCard.vue'
 import type { AdminPlan, OtherCurrency, PlanBody, PlanField, PlanForm, PriceBody, PriceForm } from '~/utils/plans'
 
 /**
- * Plans and prices (owner staff, `platform.plans.manage`): the catalogue sellers choose from, and an edit drawer. A
+ * Plans and prices (owner staff, `platform.plans.manage`): the catalogue sellers choose from, and the editor: a card under the table on a
+ * desktop, a sheet on a phone. A
  * change applies to new subscriptions and renewals, never to a running term (the API keeps each subscription's
  * terms). Saving shows what changes first (before → after), then needs a reason and a fresh code (adminCall asks).
  */
@@ -49,9 +52,17 @@ const columns = computed<HqColumn[]>(() => [
   { id: 'actions', label: t('states.actions'), hideLabel: true, align: 'end' },
 ])
 
-// the edit drawer: the form, then the confirm step with the changes
+// the editor: the form, then the confirm step with the changes
 const editing = ref<AdminPlan | null>(null)
 const open = computed({ get: () => editing.value !== null, set: (v: boolean) => { if (!v) editing.value = null } })
+const desk = useDesk()
+const shell = computed(() => (desk.value ? HqCard : UiSheet))
+const shellProps = computed(() => {
+  const p = editing.value
+  const title = p ? t('plans.editTitle', { plan: name(p) }) : ''
+  return desk.value ? { title, tone: 'current' as const, sub: p ? t('plans.nextVersion', { v: n(p.version), next: n(p.version + 1) }) : undefined } : { title, modelValue: open.value, 'onUpdate:modelValue': (v: boolean) => (open.value = v) }
+})
+const editor = ref<HTMLElement | null>(null)
 const form = reactive<PlanForm>({} as PlanForm)
 const invalid = ref<(PlanField | 'reason')[]>([])
 const prices = ref<PriceForm>(priceForm(null))
@@ -71,6 +82,8 @@ function edit(p: AdminPlan) {
   error.value = null
   unchanged.value = false
   editing.value = p
+  // the card opens under the table: bring it into view and put the keyboard in it (a sheet does that by itself)
+  if (desk.value) nextTick(() => { editor.value?.scrollIntoView({ block: 'nearest' }); editor.value?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true }) })
 }
 function review() {
   if (!editing.value) return
@@ -129,8 +142,9 @@ const annualNow = computed(() => { const m = parseMinorUnits(form.monthly_price 
     <HqStrip tone="neutral" icon="clock">{{ t('plans.rule') }}</HqStrip>
     <div class="flex flex-col gap-4 px-gutter py-5">
       <HqCard :title="t('plans.listTitle')" :sub="totals ? [t('plans.totals', { n: n(totals.workspaces) }), ...(revenue(totals.monthly_revenue) ? [t('plans.revenue', { amount: revenue(totals.monthly_revenue) })] : [])].join(' · ') : undefined" flush>
-        <div class="max-md:p-3">
-          <UiTable :caption="t('nav.plans')" :columns="columns" :rows="plans" row-key="key" stack :stack-below="1000" :current="editing?.key" :loading="loading && !plans.length" :error="failed && !plans.length" :skeleton-rows="3" class="md:rounded-none md:border-0">
+        <div class="min-w-0">
+          <HqTable :caption="t('nav.plans')" :columns="columns" :rows="plans" row-key="key" :stack-below="1000" :current="editing?.key" :loading="loading && !plans.length" :error="failed && !plans.length" :skeleton-rows="3" class="md:rounded-none md:border-0">
+            <template #phone="{ row }"><HqRow :title="name(row)" :lines="[[row.key, t('plans.version', { v: n(row.version) })], `${money(row.monthly_price)} · ${t('plans.yearly', { price: money(row.annual_price), pct: n(row.annual_discount_percent) })}`, OTHER_CURRENCIES.filter((c) => row.prices?.[c]).map((c) => priceIn(row, c)), [`${t('plans.columns.bundle')}: ${n(row.included_orders)}`, t('plans.overage', { price: money(row.overage_price) })], t('plans.seatsNumbers', { seats: n(row.seats), numbers: n(row.numbers) }), `${t('plans.columns.broadcast')}: ${n(row.daily_broadcast_limit)}`, [t('ff.countWorkspaces', { n: n(people(row)) }), revenue(row.monthly_revenue)]]"><template #end><UiChip :tone="row.active ? 'ok' : 'mute'">{{ t(row.active ? 'plans.onSaleShort' : 'plans.hidden') }}</UiChip></template><UiButton size="sm" variant="secondary" :aria-label="`${t('plans.edit')} · ${name(row)}`" @click="edit(row)">{{ t('plans.edit') }}</UiButton></HqRow></template>
             <template #cell-plan="{ row }">
               <span class="font-semibold"><bdi>{{ name(row) }}</bdi></span>
               <span class="block text-caption font-normal text-muted"><bdi dir="ltr" class="font-mono">{{ row.key }}</bdi> · {{ t('plans.version', { v: n(row.version) }) }}</span>
@@ -140,27 +154,27 @@ const annualNow = computed(() => { const m = parseMinorUnits(form.monthly_price 
             <template #cell-bundle="{ row }">{{ n(row.included_orders) }}<span class="block text-caption text-muted">{{ t('plans.overage', { price: money(row.overage_price) }) }}</span></template>
             <template #cell-people="{ row }">{{ t('plans.seatsNumbers', { seats: n(row.seats), numbers: n(row.numbers) }) }}</template>
             <template #cell-broadcast="{ row }"><bdi>{{ n(row.daily_broadcast_limit) }}</bdi></template>
-            <template #cell-workspaces="{ row }">{{ n(people(row)) }}<bdi v-if="revenue(row.monthly_revenue)" class="block text-caption text-muted">{{ revenue(row.monthly_revenue) }}</bdi></template>
+            <template #cell-workspaces="{ row }">{{ n(people(row)) }}<span v-if="revenue(row.monthly_revenue)" class="block text-caption text-muted"><bdi>{{ revenue(row.monthly_revenue) }}</bdi></span></template>
             <template #cell-state="{ row }"><UiChip :tone="row.active ? 'ok' : 'mute'">{{ t(row.active ? 'plans.onSaleShort' : 'plans.hidden') }}</UiChip></template>
             <template #cell-actions="{ row }"><UiButton size="sm" variant="secondary" :aria-label="`${t('plans.edit')} · ${name(row)}`" @click="edit(row)">{{ t('plans.edit') }}</UiButton></template>
             <template #empty><UiEmptyState icon="tag" :title="t('plans.empty')" /></template>
             <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load" /></template>
-          </UiTable>
+          </HqTable>
         </div>
         <template #footer>{{ t('plans.currencies') }}</template>
       </HqCard>
-    </div>
-    <UiSheet v-model="open" :title="editing ? t('plans.editTitle', { plan: name(editing) }) : ''">
+      <div ref="editor">
+      <component :is="shell" v-if="!desk || editing" v-bind="shellProps">
       <div v-if="editing" class="grid gap-4">
-        <UiAlert tone="info">{{ t('plans.rule') }}</UiAlert>
+        <UiAlert v-if="!desk" tone="info">{{ t('plans.rule') }}</UiAlert>
 
-        <form v-if="!pending" id="plan-form" class="grid gap-4 sm:grid-cols-2" novalidate @submit.prevent="review">
+        <form v-if="!pending" id="plan-form" class="grid gap-4 sm:grid-cols-2 desk:grid-cols-4" novalidate @submit.prevent="review">
           <UiInput v-model="form.name_ar" :label="t('plans.fields.name_ar')" :error="err('name_ar')" dir="rtl" maxlength="60" />
           <UiInput v-model="form.name_en" :label="t('plans.fields.name_en')" :error="err('name_en')" dir="ltr" maxlength="60" />
           <UiInput v-model="form.monthly_price" :label="t('plans.fields.monthly_price')" suffix="EGP" inputmode="decimal" :error="err('monthly_price')" dir="ltr" />
           <UiInput v-model="form.annual_discount_percent" :label="t('plans.fields.annual_discount_percent')" suffix="%" inputmode="numeric" :error="err('annual_discount_percent')" dir="ltr" />
           <p v-if="annualNow !== null" class="text-caption text-muted sm:col-span-2">{{ t('plans.annualNow', { price: money(annualNow) }) }}</p>
-          <fieldset class="grid gap-3 sm:col-span-2">
+          <fieldset class="grid gap-3 sm:col-span-2 desk:row-span-3">
             <legend class="mb-1.5 font-medium">{{ t('plans.other') }}</legend>
             <div v-for="c in OTHER_CURRENCIES" :key="c" class="grid grid-cols-2 gap-3">
               <UiInput v-model="prices[c].monthly" :label="t('plans.monthlyIn', { currency: c })" :suffix="c" inputmode="decimal" dir="ltr" :error="badPrices.includes(c) ? t('plans.invalid.price') : undefined" />
@@ -218,6 +232,8 @@ const annualNow = computed(() => { const m = parseMinorUnits(form.monthly_price 
           <UiButton :loading="busy" @click="save">{{ t('plans.save') }}</UiButton>
         </template>
       </template>
-    </UiSheet>
+      </component>
+      </div>
+    </div>
   </UiFrame>
 </template>

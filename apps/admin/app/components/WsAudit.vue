@@ -4,7 +4,7 @@ import type { components } from '~/types/api'
 /** What happened to a workspace, by whom (H28): Trik staff's actions and its own team's, one list. Facts only: never raw data, a message or a full address. */
 type Event = components['schemas']['AdminWorkspaceAuditEvent']
 const props = defineProps<{ ws: components['schemas']['AdminWorkspace'] }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const session = useAdminSession()
 const { when } = useWhen()
 
@@ -40,7 +40,16 @@ watch([who, days], () => load())
 const sides = computed(() => (['all', 'staff', 'team'] as const).map((s) => ({ id: s, label: t(`wa.who.${s}`) })))
 const periods = computed(() => ['7', '30', '90', '365'].map((d) => ({ value: d, label: t('wa.lastDays', { n: d }) })))
 const facts = (e: Event) => Object.entries(e.data_summary ?? {}).filter(([, v]) => v !== '')
-const line = (e: Event) => facts(e).map(([k, v]) => `${k}: ${v}`).join(' · ')
+const KEYS: Record<string, string> = { from: 'wa.fact.from', to: 'wa.fact.to', role: 'states.staff.role', status: 'workspace.state', mode: 'wa.fact.mode', duration: 'wa.fact.duration' }
+const factLabel = (k: string) => (KEYS[k] ? t(KEYS[k]) : k)
+const factValue = (k: string, v: string) => (k === 'mode' && te(`access.modes.${v}`) ? t(`access.modes.${v}`) : k === 'duration' && te(`access.durations.${v}`) ? t(`access.durations.${v}`) : v)
+const roleWord = (r: string) => (te(`workspace.roles.${r}`) ? t(`workspace.roles.${r}`) : r)
+/** "off → on · Mode: View only" */
+const line = (e: Event) => {
+  const all = facts(e)
+  const [from, to] = ['from', 'to'].map((k) => all.find(([x]) => x === k)?.[1])
+  return [...(from && to ? [`${from} → ${to}`] : []), ...all.filter(([k]) => !(from && to && (k === 'from' || k === 'to'))).map(([k, v]) => `${factLabel(k)}: ${factValue(k, v)}`)].join(' · ')
+}
 const columns = computed<HqColumn[]>(() => [
   { id: 'at', label: t('audit.when'), class: 'text-muted unstacked:whitespace-nowrap' },
   { id: 'who', label: t('audit.who') },
@@ -70,12 +79,13 @@ async function copy(e: Event) {
         <template v-if="session.can('platform.audit.view')" #end><NuxtLink :to="{ path: '/audit', query: { workspace_id: ws.id } }" class="font-medium text-indigo hover:underline">{{ t('wa.inLog') }}</NuxtLink></template>
       </HqFilterBar>
     </template>
-    <UiTable
-      :caption="t('workspace.tabs.audit')" :columns="columns" :rows="items" stack clickable :loading="loading" :error="failed" :current="picked?.id"
+    <HqTable
+      :caption="t('workspace.tabs.audit')" :columns="columns" :rows="items" clickable :loading="loading" :error="failed" :current="picked?.id"
       :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="next && load(next)" @row-click="pick"
     >
+      <template #phone="{ row }"><HqRow press :end="when(row.at)" :lines="[[line(row), row.reason && `“${row.reason}”`]]" @press="pick(row)"><template #title><bdi>{{ (row.source === 'staff' ? row.actor?.split('@')[0] : row.actor) ?? t('users.sec.system') }}</bdi> <UiChip v-if="row.source === 'staff'" tone="info">{{ t('shell.staff') }}</UiChip></template><HqCode :value="row.action" /><bdi class="text-caption text-muted" dir="ltr">{{ row.network }}</bdi></HqRow></template>
       <template #cell-at="{ row }">{{ when(row.at) }}</template>
-      <template #cell-who="{ row }"><span v-if="row.source === 'staff'" class="inline-flex flex-wrap items-center gap-1.5"><HqPerson :name="row.actor" /><UiChip tone="info">{{ t('shell.staff') }}</UiChip></span><span v-else><bdi class="font-medium">{{ row.actor ?? t('users.sec.system') }}</bdi><span v-if="row.actor_role" class="block text-caption text-muted">{{ row.actor_role }}</span></span></template>
+      <template #cell-who="{ row }"><span v-if="row.source === 'staff'" class="inline-flex flex-wrap items-center gap-1.5"><HqPerson :name="row.actor" /><UiChip tone="info">{{ t('shell.staff') }}</UiChip></span><span v-else><bdi class="font-medium">{{ row.actor ?? t('users.sec.system') }}</bdi><span v-if="row.actor_role" class="block text-caption text-muted">{{ roleWord(row.actor_role) }}</span></span></template>
       <template #cell-action="{ row }"><button type="button" class="text-start hover:underline" @click="pick(row)"><HqCode :value="row.action" /></button></template>
       <template #cell-details="{ row }"><span class="break-words">{{ line(row) }}<span v-if="row.reason" dir="auto"> “{{ row.reason }}”</span><span v-if="!line(row) && !row.reason" class="text-muted">–</span></span></template>
       <template #cell-network="{ row }"><bdi class="font-mono text-caption" dir="ltr">{{ row.network ?? '–' }}</bdi></template>
@@ -84,7 +94,7 @@ async function copy(e: Event) {
         <UiEmptyState v-else icon="book" :title="t('wa.none')" :body="t('wa.noneBody')" />
       </template>
       <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load()" /></template>
-    </UiTable>
+    </HqTable>
     <p class="text-caption text-muted">{{ t('wa.hint') }}</p>
 
     <template v-if="picked" #panel>
@@ -92,13 +102,13 @@ async function copy(e: Event) {
         <UiEndPanelSection :title="t('audit.who')">
           <HqFacts>
             <HqFact :label="t(picked.source === 'staff' ? 'shell.staff' : 'workspace.member')"><bdi>{{ picked.actor ?? t('users.sec.system') }}</bdi></HqFact>
-            <HqFact v-if="picked.actor_role" :label="t('states.staff.role')" :value="picked.actor_role" />
+            <HqFact v-if="picked.actor_role" :label="t('states.staff.role')" :value="roleWord(picked.actor_role)" />
             <HqFact :label="t('wa.network')"><bdi dir="ltr">{{ picked.network ?? '–' }}</bdi></HqFact>
           </HqFacts>
         </UiEndPanelSection>
         <UiEndPanelSection :title="t('wa.changed')">
           <HqFacts>
-            <HqFact v-for="[k, v] in facts(picked)" :key="k" :label="k" :value="v" />
+            <HqFact v-for="[k, v] in facts(picked)" :key="k" :label="factLabel(k)" :value="factValue(k, v)" />
             <HqFact v-if="picked.target?.id" :label="t('audit.target')"><span>{{ picked.target.type }}</span> <HqCode :value="picked.target.id" /></HqFact>
           </HqFacts>
           <p v-if="picked.reason" class="mt-2"><span class="block text-caption text-muted">{{ t('actions.reason') }}</span><span dir="auto">“{{ picked.reason }}”</span></p>

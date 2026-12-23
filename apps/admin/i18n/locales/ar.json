@@ -382,7 +382,13 @@
     "targets": {
       "user": "مستخدم",
       "workspace": "مساحة عمل",
-      "feature": "ميزة"
+      "feature": "ميزة",
+      "coupon": "كوبون",
+      "announcement": "إعلان",
+      "status_incident": "صفحة الحالة",
+      "workspace_deletion": "طلب حذف",
+      "whatsapp_number": "رقم واتساب",
+      "lab_environment": "بيئة معمل"
     },
     "detail": {
       "change": "من {from} إلى {to}",
@@ -429,7 +435,7 @@
     "network": "مش قادرين نوصل لتريك. اتأكد من النت."
   },
   "lab": {
-    "sub": "ابعت Webhooks حقيقية الشكل وموقّعة صح من WhatsApp وشوبيفاي وEasyOrders على نفس مدخل الاستقبال الحقيقي، وتابع كل واحد فيهم لحد آخر خطوة. بيئات المختبر مساحات عمل تجريبية: أرقامها ومتاجرها عمرها ما بتكلم WhatsApp أو شوبيفاي أو EasyOrders، ومش بتدخل في أي أرقام أو إحصائيات.",
+    "sub": "مدخل حقيقي ومساحات عمل تجريبية: مفيش حاجة بتوصل لواتساب أو متجر",
     "environment": "بيئة المختبر",
     "noEnvironment": "مفيش بيئة مختبر لسه: اعمل واحدة عشان تبدأ.",
     "newName": "بيئة جديدة",
@@ -755,7 +761,7 @@
     "sessions": "الجلسات والأجهزة",
     "lastUsed": "اتستخدم {when}",
     "noSessions": "مفيش جلسات.",
-    "privacy": "الشبكات بس (a.b.*.*): عمرنا ما بنعرض عناوين IP كاملة.",
+    "privacy": "الشبكات بس (⁦a.b.*.*⁩): عمرنا ما بنعرض عناوين IP كاملة.",
     "tokenCreated": "اتعمل {when}",
     "neverUsed": "ما اتستخدمش",
     "sec": {
@@ -804,33 +810,101 @@
     "none": "لسه مفيش حاجة.",
     "hint": "الأحدث الأول، بتوقيت القاهرة. المشاكل متجمعة كل يوم؛ أحداث الفريق وفريق تريك من سجلات المراجعة.",
     "kinds": {
-      "workspace.created": "اتعملت مساحة العمل",
-      "owner.signed_up": "المالك سجّل",
-      "number.connected": "رقم WhatsApp اتوصل",
-      "number.disconnected": "رقم WhatsApp اتفصل",
-      "store.connected": "متجر اتوصل",
-      "store.uninstalled": "المتجر اتشال",
-      "store.backfill": "استيراد المتجر خلص",
-      "order.first": "أول طلب",
-      "confirmation.first": "أول طلب اتأكد على WhatsApp",
-      "confirmation.failed": "تأكيدات فشلت",
-      "messages.failed": "رسائل فشلت",
-      "store.problems": "مشاكل في Webhooks المتجر",
-      "team.member.invited": "زميل اتدعى",
-      "team.member.joined": "زميل انضم",
-      "team.member.added": "زميل اتضاف",
-      "team.member.removed": "زميل اتشال",
-      "team.member.left": "زميل ساب",
-      "team.member.role_changed": "الدور اتغير",
-      "team.role.created": "دور مخصص اتعمل",
-      "team.role.updated": "دور مخصص اتعدل",
-      "team.role.deleted": "دور مخصص اتمسح",
-      "team.compliance.request_received": "طلب خصوصية وصل",
-      "team.compliance.data_exported": "بيانات عميل اتصدّرت",
-      "team.compliance.data_redacted": "بيانات عميل اتمسحت",
-      "staff.flags.changed": "فريق تريك غيّر خاصية",
-      "staff.lab.environment.created": "بيئة مختبر اتعملت",
-      "staff.lab.run": "سيناريو مختبر اتبعت"
+      "workspace": {
+        "created": "اتعملت مساحة العمل"
+      },
+      "owner": {
+        "signed_up": "المالك سجّل"
+      },
+      "number": {
+        "connected": "رقم WhatsApp اتوصل",
+        "disconnected": "رقم WhatsApp اتفصل"
+      },
+      "store": {
+        "connected": "متجر اتوصل",
+        "uninstalled": "المتجر اتشال",
+        "backfill": "استيراد المتجر خلص",
+        "problems": "مشاكل في Webhooks المتجر"
+      },
+      "order": {
+        "first": "أول طلب"
+      },
+      "confirmation": {
+        "first": "أول طلب اتأكد على WhatsApp",
+        "failed": "تأكيدات فشلت"
+      },
+      "messages": {
+        "failed": "رسائل فشلت"
+      },
+      "team": {
+        "member": {
+          "invited": "زميل اتدعى",
+          "joined": "زميل انضم",
+          "added": "زميل اتضاف",
+          "removed": "زميل اتشال",
+          "left": "زميل ساب",
+          "role_changed": "الدور اتغير"
+        },
+        "role": {
+          "created": "دور مخصص اتعمل",
+          "updated": "دور مخصص اتعدل",
+          "deleted": "دور مخصص اتمسح"
+        },
+        "compliance": {
+          "request_received": "طلب خصوصية وصل",
+          "data_exported": "بيانات عميل اتصدّرت",
+          "data_redacted": "بيانات عميل اتمسحت"
+        }
+      },
+      "staff": {
+        "flags": {
+          "changed": "فريق تريك غيّر خاصية",
+          "override_expired": "استثناء ميزة انتهى"
+        },
+        "lab": {
+          "environment": {
+            "created": "بيئة مختبر اتعملت"
+          },
+          "run": "سيناريو مختبر اتبعت"
+        },
+        "note": {
+          "added": "ملاحظة داخلية اتضافت"
+        },
+        "support_access": {
+          "requested": "تريك طلب دخول للدعم"
+        },
+        "workspace": {
+          "suspended": "مساحة العمل اتوقفت",
+          "reactivated": "مساحة العمل رجعت تشتغل",
+          "deletion_requested": "طلب حذف اتعمل",
+          "deletion_approved": "الحذف اتوافق عليه",
+          "deletion_cancelled": "الحذف اتلغى"
+        },
+        "webhooks": {
+          "replayed": "Webhooks اتعادت"
+        },
+        "number": {
+          "disconnected": "الفريق فصل رقم"
+        },
+        "store": {
+          "disconnected": "الفريق فصل متجر"
+        },
+        "limit": {
+          "changed": "حد اتغير"
+        },
+        "billing": {
+          "trial_extended": "التجربة اتمدت",
+          "plan_changed": "الفريق غيّر الخطة",
+          "credit_granted": "رصيد اتضاف"
+        },
+        "features": {
+          "picked": "اختيار لميزة",
+          "unpicked": "اتشالت من اختيار ميزة"
+        },
+        "ticket": {
+          "updated": "تذكرة اتحدثت"
+        }
+      }
     },
     "everything": "الكل",
     "show": "اعرض",
@@ -1212,7 +1286,12 @@
     "query": "الاستعلام",
     "average": "المتوسط",
     "calls": "مرات",
-    "noSlow": "مفيش استعلامات بطيئة متسجلة"
+    "noSlow": "مفيش استعلامات بطيئة متسجلة",
+    "every": {
+      "minute": "كل دقيقة",
+      "minutes": "كل {n} دقيقة",
+      "hour": "كل ساعة"
+    }
   },
   "ops": {
     "sub": "المهام الفاشلة والنسخ الاحتياطية والإصدارات ووضع الصيانة",
@@ -1397,7 +1476,11 @@
     "noneOpen": "مفيش حاجة مفتوحة دلوقتي",
     "since": "من {when}",
     "earlier": "قبل كده",
-    "title": "العنوان"
+    "title": "العنوان",
+    "short": {
+      "incident": "عطل",
+      "maintenance": "صيانة"
+    }
   },
   "notes": {
     "title": "ملاحظات داخلية",
@@ -1706,9 +1789,13 @@
       "stale": "المراقبة وقفت: التنبيهات ممكن تكون قديمة. راجع الـ scheduler.",
       "never": "المراقبة لسه ما اشتغلتش.",
       "quiet": "كله هادي: الطوابير، الويب هوك، المهام المجدولة، النسخ الاحتياطي و Redis.",
-      "summary": "تنبيهات: {alerts} · تحذيرات: {warnings} · مش معروف: {unknown}",
       "more": "و{n} كمان في حالة النظام",
-      "checked": "آخر فحص {when}"
+      "checked": "آخر فحص {when}",
+      "count": {
+        "alert": "تنبيهات مفتوحة: {n}",
+        "warn": "تحذيرات: {n}",
+        "unknown": "مش مقروءة: {n}"
+      }
     },
     "overview": {
       "ordersSeries": "الطلبات",
@@ -1923,7 +2010,7 @@
       }
     },
     "coupons": {
-      "sub": "أكواد الشركاء والعروض. الخصم على سعر الخطة بس، مش على الطلبات الزيادة عن الباقة، والكود بيشتغل مرة واحدة لكل مساحة عمل.",
+      "sub": "أكواد الشركاء والعروض · على سعر الخطة بس، مرة لكل مساحة عمل",
       "new": "كود جديد",
       "empty": "مفيش أكواد لسه",
       "emptyBody": "اعمل كود لشريك أو لعرض، وبعدين ادّيه للبائع أو طبّقه من تبويب الفواتير في مساحة العمل.",
@@ -2099,7 +2186,8 @@
     "monthlyIn": "شهري، {currency}",
     "overageIn": "لكل طلب زيادة، {currency}",
     "priceIn": "السعر بـ {currency}",
-    "notSold": "مش معروضة"
+    "notSold": "مش معروضة",
+    "nextVersion": "إصدار {v} · الحفظ الجاي هيعمل إصدار {next}"
   },
   "when": {
     "today": "النهارده",
@@ -2125,7 +2213,13 @@
     "copy": "انسخ كنص",
     "none": "مفيش حاجة في الفترة دي",
     "noneBody": "إجراءات الفريق وتغييرات فريق البائع بتظهر هنا.",
-    "hint": "إجراءات الفريق من سجل Trik HQ، وإجراءات فريق البائع من سجل مساحة العمل. مفيش حاجة هنا بتتعدل أو بتتمسح."
+    "hint": "إجراءات الفريق من سجل Trik HQ، وإجراءات فريق البائع من سجل مساحة العمل. مفيش حاجة هنا بتتعدل أو بتتمسح.",
+    "fact": {
+      "from": "من",
+      "to": "إلى",
+      "mode": "الدخول",
+      "duration": "المدة"
+    }
   },
   "find": {
     "placeholder": "ضيف مساحة عمل بالاسم",

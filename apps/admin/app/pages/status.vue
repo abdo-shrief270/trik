@@ -107,25 +107,26 @@ function published(i: Incident) {
       <UiErrorState v-if="failed" compact :message="t('states.error.status')" :retrying="loading" @retry="load" />
       <template v-else>
         <HqCard :title="t('st.signals')" :sub="t('st.signalsHint')" flush>
-          <div class="max-md:p-3">
-            <UiTable :caption="t('st.signals')" :columns="componentColumns" :rows="componentRows" stack density="compact" class="md:rounded-none md:border-0">
+          <div class="min-w-0">
+            <HqTable :caption="t('st.signals')" :columns="componentColumns" :rows="componentRows" density="compact" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :title="t(`st.c.${row.id}`)" :lines="[row.shown !== row.signal && `${t('st.fromYours')} · ${t('st.signalNow')}: ${t(`st.s.${row.signal}`)}`]"><template #end><UiChip :tone="stateTone(row.shown)">{{ t(`st.s.${row.shown}`) }}</UiChip></template></HqRow></template>
               <template #cell-name="{ row }">{{ t(`st.c.${row.id}`) }}</template>
               <template #cell-shown="{ row }"><UiChip :tone="stateTone(row.shown)">{{ t(`st.s.${row.shown}`) }}</UiChip><span v-if="row.shown !== row.signal" class="ms-1.5 text-caption text-muted">{{ t('st.fromYours') }}</span></template>
               <template #cell-signal="{ row }"><UiChip :tone="stateTone(row.signal)">{{ t(`st.s.${row.signal}`) }}</UiChip></template>
-            </UiTable>
+            </HqTable>
           </div>
         </HqCard>
         <h2 class="text-title font-semibold">{{ t('states.status.published') }}</h2>
         <UiEmptyState v-if="!current.length" compact variant="done" class="rounded-card border border-line" :title="t('st.noneOpen')" :body="t('states.empty.statusBody')" />
         <article v-for="i in current" :key="i.id" class="rounded-card border bg-surface p-4" :class="i.kind === 'incident' ? 'border-danger/40' : 'border-line'">
           <header class="flex flex-wrap items-start gap-2">
-            <div class="min-w-0 flex-1"><h3 class="font-semibold break-words" dir="ltr" lang="en">{{ i.title.en }}</h3><p class="break-words text-muted" dir="rtl" lang="ar">{{ i.title.ar }}</p><p class="mt-0.5 text-caption text-muted">{{ list(i) }} · {{ i.scheduled_start ? t('st.window', { from: when(i.scheduled_start), to: when(i.scheduled_end) }) : t('st.since', { when: when(i.started_at) }) }}</p></div>
+            <div class="min-w-0 flex-1 max-md:basis-full"><h3 class="font-semibold break-words"><bdi dir="ltr" lang="en">{{ i.title.en }}</bdi></h3><p class="break-words text-muted"><bdi dir="rtl" lang="ar">{{ i.title.ar }}</bdi></p><p class="mt-0.5 text-caption text-muted">{{ list(i) }} · {{ i.scheduled_start ? t('st.window', { from: when(i.scheduled_start), to: when(i.scheduled_end) }) : t('st.since', { when: when(i.started_at) }) }}</p></div>
             <UiChip :tone="i.kind === 'incident' ? 'warn' : 'mute'">{{ t(`st.k.${i.kind}`) }} · {{ t(`st.i.${i.impact}`) }}</UiChip><UiChip :tone="updateTone(i.status)">{{ t(`st.st.${i.status}`) }}</UiChip>
           </header>
           <ol class="mt-3 divide-y divide-line-soft border-t border-line-soft">
             <li v-for="(u, n) in i.updates" :key="n" class="flex flex-col gap-x-4 gap-y-1 py-2.5 md:flex-row">
               <span class="shrink-0 md:w-28"><UiChip :tone="updateTone(u.status)">{{ t(`st.st.${u.status}`) }}</UiChip></span>
-              <div class="min-w-0 flex-1"><p class="break-words" dir="ltr" lang="en">{{ u.body.en }}</p><p class="break-words text-muted" dir="rtl" lang="ar">{{ u.body.ar }}</p><p class="text-caption text-muted">{{ when(u.at) }} · <HqPerson :name="u.by" plain /></p></div>
+              <div class="min-w-0 flex-1"><p class="break-words"><bdi dir="ltr" lang="en">{{ u.body.en }}</bdi></p><p class="break-words text-muted"><bdi dir="rtl" lang="ar">{{ u.body.ar }}</bdi></p><p class="text-caption text-muted">{{ when(u.at) }} · <HqPerson :name="u.by" plain /></p></div>
             </li>
           </ol>
           <form v-if="updating === i.id" class="mt-3 grid gap-3 border-t border-line pt-3 md:grid-cols-2" @submit.prevent="postUpdate(i)">
@@ -139,13 +140,14 @@ function published(i: Incident) {
           <UiButton v-else class="mt-1" size="sm" variant="secondary" @click="startUpdate(i)">{{ t('st.update') }}</UiButton>
         </article>
         <HqCard v-if="earlier.length" :title="t('st.earlier')" flush>
-          <div class="max-md:p-3">
-            <UiTable :caption="t('st.earlier')" :columns="earlierColumns" :rows="earlier" stack class="md:rounded-none md:border-0">
+          <div class="min-w-0">
+            <HqTable :caption="t('st.earlier')" :columns="earlierColumns" :rows="earlier" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :lines="[[list(row), when(row.scheduled_start ?? row.started_at), t('ann.to', { when: when(row.resolved_at) })]]"><template #title><details><summary class="cursor-pointer break-words">{{ locale === 'ar' ? row.title.ar : row.title.en }}</summary><ol class="mt-1.5 flex flex-col gap-1.5 text-caption font-normal text-muted"><li v-for="(u, n) in row.updates" :key="n">{{ t(`st.st.${u.status}`) }} · {{ when(u.at) }} · {{ locale === 'ar' ? u.body.ar : u.body.en }}</li></ol></details></template><template #end><UiChip :tone="updateTone(row.status)">{{ t(`st.st.${row.status}`) }}</UiChip></template></HqRow></template>
               <template #cell-title="{ row }"><details><summary class="cursor-pointer break-words">{{ locale === 'ar' ? row.title.ar : row.title.en }}</summary><ol class="mt-1.5 flex flex-col gap-1.5 text-caption font-normal text-muted"><li v-for="(u, n) in row.updates" :key="n">{{ t(`st.st.${u.status}`) }} · {{ when(u.at) }} · {{ locale === 'ar' ? u.body.ar : u.body.en }}</li></ol></details></template>
               <template #cell-components="{ row }">{{ list(row) }}</template>
               <template #cell-status="{ row }"><UiChip :tone="updateTone(row.status)">{{ t(`st.st.${row.status}`) }}</UiChip></template>
               <template #cell-window="{ row }">{{ when(row.scheduled_start ?? row.started_at) }}<span class="block text-caption">{{ t('ann.to', { when: when(row.resolved_at) }) }}</span></template>
-            </UiTable>
+            </HqTable>
           </div>
         </HqCard>
       </template>

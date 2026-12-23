@@ -80,14 +80,15 @@ const no2fa = computed(() => detail.value?.members.filter((m) => !m.two_factor).
       <template #end><UiSwitch v-model="filters.lab" :label="t('workspaces.includeLab')" /></template>
     </HqFilterBar>
 
-    <div class="max-md:p-3">
-      <UiTable
-        :caption="t('nav.workspaces')" :columns="columns" :rows="items" stack :stack-below="680" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
+    <div class="min-w-0">
+      <HqTable
+        :caption="t('nav.workspaces')" :columns="columns" :rows="items" :stack-below="680" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
         :loading="loading" :error="failed" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="more" @row-click="pick"
       >
+        <template #phone="{ row }"><HqRow press :title="row.name" :end="ago(row.last_active_at)" :lines="[[row.owner_name ?? row.owner_email, row.plan && w.plan(row.plan)], [t('workspaces.numbersStores', { n: num(row.numbers_active), s: num(row.stores_active) }), `${t('workspaces.orders30')}: ${num(row.orders_30d)}`]]" @press="pick(row)"><template #lead><UiAvatar :id="row.id" :name="row.name" square size="sm" /></template><UiChip :tone="stateTone(row.state)">{{ stateWord(row) }}</UiChip><UiChip v-for="r in row.needs_look" :key="r" :tone="r === 'number_quality_low' || r === 'past_due' ? 'warn' : 'mute'">{{ t(`workspaces.look.${r}`) }}</UiChip></HqRow></template>
         <template #cell-name="{ row }">
           <span class="inline-flex max-w-full items-center gap-2.5"><UiAvatar :id="row.id" :name="row.name" square size="sm" />
-            <span class="min-w-0"><NuxtLink :to="`/workspaces/${row.id}`" class="relative font-semibold text-indigo hit-44 hover:underline"><bdi>{{ row.name }}</bdi></NuxtLink><bdi class="block truncate text-caption font-normal text-muted">{{ row.owner_name ?? row.owner_email ?? '–' }}</bdi></span></span>
+            <span class="min-w-0"><NuxtLink :to="`/workspaces/${row.id}`" class="relative font-semibold text-indigo hit-44 hover:underline"><bdi>{{ row.name }}</bdi></NuxtLink><span class="block truncate text-caption font-normal text-muted"><bdi>{{ row.owner_name ?? row.owner_email ?? '–' }}</bdi></span></span></span>
         </template>
         <template #cell-plan="{ row }">{{ row.plan ? w.plan(row.plan) : '–' }}</template>
         <template #cell-state="{ row }"><UiChip :tone="stateTone(row.state)">{{ stateWord(row) }}</UiChip><span v-if="row.needs_look.length" class="mt-0.5 block text-caption text-warning">{{ reasons(row) }}</span></template>
@@ -101,7 +102,7 @@ const no2fa = computed(() => detail.value?.members.filter((m) => !m.two_factor).
           <UiEmptyState v-else icon="store" :title="t('states.empty.workspacesTitle')" :body="t('states.empty.workspacesBody')" />
         </template>
         <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load()" /></template>
-      </UiTable>
+      </HqTable>
     </div>
 
     <template v-if="picked" #aside>

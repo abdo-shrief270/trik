@@ -103,7 +103,7 @@ async function send() {
     <form :id="formId" class="flex flex-col gap-3.5" @submit.prevent="send">
       <p class="text-muted">{{ description }}</p>
       <ul v-if="impact?.length" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <li v-for="i in impact" :key="i.label" class="rounded-card border border-line px-3 py-2"><bdi class="block font-semibold tabular-nums">{{ i.n }}</bdi><span class="text-caption text-muted">{{ i.label }}</span></li>
+        <li v-for="i in impact" :key="i.label" class="rounded-card border border-line px-3 py-2"><span class="block font-semibold tabular-nums"><bdi>{{ i.n }}</bdi></span><span class="text-caption text-muted">{{ i.label }}</span></li>
       </ul>
       <slot />
       <UiInput v-if="fields?.value" v-model="value" :label="fields.value.label" :hint="fields.value.hint" :suffix="fields.value.suffix" :inputmode="fields.value.inputmode" :error="valueError" dir="ltr" autocomplete="off" />

@@ -96,9 +96,10 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
   <WsTab>
     <HqCard :title="t('workspace.numbers')" flush>
       <UiEmptyState v-if="!ws.numbers.length" compact icon="phone" :title="t('workspace.noNumbers')" :body="t('states.empty.numbersBody')" />
-      <div v-else class="max-md:p-3">
-        <UiTable :caption="t('workspace.numbers')" :columns="numberColumns" :rows="ws.numbers" stack :stack-below="700" :current="mayDiagnose ? number?.id : undefined" class="md:rounded-none md:border-0">
-          <template #cell-number="{ row }"><span class="font-semibold"><bdi>{{ row.verified_name ?? row.provider }}</bdi></span><bdi class="block text-caption font-normal text-muted" dir="ltr">{{ row.display_phone_number ?? '–' }}</bdi></template>
+      <div v-else class="min-w-0">
+        <HqTable :caption="t('workspace.numbers')" :columns="numberColumns" :rows="ws.numbers" :stack-below="700" :current="mayDiagnose ? number?.id : undefined" class="md:rounded-none md:border-0">
+          <template #phone="{ row }"><HqRow :title="row.verified_name ?? row.provider" :lines="[row.display_phone_number, `${t('workspace.last')}: ${ago(row.last_message_at)}`, [`${t('workspace.sent24')}: ${num(row.sent_24h)}`, t('workspace.failed', { n: num(row.failed_24h) }), `${t('workspace.backlog')}: ${num(row.webhook_backlog)}`]]"><template #end><UiChip :tone="connectionTone(row.status)">{{ statusWord(row.status) }}</UiChip></template><span class="inline-flex gap-2"><UiButton v-if="mayDiagnose" size="sm" variant="secondary" @click="diagnose('number', row.id)">{{ t('workspace.diagnose') }}</UiButton><UiButton v-if="row.status === 'active' && mayDisconnect" size="sm" variant="danger-quiet" @click="emit('disconnect', 'numbers', row.id, row.display_phone_number ?? row.id)">{{ t('actions.disconnect.short') }}</UiButton></span></HqRow></template>
+          <template #cell-number="{ row }"><span class="font-semibold"><bdi>{{ row.verified_name ?? row.provider }}</bdi></span><span class="block text-caption font-normal text-muted"><bdi dir="ltr">{{ row.display_phone_number ?? '–' }}</bdi></span></template>
           <template #cell-status="{ row }"><UiChip :tone="connectionTone(row.status)">{{ statusWord(row.status) }}</UiChip></template>
           <template #cell-connected_at="{ row }">{{ row.connected_at ? day(row.connected_at) : t('workspace.notConnected') }}</template>
           <template #cell-last_message_at="{ row }">{{ ago(row.last_message_at) }}</template>
@@ -107,7 +108,7 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
           <template #cell-actions="{ row }">
             <span class="inline-flex gap-2"><UiButton v-if="mayDiagnose" size="sm" variant="secondary" @click="diagnose('number', row.id)">{{ t('workspace.diagnose') }}</UiButton><UiButton v-if="row.status === 'active' && mayDisconnect" size="sm" variant="danger-quiet" @click="emit('disconnect', 'numbers', row.id, row.display_phone_number ?? row.id)">{{ t('actions.disconnect.short') }}</UiButton></span>
           </template>
-        </UiTable>
+        </HqTable>
       </div>
     </HqCard>
 
@@ -130,14 +131,15 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
         <template v-else>
           <div class="px-4 py-2.5"><UiCheckbox v-model="onlyFailed" :label="t('diagnostics.onlyFailed')" /></div>
           <p v-if="!sends.length" class="px-4 pb-4 text-success">{{ t('overview.dash.noFailures') }}</p>
-          <div v-else class="max-md:p-3 md:border-t md:border-line">
-            <UiTable :caption="t('diagnostics.sections.sends')" :columns="sendColumns" :rows="sends.map((s, i) => ({ ...s, id: String(i) }))" stack class="md:rounded-none md:border-0">
+          <div v-else class="md:border-t md:border-line">
+            <HqTable :caption="t('diagnostics.sections.sends')" :columns="sendColumns" :rows="sends.map((s, i) => ({ ...s, id: String(i) }))" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :end="when(row.at)" :lines="[row.error_code && meaning(row.error_code), row.template ? `${row.type} · ${row.template}` : row.type]"><template #title><bdi dir="ltr">{{ row.recipient }}</bdi></template><UiChip :tone="sendTone(row.status)">{{ te(`diagnostics.send.${row.status}`) ? t(`diagnostics.send.${row.status}`) : row.status }}</UiChip><HqCode v-if="row.error_code" :value="row.error_code" /></HqRow></template>
               <template #cell-at="{ row }">{{ when(row.at) }}</template>
               <template #cell-recipient="{ row }"><bdi class="font-normal" dir="ltr">{{ row.recipient }}</bdi></template>
               <template #cell-what="{ row }"><bdi>{{ row.template ? `${row.type} · ${row.template}` : row.type }}</bdi></template>
               <template #cell-status="{ row }"><UiChip :tone="sendTone(row.status)">{{ te(`diagnostics.send.${row.status}`) ? t(`diagnostics.send.${row.status}`) : row.status }}</UiChip></template>
               <template #cell-code="{ row }"><template v-if="row.error_code"><HqCode :value="row.error_code" /><span v-if="(row.attempts ?? 0) > 1" class="ms-1 text-caption text-muted">×{{ num(row.attempts) }}</span><span class="block text-caption text-muted">{{ meaning(row.error_code) }}</span></template><span v-else class="text-muted">–</span></template>
-            </UiTable>
+            </HqTable>
           </div>
           <p class="border-t border-line px-4 py-2.5 text-caption text-muted">{{ t('diagnostics.lastFifty') }}</p>
         </template>
@@ -153,13 +155,14 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
       </template>
       <template v-else>
         <p v-if="!data.confirmation_problems.length" class="p-4 text-success">{{ t('diagnostics.noConfirmationProblems') }}</p>
-        <div v-else class="max-md:p-3">
-          <UiTable :caption="t('diagnostics.sections.confirmations')" :columns="runColumns" :rows="data.confirmation_problems.map((r, i) => ({ ...r, id: String(i) }))" stack class="md:rounded-none md:border-0">
+        <div v-else class="min-w-0">
+          <HqTable :caption="t('diagnostics.sections.confirmations')" :columns="runColumns" :rows="data.confirmation_problems.map((r, i) => ({ ...r, id: String(i) }))" class="md:rounded-none md:border-0">
+            <template #phone="{ row }"><HqRow :end="when(row.at)" :lines="[[row.outcome, t('diagnostics.runCounts', { m: num(row.messages_sent), r: num(row.reminders_sent) })]]"><template #title><UiChip :tone="row.status === 'failed' ? 'bad' : 'warn'">{{ te(`workspace.runs.${row.status}`) ? t(`workspace.runs.${row.status}`) : row.status }}</UiChip></template></HqRow></template>
             <template #cell-at="{ row }">{{ when(row.at) }}</template>
             <template #cell-status="{ row }"><UiChip :tone="row.status === 'failed' ? 'bad' : 'warn'">{{ te(`workspace.runs.${row.status}`) ? t(`workspace.runs.${row.status}`) : row.status }}</UiChip></template>
             <template #cell-outcome="{ row }"><HqCode v-if="row.outcome" :value="row.outcome" /><span v-else class="text-muted">–</span></template>
             <template #cell-counts="{ row }">{{ t('diagnostics.runCounts', { m: num(row.messages_sent), r: num(row.reminders_sent) }) }}</template>
-          </UiTable>
+          </HqTable>
         </div>
       </template>
     </section>
@@ -171,15 +174,16 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
 
     <HqCard :title="t('workspace.stores')" flush>
       <UiEmptyState v-if="!ws.stores.length" compact icon="store" :title="t('workspace.noStores')" :body="t('states.empty.storesBody')" />
-      <div v-else class="max-md:p-3">
-        <UiTable :caption="t('workspace.stores')" :columns="storeColumns" :rows="ws.stores" stack :stack-below="700" class="md:rounded-none md:border-0">
-          <template #cell-store="{ row }"><span class="font-semibold"><bdi>{{ row.name ?? row.platform }}</bdi></span><bdi class="block text-caption font-normal break-all text-muted" dir="ltr">{{ row.shop_domain }}</bdi></template>
+      <div v-else class="min-w-0">
+        <HqTable :caption="t('workspace.stores')" :columns="storeColumns" :rows="ws.stores" :stack-below="700" class="md:rounded-none md:border-0">
+          <template #phone="{ row }"><HqRow :title="row.name ?? row.platform" :lines="[row.shop_domain, `${t('workspace.lastWebhook')}: ${ago(row.last_webhook_at)}`, [t('workspace.errorsN', { n: num(row.errors_7d) }), t('workspace.skippedWaiting', { s: num(row.skipped_7d), b: num(row.webhook_backlog) })]]"><template #end><UiChip :tone="connectionTone(row.status)">{{ statusWord(row.status) }}</UiChip></template><span class="inline-flex gap-2"><UiButton v-if="mayDiagnose" size="sm" variant="secondary" @click="diagnose('store', row.id)">{{ t('workspace.diagnose') }}</UiButton><UiButton v-if="row.status === 'active' && mayDisconnect" size="sm" variant="danger-quiet" @click="emit('disconnect', 'stores', row.id, row.shop_domain)">{{ t('actions.disconnect.short') }}</UiButton></span></HqRow></template>
+          <template #cell-store="{ row }"><span class="font-semibold"><bdi>{{ row.name ?? row.platform }}</bdi></span><span class="block text-caption font-normal break-all text-muted"><bdi dir="ltr">{{ row.shop_domain }}</bdi></span></template>
           <template #cell-status="{ row }"><UiChip :tone="connectionTone(row.status)">{{ statusWord(row.status) }}</UiChip></template>
           <template #cell-last_webhook_at="{ row }">{{ ago(row.last_webhook_at) }}</template>
           <template #cell-backfill_status="{ row }">{{ row.backfill_status ?? '–' }}</template>
           <template #cell-problems="{ row }"><span :class="row.errors_7d ? 'text-danger' : ''">{{ t('workspace.errorsN', { n: num(row.errors_7d) }) }}</span><span class="block text-caption text-muted">{{ t('workspace.skippedWaiting', { s: num(row.skipped_7d), b: num(row.webhook_backlog) }) }}</span></template>
           <template #cell-actions="{ row }"><span class="inline-flex gap-2"><UiButton v-if="mayDiagnose" size="sm" variant="secondary" @click="diagnose('store', row.id)">{{ t('workspace.diagnose') }}</UiButton><UiButton v-if="row.status === 'active' && mayDisconnect" size="sm" variant="danger-quiet" @click="emit('disconnect', 'stores', row.id, row.shop_domain)">{{ t('actions.disconnect.short') }}</UiButton></span></template>
-        </UiTable>
+        </HqTable>
       </div>
     </HqCard>
 

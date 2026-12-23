@@ -126,7 +126,7 @@ describe('the shell and its first pages (WP4a)', () => {
   it('gives every list its loading, empty and error states', () => {
     for (const file of ['pages/workspaces/index.vue', 'pages/users/index.vue', 'components/DeskQueue.vue']) {
       const source = read(file)
-      expect(source, file).toMatch(file.startsWith('pages') ? /<UiTable[\s\S]*:loading="loading"[\s\S]*:error="failed"/ : /v-if="failed"[\s\S]*<UiSkeletonRows v-else-if="loading/)
+      expect(source, file).toMatch(file.startsWith('pages') ? /<HqTable[\s\S]*:loading="loading"[\s\S]*:error="failed"/ : /v-if="failed"[\s\S]*<UiSkeletonRows v-else-if="loading/)
       expect(source, file).toContain('<UiEmptyState')
       expect(source, file).toMatch(/<UiErrorState[^>]*@retry/)
     }
@@ -169,7 +169,7 @@ describe('the remaining pages (WP4b)', () => {
   it('gives every list its loading, empty and error states', () => {
     for (const file of ['pages/audit.vue', 'pages/staff.vue', 'components/FailedJobs.vue', 'pages/announcements.vue', 'pages/deletions/index.vue']) {
       const source = read(file)
-      expect(source, file).toMatch(/<UiTable[\s\S]*:loading="[\s\S]*:error="/)
+      expect(source, file).toMatch(/<HqTable[\s\S]*:loading="[\s\S]*:error="/)
       expect(source, file).toContain('<UiEmptyState')
       expect(source, file).toMatch(/<UiErrorState[^>]*@retry/)
     }
@@ -181,11 +181,14 @@ describe('the remaining pages (WP4b)', () => {
     }
   })
 
-  it('stacks every table on a phone, so no HQ page scrolls sideways', () => {
-    const files = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.vue'))
-    const tables = files.flatMap((f) => (read(f).match(/<UiTable\s(?:"[^"]*"|[^">])*>/g) ?? []).map((table) => ({ f, table })))
+  it('gives every table its phone layout, so no HQ page scrolls sideways', () => {
+    const files = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.vue') && !f.endsWith('HqTable.vue'))
+    // HqTable is the kit table with compact phone rows; a plain UiTable still has to stack
+    for (const f of files) for (const table of read(f).match(/<UiTable\s(?:"[^"]*"|[^">])*>/g) ?? []) expect(table, f).toMatch(/\sstack[\s>]/)
+    const tables = files.flatMap((f) => (read(f).match(/<HqTable\s[\s\S]*?<\/HqTable>/g) ?? []).map((table) => ({ f, table })))
     expect(tables.length).toBeGreaterThan(30)
-    for (const { f, table } of tables) expect(table, f).toMatch(/\sstack[\s>]/)
+    for (const { f, table } of tables) expect(table, f).toContain('<template #phone="{ row }"><HqRow')
+    expect(read('components/HqTable.vue')).toMatch(/<UiTable[\s\S]*\sstack\s/)
   })
 
   it('asks before deleting a lab environment with the kit dialog, and says the result in a toast', () => {

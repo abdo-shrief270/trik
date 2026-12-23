@@ -106,9 +106,9 @@ const sub = computed(() => (props.watch ? t('health.jobs.stored', { n: props.wat
 <template>
   <HqCard id="failed-jobs" :title="t('health.jobs.title')" :sub="sub" flush>
     <template #end><UiSearchField v-model="jobFilter" class="w-full md:w-72" :label="t('health.jobs.filter')" :placeholder="t('health.jobs.filterHint')" @search="loadJobs()" /></template>
-    <div class="max-md:p-3">
-      <UiTable
-        v-model:selected="selected" class="md:rounded-none md:border-0" :caption="t('health.jobs.title')" :columns="jobColumns" :rows="jobs" stack selectable
+    <div class="min-w-0">
+      <HqTable
+        v-model:selected="selected" class="md:rounded-none md:border-0" :caption="t('health.jobs.title')" :columns="jobColumns" :rows="jobs" selectable
         :row-label="(j) => short(j.job)" :loading="jobsLoading" :error="!!jobsProblem || jobsFailed"
       >
         <template #bulk>
@@ -116,6 +116,7 @@ const sub = computed(() => (props.watch ? t('health.jobs.stored', { n: props.wat
           <UiButton size="sm" @click="act('retry')">{{ t('health.jobs.retry', { n: num(selected.length) }) }}</UiButton>
           <UiButton size="sm" variant="danger-quiet" @click="act('forget')">{{ t('health.jobs.forget', { n: num(selected.length) }) }}</UiButton>
         </template>
+        <template #phone="{ row }"><HqRow code :title="short(row.job)" :lines="[row.error, [row.queue, row.attempts ? `×${num(row.attempts)}` : '', when(row.failed_at)]]"><NuxtLink v-if="row.workspace_id" :to="`/workspaces/${row.workspace_id}`" class="text-caption font-medium text-indigo">{{ t('audit.targets.workspace') }}</NuxtLink></HqRow></template>
         <template #cell-job="{ row }">
           <span class="font-mono break-all" dir="ltr" :title="row.job">{{ short(row.job) }}</span>
           <span class="block text-caption font-normal text-muted"><bdi dir="ltr">{{ row.queue }}<template v-if="row.attempts"> · ×{{ num(row.attempts) }}</template></bdi></span>
@@ -135,7 +136,7 @@ const sub = computed(() => (props.watch ? t('health.jobs.stored', { n: props.wat
         <template #error>
           <div data-test="failed-jobs-problem"><UiErrorState :message="t(jobsProblem ?? 'states.error.list')" :retrying="jobsLoading" @retry="loadJobs()" /></div>
         </template>
-      </UiTable>
+      </HqTable>
     </div>
     <div class="flex flex-wrap items-center gap-3 px-4 py-2.5" :class="searchLine || next ? 'border-t border-line' : 'sr-only'">
       <!-- one sentence per search step, read out once; for "no match" the empty state above shows it -->

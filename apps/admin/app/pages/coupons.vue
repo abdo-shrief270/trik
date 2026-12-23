@@ -70,11 +70,12 @@ function stop(c: BillingCoupon) {
     },
   }
 }
-const planName = (key: string) => plans.value.find((p) => p.key === key)?.name ?? key
+const shownPlans = computed(() => plans.value.map((p) => ({ key: p.key, name: (locale.value === 'ar' ? p.names?.ar : p.names?.en) ?? p.name })))
+const planName = (key: string) => shownPlans.value.find((p) => p.key === key)?.name ?? key
 const duration = (c: BillingCoupon) => (c.duration === 'repeating' ? t('billing.coupons.repeatingN', { n: n(c.duration_months ?? 0) }) : te(`billing.coupons.durations.${c.duration}`) ? t(`billing.coupons.durations.${c.duration}`) : c.duration)
 const filters = reactive({ q: '', state: '', plan: '' })
 const states = computed(() => (['active', 'stopped', 'expired', 'usedUp'] as const).map((s) => ({ value: s, label: t(`billing.coupons.state.${s}`) })))
-const planOptions = computed(() => plans.value.map((p) => ({ value: p.key, label: p.name })))
+const planOptions = computed(() => shownPlans.value.map((p) => ({ value: p.key, label: p.name })))
 const shown = computed(() => {
   const q = filters.q.trim().toLocaleLowerCase()
   return coupons.value.filter((c) => (!q || c.code.toLocaleLowerCase().includes(q) || (c.partner ?? '').toLocaleLowerCase().includes(q)) && (!filters.state || couponState(c) === filters.state) && (!filters.plan || !c.plans?.length || c.plans.includes(filters.plan)))
@@ -103,9 +104,10 @@ function created(c: BillingCoupon) {
       <template v-if="coupons.length" #end>{{ t('billing.coupons.countLine', { n: n(coupons.length), active: n(coupons.filter((c) => couponState(c) === 'active').length), uses: n(coupons.reduce((s, c) => s + c.used_count, 0)) }) }}</template>
     </HqFilterBar>
     <div class="flex flex-col gap-4 pb-5">
-      <div class="max-md:p-3 max-md:pb-0">
-        <UiTable :caption="t('nav.coupons')" :columns="columns" :rows="shown" stack :stack-below="760" :loading="loading && !coupons.length" :error="failed && !coupons.length" :skeleton-rows="4" class="md:rounded-none md:border-x-0 md:border-t-0">
-          <template #cell-code="{ row }"><HqCode :value="row.code" /><span v-if="row.partner" class="block text-caption font-normal text-muted" dir="auto">{{ row.partner }}</span></template>
+      <div class="min-w-0">
+        <HqTable :caption="t('nav.coupons')" :columns="columns" :rows="shown" :stack-below="760" :loading="loading && !coupons.length" :error="failed && !coupons.length" :skeleton-rows="4" class="md:rounded-none md:border-x-0 md:border-t-0">
+          <template #phone="{ row }"><HqRow code :title="row.code" :lines="[row.partner, [row.kind === 'fixed' ? hqMoney(row.value, locale, row.currency ?? 'EGP') : couponValue(row, locale), duration(row)], [row.plans?.length ? row.plans.map(planName).join(t('states.listSep')) : t('billing.coupons.allPlans'), `${t('billing.coupons.uses')}: ${row.max_uses ? t('billing.coupons.usesOf', { used: n(row.used_count), max: n(row.max_uses) }) : n(row.used_count)}`], `${t('billing.coupons.expires')}: ${row.expires_at ? when(row.expires_at) : t('billing.coupons.never')}`]"><template #end><UiChip :tone="stateTone[couponState(row)]">{{ t(`billing.coupons.state.${couponState(row)}`) }}</UiChip></template><UiButton v-if="row.active" size="sm" variant="secondary" :aria-label="`${t('billing.coupons.stop')} · ${row.code}`" @click="stop(row)">{{ t('billing.coupons.stopShort') }}</UiButton></HqRow></template>
+          <template #cell-code="{ row }"><HqCode :value="row.code" /><span v-if="row.partner" class="block text-caption font-normal text-muted"><bdi>{{ row.partner }}</bdi></span></template>
           <template #cell-value="{ row }"><bdi class="font-medium">{{ row.kind === 'fixed' ? hqMoney(row.value, locale, row.currency ?? 'EGP') : couponValue(row, locale) }}</bdi></template>
           <template #cell-duration="{ row }">{{ duration(row) }}</template>
           <template #cell-plans="{ row }">{{ row.plans?.length ? row.plans.map(planName).join(t('states.listSep')) : t('billing.coupons.allPlans') }}</template>
@@ -118,26 +120,27 @@ function created(c: BillingCoupon) {
             <UiEmptyState v-else icon="coin" :title="t('billing.coupons.empty')" :body="t('billing.coupons.emptyBody')" />
           </template>
           <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load" /></template>
-        </UiTable>
+        </HqTable>
       </div>
       <div class="px-gutter max-md:px-3">
         <HqCard :title="t('billing.coupons.latest')" flush>
-          <div class="max-md:p-3">
-            <UiTable :caption="t('billing.coupons.latest')" :columns="useColumns" :rows="uses ?? []" :row-key="(u) => `${u.coupon_id}-${u.workspace_id}-${u.redeemed_at}`" stack :loading="!uses && !usesFailed" :error="usesFailed" :skeleton-rows="3" class="md:rounded-none md:border-0">
+          <div class="min-w-0">
+            <HqTable :caption="t('billing.coupons.latest')" :columns="useColumns" :rows="uses ?? []" :row-key="(u) => `${u.coupon_id}-${u.workspace_id}-${u.redeemed_at}`" :loading="!uses && !usesFailed" :error="usesFailed" :skeleton-rows="3" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :to="`/workspaces/${row.workspace_id}?tab=billing`" :title="row.workspace_name ?? row.workspace_id" :lines="[[when(row.redeemed_at), row.applied_by_staff ? t('billing.coupons.byStaff', { who: row.applied_by_staff.split('@')[0]! }) : t('billing.coupons.bySeller')]]"><template #end><HqCode v-if="row.code" :value="row.code" /></template></HqRow></template>
               <template #cell-redeemed_at="{ row }">{{ when(row.redeemed_at) }}</template>
               <template #cell-workspace="{ row }"><NuxtLink :to="`/workspaces/${row.workspace_id}?tab=billing`" class="relative font-medium text-indigo hit-44 hover:underline"><bdi>{{ row.workspace_name ?? row.workspace_id }}</bdi></NuxtLink></template>
               <template #cell-code="{ row }"><HqCode v-if="row.code" :value="row.code" /><span v-else>–</span></template>
               <template #cell-how="{ row }">{{ row.applied_by_staff ? t('billing.coupons.byStaff', { who: row.applied_by_staff.split('@')[0] }) : t('billing.coupons.bySeller') }}</template>
               <template #empty><UiEmptyState compact :title="t('billing.coupons.noUses')" /></template>
               <template #error><UiErrorState compact :message="t('states.error.list')" @retry="loadUses" /></template>
-            </UiTable>
+            </HqTable>
           </div>
         </HqCard>
       </div>
     </div>
     <UiBottomBar v-if="!desk" :label="t('billing.coupons.new')"><UiButton data-new-code @click="writing = true"><UiIcon name="plus" :size="16" />{{ t('billing.coupons.new') }}</UiButton></UiBottomBar>
-    <template v-if="desk" #aside><div class="p-3.5"><HqCard :title="t('billing.coupons.form.title')"><CouponForm :plans="plans" @created="created" /></HqCard></div></template>
-    <UiSheet v-model="writing" :title="t('billing.coupons.form.title')"><CouponForm v-if="writing" :plans="plans" @created="created" /></UiSheet>
+    <template v-if="desk" #aside><div class="p-3.5"><HqCard :title="t('billing.coupons.form.title')"><CouponForm :plans="shownPlans" @created="created" /></HqCard></div></template>
+    <UiSheet v-model="writing" :title="t('billing.coupons.form.title')"><CouponForm v-if="writing" :plans="shownPlans" @created="created" /></UiSheet>
     <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
   </UiFrame>
 </template>

@@ -32,21 +32,21 @@ function rowClick(e: MouseEvent, key: string) {
     <caption class="sr-only">{{ t('ff.title') }}</caption>
     <thead>
       <tr class="border-b border-line bg-surface-page text-caption text-muted">
-        <th scope="col" class="py-2 ps-gutter pe-3 text-start font-medium">{{ t('ff.cols.feature') }}</th>
+        <th scope="col" class="py-2 px-gutter text-start font-medium">{{ t('ff.cols.feature') }}</th>
         <th scope="col" class="px-3 py-2 text-start font-medium">{{ t('ff.cols.where') }}</th>
         <th scope="col" class="px-3 py-2 text-end font-medium whitespace-nowrap">{{ t('ff.cols.on') }}</th>
         <th scope="col" class="px-3 py-2 text-start font-medium">{{ t('ff.cols.without') }}</th>
         <th scope="col" class="px-3 py-2 text-start font-medium">{{ t('ff.cols.next') }}</th>
-        <th scope="col" class="py-2 ps-3 pe-gutter text-end font-medium">{{ t('ff.cols.running') }}</th>
+        <th scope="col" class="py-2 px-gutter text-end font-medium">{{ t('ff.cols.running') }}</th>
       </tr>
     </thead>
     <tbody v-for="g in groups" :key="g.id">
-      <tr class="border-b border-line"><th scope="rowgroup" colspan="6" class="ps-gutter pt-4 pb-2 text-start font-semibold">{{ t(`ff.areas.${g.id}`) }} <span class="text-caption font-normal text-muted">{{ t('ff.countFeatures', { n: w.num(g.rows.length) }) }}</span></th></tr>
+      <tr class="border-b border-line"><th scope="rowgroup" colspan="6" class="px-gutter pt-4 pb-2 text-start font-semibold">{{ t(`ff.areas.${g.id}`) }} <span class="text-caption font-normal text-muted">{{ t('ff.countFeatures', { n: w.num(g.rows.length) }) }}</span></th></tr>
       <tr
         v-for="f in g.rows" :key="f.feature" class="cursor-pointer border-b border-line-soft transition-colors duration-fast" :aria-current="current === f.feature ? 'true' : undefined"
         :class="current === f.feature ? 'bg-surface-selected' : 'hover:bg-surface-hover'" :data-row-key="f.feature" @click="rowClick($event, f.feature)"
       >
-        <td class="py-2 ps-gutter pe-3">
+        <td class="py-2 px-gutter">
           <button type="button" class="relative text-start font-semibold hit-44 hover:text-indigo hover:underline" @click="emit('pick', f.feature)">{{ w.name(f.feature) }}</button>
           <span class="mt-0.5 flex flex-wrap items-center gap-1.5"><HqCode :value="f.feature" /><UiChip v-if="f.stage" :tone="stageTone(f.stage)">{{ w.stage(f.stage) }}</UiChip></span>
         </td>
@@ -57,7 +57,7 @@ function rowClick(e: MouseEvent, key: string) {
         <td class="px-3 py-2 text-end tabular-nums" :class="f.on ? '' : 'text-muted'">{{ w.num(f.on) }}</td>
         <td class="px-3 py-2"><span v-if="everybody(f)" class="text-muted">–</span><span v-else class="inline-flex items-center gap-1.5 whitespace-nowrap"><UiIcon :name="viewIcon[f.seller_view]" :size="14" class="text-muted" />{{ w.view(f.seller_view) }}</span></td>
         <td class="px-3 py-2 whitespace-nowrap"><span v-if="f.next_change" class="inline-flex items-center gap-1.5"><UiIcon name="calendar" :size="14" class="text-muted" />{{ w.nextChange(f) }}<UiChip v-if="f.next_change.held" tone="warn">{{ t('ff.held') }}</UiChip></span><span v-else class="text-muted">–</span></td>
-        <td class="py-2 ps-3 pe-gutter">
+        <td class="py-2 px-gutter">
           <div class="flex justify-end"><UiSwitch :model-value="!f.emergency_at" :label="t('ff.runningOf', { feature: w.name(f.feature) })" hide-label :disabled="!mayChange" @update:model-value="emit('running', f)" /></div>
         </td>
       </tr>

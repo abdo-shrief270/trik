@@ -110,15 +110,16 @@ const reasonTone = (r: string) => (r === 'number_quality_low' ? 'bad' : r === 'p
           <div class="flex flex-col gap-4 lg:col-span-3">
             <HqCard :title="t('overview.look')" flush>
               <template #end><NuxtLink to="/workspaces?look=1" class="text-caption font-medium text-indigo hover:underline">{{ t('overview.allWorkspaces') }}</NuxtLink></template>
-              <div class="max-md:p-3">
-                <UiTable :caption="t('overview.look')" :columns="columns" :rows="look ?? []" stack :row-to="(r) => `/workspaces/${r.id}`" :loading="!look && !lookFailed" :error="lookFailed" :skeleton-rows="3" class="md:rounded-none md:border-0">
+              <div class="min-w-0">
+                <HqTable :caption="t('overview.look')" :columns="columns" :rows="look ?? []" :row-to="(r) => `/workspaces/${r.id}`" :loading="!look && !lookFailed" :error="lookFailed" :skeleton-rows="3" class="md:rounded-none md:border-0">
+                  <template #phone="{ row }"><HqRow :to="`/workspaces/${row.id}`" :title="row.name" :lines="[[row.plan && w.plan(row.plan), `${t('workspaces.orders30')}: ${num(row.orders_30d)}`]]"><UiChip v-for="r in row.needs_look" :key="r" :tone="reasonTone(r)">{{ t(`workspaces.look.${r}`) }}</UiChip></HqRow></template>
                   <template #cell-name="{ row }"><bdi>{{ row.name }}</bdi></template>
                   <template #cell-why="{ row }"><span class="inline-flex flex-wrap gap-1"><UiChip v-for="r in row.needs_look" :key="r" :tone="reasonTone(r)">{{ t(`workspaces.look.${r}`) }}</UiChip></span></template>
                   <template #cell-plan="{ row }">{{ row.plan ? w.plan(row.plan) : '–' }}</template>
                   <template #cell-orders_30d="{ row }">{{ num(row.orders_30d) }}</template>
                   <template #empty><UiEmptyState compact variant="done" :title="t('overview.lookNone')" /></template>
                   <template #error><UiErrorState compact :message="t('states.error.list')" @retry="loadLook" /></template>
-                </UiTable>
+                </HqTable>
               </div>
             </HqCard>
           </div>

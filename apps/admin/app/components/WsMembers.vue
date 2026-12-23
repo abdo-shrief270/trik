@@ -53,29 +53,31 @@ function pick(m: Member) {
       </HqFilterBar>
     </template>
     <HqCard :title="t('workspace.membersTitle')" :sub="num(ws.members.length)" flush>
-      <div class="max-md:p-3">
-        <UiTable :caption="t('workspace.membersTitle')" :columns="columns" :rows="shown" row-key="user_id" stack clickable :current="picked?.user_id" class="md:rounded-none md:border-0" @row-click="pick">
+      <div class="min-w-0">
+        <HqTable :caption="t('workspace.membersTitle')" :columns="columns" :rows="shown" row-key="user_id" clickable :current="picked?.user_id" class="md:rounded-none md:border-0" @row-click="pick">
+          <template #phone="{ row }"><HqRow press :title="row.name" :lines="[row.email, [roleWord(row.role), row.last_active_at && ago(row.last_active_at)]]" @press="pick(row)"><template #lead><UiAvatar :id="row.user_id" :name="row.name" size="sm" /></template><template #end><UiChip v-if="!row.two_factor" tone="warn">{{ t('users.no2fa') }}</UiChip></template></HqRow></template>
           <template #cell-name="{ row }">
-            <button type="button" class="inline-flex max-w-full items-center gap-2.5 text-start" @click="pick(row)"><UiAvatar :id="row.user_id" :name="row.name" size="sm" /><span class="min-w-0"><span class="block font-semibold text-indigo"><bdi>{{ row.name }}</bdi></span><bdi class="block text-caption font-normal break-all text-muted" dir="ltr">{{ row.email }}</bdi></span></button>
+            <button type="button" class="inline-flex max-w-full items-center gap-2.5 text-start" @click="pick(row)"><UiAvatar :id="row.user_id" :name="row.name" size="sm" /><span class="min-w-0"><span class="block font-semibold text-indigo"><bdi>{{ row.name }}</bdi></span><span class="block text-caption font-normal break-all text-muted"><bdi dir="ltr">{{ row.email }}</bdi></span></span></button>
           </template>
           <template #cell-role="{ row }"><UiChip :tone="row.role === 'owner' ? 'info' : 'mute'">{{ roleWord(row.role) }}</UiChip></template>
           <template #cell-two_factor="{ row }"><UiChip :tone="row.two_factor ? 'ok' : 'warn'">{{ t(row.two_factor ? 'workspace.on' : 'users.no2fa') }}</UiChip></template>
           <template #cell-last_active_at="{ row }">{{ row.last_active_at ? ago(row.last_active_at) : '–' }}</template>
           <template #cell-joined_at="{ row }">{{ day(row.joined_at) }}</template>
           <template #empty><UiEmptyState variant="filtered" compact :title="t('users.none')"><UiButton size="sm" variant="secondary" @click="q = ''; which = ''; role = ''">{{ t('states.empty.clearFilter') }}</UiButton></UiEmptyState></template>
-        </UiTable>
+        </HqTable>
       </div>
     </HqCard>
     <HqCard :title="t('workspace.invitations')" :sub="num(ws.invitations?.length ?? 0)" flush>
       <UiEmptyState v-if="!ws.invitations?.length" compact icon="mail" :title="t('workspace.noInvitations')" />
-      <div v-else class="max-md:p-3">
-        <UiTable :caption="t('workspace.invitations')" :columns="inviteColumns" :rows="ws.invitations" stack class="md:rounded-none md:border-0">
+      <div v-else class="min-w-0">
+        <HqTable :caption="t('workspace.invitations')" :columns="inviteColumns" :rows="ws.invitations" class="md:rounded-none md:border-0">
+          <template #phone="{ row }"><HqRow :title="row.email" :lines="[[row.custom_role ?? roleWord(row.role), row.invited_by], [`${t('workspace.sentAt')}: ${when(row.sent_at)}`, `${t('workspace.ends')}: ${when(row.expires_at)}`]]" /></template>
           <template #cell-email="{ row }"><bdi class="font-semibold break-all" dir="ltr">{{ row.email }}</bdi></template>
           <template #cell-role="{ row }">{{ row.custom_role ?? roleWord(row.role) }}</template>
           <template #cell-invited_by="{ row }"><bdi>{{ row.invited_by ?? '–' }}</bdi></template>
           <template #cell-sent_at="{ row }">{{ when(row.sent_at) }}</template>
           <template #cell-expires_at="{ row }">{{ when(row.expires_at) }}</template>
-        </UiTable>
+        </HqTable>
       </div>
       <template #footer>{{ t('workspace.inviteOwner') }}</template>
     </HqCard>

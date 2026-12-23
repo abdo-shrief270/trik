@@ -382,7 +382,13 @@
     "targets": {
       "user": "User",
       "workspace": "Workspace",
-      "feature": "Feature"
+      "feature": "Feature",
+      "coupon": "Coupon",
+      "announcement": "Announcement",
+      "status_incident": "Status page",
+      "workspace_deletion": "Deletion",
+      "whatsapp_number": "WhatsApp number",
+      "lab_environment": "Lab environment"
     },
     "detail": {
       "change": "From {from} to {to}",
@@ -429,7 +435,7 @@
     "network": "We can't reach Trik. Check your connection."
   },
   "lab": {
-    "sub": "Send realistic, correctly signed webhooks from WhatsApp, Shopify and EasyOrders through the real intake, and follow each one through the pipeline. Lab environments are sandbox workspaces: their numbers and stores never call WhatsApp, Shopify or EasyOrders, and they are left out of every metric.",
+    "sub": "Real intake, sandbox workspaces: nothing reaches WhatsApp or a store",
     "environment": "Lab environment",
     "noEnvironment": "No lab environment yet: create one to start.",
     "newName": "New environment",
@@ -735,9 +741,9 @@
     "email": "Email",
     "security": "Security",
     "joined": "Joined",
-    "verified": "verified",
-    "unverified": "not verified",
-    "no2fa": "no 2FA",
+    "verified": "Verified",
+    "unverified": "Not verified",
+    "no2fa": "No 2FA",
     "none": "No user matches.",
     "staff": "Trik staff · {role}",
     "verifiedAt": "verified {when}",
@@ -804,33 +810,101 @@
     "none": "Nothing yet.",
     "hint": "Newest first, in Cairo time. Problems are grouped per day; team and staff events come from the audit logs.",
     "kinds": {
-      "workspace.created": "Workspace created",
-      "owner.signed_up": "Owner signed up",
-      "number.connected": "WhatsApp number connected",
-      "number.disconnected": "WhatsApp number disconnected",
-      "store.connected": "Store connected",
-      "store.uninstalled": "Store uninstalled",
-      "store.backfill": "Store backfill finished",
-      "order.first": "First order",
-      "confirmation.first": "First order confirmed on WhatsApp",
-      "confirmation.failed": "Confirmations failed",
-      "messages.failed": "Messages failed",
-      "store.problems": "Store webhook problems",
-      "team.member.invited": "Teammate invited",
-      "team.member.joined": "Teammate joined",
-      "team.member.added": "Teammate added",
-      "team.member.removed": "Teammate removed",
-      "team.member.left": "Teammate left",
-      "team.member.role_changed": "Role changed",
-      "team.role.created": "Custom role created",
-      "team.role.updated": "Custom role changed",
-      "team.role.deleted": "Custom role deleted",
-      "team.compliance.request_received": "Privacy request received",
-      "team.compliance.data_exported": "Customer data exported",
-      "team.compliance.data_redacted": "Customer data erased",
-      "staff.flags.changed": "Staff changed a feature",
-      "staff.lab.environment.created": "Lab environment created",
-      "staff.lab.run": "Lab scenario sent"
+      "workspace": {
+        "created": "Workspace created"
+      },
+      "owner": {
+        "signed_up": "Owner signed up"
+      },
+      "number": {
+        "connected": "WhatsApp number connected",
+        "disconnected": "WhatsApp number disconnected"
+      },
+      "store": {
+        "connected": "Store connected",
+        "uninstalled": "Store uninstalled",
+        "backfill": "Store backfill finished",
+        "problems": "Store webhook problems"
+      },
+      "order": {
+        "first": "First order"
+      },
+      "confirmation": {
+        "first": "First order confirmed on WhatsApp",
+        "failed": "Confirmations failed"
+      },
+      "messages": {
+        "failed": "Messages failed"
+      },
+      "team": {
+        "member": {
+          "invited": "Teammate invited",
+          "joined": "Teammate joined",
+          "added": "Teammate added",
+          "removed": "Teammate removed",
+          "left": "Teammate left",
+          "role_changed": "Role changed"
+        },
+        "role": {
+          "created": "Custom role created",
+          "updated": "Custom role changed",
+          "deleted": "Custom role deleted"
+        },
+        "compliance": {
+          "request_received": "Privacy request received",
+          "data_exported": "Customer data exported",
+          "data_redacted": "Customer data erased"
+        }
+      },
+      "staff": {
+        "flags": {
+          "changed": "Staff changed a feature",
+          "override_expired": "A feature override ended"
+        },
+        "lab": {
+          "environment": {
+            "created": "Lab environment created"
+          },
+          "run": "Lab scenario sent"
+        },
+        "note": {
+          "added": "Internal note added"
+        },
+        "support_access": {
+          "requested": "Trik asked for support access"
+        },
+        "workspace": {
+          "suspended": "Workspace suspended",
+          "reactivated": "Workspace reactivated",
+          "deletion_requested": "Deletion requested",
+          "deletion_approved": "Deletion approved",
+          "deletion_cancelled": "Deletion cancelled"
+        },
+        "webhooks": {
+          "replayed": "Webhooks replayed"
+        },
+        "number": {
+          "disconnected": "Staff disconnected a number"
+        },
+        "store": {
+          "disconnected": "Staff disconnected a store"
+        },
+        "limit": {
+          "changed": "A limit changed"
+        },
+        "billing": {
+          "trial_extended": "Trial extended",
+          "plan_changed": "Plan changed by staff",
+          "credit_granted": "Credit granted"
+        },
+        "features": {
+          "picked": "Picked for a feature",
+          "unpicked": "No longer picked for a feature"
+        },
+        "ticket": {
+          "updated": "Ticket updated"
+        }
+      }
     },
     "everything": "Everything",
     "show": "Show",
@@ -1212,7 +1286,12 @@
     "query": "Query",
     "average": "Average",
     "calls": "Calls",
-    "noSlow": "No slow queries recorded"
+    "noSlow": "No slow queries recorded",
+    "every": {
+      "minute": "every minute",
+      "minutes": "every {n} minutes",
+      "hour": "hourly"
+    }
   },
   "ops": {
     "sub": "Failed jobs, backups, releases and maintenance mode",
@@ -1397,7 +1476,11 @@
     "noneOpen": "Nothing open right now",
     "since": "since {when}",
     "earlier": "Earlier",
-    "title": "Title"
+    "title": "Title",
+    "short": {
+      "incident": "Incident",
+      "maintenance": "Maintenance"
+    }
   },
   "notes": {
     "title": "Internal notes",
@@ -1706,9 +1789,13 @@
       "stale": "The watch has stopped: the alerts may be old. Check the scheduler.",
       "never": "The watch hasn't run yet.",
       "quiet": "All quiet: queues, webhooks, scheduled tasks, backups and Redis.",
-      "summary": "{alerts} alert(s) · {warnings} warning(s) · {unknown} unknown",
       "more": "and {n} more on Health",
-      "checked": "Checked {when}"
+      "checked": "Checked {when}",
+      "count": {
+        "alert": "open alerts: {n}",
+        "warn": "warnings: {n}",
+        "unknown": "not readable: {n}"
+      }
     },
     "overview": {
       "ordersSeries": "Orders",
@@ -1923,7 +2010,7 @@
       }
     },
     "coupons": {
-      "sub": "Partner and promotion codes. They come off the plan price only, never the orders over the bundle, and work once per workspace.",
+      "sub": "Partner and promotion codes · off the plan price only, once per workspace",
       "new": "New code",
       "empty": "No codes yet",
       "emptyBody": "Create one for a partner or a promotion, then give it to the seller or apply it from the workspace's Billing tab.",
@@ -2099,7 +2186,8 @@
     "monthlyIn": "Monthly, {currency}",
     "overageIn": "Per order over, {currency}",
     "priceIn": "Price in {currency}",
-    "notSold": "not sold"
+    "notSold": "not sold",
+    "nextVersion": "version {v} · the next save makes version {next}"
   },
   "when": {
     "today": "Today",
@@ -2125,7 +2213,13 @@
     "copy": "Copy as text",
     "none": "Nothing in this period",
     "noneBody": "Staff actions and the team's own changes show here.",
-    "hint": "Staff actions come from the HQ audit log, team actions from the workspace's own. Nothing here can be edited or deleted."
+    "hint": "Staff actions come from the HQ audit log, team actions from the workspace's own. Nothing here can be edited or deleted.",
+    "fact": {
+      "from": "From",
+      "to": "To",
+      "mode": "Access",
+      "duration": "Duration"
+    }
   },
   "find": {
     "placeholder": "Add a workspace by name",

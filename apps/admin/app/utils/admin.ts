@@ -337,3 +337,14 @@ export function publicStates(signals: Record<string, string>, published: readonl
     return [c, state]
   }))
 }
+
+/**
+ * A cron line as a person says it: every minute, every n minutes, hourly. Anything else is null and stays a cron line:
+ * its hour would need the scheduler's time zone, which the API does not send.
+ */
+export function cronWords(expression: string): { key: 'minute' | 'minutes' | 'hour'; n: number } | null {
+  if (/^\* \* \* \* \*$/.test(expression)) return { key: 'minute', n: 1 }
+  const step = /^\*\/(\d{1,2}) \* \* \* \*$/.exec(expression)
+  if (step) return { key: 'minutes', n: Number(step[1]) }
+  return /^\d{1,2} \* \* \* \*$/.test(expression) ? { key: 'hour', n: 1 } : null
+}

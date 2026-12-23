@@ -208,7 +208,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
 
         <!-- rollout and schedule -->
         <HqCard :title="t('ff.rollout')" :sub="hasPercent(f.state) ? t('ff.rolloutSub') : undefined">
-          <ol v-if="steps.length" class="grid gap-2.5 md:grid-cols-3">
+          <ol v-if="steps.length" class="grid gap-2.5" :class="steps.length === 4 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'">
             <li v-for="(s, i) in steps" :key="s.id" class="rounded-card border p-3" :class="s.status === 'running' ? 'border-indigo bg-surface-selected' : 'border-line'">
               <p class="flex items-center justify-between gap-2 text-caption text-muted">{{ t('ff.steps.n', { n: w.num(i + 1) }) }}<UiChip :tone="{ done: 'ok', running: 'info', scheduled: 'mute', held: 'warn' }[s.status] as 'ok'">{{ t(`ff.steps.${s.status}`) }}</UiChip></p>
               <p class="mt-1 text-h2 font-semibold"><bdi>{{ w.percent(s.percent) }}</bdi></p>
@@ -291,13 +291,14 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
         <HqCard :title="t('ff.history')" flush>
           <template v-if="session.can('platform.audit.view')" #end><NuxtLink :to="{ path: '/audit', query: { target_type: 'feature', target_id: key } }" class="text-caption font-medium text-indigo hover:underline">{{ t('users.sec.allInAudit') }}</NuxtLink></template>
           <UiEmptyState v-if="!history.length" compact :title="t('ff.noHistory')" />
-          <div v-else class="max-md:p-3">
-            <UiTable :caption="t('ff.history')" :columns="historyColumns" :rows="history" stack class="md:rounded-none md:border-0">
+          <div v-else class="min-w-0">
+            <HqTable :caption="t('ff.history')" :columns="historyColumns" :rows="history" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :title="w.action(row.action ?? '')" :end="w.when(row.at)" :lines="[[row.actor?.split('@')[0], row.workspace_id && f.picks?.find((p) => p.workspace_id === row.workspace_id)?.name], row.reason && `“${row.reason}”`]" /></template>
               <template #cell-at="{ row }">{{ w.when(row.at) }}</template>
               <template #cell-actor="{ row }"><HqPerson :name="row.actor" /></template>
               <template #cell-action="{ row }">{{ w.action(row.action ?? '') }}<NuxtLink v-if="row.workspace_id" :to="`/workspaces/${row.workspace_id}?tab=features`" class="ms-1.5 text-caption text-indigo hover:underline">{{ f.picks?.find((p) => p.workspace_id === row.workspace_id)?.name ?? t('audit.targets.workspace') }}</NuxtLink></template>
-              <template #cell-reason="{ row }"><span v-if="row.reason" class="break-words" dir="auto">“{{ row.reason }}”</span><span v-else class="text-muted">–</span></template>
-            </UiTable>
+              <template #cell-reason="{ row }"><span v-if="row.reason" class="break-words"><bdi>“{{ row.reason }}”</bdi></span><span v-else class="text-muted">–</span></template>
+            </HqTable>
           </div>
           <template #footer>{{ t('ff.historyCount', { n: w.num(f.history?.length ?? 0) }) }}<button v-if="!allHistory && (f.history?.length ?? 0) > 8" type="button" class="ms-2 font-medium text-indigo hover:underline" @click="allHistory = true">{{ t('ff.historyAll') }}</button></template>
         </HqCard>

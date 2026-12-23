@@ -125,8 +125,8 @@ function insert(r: Reply) {
   <UiFrame v-model:aside-open="panel" flush :aside-label="t('desk.details')">
     <template #topbar>
       <UiButton icon="arrowStart" :label="t('nav.desk')" variant="ghost" size="sm" to="/desk" class="max-md:-ms-1.5" />
-      <div class="min-w-0 flex-1">
-        <h1 class="truncate font-display text-title font-semibold" dir="auto">{{ ticket?.subject ?? t('nav.desk') }}</h1>
+      <div class="min-w-0 flex-1 max-md:basis-3/4">
+        <h1 class="md:truncate font-display text-title font-semibold"><bdi>{{ ticket?.subject ?? t('nav.desk') }}</bdi></h1>
         <p v-if="ticket" class="truncate text-caption text-muted"><bdi>#{{ ticket.number }}</bdi> · {{ t('desk.opened', { when: when(ticket.created_at) }) }} · {{ t(`desk.channels.${ticket.channel}`) }}<template v-if="firstReply"> · {{ firstReply }}</template></p>
       </div>
       <template v-if="ticket"><UiChip :tone="chipOf(deskStatusTone[ticket.status])">{{ t(`desk.statuses.${ticket.status}`) }}</UiChip><UiChip v-if="ticket.priority === 'high' || ticket.priority === 'urgent'" :tone="chipOf(deskPriorityTone[ticket.priority])">{{ t(`desk.priorities.${ticket.priority}`) }}</UiChip>
@@ -172,7 +172,7 @@ function insert(r: Reply) {
                   <template #default="{ close }">
                     <div class="max-h-72 overflow-y-auto">
                       <p v-if="!saved.length" class="px-2.5 py-2 text-caption text-muted">{{ t('desk.noSaved') }}</p>
-                      <UiMenuItem v-for="r in savedShown" :key="r.id" @click="close(); insert(r)"><span class="block font-medium" dir="auto">{{ r.title }}</span><span class="line-clamp-1 text-caption text-muted" dir="auto">{{ r.body }}</span></UiMenuItem>
+                      <UiMenuItem v-for="r in savedShown" :key="r.id" @click="close(); insert(r)"><span class="block font-medium"><bdi>{{ r.title }}</bdi></span><span class="line-clamp-1 text-caption text-muted"><bdi>{{ r.body }}</bdi></span></UiMenuItem>
                     </div>
                     <UiMenuDivider />
                     <UiMenuItem icon="edit" @click="close(); managing = true">{{ t('desk.manageSaved') }}</UiMenuItem>

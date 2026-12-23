@@ -78,7 +78,7 @@ const promises = ['twoStep', 'closed', 'fresh'] as const
           <UiButton type="submit" block>{{ t('signIn.continue') }}</UiButton>
         </form>
         <template v-else>
-          <div class="mt-5 flex items-center gap-3 rounded-card border border-line px-4 py-3"><span class="grid size-7 shrink-0 place-items-center rounded-pill bg-success-bg text-success"><UiIcon name="check" :size="14" /></span><div class="min-w-0 flex-1"><p class="font-semibold">{{ t('signIn.emailPassword') }}</p><bdi class="block truncate text-caption text-muted" dir="ltr">{{ form.email }}</bdi></div><button type="button" class="relative font-medium text-indigo hit-44 hover:underline" @click="change">{{ t('signIn.change') }}</button></div>
+          <div class="mt-5 flex items-center gap-3 rounded-card border border-line px-4 py-3"><span class="grid size-7 shrink-0 place-items-center rounded-pill bg-success-bg text-success"><UiIcon name="check" :size="14" /></span><div class="min-w-0 flex-1"><p class="font-semibold">{{ t('signIn.emailPassword') }}</p><span class="block truncate text-caption text-muted"><bdi dir="ltr">{{ form.email }}</bdi></span></div><button type="button" class="relative font-medium text-indigo hit-44 hover:underline" @click="change">{{ t('signIn.change') }}</button></div>
           <form class="mt-3 flex flex-col gap-4 rounded-card border border-ink p-4" novalidate @submit.prevent="submit">
             <HqOtp ref="otp" v-model="form.code" :label="t('signIn.code')" :hint="t('signIn.codeHint')" @complete="submit" />
             <UiButton type="submit" block :loading="busy">{{ t('signIn.submit') }}</UiButton>

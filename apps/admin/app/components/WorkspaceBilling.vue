@@ -166,41 +166,44 @@ const creditColumns = computed<HqColumn[]>(() => [
 
       <HqCard :title="t('billing.invoices')" :sub="openInvoices.length ? t('billing.openLine', { n: n(openInvoices.length), amount: egp(openInvoices.reduce((s, x) => s + x.amount_due, 0), openInvoices[0]!.currency) }) : undefined" flush>
         <UiEmptyState v-if="!data.invoices.length" compact icon="orders" :title="t('billing.noInvoices')" />
-        <div v-else class="max-md:p-3">
-          <UiTable :caption="t('billing.invoices')" :columns="invoiceColumns" :rows="data.invoices" stack class="md:rounded-none md:border-0">
+        <div v-else class="min-w-0">
+          <HqTable :caption="t('billing.invoices')" :columns="invoiceColumns" :rows="data.invoices" class="md:rounded-none md:border-0">
+            <template #phone="{ row }"><HqRow :title="row.number" :lines="[[label('invoiceKind', row.kind), day(row.issued_at)], row.credit_applied > 0 && t('billing.invoice.fromCredit', { amount: egp(row.credit_applied, row.currency) }), row.amount_due > 0 && `${t('billing.invoice.due')}: ${egp(row.amount_due, row.currency)}`]"><template #end><span class="block text-body font-semibold text-ink"><bdi>{{ egp(row.total, row.currency) }}</bdi></span><UiChip :tone="chipOf(hqInvoiceTone(row.status))">{{ label('invoiceStatus', row.status) }}</UiChip></template></HqRow></template>
             <template #cell-number="{ row }"><bdi class="font-semibold" dir="ltr">{{ row.number }}</bdi></template>
             <template #cell-status="{ row }"><UiChip :tone="chipOf(hqInvoiceTone(row.status))">{{ label('invoiceStatus', row.status) }}</UiChip></template>
             <template #cell-kind="{ row }">{{ label('invoiceKind', row.kind) }}</template>
             <template #cell-issued_at="{ row }">{{ day(row.issued_at) }}</template>
             <template #cell-total="{ row }"><bdi>{{ egp(row.total, row.currency) }}</bdi><span v-if="row.credit_applied > 0" class="block text-caption text-muted">{{ t('billing.invoice.fromCredit', { amount: egp(row.credit_applied, row.currency) }) }}</span></template>
             <template #cell-amount_due="{ row }"><bdi>{{ egp(row.amount_due, row.currency) }}</bdi></template>
-          </UiTable>
+          </HqTable>
         </div>
       </HqCard>
 
       <HqCard :title="t('billing.creditHistory')" :sub="t('billing.balance', { amount: egp(data.credit.balance) })" flush>
         <template v-if="mayManage" #end><UiButton size="sm" variant="secondary" data-billing-action="credit" @click="grantCredit">{{ t('billing.actions.grantCredit') }}</UiButton></template>
         <UiEmptyState v-if="!data.credit.entries.length" compact icon="info" :title="t('billing.noCredit')" />
-        <div v-else class="max-md:p-3">
-          <UiTable :caption="t('billing.creditHistory')" :columns="creditColumns" :rows="data.credit.entries" stack class="md:rounded-none md:border-0">
+        <div v-else class="min-w-0">
+          <HqTable :caption="t('billing.creditHistory')" :columns="creditColumns" :rows="data.credit.entries" class="md:rounded-none md:border-0">
+            <template #phone="{ row }"><HqRow :title="row.reason" :lines="[[when(row.created_at), row.created_by?.split('@')[0] ?? t('users.sec.system')]]"><template #end><bdi class="text-body font-semibold text-ink">{{ egp(row.amount) }}</bdi></template></HqRow></template>
             <template #cell-created_at="{ row }"><span class="font-normal">{{ when(row.created_at) }}</span></template>
             <template #cell-amount="{ row }"><bdi class="whitespace-nowrap" :class="row.amount < 0 ? 'text-muted' : 'font-semibold'">{{ egp(row.amount) }}</bdi></template>
-            <template #cell-reason="{ row }"><span class="break-words" dir="auto">{{ row.reason }}</span></template>
+            <template #cell-reason="{ row }"><span class="break-words"><bdi>{{ row.reason }}</bdi></span></template>
             <template #cell-created_by="{ row }"><HqPerson :name="row.created_by" /></template>
-          </UiTable>
+          </HqTable>
         </div>
         <template #footer>{{ t('billing.creditHint') }}</template>
       </HqCard>
 
       <HqCard :title="t('billing.payments')" flush>
         <UiEmptyState v-if="!data.payments.length" compact icon="info" :title="t('billing.noPayments')" />
-        <div v-else class="max-md:p-3">
-          <UiTable :caption="t('billing.payments')" :columns="paymentColumns" :rows="data.payments" stack class="md:rounded-none md:border-0">
+        <div v-else class="min-w-0">
+          <HqTable :caption="t('billing.payments')" :columns="paymentColumns" :rows="data.payments" class="md:rounded-none md:border-0">
+            <template #phone="{ row }"><HqRow :title="when(row.created_at)" :lines="[[label('paymentMethod', row.method), row.gateway, row.failure_code]]"><template #end><span class="block text-body font-semibold text-ink"><bdi>{{ egp(row.amount, row.currency) }}</bdi></span><UiChip :tone="chipOf(paymentTone(row.status))">{{ label('paymentStatus', row.status) }}</UiChip></template></HqRow></template>
             <template #cell-created_at="{ row }"><span class="font-normal">{{ when(row.created_at) }}</span></template>
             <template #cell-status="{ row }"><UiChip :tone="chipOf(paymentTone(row.status))">{{ label('paymentStatus', row.status) }}</UiChip><HqCode v-if="row.failure_code" class="ms-1.5" :value="row.failure_code" /></template>
             <template #cell-method="{ row }">{{ label('paymentMethod', row.method) }} <bdi class="text-caption text-muted" dir="ltr">{{ row.gateway }}</bdi></template>
             <template #cell-amount="{ row }"><bdi>{{ egp(row.amount, row.currency) }}</bdi></template>
-          </UiTable>
+          </HqTable>
         </div>
       </HqCard>
     </template>

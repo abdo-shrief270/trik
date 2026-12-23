@@ -39,7 +39,7 @@ async function publish() {
   }
 }
 
-const kindOptions = computed(() => (['incident', 'maintenance'] as const).map((k) => ({ value: k, label: t(`st.k.${k}`) })))
+const kindOptions = computed(() => (['incident', 'maintenance'] as const).map((k) => ({ value: k, label: t(`st.short.${k}`) })))
 const impactOptions = computed(() => (['none', 'minor', 'major', 'critical'] as const).map((o) => ({ value: o, label: t(`st.i.${o}`) })))
 function toggleComponent(c: Component, on: boolean) {
   form.components = on ? [...form.components.filter((x) => x !== c), c] : form.components.filter((x) => x !== c)

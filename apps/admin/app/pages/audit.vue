@@ -29,9 +29,12 @@ function set(patch: Partial<AuditFilters>) {
   if (JSON.stringify(query) === key.value) load() // the same filter: just refresh
   else router.replace({ query })
 }
-const model = (k: 'staff' | 'days' | 'targetType') => computed({ get: () => filters.value[k], set: (v: string) => set({ [k]: v }) })
+const model = (k: 'staff' | 'days') => computed({ get: () => filters.value[k], set: (v: string) => set({ [k]: v }) })
 const staffFilter = model('staff')
 const daysFilter = model('days')
+/** another kind of target drops the id: it belonged to the old one */
+const typeFilter = computed({ get: () => filters.value.targetType, set: (v: string) => set({ targetType: v, targetId: '' }) })
+const types = computed(() => TARGET_TYPES.map((v) => ({ value: v, label: t(`audit.targets.${v}`) })))
 const filtered = computed(() => key.value !== '{}')
 function clearAll() {
   action.value = ''
@@ -52,7 +55,9 @@ const checkLabel = (check: string) => {
   const k = checkLabelKey(check)
   return k ? t(k) : check
 }
-const targetLink = (e: Event) => (e.target?.type === 'feature' && e.target.id && session.can('platform.workspaces.view') ? `/features/${e.target.id}` : auditTargetLink(e.target, session.staff.value?.permissions))
+/** The details in one line, for a phone row. */
+const detailText = (e: Event) => summaryParts(e.data_summary).map((p) => (p.kind === 'change' ? `${p.from} → ${p.to}` : p.kind === 'checks' ? `${t('audit.detail.checks')} ${p.checks.map(checkLabel).join(t('audit.detail.sep'))}` : `${t(`audit.detail.${p.kind}`)} ${p.value}`)).join(' · ')
+const targetLink = (e: Event) => auditTargetLink(e.target, session.staff.value?.permissions)
 const network = (e: Event) => networkOf((e.request as Record<string, unknown> | undefined)?.ip)
 const columns = computed<HqColumn[]>(() => [
   { id: 'at', label: t('audit.when'), class: 'text-muted unstacked:whitespace-nowrap' },
@@ -105,17 +110,19 @@ async function download() {
     <HqFilterBar :label="t('ff.filters')">
       <UiSearchField v-model="action" class="w-full md:w-72" :label="t('audit.action')" :placeholder="t('audit.actionHint')" @search="set({ action })" />
       <HqFilter v-if="staff.length" v-model="staffFilter" :label="t('audit.who')" :options="staff" />
+      <HqFilter v-model="typeFilter" :label="t('audit.target')" :options="types" />
       <HqFilter v-model="daysFilter" :label="t('wa.period')" :options="periods" />
       <UiFilterChip :label="t('audit.needed')" add :active="filters.stepUp" :aria-pressed="filters.stepUp" @click="set({ stepUp: !filters.stepUp })" @clear="set({ stepUp: false })" />
       <UiFilterChip :label="t('audit.requests')" add :active="filters.everything" :aria-pressed="filters.everything" @click="set({ everything: !filters.everything })" @clear="set({ everything: false })" />
       <UiFilterChip v-if="filters.workspace" :label="t('workspaces.name')" :value="shortId(filters.workspace)" active @clear="set({ workspace: '' })" />
-      <UiFilterChip v-if="filters.targetType || filters.targetId" :label="t('audit.target')" :value="[typeLabel(filters.targetType), shortId(filters.targetId)].filter(Boolean).join(' ')" active @clear="set({ targetType: '', targetId: '' })" />
+      <UiFilterChip v-if="filters.targetId" :label="typeLabel(filters.targetType) || t('audit.target')" :value="shortId(filters.targetId)" active @clear="set({ targetId: '' })" />
     </HqFilterBar>
-    <div class="max-md:p-3">
-      <UiTable
-        :caption="t('nav.audit')" :columns="columns" :rows="items" stack :stack-below="760" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
+    <div class="min-w-0">
+      <HqTable
+        :caption="t('nav.audit')" :columns="columns" :rows="items" :stack-below="760" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
         :loading="loading" :error="failed" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="more" @row-click="pick"
       >
+        <template #phone="{ row }"><HqRow press :title="row.actor === 'system' ? t('users.sec.system') : row.actor.split('@')[0]" :end="when(row.at)" :lines="[[row.target?.type && typeLabel(row.target.type), row.target?.id && shortId(row.target.id)], [detailText(row), row.reason && `“${row.reason}”`], network(row) && `${t('audit.where')} \u2068${network(row)}\u2069`]" @press="pick(row)"><template #lead><UiAvatar :id="row.actor" :name="row.actor" size="sm" /></template><HqCode :value="auditSummary(row)" /></HqRow></template>
         <template #cell-at="{ row: e }">{{ when(e.at) }}</template>
         <template #cell-who="{ row: e }"><HqPerson :name="e.actor" /></template>
         <template #cell-what="{ row: e }"><button type="button" class="text-start hover:underline" @click="pick(e)"><HqCode :value="auditSummary(e)" /></button></template>
@@ -134,7 +141,7 @@ async function download() {
               <template v-else><span class="text-muted">{{ t(`audit.detail.${p.kind}`) }}</span> <bdi dir="ltr" class="break-all">{{ p.value }}</bdi></template>
             </li>
           </ul>
-          <p v-if="e.reason" class="break-words text-muted" dir="auto">“{{ e.reason }}”</p>
+          <p v-if="e.reason" class="break-words text-muted"><bdi>“{{ e.reason }}”</bdi></p>
           <span v-if="!summaryParts(e.data_summary).length && !e.reason" class="text-muted">–</span>
         </template>
         <template #cell-where="{ row: e }"><bdi class="font-mono text-caption" dir="ltr">{{ network(e) ?? '–' }}</bdi></template>
@@ -143,7 +150,7 @@ async function download() {
           <UiEmptyState v-else icon="book" :title="t('states.empty.auditTitle')" :body="t('states.empty.auditBody')" />
         </template>
         <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load()" /></template>
-      </UiTable>
+      </HqTable>
     </div>
 
     <template v-if="picked" #aside>

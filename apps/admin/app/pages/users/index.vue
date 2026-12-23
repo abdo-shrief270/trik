@@ -62,13 +62,18 @@ const actions = computed(() => (detail.value ? allowed({ ...detail.value, locked
       <UiSearchField v-model="q" class="w-full md:w-72" :label="t('users.search')" :placeholder="t('users.searchHint')" @search="load()" />
       <UiFilterChips v-model="filter" :label="t('users.security')" :chips="chips" class="max-w-full" />
     </HqFilterBar>
-    <div class="max-md:p-3">
-      <UiTable
-        :caption="t('nav.users')" :columns="columns" :rows="items" stack :stack-below="680" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
+    <div class="min-w-0">
+      <HqTable
+        :caption="t('nav.users')" :columns="columns" :rows="items" :stack-below="680" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
         :loading="loading" :error="failed" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="more" @row-click="pick"
       >
+        <template #phone="{ row }"><HqRow press :title="row.name" :end="when(row.last_active_at)" :lines="[row.email, row.staff_role ? undefined : row.first_workspace && [row.first_workspace.name, roleWord(row.first_workspace.role), row.workspaces > 1 && t('users.andMore', { n: num(row.workspaces - 1) })]]" @press="pick(row)"><template #lead><UiAvatar :id="row.id" :name="row.name" size="sm" /></template><span v-if="row.staff_role" class="inline-flex items-center gap-1.5"><span class="rounded-chip bg-danger px-1.5 text-micro leading-5 font-bold text-white">{{ t('shell.staff') }}</span>{{ t(`roles.${row.staff_role}`) }}</span><span class="inline-flex flex-wrap gap-1">
+            <UiChip :tone="row.email_verified ? 'ok' : 'warn'">{{ row.email_verified ? t('users.verified') : t('users.unverified') }}</UiChip>
+            <UiChip v-if="row.suspended" tone="bad">{{ t('actions.suspended') }}</UiChip><UiChip v-else-if="row.locked" tone="bad">{{ t('users.lockedShort') }}</UiChip>
+            <UiChip :tone="row.two_factor ? 'ok' : 'warn'">{{ row.two_factor ? t('states.twoFactor') : t('users.no2fa') }}</UiChip>
+          </span></HqRow></template>
         <template #cell-name="{ row }">
-          <span class="inline-flex max-w-full items-center gap-2.5"><UiAvatar :id="row.id" :name="row.name" size="sm" /><span class="min-w-0"><NuxtLink :to="`/users/${row.id}`" class="relative font-semibold text-indigo hit-44 hover:underline"><bdi>{{ row.name }}</bdi></NuxtLink><bdi class="block text-caption font-normal break-all text-muted" dir="ltr">{{ row.email }}</bdi></span></span>
+          <span class="inline-flex max-w-full items-center gap-2.5"><UiAvatar :id="row.id" :name="row.name" size="sm" /><span class="min-w-0"><NuxtLink :to="`/users/${row.id}`" class="relative font-semibold text-indigo hit-44 hover:underline"><bdi>{{ row.name }}</bdi></NuxtLink><span class="block text-caption font-normal break-all text-muted"><bdi dir="ltr">{{ row.email }}</bdi></span></span></span>
         </template>
         <template #cell-workspace="{ row }">
           <span v-if="row.staff_role" class="inline-flex items-center gap-1.5"><span class="rounded-chip bg-danger px-1.5 text-micro leading-5 font-bold text-white">{{ t('shell.staff') }}</span>{{ t(`roles.${row.staff_role}`) }}</span>
@@ -89,7 +94,7 @@ const actions = computed(() => (detail.value ? allowed({ ...detail.value, locked
           <UiEmptyState v-else icon="user" :title="t('states.empty.usersTitle')" :body="t('states.empty.usersBody')" />
         </template>
         <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load()" /></template>
-      </UiTable>
+      </HqTable>
     </div>
 
     <template v-if="picked" #aside>

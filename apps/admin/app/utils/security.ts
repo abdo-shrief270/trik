@@ -46,14 +46,18 @@ export function checkLabelKey(check: string): string | null {
   return (KNOWN_CHECKS as readonly string[]).includes(check) ? `audit.checks.${check}` : null
 }
 
-/** The target types the audit page names (`audit.targets.*`) and can link to a page. */
+/** The targets with a page of their own. */
 const TARGET_PAGES: Record<string, { path: string; permission: string }> = {
   user: { path: '/users', permission: 'platform.users.view' },
   workspace: { path: '/workspaces', permission: 'platform.workspaces.view' },
+  feature: { path: '/features', permission: 'platform.workspaces.view' },
 }
 
+/** The kinds of target the log can be filtered by, and that have a name on screen. */
+export const TARGET_TYPES = ['workspace', 'user', 'feature', 'coupon', 'announcement', 'status_incident', 'workspace_deletion', 'whatsapp_number', 'lab_environment'] as const
+
 export function targetTypeKey(type: string | null | undefined): string | null {
-  return type && type in TARGET_PAGES ? `audit.targets.${type}` : null
+  return type && (TARGET_TYPES as readonly string[]).includes(type) ? `audit.targets.${type}` : null
 }
 
 /** An id short enough for a table cell: "0193a7c2…" (the full id is in the title and the link). */

@@ -48,7 +48,7 @@ const w = useFeatureWords()
         <li>{{ t('ff.emergency.data') }}</li>
       </ul>
     </template>
-    <UiButton class="mt-3" block :variant="f.emergency_at ? 'secondary' : 'danger-quiet'" @click="emit('emergency')"><UiIcon :name="f.emergency_at ? 'undo' : 'ban'" :size="14" />{{ t(f.emergency_at ? 'ff.emergency.lift' : 'ff.emergency.off') }}</UiButton>
+    <UiButton class="mt-3" block data-emergency :variant="f.emergency_at ? 'secondary' : 'danger-quiet'" @click="emit('emergency')"><UiIcon :name="f.emergency_at ? 'undo' : 'ban'" :size="14" />{{ t(f.emergency_at ? 'ff.emergency.lift' : 'ff.emergency.off') }}</UiButton>
     <p class="mt-2 text-caption text-muted">{{ t('ff.emergency.asks') }}</p>
   </HqCard>
 </template>

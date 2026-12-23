@@ -87,7 +87,7 @@ onMounted(() => {
           </div>
           <p class="mt-0.5 text-caption text-muted">{{ source(l) }} · {{ t('limits.defaultCeiling', { d: fmt(l.default), c: fmt(l.ceiling) }) }}</p>
           <p v-if="aboveCeiling(l.value, l.ceiling) || l.value === 0" class="mt-1 flex gap-1.5"><UiChip v-if="aboveCeiling(l.value, l.ceiling)" tone="warn">{{ t('limits.aboveCeilingBadge') }}</UiChip><UiChip v-if="l.value === 0" tone="warn">{{ t('limits.off') }}</UiChip></p>
-          <p v-if="l.source === 'override' && l.reason" class="mt-0.5 text-caption text-muted" dir="auto">“{{ l.reason }}”</p>
+          <p v-if="l.source === 'override' && l.reason" class="mt-0.5 text-caption text-muted"><bdi>“{{ l.reason }}”</bdi></p>
         </li>
       </ul>
     </section>

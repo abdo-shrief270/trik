@@ -17,6 +17,11 @@ describe('every string on screen', () => {
     expect([...words.ar.keys()].filter((k) => !words.en.has(k))).toEqual([])
   })
 
+  it('has no key with a dot in its own name: vue-i18n reads a dot as a level, so such a text never shows', () => {
+    const names = (node: Tree): string[] => Object.entries(node).flatMap(([k, v]) => [k, ...(typeof v === 'string' ? [] : names(v))])
+    for (const m of [en, ar]) expect(names(m as Tree).filter((k) => k.includes('.'))).toEqual([])
+  })
+
   it('is there for every key the screens name', () => {
     const used = new Set(sources.flatMap((s) => [...s.matchAll(/(?<![\w.])t\(\s*'([\w-]+(?:\.[\w-]+)+)'/g)].map((m) => m[1]!)))
     expect(used.size).toBeGreaterThan(600)

@@ -98,20 +98,22 @@ const workspaceColumns = computed<HqColumn[]>(() => [
         </div>
         <HqCard :title="t('nav.workspaces')" flush>
           <UiEmptyState v-if="!user.workspaces.length" compact :title="t('states.empty.userWorkspaces')" />
-          <div v-else class="max-md:p-3"><UiTable :caption="t('nav.workspaces')" :columns="workspaceColumns" :rows="user.workspaces" stack class="md:rounded-none md:border-0">
+          <div v-else class="min-w-0"><HqTable :caption="t('nav.workspaces')" :columns="workspaceColumns" :rows="user.workspaces" class="md:rounded-none md:border-0">
+            <template #phone="{ row }"><HqRow :to="session.can('platform.workspaces.view') ? `/workspaces/${row.id}` : undefined" :title="row.name"><template #lead><UiAvatar :id="row.id" :name="row.name" square size="sm" /></template><template #end><UiChip v-if="row.lab" tone="warn">{{ t('states.lab') }}</UiChip> <UiChip>{{ roleWord(row.role) }}</UiChip></template></HqRow></template>
             <template #cell-name="{ row }"><span class="inline-flex items-center gap-2.5"><UiAvatar :id="row.id" :name="row.name" square size="sm" /><NuxtLink v-if="session.can('platform.workspaces.view')" :to="`/workspaces/${row.id}`" class="relative font-semibold text-indigo hit-44 hover:underline"><bdi>{{ row.name }}</bdi></NuxtLink><bdi v-else class="font-semibold">{{ row.name }}</bdi><UiChip v-if="row.lab" tone="warn">{{ t('states.lab') }}</UiChip></span></template>
             <template #cell-role="{ row }"><UiChip>{{ roleWord(row.role) }}</UiChip></template>
-          </UiTable></div>
+          </HqTable></div>
           <template v-if="user.organizations.length" #footer><span v-for="o in user.organizations" :key="o.id" class="block">{{ t('users.organization', { name: o.name, role: roleWord(o.role) }) }}</span></template>
         </HqCard>
         <HqCard :title="t('users.sessions')" :sub="t('users.privacy')" flush>
           <UiEmptyState v-if="!devices.length" compact icon="devices" :title="t('users.noSessions')" />
-          <div v-else class="max-md:p-3"><UiTable :caption="t('users.sessions')" :columns="deviceColumns" :rows="devices" stack class="md:rounded-none md:border-0">
+          <div v-else class="min-w-0"><HqTable :caption="t('users.sessions')" :columns="deviceColumns" :rows="devices" class="md:rounded-none md:border-0">
+            <template #phone="{ row }"><HqRow :title="row.name" :lines="[[row.kind, row.network], row.created && `${t('users.created')}: ${when(row.created)}`, row.last ? `${t('users.lastUsedCol')}: ${when(row.last)}` : t('users.neverUsed')]"><template #end><UiChip v-if="row.admin" tone="bad">{{ t('states.adminToken') }}</UiChip></template></HqRow></template>
             <template #cell-name="{ row }"><span class="font-semibold"><bdi>{{ row.name }}</bdi></span> <UiChip v-if="row.admin" tone="bad">{{ t('states.adminToken') }}</UiChip><span class="block text-caption font-normal text-muted">{{ row.kind }}</span></template>
             <template #cell-network="{ row }"><bdi class="font-mono text-caption" dir="ltr">{{ row.network ?? '–' }}</bdi></template>
             <template #cell-created="{ row }">{{ row.created ? when(row.created) : '–' }}</template>
             <template #cell-last="{ row }">{{ row.last ? when(row.last) : t('users.neverUsed') }}</template>
-          </UiTable></div>
+          </HqTable></div>
         </HqCard>
         <HqCard :title="t('users.sec.history')">
           <template v-if="auditLink(null)" #end><NuxtLink :to="auditLink(null)!" class="text-caption font-medium text-indigo hover:underline">{{ t('users.sec.allInAudit') }}</NuxtLink></template>
@@ -130,7 +132,7 @@ const workspaceColumns = computed<HqColumn[]>(() => [
                     <template v-else>{{ t(`audit.detail.${p.kind}`) }} <bdi dir="ltr" class="break-words">{{ p.value }}</bdi></template>
                   </li>
                 </ul>
-                <p v-if="e.reason" class="text-muted" dir="auto">“{{ e.reason }}”</p>
+                <p v-if="e.reason" class="text-muted"><bdi>“{{ e.reason }}”</bdi></p>
                 <p class="text-caption text-muted">{{ when(e.at) }} · <HqPerson :name="e.actor" plain /></p>
               </li>
             </ul>

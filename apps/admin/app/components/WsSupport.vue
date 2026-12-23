@@ -74,13 +74,14 @@ function asked() {
       <UiErrorState v-if="ticketsFailed" compact :message="t('states.error.list')" @retry="loadTickets" />
       <UiSkeletonRows v-else-if="!tickets" shape="table" :rows="3" />
       <UiEmptyState v-else-if="!tickets.length" compact icon="chat" :title="t('desk.noTickets')" />
-      <div v-else class="max-md:p-3">
-        <UiTable :caption="t('desk.tickets')" :columns="columns" :rows="tickets" stack :row-to="(x) => `/desk/${x.id}`" class="md:rounded-none md:border-0">
+      <div v-else class="min-w-0">
+        <HqTable :caption="t('desk.tickets')" :columns="columns" :rows="tickets" :row-to="(x) => `/desk/${x.id}`" class="md:rounded-none md:border-0">
+          <template #phone="{ row }"><HqRow :to="`/desk/${row.id}`" :title="row.subject" :lines="[[`#${row.number}`, row.assignee?.name ?? t('desk.nobody'), when(row.updated_at)]]"><template #end><UiChip :tone="chipOf(deskStatusTone[row.status])">{{ t(`desk.statuses.${row.status}`) }}</UiChip></template></HqRow></template>
           <template #cell-subject="{ row }"><bdi>#{{ row.number }}</bdi> · <span dir="auto">{{ row.subject }}</span></template>
           <template #cell-status="{ row }"><UiChip :tone="chipOf(deskStatusTone[row.status])">{{ t(`desk.statuses.${row.status}`) }}</UiChip></template>
           <template #cell-assignee="{ row }"><HqPerson v-if="row.assignee" :name="row.assignee.name" /><span v-else class="text-muted">{{ t('desk.nobody') }}</span></template>
           <template #cell-updated_at="{ row }">{{ when(row.updated_at) }}</template>
-        </UiTable>
+        </HqTable>
       </div>
     </HqCard>
     <template #side>

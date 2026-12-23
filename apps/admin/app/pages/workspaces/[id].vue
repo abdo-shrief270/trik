@@ -106,6 +106,9 @@ const mayReplay = computed(() => session.can('platform.maintenance.manage'))
 const mayDelete = computed(() => session.can('platform.deletions.request') && !!ws.value && !ws.value.deletion)
 const mayAsk = computed(() => session.can('platform.support.session'))
 const asking = ref(false)
+// on a phone the tabs scroll: keep the open one in sight (a link can open the last of them)
+watch(tab, () => nextTick(() => document.getElementById(tabDomId('workspace', tab.value))?.scrollIntoView({ block: 'nearest', inline: 'nearest' })), { flush: 'post' })
+onMounted(() => nextTick(() => document.getElementById(tabDomId('workspace', tab.value))?.scrollIntoView({ block: 'nearest', inline: 'nearest' })))
 </script>
 
 <template>
@@ -122,7 +125,7 @@ const asking = ref(false)
       <template v-if="ws">
         <UiButton v-if="mayAsk" size="sm" variant="secondary" class="max-md:hidden" @click="asking = true"><UiIcon name="lock" :size="14" />{{ t('access.request') }}</UiButton>
         <template v-if="maySuspend">
-          <UiButton v-if="!ws.suspended_at" size="sm" variant="danger-quiet" class="max-md:hidden" @click="workspaceAction('suspend')">{{ t('actions.suspendShort') }}</UiButton>
+          <UiButton v-if="!ws.suspended_at" size="sm" variant="danger-quiet" class="max-md:hidden" data-suspend @click="workspaceAction('suspend')">{{ t('actions.suspendShort') }}</UiButton>
           <UiButton v-else-if="ws.deletion?.status !== 'scheduled'" size="sm" variant="secondary" class="max-md:hidden" @click="workspaceAction('reactivate')">{{ t('actions.reactivateShort') }}</UiButton>
         </template>
         <UiMenu v-if="mayAsk || maySuspend || mayReplay || mayDelete" :label="t('states.actions')" placement="end" :class="mayReplay || mayDelete ? '' : 'md:hidden'">
@@ -131,7 +134,7 @@ const asking = ref(false)
             <UiMenuItem v-if="mayAsk" icon="lock" class="md:hidden" @click="close(); asking = true">{{ t('access.request') }}</UiMenuItem>
             <UiMenuItem v-if="mayReplay" icon="refresh" @click="close(); replay()">{{ t('health.replay') }}</UiMenuItem>
             <template v-if="maySuspend">
-              <UiMenuItem v-if="!ws.suspended_at" icon="ban" tone="danger" class="md:hidden" @click="close(); workspaceAction('suspend')">{{ t('actions.workspace.suspend') }}</UiMenuItem>
+              <UiMenuItem v-if="!ws.suspended_at" icon="ban" tone="danger" class="md:hidden" data-suspend @click="close(); workspaceAction('suspend')">{{ t('actions.workspace.suspend') }}</UiMenuItem>
               <UiMenuItem v-else-if="ws.deletion?.status !== 'scheduled'" icon="undo" class="md:hidden" @click="close(); workspaceAction('reactivate')">{{ t('actions.workspace.reactivate') }}</UiMenuItem>
             </template>
             <UiMenuItem v-if="mayDelete" icon="trash" tone="danger" @click="close(); requestDeletion()">{{ t('deletions.request') }}</UiMenuItem>

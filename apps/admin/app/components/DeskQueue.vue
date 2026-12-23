@@ -127,7 +127,7 @@ const priorities = computed(() => (['urgent', 'high', 'normal', 'low'] as const)
               <UiAvatar :id="r.requester.email" :name="r.requester.name" size="sm" />
               <span class="min-w-0 flex-1">
                 <span class="flex items-baseline gap-2"><span class="min-w-0 flex-1 truncate" :class="r.status === 'new' ? 'font-bold' : 'font-semibold'"><bdi>{{ r.requester.name }}</bdi><template v-if="r.workspace_name"> · <bdi>{{ r.workspace_name }}</bdi></template></span><span class="shrink-0 text-caption text-muted">{{ when(r.updated_at) }}</span></span>
-                <span class="block truncate text-caption text-muted" dir="auto">{{ r.subject }}</span>
+                <span class="block truncate text-caption text-muted"><bdi>{{ r.subject }}</bdi></span>
                 <span class="mt-1 flex flex-wrap items-center gap-1.5"><UiChip tone="out"><bdi>#{{ r.number }}</bdi></UiChip><UiChip :tone="chipOf(deskStatusTone[r.status])">{{ t(`desk.statuses.${r.status}`) }}</UiChip><UiChip v-if="r.priority === 'high' || r.priority === 'urgent'" :tone="chipOf(deskPriorityTone[r.priority])">{{ t(`desk.priorities.${r.priority}`) }}</UiChip><bdi class="ms-auto text-caption text-muted">{{ r.assignee?.name ?? t('desk.nobody') }}</bdi></span>
               </span>
             </NuxtLink>

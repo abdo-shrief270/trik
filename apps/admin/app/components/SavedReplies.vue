@@ -64,7 +64,7 @@ async function remove(r: Reply) {
     <template v-else>
       <UiEmptyState v-if="!replies.length" compact icon="book" :title="t('desk.noSaved')" />
       <ul v-else class="divide-y divide-line-soft">
-        <li v-for="r in replies" :key="r.id" class="flex items-start gap-2 py-3"><div class="min-w-0 flex-1"><p class="font-semibold" dir="auto">{{ r.title }}</p><p class="line-clamp-2 text-caption text-muted" dir="auto">{{ r.body }}</p></div>
+        <li v-for="r in replies" :key="r.id" class="flex items-start gap-2 py-3"><div class="min-w-0 flex-1"><p class="font-semibold"><bdi>{{ r.title }}</bdi></p><p class="line-clamp-2 text-caption text-muted"><bdi>{{ r.body }}</bdi></p></div>
           <UiButton icon="edit" size="sm" variant="ghost" :label="t('desk.editSaved', { title: r.title })" @click="edit(r)" /><UiButton v-if="session.can('platform.desk.assign')" icon="trash" size="sm" variant="ghost" :label="t('desk.removeOne', { title: r.title })" @click="remove(r)" /></li>
       </ul>
     </template>

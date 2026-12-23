@@ -56,8 +56,9 @@ function created(a: Announcement) {
         <UiChip :tone="maintenance.enabled ? 'bad' : 'mute'">{{ maintenance.enabled ? t('ann.on', { when: when(maintenance.since) }) : t('ann.off') }}</UiChip>
       </section>
       <HqCard :title="t('nav.announcements')" :sub="items.length ? t('ann.countLine', { running: num(count('running')), scheduled: num(count('scheduled')) }) : undefined" flush>
-        <div class="max-md:p-3">
-          <UiTable :caption="t('nav.announcements')" :columns="columns" :rows="items" stack :stack-below="680" :loading="loading" :error="failed" :skeleton-rows="3" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" class="md:rounded-none md:border-0" @load-more="more">
+        <div class="min-w-0">
+          <HqTable :caption="t('nav.announcements')" :columns="columns" :rows="items" :stack-below="680" :loading="loading" :error="failed" :skeleton-rows="3" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" class="md:rounded-none md:border-0" @load-more="more">
+            <template #phone="{ row }"><HqRow :end="row.workspace_ids?.length ? t('ann.forN', { n: num(row.workspace_ids.length) }) : t('ann.forAll')"><template #title><span class="flex flex-wrap gap-1.5"><UiChip :tone="toneChip[row.tone]">{{ t(`ann.tones.${row.tone}`) }}</UiChip><UiChip :tone="statusChip[row.status]">{{ t(`ann.status.${row.status}`) }}</UiChip></span></template><div class="w-full"><p dir="ltr" lang="en">{{ row.body_en }}</p><p class="mt-1 text-caption text-muted" dir="rtl" lang="ar">{{ row.body_ar }}</p></div><span class="flex w-full items-center justify-between gap-2 text-caption text-muted">{{ when(row.starts_at) }} {{ row.ends_at ? t('ann.to', { when: when(row.ends_at) }) : t('ann.untilEnded') }}<UiButton v-if="row.status !== 'ended'" size="sm" variant="secondary" @click="end(row)">{{ t('ann.end') }}</UiButton></span></HqRow></template>
             <template #cell-tone="{ row }"><UiChip :tone="toneChip[row.tone]">{{ t(`ann.tones.${row.tone}`) }}</UiChip></template>
             <template #cell-text="{ row }"><span class="block font-normal break-words" dir="ltr" lang="en">{{ row.body_en }}</span><span class="mt-1 block text-caption font-normal break-words text-muted" dir="rtl" lang="ar">{{ row.body_ar }}</span></template>
             <template #cell-for="{ row }">{{ row.workspace_ids?.length ? t('ann.forN', { n: num(row.workspace_ids.length) }) : t('ann.forAll') }}</template>
@@ -66,7 +67,7 @@ function created(a: Announcement) {
             <template #cell-actions="{ row }"><UiButton v-if="row.status !== 'ended'" size="sm" variant="secondary" @click="end(row)">{{ t('ann.end') }}</UiButton></template>
             <template #empty><UiEmptyState compact icon="megaphone" :title="t('ann.none')" :body="t('states.empty.announcementsBody')" /></template>
             <template #error><UiErrorState compact :message="t('states.error.announcements')" :retrying="loading" @retry="load()" /></template>
-          </UiTable>
+          </HqTable>
         </div>
       </HqCard>
     </div>

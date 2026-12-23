@@ -90,14 +90,15 @@ const dbSize = computed(() => { const r = ops.value?.backups?.repos[0]; return r
           <template v-else>
             <HqStrip v-if="ops.backups.stale" tone="warning">{{ t('ops.staleBody', { when: ago(ops.backups.checked_at) }) }}<template #action><a :href="`${OPS_RUNBOOK}#backupsstale-backups-need-attention`" target="_blank" rel="noopener noreferrer" class="font-semibold underline underline-offset-2">{{ t('health.alerts.runbook') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a></template></HqStrip>
             <div v-if="ops.backups.problems.length" class="p-3"><UiAlert tone="danger" :title="t('states.ops.problems')"><ul class="list-inside list-disc"><li v-for="p in ops.backups.problems" :key="p" class="break-words" dir="ltr">{{ p }}</li></ul></UiAlert></div>
-            <div class="max-md:p-3">
-              <UiTable :caption="t('ops.backups')" :columns="repoColumns" :rows="ops.backups.repos" row-key="repo" stack class="md:rounded-none md:border-0">
+            <div class="min-w-0">
+              <HqTable :caption="t('ops.backups')" :columns="repoColumns" :rows="ops.backups.repos" row-key="repo" class="md:rounded-none md:border-0">
+                <template #phone="{ row }"><HqRow :title="t(`ops.repo.${row.kind}`, { n: row.repo })" :lines="[`${t('ops.full')}: ${when(row.last_full?.at)}`, `${t('ops.diff')}: ${when(row.last_diff?.at)}`, `${t('ops.backupsN')}: ${num(row.backups)}`]"><template #end><UiChip v-if="repoHealth(row.ok)" :tone="chipOf(repoHealth(row.ok)!.tone)">{{ t(`ops.${repoHealth(row.ok)!.key}`) }}</UiChip></template></HqRow></template>
                 <template #cell-repo="{ row }">{{ t(`ops.repo.${row.kind}`, { n: row.repo }) }}</template>
                 <template #cell-ok="{ row }"><UiChip v-if="repoHealth(row.ok)" :tone="chipOf(repoHealth(row.ok)!.tone)">{{ t(`ops.${repoHealth(row.ok)!.key}`) }}</UiChip><span v-else class="text-muted">–</span></template>
                 <template #cell-full="{ row }"><span :class="old(row.last_full?.at, 24 * 8) ? 'font-semibold text-danger' : ''">{{ when(row.last_full?.at) }}</span><span v-if="row.last_full" class="block text-caption text-muted"><bdi>{{ bytes(row.last_full.stored_bytes) }}</bdi><template v-if="row.last_full.seconds !== null"> · <bdi dir="ltr">{{ num(row.last_full.seconds) }} s</bdi></template></span></template>
                 <template #cell-diff="{ row }"><span :class="old(row.last_diff?.at ?? row.last_full?.at, 26) ? 'font-semibold text-danger' : ''">{{ when(row.last_diff?.at) }}</span><span v-if="row.last_diff" class="block text-caption text-muted"><bdi>{{ bytes(row.last_diff.stored_bytes) }}</bdi><template v-if="row.last_diff.seconds !== null"> · <bdi dir="ltr">{{ num(row.last_diff.seconds) }} s</bdi></template></span></template>
                 <template #cell-backups="{ row }">{{ num(row.backups) }}</template>
-              </UiTable>
+              </HqTable>
             </div>
           </template>
         </HqCard>
@@ -105,13 +106,14 @@ const dbSize = computed(() => { const r = ops.value?.backups?.repos[0]; return r
         <!-- restore drills, one row per repository (#352) -->
         <HqCard :title="t('ops.drills')" :sub="t('ops.drillsHint')" flush>
           <UiEmptyState v-if="!drills.length" compact icon="clock" :title="t('states.ops.noDrillsTitle')" :body="t('ops.noDrills')" />
-          <div v-else class="max-md:p-3">
-            <UiTable :caption="t('ops.drills')" :columns="drillColumns" :rows="drills" row-key="repo" stack class="md:rounded-none md:border-0">
+          <div v-else class="min-w-0">
+            <HqTable :caption="t('ops.drills')" :columns="drillColumns" :rows="drills" row-key="repo" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :title="t(`ops.repo.${row.kind}`, { n: row.repo })" :lines="[row.at && [when(row.at), took(row.seconds)]]"><UiChip :tone="chipOf(drillResult(row).tone)">{{ t(`ops.${drillResult(row).key}`) }}</UiChip><UiChip v-if="row.due" tone="warn">{{ t('ops.drillDue') }}</UiChip></HqRow></template>
               <template #cell-repo="{ row }">{{ t(`ops.repo.${row.kind}`, { n: row.repo }) }}</template>
               <template #cell-at="{ row }">{{ when(row.at) }}</template>
               <template #cell-seconds="{ row }">{{ took(row.seconds) }}</template>
               <template #cell-result="{ row }"><span class="inline-flex flex-wrap items-center gap-2"><UiChip :tone="chipOf(drillResult(row).tone)">{{ t(`ops.${drillResult(row).key}`) }}</UiChip><UiChip v-if="row.due" tone="warn">{{ t('ops.drillDue') }}</UiChip></span></template>
-            </UiTable>
+            </HqTable>
           </div>
         </HqCard>
 
@@ -120,16 +122,19 @@ const dbSize = computed(() => { const r = ops.value?.backups?.repos[0]; return r
           <template #sub>{{ t('ops.running') }} <bdi class="font-mono" :class="mismatch ? 'font-semibold text-danger' : ''" dir="ltr">{{ ops.release.running ?? '–' }}</bdi></template>
           <div v-if="mismatch" class="p-3"><UiAlert tone="danger">{{ t('ops.mismatch') }}</UiAlert></div>
           <UiEmptyState v-if="!releases.length" compact :title="t('ops.noDeploys')" />
-          <div v-else class="max-md:p-3">
-            <UiTable :caption="t('ops.releases')" :columns="releaseColumns" :rows="releases" stack class="md:rounded-none md:border-0">
+          <div v-else class="min-w-0">
+            <HqTable :caption="t('ops.releases')" :columns="releaseColumns" :rows="releases" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :lines="[[when(row.at), row.seconds !== null && `${num(row.seconds)} s`]]"><template #title><bdi class="font-mono font-semibold" dir="ltr">{{ row.tag ?? '–' }}</bdi> <UiChip v-if="row.tag && row.tag === ops.release.live && row.outcome === 'live'" tone="ok">{{ t('ops.live') }}</UiChip><UiChip v-else-if="row.tag && row.tag === ops.release.previous && row.outcome === 'live'">{{ t('ops.previous') }}</UiChip><UiChip v-else :tone="outcomeTone(row.outcome)">{{ t(`ops.outcome.${row.outcome}`) }}</UiChip><span v-if="row.from" class="block text-caption font-normal text-muted" dir="ltr">← {{ row.from }}</span></template><template v-if="row.migrations.length"><button type="button" class="relative font-medium text-indigo hit-44 hover:underline" :aria-expanded="shownMigrations === row.id" @click="shownMigrations = shownMigrations === row.id ? null : row.id">{{ t('ops.migrations', { n: num(row.migrations.length) }) }}</button>
+                  <ul v-if="shownMigrations === row.id" class="mt-1 font-mono text-xs break-all" dir="ltr"><li v-for="m in row.migrations" :key="m">{{ m }}</li></ul></template>
+                <span v-else class="text-muted">–</span></HqRow></template>
               <template #cell-tag="{ row }"><bdi class="font-mono font-semibold" dir="ltr">{{ row.tag ?? '–' }}</bdi> <UiChip v-if="row.tag && row.tag === ops.release.live && row.outcome === 'live'" tone="ok">{{ t('ops.live') }}</UiChip><UiChip v-else-if="row.tag && row.tag === ops.release.previous && row.outcome === 'live'">{{ t('ops.previous') }}</UiChip><UiChip v-else :tone="outcomeTone(row.outcome)">{{ t(`ops.outcome.${row.outcome}`) }}</UiChip><span v-if="row.from" class="block text-caption font-normal text-muted" dir="ltr">← {{ row.from }}</span></template>
-              <template #cell-at="{ row }">{{ when(row.at) }}<bdi v-if="row.seconds !== null" class="block text-caption" dir="ltr">{{ num(row.seconds) }} s</bdi></template>
+              <template #cell-at="{ row }">{{ when(row.at) }}<span v-if="row.seconds !== null" class="block text-caption"><bdi dir="ltr">{{ num(row.seconds) }} s</bdi></span></template>
               <template #cell-migrations="{ row }">
                 <template v-if="row.migrations.length"><button type="button" class="relative font-medium text-indigo hit-44 hover:underline" :aria-expanded="shownMigrations === row.id" @click="shownMigrations = shownMigrations === row.id ? null : row.id">{{ t('ops.migrations', { n: num(row.migrations.length) }) }}</button>
                   <ul v-if="shownMigrations === row.id" class="mt-1 font-mono text-xs break-all" dir="ltr"><li v-for="m in row.migrations" :key="m">{{ m }}</li></ul></template>
                 <span v-else class="text-muted">–</span>
               </template>
-            </UiTable>
+            </HqTable>
           </div>
           <template #footer>{{ t('ops.releasesHow') }}</template>
         </HqCard>

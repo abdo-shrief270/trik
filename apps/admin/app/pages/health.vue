@@ -75,6 +75,7 @@ const failedCapped = computed(() => (health.value ? failed24hCapped(health.value
 const pgLate = computed(() => health.value?.postgres?.longest_active_seconds[0])
 const diskLow = computed(() => !!health.value?.disk && health.value.disk.free_bytes / health.value.disk.total_bytes < 0.15)
 const late = (iso?: string | null) => !!iso && Date.now() - Date.parse(iso) > 300_000
+const everyText = (line: string) => { const c = cronWords(line); return c ? t(`health.every.${c.key}`, { n: num(c.n) }) : line }
 const queueColumns = computed<HqColumn[]>(() => [
   { id: 'name', label: t('health.queue'), primary: true },
   { id: 'pending', label: t('health.pending'), numeric: true },
@@ -239,39 +240,42 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
       <div class="grid items-start gap-4 lg:grid-cols-2">
         <HqCard :title="t('health.queues')" :sub="t('health.failedLine', { n: `${num(failedTotal)}${failedCapped ? '+' : ''}` })" flush>
           <template #end><NuxtLink to="/operations#failed-jobs" class="text-caption font-medium text-indigo hover:underline">{{ t('health.jobs.title') }}</NuxtLink></template>
-          <div class="max-md:p-3">
-            <UiTable :caption="t('health.queues')" :columns="queueColumns" :rows="health.queues" row-key="name" stack density="compact" class="md:rounded-none md:border-0">
+          <div class="min-w-0">
+            <HqTable :caption="t('health.queues')" :columns="queueColumns" :rows="health.queues" row-key="name" density="compact" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow code :title="row.name" :lines="[[`${t('health.pending')}: ${row.pending === null ? '–' : num(row.pending)}${row.delayed ? ` +${num(row.delayed)}` : ''}`, row.oldest_pending_at && `${t('health.oldest')}: ${ago(row.oldest_pending_at)}`]]"><template #end><span :class="row.failed ? 'font-semibold text-danger' : ''">{{ t('workspace.failed', { n: `${num(row.failed)}${failedCapped && row.failed ? '+' : ''}` }) }}</span></template></HqRow></template>
               <template #cell-name="{ row }"><span class="font-mono text-caption" dir="ltr">{{ row.name }}</span></template>
               <template #cell-pending="{ row }">{{ row.pending === null ? '–' : num(row.pending) }}<span v-if="row.delayed" class="text-muted"> +{{ num(row.delayed) }}</span></template>
               <template #cell-oldest_pending_at="{ row }"><span :class="late(row.oldest_pending_at) ? 'font-semibold text-danger' : 'text-muted'">{{ ago(row.oldest_pending_at) }}</span></template>
               <template #cell-failed="{ row }"><span :class="row.failed ? 'font-semibold text-danger' : ''">{{ num(row.failed) }}<template v-if="failedCapped && row.failed">+</template></span></template>
               <template #empty><UiEmptyState compact :title="t('states.health.noQueues')" /></template>
-            </UiTable>
+            </HqTable>
           </div>
           <template #footer>{{ t('health.failedHint', { max: failedCap }) }}</template>
         </HqCard>
 
         <HqCard :title="t('health.scheduler')" :sub="overdue ? t('health.overdueN', { n: num(overdue) }) : undefined" flush>
-          <div class="max-md:p-3">
-            <UiTable :caption="t('health.scheduler')" :columns="taskColumns" :rows="health.scheduler" row-key="task" stack density="compact" class="md:rounded-none md:border-0">
+          <div class="min-w-0">
+            <HqTable :caption="t('health.scheduler')" :columns="taskColumns" :rows="health.scheduler" row-key="task" density="compact" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow code :title="row.task" :lines="[[everyText(row.expression), when(row.finished_at ?? row.started_at), row.runtime_ms !== null && `${num(row.runtime_ms)} ms`]]"><template #end><UiChip :tone="row.failed ? 'bad' : row.overdue ? 'warn' : 'ok'">{{ t(row.failed ? 'health.taskFailed' : row.overdue ? 'health.overdue' : 'health.onTime') }}</UiChip></template></HqRow></template>
               <template #cell-task="{ row }"><span class="font-mono text-caption break-all" dir="ltr">{{ row.task }}</span></template>
-              <template #cell-expression="{ row }"><HqCode :value="row.expression" /></template>
-              <template #cell-last="{ row }">{{ when(row.finished_at ?? row.started_at) }}<bdi v-if="row.runtime_ms !== null" class="block text-caption" dir="ltr">{{ num(row.runtime_ms) }} ms</bdi></template>
+              <template #cell-expression="{ row }"><span v-if="cronWords(row.expression)" :title="row.expression">{{ everyText(row.expression) }}</span><HqCode v-else :value="row.expression" /></template>
+              <template #cell-last="{ row }">{{ when(row.finished_at ?? row.started_at) }}<span v-if="row.runtime_ms !== null" class="block text-caption"><bdi dir="ltr">{{ num(row.runtime_ms) }} ms</bdi></span></template>
               <template #cell-state="{ row }"><UiChip :tone="row.failed ? 'bad' : row.overdue ? 'warn' : 'ok'">{{ t(row.failed ? 'health.taskFailed' : row.overdue ? 'health.overdue' : 'health.onTime') }}</UiChip></template>
               <template #empty><UiEmptyState compact :title="t('health.noRuns')" /></template>
-            </UiTable>
+            </HqTable>
           </div>
         </HqCard>
 
         <HqCard :title="t('health.webhooks')" flush>
-          <div class="max-md:p-3">
-            <UiTable :caption="t('health.webhooks')" :columns="webhookColumns" :rows="health.webhooks.totals" :row-key="(w) => `${w.source}/${w.provider}`" stack density="compact" class="md:rounded-none md:border-0">
+          <div class="min-w-0">
+            <HqTable :caption="t('health.webhooks')" :columns="webhookColumns" :rows="health.webhooks.totals" :row-key="(w) => `${w.source}/${w.provider}`" density="compact" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :title="`${row.source} · ${row.provider}`" :end="ago(row.oldest_at)" :lines="[[`${t('health.pending')}: ${num(row.pending)}`, `${t('health.parked')}: ${num(row.parked)}`]]" /></template>
               <template #cell-source="{ row }">{{ row.source }} · {{ row.provider }}</template>
               <template #cell-pending="{ row }">{{ num(row.pending) }}</template>
               <template #cell-parked="{ row }"><span :class="row.parked ? 'font-semibold text-danger' : ''">{{ num(row.parked) }}</span></template>
               <template #cell-oldest_at="{ row }">{{ ago(row.oldest_at) }}</template>
               <template #empty><UiEmptyState compact variant="done" :title="t('health.noBacklog')" /></template>
-            </UiTable>
+            </HqTable>
           </div>
           <ul v-if="health.webhooks.workspaces.length" class="divide-y divide-line-soft border-t border-line px-4">
             <li v-for="w in health.webhooks.workspaces" :key="`${w.workspace_id}/${w.source}/${w.provider}`" class="flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
@@ -285,26 +289,28 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
 
         <HqCard :title="t('health.slow')" flush>
           <p v-if="!health.postgres || health.postgres.slow_queries === null" class="px-4 py-3 text-muted">{{ health.postgres ? t('health.noStatements') : t('health.unreadable') }}</p>
-          <div v-else class="max-md:p-3">
-            <UiTable :caption="t('health.slow')" :columns="queryColumns" :rows="health.postgres.slow_queries" :row-key="(q) => q.query" stack density="compact" class="md:rounded-none md:border-0">
+          <div v-else class="min-w-0">
+            <HqTable :caption="t('health.slow')" :columns="queryColumns" :rows="health.postgres.slow_queries" :row-key="(q) => q.query" density="compact" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :lines="[`${t('health.calls')}: ${num(row.calls)}`]"><template #title><code class="line-clamp-2 font-mono text-xs font-normal break-all" dir="ltr">{{ row.query }}</code></template><template #end><bdi class="font-semibold text-ink" dir="ltr">{{ num(row.mean_ms) }} ms</bdi></template></HqRow></template>
               <template #cell-query="{ row }"><code class="line-clamp-2 font-mono text-xs break-all" dir="ltr" :title="row.query">{{ row.query }}</code></template>
               <template #cell-mean_ms="{ row }"><bdi class="whitespace-nowrap" dir="ltr">{{ num(row.mean_ms) }} ms</bdi></template>
               <template #cell-calls="{ row }">{{ num(row.calls) }}</template>
               <template #empty><UiEmptyState compact :title="t('health.noSlow')" /></template>
-            </UiTable>
+            </HqTable>
           </div>
         </HqCard>
       </div>
 
       <HqCard v-if="health.numbers" :title="t('health.numbers')" :sub="t('health.numbersLine', { green: num(health.numbers.totals.green ?? 0), yellow: num(health.numbers.totals.yellow ?? 0), red: num(health.numbers.totals.red ?? 0), unknown: num(health.numbers.totals.unknown ?? 0) })" flush>
         <UiEmptyState v-if="!badNumbers.length" compact variant="done" :title="t('health.numbersOk')" />
-        <div v-else class="max-md:p-3">
-          <UiTable :caption="t('health.numbers')" :columns="numberColumns" :rows="badNumbers" row-key="number_id" stack density="compact" class="md:rounded-none md:border-0">
-            <template #cell-number="{ row }"><NuxtLink :to="`/workspaces/${row.workspace_id}?tab=channels`" class="font-medium text-indigo hover:underline"><bdi>{{ row.workspace_name ?? row.workspace_id }}</bdi></NuxtLink><bdi class="block text-caption font-normal text-muted" dir="ltr">{{ row.display_phone_number ?? row.provider }}</bdi></template>
+        <div v-else class="min-w-0">
+          <HqTable :caption="t('health.numbers')" :columns="numberColumns" :rows="badNumbers" row-key="number_id" density="compact" class="md:rounded-none md:border-0">
+            <template #phone="{ row }"><HqRow :to="`/workspaces/${row.workspace_id}?tab=channels`" :title="row.workspace_name ?? row.workspace_id" :lines="[row.display_phone_number ?? row.provider, [row.messaging_tier, when(row.checked_at)], row.check_error]"><template #end><UiChip :tone="qualityTone[row.quality]">{{ t(`health.quality.${row.quality}`) }}</UiChip></template></HqRow></template>
+            <template #cell-number="{ row }"><NuxtLink :to="`/workspaces/${row.workspace_id}?tab=channels`" class="font-medium text-indigo hover:underline"><bdi>{{ row.workspace_name ?? row.workspace_id }}</bdi></NuxtLink><span class="block text-caption font-normal text-muted"><bdi dir="ltr">{{ row.display_phone_number ?? row.provider }}</bdi></span></template>
             <template #cell-quality="{ row }"><UiChip :tone="qualityTone[row.quality]">{{ t(`health.quality.${row.quality}`) }}</UiChip><span v-if="row.check_error" class="mt-0.5 block text-caption break-words text-danger" dir="ltr">{{ row.check_error }}</span></template>
             <template #cell-tier="{ row }"><bdi dir="ltr">{{ row.messaging_tier ?? '–' }}</bdi></template>
             <template #cell-checked_at="{ row }">{{ when(row.checked_at) }}</template>
-          </UiTable>
+          </HqTable>
         </div>
       </HqCard>
     </div>

@@ -55,12 +55,13 @@ const features = computed(() => [...props.ws.features].sort((a, b) => Number(b.s
     <HqCard :title="t('workspace.tabs.channels')" flush>
       <template #end><button type="button" class="text-caption font-medium text-indigo hover:underline" @click="emit('go', 'channels')">{{ t('workspace.diagnose') }}</button></template>
       <UiEmptyState v-if="!connections.length" compact icon="link" :title="t('workspace.noConnections')" :body="t('states.empty.numbersBody')" />
-      <div v-else class="max-md:p-3">
-        <UiTable :caption="t('workspace.tabs.channels')" :columns="columns" :rows="connections" stack class="md:rounded-none md:border-0">
+      <div v-else class="min-w-0">
+        <HqTable :caption="t('workspace.tabs.channels')" :columns="columns" :rows="connections" class="md:rounded-none md:border-0">
+          <template #phone="{ row }"><HqRow :title="row.name" :lines="[[row.sub, ago(row.last)], row.failed && t('workspace.failed', { n: num(row.failed) })]"><template #end><UiChip :tone="connectionTone(row.status)">{{ statusWord(row.status) }}</UiChip></template></HqRow></template>
           <template #cell-name="{ row }"><span class="font-semibold"><bdi>{{ row.name }}</bdi></span> <bdi class="text-caption font-normal text-muted" dir="ltr">{{ row.sub }}</bdi></template>
           <template #cell-status="{ row }"><UiChip :tone="connectionTone(row.status)">{{ statusWord(row.status) }}</UiChip><span v-if="row.failed" class="ms-1.5 text-caption text-danger">{{ t('workspace.failed', { n: num(row.failed) }) }}</span></template>
           <template #cell-last="{ row }">{{ ago(row.last) }}</template>
-        </UiTable>
+        </HqTable>
       </div>
     </HqCard>
 

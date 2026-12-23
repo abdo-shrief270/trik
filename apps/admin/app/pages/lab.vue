@@ -267,15 +267,16 @@ const checkTone = (s: string) => chipOf(labTone(s === 'running' ? 'sent' : s ===
         </HqCard>
 
         <HqCard :title="t('lab.runs')" :sub="env.name" flush>
-          <div class="max-md:p-3">
-            <UiTable :caption="t('lab.runs')" :columns="runColumns" :rows="runs" stack clickable :current="open" class="md:rounded-none md:border-0" @row-click="(r) => show(r.id)">
+          <div class="min-w-0">
+            <HqTable :caption="t('lab.runs')" :columns="runColumns" :rows="runs" clickable :current="open" class="md:rounded-none md:border-0" @row-click="(r) => show(r.id)">
+              <template #phone="{ row }"><HqRow press :title="row.scenario.label" :lines="[[fmt(row.created_at), t(`lab.source.${row.scenario.source}`), row.http_status && `HTTP ${row.http_status}`, row.http_status && `${row.latency_ms} ms`]]" @press="show(row.id)"><template #end><UiChip :tone="chipOf(labTone(row.status))">{{ t(`lab.status.${row.status}`) }}</UiChip></template></HqRow></template>
               <template #cell-created_at="{ row }">{{ fmt(row.created_at) }}</template>
               <template #cell-source="{ row }">{{ t(`lab.source.${row.scenario.source}`) }}</template>
               <template #cell-scenario="{ row }"><button type="button" class="text-start font-medium hover:underline" @click="show(row.id)"><bdi dir="ltr">{{ row.scenario.label }}</bdi></button></template>
               <template #cell-status="{ row }"><UiChip :tone="chipOf(labTone(row.status))">{{ t(`lab.status.${row.status}`) }}</UiChip></template>
               <template #cell-answer="{ row }"><bdi class="font-mono text-caption" dir="ltr">{{ row.http_status ? `HTTP ${row.http_status} · ${row.latency_ms} ms` : '–' }}</bdi></template>
               <template #empty><UiEmptyState compact icon="inbox" :title="t('lab.noRuns')" :body="t('states.empty.labRunsBody')" /></template>
-            </UiTable>
+            </HqTable>
           </div>
         </HqCard>
 

@@ -137,7 +137,7 @@ const checks = computed(() => {
         <UiSegmented v-if="wide" v-model="view" :label="t('rel.view')" :options="views" size="sm" />
         <template v-if="mayChange && data">
           <UiButton size="sm" :variant="data.releases_paused_at ? 'secondary' : 'danger-quiet'" @click="pauseAll">{{ t(data.releases_paused_at ? 'rel.resumeAll' : 'rel.pauseAll') }}</UiButton>
-          <UiButton size="sm" @click="scheduling = true"><UiIcon name="plus" :size="14" />{{ t('rel.schedule') }}</UiButton>
+          <UiButton size="sm" data-schedule-release @click="scheduling = true"><UiIcon name="plus" :size="14" />{{ t('rel.schedule') }}</UiButton>
         </template>
       </div>
     </template>

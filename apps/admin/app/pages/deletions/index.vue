@@ -82,14 +82,15 @@ const IMPACT = ['conversations', 'orders', 'contacts', 'members', 'numbers', 'st
   <UiFrame v-model:aside-open="panel" :title="t('nav.deletions')" :aside-label="t('deletions.one')">
     <template #topbar><HqSub>{{ t('deletions.sub') }}</HqSub></template>
     <div class="shrink-0 px-gutter pt-1"><UiTabs id="deletions" :model-value="filter" :label="t('states.deletions.tabsLabel')" :tabs="tabs" @update:model-value="(v) => (filter = v as Filter)" /></div>
-    <div :id="tabPanelId('deletions', filter)" role="tabpanel" :aria-labelledby="tabDomId('deletions', filter)" class="max-md:p-3">
-      <UiTable
-        :caption="t(`deletions.filter.${filter}`)" :columns="columns" :rows="items" stack :stack-below="680" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
+    <div :id="tabPanelId('deletions', filter)" role="tabpanel" :aria-labelledby="tabDomId('deletions', filter)" class="min-w-0">
+      <HqTable
+        :caption="t(`deletions.filter.${filter}`)" :columns="columns" :rows="items" :stack-below="680" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
         :loading="loading" :error="failed" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="more" @row-click="pick"
       >
+        <template #phone="{ row }"><HqRow press :title="row.workspace_name" :lines="[row.reason, [row.requested_by.split('@')[0], when(row.requested_at)], `${t('deletions.runs')}: ${row.status === 'requested' ? t('deletions.after') : when(row.cancelled_at ?? row.done_at ?? row.run_after)}`]" @press="pick(row)"><template #lead><UiAvatar :id="row.workspace_id" :name="row.workspace_name" square size="sm" /></template><template #end><UiChip :tone="tone(row.status)">{{ t(`deletions.status.${row.status}`) }}</UiChip></template></HqRow></template>
         <template #cell-workspace="{ row }"><button type="button" class="inline-flex items-center gap-2.5 text-start" @click="pick(row)"><UiAvatar :id="row.workspace_id" :name="row.workspace_name" square size="sm" /><bdi class="font-semibold text-indigo">{{ row.workspace_name }}</bdi></button></template>
         <template #cell-asked="{ row }"><HqPerson :name="row.requested_by" /><span class="block text-caption text-muted">{{ when(row.requested_at) }}</span></template>
-        <template #cell-reason="{ row }"><span class="break-words" dir="auto">{{ row.reason }}</span></template>
+        <template #cell-reason="{ row }"><span class="break-words"><bdi>{{ row.reason }}</bdi></span></template>
         <template #cell-state="{ row }"><UiChip :tone="tone(row.status)">{{ t(`deletions.status.${row.status}`) }}</UiChip><span v-if="row.approved_by && row.status === 'scheduled'" class="block text-caption text-muted">{{ t('deletions.approvedBy', { by: row.approved_by.split('@')[0] }) }}</span></template>
         <template #cell-runs="{ row }"><span :class="row.status === 'scheduled' ? 'font-semibold text-danger' : 'text-muted'">{{ row.status === 'requested' ? t('deletions.after') : when(row.cancelled_at ?? row.done_at ?? row.run_after) }}</span></template>
         <template #empty>
@@ -97,8 +98,8 @@ const IMPACT = ['conversations', 'orders', 'contacts', 'members', 'numbers', 'st
           <UiEmptyState v-else icon="trash" :title="t(`states.empty.deletions.${filter}Title`)" :body="t(`states.empty.deletions.${filter}Body`)" />
         </template>
         <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load()" /></template>
-      </UiTable>
-      <p class="px-gutter py-3 text-caption text-muted max-md:px-0">{{ t('deletions.how') }}</p>
+      </HqTable>
+      <p class="px-gutter py-3 text-caption text-muted">{{ t('deletions.how') }}</p>
     </div>
 
     <template v-if="picked" #aside>
