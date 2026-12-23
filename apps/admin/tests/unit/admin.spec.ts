@@ -339,3 +339,12 @@ describe('the schedule in words', () => {
     for (const line of ['0 9 * * *', '0 0 * * 0', '', '*/5 8 * * *']) expect(cronWords(line)).toBeNull()
   })
 })
+
+describe('what ends a staff session', () => {
+  it('is only the API saying so: a 429, a lost network or a deploy never signs anyone out', () => {
+    for (const [status, code] of [[429, 'rate-limited'], [0, 'network'], [500, 'server-error'], [502, 'unknown'], [503, 'maintenance']] as const) {
+      expect(failureKind({ status, code }), String(status)).toBe('other')
+    }
+    expect(failureKind({ status: 401, code: 'unauthenticated' })).toBe('signed-out')
+  })
+})
