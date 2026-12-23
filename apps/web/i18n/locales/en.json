@@ -306,6 +306,15 @@
     }
   },
   "verify": {
+    "change": {
+      "workingTitle": "Confirming your new email…",
+      "doneTitle": "Your email is changed.",
+      "doneBody": "From now on you sign in with",
+      "invalidTitle": "This link doesn't work.",
+      "invalidBody": "It was used already, or an hour passed. Your email stays as it was: ask for a new link from your profile.",
+      "failedTitle": "We couldn't confirm it.",
+      "again": "Open my profile"
+    },
     "banner": "Confirm your email ({email}) to connect a WhatsApp number. Check your inbox for the link.",
     "resend": "Send the link again",
     "sent": "We sent a new link to {email}.",
