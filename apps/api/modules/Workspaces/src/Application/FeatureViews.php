@@ -13,7 +13,6 @@ use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Modules\Workspaces\Domain\FeatureNames;
@@ -153,9 +152,7 @@ final class FeatureViews
      */
     public function sendReadyNotices(string $url, int $limit = 500): int
     {
-        $owner = DB::connection((string) config('shards.catalog_owner', 'owner'));
-        $waiting = $owner->table('workspaces_feature_marks')->where('kind', 'notify')->whereNull('notified_at')
-            ->orderBy('created_at')->limit($limit)->get(['id', 'workspace_id', 'user_id', 'feature']);
+        $waiting = Catalog::select('select id, workspace_id, feature from workspaces_feature_waiting(?)', [$limit]);
         $sent = 0;
         foreach ($waiting as $mark) {
             $workspaceId = (string) $mark->workspace_id;
@@ -164,10 +161,11 @@ final class FeatureViews
             }
             $this->context->run($workspaceId, function () use ($mark, $workspaceId, $url, &$sent): void {
                 Catalog::transaction(function () use ($mark, $workspaceId, $url, &$sent): void {
-                    $claimed = Catalog::table('workspaces_feature_marks')->where('id', $mark->id)->whereNull('notified_at')->update(['notified_at' => now()]);
+                    $userId = Catalog::table('workspaces_feature_marks')->where('id', $mark->id)->whereNull('notified_at')->lockForUpdate()->value('user_id');
+                    $claimed = $userId === null ? 0 : Catalog::table('workspaces_feature_marks')->where('id', $mark->id)->update(['notified_at' => now()]);
                     // still a member, not suspended: someone who left the team is not told about its shop
                     $email = Catalog::table('users as u')->join('workspaces_members as m', 'm.user_id', '=', 'u.id')
-                        ->where('m.workspace_id', $workspaceId)->where('u.id', (string) $mark->user_id)->whereNull('u.suspended_at')->value('u.email');
+                        ->where('m.workspace_id', $workspaceId)->where('u.id', (string) $userId)->whereNull('u.suspended_at')->value('u.email');
                     if ($claimed === 1 && $email !== null) {
                         $name = (string) Catalog::table('workspaces')->where('id', $workspaceId)->value('name');
                         Notification::route('mail', (string) $email)->notify(new FeatureNoticeMail('ready', (string) $mark->feature, $name, $url));
