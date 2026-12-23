@@ -3242,6 +3242,89 @@ check("signing out other devices never signs out another person", r.status_code 
 r = pcall("GET", "/v1/auth/me", UI_ME["token"])
 check("signing out other devices keeps this one", r.status_code == 200 and "pending_email_token" not in r.text, r.status_code)
 
+# ---------------- API round 2 (ui-refresh API-ROUND2.md): orders in the inbox, side panel counts, order filters and
+# exports, the confirmation summary, returns, the website chat's shop
+R2_OUT, R2_AG, R2_AD, R2_MK, R2_CU = signup("r2-outsider"), member(A["ws"], "agent"), member(A["ws"], "admin"), member(A["ws"], "marketer"), member(A["ws"], "custom")
+sql(f"insert into workspaces_roles (id, workspace_id, name, permissions, created_at, updated_at) values ('{(R2_ROLE := str(uuid.uuid4()))}', '{A['ws']}', 'R2 chat only', '[\"inbox.conversations.view\"]', now(), now())")
+sql(f"update workspaces_members set custom_role_id = '{R2_ROLE}' where user_id = '{R2_CU['id']}' and workspace_id = '{A['ws']}'")
+r = pcall("POST", "/v1/orders", A["token"], A["ws"], {"customer_phone": "01055500091", "customer_name": "Round Two", "items": [{"title": "r2", "quantity": 1, "unit_price": 40000}], "address": {"raw": "12 street, Dokki, Giza"}, "net_profit": {"amount": 1}}, IDEM())
+R2_ORDER = r.json()["data"]["id"]
+R2_NUMBER = r.json()["data"]["number"]
+# who reaches what: (path, statuses by member of A)
+for path, roles in [
+    ("/v1/inbox/counts", [(R2_AG, 200), (R2_CU, 200), (R2_MK, 403)]),
+    ("/v1/inbox/conversations?order=any", [(R2_AG, 200), (R2_CU, 403), (R2_MK, 403)]),
+    ("/v1/inbox/conversations?sort=oldest_waiting", [(R2_AG, 200), (R2_CU, 200)]),
+    ("/v1/orders/counts", [(R2_AG, 200), (R2_CU, 403)]),
+    ("/v1/orders?profit=loss", [(R2_AG, 403), (R2_CU, 403), (A, 200)]),
+    ("/v1/orders/exports", [(R2_AG, 403), (R2_CU, 403), (R2_MK, 403), (R2_AD, 200)]),
+    ("/v1/confirmation/summary", [(R2_AG, 200), (R2_CU, 403)]),
+    ("/v1/returns?kind=return", [(R2_AG, 200), (R2_CU, 403)]),
+]:
+    for who, expected in roles:
+        r = pcall("GET", path, who["token"], A["ws"])
+        check(f"GET {path} answers {expected} for {'an agent' if who is R2_AG else 'a chat-only role' if who is R2_CU else 'a marketer' if who is R2_MK else 'an owner or admin'}", r.status_code == expected, f"{r.status_code} {r.text[:140]}")
+    r = pcall("GET", path, R2_OUT["token"], A["ws"])
+    check(f"a non-member cannot GET {path} of another workspace", r.status_code in (403, 404), r.status_code)
+r = pcall("GET", "/v1/inbox/counts", R2_CU["token"], A["ws"])
+check("the side panel says nothing about orders to someone who may not see them", r.status_code == 200 and r.json()["data"]["orders"] is None and r.json()["data"]["comments"] is None, f"{r.status_code} {r.text[:200]}")
+r = pcall("GET", "/v1/inbox/conversations", R2_CU["token"], A["ws"])
+check("conversation rows carry no order for someone who may not see orders", r.status_code == 200 and r.json()["data"] != [] and all("order" not in c for c in r.json()["data"]), f"{r.status_code} {r.text[:160]}")
+r = pcall("GET", f"/v1/inbox/conversations/{CON}/messages", R2_CU["token"], A["ws"])
+check("a conversation shows no order events or payments to someone who may not see orders", r.status_code == 200 and "order_events" not in r.json() and "payments" not in r.json(), f"{r.status_code} {r.text[:160]}")
+r = pcall("GET", "/v1/orders", R2_AG["token"], A["ws"])
+check("an agent never sees an order's profit in the list", r.status_code == 200 and "net_profit" not in r.text, f"{r.status_code} {r.text[:120]}")
+# the search and the filters: only your own workspace, input is text
+r = pcall("GET", "/v1/orders?q=" + requests.utils.quote(R2_NUMBER), A["token"], A["ws"])
+check("the orders search finds your own order by its number", r.status_code == 200 and R2_ORDER in r.text, f"{r.status_code} {r.text[:160]}")
+for q in [R2_NUMBER, "Round Two", "01055500091"]:
+    r = pcall("GET", "/v1/orders?q=" + requests.utils.quote(q), R2_OUT["token"], R2_OUT["ws"])
+    check(f"the orders search never finds another workspace's order ({q[:12]})", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:160]}")
+    r = pcall("GET", "/v1/orders/counts?q=" + requests.utils.quote(q), R2_OUT["token"], R2_OUT["ws"])
+    check(f"the counts never count another workspace's orders ({q[:12]})", r.status_code == 200 and r.json()["data"]["total"] == 0, f"{r.status_code} {r.text[:160]}")
+for bad in ["q=%27%20or%201%3D1%20--", "courier=x%27%20or%201%3D1", "payment=cod%27", "source=shopify)%20or%20(1%3D1", "placed_from=2026-01-01%27", "profit=loss%27", "placed_to=9999999-01-01"]:
+    for path in ["/v1/orders", "/v1/orders/counts"]:
+        r = pcall("GET", f"{path}?{bad}", A["token"], A["ws"])
+        check(f"{path}?{bad[:28]} is text or refused, never SQL", r.status_code in (200, 422) and "sqlstate" not in r.text.lower() and (r.status_code == 422 or R2_ORDER not in r.text), f"{r.status_code} {r.text[:140]}")
+for path in ["/v1/orders/board?risk=high%27", "/v1/calls?reason=x%27%20or%201%3D1", "/v1/returns?courier=x%27%20or%201%3D1--", "/v1/returns?reason=x%27", "/v1/inbox/conversations?order=any%27", "/v1/inbox/conversations?sort=id;drop",
+             "/v1/inbox/conversations?sort=oldest_waiting&cursor=eyJhd2FpdGluZ19zaW5jZSI6IicgLS0iLCJpZCI6IngiLCJfcG9pbnRzVG9OZXh0SXRlbXMiOnRydWV9"]:
+    r = pcall("GET", path, A["token"], A["ws"])
+    check(f"GET {path[:52]} is refused or finds nothing", r.status_code in (200, 400, 422) and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:140]}")
+# exports: owners and admins, forged fields, another workspace, the daily limit
+r = pcall("POST", "/v1/orders/exports", R2_AG["token"], A["ws"], {"kind": "orders"}, headers=IDEM())
+check("an agent cannot export orders", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/orders/exports", R2_OUT["token"], A["ws"], {"kind": "orders"}, headers=IDEM())
+check("a non-member cannot export another workspace's orders", r.status_code in (403, 404), r.status_code)
+r = pcall("POST", "/v1/orders/exports", R2_AD["token"], A["ws"], {"kind": "orders"})
+check("an orders export needs an Idempotency-Key", r.status_code == 400, r.status_code)
+r = pcall("POST", "/v1/orders/exports", R2_AD["token"], A["ws"], {"kind": "orders", "status": "new", "workspace_id": R2_OUT["ws"], "requested_by": R2_OUT["id"], "path": "../../.env", "disk": "s3", "filters": {"stages": ["x"]}}, headers=IDEM())
+R2_EXP = r.json()["data"]["id"] if r.status_code == 202 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || requested_by || '/' || disk || '/' || coalesce(path, '') || '/' || filters::text from orders_exports where id = '{R2_EXP}'")
+check("an orders export ignores a forged workspace, requester, disk, path and raw filters", r.status_code == 202 and row.startswith(f"{A['ws']}/{R2_AD['id']}/local/") and ".env" not in row and "stages" not in row, f"{r.status_code} {row} {r.text[:140]}")
+r = pcall("POST", "/v1/orders/exports", R2_AD["token"], A["ws"], {"kind": "users"}, headers=IDEM())
+check("only orders and the board can be exported", r.status_code == 422, r.status_code)
+for who, ws, expected in [(R2_OUT, R2_OUT["ws"], (404,)), (R2_OUT, A["ws"], (403, 404)), (R2_AG, A["ws"], (403,)), (R2_AD, A["ws"], (410,))]:
+    r = pcall("GET", f"/v1/orders/exports/{R2_EXP}/download", who["token"], ws)
+    check(f"an export is downloaded only by its workspace's admins, once ready ({'/'.join(map(str, expected))})", r.status_code in expected, f"{r.status_code} {r.text[:120]}")
+# bulk "add to call queue": permission, another workspace's order
+r = pcall("POST", "/v1/confirmation/bulk", R2_CU["token"], A["ws"], {"action": "call", "order_ids": [R2_ORDER]}, headers=IDEM())
+check("a chat-only role cannot put orders in the call queue", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/confirmation/bulk", R2_OUT["token"], R2_OUT["ws"], {"action": "call", "order_ids": [R2_ORDER]}, headers=IDEM())
+check("IDOR bulk call on another workspace's order", (r.status_code == 200 and r.json()["data"][0]["result"] == "not_found") and data_sql(f"select count(*) from confirmation_calls where order_id = '{R2_ORDER}'") == "0", f"{r.status_code} {r.text[:140]}")
+# the website chat: the shop's name, a first name only, no logo from anywhere but https
+r = visitor("POST", f"/webchat/{WKEY}/session")
+check("the website chat names the shop, and nothing else of it", r.status_code == 201 and set(r.json()["data"]["shop"]) == {"name", "logo_url"} and A["ws"] not in r.text, f"{r.status_code} {r.text[:200]}")
+R2_WID = data_sql(f"select id from channels_accounts where workspace_id = '{A['ws']}' and external_id = '{WKEY}'")
+for bad in ["javascript:alert(1)", "http://shop.example/l.png", "data:image/svg+xml;base64,PHN2Zz4=", "//evil.example/x.png"]:
+    r = pcall("PATCH", f"/v1/channels/web-widgets/{R2_WID}", A["token"], A["ws"], {"logo_url": bad})
+    check(f"a widget's logo must be an https address ({bad[:16]})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("PATCH", f"/v1/channels/web-widgets/{R2_WID}", R2_OUT["token"], R2_OUT["ws"], {"logo_url": "https://evil.example/x.png"})
+check("IDOR a widget's logo from another workspace", r.status_code == 404, r.status_code)
+data_sql(f"insert into channels_messages (id, workspace_id, account_id, identity_id, channel, direction, type, body, status, sent_by, automatic, created_at) select gen_random_uuid(), workspace_id, account_id, identity_id, channel, 'out', 'text', '{{\"text\": \"r2 answer\"}}', 'sent', '{A['id']}', false, now() from channels_messages where workspace_id = '{A['ws']}' and channel = 'webchat' and direction = 'in' limit 1")
+sql(f"update users set name = 'Alice Familyname' where id = '{A['id']}'")
+r = visitor("GET", f"/webchat/{WKEY}/messages", token=VT)
+check("a visitor learns who answered by first name only", r.status_code == 200 and any(m["agent"] == "Alice" for m in r.json()["data"]) and "Familyname" not in r.text and A["id"] not in r.text and "seen_up_to" in r.json()["meta"], f"{r.status_code} {r.text[:240]}")
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))
