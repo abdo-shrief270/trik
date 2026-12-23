@@ -43,3 +43,22 @@ forms (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`, with `data-action` set to `register` / 
 | Emits | Listens to |
 |---|---|
 | _to be defined_ | |
+
+## Your own account (S1, S2)
+
+- `PATCH /v1/auth/me` also takes `name` (spaces tidied); never the email.
+- `POST /v1/auth/password` (`current_password`, `password`, `password_confirmation`): every other token and browser
+  session is signed out (this one stays), an account notice goes to the person, and Trik's platform audit records it
+  (`Application\Events\PasswordChanged`, recorded by Platform as `user.password_reset` with `via: password_change`).
+- `POST /v1/auth/email/change` (`current_password`, `email`): a link to the new address (`ConfirmNewEmail`, an hour,
+  once; only the token's SHA-256 is kept in `users.pending_email_token`) and a notice to the current one.
+  `DELETE /v1/auth/email/change` cancels. `POST /v1/auth/email/confirm` (`token`, no session: the link may be opened on
+  another device) makes the new address the sign-in email, already verified, tells the old one, and is audited
+  (`EmailChanged` → `user.email_changed`, `via: self_service`). Unknown, used or expired: 422 `email-link-invalid`.
+  An address that already has an account answers the same 202: its owner gets a note (`email_in_use`), nobody a link.
+  Taking the account back drops a waiting change (`User::NO_PENDING_EMAIL`): a password change or reset, and support
+  signing the person out, suspending them, resetting two-step sign-in or changing the email.
+- These routes have named limits (`throttle:10,1,account`, `throttle:10,60,email-change`): limits without a name share
+  one counter per person across every route.
+- `POST /v1/auth/sessions/sign-out-others`: every token and browser session but the current one.
+- `/auth/me` shows `pending_email` (while its link works) and `recovery_codes_left` (null without two-step sign-in).

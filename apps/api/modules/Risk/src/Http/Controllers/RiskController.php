@@ -5,15 +5,22 @@ declare(strict_types=1);
 namespace Modules\Risk\Http\Controllers;
 
 use App\Support\Http\Problem;
+use App\Support\Privacy\PersonalDataMask;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Modules\Addresses\Application\AddressRules;
+use Modules\Addresses\Domain\Address;
 use Modules\Risk\Application\Jobs\RescoreWorkspace;
 use Modules\Risk\Application\RiskReasons;
+use Modules\Risk\Application\ScoreOrder;
+use Modules\Risk\Domain\RiskScore;
 use Modules\Risk\Domain\RiskWeights;
 use Modules\Risk\Infrastructure\Models\RiskAssessment;
 use Modules\Risk\Infrastructure\Models\RiskSettings;
+use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 final class RiskController
 {
@@ -37,6 +44,43 @@ final class RiskController
             'model' => $assessment->model,
             'computed_at' => $assessment->computed_at->toIso8601String(),
         ]]);
+    }
+
+    /**
+     * The refusal risk of an order not created yet (W7): the customer's phone, the amount (minor units), how it is
+     * paid and, optionally, the address so far. Nothing is stored; the order gets its own score once created. The
+     * answer has the score, the seller's threshold and the reasons, as an order's risk does, plus the customer's
+     * history counts the score used. It says whether a number is a customer and how their orders went, so it needs
+     * `contacts.pii.view` like every lookup by phone (403 `pii-required`).
+     */
+    public function estimate(Request $request, ScoreOrder $scoring): JsonResponse
+    {
+        PersonalDataMask::guardPhoneSearch();
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:32'],
+            'total' => ['required', 'integer', 'between:0,100000000'],
+            'payment_method' => ['sometimes', 'in:cod,prepaid'],
+            ...AddressRules::for('address'),
+        ]);
+        try {
+            $phone = PhoneNumber::fromString((string) $data['phone'], WorkspaceLocale::localCallingCode())->digits;
+        } catch (\InvalidArgumentException) {
+            throw Problem::invalid(['phone' => ['That is not a valid phone number. Use the international form: +201012345678.']]);
+        }
+        $address = isset($data['address']) && is_array($data['address']) ? Address::fromArray($data['address']) : null;
+        ['score' => $score, 'input' => $input, 'threshold' => $threshold] = $scoring->estimate($phone, (int) $data['total'], ($data['payment_method'] ?? 'cod') === 'prepaid', $address);
+        $reasons = array_map(fn (array $r): array => RiskReasons::describe($r), $score->reasons);
+
+        return response()->json(['data' => [
+            'score' => $score->score,
+            'threshold' => $threshold,
+            'flagged' => $score->score >= $threshold,
+            'top' => array_slice(array_values(array_filter($reasons, fn (array $r): bool => $r['code'] !== 'baseline')), 0, 3),
+            'reasons' => $reasons,
+            'history' => ['orders' => $input->previousOrders, 'delivered' => $input->delivered, 'refused' => $input->refused, 'cancelled' => $input->cancelled],
+            'model' => RiskScore::MODEL,
+            'estimate' => true,
+        ]])->header('Cache-Control', 'no-store');
     }
 
     public function settings(): JsonResponse

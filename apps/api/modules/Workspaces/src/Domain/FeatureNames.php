@@ -50,6 +50,8 @@ final class FeatureNames
         'branches' => ['en' => 'Branches', 'ar' => 'الفروع'],
         'data_requests' => ['en' => 'Customer data requests', 'ar' => 'طلبات بيانات العملاء'],
         'retention' => ['en' => 'Data retention', 'ar' => 'مدة الاحتفاظ بالبيانات'],
+        'notifications' => ['en' => 'Notifications', 'ar' => 'الإشعارات'],
+        'command_bar' => ['en' => 'Search everything', 'ar' => 'البحث في كل حاجة'],
         'gulf' => ['en' => 'Gulf countries', 'ar' => 'دول الخليج'],
     ];
 

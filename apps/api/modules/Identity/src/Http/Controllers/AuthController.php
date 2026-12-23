@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Laravel\Sanctum\PersonalAccessToken;
+use Modules\Identity\Application\AccountSecurity;
 use Modules\Identity\Application\BrowserLocale;
 use Modules\Identity\Application\RegisterUser;
 use Modules\Identity\Application\TwoFactor;
@@ -96,7 +97,7 @@ final class AuthController
     }
 
     /**
-     * Change your own settings: the language of the app and of the emails Trik sends you (#89; set: the browser's never
+     * Change your own settings: your name (S1), the language of the app and of the emails Trik sends you (#89; set: the browser's never
      * replaces it), the calendar the apps show dates in (#296: `gregorian`, `hijri`, or null for the workspace's), and the
      * workspace you opened last (#290: the switcher's fallback on a device that remembers none; one you belong to).
      */
@@ -106,9 +107,10 @@ final class AuthController
             'locale' => ['sometimes', 'string', Rule::in(User::LOCALES)],
             'calendar' => ['sometimes', 'nullable', 'string', Rule::in(User::CALENDARS)],
             'last_workspace_id' => ['sometimes', 'nullable', 'uuid'],
+            'name' => ['sometimes', 'string', 'min:1', 'max:120'], // as at sign-up
         ]);
         if ($data === []) {
-            throw Problem::invalid(['locale' => ['Send locale, calendar or last_workspace_id.']]);
+            throw Problem::invalid(['locale' => ['Send name, locale, calendar or last_workspace_id.']]);
         }
         $user = $this->user($request);
         if (isset($data['last_workspace_id']) && $directory->find($data['last_workspace_id'], $user->id) === null) {
@@ -117,6 +119,10 @@ final class AuthController
         $changes = [];
         if (isset($data['locale'])) {
             $changes += ['locale' => $data['locale'], 'locale_set_at' => now()];
+        }
+        if (isset($data['name'])) {
+            $name = trim((string) preg_replace('/\s+/u', ' ', $data['name']));
+            $changes['name'] = $name !== '' ? $name : throw Problem::invalid(['name' => ['Type your name.']]);
         }
         foreach (['calendar', 'last_workspace_id'] as $key) {
             if (array_key_exists($key, $data)) {
@@ -128,10 +134,15 @@ final class AuthController
         return response()->json(['user' => $this->userPayload($user)]);
     }
 
-    /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool, locale: string, calendar: string|null} */
+    /** @return array<string, mixed> */
     private function userPayload(User $user): array
     {
-        return self::payload($user, $user->two_factor_confirmed_at !== null);
+        return [
+            ...self::payload($user, $user->two_factor_confirmed_at !== null),
+            // S1, S2: the email waiting for its link (while the link works), and the recovery codes left
+            'pending_email' => $user->pending_email !== null && $user->pending_email_expires_at?->isFuture() === true ? $user->pending_email : null,
+            'recovery_codes_left' => AccountSecurity::recoveryCodesLeft($user),
+        ];
     }
 
     /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool, locale: string, calendar: string|null} */

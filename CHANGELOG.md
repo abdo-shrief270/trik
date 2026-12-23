@@ -26,6 +26,18 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   turns on), "ask the owner to upgrade" (an email to the owners, weekly at most) and an owner's "hide from my team"
   (display only). New scheduled task `platform:features-tick`; `platform:features-rollback-guard`
   before going back to a release without it.
+- **The seller screens' APIs for the UI refresh** (API-SELLER.md, API only): a per-person **notifications feed** (W64:
+  mentions, assignments, failed deliveries to the order's owner, finished campaigns to their creator; unread counts by
+  kind, read state, `notification.created`/`notification.read` on `user:{id}`, per-event choices per channel (S1), kept
+  30 days; new `Notifications` module, flag `notifications`); the **command bar** (M5: `GET /v1/search` over customers,
+  orders and conversations, each section by the person's own permissions, phones masked and never searched without
+  `contacts.pii.view`; new `Search` module, flag `command_bar`); **your account** (S1, S2: name, password change that
+  signs out other devices, email change confirmed by a link to the new address, sign out other devices, recovery codes
+  left); a **refusal risk estimate** before an order exists (W7); **add a customer**, a tag filter and tags in the
+  customers list, and "save as segment" from the list's filters (W10, W11); **campaign failures by cause** (W32) and the
+  **consent summary** (W33); every automation's **30-day numbers in one call** and the list by priority (W41); one list of
+  **open delivery rescues** (W9); the **payment page's public state** by its token (A14, C2, C3); and the tracking page's
+  **step times and the shop's WhatsApp link** (C1). Both new flags are `none` in production.
 - **Selling in chat** (WP23, API part; flag `chat_commerce`, `none` in production): a built-in catalogue with variants,
   SKUs, prices, stock, weight, images and collections (#119); product cards with "Add to cart" and product lists or
   collections without a Meta catalogue, stock-aware (#213, #219); an in-chat cart per conversation with a guided checkout

@@ -6,11 +6,13 @@ namespace Modules\Automations\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Automations\Application\AutomationPresenter;
 use Modules\Automations\Application\Automations;
+use Modules\Automations\Application\AutomationSummary;
 use Modules\Automations\Application\DryRun;
 use Modules\Automations\Application\FlowStats;
 use Modules\Automations\Domain\RecipeLibrary;
@@ -26,12 +28,15 @@ final class AutomationController
 {
     public function index(Request $request, AutomationPresenter $presenter): JsonResponse
     {
-        $request->validate(['status' => ['sometimes', Rule::in(['draft', 'active', 'paused', 'archived'])]]);
+        $request->validate(['status' => ['sometimes', Rule::in(['draft', 'active', 'paused', 'archived'])], 'sort' => ['sometimes', Rule::in(['newest', 'priority'])]]);
+        // `priority` (W41): the order keyword rules answer in (lower first), then newest
+        $byPriority = $request->string('sort')->toString() === 'priority';
         $page = Automation::query()
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()),
                 fn ($q) => $q->where('status', '<>', 'archived'))
+            ->when($byPriority, fn ($q) => $q->orderBy('priority'))
             ->orderByDesc('id')
-            ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['id' => 'uuid']));
+            ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, $byPriority ? ['priority' => 'int', 'id' => 'uuid'] : ['id' => 'uuid']));
         $presented = [];
         foreach ($presenter->many(array_values($page->items())) as $item) {
             $presented[(string) $item['id']] = $item;
@@ -159,6 +164,21 @@ final class AutomationController
     public function stats(string $automation, FlowStats $stats): JsonResponse
     {
         return response()->json(['data' => $stats->forAutomation(self::find($automation)->id)]);
+    }
+
+    /**
+     * Every automation's numbers over the last `days` days (default 30) in one call, for the list (W41): runs started
+     * (completed, failed), messages sent and their estimated cost. Automations with nothing in the window are absent.
+     */
+    public function summary(Request $request, AutomationSummary $summary, TenantContext $tenant): JsonResponse
+    {
+        $days = (int) ($request->validate(['days' => ['sometimes', 'integer', 'between:1,'.AutomationSummary::MAX_DAYS]])['days'] ?? 30);
+        $rows = [];
+        foreach ($summary->recent($tenant->require(), $days) as $id => $n) {
+            $rows[] = ['automation_id' => $id, ...$n, 'cost_egp' => AutomationSummary::egp($n['cost_micros'])];
+        }
+
+        return response()->json(['data' => $rows, 'meta' => ['days' => $days, 'since' => now()->subDays($days)->toIso8601String()]]);
     }
 
     public function recipes(): JsonResponse

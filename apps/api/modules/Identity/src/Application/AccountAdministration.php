@@ -16,11 +16,15 @@ use Modules\Identity\Infrastructure\Notifications\AccountNotice;
  */
 final class AccountAdministration
 {
-    /** Signs the user out everywhere: every Sanctum token (admin ones too) and every web session. Returns how many. */
+    /**
+     * Signs the user out everywhere: every Sanctum token (admin ones too) and every web session. An email change waiting
+     * for its link (S1) is dropped too: whoever is being signed out may have asked for it. Returns how many.
+     */
     public function revokeSessions(string $userId): int
     {
         $tokens = Catalog::table('personal_access_tokens')->where('tokenable_id', $userId)->delete();
         $sessions = Catalog::table('sessions')->where('user_id', $userId)->delete();
+        Catalog::table('users')->where('id', $userId)->whereNotNull('pending_email')->update(User::NO_PENDING_EMAIL);
 
         return $tokens + $sessions;
     }
@@ -59,7 +63,7 @@ final class AccountAdministration
         return Catalog::transaction(function () use ($userId, $newEmail): string {
             $user = $this->user($userId);
             $old = $user->email;
-            $user->forceFill(['email' => $newEmail, 'email_verified_at' => null])->save();
+            $user->forceFill(['email' => $newEmail, 'email_verified_at' => null, ...User::NO_PENDING_EMAIL])->save();
             $user->sendEmailVerificationNotification();
             Notification::route('mail', $old)->notify(new AccountNotice('email_changed', $newEmail));
 

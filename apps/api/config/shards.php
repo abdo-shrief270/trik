@@ -85,6 +85,8 @@ return [
         'automations_automations', 'automations_versions', 'automations_runs', 'automations_run_steps',
         // media files and their usage per workspace (#94)
         'media_files', 'media_usage',
+        // the per-person notifications feed and preferences (W64, S1)
+        'notifications_items', 'notifications_preferences',
         // the AI assistant and agent (WP22): settings, usage, knowledge, the agent's conversations, answers, audit, transcripts
         'ai_settings', 'ai_usage', 'ai_knowledge_sources', 'ai_knowledge_chunks', 'ai_conversations', 'ai_answers', 'ai_actions', 'ai_transcripts',
         'ai_budget_holds',

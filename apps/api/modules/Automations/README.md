@@ -276,3 +276,10 @@ The builder screens (UI); forms in flows (#249); surveys and NPS (#255); retarge
 (#242); triggers for payments, low stock, ad clicks, comments and
 pipeline stages; steps that create or change orders or hand over to an AI agent; signed webhook payloads; A/B splits
 and goals; per-step rate limits other than the daily cap.
+
+## The list (W41)
+
+- `GET /v1/automations/summary?days=30` (`automations.automations.view`): every automation's runs (completed, failed),
+  messages sent and estimated cost over the window, in two grouped queries on the `(workspace_id, created_at)` indexes
+  (`Application\AutomationSummary`). An automation with nothing in the window is absent.
+- `GET /v1/automations?sort=priority`: lower priority first, then newest (cursor on `priority`, `id`).

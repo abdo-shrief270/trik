@@ -76,8 +76,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change your own settings: language, calendar, last workspace
-         * @description The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
+         * Change your own settings: name, language, calendar, last workspace
+         * @description Your name (S1); the language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
          */
         patch: operations["updateMe"];
         trace?: never;
@@ -3932,7 +3932,11 @@ export interface paths {
          */
         get: operations["listContacts"];
         put?: never;
-        post?: never;
+        /**
+         * Add a customer (W10, W7)
+         * @description Requires `contacts.contacts.update` and `contacts.pii.view` (403 `pii-required` without it: the answer says whether a number is a customer). Send an `Idempotency-Key`. A phone that is already a customer answers 409 `contact-exists` with its `contact_id`. Returns 404 where contacts are off (feature flag `contacts`).
+         */
+        post: operations["createContact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10816,6 +10820,314 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your notifications, newest first (W64)
+         * @description Any member: only your own, in this workspace. Kept 30 days (`NOTIFICATIONS_KEEP_DAYS`). New ones also arrive as `notification.created` on your `user:{id}` channel (with `sound` when you chose it). Returns 404 where notifications are not rolled out yet (feature flag `notifications`).
+         */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many of your notifications are unread, by kind
+         * @description Any member: your own. Returns 404 where notifications are not rolled out yet (feature flag `notifications`).
+         */
+        get: operations["notificationsUnreadCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark your notifications read
+         * @description Any member: your own. Your other devices hear `notification.read` on your channel. 60 a minute. Returns 404 where notifications are not rolled out yet (feature flag `notifications`).
+         */
+        post: operations["markNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What reaches you, per event and channel (S1)
+         * @description Any member: your own, in this workspace. Returns 404 where notifications are not rolled out yet (feature flag `notifications`).
+         */
+        get: operations["notificationPreferences"];
+        /**
+         * Change what reaches you
+         * @description Any member: your own. Turning `in_app` off for an event stops new notifications of it for you. 30 a minute. Returns 404 where notifications are not rolled out yet (feature flag `notifications`).
+         */
+        put: operations["updateNotificationPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One search over customers, orders and conversations (M5)
+         * @description Any member; each section follows your own permissions (null when you may not see it). Customers by name (Arabic letter forms and diacritics ignored) or, for people who see phones, by the start of the phone; orders by number (with or without `#`), phone or the customers found; conversations are the customers' own. Every lookup is on an index. 90 searches a minute per person (`SEARCH_PER_MINUTE`; 429 `too-many-searches`). Returns 404 where the command bar is not rolled out yet (feature flag `command_bar`).
+         */
+        get: operations["commandSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change your password while signed in (S2)
+         * @description The current password first (422 on `current_password` when wrong). Every other device and browser is signed out (this one stays) and an email change waiting for its link is dropped; your email gets a notice. Recorded in Trik's platform audit as a password change. 10 a minute.
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to change your email (S1)
+         * @description The password first. A link goes to the new address (it works for an hour, once; asking again replaces it) and your current address is told. Nothing changes until the link is used (`POST /auth/email/confirm`): until then you sign in with your current email, and `/auth/me` shows `pending_email`. An address that already has a Trik account gets the same answer (its owner gets a note instead of a link), so this never tells who has an account: say "check your inbox, or use another address". Changing or resetting your password, or support signing you out, drops the request. 422 when the address is yours already or not usable. 10 an hour.
+         */
+        post: operations["requestEmailChange"];
+        /**
+         * Cancel a pending email change
+         * @description The link sent to the new address stops working.
+         */
+        delete: operations["cancelEmailChange"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a new email with the link sent to it
+         * @description No session needed (the link may be opened on another device). The new address becomes your sign-in email, already confirmed; the old address is told. Unknown, used or expired: 422 `email-link-invalid`. Recorded in Trik's platform audit. Rate limited with the other sign-in routes.
+         */
+        post: operations["confirmEmailChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sessions/sign-out-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out every other device (S2)
+         * @description Every token and browser session of yours but the one making the request. 10 a minute.
+         */
+        post: operations["signOutOtherSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/risk/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refusal risk of an order before it exists (W7)
+         * @description Requires the `orders.orders.create` permission and `contacts.pii.view` (403 `pii-required` without it: the answer says whether a number is a customer). The same rules and your own weights as an order's score, from the customer's history with you, the amount, how it is paid and the address typed so far (left out: the address rules stay out). Nothing is stored; the order gets its own score once created. 60 a minute. Returns 404 where refusal risk is not rolled out yet (feature flag `risk`).
+         */
+        post: operations["estimateRisk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaign}/failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why a campaign's messages failed, by cause (W32)
+         * @description Requires `campaigns.campaigns.view`. Failed messages grouped by cause, biggest first, each with its error codes (Meta's Cloud API codes, or Trik's own such as `contact-blocked`). Causes: `not_on_whatsapp`, `marketing_limit` (Meta's per-person limit on marketing messages), `opted_out`, `window_closed`, `rate_limit`, `template`, `media`, `account`, `blocked`, `not_sent`, `other`. Returns 404 where campaigns are off (feature flag `campaigns`).
+         */
+        get: operations["campaignFailures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/consent/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workspace's marketing consent at a glance (W33)
+         * @description Requires `contacts.consent.view`. Per purpose, how many customers granted, revoked or never answered (the newest record per customer), and the 20 latest changes with who they concern (phones masked without `contacts.pii.view`). Returns 404 where campaigns are off (feature flag `campaigns`).
+         */
+        get: operations["consentSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every automation's recent numbers in one call (W41)
+         * @description Requires `automations.automations.view`. Runs started (completed, failed), messages sent and their estimated cost over the last `days` days, per automation; one with nothing in the window is absent (show 0). Returns 404 where automations are off (feature flag `automations`).
+         */
+        get: operations["automationsSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/couriers/rescues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workspace's delivery rescues in one list (W9)
+         * @description Requires `orders.orders.view`. Newest first, with the order's number and customer name; never the phone or the address words. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["listDeliveryRescues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pay/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The customer's payment page data (A14, C2, C3)
+         * @description For whoever holds the link's secret token (in the link the customer got): no session. Unknown, malformed, switched off (`payment_links` and `deposit_links`) or a suspended workspace: the same 404. Not cached (`no-store`). 60 a minute per address.
+         */
+        get: operations["paymentPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -10904,6 +11216,10 @@ export interface components {
              * @enum {string|null}
              */
             calendar?: "gregorian" | "hijri" | null;
+            /** @description S1: a new email waiting for the link sent to it (while the link works, an hour); the sign-in email is still `email`. Only in your own `/auth/me` and sign-in answers. */
+            pending_email?: string | null;
+            /** @description S2: unused recovery codes; null without two-step sign-in. */
+            recovery_codes_left?: number | null;
         };
         /**
          * @description Built-in roles (their permissions in GET /workspace/roles) or custom (a role of the workspace, custom_role_id).
@@ -14618,6 +14934,8 @@ export interface components {
             value: components["schemas"]["ContactValueSummary"];
             /** @description Manual and derived flags, as on the profile. */
             flags: components["schemas"]["ContactFlag"][];
+            /** @description W10: the inbox tags on the customer's conversations. */
+            tag_ids?: string[];
         };
         /**
          * InboxTag
@@ -17120,6 +17438,15 @@ export interface components {
             placed_at?: string;
             /** Format: date-time */
             delivered_at?: string | null;
+            /** @description C1: when each step happened, in order: placed, confirmed, shipped, out_for_delivery, delivered (`at` null until reached). A cancelled or returned order ends with that step instead of the ones it never reached. */
+            steps?: {
+                /** @enum {string} */
+                key: "placed" | "confirmed" | "shipped" | "out_for_delivery" | "delivered" | "cancelled" | "returned";
+                /** Format: date-time */
+                at: string | null;
+            }[];
+            /** @description C1: the shop's WhatsApp chat (wa.me, its first connected number, the order number as the message); null without one. */
+            whatsapp_url?: string | null;
         };
         /**
          * PublicContact
@@ -19100,6 +19427,134 @@ export interface components {
             hidden_for_team: boolean;
             can_hide: boolean;
         };
+        /**
+         * Notification
+         * @description One thing you were told about (W64). Names are looked up when the feed is read (never stored): something deleted since, or that you may no longer see (your role changed), shows without its name. `target` is where the item leads; the client builds the route.
+         */
+        Notification: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "mention" | "assignment" | "order" | "system";
+            /** @enum {string} */
+            event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "campaign_finished" | "daily_summary";
+            target: {
+                /** @enum {string} */
+                type: "conversation" | "order" | "campaign";
+                /** Format: uuid */
+                id: string;
+            } | null;
+            /** @description Who did it; null for Trik itself (automatic assignment, a courier update, a campaign finishing). */
+            actor: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+            } | null;
+            /** @description Details for the text: `customer_name` (conversation and order targets), `order_number`, `campaign_name`, `note_id` (mentions), `source` and `reason` (assignments: `person` or `auto`), `status` (`failed_attempt`; a campaign's `completed` or `failed`). */
+            data: {
+                [key: string]: unknown;
+            };
+            read: boolean;
+            /** Format: date-time */
+            read_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** NotificationUnread */
+        NotificationUnread: {
+            unread: number;
+            by_kind: {
+                mention: number;
+                assignment: number;
+                order: number;
+                system: number;
+            };
+        };
+        /**
+         * NotificationPreferences
+         * @description Your choices in this workspace, every event and channel (the defaults filled in: in the app for everything but the daily summary; a sound for assignments and mentions; email and phone off). Only `delivered_channels` (`in_app`, `sound`) are delivered today: email and the phone app are kept for when they ship. Events produced today: `assigned`, `mentioned`, `delivery_failed` (to the order's owner), `campaign_finished` (to whoever made it); the others are choices for producers still to come.
+         */
+        NotificationPreferences: {
+            events: {
+                /** @enum {string} */
+                event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "campaign_finished" | "daily_summary";
+                /** @enum {string} */
+                kind: "mention" | "assignment" | "order" | "system";
+                in_app: boolean;
+                sound: boolean;
+                email: boolean;
+                push: boolean;
+            }[];
+            channels: string[];
+            delivered_channels: string[];
+        };
+        /**
+         * CommandSearchResult
+         * @description Each section is null when you may not see it (`contacts.contacts.view`, `orders.orders.view`, `inbox.conversations.view`) or its feature is off. Phones are masked without `contacts.pii.view`, and a phone prefix only searches for people who have it.
+         */
+        CommandSearchResult: {
+            customers: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+                phone: string;
+                /** Format: uuid */
+                conversation_id: string | null;
+            }[] | null;
+            orders: {
+                /** Format: uuid */
+                id: string;
+                number: string;
+                status: string;
+                total: number;
+                currency: string;
+                customer_name?: string | null;
+                contact_id?: string;
+                /** Format: date-time */
+                placed_at?: string | null;
+            }[] | null;
+            conversations: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                contact_id: string;
+                contact_name?: string | null;
+                status: string;
+                unread_count?: number;
+                /** Format: date-time */
+                last_message_at: string;
+            }[] | null;
+        };
+        /**
+         * PaymentPage
+         * @description What the customer's payment page shows: the shop, the order number and the money, nothing personal (no name, phone, address or items).
+         */
+        PaymentPage: {
+            /**
+             * @description `expired` also for an open link past its time.
+             * @enum {string}
+             */
+            status: "open" | "paid" | "failed" | "expired" | "cancelled" | "refunded";
+            store: string;
+            order_number: string;
+            /** @enum {string} */
+            purpose: "order" | "prepaid" | "deposit";
+            /** @description Minor units. */
+            amount: number;
+            discount: number;
+            currency: string;
+            /** @description Minor units, before this link's discount (the same before and after paying). */
+            order_total: number;
+            /** @description What is still paid in cash at the door once this link is paid: only a deposit leaves something. After it is paid, what the order still owes now. */
+            remaining_on_delivery: number;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            paid_at: string | null;
+            paid_amount: number | null;
+            /** @description The gateway's own checkout page, while the link is open: card details are never typed on Trik's pages. */
+            checkout_url: string | null;
+        };
     };
     responses: {
         /** @description Bad request */
@@ -19414,6 +19869,8 @@ export interface operations {
                      * @description #290: the workspace you opened last (one you belong to; 422 otherwise).
                      */
                     last_workspace_id?: string | null;
+                    /** @description S1: your name, as your team sees it (customers never do). Spaces are tidied. */
+                    name?: string;
                 };
             };
         };
@@ -29286,6 +29743,8 @@ export interface operations {
                     /** @enum {string} */
                     utility?: "granted" | "revoked" | "none";
                 };
+                /** @description W10: customers whose conversation carries this inbox tag. */
+                tag?: string;
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -29312,6 +29771,49 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. Stored responses are budgeted per hour, per user and per workspace: over budget a write still runs but is not kept (`Idempotency-Stored: false`; a retry runs again), and a write that requires the key is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    phone: string;
+                    name?: string | null;
+                    /** Format: email */
+                    email?: string | null;
+                    language?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getContact: {
@@ -34288,6 +34790,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "draft" | "active" | "paused" | "archived";
+                /** @description W41: `priority` lists in the order keyword rules answer (lower first), then newest. */
+                sort?: "newest" | "priority";
                 per_page?: components["parameters"]["PerPage"];
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
@@ -40726,7 +41230,23 @@ export interface operations {
                 "application/json": {
                     name: string;
                     description?: string | null;
-                    definition: components["schemas"]["SegmentDefinition"];
+                    definition?: components["schemas"]["SegmentDefinition"];
+                    /** @description W10 "save as segment": instead of `definition`, the customers list's own filters (`blocked`, `tier`, `flag`, `tag`, `consent[marketing|utility]`), turned into the same definition server-side (all must match). The list's `q` and `phone` are a search, not a rule: not accepted. */
+                    filters?: {
+                        blocked?: boolean;
+                        /** @enum {string} */
+                        tier?: "new" | "regular" | "vip";
+                        /** @enum {string} */
+                        flag?: "manual" | "refusals" | "high_risk_order" | "any";
+                        /** Format: uuid */
+                        tag?: string;
+                        consent?: {
+                            /** @enum {string} */
+                            marketing?: "granted" | "revoked" | "none";
+                            /** @enum {string} */
+                            utility?: "granted" | "revoked" | "none";
+                        };
+                    };
                 };
             };
         };
@@ -45253,6 +45773,689 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                kind?: "mention" | "assignment" | "order" | "system";
+                unread?: "1" | "0" | "true" | "false";
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notifications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Notification"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    notificationsUnreadCount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NotificationUnread"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    markNotificationsRead: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids?: string[];
+                    /** @enum {boolean} */
+                    all?: true;
+                };
+            };
+        };
+        responses: {
+            /** @description Marked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            marked: number;
+                            unread: number;
+                            by_kind: {
+                                mention: number;
+                                assignment: number;
+                                order: number;
+                                system: number;
+                            };
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    notificationPreferences: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NotificationPreferences"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Only what changes: event => channel => on/off. */
+                    events: {
+                        assigned?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        mentioned?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        customer_replied?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        order_needs_call?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        delivery_failed?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        campaign_finished?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        daily_summary?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NotificationPreferences"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    commandSearch: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CommandSearchResult"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    current_password: string;
+                    /** @description At least 10 characters with letters and numbers; not the current one. */
+                    password: string;
+                    password_confirmation: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description How many other devices and browsers were signed out. */
+                            signed_out: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    requestEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    current_password: string;
+                    /** Format: email */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Link sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            pending_email: string;
+                            expires_in_minutes: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    cancelEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    confirmEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description From the link in the email (`/account/email/confirm?token=…` on the web app). */
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            email: string;
+                        };
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    signOutOtherSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            signed_out: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    estimateRisk: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Any common spelling; the workspace's country by default. */
+                    phone: string;
+                    /** @description Minor units. */
+                    total: number;
+                    /**
+                     * @default cod
+                     * @enum {string}
+                     */
+                    payment_method?: "cod" | "prepaid";
+                    address?: components["schemas"]["Address"];
+                };
+            };
+        };
+        responses: {
+            /** @description The estimate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            score: number;
+                            threshold: number;
+                            flagged: boolean;
+                            top: components["schemas"]["RiskReason"][];
+                            reasons: components["schemas"]["RiskReason"][];
+                            history: {
+                                orders: number;
+                                delivered: number;
+                                refused: number;
+                                cancelled: number;
+                            };
+                            model: string;
+                            /** @enum {boolean} */
+                            estimate: true;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    campaignFailures: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Failures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @enum {string} */
+                            cause: "not_on_whatsapp" | "marketing_limit" | "opted_out" | "window_closed" | "rate_limit" | "template" | "media" | "account" | "blocked" | "not_sent" | "other";
+                            count: number;
+                            codes: {
+                                code: string;
+                                count: number;
+                            }[];
+                        }[];
+                        meta: {
+                            failed: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    consentSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            total_contacts: number;
+                            purposes: {
+                                /** @enum {string} */
+                                purpose: "marketing" | "utility";
+                                granted: number;
+                                revoked: number;
+                                unknown: number;
+                            }[];
+                            recent: {
+                                /** Format: uuid */
+                                id: string;
+                                channel: string;
+                                purpose: string;
+                                /** @enum {string} */
+                                status: "granted" | "revoked";
+                                source: string;
+                                attested: boolean;
+                                /** Format: uuid */
+                                actor_id?: string | null;
+                                /** Format: date-time */
+                                created_at: string | null;
+                                contact: {
+                                    /** Format: uuid */
+                                    id?: string;
+                                    name?: string | null;
+                                    phone?: string;
+                                } | null;
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    automationsSummary: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Numbers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            automation_id: string;
+                            runs: number;
+                            completed: number;
+                            failed: number;
+                            messages: number;
+                            /** @description Estimated, USD micros. */
+                            cost_micros: number;
+                            /** @description The same in EGP minor units (estimate). */
+                            cost_egp: {
+                                currency?: string;
+                                amount_minor?: number;
+                                rate_per_usd?: number;
+                                estimate?: boolean;
+                            };
+                        }[];
+                        meta: {
+                            days: number;
+                            /** Format: date-time */
+                            since: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listDeliveryRescues: {
+        parameters: {
+            query?: {
+                /** @description `open` (default): waiting to be sent, sent, waiting for the address, or needing a person. */
+                status?: "open" | "scheduled" | "sent" | "skipped" | "awaiting_address" | "rescheduled" | "address_updated" | "needs_agent" | "expired" | "closed";
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rescues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: (components["schemas"]["DeliveryRescue"] & {
+                            /** Format: uuid */
+                            order_id: string;
+                            order_number?: string | null;
+                            customer_name?: string | null;
+                        })[];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    paymentPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentPage"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     storeOrderChanged: {

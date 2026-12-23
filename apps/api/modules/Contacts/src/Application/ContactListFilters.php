@@ -13,6 +13,7 @@ use Illuminate\Validation\Rule;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentStatus;
 use Modules\Contacts\Domain\ValueTier;
+use Modules\Inbox\Application\ConversationSegmentConditions;
 use Modules\Orders\Application\CustomerValueFilters;
 use Modules\Risk\Application\CustomerRisk;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -22,7 +23,7 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * The contacts list's filters (#91, #555), shared with the export (which stores them and applies them in the queue):
  * `phone` (a prefix, needs contacts.pii.view, #85), `blocked`, `q` (a name, or a phone prefix for those who see phones:
  * ContactDirectory::search, the 200 newest matches), `tier` (value tier), `flag` (`manual`, `refusals`,
- * `high_risk_order` or `any`) and `consent[marketing]` / `consent[utility]` (`granted`, `revoked`, `none`: the latest
+ * `high_risk_order` or `any`), `tag` (an inbox tag on the customer's conversation, W10) and `consent[marketing]` / `consent[utility]` (`granted`, `revoked`, `none`: the latest
  * entry of the ledger). Each is a condition on contacts_contacts, so the keyset page stays one query; the order- and
  * consent-based ones are `[not] in` a set computed once per query (a subplan: CustomerValueFilters::once()) (one pass over the workspace's orders or
  * consents, joined), never a subquery per contact (CustomerValueFilters).
@@ -36,6 +37,7 @@ final class ContactListFilters
         private readonly ContactDirectory $directory,
         private readonly CustomerValueFilters $values,
         private readonly CustomerRisk $risk,
+        private readonly ConversationSegmentConditions $tags,
     ) {}
 
     /** @return array<string, list<mixed>> */
@@ -48,6 +50,7 @@ final class ContactListFilters
             'q' => ['sometimes', 'string', 'min:2', 'max:100'],
             'tier' => ['sometimes', Rule::enum(ValueTier::class)],
             'flag' => ['sometimes', Rule::in(self::FLAGS)],
+            'tag' => ['sometimes', 'uuid'],
             'consent' => ['sometimes', 'array:marketing,utility'],
             'consent.marketing' => ['sometimes', $state],
             'consent.utility' => ['sometimes', $state],
@@ -60,7 +63,7 @@ final class ContactListFilters
      * `blocked=1`, the export true or false).
      *
      * @param  array<string, mixed>  $data
-     * @return array{phone?: string, blocked?: bool, q?: string, ids?: list<string>, tier?: string, flag?: string, consent?: array<string, string>}
+     * @return array{phone?: string, blocked?: bool, q?: string, ids?: list<string>, tier?: string, flag?: string, tag?: string, consent?: array<string, string>}
      */
     public function normalize(array $data): array
     {
@@ -74,7 +77,7 @@ final class ContactListFilters
             $filters['q'] = trim($data['q']); // shown with an export; the matches are what filters
             $filters['ids'] = $this->directory->search($filters['q'], 200);
         }
-        foreach (['tier', 'flag'] as $key) {
+        foreach (['tier', 'flag', 'tag'] as $key) {
             if (isset($data[$key]) && is_string($data[$key])) {
                 $filters[$key] = $data[$key];
             }
@@ -87,7 +90,7 @@ final class ContactListFilters
         return $filters;
     }
 
-    /** @param array{phone?: string, blocked?: bool, q?: string, ids?: list<string>, tier?: string, flag?: string, consent?: array<string, string>} $filters */
+    /** @param array{phone?: string, blocked?: bool, q?: string, ids?: list<string>, tier?: string, flag?: string, tag?: string, consent?: array<string, string>} $filters */
     public function apply(Builder $query, array $filters): Builder
     {
         $table = 'contacts_contacts';
@@ -124,6 +127,10 @@ final class ContactListFilters
             }
             $conditions = $conditions === [] ? [['false', []]] : $conditions; // high risk with the risk feature off: nobody
             $where(['('.implode(' or ', array_column($conditions, 0)).')', array_merge(...array_column($conditions, 1))]);
+        }
+        if (isset($filters['tag'])) {
+            // W10: customers whose conversation carries the tag (a set computed once, inbox_conversation_tags_tag_idx)
+            $where($this->tags->tag(true, strtolower($filters['tag']), $id, false)); // already `coalesce(x in (...), false)`
         }
         foreach ($filters['consent'] ?? [] as $purpose => $state) {
             $p = ConsentPurpose::from($purpose);

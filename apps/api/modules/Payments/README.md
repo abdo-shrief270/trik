@@ -114,3 +114,12 @@ Audited: `payments.account_connected` / `_updated` / `_disconnected`, `payments.
 `payments_deposits`, `payments_accounts`, `payments_links`, `payments_events`, `payments_settings` (shard, row-level
 security) and the definer functions `payments_deposit_route`, `payments_account_route`, `payments_link_route` (the gateway webhook
 finds the workspace from the deposit id; ids only).
+
+## The customer's payment page (A14, C2, C3)
+
+`GET /v1/pay/{token}` (no session; 60 a minute per address): a link's state by its 40-character secret token
+(`AccountRouter::workspaceOfToken`, then `Application\PaymentPage` in its workspace): status (`expired` also for an
+open link past its time), shop, order number, purpose, amount, discount, the order total, what is left to pay at the
+door (a deposit; from the order's cash to collect), deadline, paid time and amount, and the gateway's own checkout address while open (card details are
+never typed on Trik's pages). Nothing personal. Unknown, malformed, switched off (`payment_links` and `deposit_links`)
+or suspended: the same 404; `Cache-Control: no-store`.

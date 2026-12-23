@@ -71,6 +71,10 @@ tags:
   description: 'True profit and ad spend (WP25: #220–#224): product costs, exchange rates, cost settings, ad accounts and spend imports, each order''s profit.'
 - name: Ai
   description: 'The AI assistant (`ai_assist`: suggested replies, summaries, rewrites, spelling, translation, voice note transcripts, template category advice) and the AI agent (`ai_agent`: knowledge, guarded replies to customers with order actions, hand-off with a summary, the review queue, results). Every model call is metered against a monthly AI budget with a hard stop; money in millionths of a USD. Real time on `inbox:{workspace}`: `ai.handoff`, `ai.paused`, `ai.resumed`.'
+- name: Notifications
+  description: Your own notifications in a workspace and what reaches you (W64, S1). Behind the `notifications` flag.
+- name: Search
+  description: The command bar (M5). Behind the `command_bar` flag.
 paths:
   /auth/register:
     post:
@@ -251,7 +255,7 @@ paths:
       description: 'Someone whose language was never set (`locale`: everyone from before languages, #89) gets the first of ar/en in their browser''s Accept-Language (else ar) once, on this call or their next sign-in; from then on only they change it (PATCH). Without Accept-Language nothing changes.'
     patch:
       operationId: updateMe
-      summary: 'Change your own settings: language, calendar, last workspace'
+      summary: 'Change your own settings: name, language, calendar, last workspace'
       tags:
       - Auth
       requestBody:
@@ -281,8 +285,13 @@ paths:
                   - 'null'
                   format: uuid
                   description: '#290: the workspace you opened last (one you belong to; 422 otherwise).'
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                  description: 'S1: your name, as your team sees it (customers never do). Spaces are tidied.'
               minProperties: 1
-      description: The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
+      description: Your name (S1); the language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
       responses:
         '200':
           description: Saved
@@ -11826,6 +11835,12 @@ paths:
               - revoked
               - none
         description: 'The latest WhatsApp consent entry per purpose, e.g. `consent[marketing]=granted` (`none`: no entry).'
+      - in: query
+        name: tag
+        schema:
+          type: string
+          format: uuid
+        description: 'W10: customers whose conversation carries this inbox tag.'
       x-permission: contacts.contacts.view
       description: Requires the `contacts.contacts.view` permission in the workspace. Each item carries `blocked`, its inbox `conversation_id`, a compact `value` (orders, delivery success and refusal rates, tier) and its `flags`, computed for the page in a fixed number of queries. Filters combine (and); `tier`, `flag` and `consent` are evaluated over the workspace's orders and consent ledger in one pass per request (#555). Phones and emails are masked without `contacts.pii.view` (#85).
       responses:
@@ -11853,6 +11868,67 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createContact
+      summary: Add a customer (W10, W7)
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phone
+              properties:
+                phone:
+                  type: string
+                  maxLength: 32
+                name:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 255
+                email:
+                  type:
+                  - string
+                  - 'null'
+                  format: email
+                  maxLength: 254
+                language:
+                  type:
+                  - string
+                  - 'null'
+      x-permission: contacts.contacts.update
+      description: 'Requires `contacts.contacts.update` and `contacts.pii.view` (403 `pii-required` without it: the answer says whether a number is a customer). Send an `Idempotency-Key`. A phone that is already a customer answers 409 `contact-exists` with its `contact_id`. Returns 404 where contacts are off (feature flag `contacts`).'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /contacts/{contact}:
     get:
       operationId: getContact
@@ -18336,6 +18412,15 @@ paths:
           - active
           - paused
           - archived
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - newest
+          - priority
+          default: newest
+        description: 'W41: `priority` lists in the order keyword rules answer (lower first), then newest.'
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
       x-permission: automations.automations.view
@@ -26846,7 +26931,6 @@ paths:
               type: object
               required:
               - name
-              - definition
               properties:
                 name:
                   type: string
@@ -26859,6 +26943,45 @@ paths:
                   maxLength: 500
                 definition:
                   $ref: '#/components/schemas/SegmentDefinition'
+                filters:
+                  type: object
+                  additionalProperties: false
+                  description: 'W10 "save as segment": instead of `definition`, the customers list''s own filters (`blocked`, `tier`, `flag`, `tag`, `consent[marketing|utility]`), turned into the same definition server-side (all must match). The list''s `q` and `phone` are a search, not a rule: not accepted.'
+                  properties:
+                    blocked:
+                      type: boolean
+                    tier:
+                      type: string
+                      enum:
+                      - new
+                      - regular
+                      - vip
+                    flag:
+                      type: string
+                      enum:
+                      - manual
+                      - refusals
+                      - high_risk_order
+                      - any
+                    tag:
+                      type: string
+                      format: uuid
+                    consent:
+                      type: object
+                      properties:
+                        marketing:
+                          type: string
+                          enum:
+                          - granted
+                          - revoked
+                          - none
+                        utility:
+                          type: string
+                          enum:
+                          - granted
+                          - revoked
+                          - none
+              description: Send `definition`, or `filters` (W10).
       x-permission: contacts.segments.manage
       description: Requires `contacts.segments.manage`. Names are unique per workspace (409 `segment-name-taken`); at most `CONTACTS_SEGMENTS_MAX` (100) segments (409 `segment-limit`). Unknown fields, operators, custom fields and tags answer 422. Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
       responses:
@@ -32899,6 +33022,1023 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /notifications:
+    get:
+      operationId: listNotifications
+      summary: Your notifications, newest first (W64)
+      tags:
+      - Notifications
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - mention
+          - assignment
+          - order
+          - system
+      - in: query
+        name: unread
+        schema:
+          type: string
+          enum:
+          - '1'
+          - '0'
+          - 'true'
+          - 'false'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      description: 'Any member: only your own, in this workspace. Kept 30 days (`NOTIFICATIONS_KEEP_DAYS`). New ones also arrive as `notification.created` on your `user:{id}` channel (with `sound` when you chose it). Returns 404 where notifications are not rolled out yet (feature flag `notifications`).'
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /notifications/unread-count:
+    get:
+      operationId: notificationsUnreadCount
+      summary: How many of your notifications are unread, by kind
+      tags:
+      - Notifications
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      description: 'Any member: your own. Returns 404 where notifications are not rolled out yet (feature flag `notifications`).'
+      responses:
+        '200':
+          description: Unread
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationUnread'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /notifications/read:
+    post:
+      operationId: markNotificationsRead
+      summary: Mark your notifications read
+      tags:
+      - Notifications
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+                all:
+                  type: boolean
+                  enum:
+                  - true
+              description: '`ids` (your own; others'' are ignored) or `all: true`.'
+      description: 'Any member: your own. Your other devices hear `notification.read` on your channel. 60 a minute. Returns 404 where notifications are not rolled out yet (feature flag `notifications`).'
+      responses:
+        '200':
+          description: Marked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - marked
+                    - unread
+                    - by_kind
+                    properties:
+                      marked:
+                        type: integer
+                      unread:
+                        type: integer
+                      by_kind:
+                        type: object
+                        required:
+                        - mention
+                        - assignment
+                        - order
+                        - system
+                        properties:
+                          mention:
+                            type: integer
+                          assignment:
+                            type: integer
+                          order:
+                            type: integer
+                          system:
+                            type: integer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /notifications/preferences:
+    get:
+      operationId: notificationPreferences
+      summary: What reaches you, per event and channel (S1)
+      tags:
+      - Notifications
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      description: 'Any member: your own, in this workspace. Returns 404 where notifications are not rolled out yet (feature flag `notifications`).'
+      responses:
+        '200':
+          description: Preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationPreferences'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateNotificationPreferences
+      summary: Change what reaches you
+      tags:
+      - Notifications
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - events
+              properties:
+                events:
+                  type: object
+                  properties:
+                    assigned:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
+                    mentioned:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
+                    customer_replied:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
+                    order_needs_call:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
+                    delivery_failed:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
+                    campaign_finished:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
+                    daily_summary:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
+                  additionalProperties: false
+                  description: 'Only what changes: event => channel => on/off.'
+      description: 'Any member: your own. Turning `in_app` off for an event stops new notifications of it for you. 30 a minute. Returns 404 where notifications are not rolled out yet (feature flag `notifications`).'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationPreferences'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /search:
+    get:
+      operationId: commandSearch
+      summary: One search over customers, orders and conversations (M5)
+      tags:
+      - Search
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: q
+        required: true
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+      description: Any member; each section follows your own permissions (null when you may not see it). Customers by name (Arabic letter forms and diacritics ignored) or, for people who see phones, by the start of the phone; orders by number (with or without `#`), phone or the customers found; conversations are the customers' own. Every lookup is on an index. 90 searches a minute per person (`SEARCH_PER_MINUTE`; 429 `too-many-searches`). Returns 404 where the command bar is not rolled out yet (feature flag `command_bar`).
+      responses:
+        '200':
+          description: Results
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommandSearchResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/password:
+    post:
+      operationId: changePassword
+      summary: Change your password while signed in (S2)
+      tags:
+      - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - current_password
+              - password
+              - password_confirmation
+              properties:
+                current_password:
+                  type: string
+                  maxLength: 200
+                password:
+                  type: string
+                  minLength: 10
+                  maxLength: 200
+                  description: At least 10 characters with letters and numbers; not the current one.
+                password_confirmation:
+                  type: string
+      description: The current password first (422 on `current_password` when wrong). Every other device and browser is signed out (this one stays) and an email change waiting for its link is dropped; your email gets a notice. Recorded in Trik's platform audit as a password change. 10 a minute.
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - signed_out
+                    properties:
+                      signed_out:
+                        type: integer
+                        description: How many other devices and browsers were signed out.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/email/change:
+    post:
+      operationId: requestEmailChange
+      summary: Ask to change your email (S1)
+      tags:
+      - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - current_password
+              - email
+              properties:
+                current_password:
+                  type: string
+                  maxLength: 200
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+      description: 'The password first. A link goes to the new address (it works for an hour, once; asking again replaces it) and your current address is told. Nothing changes until the link is used (`POST /auth/email/confirm`): until then you sign in with your current email, and `/auth/me` shows `pending_email`. An address that already has a Trik account gets the same answer (its owner gets a note instead of a link), so this never tells who has an account: say "check your inbox, or use another address". Changing or resetting your password, or support signing you out, drops the request. 422 when the address is yours already or not usable. 10 an hour.'
+      responses:
+        '202':
+          description: Link sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - pending_email
+                    - expires_in_minutes
+                    properties:
+                      pending_email:
+                        type: string
+                      expires_in_minutes:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      operationId: cancelEmailChange
+      summary: Cancel a pending email change
+      tags:
+      - Auth
+      description: The link sent to the new address stops working.
+      responses:
+        '204':
+          description: Cancelled
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/email/confirm:
+    post:
+      operationId: confirmEmailChange
+      summary: Confirm a new email with the link sent to it
+      tags:
+      - Auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - token
+              properties:
+                token:
+                  type: string
+                  maxLength: 100
+                  description: From the link in the email (`/account/email/confirm?token=…` on the web app).
+      description: 'No session needed (the link may be opened on another device). The new address becomes your sign-in email, already confirmed; the old address is told. Unknown, used or expired: 422 `email-link-invalid`. Recorded in Trik''s platform audit. Rate limited with the other sign-in routes.'
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - email
+                    properties:
+                      email:
+                        type: string
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/sessions/sign-out-others:
+    post:
+      operationId: signOutOtherSessions
+      summary: Sign out every other device (S2)
+      tags:
+      - Auth
+      description: Every token and browser session of yours but the one making the request. 10 a minute.
+      responses:
+        '200':
+          description: Signed out
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - signed_out
+                    properties:
+                      signed_out:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /risk/estimate:
+    post:
+      operationId: estimateRisk
+      summary: Refusal risk of an order before it exists (W7)
+      tags:
+      - Risk
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phone
+              - total
+              properties:
+                phone:
+                  type: string
+                  maxLength: 32
+                  description: Any common spelling; the workspace's country by default.
+                total:
+                  type: integer
+                  minimum: 0
+                  maximum: 100000000
+                  description: Minor units.
+                payment_method:
+                  type: string
+                  enum:
+                  - cod
+                  - prepaid
+                  default: cod
+                address:
+                  $ref: '#/components/schemas/Address'
+      x-permission: orders.orders.create
+      description: 'Requires the `orders.orders.create` permission and `contacts.pii.view` (403 `pii-required` without it: the answer says whether a number is a customer). The same rules and your own weights as an order''s score, from the customer''s history with you, the amount, how it is paid and the address typed so far (left out: the address rules stay out). Nothing is stored; the order gets its own score once created. 60 a minute. Returns 404 where refusal risk is not rolled out yet (feature flag `risk`).'
+      responses:
+        '200':
+          description: The estimate
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - score
+                    - threshold
+                    - flagged
+                    - top
+                    - reasons
+                    - history
+                    - model
+                    - estimate
+                    properties:
+                      score:
+                        type: integer
+                      threshold:
+                        type: integer
+                      flagged:
+                        type: boolean
+                      top:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/RiskReason'
+                      reasons:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/RiskReason'
+                      history:
+                        type: object
+                        required:
+                        - orders
+                        - delivered
+                        - refused
+                        - cancelled
+                        properties:
+                          orders:
+                            type: integer
+                          delivered:
+                            type: integer
+                          refused:
+                            type: integer
+                          cancelled:
+                            type: integer
+                      model:
+                        type: string
+                      estimate:
+                        type: boolean
+                        enum:
+                        - true
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /campaigns/{campaign}/failures:
+    get:
+      operationId: campaignFailures
+      summary: Why a campaign's messages failed, by cause (W32)
+      tags:
+      - Campaigns
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: campaigns.campaigns.view
+      description: 'Requires `campaigns.campaigns.view`. Failed messages grouped by cause, biggest first, each with its error codes (Meta''s Cloud API codes, or Trik''s own such as `contact-blocked`). Causes: `not_on_whatsapp`, `marketing_limit` (Meta''s per-person limit on marketing messages), `opted_out`, `window_closed`, `rate_limit`, `template`, `media`, `account`, `blocked`, `not_sent`, `other`. Returns 404 where campaigns are off (feature flag `campaigns`).'
+      responses:
+        '200':
+          description: Failures
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - cause
+                      - count
+                      - codes
+                      properties:
+                        cause:
+                          type: string
+                          enum:
+                          - not_on_whatsapp
+                          - marketing_limit
+                          - opted_out
+                          - window_closed
+                          - rate_limit
+                          - template
+                          - media
+                          - account
+                          - blocked
+                          - not_sent
+                          - other
+                        count:
+                          type: integer
+                        codes:
+                          type: array
+                          items:
+                            type: object
+                            required:
+                            - code
+                            - count
+                            properties:
+                              code:
+                                type: string
+                              count:
+                                type: integer
+                  meta:
+                    type: object
+                    required:
+                    - failed
+                    properties:
+                      failed:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/consent/summary:
+    get:
+      operationId: consentSummary
+      summary: The workspace's marketing consent at a glance (W33)
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: contacts.consent.view
+      description: Requires `contacts.consent.view`. Per purpose, how many customers granted, revoked or never answered (the newest record per customer), and the 20 latest changes with who they concern (phones masked without `contacts.pii.view`). Returns 404 where campaigns are off (feature flag `campaigns`).
+      responses:
+        '200':
+          description: Summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - total_contacts
+                    - purposes
+                    - recent
+                    properties:
+                      total_contacts:
+                        type: integer
+                      purposes:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - purpose
+                          - granted
+                          - revoked
+                          - unknown
+                          properties:
+                            purpose:
+                              type: string
+                              enum:
+                              - marketing
+                              - utility
+                            granted:
+                              type: integer
+                            revoked:
+                              type: integer
+                            unknown:
+                              type: integer
+                      recent:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - id
+                          - channel
+                          - purpose
+                          - status
+                          - source
+                          - attested
+                          - created_at
+                          - contact
+                          properties:
+                            id:
+                              type: string
+                              format: uuid
+                            channel:
+                              type: string
+                            purpose:
+                              type: string
+                            status:
+                              type: string
+                              enum:
+                              - granted
+                              - revoked
+                            source:
+                              type: string
+                            attested:
+                              type: boolean
+                            actor_id:
+                              type:
+                              - string
+                              - 'null'
+                              format: uuid
+                            created_at:
+                              type:
+                              - string
+                              - 'null'
+                              format: date-time
+                            contact:
+                              type:
+                              - object
+                              - 'null'
+                              properties:
+                                id:
+                                  type: string
+                                  format: uuid
+                                name:
+                                  type:
+                                  - string
+                                  - 'null'
+                                phone:
+                                  type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /automations/summary:
+    get:
+      operationId: automationsSummary
+      summary: Every automation's recent numbers in one call (W41)
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: days
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 90
+          default: 30
+      x-permission: automations.automations.view
+      description: Requires `automations.automations.view`. Runs started (completed, failed), messages sent and their estimated cost over the last `days` days, per automation; one with nothing in the window is absent (show 0). Returns 404 where automations are off (feature flag `automations`).
+      responses:
+        '200':
+          description: Numbers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - automation_id
+                      - runs
+                      - completed
+                      - failed
+                      - messages
+                      - cost_micros
+                      - cost_egp
+                      properties:
+                        automation_id:
+                          type: string
+                          format: uuid
+                        runs:
+                          type: integer
+                        completed:
+                          type: integer
+                        failed:
+                          type: integer
+                        messages:
+                          type: integer
+                        cost_micros:
+                          type: integer
+                          description: Estimated, USD micros.
+                        cost_egp:
+                          type: object
+                          description: The same in EGP minor units (estimate).
+                          properties:
+                            currency:
+                              type: string
+                            amount_minor:
+                              type: integer
+                            rate_per_usd:
+                              type: number
+                            estimate:
+                              type: boolean
+                  meta:
+                    type: object
+                    required:
+                    - days
+                    - since
+                    properties:
+                      days:
+                        type: integer
+                      since:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/rescues:
+    get:
+      operationId: listDeliveryRescues
+      summary: The workspace's delivery rescues in one list (W9)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - open
+          - scheduled
+          - sent
+          - skipped
+          - awaiting_address
+          - rescheduled
+          - address_updated
+          - needs_agent
+          - expired
+          - closed
+          default: open
+        description: '`open` (default): waiting to be sent, sent, waiting for the address, or needing a person.'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: orders.orders.view
+      description: Requires `orders.orders.view`. Newest first, with the order's number and customer name; never the phone or the address words. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Rescues
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                      - $ref: '#/components/schemas/DeliveryRescue'
+                      - type: object
+                        required:
+                        - order_id
+                        properties:
+                          order_id:
+                            type: string
+                            format: uuid
+                          order_number:
+                            type:
+                            - string
+                            - 'null'
+                          customer_name:
+                            type:
+                            - string
+                            - 'null'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /pay/{token}:
+    get:
+      operationId: paymentPage
+      summary: The customer's payment page data (A14, C2, C3)
+      tags:
+      - Payments
+      security: []
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9]{40}$
+      description: 'For whoever holds the link''s secret token (in the link the customer got): no session. Unknown, malformed, switched off (`payment_links` and `deposit_links`) or a suspended workspace: the same 404. Not cached (`no-store`). 60 a minute per address.'
+      responses:
+        '200':
+          description: The page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 components:
   securitySchemes:
     bearerAuth:
@@ -33139,6 +34279,16 @@ components:
           - hijri
           - null
           description: The calendar the apps show dates in for this person (#296); null = the workspace's (`WorkspaceSettings.calendar`).
+        pending_email:
+          type:
+          - string
+          - 'null'
+          description: 'S1: a new email waiting for the link sent to it (while the link works, an hour); the sign-in email is still `email`. Only in your own `/auth/me` and sign-in answers.'
+        recovery_codes_left:
+          type:
+          - integer
+          - 'null'
+          description: 'S2: unused recovery codes; null without two-step sign-in.'
     RoleName:
       type: string
       enum:
@@ -42033,6 +43183,12 @@ components:
           items:
             $ref: '#/components/schemas/ContactFlag'
           description: Manual and derived flags, as on the profile.
+        tag_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: 'W10: the inbox tags on the customer''s conversations.'
     InboxTag:
       title: InboxTag
       type: object
@@ -48157,6 +49313,35 @@ components:
           - string
           - 'null'
           format: date-time
+        steps:
+          type: array
+          description: 'C1: when each step happened, in order: placed, confirmed, shipped, out_for_delivery, delivered (`at` null until reached). A cancelled or returned order ends with that step instead of the ones it never reached.'
+          items:
+            type: object
+            required:
+            - key
+            - at
+            properties:
+              key:
+                type: string
+                enum:
+                - placed
+                - confirmed
+                - shipped
+                - out_for_delivery
+                - delivered
+                - cancelled
+                - returned
+              at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+        whatsapp_url:
+          type:
+          - string
+          - 'null'
+          description: 'C1: the shop''s WhatsApp chat (wa.me, its first connected number, the order number as the message); null without one.'
     PublicContact:
       title: PublicContact
       type: object
@@ -53024,6 +54209,334 @@ components:
       - upgrade_requested
       - hidden_for_team
       - can_hide
+    Notification:
+      title: Notification
+      type: object
+      required:
+      - id
+      - kind
+      - event
+      - target
+      - actor
+      - data
+      - read
+      - created_at
+      description: 'One thing you were told about (W64). Names are looked up when the feed is read (never stored): something deleted since, or that you may no longer see (your role changed), shows without its name. `target` is where the item leads; the client builds the route.'
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - mention
+          - assignment
+          - order
+          - system
+        event:
+          type: string
+          enum:
+          - assigned
+          - mentioned
+          - customer_replied
+          - order_needs_call
+          - delivery_failed
+          - campaign_finished
+          - daily_summary
+        target:
+          type:
+          - object
+          - 'null'
+          required:
+          - type
+          - id
+          properties:
+            type:
+              type: string
+              enum:
+              - conversation
+              - order
+              - campaign
+            id:
+              type: string
+              format: uuid
+        actor:
+          type:
+          - object
+          - 'null'
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+          description: Who did it; null for Trik itself (automatic assignment, a courier update, a campaign finishing).
+        data:
+          type: object
+          additionalProperties: true
+          description: 'Details for the text: `customer_name` (conversation and order targets), `order_number`, `campaign_name`, `note_id` (mentions), `source` and `reason` (assignments: `person` or `auto`), `status` (`failed_attempt`; a campaign''s `completed` or `failed`).'
+        read:
+          type: boolean
+        read_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    NotificationUnread:
+      title: NotificationUnread
+      type: object
+      required:
+      - unread
+      - by_kind
+      properties:
+        unread:
+          type: integer
+        by_kind:
+          type: object
+          required:
+          - mention
+          - assignment
+          - order
+          - system
+          properties:
+            mention:
+              type: integer
+            assignment:
+              type: integer
+            order:
+              type: integer
+            system:
+              type: integer
+    NotificationPreferences:
+      title: NotificationPreferences
+      type: object
+      required:
+      - events
+      - channels
+      - delivered_channels
+      description: 'Your choices in this workspace, every event and channel (the defaults filled in: in the app for everything but the daily summary; a sound for assignments and mentions; email and phone off). Only `delivered_channels` (`in_app`, `sound`) are delivered today: email and the phone app are kept for when they ship. Events produced today: `assigned`, `mentioned`, `delivery_failed` (to the order''s owner), `campaign_finished` (to whoever made it); the others are choices for producers still to come.'
+      properties:
+        events:
+          type: array
+          items:
+            type: object
+            required:
+            - event
+            - kind
+            - in_app
+            - sound
+            - email
+            - push
+            properties:
+              event:
+                type: string
+                enum:
+                - assigned
+                - mentioned
+                - customer_replied
+                - order_needs_call
+                - delivery_failed
+                - campaign_finished
+                - daily_summary
+              kind:
+                type: string
+                enum:
+                - mention
+                - assignment
+                - order
+                - system
+              in_app:
+                type: boolean
+              sound:
+                type: boolean
+              email:
+                type: boolean
+              push:
+                type: boolean
+        channels:
+          type: array
+          items:
+            type: string
+        delivered_channels:
+          type: array
+          items:
+            type: string
+    CommandSearchResult:
+      title: CommandSearchResult
+      type: object
+      required:
+      - customers
+      - orders
+      - conversations
+      description: Each section is null when you may not see it (`contacts.contacts.view`, `orders.orders.view`, `inbox.conversations.view`) or its feature is off. Phones are masked without `contacts.pii.view`, and a phone prefix only searches for people who have it.
+      properties:
+        customers:
+          type:
+          - array
+          - 'null'
+          items:
+            type: object
+            required:
+            - id
+            - name
+            - phone
+            - conversation_id
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type:
+                - string
+                - 'null'
+              phone:
+                type: string
+              conversation_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+        orders:
+          type:
+          - array
+          - 'null'
+          items:
+            type: object
+            required:
+            - id
+            - number
+            - status
+            - total
+            - currency
+            properties:
+              id:
+                type: string
+                format: uuid
+              number:
+                type: string
+              status:
+                type: string
+              total:
+                type: integer
+              currency:
+                type: string
+              customer_name:
+                type:
+                - string
+                - 'null'
+              contact_id:
+                type: string
+              placed_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+        conversations:
+          type:
+          - array
+          - 'null'
+          items:
+            type: object
+            required:
+            - id
+            - contact_id
+            - status
+            - last_message_at
+            properties:
+              id:
+                type: string
+                format: uuid
+              contact_id:
+                type: string
+                format: uuid
+              contact_name:
+                type:
+                - string
+                - 'null'
+              status:
+                type: string
+              unread_count:
+                type: integer
+              last_message_at:
+                type: string
+                format: date-time
+    PaymentPage:
+      title: PaymentPage
+      type: object
+      required:
+      - status
+      - store
+      - order_number
+      - purpose
+      - amount
+      - discount
+      - currency
+      - order_total
+      - remaining_on_delivery
+      - expires_at
+      - paid_at
+      - paid_amount
+      - checkout_url
+      description: 'What the customer''s payment page shows: the shop, the order number and the money, nothing personal (no name, phone, address or items).'
+      properties:
+        status:
+          type: string
+          enum:
+          - open
+          - paid
+          - failed
+          - expired
+          - cancelled
+          - refunded
+          description: '`expired` also for an open link past its time.'
+        store:
+          type: string
+        order_number:
+          type: string
+        purpose:
+          type: string
+          enum:
+          - order
+          - prepaid
+          - deposit
+        amount:
+          type: integer
+          description: Minor units.
+        discount:
+          type: integer
+        currency:
+          type: string
+        order_total:
+          type: integer
+          description: Minor units, before this link's discount (the same before and after paying).
+        remaining_on_delivery:
+          type: integer
+          description: 'What is still paid in cash at the door once this link is paid: only a deposit leaves something. After it is paid, what the order still owes now.'
+        expires_at:
+          type: string
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        paid_amount:
+          type:
+          - integer
+          - 'null'
+        checkout_url:
+          type:
+          - string
+          - 'null'
+          description: 'The gateway''s own checkout page, while the link is open: card details are never typed on Trik''s pages.'
 webhooks:
   storeOrderChanged:
     post:
