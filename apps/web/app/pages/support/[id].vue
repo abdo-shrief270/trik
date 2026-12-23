@@ -51,8 +51,8 @@ async function toEnd() {
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 }
 
-// The reply: kept per request while the tab is open.
-const drafts = useState<Record<string, string>>('support-replies', () => ({}))
+// The reply: kept per request while the tab is open, for this person only (someone else may sign in on the same tab).
+const drafts = useState<Record<string, string>>(`support-replies:${session.user?.id}`, () => ({}))
 const reply = computed({ get: () => drafts.value[id.value] ?? '', set: (v: string) => { drafts.value = { ...drafts.value, [id.value]: v } } })
 const failure = ref('')
 const busy = ref(false)
@@ -133,7 +133,7 @@ const fact = 'flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0'
       <div class="shrink-0 border-t border-line px-gutter py-3">
         <form v-if="ticket.status !== 'closed'" class="max-w-3xl" @submit.prevent="send">
           <UiAlert v-if="failure" tone="danger" live="assertive" class="mb-2">{{ failure }}</UiAlert>
-          <UiTextarea v-model="reply" :label="t('support.reply')" hide-label :placeholder="t('support.reply')" :rows="2" dir="auto" @keydown="onKey" />
+          <UiTextarea v-model="reply" :label="t('support.reply')" hide-label :placeholder="t('support.reply')" :rows="2" :maxlength="5000" dir="auto" @keydown="onKey" />
           <div class="mt-2 flex items-center justify-between gap-3">
             <p class="text-caption text-muted">{{ t('support.replyHint') }}</p>
             <UiButton type="submit" :loading="busy" :disabled="!reply.trim()">{{ t('support.send') }}</UiButton>

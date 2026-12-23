@@ -18,8 +18,9 @@ let due = 0
 const left = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
 function plan() {
-  // 20 seconds, then 40, then a minute; or as long as the server asked
-  const wait = Math.max(props.wait ?? 0, Math.min(60, 20 * (attempts + 1)))
+  // 20 seconds, then 40, then a minute, or as long as the server asked; and up to a quarter more, so that everyone
+  // who was cut off together does not come back in the same second
+  const wait = Math.ceil(Math.max(props.wait ?? 0, Math.min(60, 20 * (attempts + 1))) * (1 + Math.random() / 4))
   attempts++
   due = Date.now() + wait * 1000
   left.value = wait

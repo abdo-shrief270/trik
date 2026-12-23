@@ -17,7 +17,7 @@ const { data: asked, error } = useAsyncData(
   async () => (await call(useApi().GET('/workspace/support-access/requests/{token}', { params: { header: headers, path: { token: props.token } } }))).data,
   { immediate: !!name.value },
 )
-const answer = ref<'granted' | 'later' | 'expired' | null>(null)
+const answer = ref<'granted' | 'later' | 'answered' | null>(null)
 const failure = ref('')
 const busy = ref<'view' | 'act' | null>(null)
 const key = { view: crypto.randomUUID(), act: crypto.randomUUID() }
@@ -41,7 +41,11 @@ async function allow(mode: 'view' | 'act') {
     answer.value = 'granted'
     emit('changed')
   } catch (e) {
-    if (e instanceof ApiError && e.code === 'support-request-expired') answer.value = 'expired'
+    if (e instanceof ApiError && e.code === 'support-request-expired') {
+      // also when an earlier press went through and its answer was lost: the facts beside the chat say what is allowed
+      answer.value = 'answered'
+      emit('changed')
+    }
     else failure.value = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
   } finally {
     busy.value = null
@@ -64,7 +68,7 @@ async function allow(mode: 'view' | 'act') {
             <div><dt class="text-muted">{{ t('support.access.linkUntil') }}</dt><dd class="font-semibold"><bdi>{{ formatDateTime(asked.expires_at, locale) }}</bdi></dd></div>
           </dl>
         </template>
-        <p v-else class="mt-0.5 text-caption text-muted" role="status">{{ t({ granted: 'support.access.granted', later: 'support.access.dismissed', expired: 'supportAccess.expired', ownerOnly: 'support.access.ownerOnly', failed: 'errors.generic', loading: 'errors.generic', asked: 'errors.generic' }[state]) }}</p>
+        <p v-else class="mt-0.5 text-caption text-muted" role="status">{{ t({ granted: 'support.access.granted', later: 'support.access.dismissed', expired: 'supportAccess.expired', answered: 'support.access.answered', ownerOnly: 'support.access.ownerOnly', failed: 'errors.generic', loading: 'errors.generic', asked: 'errors.generic' }[state]) }}</p>
       </div>
     </div>
     <div v-if="state === 'asked' && asked" class="border-t border-line bg-surface-page px-3.5 py-2.5">

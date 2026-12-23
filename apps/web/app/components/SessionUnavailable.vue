@@ -19,7 +19,7 @@ async function retry() {
     // Back: the auth middleware's checks, now that we know who is signed in (the page itself just renders).
     const mode = route.meta.auth ?? 'required'
     if (mode === 'required' && !session.user) await navigateTo({ path: '/sign-in', query: { next: route.fullPath } }, { replace: true })
-    if (mode === 'guest' && session.user) await navigateTo('/', { replace: true })
+    if (mode === 'guest' && session.user) await navigateTo(safeNext(route.query.next), { replace: true })
   } catch {
     // still failing: the panel stays, with the new reason
   } finally {

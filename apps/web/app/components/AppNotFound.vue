@@ -40,10 +40,13 @@ const searching = ref(false)
 async function search() {
   const text = toWesternDigits(q.value).trim()
   if (text.length < 2 || searching.value) return
+  const workspace = session.workspaceId
   failure.value = ''
   searching.value = true
   try {
-    found.value = (await call(useApi().GET('/search', { params: { ...inWorkspace(), query: { q: text, limit: 3 } } }))).data
+    const { data } = await call(useApi().GET('/search', { params: { ...inWorkspace(), query: { q: text, limit: 3 } } }))
+    if (session.workspaceId !== workspace) return // switched meanwhile: these belong to the other one
+    found.value = data
     searched.value = text
   } catch (e) {
     found.value = null
