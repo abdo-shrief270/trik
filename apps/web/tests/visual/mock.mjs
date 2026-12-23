@@ -593,6 +593,8 @@ const SETTINGS_REFRESH_PERMS = ['channels.accounts.view', 'channels.accounts.man
 const INBOX_PERMS = ['ai.assist.use', 'payments.links.create', 'profit.finance.read', 'contacts.contacts.merge', 'channels.comments.view', 'channels.comments.reply', 'channels.comments.rules', 'channels.accounts.view']
 
 // ---------- comments, notifications, duplicates, suggestions and the website chat (W16, W63, W64, W19, A15) ----------
+/** A widget's key as the API makes them (16 characters of its base32). */
+export const WIDGET_KEY = 'm4k8z2c7p1q9x3vb'
 const RULE_ROWS = [
   ['أسئلة السعر', ['بكام', 'السعر', 'price', 'كام'], [], 'أهلاً! الفستان بـ 1,190 جنيه ومتاح مقاس L. تحبي نحجزلك واحد؟', ['بعتنالك التفاصيل في الرسايل', 'راسلناك على الخاص'], true],
   ['أسئلة الشحن', ['توصيل', 'shipping'], [], 'التوصيل من 2 لـ 4 أيام، والدفع عند الاستلام.', [], true],
@@ -610,7 +612,10 @@ const COMMENTS = [
   id: uuid('id', i), account_id: uuid('account', channel === 'instagram' ? 0 : 1), channel, comment_id: `c_${i}`, post_id: i % 2 ? '178414000000771002' : '178414000000482193', parent_id: null,
   author: { id: `p_${i}`, name }, text, status: 'open', hidden: false, rule_id: null, rule_outcome: null, private_reply: null, public_reply: null, commented_at: ago(hours), created_at: ago(hours), ...over,
 }))
-const ACCOUNTS = [['instagram', 'بيت القطن', 'beit.elotn'], ['messenger', 'بيت القطن', null]].map(([kind, name, username], i) => ({ id: uuid('account', i), kind, name, username, status: 'connected', created_at: ago(900) }))
+const ACCOUNTS = [['instagram', 'بيت القطن', 'beit.elotn'], ['messenger', 'بيت القطن', null], ['webchat', 'متجر بيت القطن', null]].map(([kind, name, username], i) => ({
+  id: uuid('account', i), kind, external_id: `ext_${i}`, page_id: null, name, username, status: 'active', connected_at: ago(900), disconnected_at: null, created_at: ago(900),
+  webchat: kind === 'webchat' ? { key: WIDGET_KEY, enabled: true, allowed_origins: ['https://beit.example.test'], chat_link_id: null, greeting: { ar: 'أهلاً بيك! اسألنا عن أي حاجة.', en: 'Hi! Ask us anything.' } } : null,
+}))
 const NEWS = [
   ['order', 'delivery_failed', { type: 'order', id: FIRST_ID }, null, { customer_name: 'هدى نبيل', order_number: '#1039', status: 'failed_attempt' }, false, 0.6],
   ['mention', 'mentioned', { type: 'conversation', id: FIRST_ID }, { id: member(2), name: 'كريم سامي' }, { customer_name: 'منى أحمد', note_id: uuid('note', 10) }, false, 0.9],
@@ -625,16 +630,17 @@ const PAIRS = [
   [PERSON(2, 'هدى نبيل', '201000000039'), PERSON(13, 'Hoda Nabeel', '201000000039'), ['phone'], 60], [PERSON(3, 'طارق منصور', '201000000044'), PERSON(14, 'طارق منصور', '201100000144'), ['name'], 30],
 ].map(([a, b, reasons, score], i) => ({ id: uuid('pair', i), contacts: [a, b], reasons, score, status: 'open', found_at: ago(5), decided_at: null }))
 const MERGES = [[0, 21, 2, 22, null], [4, 22, 20, 4, null], [5, 23, 80, -56, null], [6, 24, 90, -66, ago(80)]].map(([target, source, hours, left, undone], i) => ({ id: uuid('merge', i), target_id: uuid('id', target), source_id: uuid('id', source), merged_by: member(i % 3), created_at: ago(hours), undo_until: new Date(Date.now() + left * 3_600_000).toISOString(), undone_at: undone, can_undo: left > 0 && !undone }))
-/** A widget's key as the API makes them (16 characters of its base32). */
-export const WIDGET_KEY = 'm4k8z2c7p1q9x3vb'
 
-function inboxScreens(pathname, method, state) {
+function inboxScreens(pathname, method, state, url = '') {
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, status = 200, meta) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
   const page = (rows) => ok(blank ? [] : rows, 200, { per_page: 30, next_cursor: null, prev_cursor: null, next_before: null })
   if (pathname === '/channels/comments') return page(COMMENTS)
   if (pathname === '/channels/comment-rules') return ok(blank ? [] : RULE_ROWS)
-  if (pathname === '/channels/accounts') return ok(ACCOUNTS)
+  if (pathname === '/channels/accounts') {
+    const kind = url && new URL(url).searchParams.get('kind')
+    return ok(blank ? [] : ACCOUNTS.filter((a) => !kind || a.kind === kind))
+  }
   if (/^\/channels\/comments\/[^/]+/.test(pathname)) return ok(COMMENTS.find((c) => pathname.includes(c.id)) ?? COMMENTS[0])
   if (pathname === '/notifications/unread-count') return ok({ unread: blank ? 0 : 3, by_kind: { mention: blank ? 0 : 1, assignment: 0, order: blank ? 0 : 2, system: 0 } })
   if (pathname === '/notifications/read') return ok({ unread: 0, by_kind: { mention: 0, assignment: 0, order: 0, system: 0 } })
@@ -1182,7 +1188,7 @@ function staffBilling(pathname, method) {
 }
 
 /** Realism on top of the generated bodies: rates that look like rates, a chat that reads like one. */
-function polish(pathname, body, state, url = '') {
+function polish(pathname, body, state, url = '', at = '') {
   if (!body || typeof body !== 'object') return body
   settingsPack(pathname, body, state)
   if (pathname === '/announcements' && Array.isArray(body.data)) body.data = body.data.slice(0, 1)
@@ -1200,7 +1206,8 @@ function polish(pathname, body, state, url = '') {
     })
   }
   // a number's templates, as the campaign wizard reads them: two a campaign can send, so the wizard can be walked to its review step
-  if (/^\/whatsapp\/numbers\/[^/]+\/templates$/.test(pathname)) {
+  // (the settings pages read the shop's own ones below)
+  if (/^\/whatsapp\/numbers\/[^/]+\/templates$/.test(pathname) && !/\/settings/.test(at)) {
     body.data = [
       { id: uuid('tpl', 0), name: 'winter_offer_ar', language: 'ar', status: 'APPROVED', category: 'MARKETING', components: [{ type: 'BODY', text: 'عروض الشتاء وصلت! خصم 20% على كل أطقم الملايات لحد يوم الجمعة.' }, { type: 'FOOTER', text: 'للإلغاء ابعت: إلغاء' }] },
       { id: uuid('tpl', 1), name: 'shipping_delay_ar', language: 'ar', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: 'أهلاً {{1}}، طلبك هيتأخر يوم واحد بسبب ضغط الشحن. شكراً لصبرك.' }] },
@@ -1286,8 +1293,11 @@ function polish(pathname, body, state, url = '') {
   // phones as someone without `contacts.pii.view` gets them (#85)
   if (state === 'masked') walk(body, (o, k, v) => { if ((k === 'phone' || k === 'contact_phone' || k === 'customer_phone') && typeof v === 'string' && /^\+?\d{8,}$/.test(v)) o[k] = `+${v.replace(/\D/g, '').slice(0, 4)}••••${v.slice(-4)}` })
   body = orderOps(pathname, body, state)
-  if (/\/templates$/.test(pathname) && !pathname.startsWith('/whatsapp/numbers/') && Array.isArray(body.data)) {
-    body.data.forEach((t, i) => { t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i) })
+  if (/\/templates$/.test(pathname) && Array.isArray(body.data)) {
+    body.data.forEach((t, i) => {
+      t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i)
+      if (pathname.startsWith('/whatsapp/numbers/')) Object.assign(t, { language: 'ar', components: [{ type: 'BODY', text: 'أهلا {{1}}، استلمنا طلبك رقم {{2}}. الإجمالي {{3}}، الدفع عند الاستلام.', example: { body_text: [['منى', '1048', '1,250 جنيه']] } }, { type: 'BUTTONS', buttons: ['تأكيد', 'تغيير حاجة', 'إلغاء'].map((text) => ({ type: 'QUICK_REPLY', text })) }] })
+    })
   }
   return body
 }
@@ -1326,7 +1336,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (state === 'empty' && app === 'admin' && Array.isArray(billing.data)) billing.data = []
       return json(200, billing)
     }
-    const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state)) : null
+    const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state, req.url())) : null
     if (tools) return json(tools.status, tools.body)
     const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null
     if (wa?.hang) return // the provider's answer never comes: the page stays on "Connecting your number…"
@@ -1351,7 +1361,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (pathname === '/analytics/pilot' && body.data) Object.assign(body.data, { live_at: null, baseline: null, after: null, change: null, daily: [] })
     }
     if (body?.meta && 'next_cursor' in body.meta) body.meta.next_cursor = null
-    body = polish(pathname, body, state, req.url())
+    body = polish(pathname, body, state, req.url(), page.url())
     return json(gen.status === 204 ? 200 : gen.status, body ?? {})
   })
 }
