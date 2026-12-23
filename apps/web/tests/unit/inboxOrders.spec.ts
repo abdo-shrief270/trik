@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  allowedOrder, createCountsFeed, eventLine, isEventMark, isPaymentMark, itemsChange, mergeActivity, orderChips, settledPayments, withOrderActivity,
+  allowedOrder, eventLine, isEventMark, isPaymentMark, itemsChange, mergeActivity, orderChips, settledPayments, withOrderActivity,
   type ConversationOrder, type ConversationPayment, type OrderEvent,
 } from '../../layers/inbox/utils/orders'
+import { createCountsFeed } from '../../app/utils/countsFeed'
 import { mergeConversations, refreshedList } from '../../layers/inbox/utils/inbox'
 import { narrowingCount, savableFilters, stateFromFilters, viewFilters, viewFromQuery, viewQuery } from '../../layers/inbox/utils/tools'
 

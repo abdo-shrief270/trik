@@ -4,7 +4,7 @@ import { isCallReason, type Stage } from '../utils/board'
 import { addressConfidence } from '../../orders/utils/address'
 
 /**
- * Where an order stands, as chips: its step (the animated Trik'd chip while it is being confirmed), a change the
+ * Where an order stands: the four steps of the ladder while it waits (WhatsApp, reminder, call, SMS), then chips: its step (the animated Trik'd chip while it is being confirmed), a change the
  * customer asked for, hold / deposit / check flags, the delivery state and how sure Trik is about the address.
  */
 const props = defineProps<{ order: BoardOrder; stage: Stage; playing?: boolean }>()
@@ -19,11 +19,13 @@ const step = computed<{ text: string; tone: 'warn' | 'bad' | 'info' | 'mute' | '
   return { text: t(`order.status.${o.status}`), tone: o.status === 'awaiting_deposit' ? 'warn' : o.status === 'new' ? 'out' : 'info' }
 })
 const done = computed(() => !['new', 'confirming', 'awaiting_deposit', 'cancelled'].includes(props.order.status))
+const open = computed(() => ['new', 'awaiting_customer', 'needs_call'].includes(props.stage))
 const confidence = computed(() => (props.order.next_action === 'fix_address' ? addressConfidence(props.order.address) : null))
 </script>
 
 <template>
   <span class="inline-flex flex-wrap items-center gap-1">
+    <LadderStrip v-if="open && !playing" class="me-1" :ladder="order.ladder" />
     <OrderStatusChip v-if="done && !playing" :status="order.status" />
     <UiTrikChip v-else :playing="playing" :before-tone="step.tone"><template #before>{{ step.text }}</template></UiTrikChip>
     <template v-if="!playing">

@@ -7,11 +7,16 @@ export const STAGES = ['new', 'awaiting_customer', 'needs_call', 'confirmed', 'c
 export type Stage = (typeof STAGES)[number]
 export const isStage = (v: unknown): v is Stage => typeof v === 'string' && (STAGES as readonly string[]).includes(v)
 
+export const RISK_BANDS = ['high', 'medium', 'low'] as const
+export type RiskBand = (typeof RISK_BANDS)[number]
+export interface BandLimits { high_from: number; medium_from: number }
+
 export interface BoardFilters {
   stage: Stage
   owner: '' | 'me' | 'unassigned'
   governorate: string
-  minRisk: 0 | 40 | 60
+  /** The refusal-risk bands to show, high first; empty: every order. */
+  risk: RiskBand[]
   minTotal: string
   maxTotal: string
   from: string
@@ -19,7 +24,7 @@ export interface BoardFilters {
 }
 
 export const emptyFilters = (stage: Stage = 'new'): BoardFilters => ({
-  stage, owner: '', governorate: '', minRisk: 0, minTotal: '', maxTotal: '', from: '', to: '',
+  stage, owner: '', governorate: '', risk: [], minTotal: '', maxTotal: '', from: '', to: '',
 })
 
 /** Amounts are typed in pounds; the API takes minor units. Bad or negative input is ignored. */
@@ -37,6 +42,7 @@ export interface BoardQuery {
   owner?: string
   governorate?: string
   min_risk?: number
+  risk?: RiskBand
   min_total?: number
   max_total?: number
   placed_from?: string
@@ -45,15 +51,19 @@ export interface BoardQuery {
 
 /**
  * GET /orders/board query for the filters (only what's set). The two days are the shop's: with `timeZone` they go out
- * as the first and last instant of those days there. A bare date is midnight UTC to the API, on both ends: "today"
- * would find nothing, and the last day of any range would be left out.
+ * as the first and last instant of those days there. The board (unlike the orders list) still reads a bare date as midnight
+ * UTC on both ends: "today" would find nothing, and the last day of any range would be left out.
+ *
+ * Risk: the API takes one band, or a lowest score. High and medium together are every order from the medium band up
+ * (`bands`: the seller's own limits).
  */
-export function boardQuery(f: BoardFilters, timeZone = 'UTC'): BoardQuery {
+export function boardQuery(f: BoardFilters, timeZone = 'UTC', bands: BandLimits | null = null): BoardQuery {
   const q: BoardQuery = { stage: f.stage }
   if (f.owner) q.owner = f.owner
   // The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it.
   if (/^[A-Z]{1,3}$/.test(f.governorate)) q.governorate = f.governorate
-  if (f.minRisk) q.min_risk = f.minRisk
+  if (f.risk.length === 1) q.risk = f.risk[0]
+  else if (f.risk.length === 2) q.min_risk = bands?.medium_from ?? 40
   const min = pounds(f.minTotal)
   const max = pounds(f.maxTotal)
   if (min !== undefined) q.min_total = min
@@ -65,13 +75,23 @@ export function boardQuery(f: BoardFilters, timeZone = 'UTC'): BoardQuery {
   return q
 }
 
+/**
+ * The bands after ticking or unticking one. High and medium can be on together; the API has no way to ask for low with
+ * another one, so low stands alone, and all three are no filter.
+ */
+export function toggleBand(on: readonly RiskBand[], next: readonly string[]): RiskBand[] {
+  const added = RISK_BANDS.find((b) => next.includes(b) && !on.includes(b))
+  if (added === 'low') return ['low']
+  return RISK_BANDS.filter((b) => next.includes(b) && (b !== 'low' || !added))
+}
+
 /** How many filter groups (besides the stage) are on; an amount or date range counts once. */
 export function activeFilters(f: BoardFilters): number {
   const q = boardQuery(f)
   return [
     q.owner !== undefined,
     q.governorate !== undefined,
-    q.min_risk !== undefined,
+    q.min_risk !== undefined || q.risk !== undefined,
     q.min_total !== undefined || q.max_total !== undefined,
     q.placed_from !== undefined || q.placed_to !== undefined,
   ].filter(Boolean).length
@@ -93,7 +113,7 @@ export const inChunks = <T>(list: readonly T[], size: number): T[][] => Array.fr
 export function summarizeBulk(results: BulkResult[]): { done: number; skipped: number; notFound: number; errors: Record<string, number> } {
   const out = { done: 0, skipped: 0, notFound: 0, errors: {} as Record<string, number> }
   for (const r of results) {
-    if (r.result === 'ok' || r.result === 'sent' || r.result === 'started') out.done++
+    if (r.result === 'ok' || r.result === 'sent' || r.result === 'started' || r.result === 'queued') out.done++
     else if (r.result === 'skipped') out.skipped++
     else if (r.result === 'not_found') out.notFound++
     else {
@@ -105,7 +125,10 @@ export function summarizeBulk(results: BulkResult[]): { done: number; skipped: n
 }
 
 /** Which orders in a selection a bulk action applies to; the API skips the rest anyway. */
-export function eligibleFor(action: 'confirm' | 'cancel' | 'remind', stage: Stage): boolean {
+export type BulkAction = 'confirm' | 'cancel' | 'remind' | 'call'
+export function eligibleFor(action: BulkAction, stage: Stage): boolean {
+  // an order in "Needs a call" is in the queue already
+  if (action === 'call') return stage === 'new' || stage === 'awaiting_customer'
   if (stage === 'cancelled') return false
   if (stage === 'confirmed') return action === 'cancel'
   return true
@@ -190,8 +213,24 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
 }
 
 /** Why an order needs a call, as the board's Step column says it (`board.callReason.<reason>`); unknown reasons read "Needs a call". */
-export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_number', 'address_unclear', 'address_no_reply', 'risk_hold', 'risk_call', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'deposit_expired'] as const
+export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_number', 'address_unclear', 'address_no_reply', 'risk_hold', 'risk_call', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'deposit_expired', 'team_request'] as const
 export const isCallReason = (v: unknown): v is (typeof CALL_REASONS)[number] => typeof v === 'string' && (CALL_REASONS as readonly string[]).includes(v)
+
+/**
+ * The call queue's reasons with how many calls each has (`meta.reasons`), in the order the app lists them. Codes this build has no
+ * words for are one line, `other`; `codes` is what to ask the API for.
+ */
+export function callReasons(counts: Record<string, number> | null | undefined): { key: string; codes: string[]; count: number }[] {
+  const out = new Map<string, { key: string; codes: string[]; count: number }>()
+  for (const [code, n] of Object.entries(counts ?? {})) {
+    if (!n) continue
+    const key = isCallReason(code) ? code : 'other'
+    const at = out.get(key) ?? { key, codes: [], count: 0 }
+    out.set(key, { key, codes: [...at.codes, code], count: at.count + n })
+  }
+  const order = [...CALL_REASONS, 'other'] as string[]
+  return [...out.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+}
 
 /** A confirmation run's statuses and outcomes the UI has names for (`board.run.statusName`, `board.run.outcomeName`). */
 export const RUN_STATUSES = ['pending', 'sent', 'resolved', 'escalated', 'awaiting_address', 'awaiting_change', 'failed', 'skipped'] as const

@@ -21,7 +21,7 @@ const history = useMergeHistory(() => true)
 const actions = useMergeActions()
 const aside = ref(false)
 
-const tabs = computed(() => (['open', 'merged', 'dismissed'] as const).map((id) => ({ id, label: t(`customerSafety.merge.tabs.${id}`) })))
+const tabs = computed(() => (['open', 'merged', 'dismissed'] as const).map((id) => ({ id, label: t(`customerSafety.merge.tabs.${id}`), count: list.totals.value?.[id] })))
 const tab = computed({ get: () => status.value as string, set: (v) => (status.value = v as PairStatus) })
 const picked = ref<string | null>(null)
 const reviewable = computed(() => list.pairs.value.filter(pairIsWhole))
@@ -30,7 +30,7 @@ const index = computed(() => (pair.value ? reviewable.value.findIndex((p) => p.i
 const nameOf = (c: CrmCustomer | undefined) => c?.name || formatPhone(c?.phone) || t('contacts.noName')
 const side = computed<SideItem[]>(() => [
   ...(can('contacts.contacts.view') ? [{ key: 'all', label: t('nav.contacts'), icon: 'users' as const, to: '/contacts' }] : []),
-  { key: 'duplicates', label: t('customerSafety.merge.title'), icon: 'copy', to: '/contacts/duplicates', active: true },
+  { key: 'duplicates', label: t('customerSafety.merge.title'), icon: 'copy', to: '/contacts/duplicates', active: true, count: list.totals.value?.open ?? null },
 ])
 
 const review = ref<HTMLElement | null>(null)
@@ -56,6 +56,12 @@ async function scan() {
     toast.error(explain(e))
   }
 }
+const when = useWhen()
+const scanned = computed(() => {
+  if (!list.totals.value) return ''
+  const s = list.lastScan.value
+  return s ? t('customerSafety.merge.lastScan', { when: when(s.at, true), customers: t(`customerSafety.merge.customers.${pluralForm(s.customers, locale.value)}`, { n: formatNumber(s.customers, locale.value) }) }) : t('customerSafety.merge.neverScanned')
+})
 const waiting = useDelayedLoading(() => list.loading.value)
 </script>
 
@@ -64,7 +70,8 @@ const waiting = useDelayedLoading(() => list.loading.value)
     <template #side><UiSideGroup :title="t('nav.contacts')" :items="side" /></template>
     <template #topbar>
       <span class="text-caption text-muted max-lg:hidden">{{ t('customerSafety.merge.sub') }}</span>
-      <UiButton v-if="allowed" class="ms-auto" size="sm" variant="secondary" :loading="actions.scanning.value" data-scan @click="scan"><UiIcon name="refresh" :size="14" />{{ t('customerSafety.merge.scan') }}</UiButton>
+      <span v-if="allowed && scanned" class="ms-auto text-caption text-muted max-md:hidden" data-last-scan>{{ scanned }}</span>
+      <UiButton v-if="allowed" class="max-md:ms-auto" size="sm" variant="secondary" :loading="actions.scanning.value" data-scan @click="scan"><UiIcon name="refresh" :size="14" />{{ t('customerSafety.merge.scan') }}</UiButton>
     </template>
 
     <UiSkeletonRows v-if="!ready" class="p-4" shape="table" :rows="6" />
@@ -72,11 +79,12 @@ const waiting = useDelayedLoading(() => list.loading.value)
     <UiProblemState v-else-if="feature !== 'on' || list.refused.value" :kind="feature === 'locked' ? 'locked' : feature === 'coming_soon' ? 'soon' : 'feature-off'" centered class="m-auto" :title="t('customerSafety.merge.off.title')" :body="t('customerSafety.merge.off.body')" />
     <div v-else class="flex flex-col gap-4 px-gutter py-3.5">
       <UiFilterChips v-model="tab" :label="t('customerSafety.merge.tabs.label')" :chips="tabs" />
+      <p v-if="scanned" class="text-caption text-muted md:hidden">{{ scanned }}</p>
 
       <section v-if="pair" ref="review" class="scroll-mt-3 md:order-last md:rounded-card md:border md:border-line max-md:-mx-gutter" :aria-label="t('customerSafety.merge.same')">
         <MergeReview :contacts="pair.contacts as unknown as [CrmCustomer, CrmCustomer]" :reasons="pair.reasons" :pair-id="pair.id" @merged="merged" @dismissed="leave(pair.id)" @later="step(1)" @stale="list.reload()">
           <template #end>
-            <span class="text-caption text-muted">{{ t('customerSafety.merge.pairOf', { n: formatNumber(index + 1, locale), total: formatNumber(reviewable.length, locale) + (list.hasMore.value ? '+' : '') }) }}</span>
+            <span class="text-caption text-muted">{{ t('customerSafety.merge.pairOf', { n: formatNumber(index + 1, locale), total: formatNumber(Math.max(reviewable.length, list.totals.value?.open ?? 0), locale) }) }}</span>
             <span class="ms-auto flex gap-1.5">
               <UiButton size="sm" variant="secondary" icon="arrowStart" :label="t('customerSafety.merge.previous')" :disabled="index <= 0" @click="step(-1)" />
               <UiButton size="sm" variant="secondary" icon="arrowEnd" :label="t('customerSafety.merge.next')" :disabled="index >= reviewable.length - 1" @click="step(1)" />

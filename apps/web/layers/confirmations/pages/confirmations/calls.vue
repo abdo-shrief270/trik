@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import { CALL_REASONS, isCallReason } from '../../utils/board'
+import { callReasons, isCallReason } from '../../utils/board'
 import { useGovernorates } from '../../composables/useBoard'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
 
@@ -27,21 +27,28 @@ const allowed = computed(() => optIn('call_queue') && can('confirmation.calls.wo
 const blocked = ref<{ team: boolean; text: string } | null>(null)
 const explain = (e: unknown) => t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
 
+// Why they need a call: a filter the API applies to the whole queue, with how many calls each reason has in it.
+const reason = ref<string | null>(null)
+/** The codes behind the chosen line (an unknown reason is one of "Needs a call"). */
+const reasonCodes = ref('')
+interface Queue { calls: Call[]; due: number; open: number; more: boolean; reasons: Record<string, number> }
+const NOTHING = (): Queue => ({ calls: [], due: 0, open: 0, more: false, reasons: {} })
+
 const { data, status, refresh } = useAsyncData(
-  () => `calls:${session.workspaceId}:${scope.value}`,
-  async () => {
-    if (!allowed.value) return { calls: [] as Call[], due: 0, open: 0, more: false }
+  () => `calls:${session.workspaceId}:${scope.value}:${reasonCodes.value}`,
+  async (): Promise<Queue> => {
+    if (!allowed.value) return NOTHING()
     try {
-      const res = await call(useApi().GET('/calls', { params: { ...inWorkspace(), query: { scope: scope.value, per_page: 50 } } }))
+      const res = await call(useApi().GET('/calls', { params: { ...inWorkspace(), query: { scope: scope.value, per_page: 50, ...(reasonCodes.value ? { reason: reasonCodes.value } : {}) } } }))
       blocked.value = null
-      return { calls: res.data ?? [], due: res.meta?.due ?? 0, open: res.meta?.open ?? 0, more: !!res.meta?.next_cursor }
+      return { calls: res.data ?? [], due: res.meta?.due ?? 0, open: res.meta?.open ?? 0, more: !!res.meta?.next_cursor, reasons: res.meta?.reasons ?? {} }
     } catch (e) {
       const team = e instanceof ApiError && e.problem.code === 'not-in-call-team'
       blocked.value = { team, text: team ? t('calls.notInTeam') : explain(e) }
-      return { calls: [] as Call[], due: 0, open: 0, more: false }
+      return NOTHING()
     }
   },
-  { watch: [scope, allowed, () => session.workspaceId], default: () => ({ calls: [] as Call[], due: 0, open: 0, more: false }) },
+  { watch: [scope, reasonCodes, allowed, () => session.workspaceId], default: NOTHING },
 )
 const waiting = useDelayedLoading(() => status.value === 'pending' && !data.value.calls.length)
 
@@ -51,24 +58,42 @@ onRealtime((e) => (e.type === 'call.updated' || e.type === 'resync') && soon())
 // The call this agent holds (the API hands one out at a time)
 const held = ref<Call | null>(null)
 const current = computed(() => data.value.calls.find((c) => c.mine) ?? held.value)
+// A filter by reason may leave the call in hand out of the answer: it stays in hand. The whole queue without it means it was let go elsewhere.
+let seenInList = false
+watch(() => data.value, (d) => {
+  const mine = d.calls.find((c) => c.mine)
+  if (mine) {
+    held.value = mine
+    seenInList = true
+  } else if (seenInList && !reasonCodes.value && !d.more && scope.value !== 'mine' && status.value === 'success') {
+    held.value = null
+    seenInList = false
+  }
+})
+watch(() => session.workspaceId, () => {
+  held.value = null
+  reasons.value = {}
+  setReason(null)
+})
 const busy = ref<string | null>(null)
 
-// Why they need a call: a filter over the calls already loaded (the API has no filter by reason). Counts only when
-// the whole queue is on screen, so a number is never a part of the truth.
-const reason = ref<string | null>(null)
-const reasonOf = (c: Call) => (isCallReason(c.reason) ? c.reason : 'other')
-const reasonItems = computed<SideItem[]>(() => {
-  const seen = new Map<string, number>()
-  for (const c of data.value.calls) seen.set(reasonOf(c), (seen.get(reasonOf(c)) ?? 0) + 1)
-  const order = [...CALL_REASONS, 'other'] as string[]
-  return [...seen.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([key, n]) => ({
-    key, label: key === 'other' ? t('board.stage.needs_call') : t(`board.callReason.${key}`), count: data.value.more ? null : n, tone: key === 'risk_hold' ? 'danger' : 'default', active: reason.value === key,
-  }))
-})
-watch(reasonItems, (items) => { if (reason.value && !items.some((i) => i.key === reason.value)) reason.value = null })
+// (another reason or scope is another answer: the lines stay while it is on its way)
+const reasons = ref<Record<string, number>>({})
+watch(() => [data.value, status.value] as const, ([d, s]) => { if (s === 'success') reasons.value = d.reasons }, { immediate: true })
+const reasonList = computed(() => callReasons(reasons.value))
+function setReason(key: string | null) {
+  const next = key === reason.value ? null : key
+  reason.value = next
+  reasonCodes.value = reasonList.value.find((r) => r.key === next)?.codes.join(',') ?? ''
+}
+const reasonItems = computed<SideItem[]>(() => reasonList.value.map((r) => ({
+  key: r.key, label: r.key === 'other' ? t('board.stage.needs_call') : t(`board.callReason.${r.key}`), count: r.count, tone: r.key === 'risk_hold' ? 'danger' : 'default', active: reason.value === r.key,
+})))
+// the last call of that reason is done: back to the whole queue
+watch(reasonList, (list) => { if (reason.value && status.value === 'success' && !list.some((r) => r.key === reason.value)) setReason(null) })
 // The queue shows its first page: past that, "50+" rather than a number that is only a part.
 const queueCount = computed(() => `${formatNumber(queue.value.length, locale.value)}${data.value.more ? '+' : ''}`)
-const queue = computed(() => data.value.calls.filter((c) => c.id !== current.value?.id && (!reason.value || reasonOf(c) === reason.value)))
+const queue = computed(() => data.value.calls.filter((c) => c.id !== current.value?.id))
 const scopeItems = computed<SideItem[]>(() => [
   { key: 'due', label: t('calls.scope.due'), icon: 'call', count: data.value.due, active: scope.value === 'due' },
   { key: 'all', label: t('calls.scope.all'), icon: 'menu', count: data.value.open, active: scope.value === 'all' },
@@ -192,7 +217,7 @@ const asideOpen = ref(false)
   <UiFrame v-model:side-open="sideOpen" v-model:aside-open="asideOpen" :title="t('calls.title')" :side-label="t('calls.queue')" :aside-label="t('calls.order')" flush>
     <template #side>
       <UiSideGroup :title="t('calls.title')" :items="scopeItems" @select="(k) => (scope = k as typeof scope)" />
-      <UiSideGroup v-if="reasonItems.length" :title="t('calls.why')" :items="reasonItems" collapsible @select="(k) => (reason = reason === k ? null : k)" />
+      <UiSideGroup v-if="reasonItems.length" :title="t('calls.why')" :items="reasonItems" collapsible @select="setReason" />
       <UiSideGroup
         :title="t('nav.confirmations')"
         :items="[
@@ -226,7 +251,7 @@ const asideOpen = ref(false)
         <div class="relative min-h-0 flex-1 lg:overflow-y-auto">
           <UiSkeletonRows v-if="waiting" shape="list" :rows="5" class="p-4" />
           <UiEmptyState v-else-if="!queue.length && status !== 'pending'" compact :art="!current && scope !== 'mine' ? 'mark' : undefined" :icon="current || scope === 'mine' ? 'call' : undefined" :variant="reason ? 'filtered' : 'done'" :title="reason ? t('calls.noneFor') : t('calls.listEmpty')" class="p-4">
-            <UiButton v-if="reason" size="sm" variant="secondary" @click="reason = null">{{ t('ui.filters.clear') }}</UiButton>
+            <UiButton v-if="reason" size="sm" variant="secondary" @click="setReason(null)">{{ t('ui.filters.clear') }}</UiButton>
           </UiEmptyState>
           <CallQueueList v-else :calls="queue" :can-take="!current" :busy="busy" :reason-text="reasonText" :reason-tone="reasonTone" @take="claim" />
         </div>

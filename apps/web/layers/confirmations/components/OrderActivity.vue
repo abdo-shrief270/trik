@@ -42,7 +42,7 @@ const items = computed<TimelineItem[]>(() => [...(data.value?.timeline ?? [])].r
   return {
     id: `${list.length - i}:${e.type}`,
     title: isolate(t(v.key, { ...v.params, from: statusName(v.params.from ?? ''), to: statusName(v.params.to ?? ''), store: storeName(v.params.store) })),
-    meta: isolate([when(e.at), who ? t('order.page.by', { name: isolate(who) }) : ''].filter(Boolean).join(' ')),
+    meta: isolate([sentenceStart(when(e.at)), who ? t('order.page.by', { name: isolate(who) }) : ''].filter(Boolean).join(' ')),
     ...eventLook(e.type, e.data),
   }
 }))
@@ -65,7 +65,7 @@ const shown = computed(() => (all.value ? items.value : items.value.slice(0, SHO
         <div><dt class="text-muted">{{ t('board.run.title') }}</dt><dd class="font-medium">{{ runStatus(data.run.status) }}</dd></div>
         <div><dt class="text-muted">{{ t('board.run.messages') }}</dt><dd class="font-medium tabular-nums">{{ data.run.messages_sent ?? 0 }} · {{ t('board.run.reminders', { n: data.run.reminders_sent ?? 0 }) }}</dd></div>
         <div v-if="data.run.outcome"><dt class="text-muted">{{ t('board.run.outcome') }}</dt><dd class="font-medium">{{ runOutcome(data.run.outcome) }}</dd></div>
-        <div v-if="data.run.next_action_at"><dt class="text-muted">{{ t('board.run.next') }}</dt><dd class="font-medium">{{ when(data.run.next_action_at) }}</dd></div>
+        <div v-if="data.run.next_action_at"><dt class="text-muted">{{ t('board.run.next') }}</dt><dd class="font-medium">{{ sentenceStart(when(data.run.next_action_at)) }}</dd></div>
       </dl>
       <UiTimeline v-if="shown.length" class="mt-4" :label="t('board.timeline')" :items="shown" />
       <button v-if="items.length > SHORT" type="button" class="relative mt-1 text-caption font-medium text-indigo hit-44 hover:underline" :aria-expanded="all" @click="all = !all">{{ all ? t('board.timelineLess') : t('board.timelineAll', { n: items.length }) }}</button>

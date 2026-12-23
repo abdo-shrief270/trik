@@ -109,9 +109,9 @@ export function orderTone(status: string): Tone {
   }
 }
 
-/** The confirmation board's risk bands: high 60+, medium 40–59, low below 40. */
-export function riskLevel(score: number): 'high' | 'medium' | 'low' {
-  return score >= 60 ? 'high' : score >= 40 ? 'medium' : 'low'
+/** The risk bands: relative to the seller's own limit where `bands` says it (GET /confirmation/summary), else high 60+, medium 40–59, low below 40. */
+export function riskLevel(score: number, bands?: { high_from: number; medium_from: number } | null): 'high' | 'medium' | 'low' {
+  return score >= (bands?.high_from ?? 60) ? 'high' : score >= (bands?.medium_from ?? 40) ? 'medium' : 'low'
 }
 
 interface Sortable { id?: string; last_message?: { at?: string }; response?: { awaiting_since?: string | null } }

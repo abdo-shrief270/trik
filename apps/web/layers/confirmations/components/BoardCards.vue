@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BoardOrder } from '../composables/useBoard'
-import { confirmBlock, waiting, type Stage } from '../utils/board'
+import { riskLevel } from '../../inbox/utils/inbox'
+import { confirmBlock, waiting, type BandLimits, type Stage } from '../utils/board'
 import { canCancel, canResendConfirmation } from '../../orders/utils/ops'
 
 /**
@@ -16,6 +17,8 @@ const props = defineProps<{
   canUpdate: boolean
   playing: string[]
   governorate: (code?: string | null) => string | null
+  /** The seller's own risk bands (else 60 and 40). */
+  bands?: BandLimits | null
   hasMore: boolean
   loadingMore: boolean
   total: number | null
@@ -24,6 +27,7 @@ const emit = defineEmits<{ toggle: [string]; open: [BoardOrder]; confirm: [Board
 const { t, locale } = useI18n()
 
 const actionable = computed(() => ['new', 'awaiting_customer', 'needs_call'].includes(props.stage))
+const RISK_TONE = { high: 'bad', medium: 'warn', low: 'mute' } as const
 const waitTone = { muted: 'text-muted', warning: 'font-medium text-warning', danger: 'font-medium text-danger' } as const
 const city = (o: BoardOrder) => [o.address?.area, props.governorate(o.address?.governorate)].filter(Boolean).join(locale.value === 'ar' ? '، ' : ', ') || o.address?.raw || ''
 const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
@@ -56,7 +60,7 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
           </div>
           <div class="mt-2 flex items-end justify-between gap-2">
             <span class="flex min-w-0 flex-wrap items-center gap-1">
-              <UiChip v-if="o.risk_score !== null && o.risk_score !== undefined && !playing.includes(o.id)" :tone="o.risk_score >= 60 ? 'bad' : o.risk_score >= 40 ? 'warn' : 'mute'">{{ t('calls.risk', { n: o.risk_score }) }}</UiChip>
+              <UiChip v-if="o.risk_score !== null && o.risk_score !== undefined && !playing.includes(o.id)" :tone="RISK_TONE[riskLevel(o.risk_score, bands)]">{{ t('calls.risk', { n: o.risk_score }) }}</UiChip>
               <BoardStep :order="o" :stage="stage" :playing="playing.includes(o.id)" />
             </span>
             <span v-if="!playing.includes(o.id)" class="flex shrink-0 items-center gap-1.5">
