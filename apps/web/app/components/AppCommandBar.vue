@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CommandItem } from '../../layers/ui/utils/command'
+import type { IconName } from '../../layers/ui/utils/icons'
 import { AGENT_STATUSES } from '../utils/agentStatus'
 
 /**
@@ -28,6 +29,11 @@ const items = computed<CommandItem[]>(() => {
   const actions = t('shell.command.actions')
   const list: CommandItem[] = [...pages]
   if (enabled('orders') && can('orders.orders.create')) list.push({ id: 'do:new-order', kind: 'action', group: actions, label: t('shell.command.newOrder'), icon: 'plus', to: '/orders/new', keywords: ['order', 'new'] })
+  if (view('crm') === 'on') {
+    const customers: [string, string, string, IconName][] = [['segments', 'contacts.segments.view', '/contacts/segments', 'filter'], ['deals', 'contacts.deals.view', '/contacts/deals', 'coin'], ['tasks', 'contacts.tasks.view', '/contacts/tasks', 'confirm']]
+    for (const [id, permission, to, icon] of customers) if (can(permission)) list.push({ id: `page:${id}`, kind: 'page', group: t('shell.command.jump'), label: t(`customers.side.${id}`), icon, to, keywords: [id] })
+  }
+  if (view('chat_commerce') === 'on' && can('commerce.catalog.view')) list.push({ id: 'page:products', kind: 'page', group: t('shell.command.jump'), label: t('products.title'), icon: 'box', to: '/products', keywords: ['products', 'stock'] })
   if (can('whatsapp.numbers.manage') || can('commerce.stores.manage')) list.push({ id: 'do:setup', kind: 'action', group: actions, label: t('shell.command.setup'), icon: 'rules', to: '/setup', keywords: ['setup', 'onboarding', 'start'] })
   for (const w of switcherOrder(session.organizations, session.workspaces)) {
     if (!w.id || w.id === session.workspaceId) continue

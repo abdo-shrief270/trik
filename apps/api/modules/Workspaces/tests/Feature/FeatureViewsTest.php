@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 use Modules\Billing\Application\AccessCache;
 use Modules\Billing\Application\Plans;
 use Modules\Billing\Application\Subscriptions;
+use Modules\Billing\Domain\Plan;
 use Modules\Platform\Application\Features\FeatureRules;
 use Modules\Platform\Application\StaffContext;
 use Modules\Platform\Domain\PlatformRole;
@@ -58,6 +59,9 @@ it('shows on, locked and coming soon, and never a hidden feature, a rule, a perc
     expect($items['automations'])->toMatchArray(['view' => 'on', 'badge' => 'beta', 'seen' => false, 'hidden_for_team' => false])
         ->and($items['automations']['new_since'])->not->toBeNull()
         ->and($items['upsell'])->toMatchArray(['view' => 'locked', 'plan' => 'pro', 'badge' => null])
+        // the plan's name, as sellers read it; only next to a lock
+        ->and($items['upsell']['plan_names'])->toBe(collect(app(Plans::class)->all())->where('key', 'pro')->map(fn (Plan $p): array => ['ar' => $p->nameAr, 'en' => $p->name])->first())
+        ->and($items['automations']['plan_names'])->toBeNull()
         ->and($items['instagram'])->toMatchArray(['view' => 'coming_soon', 'expected_at' => '2027-01-19T08:00:00Z'])
         ->and($items)->not->toHaveKeys(['crm', 'campaigns']); // off and hidden; no rule: today's flags, simply absent
 

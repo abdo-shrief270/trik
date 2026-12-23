@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Events\EventPublisher;
 use App\Support\Http\Problem;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Events\TemplatesApproved;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Exceptions\UnsupportedCapability;
 use Modules\WhatsApp\Domain\Capability;
@@ -201,11 +204,17 @@ final class TemplateManager
             ? [$numberId]
             : (WhatsAppNumber::query()->where('provider', $number->provider)->where('waba_id', $number->waba_id)->pluck('id')->all() ?: [$numberId]);
 
-        $changed = ManagedTemplate::query()->whereIn('number_id', $numbers)
+        /** @var \Closure(): Builder<ManagedTemplate> $matching */
+        $matching = fn (): Builder => ManagedTemplate::query()->whereIn('number_id', $numbers)
             ->where(function ($q) use ($update): void {
                 $q->when($update->templateId !== null, fn ($q) => $q->where('provider_template_id', $update->templateId))
                     ->orWhere(fn ($q) => $q->where('name', $update->name)->when($update->language !== null, fn ($q) => $q->where('language', $update->language)));
-            })
+            });
+        // newly approved ones, for whoever made them (a repeated webhook, or one coming back from a pause, is no news)
+        $approved = $status !== 'approved' ? [] : array_values($matching()->whereIn('status', ['pending', 'rejected', 'in_appeal'])->get(['id', 'name', 'language', 'created_by'])
+            ->map(fn (ManagedTemplate $t): array => ['id' => $t->id, 'name' => $t->name, 'language' => $t->language, 'created_by' => $t->created_by])->all());
+
+        $changed = $matching()
             ->update([
                 'status' => $status,
                 'rejection_reason' => $status === 'rejected' ? mb_substr((string) ($update->reason ?? 'NONE'), 0, 255) : null,
@@ -215,6 +224,10 @@ final class TemplateManager
 
         foreach (WhatsAppNumber::query()->whereIn('id', $numbers)->get() as $n) {
             $this->cache->forget($n);
+        }
+        if ($approved !== []) {
+            $event = new TemplatesApproved($number->workspace_id, $approved);
+            DB::afterCommit(fn () => app(EventPublisher::class)->publish($event));
         }
 
         return $changed;

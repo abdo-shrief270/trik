@@ -671,6 +671,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every number of the inbox's side panel in one call (W1)
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Kept `meta.refresh_after` seconds for the whole team. There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["inboxCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/inbox/conversations/{conversation}": {
         parameters: {
             query?: never;
@@ -724,7 +744,7 @@ export interface paths {
         };
         /**
          * The customer's messages (across the workspace's numbers on WhatsApp; the person's on Messenger, Instagram or the website chat), newest first
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Each page also carries the internal notes of its time span (`notes`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Each page also carries the internal notes of its time span (`notes`) and, for people who may see orders, what happened to the customer's orders (`order_events`) and the payments they were asked for (`payments`) in the same span. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["listConversationMessages"];
         put?: never;
@@ -748,7 +768,7 @@ export interface paths {
         };
         /**
          * Orders, newest first
-         * @description Requires the `orders.orders.view` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
+         * @description Requires the `orders.orders.view` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag). Rows carry `net_profit` where the reader may see profit (the `profit` feature and `profit.finance.read`).
          */
         get: operations["listOrders"];
         put?: never;
@@ -757,6 +777,70 @@ export interface paths {
          * @description Requires the `orders.orders.create` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
          */
         post: operations["createOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The orders list in numbers: per status, payment, courier, store and profit sign (W5)
+         * @description Requires the `orders.orders.view` permission in the workspace. The same filters as the list; kept 10 seconds. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["orderCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent CSV exports of orders and the confirmation board
+         * @description Requires `orders.orders.export` (owners and admins). The last 20. Returns 404 where `order_exports` is off (feature flag, none in production by default).
+         */
+        get: operations["listOrderExports"];
+        put?: never;
+        /**
+         * Export the orders list or the confirmation board as CSV (W3, W5)
+         * @description Requires `orders.orders.export` (owners and admins). `kind: orders` takes the list's filters, `kind: board` the board's (the other kind's are ignored). Built in the queue, at most `ORDERS_EXPORTS_MAX_ROWS` (200,000) rows; the requester is emailed a link to the orders page, where they download it signed in; the file is deleted after `ORDERS_EXPORTS_TTL_HOURS` (72), or at once when a customer of the workspace is erased. Cells a spreadsheet would run as a formula are quoted. Phones are in clear, and net profit is there, only while the requester may see them when it is built. At most `ORDERS_EXPORTS_PER_DAY` (5) a day: 429 `export-limit`. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).
+         */
+        post: operations["createOrderExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/exports/{export}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an orders export
+         * @description Requires `orders.orders.export`, and to see what the file holds: 403 `export-not-visible` for phones in clear without `contacts.pii.view`, or net profit without `profit.finance.read` (make your own export instead). 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).
+         */
+        get: operations["downloadOrderExport"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1046,10 +1130,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm, cancel or remind up to 100 orders
+         * Confirm, cancel, remind or put in the call queue, up to 100 orders
          * @description Requires the `orders.orders.confirm` permission in the workspace. Each order is handled on its own and reported; written to the workspace audit log (`orders.bulk_<action>`) and each order's timeline. Remind sends the confirmation template again now (or the first one when there is none). Returns 404 where orders are not rolled out yet (feature flag).
          */
         post: operations["bulkConfirmationAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/confirmation/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The confirmation queue in numbers (W3)
+         * @description Requires the `orders.orders.view` permission in the workspace. The orders still waiting for the customer (the board's three open columns) by risk band and by city, and the deposits collected today (the workspace's own day). Kept 10 seconds. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["confirmationSummary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6624,7 +6728,7 @@ export interface paths {
         };
         /**
          * The returns queue (#197)
-         * @description Requires the `orders.orders.view` permission in the workspace. Newest first, cursor pages, optionally by status. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         * @description Requires the `orders.orders.view` permission in the workspace. Newest first, cursor pages, with each order's number, customer name and courier (never the phone) and how many returns each filter value has. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
          */
         get: operations["listReturns"];
         put?: never;
@@ -11761,6 +11865,97 @@ export interface components {
              * @description The branch serving the order's address (#291: district, else governorate or region, else the fallback branch), when the `branches` feature is on.
              */
             branch_id?: string | null;
+            /** @description The order's profit after every cost (#220), in the workspace's currency, in the orders list only and only for people who may see it; null until it is computed. */
+            net_profit?: {
+                /** @description Minor units of `currency`; negative: a loss */
+                amount: number;
+                currency: string;
+                /** @description The order is still open, or a cost is missing */
+                estimated: boolean;
+            } | null;
+        };
+        /**
+         * OrderCounts
+         * @description How many orders each filter value holds (W5), each facet counted under all the other filters.
+         */
+        OrderCounts: {
+            /** @description Orders in the list with these filters */
+            total: number;
+            status: {
+                new: number;
+                confirming: number;
+                awaiting_deposit: number;
+                confirmed: number;
+                ready_to_ship: number;
+                shipped: number;
+                delivered: number;
+                returned: number;
+                cancelled: number;
+            };
+            payment: {
+                cod: number;
+                prepaid: number;
+                deposit: number;
+            };
+            /** @description The 30 with the most orders */
+            courier: {
+                courier: string;
+                count: number;
+            }[];
+            source: {
+                chat: number;
+                shopify: number;
+                easyorders: number;
+                woocommerce: number;
+                custom: number;
+            };
+            /** @description Null for people who may not see profit. */
+            profit: {
+                profitable: number;
+                loss: number;
+            } | null;
+        };
+        /** OrderExport */
+        OrderExport: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "orders" | "board";
+            /** @enum {string} */
+            status: "queued" | "running" | "ready" | "failed" | "expired";
+            rows: number | null;
+            /** @description Bytes */
+            size: number | null;
+            error: string | null;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            ready_at: string | null;
+            /** Format: date-time */
+            expires_at: string | null;
+        };
+        /**
+         * ConfirmationLadder
+         * @description Where an order is on the confirmation ladder (#194, W3).
+         */
+        ConfirmationLadder: {
+            /**
+             * @description `waiting`: the first message goes out within seconds; `address`, `change`, `deposit`: waiting for the customer to give it; `stopped`: could not be sent, or not asked.
+             * @enum {string}
+             */
+            step: "waiting" | "whatsapp" | "reminder" | "call" | "sms" | "address" | "change" | "deposit" | "done" | "stopped";
+            /** @description The run's own status (GET /orders/{order}/confirmation), or `none` for a call without a run */
+            status: string;
+            /** @description Why it is there (a call's reason, or the run's outcome) */
+            reason: string | null;
+            messages_sent: number;
+            reminders_sent: number;
+            max_reminders: number;
+            /**
+             * Format: date-time
+             * @description The next reminder or escalation, or when the call is due
+             */
+            next_at: string | null;
         };
         /** WhatsAppMessage */
         WhatsAppMessage: {
@@ -12084,6 +12279,134 @@ export interface components {
             /** Format: uuid */
             snoozed_by?: string | null;
             match?: components["schemas"]["ConversationSearchMatch"];
+            /** @description The customer's most relevant open order (W1): one that needs someone first (to confirm, a deposit, a failed delivery), then the newest; null without an open order. Absent for people who may not see orders. */
+            order?: components["schemas"]["ConversationOrder"] | null;
+        };
+        /**
+         * ConversationOrder
+         * @description A customer's open order, as a conversation's row shows it (W1).
+         */
+        ConversationOrder: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** @enum {string} */
+            status: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped";
+            /** @enum {string|null} */
+            delivery_status: "picked_up" | "in_transit" | "out_for_delivery" | "failed_attempt" | "delivered" | "returned" | null;
+            courier: string | null;
+            deposit: {
+                /** @enum {string} */
+                status: "requested" | "paid" | "waived";
+                due: components["schemas"]["Money"];
+            } | null;
+            /** @description A deposit was asked for and is neither paid nor waived. */
+            needs_deposit: boolean;
+            /** @description Why a person has to call (as `Call.reason`), or null. */
+            needs_call: string | null;
+            on_hold: boolean;
+            /** @description Relative to the seller's own limit: `high` from it up, `medium` in the 20 points under it. Null when not scored, or where `risk` is off. */
+            risk: {
+                score: number;
+                /** @enum {string} */
+                band: "high" | "medium" | "low";
+            } | null;
+        };
+        /**
+         * InboxCounts
+         * @description The inbox's side panel in numbers (W1). Each number is the list's own under the same filter: open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed).
+         */
+        InboxCounts: {
+            queues: {
+                open: number;
+                mine: number;
+                unassigned: number;
+                mentions: number;
+                snoozed: number;
+            };
+            channels: {
+                whatsapp: number;
+                messenger: number;
+                instagram: number;
+                webchat: number;
+            };
+            /** @description WhatsApp numbers with open conversations */
+            numbers: {
+                /** Format: uuid */
+                number_id: string;
+                count: number;
+            }[];
+            /** @description Teammates with open conversations */
+            teammates: {
+                /** Format: uuid */
+                user_id: string;
+                count: number;
+            }[];
+            /** @description Conversations per `order` filter; `high_risk` only where `risk` is on. Null for people who may not see orders. */
+            orders: {
+                any: number;
+                awaiting_confirmation: number;
+                awaiting_deposit: number;
+                high_risk?: number;
+                no_reply: number;
+                delivery_issue: number;
+            } | null;
+            /** @description Open comments on posts and ads; null without `channels.comments.view`, or where Instagram and Messenger are off. */
+            comments: number | null;
+        };
+        /**
+         * ConversationOrderEvent
+         * @description Something that happened to one of the customer's orders, from its timeline (W1). Never an address or a free-text reason.
+         */
+        ConversationOrderEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "created" | "status_changed" | "items_changed" | "risk_action" | "order_held" | "hold_released" | "needs_call" | "address_fixed" | "address_captured" | "deposit_requested" | "deposit_paid" | "deposit_waived" | "deposit_expired" | "payment_link_sent" | "payment_link_cancelled" | "payment_link_expired" | "paid_online" | "payment_refunded" | "shipment_created" | "delivery_status" | "return_requested";
+            /** Format: uuid */
+            order_id: string;
+            order_number: string;
+            /**
+             * Format: uuid
+             * @description The teammate; null: the customer, Trik, the store or the courier.
+             */
+            actor_id: string | null;
+            /** @description What the type needs: `status_changed` {from, to, channel}; `items_changed` {before, after} (items with title, variant, quantity, unit_price, and the total); amounts in the order's minor units; `risk_action` {action, score, threshold}. */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            at: string;
+        };
+        /**
+         * ConversationPayment
+         * @description A payment the customer was asked for, with the state it is in now (W1). Never the link itself.
+         */
+        ConversationPayment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            order_id: string;
+            /** @enum {string} */
+            method: "link" | "transfer";
+            /** @enum {string} */
+            purpose: "order" | "prepaid" | "deposit";
+            /** @description The gateway (`paymob`…); null for a transfer. */
+            provider: string | null;
+            amount: components["schemas"]["Money"];
+            /** @enum {string} */
+            status: "open" | "paid" | "failed" | "expired" | "cancelled" | "refunded" | "waived";
+            /**
+             * Format: uuid
+             * @description The message that carried the link, when it is known.
+             */
+            message_id: string | null;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** Format: date-time */
+            paid_at: string | null;
+            /** Format: date-time */
+            at: string;
         };
         /**
          * WorkspaceBadges
@@ -13781,6 +14104,11 @@ export interface components {
                 ar: string;
                 en: string;
             };
+            /** @description What customers don't have to worry about ("Nothing is lost…"), when staff wrote it (C11). */
+            safe?: {
+                ar: string;
+                en: string;
+            } | null;
             /** Format: date-time */
             started_at: string;
             /** Format: date-time */
@@ -15489,6 +15817,11 @@ export interface components {
              * @description The WhatsApp number (#267)
              */
             number?: string;
+            /**
+             * @description As the list's `order` filter (W1)
+             * @enum {string}
+             */
+            order?: "none" | "any" | "awaiting_confirmation" | "awaiting_deposit" | "high_risk" | "no_reply" | "delivery_issue";
         };
         /**
          * InboxView
@@ -17067,7 +17400,7 @@ export interface components {
             };
             /** @enum {string} */
             status?: "queued" | "claimed" | "done";
-            /** @description Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, send_failed… */
+            /** @description Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, send_failed, team_request… */
             reason?: string;
             /** @description Order value (1 point per 100 EGP, up to 50) + risk score / 2 + waiting time (1 every 10 minutes, up to 50); +100 for a callback that is due */
             priority?: number;
@@ -19535,6 +19868,8 @@ export interface components {
                     ar?: string | null;
                     en?: string | null;
                 };
+                /** Format: uri */
+                logo_url?: string | null;
             } | null;
         };
         /**
@@ -19613,6 +19948,21 @@ export interface components {
             } | null;
             /** Format: date-time */
             commented_at?: string;
+            /** @description The post it is on (W16). Caption, picture and address only as far as Meta's webhooks said them: null for posts from before the account was connected and for Instagram. Meta's picture addresses expire. */
+            post?: {
+                id: string;
+                caption: string | null;
+                /** Format: uri */
+                picture_url: string | null;
+                /** Format: uri */
+                permalink_url: string | null;
+                /** Format: date-time */
+                posted_at: string | null;
+                /** @description Comments kept on this post */
+                comments: number;
+                /** @description Of those, the open ones */
+                open: number;
+            } | null;
         };
         /**
          * CommentRule
@@ -19842,6 +20192,11 @@ export interface components {
             badge?: "beta" | "pilot" | null;
             /** @description Locked: the cheapest plan that includes it. */
             plan?: string | null;
+            /** @description That plan's name, as on the pricing page. */
+            plan_names?: {
+                ar: string;
+                en: string;
+            } | null;
             /**
              * Format: date-time
              * @description Coming soon: the expected date (dates can move).
@@ -19871,10 +20226,10 @@ export interface components {
             /** @enum {string} */
             kind: "mention" | "assignment" | "order" | "system";
             /** @enum {string} */
-            event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "campaign_finished" | "daily_summary";
+            event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "daily_summary";
             target: {
                 /** @enum {string} */
-                type: "conversation" | "order" | "campaign";
+                type: "conversation" | "order" | "campaign" | "template";
                 /** Format: uuid */
                 id: string;
             } | null;
@@ -19911,7 +20266,7 @@ export interface components {
         NotificationPreferences: {
             events: {
                 /** @enum {string} */
-                event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "campaign_finished" | "daily_summary";
+                event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "daily_summary";
                 /** @enum {string} */
                 kind: "mention" | "assignment" | "order" | "system";
                 in_app: boolean;
@@ -21896,6 +22251,10 @@ export interface operations {
                 number?: string;
                 /** @description Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat. */
                 channel?: string;
+                /** @description By the customer's open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller's own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier's last attempt failed). Needs `orders.orders.view`: 403 `orders-not-visible` without it. */
+                order?: "none" | "any" | "awaiting_confirmation" | "awaiting_deposit" | "high_risk" | "no_reply" | "delivery_issue";
+                /** @description `oldest_waiting`: only the conversations a customer waits in for a person, the longest wait first. A cursor belongs to the sort it came from. */
+                sort?: "newest" | "oldest_waiting";
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -21923,6 +22282,38 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    inboxCounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxCounts"];
+                        meta: {
+                            /** @description Seconds */
+                            refresh_after: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getConversation: {
@@ -22063,6 +22454,10 @@ export interface operations {
                         meta: components["schemas"]["CursorMeta"];
                         /** @description Internal notes written in the time span of this page (newest first), to show between the messages by `created_at`. Never sent to the customer. */
                         notes?: components["schemas"]["InboxNote"][];
+                        /** @description The customer's order events in this page's time span, newest first, to show between the messages by `at` (W1). Absent without `orders.orders.view`. */
+                        order_events?: components["schemas"]["ConversationOrderEvent"][];
+                        /** @description Payment links and deposits asked for in this page's time span, newest first (W1): where `payment_links` / `deposits` are on. Ask again on `order.updated`: the state changes. Absent without `orders.orders.view`. */
+                        payments?: components["schemas"]["ConversationPayment"][];
                     };
                 };
             };
@@ -22176,6 +22571,20 @@ export interface operations {
                 phone?: string;
                 /** @description Only orders of this branch (#291). */
                 branch_id?: string;
+                /** @description Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery) */
+                payment?: string;
+                /** @description Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own) */
+                courier?: string;
+                /** @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom` */
+                source?: string;
+                /** @description From this day, in the workspace's time zone */
+                placed_from?: string;
+                /** @description To the end of this day, in the workspace's time zone */
+                placed_to?: string;
+                /** @description By the order's net profit as last computed (zero counts as profitable). Needs the `profit` feature and `profit.finance.read`: 403 `profit-not-visible` without them. */
+                profit?: "profitable" | "loss";
+                /** @description The order number (with or without `#`), the tracking number, the customer's name (Arabic letter forms ignored), or the start of their phone for people with `contacts.pii.view` (for the others a number simply finds nothing). */
+                q?: string;
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -22262,6 +22671,220 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    orderCounts: {
+        parameters: {
+            query?: {
+                status?: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
+                contact_id?: string;
+                needs_address_fix?: boolean;
+                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can't search by number): 403 `pii-required` without it. */
+                phone?: string;
+                /** @description Only orders of this branch (#291). */
+                branch_id?: string;
+                /** @description Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery) */
+                payment?: string;
+                /** @description Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own) */
+                courier?: string;
+                /** @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom` */
+                source?: string;
+                /** @description From this day, in the workspace's time zone */
+                placed_from?: string;
+                /** @description To the end of this day, in the workspace's time zone */
+                placed_to?: string;
+                /** @description By the order's net profit as last computed (zero counts as profitable). Needs the `profit` feature and `profit.finance.read`: 403 `profit-not-visible` without them. */
+                profit?: "profitable" | "loss";
+                /** @description The order number (with or without `#`), the tracking number, the customer's name (Arabic letter forms ignored), or the start of their phone for people with `contacts.pii.view` (for the others a number simply finds nothing). */
+                q?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderCounts"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listOrderExports: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderExport"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createOrderExport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "orders" | "board";
+                    /** @enum {string} */
+                    status?: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
+                    /** Format: uuid */
+                    contact_id?: string;
+                    needs_address_fix?: boolean;
+                    /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can't search by number): 403 `pii-required` without it. */
+                    phone?: string;
+                    /**
+                     * Format: uuid
+                     * @description Only orders of this branch (#291).
+                     */
+                    branch_id?: string;
+                    /**
+                     * @description Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery)
+                     * @example cod,deposit
+                     */
+                    payment?: string;
+                    /** @description Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own) */
+                    courier?: string;
+                    /**
+                     * @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`
+                     * @example shopify,chat
+                     */
+                    source?: string;
+                    /**
+                     * Format: date
+                     * @description Orders: a whole day in the workspace's time zone. Board: as on the board.
+                     */
+                    placed_from?: string;
+                    /**
+                     * Format: date
+                     * @description Orders: a whole day in the workspace's time zone. Board: as on the board.
+                     */
+                    placed_to?: string;
+                    /**
+                     * @description By the order's net profit as last computed (zero counts as profitable). Needs the `profit` feature and `profit.finance.read`: 403 `profit-not-visible` without them.
+                     * @enum {string}
+                     */
+                    profit?: "profitable" | "loss";
+                    /** @description The order number (with or without `#`), the tracking number, the customer's name (Arabic letter forms ignored), or the start of their phone for people with `contacts.pii.view` (for the others a number simply finds nothing). */
+                    q?: string;
+                    /**
+                     * @description Board: one column; every open column (new, awaiting_customer, needs_call) without it
+                     * @enum {string}
+                     */
+                    stage?: "new" | "awaiting_customer" | "needs_call" | "confirmed" | "cancelled";
+                    /** @description `me`, `unassigned` or a user id */
+                    owner?: string;
+                    /** @description Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
+                    governorate?: string;
+                    min_total?: number;
+                    max_total?: number;
+                    min_risk?: number;
+                    /**
+                     * @description The refusal-risk band, relative to the seller's own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off.
+                     * @enum {string}
+                     */
+                    risk?: "high" | "medium" | "low";
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderExport"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    downloadOrderExport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Not ready or expired */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getOrder: {
@@ -22842,6 +23465,8 @@ export interface operations {
                 min_total?: number;
                 max_total?: number;
                 min_risk?: number;
+                /** @description The refusal-risk band, relative to the seller's own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off. */
+                risk?: "high" | "medium" | "low";
                 placed_from?: string;
                 placed_to?: string;
             };
@@ -22873,6 +23498,8 @@ export interface operations {
                         data: (components["schemas"]["Order"] & {
                             /** @description Ageing timer: since the order was placed, or since it needed a call */
                             waiting_seconds?: number;
+                            /** @description The confirmation ladder (W3); null for an order that was never asked. */
+                            ladder?: components["schemas"]["ConfirmationLadder"] | null;
                         })[];
                         meta: components["schemas"]["CursorMeta"];
                     };
@@ -22899,8 +23526,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @enum {string} */
-                    action: "confirm" | "cancel" | "remind";
+                    /**
+                     * @description `call` (W3): the reminders stop and the order joins the call queue with the reason `team_request` (422 where `call_queue` is off); `skipped` when it has a call already or no longer waits for confirmation.
+                     * @enum {string}
+                     */
+                    action: "confirm" | "cancel" | "remind" | "call";
                     order_ids: string[];
                     reason?: string | null;
                     /**
@@ -22923,7 +23553,7 @@ export interface operations {
                             /** Format: uuid */
                             order_id?: string;
                             /** @enum {string} */
-                            result?: "ok" | "sent" | "started" | "skipped" | "not_found" | "error";
+                            result?: "ok" | "sent" | "started" | "queued" | "skipped" | "not_found" | "error";
                             /** @description With result=error: invalid-transition, address-needs-fix… */
                             code?: string;
                         }[];
@@ -22934,6 +23564,60 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    confirmationSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            open: number;
+                            /** @description Null where `risk` is off. */
+                            risk: {
+                                high: number;
+                                medium: number;
+                                low: number;
+                                unscored: number;
+                            } | null;
+                            /** @description The bands' lowest scores: `high_from` is the seller's own limit. */
+                            risk_bands: {
+                                high_from: number;
+                                medium_from: number;
+                            } | null;
+                            /** @description Most orders first, at most 40 */
+                            governorates: {
+                                /** @description As the board's `governorate` filter; null: not known yet */
+                                code: string | null;
+                                count: number;
+                            }[];
+                            /** @description Per currency, minor units; null where `deposits` is off. */
+                            deposits_today: {
+                                amount: number;
+                                currency: string;
+                                orders: number;
+                            }[] | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listStores: {
@@ -27034,6 +27718,10 @@ export interface operations {
                      * @description Required for maintenance
                      */
                     scheduled_end?: string | null;
+                    /** @description "What is safe" (C11): both languages or neither; null in both clears it. */
+                    safe_ar?: string | null;
+                    /** @description "What is safe" (C11): both languages or neither; null in both clears it. */
+                    safe_en?: string | null;
                 };
             };
         };
@@ -27092,6 +27780,10 @@ export interface operations {
                     /** @enum {string|null} */
                     impact?: "none" | "minor" | "major" | "critical" | null;
                     components?: ("website" | "web_app" | "api" | "whatsapp_receiving" | "whatsapp_sending" | "store_sync" | "realtime" | "email")[] | null;
+                    /** @description "What is safe" (C11): both languages or neither; null in both clears it. */
+                    safe_ar?: string | null;
+                    /** @description "What is safe" (C11): both languages or neither; null in both clears it. */
+                    safe_en?: string | null;
                 };
             };
         };
@@ -34945,6 +35637,8 @@ export interface operations {
         parameters: {
             query?: {
                 scope?: "due" | "all" | "mine";
+                /** @description Comma-separated reasons (`Call.reason`; `meta.reasons` lists the queue's own) */
+                reason?: string;
                 per_page?: components["parameters"]["PerPage"];
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
@@ -34970,6 +35664,10 @@ export interface operations {
                             due?: number;
                             open?: number;
                             next_cursor?: string | null;
+                            /** @description How many calls of this `scope` each reason has, whatever `reason` filters */
+                            reasons?: {
+                                [key: string]: number;
+                            };
                         };
                     };
                 };
@@ -36651,7 +37349,12 @@ export interface operations {
     listReturns: {
         parameters: {
             query?: {
-                status?: "requested" | "approved" | "rejected" | "pickup_booked" | "picked_up" | "received" | "refunded" | "exchanged" | "closed" | "cancelled";
+                /** @description `open`: every return not settled yet */
+                status?: "open" | "requested" | "approved" | "rejected" | "pickup_booked" | "picked_up" | "received" | "refunded" | "exchanged" | "closed" | "cancelled";
+                kind?: "return" | "exchange";
+                reason?: "damaged" | "wrong_item" | "not_as_described" | "size" | "changed_mind" | "late" | "other";
+                /** @description The courier that carried the order (`courier` in the rows) */
+                courier?: string;
                 per_page?: components["parameters"]["PerPage"];
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
@@ -36672,8 +37375,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["ReturnRequest"][];
+                        data: (components["schemas"]["ReturnRequest"] & {
+                            order_number: string | null;
+                            customer_name: string | null;
+                            /** @description The courier that carried the order */
+                            courier: string | null;
+                        })[];
                         meta: components["schemas"]["CursorMeta"];
+                        /** @description Each facet under all the other filters */
+                        counts: {
+                            /** @description Returns not settled yet */
+                            open: number;
+                            status: {
+                                requested: number;
+                                approved: number;
+                                rejected: number;
+                                pickup_booked: number;
+                                picked_up: number;
+                                received: number;
+                                refunded: number;
+                                exchanged: number;
+                                closed: number;
+                                cancelled: number;
+                            };
+                            kind: {
+                                return: number;
+                                exchange: number;
+                            };
+                            reason: {
+                                damaged: number;
+                                wrong_item: number;
+                                not_as_described: number;
+                                size: number;
+                                changed_mind: number;
+                                late: number;
+                                other: number;
+                            };
+                            courier: {
+                                courier: string;
+                                count: number;
+                            }[];
+                        };
                     };
                 };
             };
@@ -42648,7 +43390,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["DuplicatePair"][];
-                        meta: components["schemas"]["CursorMeta"];
+                        meta: components["schemas"]["CursorMeta"] & {
+                            /** @description Pairs per tab */
+                            totals: {
+                                open: number;
+                                merged: number;
+                                dismissed: number;
+                            };
+                            /** @description Null: never scanned */
+                            last_scan: {
+                                /** Format: date-time */
+                                at: string;
+                                /** @description Customers it looked at */
+                                customers: number;
+                            } | null;
+                        };
                     };
                 };
             };
@@ -44607,6 +45363,11 @@ export interface operations {
                         en?: string | null;
                     };
                     enabled?: boolean;
+                    /**
+                     * Format: uri
+                     * @description The shop's logo in the widget (A15): an https picture on the seller's own site
+                     */
+                    logo_url?: string | null;
                 };
             };
         };
@@ -44657,6 +45418,11 @@ export interface operations {
                         en?: string | null;
                     };
                     enabled?: boolean;
+                    /**
+                     * Format: uri
+                     * @description The shop's logo in the widget (A15): an https picture on the seller's own site
+                     */
+                    logo_url?: string | null;
                 };
             };
         };
@@ -44804,7 +45570,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["ChannelComment"][];
-                        meta: components["schemas"]["CursorMeta"];
+                        meta: components["schemas"]["CursorMeta"] & {
+                            /** @description Every open comment of the workspace, whatever the filters (W16) */
+                            open: number;
+                        };
                     };
                 };
             };
@@ -46569,7 +47338,25 @@ export interface operations {
                             email?: boolean;
                             push?: boolean;
                         };
+                        deposit_paid?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        order_refused?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
                         campaign_finished?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        template_approved?: {
                             in_app?: boolean;
                             sound?: boolean;
                             email?: boolean;
@@ -47029,6 +47816,8 @@ export interface operations {
                             order_id: string;
                             order_number?: string | null;
                             customer_name?: string | null;
+                            /** @description The courier of the parcel */
+                            courier?: string | null;
                         })[];
                         meta: components["schemas"]["CursorMeta"];
                     };

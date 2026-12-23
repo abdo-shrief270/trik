@@ -17,6 +17,7 @@ const agent = useAgentStatus()
 const section = computed(() => shellSection(route.path))
 // Notifications (X5), or the mentions alone where they are not turned on: the rail's bell, for a phone.
 const { total: news, notificationsOn, mentionsOn } = useNotificationCount()
+const showProducts = computed(() => view('chat_commerce') === 'on' && can('commerce.catalog.view'))
 // Everything lines up with the boxes; only a row's hover and current tint reach 8 px past them.
 const row = '-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center gap-3 rounded-control px-2 text-start hover:bg-surface-hover'
 const heading = 'pt-4 pb-1.5 text-caption font-semibold text-muted'
@@ -36,6 +37,13 @@ const tile = 'flex min-h-11 w-full items-center justify-center gap-2 rounded-con
           <NuxtLink :to="item.to" :class="[row, section === item.id ? 'bg-indigo-soft font-semibold text-indigo-strong' : '']" :aria-current="section === item.id ? 'page' : undefined">
             <UiIcon :name="item.icon" :size="20" :class="section === item.id ? '' : 'text-muted'" /><span class="flex-1">{{ t(`nav.${navLabel(item)}`) }}</span>
             <UiFeatureMark v-if="item.mark" :state="item.mark" />
+            <UiIcon name="chevronRight" :size="16" class="text-muted" />
+          </NuxtLink>
+        </li>
+        <!-- the catalogue has no place in the rail: on a desktop it is under Orders (W17) -->
+        <li v-if="showProducts">
+          <NuxtLink to="/products" :class="[row, route.path === '/products' ? 'bg-indigo-soft font-semibold text-indigo-strong' : '']" :aria-current="route.path === '/products' ? 'page' : undefined">
+            <UiIcon name="box" :size="20" class="text-muted" /><span class="flex-1">{{ t('products.title') }}</span>
             <UiIcon name="chevronRight" :size="16" class="text-muted" />
           </NuxtLink>
         </li>

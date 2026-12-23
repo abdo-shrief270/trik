@@ -182,3 +182,20 @@ describe('the public status (#440)', function (): void {
         paAs($this->engineer)->postJson('/v1/admin/status/incidents', ['kind' => 'incident'])->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
     });
 });
+
+it('says what is safe about an incident, in both languages or not at all (C11)', function (): void {
+    $body = ['kind' => 'incident', 'status' => 'investigating', 'impact' => 'minor', 'components' => ['whatsapp_sending'],
+        'title_ar' => 'تأخير بسيط', 'title_en' => 'A small delay', 'body_ar' => 'بنراجع.', 'body_en' => 'Looking into it.'];
+    $staff = paSignIn(paUser(PlatformRole::Engineer));
+    paAs($staff)->postJson('/v1/admin/status/incidents', [...$body, 'safe_en' => 'Nothing is lost.'])->assertUnprocessable()->assertJsonValidationErrors('safe_ar');
+    $id = paAs($staff)->postJson('/v1/admin/status/incidents', [...$body, 'safe_ar' => 'مفيش حاجة ضاعت.', 'safe_en' => 'Nothing is lost.'])->assertCreated()
+        ->assertJsonPath('data.safe', ['ar' => 'مفيش حاجة ضاعت.', 'en' => 'Nothing is lost.'])->json('data.id');
+
+    app('auth')->forgetGuards();
+    test()->flushHeaders()->getJson("/v1/status/incidents/{$id}")->assertOk()->assertJsonPath('data.safe.en', 'Nothing is lost.');
+
+    // an update leaves it as it is unless it says otherwise
+    $update = ['status' => 'monitoring', 'body_ar' => 'بنراقب.', 'body_en' => 'Watching.'];
+    paAs($staff)->postJson("/v1/admin/status/incidents/{$id}/updates", $update)->assertOk()->assertJsonPath('data.safe.en', 'Nothing is lost.');
+    paAs($staff)->postJson("/v1/admin/status/incidents/{$id}/updates", [...$update, 'safe_ar' => null, 'safe_en' => null])->assertOk()->assertJsonPath('data.safe', null);
+});

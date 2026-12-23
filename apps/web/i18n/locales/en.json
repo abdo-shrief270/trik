@@ -8,7 +8,7 @@
     "inbox": "Inbox",
     "confirmations": "Confirmations",
     "orders": "Orders",
-    "contacts": "Contacts",
+    "contacts": "Customers",
     "settings": "Settings",
     "campaigns": "Campaigns",
     "results": "Results",
@@ -20,7 +20,7 @@
       "inbox": "Inbox",
       "confirmations": "Confirm",
       "orders": "Orders",
-      "contacts": "Contacts",
+      "contacts": "Customers",
       "campaigns": "Campaigns",
       "results": "Results",
       "reports": "Reports",
@@ -5273,14 +5273,10 @@
       "all": "All",
       "blocked": "Blocked",
       "showAll": "Show all contacts",
-      "any": "Any",
-      "applied": "Filters on",
-      "sheetTitle": "Filter customers",
       "tier": "Tier",
       "tierHint": "From delivered orders. New includes customers who never ordered.",
       "tierIs": "Tier: {tier}",
       "flag": "Risk flags",
-      "flagHint": "Customers your team flagged, who refuse at the door, or with a high-risk open order.",
       "flagIs": {
         "any": "Any flag",
         "refusals": "Refuses orders",
@@ -5288,7 +5284,10 @@
         "manual": "Flagged by the team"
       },
       "consentIs": "{purpose}: {status}",
-      "consentHint": "The latest answer recorded for each customer, per kind of message."
+      "blockedOnly": "Blocked only",
+      "tag": "Tag",
+      "tags": "Tags",
+      "tagIs": "Tag: {tag}"
     },
     "empty": {
       "blocked": "Nobody is blocked",
@@ -5310,12 +5309,13 @@
     },
     "panel": {
       "title": "Customer summary",
-      "profile": "Full profile"
+      "profile": "Full profile",
+      "short": "Profile"
     },
     "blocked": {
       "badge": "Blocked",
       "title": "This customer is blocked",
-      "body": "Blocked on {when}. Trik sends them no automatic messages: no confirmations, reminders or campaigns. Their messages still arrive, and a reply you write yourself still goes out.",
+      "body": "Blocked {when}. Trik sends them no automatic messages: no confirmations, reminders or campaigns. Their messages still arrive, and a reply you write yourself still goes out.",
       "panel": "No automatic messages go to them. A reply you write yourself still goes out.",
       "reason": "Reason: {reason}"
     },
@@ -5342,7 +5342,8 @@
       "confirm": "Add flag",
       "remove": "Remove the flag",
       "removeTitle": "Remove the flag?",
-      "removeBody": "The flag your team added and its reason will be removed. Flags Trik works out from the orders stay."
+      "removeBody": "The flag your team added and its reason will be removed. Flags Trik works out from the orders stay.",
+      "short": "Flag"
     },
     "flags": {
       "title": "Risk flags",
@@ -5376,13 +5377,39 @@
       "refusedN": "{n} refused",
       "cancelledN": "{n} cancelled",
       "firstOrder": "First order {when}",
-      "lastOrder": "Last order {when}"
+      "lastOrder": "Last order {when}",
+      "ofFinished": "{n} of {total} finished",
+      "firstOrderAt": "First order",
+      "lastOrderAt": "Last order",
+      "returnedShort": "Returned",
+      "afterDelivery": "after delivery"
     },
     "orders": {
       "title": "Latest orders",
       "all": "All their orders",
       "none": "No orders yet.",
-      "failed": "We couldn't load the orders."
+      "failed": "We couldn't load the orders.",
+      "section": "Orders",
+      "order": "Order",
+      "placed": "Placed",
+      "items": "Items",
+      "total": "Total",
+      "status": "Status",
+      "what": "What happened",
+      "risk": "Risk {n}",
+      "delivery": {
+        "picked_up": "picked up",
+        "in_transit": "on the way",
+        "out_for_delivery": "out for delivery",
+        "failed_attempt": "delivery attempt failed",
+        "delivered": "delivered",
+        "returned": "returned"
+      },
+      "deposit": {
+        "requested": "deposit {amount} asked",
+        "paid": "deposit {amount} paid",
+        "waived": "deposit waived"
+      }
     },
     "conversations": {
       "title": "Conversation",
@@ -5417,7 +5444,10 @@
       "emailMasked": "The email is partly hidden for your role. Leave this empty to keep it, or type a new one.",
       "notFoundTitle": "We couldn't find this customer",
       "notFoundBody": "They may have been removed, or the link belongs to another workspace.",
-      "backToList": "Back to contacts"
+      "backToList": "Back to contacts",
+      "since": "customer since {when}",
+      "owner": "Handled by",
+      "help": "Everything about one customer: orders, notes, consent, risk flags and what happened, in order."
     },
     "timeline": {
       "title": "Activity",
@@ -5548,7 +5578,8 @@
         "missing": "Choose a file first.",
         "tooLarge": "This file is larger than 5 MB. Split it into smaller files.",
         "type": "Choose a .csv or .txt file.",
-        "empty": "This file is empty."
+        "empty": "This file is empty.",
+        "drop": "or drop the file here"
       },
       "check": "Check the file",
       "checkTitle": "What Trik found in the file",
@@ -5576,7 +5607,8 @@
           "name": "Name",
           "email": "Email",
           "language": "Language"
-        }
+        },
+        "example": "Example"
       },
       "previewTitle": "The first rows, as they will be saved",
       "errorsTitle": "Rows Trik will skip",
@@ -5641,7 +5673,19 @@
         "summary": "{created} new · {updated} updated · {rejected} refused",
         "progress": "{done} of {total} contacts read…",
         "progressLabel": "Import progress",
-        "finished": "finished {when}"
+        "finished": "finished {when}",
+        "all": "All {n}"
+      },
+      "emptyCell": "(empty)",
+      "previewOf": "{n} of {total}",
+      "downloadRows": "Download the {n} rows",
+      "inSeconds": "Under 2,000 rows: done in a few seconds.",
+      "inBackground": "A big file: Trik finishes it in the background.",
+      "hint": {
+        "rows": "in the file",
+        "duplicates": "kept once",
+        "rejected": "see below",
+        "valid": "{created} new · {updated} updated"
       }
     },
     "export": {
@@ -5688,6 +5732,72 @@
         "phone": "Type at least 4 digits to search by number."
       },
       "phoneOff": "Your role can't search by phone number. Search by name instead."
+    },
+    "title": "Customers",
+    "menu": "Customers menu",
+    "more": "More actions",
+    "show": "Show {name}",
+    "side": {
+      "all": "All customers",
+      "segments": "Segments",
+      "deals": "Deals",
+      "tasks": "Tasks",
+      "duplicates": "Duplicates",
+      "files": "Imports and exports"
+    },
+    "card": {
+      "orders": {
+        "one": "1 order",
+        "two": "{n} orders",
+        "few": "{n} orders",
+        "many": "{n} orders",
+        "other": "{n} orders"
+      },
+      "noOrders": "No orders yet",
+      "received": "received {rate}"
+    },
+    "tags": {
+      "none": "No tags on this chat yet.",
+      "add": "Add tag",
+      "change": "Edit tags"
+    },
+    "add": {
+      "title": "Add customer",
+      "save": "Add customer",
+      "done": "Customer added.",
+      "phoneHint": "As they write it: 010… or +20…",
+      "phoneInvalid": "Not a valid phone number.",
+      "exists": "This number is already a customer."
+    },
+    "saveSegment": {
+      "action": "Save as segment",
+      "title": "Save as segment",
+      "body": "A segment keeps itself up to date: customers join and leave it as they match these filters.",
+      "search": "Your search is not part of the segment, only the filters.",
+      "open": "Open"
+    },
+    "notes": {
+      "title": "Notes",
+      "sub": "Only your team sees these",
+      "none": "No notes yet.",
+      "failed": "We couldn't load the notes.",
+      "more": "Show earlier notes",
+      "add": "Add note",
+      "placeholder": "Add a note, {'@'} to mention",
+      "teammate": "A teammate"
+    },
+    "duplicate": {
+      "title": "Possible duplicate",
+      "body": "Merging keeps one profile and moves the other one's orders, chats, notes and consent to it.",
+      "review": "Review and merge",
+      "all": "All duplicates",
+      "others": "{n} more"
+    },
+    "channel": {
+      "whatsapp": "WhatsApp",
+      "messenger": "Messenger",
+      "instagram": "Instagram",
+      "webchat": "Website chat"
     }
   },
   "chatLinks": {
@@ -7317,6 +7427,521 @@
       "dialogTitle": "Duplicates of {name}",
       "dialogNone": "No other customer looks like this one.",
       "openPage": "All duplicates"
+    }
+  },
+  "crm": {
+    "denied": "Ask an owner or an admin to give you a role that can.",
+    "show": "Show",
+    "closed": "Closed",
+    "createdBy": "Created by {name}, {when}",
+    "createdOn": "Created {when}",
+    "owner": {
+      "label": "Owner",
+      "none": "No one",
+      "you": "{name} (you)",
+      "gone": "Someone who left the team",
+      "everyone": "Everyone",
+      "me": "Me",
+      "is": "Owner: {name}"
+    },
+    "pick": {
+      "none": "No customer found.",
+      "change": "Choose someone else instead of {name}"
+    },
+    "errors": {
+      "invalid": "Some values were not accepted. Check them and try again.",
+      "deal-not-found": "This deal was deleted.",
+      "task-not-found": "This task was deleted.",
+      "lost-reason-required": "Choose why the deal was lost.",
+      "not-task-owner": "Only its owner, or someone who gives tasks, can change this task.",
+      "stage-has-deals": "A stage you removed still holds deals. Move them first."
+    },
+    "segments": {
+      "title": "Segments",
+      "list": "Your segments",
+      "of": "{n} of {max}",
+      "new": "New",
+      "newOne": "New segment",
+      "find": "Search segments",
+      "noneFound": "No segment has this name.",
+      "refresh": "Counts refresh when you open a segment.",
+      "denied": "You can't see segments",
+      "emptyTitle": "No segments yet",
+      "emptyBody": "A segment is a group of customers by rules: opted in and no order in 90 days, VIPs in Cairo. It keeps itself up to date.",
+      "name": "Name",
+      "description": "Description (optional)",
+      "save": "Save segment",
+      "saved": "Segment saved.",
+      "unsaved": "Not saved",
+      "duplicate": "Duplicate",
+      "copyOf": "Copy of {name}",
+      "delete": "Delete segment",
+      "deleted": "Segment deleted.",
+      "deleteTitle": "Delete \"{name}\"?",
+      "deleteBody": "The customers stay. A campaign or an automation that already uses this segment keeps its audience: a scheduled campaign still goes out.",
+      "leaveTitle": "Discard your changes?",
+      "leaveBody": "This segment has changes that are not saved.",
+      "who": "Customers who match",
+      "match": "How the rules combine",
+      "all": "All of these",
+      "any": "Any of these",
+      "where": "Where",
+      "and": "and",
+      "or": "or",
+      "group": "Rules, level {n}",
+      "everyone": "No rules: every customer matches.",
+      "emptyGroup": "Add a rule to this group, or remove it.",
+      "addRule": "Add rule",
+      "addGroup": "Add group",
+      "removeRule": "Remove the rule: {rule}",
+      "removeGroup": "Remove this group",
+      "used": "{n} of {max} rules · {level} of {levels} levels",
+      "about": "About",
+      "operator": "Condition",
+      "value": "Value",
+      "choose": "Choose…",
+      "yes": "Yes",
+      "no": "No",
+      "days": "days",
+      "tagGone": "A deleted tag",
+      "unknownField": "A field that no longer exists",
+      "productHint": "Product name or SKU",
+      "addAbout": "Add a rule about",
+      "aboutGroup": {
+        "customer": "Customer",
+        "orders": "Orders",
+        "messaging": "Messaging"
+      },
+      "field": {
+        "name": "Name",
+        "email": "Email",
+        "language": "Language",
+        "created": "Added",
+        "tag": "Tag",
+        "tier": "Tier",
+        "flag": "Risk flag",
+        "blocked": "Blocked",
+        "orders_count": "Orders placed",
+        "orders_delivered_count": "Delivered orders",
+        "orders_total_value": "Total ordered",
+        "orders_delivered_value": "Total delivered",
+        "orders_last_order": "Last order",
+        "orders_product": "Product",
+        "orders_governorate": "Governorate",
+        "cart_abandoned": "Abandoned cart",
+        "consent_marketing": "Marketing messages",
+        "consent_utility": "Utility messages",
+        "engagement_last_message": "Last message"
+      },
+      "op": {
+        "contains": "contains",
+        "not_contains": "does not contain",
+        "exists": "is filled in",
+        "not_exists": "is empty",
+        "eq": "is",
+        "neq": "is not",
+        "gte": "at least",
+        "lte": "at most",
+        "gt": "more than",
+        "lt": "less than",
+        "within_days": "in the last",
+        "before_days": "more than … ago",
+        "never": "never",
+        "is": "is",
+        "is_not": "is not",
+        "has": "has",
+        "not_has": "does not have",
+        "in": "is one of",
+        "not_in": "is none of",
+        "bought": "bought",
+        "not_bought": "did not buy"
+      },
+      "problem": {
+        "required": "Choose or type a value.",
+        "tooLong": "This is too long.",
+        "number": "Type a whole number.",
+        "days": "Type a number of days, 1 to 3,650.",
+        "money": "Type an amount, like 1500 or 1500.50.",
+        "date": "Choose a date.",
+        "unknown": "This rule can no longer be used. Remove it.",
+        "emptyGroup": "Add a rule to this group, or remove it."
+      },
+      "errors": {
+        "segment-name-taken": "Another segment has this name.",
+        "segment-limit": "You have 100 segments, the most a workspace can have. Delete one first.",
+        "segment-timeout": "Counting took too long. Make the rules simpler, or try again.",
+        "slow": "Too many counts in a minute. Wait a little and try again.",
+        "invalid": "A rule was not accepted. Check the values."
+      },
+      "finish": "Finish the rules to see who matches.",
+      "matches": "Matches now",
+      "was": "Was {n} when last counted, {when}",
+      "first": "First {n} who match",
+      "seeAll": "See all",
+      "nobody": "Nobody matches",
+      "nobodyBody": "Loosen a rule to see customers here.",
+      "use": "Use this segment",
+      "campaign": "Start a campaign",
+      "useHint": "Choose this segment as the audience. Only customers who opted in get it.",
+      "saveFirst": "Save your changes first: the campaign goes to the segment as it was saved."
+    },
+    "deals": {
+      "pageTitle": "Deals",
+      "denied": "You can't see deals",
+      "summary": "{n} open",
+      "view": "View",
+      "board": "Board",
+      "byStage": "Stage by stage",
+      "list": "List",
+      "new": "New deal",
+      "create": "Create deal",
+      "allOpen": "All open deals",
+      "mine": "My deals",
+      "allWon": "Won deals",
+      "allLost": "Lost deals",
+      "last30": "Last 30 days: {won} won ({value}) · {lost} lost · win rate {rate}",
+      "title": "Deal",
+      "titleHint": "For example: Uniforms for a clinic",
+      "customer": "Customer",
+      "customerRequired": "Choose the customer.",
+      "value": "Value",
+      "close": "Close by",
+      "closedOn": "Closed",
+      "stage": "Stage",
+      "closeBy": "Close by {when}",
+      "inStage": {
+        "one": "1 day in stage",
+        "two": "{n} days in stage",
+        "few": "{n} days in stage",
+        "many": "{n} days in stage",
+        "other": "{n} days in stage"
+      },
+      "enteredToday": "Entered this stage today",
+      "late": "Late",
+      "closed": {
+        "won": "Won {when}",
+        "lost": "Lost {when}"
+      },
+      "task": {
+        "overdue": "Task overdue",
+        "today": "Task today"
+      },
+      "moveTo": "Move to",
+      "moveOf": "Move \"{deal}\"",
+      "moved": "\"{deal}\" moved to {stage}.",
+      "back": "Back",
+      "backTo": "Move back to {stage}",
+      "forwardTo": "Move to {stage}",
+      "add": "Add deal",
+      "addIn": "Add a deal in {stage}",
+      "more": "{n} more",
+      "stageEmpty": "No deals here.",
+      "stageFailed": "We couldn't load this stage.",
+      "stageOf": "Stage {n} of {total}",
+      "stageBefore": "Previous stage",
+      "stageAfter": "Next stage",
+      "emptyTitle": "No deals yet",
+      "emptyBody": "A deal is a sale that takes a few steps: a wholesale order, uniforms, a big event. Follow it here until it is won or lost.",
+      "noneTitle": "No deals here",
+      "noneBody": "Deals show here as they are added and moved.",
+      "saved": "Deal saved.",
+      "created": "Deal created.",
+      "delete": "Delete deal",
+      "deleted": "Deal deleted.",
+      "deleteTitle": "Delete \"{deal}\"?",
+      "deleteBody": "It leaves the pipeline and the report. This can't be undone.",
+      "gone": "This deal no longer exists.",
+      "tasks": "Follow-ups",
+      "addTask": "Add a task",
+      "noTasks": "No open task."
+    },
+    "lost": {
+      "title": "Why was it lost?",
+      "reason": "Reason",
+      "required": "Choose a reason.",
+      "note": "Note (optional)",
+      "save": "Mark as lost",
+      "noReason": "No reason given"
+    },
+    "pipeline": {
+      "title": "Pipeline settings",
+      "stages": "Stages",
+      "stagesHint": "The steps a deal goes through, in order. A won or lost stage closes the deal.",
+      "stageName": "Name of stage {n}",
+      "kindOf": "What {stage} means",
+      "kind": {
+        "open": "Open",
+        "won": "Won",
+        "lost": "Lost"
+      },
+      "up": "Move {name} up",
+      "down": "Move {name} down",
+      "remove": "Remove {name}",
+      "holds": "It holds {n} deals. Move them first.",
+      "addStage": "Add stage",
+      "reasons": "Lost reasons",
+      "reasonsHint": "Asked when a deal is lost. A reason you remove stays on deals that have it.",
+      "reasonName": "Reason {n}",
+      "addReason": "Add reason",
+      "needsOpen": "Keep at least one open stage: new deals start there.",
+      "saved": "Pipeline saved.",
+      "problem": {
+        "required": "Type a name.",
+        "tooLong": "This name is too long.",
+        "repeated": "This name is used twice."
+      }
+    },
+    "report": {
+      "action": "Report",
+      "title": "Won and lost deals",
+      "period": "Closed",
+      "won": "Won",
+      "lost": "Lost",
+      "rate": "Win rate",
+      "why": "Why deals were lost",
+      "noneLost": "No deals were lost in this period."
+    },
+    "tasks": {
+      "title": "Tasks",
+      "task": "Task",
+      "denied": "You can't see tasks",
+      "mine": "My tasks",
+      "everyone": "Everyone",
+      "of": "Tasks of",
+      "when": "When",
+      "statusLabel": "Status",
+      "status": {
+        "open": "Open",
+        "done": "Done",
+        "cancelled": "Cancelled"
+      },
+      "openMine": "{n} open for you",
+      "open": "{n} open",
+      "overdueN": "{n} overdue",
+      "group": {
+        "overdue": "Overdue",
+        "today": "Today",
+        "week": "Next 7 days",
+        "later": "Later",
+        "done": "Done",
+        "cancelled": "Cancelled"
+      },
+      "add": "Add a follow-up task",
+      "addShort": "Add",
+      "added": "Task added.",
+      "saved": "Task saved.",
+      "titleLabel": "Title",
+      "notes": "Notes",
+      "due": "Due",
+      "dueRequired": "Choose when it is due.",
+      "remind": "Remind me",
+      "remindHint": "Empty: at the due time.",
+      "linked": "Linked to",
+      "deal": "A deal",
+      "dealIs": "Deal: {deal}",
+      "conversation": "Conversation",
+      "unlink": "Not for this deal",
+      "markDone": "Mark done",
+      "cancel": "Cancel task",
+      "reopen": "Open it again",
+      "tick": "Mark \"{task}\" done",
+      "untick": "Open \"{task}\" again",
+      "became": {
+        "done": "Task done.",
+        "cancelled": "Task cancelled.",
+        "open": "Task open again."
+      },
+      "doneAt": "Done {when}",
+      "you": "you",
+      "notYours": "Only its owner, or someone who gives tasks, can change it.",
+      "gone": "This task no longer exists.",
+      "empty": {
+        "open": "Nothing to follow up",
+        "done": "No finished tasks",
+        "cancelled": "No cancelled tasks",
+        "when": "Nothing due then",
+        "openBody": "Add a task to call someone back, send a price or check a payment. Trik reminds you on time.",
+        "closedBody": "Tasks show here once they are closed."
+      }
+    }
+  },
+  "products": {
+    "title": "Products",
+    "menu": "Products menu",
+    "details": "Product",
+    "denied": "You can't see products",
+    "all": "All products",
+    "drafts": "Drafts",
+    "any": "Any",
+    "search": "Product name or SKU",
+    "readOnly": "A store's products are edited in the store",
+    "variants": "Variants",
+    "variantsN": {
+      "one": "1 variant",
+      "two": "{n} variants",
+      "few": "{n} variants",
+      "many": "{n} variants",
+      "other": "{n} variants"
+    },
+    "noVariants": "No variants",
+    "col": {
+      "product": "Product",
+      "source": "Source"
+    },
+    "source": {
+      "store": "From your store",
+      "builtin": "Added in Trik"
+    },
+    "status": {
+      "active": "Active",
+      "draft": "Draft",
+      "archived": "Archived"
+    },
+    "stock": {
+      "title": "In stock",
+      "in": "In stock",
+      "out": "Out of stock",
+      "low": "Low",
+      "untracked": "Not tracked",
+      "total": "{n} in stock",
+      "saved": "Stock saved.",
+      "setOf": "Set stock: {name}",
+      "fromStore": "Stock comes from your store.",
+      "hint": "Leave the stock empty if you do not track it."
+    },
+    "add": "Add product",
+    "edit": "Edit",
+    "editTitle": "Edit product",
+    "added": "Product added.",
+    "saved": "Product saved.",
+    "remove": "Remove product",
+    "removed": "Product removed.",
+    "removeTitle": "Remove \"{product}\"?",
+    "removeBody": "It is taken off sale and out of every collection. Orders that have it keep it.",
+    "openStore": "Open in the store",
+    "openPage": "Open its page",
+    "form": {
+      "title": "Name",
+      "price": "Price",
+      "sku": "SKU",
+      "skuHint": "Your own code for it, if you have one.",
+      "status": "Status",
+      "description": "Description",
+      "stockHint": "Empty: not tracked, never out of stock.",
+      "weight": "Weight",
+      "grams": "g",
+      "weightHint": "For the shipping price.",
+      "image": "Picture link",
+      "imageHint": "An https link. Customers see it when you send the product.",
+      "url": "Product page link",
+      "variantsHint": "Sizes or colours, each with its own stock. An empty price uses the product price.",
+      "variantN": "Variant {n}",
+      "variantName": "Name",
+      "variantHint": "Red, L",
+      "addVariant": "Add variant",
+      "removeVariant": "Remove variant {name}"
+    },
+    "problem": {
+      "required": "Fill this in.",
+      "tooLong": "This is too long.",
+      "money": "Type an amount, like 450 or 450.50.",
+      "number": "Type a whole number, or leave it empty.",
+      "https": "Use a full link that starts with https://",
+      "sku": "Letters, digits and . _ / - only."
+    },
+    "errors": {
+      "product-synced": "This product comes from your store. Change it there.",
+      "collection-limit": "You have 200 collections, the most a workspace can have.",
+      "sku-taken": "Another product has this SKU.",
+      "name-taken": "Another collection has this name.",
+      "invalid": "Some values were not accepted. Check them and try again."
+    },
+    "alerts": {
+      "title": "Stock alerts",
+      "waiting": "Customers waiting",
+      "waitingN": {
+        "one": "1 waiting",
+        "two": "{n} waiting",
+        "few": "{n} waiting",
+        "many": "{n} waiting",
+        "other": "{n} waiting"
+      },
+      "waitingAll": {
+        "one": "1 customer waiting",
+        "two": "{n} customers waiting",
+        "few": "{n} customers waiting",
+        "many": "{n} customers waiting",
+        "other": "{n} customers waiting"
+      },
+      "forThis": "Waiting for this product",
+      "hint": "They get \"Back in stock\" on WhatsApp when it returns.",
+      "nobody": "Nobody is waiting for it.",
+      "failed": "We couldn't load who is waiting.",
+      "customer": "A customer",
+      "product": "A product",
+      "tapped": "Tapped \"Notify me\"",
+      "asked": "Asked in chat",
+      "askedBy": "Asked in chat, {name}",
+      "until": "until {when}",
+      "told": "told {when}",
+      "windowClosed": "back in stock, waiting for them to write",
+      "status": {
+        "waiting": "Waiting",
+        "notified": "Told",
+        "expired": "Expired",
+        "cancelled": "Cancelled"
+      },
+      "list": {
+        "waiting": "Customers waiting",
+        "notified": "Customers who were told",
+        "expired": "Expired alerts",
+        "cancelled": "Cancelled alerts"
+      },
+      "cancel": "Cancel the alert",
+      "cancelOf": "Cancel the alert of {name}",
+      "cancelTitle": "Cancel this alert?",
+      "cancelBody": "The customer will not be told when the product is back.",
+      "cancelled": "Alert cancelled.",
+      "tooLate": "It was already sent.",
+      "noneTitle": "No alerts here",
+      "noneBody": "When something is out of stock, a customer can ask in the chat to be told when it is back."
+    },
+    "collections": {
+      "title": "Collections",
+      "one": "Collection",
+      "new": "New collection",
+      "edit": "Edit collection",
+      "body": "Groups of products you send in a chat as one list.",
+      "none": "No collections yet.",
+      "count": {
+        "one": "1 product",
+        "two": "{n} products",
+        "few": "{n} products",
+        "many": "{n} products",
+        "other": "{n} products"
+      },
+      "name": "Name",
+      "description": "Description (optional)",
+      "products": "Products",
+      "hint": "Up to {max}, in the order you pick them.",
+      "tooMany": "At most {max} products.",
+      "saved": "Collection saved.",
+      "remove": "Delete collection",
+      "removed": "Collection deleted.",
+      "removeTitle": "Delete \"{name}\"?",
+      "removeBody": "The products stay in your catalogue.",
+      "editOf": "Edit {name}",
+      "removeOf": "Delete {name}"
+    },
+    "empty": {
+      "title": "No products yet",
+      "body": "Products of a connected store show here by themselves. No store? Add your products and send them in a chat.",
+      "filtered": "No products match",
+      "filteredBody": "Check the spelling, or take a filter off."
+    },
+    "sourceShort": {
+      "store": "Store",
+      "builtin": "Trik"
     }
   },
   "automations": {

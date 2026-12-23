@@ -12,10 +12,13 @@ export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'cont
  * Features the API turns on per workspace (GET /workspace/features, #32). Where one is off its routes answer 404,
  * so the app hides its destinations and pages.
  */
-export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns' | 'automations' | 'billing' | 'reports'
+export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns' | 'automations' | 'billing' | 'reports' | 'crm' | 'chat_commerce'
 
 /** On everywhere unless Trik turns them off: shown while the list is loading, so the shell never starts empty. */
 export const CORE_FEATURES: readonly ShellFeature[] = ['inbox', 'orders']
+
+/** Features whose screens came after the list did: an API that does not name one does not have it. */
+const LISTED_FEATURES: readonly ShellFeature[] = ['crm', 'chat_commerce']
 
 /**
  * Is a feature on, from the workspace's list (`null`: not loaded yet, or it could not be read)? Without the list only
@@ -23,6 +26,7 @@ export const CORE_FEATURES: readonly ShellFeature[] = ['inbox', 'orders']
  */
 export function featureEnabled(features: Readonly<Record<string, boolean>> | null | undefined, feature: ShellFeature): boolean {
   if (!features) return CORE_FEATURES.includes(feature)
+  if (LISTED_FEATURES.includes(feature)) return features[feature] === true
   return features[feature] ?? true
 }
 
@@ -77,6 +81,9 @@ export function featureForPath(path: string): ShellFeature | null {
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations') || under('/orders')) return 'orders'
   if (under('/campaigns')) return 'campaigns'
+  // segments, deals and follow-ups (W13 to W15); the catalogue and its stock alerts (W17)
+  if (under('/contacts/segments') || under('/contacts/deals') || under('/contacts/tasks')) return 'crm'
+  if (under('/products')) return 'chat_commerce'
   if (under('/automations')) return 'automations'
   // the reports area (#140–#145); the confirmation report is older and comes with orders
   if (under('/reports/confirmation')) return 'orders'
@@ -166,7 +173,7 @@ export function shellSection(path: string): ShellSection | null {
   if (under('/confirmations/settings') || under('/settings')) return 'settings'
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations')) return 'confirmations'
-  if (under('/orders')) return 'orders'
+  if (under('/orders') || under('/products')) return 'orders' // the catalogue sits with the orders (W17)
   if (under('/contacts')) return 'contacts'
   if (under('/campaigns')) return 'campaigns'
   if (under('/automations')) return 'automations'

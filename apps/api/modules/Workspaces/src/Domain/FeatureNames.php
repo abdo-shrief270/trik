@@ -52,6 +52,7 @@ final class FeatureNames
         'retention' => ['en' => 'Data retention', 'ar' => 'مدة الاحتفاظ بالبيانات'],
         'notifications' => ['en' => 'Notifications', 'ar' => 'الإشعارات'],
         'command_bar' => ['en' => 'Search everything', 'ar' => 'البحث في كل حاجة'],
+        'order_exports' => ['en' => 'Orders export', 'ar' => 'تصدير الطلبات'],
         'gulf' => ['en' => 'Gulf countries', 'ar' => 'دول الخليج'],
     ];
 

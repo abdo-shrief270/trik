@@ -44,6 +44,7 @@ final class FeatureViews
         $state = Features::state($workspaceId);
         $marks = $this->marks($workspaceId, $userId);
         $order = $this->plans->offered();
+        $names = $this->plans->names();
         $newAfter = CarbonImmutable::now()->subDays(self::NEW_DAYS)->getTimestamp();
 
         $items = [];
@@ -55,11 +56,13 @@ final class FeatureViews
             }
             $since = $decision->on && $decision->since !== null && (Registry::ts($decision->since) ?? 0) >= $newAfter ? $decision->since : null;
             $override = $state['overrides'][$feature] ?? null;
+            $plan = $view === 'locked' ? self::cheapest($rule->plans ?? [], $order) : null;
             $items[] = [
                 'feature' => $feature,
                 'view' => $view,
                 'badge' => $view === 'on' && $rule !== null && in_array($rule->stage, ['pilot', 'beta'], true) ? $rule->stage : null,
-                'plan' => $view === 'locked' ? self::cheapest($rule->plans ?? [], $order) : null,
+                'plan' => $plan,
+                'plan_names' => $plan === null ? null : ($names[$plan] ?? null), // as on the pricing page, to show next to the lock
                 'expected_at' => $view === 'coming_soon' && $rule?->expectedAt !== null ? gmdate('Y-m-d\TH:i:s\Z', $rule->expectedAt) : null,
                 'until' => $decision->rule === Decision::OVERRIDE && $decision->on && $override !== null && $override['ends_at'] !== null ? gmdate('Y-m-d\TH:i:s\Z', $override['ends_at']) : null,
                 'new_since' => $since,
