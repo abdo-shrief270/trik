@@ -12,11 +12,13 @@ import type { RouteLocationRaw } from 'vue-router'
  *
  *   <UiButton icon="trash" :label="t('x.delete')" variant="ghost" size="sm" />
  *
- * `size="sm"` is drawn 36 px tall but its touch target is 44 px on touch screens.
+ * Sizes are drawn 28 (`sm`), 36 (`md`) and 44 px (`lg`) tall; the touch target is 44 px on touch screens for all three.
+ * Variants: `primary` (one per view), `secondary`, `ghost`, `danger` (the confirm of a destructive dialog),
+ * `danger-quiet` (a destructive action among others: red text, no fill) and `light` (on a dark surface).
  */
 const props = defineProps({
   to: { type: [String, Object] as PropType<RouteLocationRaw>, default: undefined },
-  variant: { type: String as PropType<'primary' | 'secondary' | 'ghost' | 'danger' | 'light'>, default: 'primary' },
+  variant: { type: String as PropType<'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-quiet' | 'light'>, default: 'primary' },
   size: { type: String as PropType<'sm' | 'md' | 'lg'>, default: 'md' },
   type: { type: String as PropType<'button' | 'submit'>, default: 'button' },
   loading: { type: Boolean, default: false },
@@ -34,21 +36,22 @@ if (import.meta.dev) {
 }
 
 const classes = computed(() => [
-  'relative inline-flex select-none items-center justify-center gap-2 rounded-control font-semibold whitespace-nowrap transition-colors duration-150',
+  'ui-press relative inline-flex select-none items-center justify-center gap-1.5 rounded-control border font-medium whitespace-nowrap transition-colors duration-fast hit-44',
   'disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55',
   iconOnly.value
-    ? { sm: 'size-9 hit-44', md: 'size-11', lg: 'size-12' }[props.size]
-    : { sm: 'h-9 px-3 text-sm hit-44', md: 'h-11 px-4 text-body', lg: 'h-12 px-6 text-base' }[props.size],
+    ? { sm: 'size-7', md: 'size-9', lg: 'size-11' }[props.size]
+    : { sm: 'h-7 px-2.5 text-caption', md: 'h-9 px-3 text-body', lg: 'h-11 px-4 text-body' }[props.size],
   {
-    primary: 'bg-indigo text-white hover:bg-indigo-strong',
-    secondary: 'border border-line bg-surface text-ink hover:bg-paper',
-    ghost: 'text-ink hover:bg-ink/5',
-    danger: 'bg-danger text-white hover:bg-danger-strong',
-    light: 'bg-white text-ink hover:bg-indigo-soft',
+    primary: 'border-transparent bg-indigo text-white hover:bg-indigo-strong',
+    secondary: 'border-outline bg-surface text-ink hover:bg-surface-hover',
+    ghost: 'border-transparent text-ink hover:bg-surface-hover',
+    danger: 'border-transparent bg-danger text-white hover:bg-danger-strong',
+    'danger-quiet': 'border-outline bg-surface text-danger hover:bg-danger-bg',
+    light: 'border-transparent bg-surface text-ink hover:bg-surface-hover',
   }[props.variant],
   props.block ? 'w-full' : '',
 ])
-const iconSize = computed(() => ({ sm: 16, md: 18, lg: 20 })[props.size])
+const iconSize = computed(() => ({ sm: 14, md: 16, lg: 18 })[props.size])
 const name = computed(() => (iconOnly.value ? props.label : undefined))
 </script>
 
@@ -58,8 +61,8 @@ const name = computed(() => (iconOnly.value ? props.label : undefined))
     <slot />
   </NuxtLink>
   <button v-else :type="type" :class="classes" :disabled="disabled || loading" :aria-busy="loading || undefined" :aria-label="name" :title="name">
-    <UiSpinner v-if="loading" class="absolute" />
-    <span class="inline-flex items-center gap-2" :class="{ invisible: loading }">
+    <UiSpinner v-if="loading" class="absolute" :size="size === 'sm' ? 14 : 16" />
+    <span class="inline-flex items-center gap-1.5" :class="{ invisible: loading }">
       <UiIcon v-if="icon" :name="icon" :size="iconSize" />
       <slot />
     </span>

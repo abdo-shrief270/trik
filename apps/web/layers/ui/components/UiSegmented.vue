@@ -25,7 +25,7 @@ const stop = computed(() => Math.max(0, props.options.findIndex((o) => o.value =
 </script>
 
 <template>
-  <div role="radiogroup" :aria-label="label" class="inline-flex max-w-full gap-1 rounded-control bg-surface-sunken p-1" :class="block ? 'flex w-full' : 'self-start'">
+  <div role="radiogroup" :aria-label="label" class="inline-flex max-w-full gap-0.5 rounded-control bg-surface-sunken p-0.5" :class="block ? 'flex w-full' : 'self-start'">
     <button
       v-for="(o, i) in options"
       :key="o.value"
@@ -35,8 +35,8 @@ const stop = computed(() => Math.max(0, props.options.findIndex((o) => o.value =
       :aria-checked="model === o.value"
       :tabindex="i === stop ? 0 : -1"
       :disabled="o.disabled"
-      class="relative inline-flex min-w-0 items-center justify-center gap-1.5 rounded-md px-3 font-semibold whitespace-nowrap transition-colors duration-fast hit-44 disabled:cursor-not-allowed disabled:opacity-55"
-      :class="[size === 'sm' ? 'h-8 text-caption' : 'h-9 text-sm', block ? 'flex-1' : '', model === o.value ? 'bg-surface text-ink shadow-1' : 'text-muted hover:text-ink']"
+      class="relative inline-flex min-w-0 items-center justify-center gap-1.5 rounded-chip px-3 font-medium whitespace-nowrap transition-colors duration-fast hit-44 disabled:cursor-not-allowed disabled:opacity-55"
+      :class="[size === 'sm' ? 'h-6 text-caption' : 'h-8 text-body max-md:h-10', block ? 'flex-1' : '', model === o.value ? 'bg-surface text-ink shadow-1' : 'text-muted hover:text-ink']"
       @click="model = o.value"
       @keydown="onKey($event, i)"
     >

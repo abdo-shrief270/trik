@@ -22,7 +22,7 @@ const summary = computed(() => {
 
 <template>
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <p class="text-sm text-muted tabular-nums">{{ summary }}</p>
+    <p class="text-caption text-muted tabular-nums">{{ summary }}</p>
     <UiButton v-if="hasMore" size="sm" variant="secondary" :loading="loading" @click="$emit('load-more')">{{ moreLabel ?? t('ui.pagination.more') }}</UiButton>
   </div>
 </template>

@@ -57,13 +57,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
     <button
       ref="button"
       type="button"
-      class="relative grid size-6 place-items-center rounded-chip text-muted transition-colors duration-fast hit-44 hover:bg-ink/5 hover:text-ink aria-expanded:bg-indigo-soft aria-expanded:text-indigo-strong"
+      class="relative grid size-5 place-items-center rounded-pill text-muted transition-colors duration-fast hit-44 hover:bg-surface-hover hover:text-ink aria-expanded:bg-indigo-soft aria-expanded:text-indigo-strong"
       :aria-label="t('ui.help.about', { topic: title })"
       :aria-expanded="open"
       :aria-controls="open ? id : undefined"
       @click="toggle"
     >
-      <UiIcon name="help" :size="18" />
+      <UiIcon name="help" :size="16" />
     </button>
     <div
       v-if="open"
@@ -72,13 +72,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
       role="dialog"
       :aria-label="title"
       tabindex="-1"
-      class="fixed z-menu w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-line bg-surface p-4 text-start text-body font-normal whitespace-normal text-ink shadow-2 outline-none"
+      class="fixed z-menu w-72 max-w-[calc(100vw-1rem)] rounded-card border border-line bg-surface-raised p-3 text-start text-caption font-normal whitespace-normal text-ink shadow-2 outline-none"
       :style="style"
     >
-      <p class="font-bold">{{ title }}</p>
-      <div class="mt-1.5 leading-relaxed text-muted"><slot>{{ text }}</slot></div>
-      <a v-if="href" :href="href" target="_blank" rel="noopener" class="mt-3 inline-flex items-center gap-1.5 font-semibold text-indigo hover:underline max-md:min-h-11">
-        {{ linkLabel ?? t('ui.help.learnMore') }}<UiIcon name="externalLink" :size="14" /><span class="sr-only">{{ t('ui.newTab') }}</span>
+      <p class="text-body font-semibold">{{ title }}</p>
+      <div class="mt-1 text-muted"><slot>{{ text }}</slot></div>
+      <a v-if="href" :href="href" target="_blank" rel="noopener" class="mt-2 inline-flex items-center gap-1.5 font-medium text-indigo hover:underline max-md:min-h-11">
+        {{ linkLabel ?? t('ui.help.learnMore') }}<UiIcon name="externalLink" :size="12" /><span class="sr-only">{{ t('ui.newTab') }}</span>
       </a>
     </div>
   </span>

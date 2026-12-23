@@ -24,25 +24,25 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <header class="mb-6 lg:mb-8">
-    <NuxtLink v-if="backTo" :to="backTo" class="relative mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-indigo hit-44 hover:underline">
-      <UiIcon name="arrowStart" :size="16" />{{ backLabel ?? t('ui.back') }}
+  <header class="mb-5">
+    <NuxtLink v-if="backTo" :to="backTo" class="relative mb-2 inline-flex items-center gap-1 text-caption font-medium text-muted hit-44 hover:text-ink">
+      <UiIcon name="arrowStart" :size="14" />{{ backLabel ?? t('ui.back') }}
     </NuxtLink>
-    <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-3">
-          <h1 class="font-display text-h1 font-bold tracking-[-0.02em] lg:text-h1-lg">{{ title }}</h1>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h1 class="font-display text-h1 font-bold tracking-[-0.01em]">{{ title }}</h1>
           <slot name="badge" />
         </div>
-        <p v-if="subtitle" class="mt-1.5 max-w-2xl leading-relaxed text-muted">{{ subtitle }}</p>
+        <p v-if="subtitle" class="mt-0.5 max-w-2xl text-caption text-muted">{{ subtitle }}</p>
       </div>
       <div v-if="$slots.actions || helpHref" class="flex flex-wrap items-center gap-2">
-        <a v-if="helpHref" :href="helpHref" target="_blank" rel="noopener" class="relative inline-flex h-9 items-center gap-1.5 rounded-control px-2 text-sm font-semibold text-muted hit-44 hover:bg-ink/5 hover:text-ink">
-          <UiIcon name="book" :size="16" />{{ helpLabel ?? t('ui.help.guide') }}<span class="sr-only">{{ t('ui.newTab') }}</span>
+        <a v-if="helpHref" :href="helpHref" target="_blank" rel="noopener" class="relative inline-flex h-7 items-center gap-1.5 rounded-control px-2 text-caption font-medium text-muted hit-44 hover:bg-surface-hover hover:text-ink">
+          <UiIcon name="book" :size="14" />{{ helpLabel ?? t('ui.help.guide') }}<span class="sr-only">{{ t('ui.newTab') }}</span>
         </a>
         <slot name="actions" />
       </div>
     </div>
-    <div v-if="$slots.default" class="mt-5"><slot /></div>
+    <div v-if="$slots.default" class="mt-4"><slot /></div>
   </header>
 </template>

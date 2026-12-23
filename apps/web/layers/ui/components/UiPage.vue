@@ -13,7 +13,7 @@ withDefaults(defineProps<{ width?: 'form' | 'page' | 'wide' | 'full'; as?: strin
 </script>
 
 <template>
-  <component :is="as" class="mx-auto w-full px-gutter py-6 lg:py-10" :class="{ form: 'max-w-form', page: 'max-w-page', wide: 'max-w-wide', full: '' }[width]">
+  <component :is="as" class="mx-auto w-full px-gutter py-5" :class="{ form: 'max-w-form', page: 'max-w-page', wide: 'max-w-wide', full: '' }[width]">
     <slot />
   </component>
 </template>
