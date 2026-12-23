@@ -6962,7 +6962,7 @@
       "pick": "Pick a campaign to see what it brought back",
       "ofDelivered": "{n} of delivered",
       "automations": "Automations that send templates are not campaigns: their messages are counted in",
-      "soFar": "These numbers are for the {n} newest campaigns. Load the rest for the whole period, or export all of them.",
+      "soFar": "These numbers are for the newest campaigns only ({n} so far). Load the rest for the whole period, or export all of them.",
       "moreFailed": "Couldn't load more campaigns. Try again."
     },
     "all": "All",

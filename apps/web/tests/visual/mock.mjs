@@ -641,7 +641,7 @@ function reportsPack(pathname, method, state, url = '') {
     return ok({ ...range, by: by ?? null, stages, rates: { contacted: 0.965, confirmed: past ? 0.785 : 0.821, delivered: 0.87, refused: past ? 0.132 : 0.103 }, groups })
   }
   if (pathname === '/analytics/agents') return ok({ ...range, scope: state === 'agentown' ? 'own' : 'all', agents: blank ? [] : state === 'agentown' ? [{ ...AGENT_ROWS[1], name: 'Abdo Sherif' }] : AGENT_ROWS })
-  if (pathname === '/analytics/campaigns') return ok(blank ? [] : CAMPAIGN_RESULTS(), { per_page: 100, next_cursor: blank || new URL(url).searchParams.get('cursor') ? null : 'more', prev_cursor: null })
+  if (pathname === '/analytics/campaigns') return { status: 200, body: { data: blank ? [] : CAMPAIGN_RESULTS(), meta: { per_page: 100, next_cursor: blank || new URL(url, 'http://x').searchParams.get('cursor') ? null : 'more', prev_cursor: null } } }
   if (/^\/analytics\/campaigns\/[^/]+\/results$/.test(pathname)) {
     const c = CAMPAIGN_RESULTS()[0]
     return ok({ ...c, attribution_days: 7, replied: 41, opted_out: 2, orders: 18, revenue_minor: 1_305_000, currency: 'EGP', cost_per_order_micros: Math.round(c.cost_micros / 18), local_estimate: egp(c.cost_micros) })
