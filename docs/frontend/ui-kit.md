@@ -74,7 +74,8 @@ All take the UI language: `const { locale } = useI18n()` → `locale.value`.
 | `intlLocale(locale)` | `'ar-EG-u-nu-latn'` / `'en-GB'`: only for a formatter the kit lacks |
 | `formatNumber(n, locale, options?)` | `1,234,567.5` |
 | `formatPercent(ratio, locale, digits = 1)` | `0.3333` → `33.3%`; `null` → `—` |
-| `formatMoney({ amount, currency }, locale)` | minor units: `125050` → `EGP 1,250.50` |
+| `formatMoney({ amount, currency }, locale)` | minor units: `125050` → `EGP 1,250.50`, in Arabic `1,250.50 ج.م` (it carries its own direction) |
+| `currencyLabel(currency, locale)` | the currency beside a field or in a title: `EGP`, in Arabic `ج.م` |
 | `formatDate(value, locale, 'short' \| 'medium' \| 'long', timeZone?)` | `14 Dec` / `14 Dec 2026` / `14 December 2026` |
 | `formatDateTime(value, locale, timeZone?)` | `14 Dec 2026, 15:04` |
 | `formatTime(value, locale, timeZone?)` | `15:04` |
