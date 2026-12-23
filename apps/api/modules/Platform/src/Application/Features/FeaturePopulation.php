@@ -23,12 +23,12 @@ final class FeaturePopulation
 {
     public function __construct(private readonly WorkspacePlans $plans) {}
 
-    /** @return array<string, State> workspace id => its state (lab workspaces left out) */
-    public function load(): array
+    /** @return array<string, State> workspace id => its state (lab workspaces left out, unless asked for) */
+    public function load(bool $withLab = false): array
     {
         $states = [];
-        foreach (Catalog::table('workspaces')->where('sandbox', false)->pluck('id') as $id) {
-            $states[(string) $id] = ['sandbox' => false, 'overrides' => [], 'picks' => [], 'plan' => null, 'plan_checked' => true];
+        foreach (Catalog::table('workspaces')->when(! $withLab, static fn ($q) => $q->where('sandbox', false))->get(['id', 'sandbox']) as $ws) {
+            $states[(string) $ws->id] = ['sandbox' => (bool) $ws->sandbox, 'overrides' => [], 'picks' => [], 'plan' => null];
         }
         foreach (Catalog::table('workspace_features')->get(['workspace_id', 'feature', 'enabled', 'ends_at', 'updated_at']) as $row) {
             if (isset($states[(string) $row->workspace_id])) {

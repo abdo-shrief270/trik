@@ -43,6 +43,12 @@ final readonly class Decision
         public ?string $since = null,
     ) {}
 
+    /** Decided by Trik HQ's rules (or an emergency off), not by config, an override or the lab. */
+    public function byRule(): bool
+    {
+        return ! in_array($this->rule, [self::DEFAULT, self::OVERRIDE, self::LAB], true);
+    }
+
     public function withNeed(string $need): self
     {
         return new self(false, self::NEEDS, $need, $this->since);

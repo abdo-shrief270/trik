@@ -5,14 +5,20 @@ declare(strict_types=1);
 use App\Support\Features\Features;
 use App\Support\Features\Memo;
 use App\Support\Sharding\Catalog;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Modules\Billing\Application\AccessCache;
+use Modules\Billing\Application\Plans;
+use Modules\Billing\Application\Subscriptions;
 use Modules\Platform\Application\Features\FeatureRules;
 use Modules\Platform\Application\StaffContext;
 use Modules\Platform\Domain\PlatformRole;
+use Modules\Workspaces\Application\FeatureViews;
 use Modules\Workspaces\Domain\WorkspaceRole;
 use Modules\Workspaces\Infrastructure\Notifications\FeatureNoticeMail;
 
@@ -141,4 +147,29 @@ it('shows an override\'s end date while it is on', function (): void {
     });
     $this->travelTo(CarbonImmutable::parse('2027-01-01T00:00:00Z'));
     expect(sellerItems($this->owner['headers'])['campaigns'])->toMatchArray(['view' => 'on', 'until' => '2027-01-15T00:00:00Z']);
+});
+
+it('never offers a plan the shop is already on, nor a plan that is no longer sold', function (): void {
+    app(TenantContext::class)->run($this->ws, function (): void {
+        app(Subscriptions::class)->ensure();
+        DB::table('billing_subscriptions')->where('workspace_id', $this->ws)->update(['status' => 'active', 'plan' => 'pro', 'trial_ends_at' => null]);
+        AccessCache::invalidate($this->ws);
+    });
+    $this->rules->change('upsell', ['percent' => 0], 'in steps'); // in its plan, but outside the step
+    expect(sellerItems($this->agent['headers']))->not->toHaveKey('upsell');
+
+    Catalog::table('billing_plans')->where('key', 'starter')->update(['active' => false]);
+    Plans::invalidate();
+    $this->rules->change('crm', ['state' => 'plans', 'plans' => ['starter', 'growth'], 'seller_view' => 'locked'], 'by plan');
+    expect(sellerItems($this->agent['headers'])['crm']['plan'])->toBe('growth');
+});
+
+it('tells everyone whose feature is on, however many wait for another one', function (): void {
+    Notification::fake();
+    $this->rules->change('crm', ['state' => 'picked', 'seller_view' => 'coming_soon'], 'soon');
+    foreach (['crm', 'instagram'] as $feature) {
+        inboxAs($this->agent['headers'])->postJson("/v1/workspace/features/{$feature}/notify")->assertOk();
+    }
+    $this->rules->pick('instagram', $this->ws, 'pilot seller');
+    expect(app(FeatureViews::class)->sendReadyNotices('https://app.test', 1))->toBe(1); // crm asked first and still waits
 });

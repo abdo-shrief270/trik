@@ -44,7 +44,7 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::put('workspaces/{workspace}/features/{feature}', [AccountsController::class, 'setFeature'])
             ->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('workspaces.features.update');
         // feature flags v2 (FLAGS.md): who gets each feature, app-wide. Reads for anyone who may view workspaces; changes
-        // need platform.flags.manage and a reason, app-wide ones a fresh code; the plan matrix is the owner's (plans)
+        // need platform.flags.manage, a reason and a fresh code (a pick too, like an override); the plan matrix is the owner's (plans)
         Route::get('features', [FeaturesController::class, 'index'])->middleware('can:platform.workspaces.view')->name('features.index');
         Route::get('features/releases', [FeaturesController::class, 'releases'])->middleware('can:platform.workspaces.view')->name('features.releases');
         Route::post('features/releases/pause', [FeaturesController::class, 'pauseReleases'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->name('features.releases.pause');
@@ -55,8 +55,8 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('features/{feature}', [FeaturesController::class, 'show'])->middleware('can:platform.workspaces.view')->where('feature', '[a-z_]{1,40}')->name('features.show');
         Route::post('features/{feature}/preview', [FeaturesController::class, 'preview'])->middleware('can:platform.flags.manage')->where('feature', '[a-z_]{1,40}')->name('features.preview');
         Route::patch('features/{feature}', [FeaturesController::class, 'update'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('features.update');
-        Route::put('features/{feature}/picks/{workspace}', [FeaturesController::class, 'pick'])->middleware('can:platform.flags.manage')->where('feature', '[a-z_]{1,40}')->name('features.picks.store');
-        Route::delete('features/{feature}/picks/{workspace}', [FeaturesController::class, 'unpick'])->middleware('can:platform.flags.manage')->where('feature', '[a-z_]{1,40}')->name('features.picks.destroy');
+        Route::put('features/{feature}/picks/{workspace}', [FeaturesController::class, 'pick'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('features.picks.store');
+        Route::delete('features/{feature}/picks/{workspace}', [FeaturesController::class, 'unpick'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('features.picks.destroy');
         foreach (['pause', 'resume', 'rollback', 'emergency-off', 'emergency-lift'] as $action) {
             Route::post("features/{feature}/{$action}", [FeaturesController::class, 'action'])->defaults('action', $action)
                 ->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name("features.{$action}");

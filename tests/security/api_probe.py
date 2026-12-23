@@ -1746,18 +1746,19 @@ r = patient("PUT", "/v1/admin/features/plans", HQ_ADMIN["admin"], body={"changes
 check("only the owner changes which plans include a feature", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 if args.redis:
     for m, path, body in [("PATCH", "/v1/admin/features/gulf", FF_CHANGE), ("POST", "/v1/admin/features/gulf/emergency-off", REASON),
+                          ("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", REASON), ("DELETE", f"/v1/admin/features/gulf/picks/{C['ws']}", REASON),
                           ("POST", "/v1/admin/features/releases/pause", REASON)]:
         r = patient(m, path, HQ_ADMIN["admin"], body=body)
-        check(f"an app-wide feature change needs a fresh step-up code: {m} {path}", r.status_code == 401 and "step-up-required" in r.text, f"{r.status_code} {r.text[:120]}")
+        check(f"a feature change or a pick needs a fresh step-up code: {m} {path}", r.status_code == 401 and "step-up-required" in r.text, f"{r.status_code} {r.text[:120]}")
 for forged in [{"state": "sideways", **REASON}, {"percent": 500, **REASON}, {"state": "plans", "plans": ["platinum"], **REASON},
                {"steps": [{"percent": 50}, {"percent": 20}], **REASON}, {"state": "everyone", "reason": "x"}, {"seller_view": "<script>", **REASON}]:
     r = patient("POST", "/v1/admin/features/gulf/preview", HQ_ADMIN["admin"], body=forged)
     check(f"a forged feature change is refused ({list(forged)[0]}: {str(list(forged.values())[0])[:20]})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
-r = patient("PUT", f"/v1/admin/features/gulf/picks/{uuid.uuid4()}", HQ_ADMIN["admin"], body=REASON)
+r = patient("PUT", f"/v1/admin/features/gulf/picks/{uuid.uuid4()}", HQ_OWNER["admin"], body=REASON)
 check("picking an unknown workspace is a 404", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
-r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_ADMIN["admin"], body={})
+r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_OWNER["admin"], body={})
 check("picking a customer needs a reason", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
-r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_ADMIN["admin"], body=REASON)
+r = patient("PUT", f"/v1/admin/features/gulf/picks/{C['ws']}", HQ_OWNER["admin"], body=REASON)
 check("staff pick a customer for a feature, audited", r.status_code == 200
       and sql(f"select count(*) from platform_audit_events where action = 'features.picked' and target_id = 'gulf' and workspace_id = '{C['ws']}'") == "1", f"{r.status_code} {r.text[:120]}")
 r = patient("GET", "/v1/admin/features/teleport", HQ_ADMIN["admin"])

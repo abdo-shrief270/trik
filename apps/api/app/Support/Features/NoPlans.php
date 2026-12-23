@@ -21,4 +21,9 @@ final class NoPlans implements WorkspacePlans
     {
         return [self::TRIAL];
     }
+
+    public function offered(): array
+    {
+        return [];
+    }
 }

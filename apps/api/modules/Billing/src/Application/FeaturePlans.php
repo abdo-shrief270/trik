@@ -8,6 +8,7 @@ use App\Support\Features\WorkspacePlans;
 use App\Support\Sharding\ShardDirectory;
 use App\Support\Sharding\Shards;
 use Illuminate\Database\DatabaseManager;
+use Modules\Billing\Domain\Plan;
 use stdClass;
 
 /**
@@ -51,16 +52,23 @@ final class FeaturePlans implements WorkspacePlans
 
     public function keys(): array
     {
-        $keys = [self::TRIAL];
-        $plans = $this->plans->all();
-        usort($plans, static fn ($a, $b): int => [$a->monthlyPrice, $a->key] <=> [$b->monthlyPrice, $b->key]);
-        foreach ($plans as $plan) {
-            if ($plan->key !== self::TRIAL) {
-                $keys[] = $plan->key;
-            }
-        }
+        return [self::TRIAL, ...self::cheapestFirst($this->plans->all())];
+    }
 
-        return $keys;
+    public function offered(): array
+    {
+        return self::cheapestFirst(array_values(array_filter($this->plans->all(), static fn (Plan $p): bool => $p->active)));
+    }
+
+    /**
+     * @param  list<Plan>  $plans
+     * @return list<string>
+     */
+    private static function cheapestFirst(array $plans): array
+    {
+        usort($plans, static fn (Plan $a, Plan $b): int => [$a->monthlyPrice, $a->key] <=> [$b->monthlyPrice, $b->key]);
+
+        return array_values(array_filter(array_map(static fn (Plan $p): string => $p->key, $plans), static fn (string $key): bool => $key !== self::TRIAL));
     }
 
     /** @return array{plan: string, until: string|null, period_end: string|null} */

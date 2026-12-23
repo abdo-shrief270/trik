@@ -10494,7 +10494,7 @@ export interface paths {
         get: operations["adminFeaturePlans"];
         /**
          * Change which plans include features
-         * @description Ticks and unticks plans per feature sold by plan (422 `feature-not-by-plan`, `unknown-plan`). Taking a feature out of a plan never cuts the workspaces that have it mid-period without a choice (`keep`). Owner only (platform.plans.manage), a reason and a fresh authenticator code. Audited as `features.plans_changed` with the preview.
+         * @description Ticks and unticks plans per feature sold by plan (422 `feature-not-by-plan`, `unknown-plan`). Taking a feature out of a plan never cuts the workspaces that have it mid-period without a choice (`keep`). Adding a feature to a plan without what it needs answers 409 `feature-needs` (with `needs`): tick both in one change. Owner only (platform.plans.manage), a reason and a fresh authenticator code. Audited as `features.plans_changed` with the preview.
          */
         put: operations["adminFeaturePlansUpdate"];
         post?: never;
@@ -10543,7 +10543,7 @@ export interface paths {
         head?: never;
         /**
          * Change who gets a feature
-         * @description A change now, at a date (`at`) or in steps (`steps`), and its labels (stage, what sellers without it see, expected date). Dates are evaluated when read: a release happens at its minute even if the scheduler is down. A change a need would keep off answers 409 `feature-needs` (with `needs`) unless `with_needs`, which widens each need in the same change. App-wide: a reason and a fresh authenticator code. Audited as `features.changed` with the preview. Returns the feature and `result`.
+         * @description A change now, at a date (`at`) or in steps (`steps`), and its labels (stage, what sellers without it see, expected date). Dates are evaluated when read: a release happens at its minute even if the scheduler is down. A change a need would keep off answers 409 `feature-needs` (with `needs`) unless `with_needs`, which widens each need in the same change. Taking a plan out of a feature sold by plan while workspaces on it have the feature answers 422 `choice-required`: use PUT /admin/features/plans, which asks what they keep. A percent is only lowered now, never at a later date (422 `steps-out-of-order`). App-wide: a reason and a fresh authenticator code. Audited as `features.changed` with the preview. Returns the feature and `result`.
          */
         patch: operations["adminFeatureUpdate"];
         trace?: never;
@@ -10559,7 +10559,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a change
-         * @description How many workspaces a change turns on and off (per feature it touches) once it has fully applied, and the needs that would keep it off, without saving. Same body as PATCH; `reason` optional.
+         * @description How many workspaces a change turns on and off (per feature it touches) once it has fully applied (`turns_off` also counts those who would lose it on the way, between steps), and the needs that would keep it off, without saving. Same body as PATCH; `reason` optional.
          */
         post: operations["adminFeaturePreview"];
         delete?: never;
@@ -10578,13 +10578,13 @@ export interface paths {
         get?: never;
         /**
          * Pick a customer
-         * @description The workspace gets the feature whatever its plan, outside the percent steps (its own override still wins, and so does an emergency off). A reason; audited as `features.picked`.
+         * @description The workspace gets the feature whatever its plan, outside the percent steps (its own override still wins, and so does an emergency off). A reason and a fresh authenticator code (`step-up-required`), like an override; audited as `features.picked`.
          */
         put: operations["adminFeaturePick"];
         post?: never;
         /**
          * Remove a picked customer
-         * @description 404 `not-picked` when it isn't one. A reason; audited as `features.unpicked`.
+         * @description 404 `not-picked` when it isn't one. A reason and a fresh authenticator code (`step-up-required`); audited as `features.unpicked`.
          */
         delete: operations["adminFeatureUnpick"];
         options?: never;
@@ -10711,7 +10711,7 @@ export interface paths {
         head?: never;
         /**
          * Reschedule a change
-         * @description Move a change that hasn't happened yet (or is waiting for a resume) to `at` (404 `unknown-change`, 409 `change-applied`). A reason and a fresh authenticator code; audited as `features.rescheduled` with from and to.
+         * @description Move a change that hasn't happened yet (or is waiting for a resume) to `at` (404 `unknown-change`, 409 `change-applied`, 422 `steps-out-of-order` past a step with a higher percent or before one with a lower). A reason and a fresh authenticator code; audited as `features.rescheduled` with from and to.
          */
         patch: operations["adminFeatureReschedule"];
         trace?: never;
@@ -44343,6 +44343,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description See the codes in the description. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
             422: components["responses"]["ValidationFailed"];
         };

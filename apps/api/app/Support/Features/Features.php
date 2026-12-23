@@ -18,7 +18,8 @@ use Throwable;
  *  4. the feature's **rule** (platform_feature_rules and its changes, Registry): off, picked customers, by plan (the
  *     workspace's plan, WorkspacePlans; picked customers too) or everyone, each in percent steps (Rollout);
  *  5. no rule: the config default, `trik.features.*`: 'all', 'none', or a comma-separated list of workspace ids.
- * Then, for a feature with a rule, every feature it needs (Dependencies) must be on, or it is off.
+ * Then every feature it needs (Dependencies) must be on, or it is off: for a feature whose rule decides (any state but
+ * "default"), and for any feature when a rule or an emergency off is what turned the need off.
  * With empty v2 tables every answer is exactly what it was before (overrides, the lab, config).
  *
  * A workspace's overrides, picks, sandbox flag and plan are cached in the shared cache (Redis) for 5 minutes under a
@@ -105,9 +106,12 @@ final class Features
         $now ??= Registry::now();
         $rule = $rules[$feature] ?? null;
         $decision = self::base($feature, $workspaceId, $state, $rule, $now);
-        if ($decision->on && $rule !== null) {
+        if ($decision->on) {
+            // a rule that only labels, pauses or picks (state "default") decides nothing: its feature behaves as today
+            $managed = $rule !== null && $rule->state !== Rule::STATE_DEFAULT;
             foreach (Dependencies::needs($feature) as $need) {
-                if (! self::resolve($need, $workspaceId, $state, $rules, $memo, $now)->on) {
+                $needed = self::resolve($need, $workspaceId, $state, $rules, $memo, $now);
+                if (! $needed->on && ($managed || $needed->byRule())) {
                     $decision = $decision->withNeed($need);
                     break;
                 }
@@ -143,7 +147,13 @@ final class Features
             // picked customers are outside the steps, on any plan
             return new Decision(true, Decision::PICKED, null, self::date(max($rule->changedAt ?? 0, $state['picks'][$feature] ?? 0) ?: null));
         }
-        if ($rule->state === Rule::STATE_PICKED || $workspaceId === null) {
+        if ($workspaceId === null) {
+            // system work outside a workspace: on once everyone has it, as config 'all' answers
+            return $rule->state === Rule::STATE_EVERYONE && $rule->percent >= 100
+                ? new Decision(true, Decision::EVERYONE, null, $since)
+                : new Decision(false, Decision::NOT_PICKED, null, $since);
+        }
+        if ($rule->state === Rule::STATE_PICKED) {
             return new Decision(false, Decision::NOT_PICKED, null, $since);
         }
         $rollout = static fn (string $rule_, ?string $detail): Decision => Rollout::in($feature, $workspaceId, $rule->percent)
@@ -194,12 +204,19 @@ final class Features
             return $memo;
         }
         $epoch = Memo::epoch();
-        /** @var State $state */
-        $state = Generational::remember(self::NAME, $workspaceId, self::TTL, static fn (): array => self::load($workspaceId));
-        if (! ($state['plan_checked'] ?? true) && Registry::soldByPlan()) {
-            // cached before any feature was sold by plan: read the plan now (until this entry is replaced)
-            $state['plan'] = app(WorkspacePlans::class)->of($workspaceId);
-            $state['plan_checked'] = true;
+        try {
+            /** @var State $state */
+            $state = Generational::remember(self::NAME, $workspaceId, self::TTL, static fn (): array => self::load($workspaceId));
+            if (! ($state['plan_checked'] ?? true) && Registry::soldByPlan()) {
+                // cached before any feature was sold by plan: loaded again, with the plan, once for everyone
+                $state = self::load($workspaceId);
+                self::refresh($workspaceId);
+            }
+        } catch (PlanUnavailable $e) {
+            // the plan is on the workspace's shard: when it can't be read, features not sold by plan answer as always,
+            // those sold by plan are off, and nothing is cached beyond this request
+            report($e);
+            $state = $e->state;
         }
         Memo::put($key, $state, $epoch);
 
@@ -207,35 +224,52 @@ final class Features
     }
 
     /**
-     * Two catalog queries (overrides; the sandbox flag with the picks) and, only when some feature is sold by plan, the
-     * plan from the workspace's shard.
-     *
      * @return State
+     *
+     * @throws PlanUnavailable when only the plan can't be read (with the rest of the state)
      */
     public static function load(string $workspaceId): array
     {
+        // one statement (this runs on the first request after any change, inside other modules' query budgets)
+        $row = Catalog::selectOne(<<<'SQL'
+            select (select w.sandbox from workspaces w where w.id = ?) as sandbox,
+                (select json_agg(json_build_object('feature', f.feature, 'enabled', f.enabled,
+                    'ends_at', floor(extract(epoch from f.ends_at))::bigint, 'updated_at', floor(extract(epoch from f.updated_at))::bigint))
+                    from workspace_features f where f.workspace_id = ?) as overrides,
+                (select json_agg(json_build_object('feature', p.feature, 'added_at', floor(extract(epoch from p.added_at))::bigint))
+                    from platform_feature_picks p where p.workspace_id = ?) as picks
+            SQL, [$workspaceId, $workspaceId, $workspaceId]);
         $overrides = [];
-        foreach (Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->get(['feature', 'enabled', 'ends_at', 'updated_at']) as $o) {
-            $overrides[(string) $o->feature] = ['enabled' => (bool) $o->enabled, 'ends_at' => Registry::ts($o->ends_at), 'updated_at' => Registry::ts($o->updated_at)];
+        foreach (Registry::rows($row->overrides ?? null) as $o) {
+            $overrides[(string) $o['feature']] = ['enabled' => (bool) $o['enabled'], 'ends_at' => Registry::int($o['ends_at']), 'updated_at' => Registry::int($o['updated_at'])];
         }
-        // the sandbox flag and the workspace's picks in one query
-        $row = Catalog::table('workspaces')->where('id', $workspaceId)
-            ->selectRaw("(select coalesce(json_agg(json_build_object('feature', p.feature, 'added_at', p.added_at)), '[]'::json) from platform_feature_picks p where p.workspace_id = workspaces.id) as picks")
-            ->addSelect('sandbox')->first();
         $picks = [];
-        foreach (json_decode((string) ($row->picks ?? '[]'), true) ?: [] as $p) {
-            $picks[(string) $p['feature']] = Registry::ts($p['added_at'] ?? null);
+        foreach (Registry::rows($row->picks ?? null) as $p) {
+            $picks[(string) $p['feature']] = Registry::int($p['added_at']);
         }
-        $byPlan = Registry::soldByPlan();
 
-        return [
-            'sandbox' => (bool) ($row->sandbox ?? false),
-            'overrides' => $overrides,
-            'picks' => $picks,
-            // no feature is sold by plan: no need to ask the shard (state() reloads once one is)
-            'plan' => $byPlan ? app(WorkspacePlans::class)->of($workspaceId) : null,
-            'plan_checked' => $byPlan,
-        ];
+        $state = ['sandbox' => (bool) ($row->sandbox ?? false), 'overrides' => $overrides, 'picks' => $picks, 'plan' => null, 'plan_checked' => true];
+        if (! Registry::soldByPlan()) {
+            // nothing is sold by plan: no need to ask the shard (state() loads again once something is)
+            return [...$state, 'plan_checked' => false];
+        }
+        try {
+            $state['plan'] = app(WorkspacePlans::class)->of($workspaceId);
+        } catch (Throwable $e) {
+            throw new PlanUnavailable($state, $e);
+        }
+
+        return $state;
+    }
+
+    /** Drops an entry cached without the plan: the next read caches one with it. A cache that is down keeps nothing anyway. */
+    private static function refresh(string $workspaceId): void
+    {
+        try {
+            Generational::bump(self::NAME, $workspaceId);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /** Call in the transaction that changes a workspace's overrides, picks or sandbox flag (bumps again after commit). */

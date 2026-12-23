@@ -7,9 +7,9 @@ namespace App\Support\Features;
 use LogicException;
 
 /**
- * What a feature needs to be useful, declared in code (FLAGS.md, "Rollout"). A feature managed by a rule (a row in
- * platform_feature_rules) whose need resolves to off resolves to off, with that need as the reason. A feature without a
- * rule keeps today's behaviour (config and overrides only), so deploying this changes nothing.
+ * What a feature needs to be useful, declared in code (FLAGS.md, "Rollout"). A feature whose need resolves to off
+ * resolves to off, with that need as the reason, once Trik HQ's rules decide either of the two: a feature without a rule
+ * whose need is off by config or by an override keeps today's behaviour, so deploying this changes nothing.
  * No cycles: DependenciesTest walks the graph.
  */
 final class Dependencies
