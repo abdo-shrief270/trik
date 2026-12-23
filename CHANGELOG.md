@@ -370,6 +370,33 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   confirmation more than the bundle + the cap could go out (billing already stopped at the cap). Migration
   `2026_12_31_000700_billing_usage_gate_unsent` widens the check.
 
+### Fixed (billing, team, contacts and privacy review follow-ups, 2026-12-22)
+- **The overage cap decision writes nothing it doesn't need** (behind `billing`). The meter's insert is `on conflict do
+  nothing` (the former no-op `do update` wrote a new row version of the order on every decision); the order's own entry
+  time comes from the insert or its row in the same statement, with a second statement only when another worker counted
+  it after the statement's snapshot (or for the store's history). A new COD order the gate just decided no longer runs
+  the `unsent` mark's `update … where gate is null` (`DecidedOrders`, a scoped hint), and an unchanged decision (a
+  redelivery) writes nothing. Same lock order, same results; query-count and row-version tests.
+- **Upgrade proration uses the term's real length** (behind `billing`). Anchored on the 29th–31st, the start of a term
+  was taken as "its end minus a month" (the February term of a 31 January anchor started on 28 January); it now comes
+  from the anchor (`Subscriptions::termStart`), monthly and yearly.
+- **Checkout pages are allow-listed** (behind `billing`). The URL a gateway answers must be https on a host in
+  `billing.checkout_hosts.<gateway>` (the fake gateway's: the web app's own); otherwise the payment fails
+  `checkout-url-rejected` and the seller gets 503 `gateway-unavailable`. **The billing webhook is throttled** (600 a
+  minute per IP, like the payment and courier webhooks).
+- **A merge undo raced by a new conversation answers 409 `merge-undo-new-conversation`** instead of a 500 (a message
+  that read the merged-away customer just before the merge committed). The merged contacts' timeline lookup filters by
+  workspace explicitly (not only by row-level security).
+- **A re-created contact and its opt-out commit together** (the tombstone follow-up): outside a transaction the
+  contact was committed a moment before its opt-out was given back.
+- **`App\Support\Privacy\PhoneInText`**: a phone matcher for erasures over free text (spaced and prefixed forms, token
+  boundaries, the same pattern in PHP and PostgreSQL). Commerce's and Developer's webhook-log erasures are to switch to
+  it in their own follow-up track.
+- Already on main and only checked: commission hidden from target setters (#588), the HQ currency override without a
+  trial and the renewal note for a pending plan not sold (#591, #598), the CSV formula escaping after leading spaces
+  (`SpreadsheetCell`), the tombstone lookup in the insert's statement, the set-based re-key and its base64 message
+  (#588, #589), the CSV import's real CSV reader. A flaky test (`ShopifyPrivacyTest`) orders its audit lines by id too.
+
 ### Fixed (billing, #591 follow-ups)
 - **The overage cap is decided exactly at its boundary.** Two orders already on the meter but not decided could both be
   held back while the cap still had room (each counted the other). A decision now counts only the orders let through

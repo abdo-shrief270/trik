@@ -9291,7 +9291,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a merge
-         * @description Requires `contacts.contacts.merge`. Within the window (409 `merge-undo-expired`), and only while the customer was not merged again (409 `merge-undo-blocked`: undo the later one first). Everything moved goes back; fields the merge filled are cleared unless edited since; opt-outs stay (the ledger is append-only). Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         * @description Requires `contacts.contacts.merge`. Within the window (409 `merge-undo-expired`), and only while the customer was not merged again (409 `merge-undo-blocked`: undo the later one first), and while no new conversation was started for the merged-away customer by a message that raced the merge (409 `merge-undo-new-conversation`). Everything moved goes back; fields the merge filled are cleared unless edited since; opt-outs stay (the ledger is append-only). Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
          */
         post: operations["undoContactMerge"];
         delete?: never;

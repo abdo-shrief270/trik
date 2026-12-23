@@ -80,6 +80,17 @@ return [
         ],
     ],
 
+    // The hosts a gateway's checkout page may be on (follow-up 2026-12-22): Trik sends the payer to `checkout.url`, so
+    // a URL on any other host, or not https, is refused (the payment fails `checkout-url-rejected`, the seller gets 503
+    // gateway-unavailable). Exact host names, per gateway; BILLING_CHECKOUT_HOSTS_<GATEWAY> (comma-separated) replaces a
+    // list. The fake gateway's page is the web app's own (FRONTEND_URL's host, http allowed outside production). The
+    // real gateways' lists are to be confirmed against each merchant account (no live checkout yet: #149).
+    'checkout_hosts' => [
+        'paymob' => array_values(array_filter(explode(',', (string) env('BILLING_CHECKOUT_HOSTS_PAYMOB', 'accept.paymob.com')))),
+        'fawry' => array_values(array_filter(explode(',', (string) env('BILLING_CHECKOUT_HOSTS_FAWRY', 'atfawry.com,www.atfawry.com')))),
+        'instapay' => array_values(array_filter(explode(',', (string) env('BILLING_CHECKOUT_HOSTS_INSTAPAY', '')))),
+    ],
+
     'meter' => [
         // An order placed more than this many days before it entered Trik is a store's history (the backfill), not a
         // processed order: not counted. Abdo decides.

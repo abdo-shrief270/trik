@@ -30,6 +30,13 @@ a daily purge (#294, flag `retention`).
 | Developer logs | Exports one-time codes sent to the number (when and how, never the code) and how many webhook deliveries named it; `customer_erase` deletes both. |
 | Address requests (Confirmation) | `customer_erase` also clears the phone kept on confirmation runs. |
 
+**Finding a number in free text** (stored webhook payloads, delivery bodies): `App\Support\Privacy\PhoneInText`
+(follow-up 2026-12-22) matches the number as written (`+20 101 234 5678`, `0020-…`, `010 1234 5678`, `(010) 1234-5678`,
+a JSON-escaped tab) on token boundaries, so run-together digits (an order number, a timestamp) never match. The same
+pattern works in PHP (`matches()`) and in PostgreSQL (`payload::text ~ ?`, `pattern()`). Commerce's webhook-log erasure
+(today: every digit stripped, the national digits anywhere) and Developer's delivery erasure (today: the unspaced number
+only) are to move to it; those modules belong to other follow-up tracks.
+
 ### Direct requests (#293, flag `data_requests`)
 
 `POST /v1/compliance/requests` (owners and admins, `compliance.requests.create`, `Idempotency-Key`) records a customer's

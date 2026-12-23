@@ -95,12 +95,13 @@ final class AccessCache implements BillingGate
         // second writes the decision (`gate`) under the same lock. So two orders at the boundary can't both take the
         // last extra order (never over the cap), and can't both be held back while the cap still has room. Held-back
         // orders don't count: they don't use the room, and they are not billed (UsageMeter::billable).
-        return app(TenantContext::class)->run($workspaceId, fn (): bool => DB::transaction(function () use ($workspaceId, $orderId): bool {
+        /** @var bool|null $blocked */
+        $blocked = app(TenantContext::class)->run($workspaceId, fn (): ?bool => DB::transaction(function () use ($workspaceId, $orderId): ?bool {
             $row = DB::table('billing_subscriptions')->where('workspace_id', $workspaceId)->lockForUpdate()
                 ->first(['status', 'plan', 'terms', 'period_start', 'period_end', 'overage_mode', 'overage_cap', 'overage_carry']);
             if ($row === null || ! in_array((string) $row->status, [SubscriptionStatus::Active->value, SubscriptionStatus::PastDue->value], true)
                 || $row->overage_mode === 'allow' || $row->period_start === null || $row->period_end === null) {
-                return false;
+                return null;
             }
             $from = CarbonImmutable::parse((string) $row->period_start);
             $cap = $row->overage_mode === 'cap' ? max(0, (int) $row->overage_cap) : 0;
@@ -114,15 +115,26 @@ final class AccessCache implements BillingGate
 
             return $blocked;
         }));
+        if ($blocked === null) {
+            return false;
+        }
+        // committed: the listener after the engine's needs no statement for this order
+        app(DecidedOrders::class)->add($orderId);
+
+        return $blocked;
     }
 
     /**
      * A new order the confirmation engine didn't send for confirmation (UsageListener, after the engine's own listener):
      * with cap or block in a paid term, it is marked on the meter so the overage decisions count it whenever it entered
-     * (#147 polish: the cap is exact). Nothing with allow or in the trial (one cached state read).
+     * (#147 polish: the cap is exact). Nothing with allow or in the trial (one cached state read), and no statement for
+     * an order whose decision was just written in this dispatch (DecidedOrders: it was sent, or held back, never unsent).
      */
     public function confirmationNotSent(string $workspaceId, string $orderId): void
     {
+        if (app(DecidedOrders::class)->pull($orderId)) {
+            return;
+        }
         if ($this->capMayApply($workspaceId)) {
             app(TenantContext::class)->run($workspaceId, fn () => app(UsageMeter::class)->markUnsent($orderId));
         }
