@@ -10,10 +10,12 @@ use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Modules\Platform\Application\AccountActions;
 use Modules\Platform\Application\Diagnostics;
 use Modules\Platform\Application\Overview;
 use Modules\Platform\Application\UserDirectory;
+use Modules\Platform\Application\WorkspaceAudit;
 use Modules\Platform\Application\WorkspaceDirectory;
 use Modules\Platform\Application\WorkspaceFeatures;
 use stdClass;
@@ -30,12 +32,21 @@ final class AccountsController
 
     public function workspaces(Request $request, WorkspaceDirectory $directory): JsonResponse
     {
-        $data = $request->validate(['q' => ['sometimes', 'nullable', 'string', 'max:120'], 'include_lab' => ['sometimes', 'boolean']]);
+        $data = $request->validate([
+            'q' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'include_lab' => ['sometimes', 'boolean'],
+            'plan' => ['sometimes', 'nullable', 'string', 'regex:/^([a-z][a-z0-9_-]{1,31}|none)$/'],
+            'state' => ['sometimes', 'nullable', Rule::in(WorkspaceDirectory::STATES)],
+            'needs_look' => ['sometimes', 'boolean'],
+        ]);
 
-        $page = $directory->search($data['q'] ?? null, (bool) ($data['include_lab'] ?? false), CursorPage::perPage($request), CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
-        $metrics = $directory->metrics(array_values($page->items()));
+        $page = $directory->search($data['q'] ?? null, (bool) ($data['include_lab'] ?? false), CursorPage::perPage($request),
+            CursorPage::cursor($request, ['w.created_at' => 'datetime', 'w.id' => 'uuid']), $data['plan'] ?? null, $data['state'] ?? null, (bool) ($data['needs_look'] ?? false));
+        $rows = array_values($page->items());
+        $metrics = $directory->metrics($rows);
+        $signals = $directory->signals($rows);
 
-        return CursorPage::response($page, fn (stdClass $row): array => $directory->present($row, $metrics));
+        return CursorPage::response($page, fn (stdClass $row): array => $directory->present($row, $metrics, $signals));
     }
 
     public function workspace(string $workspace, WorkspaceDirectory $directory): JsonResponse
@@ -62,11 +73,27 @@ final class AccountsController
     }
 
     /** Milestones, problems, team events and staff actions, newest first (#421). */
-    public function timeline(string $workspace, WorkspaceDirectory $directory, Diagnostics $diagnostics): JsonResponse
+    public function timeline(Request $request, string $workspace, WorkspaceDirectory $directory, Diagnostics $diagnostics): JsonResponse
     {
+        $group = $request->validate(['group' => ['sometimes', 'nullable', Rule::in(Diagnostics::GROUPS)]])['group'] ?? null;
         $this->requireWorkspace($workspace, $directory);
 
-        return response()->json(['data' => $diagnostics->timeline($workspace)]);
+        return response()->json(['data' => $diagnostics->timeline($workspace, $group)]);
+    }
+
+    /** Staff and team actions on one workspace, merged, newest first (ui-refresh H28). */
+    public function audit(Request $request, string $workspace, WorkspaceDirectory $directory, WorkspaceAudit $audit): JsonResponse
+    {
+        $in = $request->validate([
+            'who' => ['sometimes', Rule::in(WorkspaceAudit::WHO)],
+            'action' => ['sometimes', 'string', 'max:80', 'regex:/^[a-z0-9_.]+$/'],
+            'days' => ['sometimes', 'integer', 'min:1', 'max:730'],
+        ]);
+        $this->requireWorkspace($workspace, $directory);
+        $page = $audit->page($workspace, $in['who'] ?? 'all', $in['action'] ?? null, isset($in['days']) ? (int) $in['days'] : null,
+            CursorPage::perPage($request), CursorPage::cursor($request, ['e.at' => 'datetime', 'e.id' => 'uuid']));
+
+        return CursorPage::response($page, WorkspaceAudit::present(...));
     }
 
     /** Recent sends per number (recipient masked, no text), store problems, failed and escalated confirmations (#421). */
@@ -125,6 +152,7 @@ final class AccountsController
             'suspend' => $actions->suspendUser($user, $reason),
             'reactivate' => $actions->reactivateUser($user, $reason),
             'revoke-sessions' => ['revoked' => $actions->revokeSessions($user, $reason)],
+            'unlock' => ['was_locked' => $actions->unlockSignIn($user, $reason)],
             'resend-verification' => ['sent' => $actions->resendVerification($user, $reason)],
             'reset-two-factor' => $actions->resetTwoFactor($user, $reason, $request->validate([
                 'identity_checks' => ['required', 'array:email_code,whatsapp_code'],
@@ -152,9 +180,12 @@ final class AccountsController
 
     public function users(Request $request, UserDirectory $directory): JsonResponse
     {
-        $data = $request->validate(['q' => ['sometimes', 'nullable', 'string', 'max:120']]);
+        $data = $request->validate([
+            'q' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'filter' => ['sometimes', 'nullable', Rule::in(UserDirectory::FILTERS)],
+        ]);
 
-        $page = $directory->search($data['q'] ?? null, CursorPage::perPage($request), CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
+        $page = $directory->search($data['q'] ?? null, CursorPage::perPage($request), CursorPage::cursor($request, ['u.created_at' => 'datetime', 'u.id' => 'uuid']), $data['filter'] ?? null);
 
         return CursorPage::response($page, fn (stdClass $row): array => $directory->present($row));
     }

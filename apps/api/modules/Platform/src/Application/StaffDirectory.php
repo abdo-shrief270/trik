@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Sharding\Catalog;
+use Illuminate\Support\Carbon;
 use Modules\Identity\Application\StaffCredentials;
 use Modules\Platform\Domain\PlatformRole;
+use Modules\Platform\Infrastructure\Models\AuditEvent;
 use Modules\Platform\Infrastructure\Models\Staff;
+use Modules\Platform\Infrastructure\PlatformGate;
 
 /**
  * Who is platform staff (ADR 0013 §2). Granting and revoking happen only through `trik:staff` on the server; no HTTP
@@ -66,18 +69,49 @@ final class StaffDirectory
         });
     }
 
-    /** @return list<array{user_id: string, name: string|null, email: string|null, role: string, granted_by: string, granted_at: string, note: string|null}> */
+    /**
+     * Active staff, with two-step sign-in and when each was last active in HQ (their newest audit row: every admin
+     * request writes one; the per-staff index answers it).
+     *
+     * @return list<array{user_id: string, name: string|null, email: string|null, role: string, granted_by: string, granted_at: string, note: string|null, two_factor: bool, last_active_at: string|null}>
+     */
     public function active(): array
     {
         return array_values(Staff::query()->whereNull('revoked_at')->orderBy('granted_at')->get()
             ->map(function (Staff $s): array {
                 $p = $this->identity->profile($s->user_id);
+                $last = AuditEvent::query()->where('staff_user_id', $s->user_id)->max('at');
 
                 return [
                     'user_id' => $s->user_id, 'name' => $p['name'] ?? null, 'email' => $p['email'] ?? null, 'role' => $s->role->value,
                     'granted_by' => $s->granted_by, 'granted_at' => $s->granted_at->toIso8601String(), 'note' => $s->note,
+                    'two_factor' => $this->identity->twoFactorEnabled($s->user_id),
+                    'last_active_at' => $last !== null ? Carbon::parse((string) $last)->utc()->toIso8601String() : null,
                 ];
             })->all());
+    }
+
+    /**
+     * What each role may do (ui-refresh H18), from PlatformRole: every permission of the catalogue with its
+     * description and, per role, whether the role holds it (the owner's `platform.*` holds all). Read from the code,
+     * so the table HQ shows can't drift from what the gate answers.
+     *
+     * @return array{roles: list<string>, permissions: list<array{key: string, description: string, roles: array<string, bool>}>}
+     */
+    public static function roleMap(): array
+    {
+        $roles = PlatformRole::cases();
+        $registry = PlatformGate::registry(); // the gate's own answer
+        $permissions = [];
+        foreach (PlatformRole::PERMISSIONS as $key => $description) {
+            $held = [];
+            foreach ($roles as $role) {
+                $held[$role->value] = $registry->allows($role->grants(), $key);
+            }
+            $permissions[] = ['key' => $key, 'description' => $description, 'roles' => $held];
+        }
+
+        return ['roles' => array_map(fn (PlatformRole $r): string => $r->value, $roles), 'permissions' => $permissions];
     }
 
     /**

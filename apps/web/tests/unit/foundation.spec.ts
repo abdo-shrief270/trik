@@ -305,7 +305,16 @@ describe('feature states (M9)', () => {
       { key: 'reports', view: 'on', new_since: '2026-12-20T00:00:00Z', seen: false },
       { key: 'broken', view: 'whatever' }, null, 7,
     ] })
-    expect(list.campaigns).toEqual({ view: 'locked', plan: 'Growth', newSince: null, seen: true, expected: null })
+    const rest = { badge: null, until: null, notify: false, upgradeRequested: false, hiddenForTeam: false, canHide: false }
+    expect(list.campaigns).toEqual({ view: 'locked', plan: 'Growth', newSince: null, seen: true, expected: null, ...rest })
+    // the contract's own shape (WorkspaceFeatureItem): `items`, `feature`, and the plan's key
+    expect(parseFeatureDetails({ features, items: [
+      { feature: 'campaigns', view: 'locked', plan: 'growth', seen: true, notify: false, upgrade_requested: true, hidden_for_team: false, can_hide: false },
+      { feature: 'profit', view: 'on', badge: 'beta', plan: null, until: '2027-01-15T00:00:00Z', seen: false, notify: false, upgrade_requested: false, hidden_for_team: true, can_hide: true },
+    ] })).toEqual({
+      campaigns: { view: 'locked', plan: 'Growth', newSince: null, seen: true, expected: null, ...rest, upgradeRequested: true },
+      profit: { view: 'on', plan: null, newSince: null, seen: false, expected: null, ...rest, badge: 'beta', until: '2027-01-15T00:00:00Z', hiddenForTeam: true, canHide: true },
+    })
     expect(list.risk).toMatchObject({ view: 'coming_soon', expected: '2027-01-19' })
     expect(list.broken).toBeUndefined()
     expect(parseFeatureDetails({ features, details: { campaigns: { view: 'locked', plan: { name: 'Growth' } } } }).campaigns!.plan).toBe('Growth')
@@ -316,13 +325,13 @@ describe('feature states (M9)', () => {
     expect(featureView(features, list, 'risk')).toBe('coming_soon')
     expect(featureView(features, list, 'reports')).toBe('on')
     // the server's `false` is never shown as on, whatever a detail says; and absent from the new list means hidden
-    expect(featureView(features, { campaigns: { view: 'on', plan: null, newSince: null, seen: true, expected: null } }, 'campaigns')).toBe('hidden')
+    expect(featureView(features, { campaigns: { ...list.campaigns!, view: 'on' } }, 'campaigns')).toBe('hidden')
     expect(featureView(features, { inbox: list.campaigns! }, 'campaigns')).toBe('hidden')
   })
 
   it('marks a feature New for 14 days, until the person opens it', () => {
     const now = Date.parse('2026-12-23T00:00:00Z')
-    const fresh = { view: 'on' as const, plan: null, newSince: '2026-12-20T00:00:00Z', seen: false, expected: null }
+    const fresh = { ...parseFeatureDetails({ items: [{ feature: 'x', view: 'on' }] }).x!, newSince: '2026-12-20T00:00:00Z', seen: false }
     expect(featureIsNew(fresh, now)).toBe(true)
     expect(featureIsNew({ ...fresh, seen: true }, now)).toBe(false)
     expect(featureIsNew({ ...fresh, newSince: '2026-12-01T00:00:00Z' }, now)).toBe(false)

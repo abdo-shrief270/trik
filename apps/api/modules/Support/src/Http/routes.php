@@ -25,4 +25,10 @@ Route::prefix('admin/desk')->middleware(['platform', 'platform.audit'])->name('d
     Route::post('tickets/{ticket}/messages', [DeskController::class, 'post'])->middleware('can:platform.desk.reply')->name('tickets.messages');
     Route::patch('tickets/{ticket}', [DeskController::class, 'update'])->middleware('can:platform.desk.reply')->name('tickets.update');
     Route::get('agents', [DeskController::class, 'agents'])->middleware('can:platform.desk.view')->name('agents');
+    // ui-refresh H8, H9: a support access link on the ticket; saved replies
+    Route::post('tickets/{ticket}/support-access', [DeskController::class, 'access'])->middleware('can:platform.support.session')->name('tickets.support-access');
+    Route::get('saved-replies', [DeskController::class, 'savedReplies'])->middleware('can:platform.desk.view')->name('saved-replies.index');
+    Route::post('saved-replies', [DeskController::class, 'createSavedReply'])->middleware('can:platform.desk.reply')->name('saved-replies.store');
+    Route::patch('saved-replies/{reply}', [DeskController::class, 'updateSavedReply'])->middleware('can:platform.desk.reply')->name('saved-replies.update');
+    Route::delete('saved-replies/{reply}', [DeskController::class, 'deleteSavedReply'])->middleware('can:platform.desk.assign')->name('saved-replies.destroy');
 });

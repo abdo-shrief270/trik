@@ -6,6 +6,8 @@ namespace Modules\Identity\Application;
 
 use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Identity\Infrastructure\Notifications\AccountNotice;
@@ -90,6 +92,27 @@ final class AccountAdministration
         $user = $this->user($userId);
 
         return ['suspended_at' => $user->suspended_at?->toIso8601String(), 'suspended_reason' => $user->suspended_reason];
+    }
+
+    /** The account-wide sign-in limiter's key (LoginRequest: 20 failures an hour, any IP). */
+    public static function signInLockKey(string $email): string
+    {
+        return 'login-account:'.sha1(Str::lower($email));
+    }
+
+    /**
+     * Ends a sign-in lock now (ui-refresh H7): clears the account-wide limiter and its mirror on the user
+     * (`sign_in_locked_until`). Returns whether the account was locked. The per-IP limiter (5 a minute) is left alone.
+     */
+    public function unlockSignIn(string $userId): bool
+    {
+        $user = $this->user($userId);
+        $key = self::signInLockKey($user->email);
+        $locked = RateLimiter::tooManyAttempts($key, 20) || ($user->sign_in_locked_until !== null && $user->sign_in_locked_until->isFuture());
+        RateLimiter::clear($key);
+        $user->forceFill(['sign_in_locked_until' => null])->save();
+
+        return $locked;
     }
 
     private function user(string $userId): User
