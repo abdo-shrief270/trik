@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Channels\Application;
 
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -14,7 +15,7 @@ use Modules\Inbox\Application\ConversationReader;
 /** Where a conversation's customer came from (#139, #243): their newest chat link or ad entry. */
 final class ConversationSources
 {
-    public function __construct(private readonly ConversationReader $conversations) {}
+    public function __construct(private readonly ConversationReader $conversations, private readonly TenantContext $tenant) {}
 
     /**
      * @return array<string, mixed>|null null when nothing is known
@@ -34,9 +35,9 @@ final class ConversationSources
     {
         $row = DB::selectOne(
             "select t.kind, t.at, t.campaign_id, t.ad, l.id as link_id, l.name as link_name, l.source as link_source
-             from channels_touches t left join channels_chat_links l on l.id = t.chat_link_id
-             where t.contact_id = ? and t.kind in ('chat_link', 'ad') order by t.at desc limit 1",
-            [$contactId],
+             from channels_touches t left join channels_chat_links l on l.id = t.chat_link_id and l.workspace_id = t.workspace_id
+             where t.workspace_id = ?::uuid and t.contact_id = ? and t.kind in ('chat_link', 'ad') order by t.at desc limit 1",
+            [$this->tenant->require(), $contactId],
         );
         if ($row === null) {
             return null;

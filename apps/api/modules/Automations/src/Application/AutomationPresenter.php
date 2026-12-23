@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Modules\Automations\Application;
 
 use App\Support\Privacy\PersonalDataMask;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Modules\Automations\Domain\NameMask;
 use Modules\Automations\Infrastructure\Models\Automation;
 use Modules\Automations\Infrastructure\Models\AutomationVersion;
 use Modules\Automations\Infrastructure\Models\Run;
@@ -14,8 +17,8 @@ use Modules\Contacts\Application\ContactDirectory;
 use Modules\MessageCosts\Application\LocalEstimate;
 
 /**
- * The API's shapes: automations (with their live runs, one query a page), versions, runs (the customer's name and their
- * phone masked without `contacts.pii.view`, #85) and a run's steps with their estimated cost.
+ * The API's shapes: automations (with their live runs, one query a page), versions, runs (the customer's phone masked
+ * without `contacts.pii.view`, #85, and their name without `contacts.contacts.view`) and a run's steps with their estimated cost.
  */
 final class AutomationPresenter
 {
@@ -90,15 +93,16 @@ final class AutomationPresenter
     public function runs(array $runs): array
     {
         $contacts = $this->contacts->find(array_values(array_unique(array_map(fn (Run $r): string => $r->contact_id, $runs))));
+        $names = self::revealsNames();
 
-        return array_map(function (Run $r) use ($contacts): array {
+        return array_map(function (Run $r) use ($contacts, $names): array {
             $c = $contacts[$r->contact_id] ?? null;
 
             return [
                 'id' => $r->id,
                 'automation_id' => $r->automation_id,
                 'version_id' => $r->version_id,
-                'contact' => $c === null ? null : ['id' => $c['id'], 'name' => $c['name'], 'phone' => PersonalDataMask::phone($c['phone'])],
+                'contact' => $c === null ? null : ['id' => $c['id'], 'name' => $names ? $c['name'] : NameMask::mask($c['name']), 'phone' => PersonalDataMask::phone($c['phone'])],
                 'trigger' => $r->trigger_type,
                 'context' => array_intersect_key($r->context, array_flip(['order_id', 'cart_id', 'keyword', 'campaign_id', 'tag_id', 'conversation_id', 'reply_id'])),
                 'status' => $r->status->value,
@@ -111,6 +115,17 @@ final class AutomationPresenter
                 'finished_at' => $r->finished_at?->toIso8601String(),
             ];
         }, $runs);
+    }
+
+    /**
+     * May the request's user read customers' names (`contacts.contacts.view`)? Without it run history and test runs show
+     * them masked (NameMask). Code without a signed-in user (jobs) reads them as they are.
+     */
+    public static function revealsNames(): bool
+    {
+        $user = Auth::user();
+
+        return $user === null || Gate::forUser($user)->allows('contacts.contacts.view');
     }
 
     /**

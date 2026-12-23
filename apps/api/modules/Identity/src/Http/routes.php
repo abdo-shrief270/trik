@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Identity\Http\Controllers\AccountController;
 use Modules\Identity\Http\Controllers\AuthController;
 use Modules\Identity\Http\Controllers\EmailVerificationController;
 use Modules\Identity\Http\Controllers\PasswordResetController;
@@ -17,6 +18,8 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
         Route::post('reset-password', [PasswordResetController::class, 'reset'])->name('password.reset');
         // the second step of signing in (two-step sign-in): no session yet, so here with the other sign-in routes
         Route::post('two-factor/challenge', [TwoFactorController::class, 'challenge'])->name('two-factor.challenge');
+        // the new email's link (S1): may be opened on a device that isn't signed in
+        Route::post('email/confirm', [AccountController::class, 'confirmEmailChange'])->name('email.confirm');
     });
 
     Route::get('email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
@@ -35,6 +38,15 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
             Route::post('confirm', [TwoFactorController::class, 'confirm'])->name('confirm');
             Route::post('recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('recovery-codes');
             Route::delete('/', [TwoFactorController::class, 'disable'])->name('disable');
+        });
+        // your own account (S1, S2). Named buckets: without a prefix every `throttle:n,m` route of a person counts together,
+        // and marking notifications read would use up the password change. An email change writes to an address the
+        // person types, so it has an hourly limit of its own.
+        Route::post('email/change', [AccountController::class, 'requestEmailChange'])->middleware('throttle:10,60,email-change')->name('email.change');
+        Route::middleware('throttle:10,1,account')->group(function (): void {
+            Route::post('password', [AccountController::class, 'password'])->name('password.change');
+            Route::delete('email/change', [AccountController::class, 'cancelEmailChange'])->name('email.change.cancel');
+            Route::post('sessions/sign-out-others', [AccountController::class, 'signOutOthers'])->name('sessions.others');
         });
         Route::get('sessions', [SessionController::class, 'index'])->name('sessions.index');
         Route::delete('sessions/{type}/{id}', [SessionController::class, 'destroy'])

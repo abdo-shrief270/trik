@@ -77,7 +77,14 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
     (40) and is released to go on (`StartOutcome::Preparing`); a preparation older than `campaigns.start.prepare_minutes`
     (60) starts over. Then one short transaction under the row and broadcast locks takes today's part from the written
     rows (consent re-checked) and moves to `sending`. Nothing left today: deferred to tomorrow and the rows dropped.
-    Cancel and failure drop them too. An audience that fits today still starts in one transaction.
+    Cancel and failure drop them too. An audience that fits today and is at most `campaigns.start.single_max` (25,000)
+    still starts in one transaction; a bigger one goes in steps too.
+  - **A big day's part is queued in chunks:** at most `campaigns.start.queue_chunk` (25,000) recipients per transaction,
+    so the workspace's broadcast lock is never held for a whole part. While more of today's part is left the campaign
+    is `part_filling` with `next_part_at` now: `ContinueCampaignJob` (queued at once by the start) goes on a chunk per
+    transaction for `budget_seconds`, then is released (`StartOutcome::Filling`); a lost job is resumed by the tick.
+    The chunks are one part (`campaign.part_continued` audits each later chunk); `skipped_count` counts the
+    recipients left out of any chunk.
   - `parts.skipped_recipients` (`skipped_count`): recipients frozen at the start but left out of a later part (opted
     out, blocked or deleted since).
   - `POST /campaigns/{id}/cancel-remaining` drops the parts not sent yet (`campaign.remaining_cancelled`); cancelling
@@ -87,7 +94,10 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
 - **Tick** (`campaigns:tick`, every minute, one server, over `Shards::shardOwners()`, suspended workspaces skipped):
   queues `StartCampaignJob` (unique per campaign) for due campaigns; completes a sending campaign once nothing of it is
   queued and no part is waiting; queues the next part when it is due; queues its drain jobs again when its counters
-  haven't moved for 5 minutes with messages still queued.
+  haven't moved for 5 minutes with messages still queued (`ResumeBroadcastDrain`, unique per broadcast and slot: a
+  broadcast stalled through a long outage doesn't pile up drains). `--limit` (1,000) campaigns per shard, taken in
+  turns across workspaces (each one's first, then each one's second…, the order rotating every minute): one busy
+  workspace can't starve the others.
 - **Cancel:** a draft or scheduled campaign never starts; a sending one stops at once (`CancelBroadcast`: every queued
   message becomes `cancelled` in one statement, and a drain checks each message is still queued right before sending it).
 - **Lab:** campaigns in System Lab workspaces send through the lab provider (the `ProviderRegistry` fence): they never
@@ -156,3 +166,11 @@ records the contact id, never the phone. Clicks and attributed orders come from 
 | Emits | Listens to |
 |---|---|
 | — (audit log entries) | — (reads WhatsApp's counters, which `BroadcastProgressed`'s batch moves) |
+
+## Failures by cause (W32)
+
+`GET /v1/campaigns/{campaign}/failures` (`campaigns.campaigns.view`): the failed sends grouped by cause, biggest first,
+each with its codes (`WhatsApp\Application\BroadcastFailures`: one grouped query on `(broadcast_id, status)`, the
+monthly partitions pruned by the campaign's creation). Causes: `not_on_whatsapp`, `marketing_limit`, `opted_out`,
+`window_closed`, `rate_limit`, `template`, `media`, `account`, `blocked`, `not_sent`, `other`.
+`Application\CampaignDirectory::names` gives names and creators to the notifications feed.

@@ -46,6 +46,9 @@ that must match it. A Gulf address is shown and stored with `country`, `region` 
 When an order is recorded or its address fixed without a country, the customer's phone decides: a Gulf number (with
 `gulf`) stores the address in that country and scores it against its places (`AddressCountries`, in `AddressScore`).
 Stored addresses from before need no backfill: no `country` reads as Egypt.
+The workspace's country (a typed local number's calling code, the store's country for the address) is read once per
+workspace for the request or job (Addresses' `WorkspaceCountries`), not once per recorded order: a bulk drain of N
+orders reads the `workspaces` row once instead of N to 2N times (`RecordOrderSettingsReadsTest`).
 
 Every new order's address is read and scored (#110, `AddressScore`, the Addresses normaliser): `address.confidence`
 (0–100) and `address.check` (reasons in Arabic and English, the matched district, a `suggestion` with the parsed
@@ -53,6 +56,13 @@ fields). The parse is only a suggestion: the order keeps what the store sent unt
 chat, #108) fixes it. Scored again when the store changes the address, and when an agent fixes it. Under the
 threshold (`ADDRESS_LOW_CONFIDENCE`, 60), `next_action` is `fix_address`; an address a person fixed is trusted.
 Redaction clears the check.
+
+**Branches (#291, `branches`):** an order goes to the branch serving its address (`branch_id`: a district match, then the
+governorate or region, then the workspace's fallback branch) when it is recorded, and again whenever its address
+changes (the store's update, an agent's fix, the customer's reply in chat). An address no branch serves and no fallback
+catches **clears** the branch: the order never stays with the branch of its old address. Each move is on the timeline
+entry of the change (`address_fixed`, `address_captured`, or the store's `updated` / `status_changed`) as
+`data.branch: {from, to}`. With `branches` off, an address change leaves `branch_id` as it is.
 
 ## Create an order from chat (#112)
 
@@ -180,3 +190,12 @@ Agents have all four.
 **Phone search (#91):** `?phone=` on the orders list takes a number or its start as typed (local, `+20`, `0020`,
 Arabic-Indic or Persian digits) and matches the start of `customer_phone` (`orders_orders_phone_idx`,
 `varchar_pattern_ops`; the customer history's `customer_phone = ?` uses it too). Fewer than 4 digits: 422.
+
+## Tracking steps and the shop's chat (C1), the command bar's orders (M5)
+
+- The tracking page (`GET /v1/track/{token}`) adds `steps` (placed, confirmed, shipped, out for delivery, delivered,
+  each with its time or null; the courier's steps are the first time each delivery status was recorded on the order's
+  timeline; a cancelled or returned order ends with that step, after the ones it reached) and `whatsapp_url` (wa.me to the workspace's first
+  connected number, never a test number, the order number as the message).
+- `Application\OrderSearch` finds orders for the command bar: number (exact, `orders_orders_number_idx`, built
+  concurrently), phone prefix for people who see phones, or the customers found.

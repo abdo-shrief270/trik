@@ -17,6 +17,7 @@ use Modules\Couriers\Domain\ReturnStatus;
  * @property string $workspace_id
  * @property string $order_id
  * @property string|null $contact_id
+ * @property string|null $customer_phone the order's customer when it was asked (privacy requests find it by phone)
  * @property string $kind return | exchange
  * @property ReturnStatus $status
  * @property string $reason_code

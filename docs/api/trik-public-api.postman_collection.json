@@ -243,7 +243,7 @@
             "otp"
           ]
         },
-        "description": "A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "description": "A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key and 30 a minute per caller IP across every key and workspace (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"to\": \"string\"\n}"
@@ -276,7 +276,7 @@
             "verify"
           ]
         },
-        "description": "`code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "description": "`code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). 60 checks a minute per caller IP across every key and workspace (429 `rate-limited`). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"code\": \"123456\"\n}"
@@ -663,7 +663,7 @@
         "description": "A new `address` is read and scored again (and clears the \"needs a fix\" flag when it is deliverable); or flag it with `address_needs_fix`; or change the `note`. Sends `order.address_fixed` or `order.updated`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"address\": {\n    \"raw\": \"string\",\n    \"governorate\": \"string\",\n    \"area\": \"string\",\n    \"street\": \"string\",\n    \"building\": \"string\",\n    \"floor\": \"string\",\n    \"apartment\": \"string\",\n    \"landmark\": \"string\"\n  },\n  \"address_needs_fix\": false,\n  \"note\": \"string\"\n}"
+          "raw": "{\n  \"address\": {\n    \"raw\": \"string\",\n    \"country\": \"EG\",\n    \"region\": \"string\",\n    \"governorate\": \"string\",\n    \"area\": \"string\",\n    \"street\": \"string\",\n    \"building\": \"string\",\n    \"floor\": \"string\",\n    \"apartment\": \"string\",\n    \"landmark\": \"string\"\n  },\n  \"address_needs_fix\": false,\n  \"note\": \"string\"\n}"
         }
       }
     },

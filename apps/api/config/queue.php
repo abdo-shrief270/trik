@@ -68,7 +68,11 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
+            // Seconds before a reserved job is handed to another worker. It must exceed the longest job `$timeout`
+            // (ImportShopifyBackfill 3,600 s; the exports 1,800 s), or a long job still running is started a second time
+            // beside itself. The cost: a job whose worker was killed (a release) waits this long before its retry.
+            // QueueRetryAfterTest keeps it, the env examples and the Ansible default above every job's timeout.
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 3660),
             'block_for' => null,
             'after_commit' => false,
         ],

@@ -128,15 +128,15 @@ final class ApiMessaging
         if ($caller->sandbox) {
             return ['id' => null, 'status' => 'sandbox', ...$out];
         }
-        $sent = $this->queue($numberId, $phone, $message);
+        $sent = $this->queue($numberId, $phone, $message, $caller->keyId);
 
         return ['id' => $sent['id'], 'status' => $sent['status'], ...$out];
     }
 
     /** @return array{id: string, status: string} */
-    private function queue(string $numberId, PhoneNumber $to, OutgoingMessage $message): array
+    private function queue(string $numberId, PhoneNumber $to, OutgoingMessage $message, string $keyId): array
     {
-        $row = $this->sender->fromNumber($numberId, $to, $message, automatic: true);
+        $row = $this->sender->fromNumber($numberId, $to, $message, automatic: true, apiKeyId: $keyId);
 
         return ['id' => $row->id, 'status' => $row->status->value];
     }

@@ -54,7 +54,7 @@ return [
         'inbox_conversations', 'inbox_badge_counts', 'inbox_notes', 'inbox_mentions', 'inbox_quick_replies', 'inbox_tags',
         'inbox_conversation_tags', 'inbox_saved_views',
         'whatsapp_numbers', 'whatsapp_messages', 'whatsapp_webhook_events', 'whatsapp_inbound_keys', 'whatsapp_broadcast_sends', 'whatsapp_broadcast_stats',
-        'whatsapp_onboardings', 'whatsapp_templates', 'whatsapp_number_alerts',
+        'whatsapp_onboardings', 'whatsapp_templates', 'whatsapp_number_alerts', 'whatsapp_number_alert_dismissals',
         'commerce_stores', 'commerce_webhook_events', 'commerce_order_versions',
         'commerce_products', 'commerce_customers', 'commerce_carts', 'commerce_api_keys', 'commerce_webhook_endpoints',
         'commerce_webhook_deliveries', 'commerce_sheet_rows', 'commerce_collections', 'commerce_collection_products',
@@ -83,6 +83,8 @@ return [
         'automations_automations', 'automations_versions', 'automations_runs', 'automations_run_steps',
         // media files and their usage per workspace (#94)
         'media_files', 'media_usage',
+        // the per-person notifications feed and preferences (W64, S1)
+        'notifications_items', 'notifications_preferences',
         // the AI assistant and agent (WP22): settings, usage, knowledge, the agent's conversations, answers, audit, transcripts
         'ai_settings', 'ai_usage', 'ai_knowledge_sources', 'ai_knowledge_chunks', 'ai_conversations', 'ai_answers', 'ai_actions', 'ai_transcripts',
         'ai_budget_holds',

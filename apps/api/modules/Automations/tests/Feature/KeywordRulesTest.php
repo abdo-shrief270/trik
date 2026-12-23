@@ -95,9 +95,9 @@ it('skips a customer who opted out, and keeps the cooldown and the daily limit p
         'steps' => [['id' => 'a', 'type' => 'send_text', 'text' => ['en' => 'A']]]], 'Cooldown');
     autoLive($this->a['headers'], ['trigger' => ['type' => 'message_received'], 'steps' => [['id' => 'b', 'type' => 'send_text', 'text' => ['en' => 'B']]]], 'Any');
 
-    autoWrites($this->a['number'], '201011110009', 'price');   // A
-    autoWrites($this->a['number'], '201011110009', 'price');   // cooldown: and the keyword wins over "any", so nothing
-    autoWrites($this->a['number'], '201011110009', 'hello');   // B (2 runs today)
+    autoWrites($this->a['number'], '201011110009', 'price');   // A ("any" stays back for the keyword's answer)
+    autoWrites($this->a['number'], '201011110009', 'price');   // cooldown: the keyword's run doesn't start, so "any" answers: B (2 runs today)
+    autoWrites($this->a['number'], '201011110009', 'hello');   // the daily limit
     autoWrites($this->a['number'], '201011110009', 'hello 2'); // the daily limit
     expect(array_map(fn (array $m): string => $m['body']['text']['body'], autoSent($this->a['ws'], '201011110009')))->toBe(['A', 'B']);
 

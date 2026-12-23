@@ -21,8 +21,14 @@ return [
     'unattached_hours' => (int) env('MEDIA_UNATTACHED_HOURS', 24),
     // Infected files stay in quarantine this long (for a look by staff), then are deleted.
     'quarantine_days' => (int) env('MEDIA_QUARANTINE_DAYS', 30),
+    // Stored bytes no file row stands for (a store whose transaction rolled back, a worker killed mid-store) are deleted
+    // by the daily media:prune once they are this many hours old.
+    'orphan_hours' => (int) env('MEDIA_ORPHAN_HOURS', 6),
     // Bytes a workspace may keep, in MB (0 = no limit).
     'workspace_quota_mb' => (int) env('MEDIA_WORKSPACE_QUOTA_MB', 0),
+    // Bytes one member may hold in uploads not sent yet, in MB (0 = no limit): ten 100 MB documents by default. Sent
+    // files count against the workspace's quota only.
+    'member_quota_mb' => (int) env('MEDIA_MEMBER_QUOTA_MB', 1024),
 
     // The most a file of each kind may weigh, in KB. Defaults are WhatsApp's own limits.
     'max_kb' => [

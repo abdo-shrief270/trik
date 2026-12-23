@@ -12,6 +12,7 @@ use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Application\ContactDirectory;
+use Modules\Inbox\Application\Events\MentionsCreated;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Inbox\Infrastructure\Models\Mention;
 use Modules\Inbox\Infrastructure\Models\Note;
@@ -162,6 +163,7 @@ final class InboxNotes
         $contactId = Conversation::query()->whereKey($note->conversation_id)->value('contact_id');
         $customer = is_string($contactId) ? ($this->contacts->find([$contactId])[$contactId]['name'] ?? null) : null;
         $author = $this->users->find([$note->author_id])[$note->author_id]['name'] ?? null;
+        event(new MentionsCreated($note->workspace_id, $note->conversation_id, $note->id, $note->author_id, $userIds));
         foreach ($userIds as $userId) {
             $mention = Mention::query()->create([
                 'note_id' => $note->id,

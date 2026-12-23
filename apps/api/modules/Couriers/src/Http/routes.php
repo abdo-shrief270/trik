@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Couriers\Http\Controllers\AccountController;
 use Modules\Couriers\Http\Controllers\HandoffController;
+use Modules\Couriers\Http\Controllers\ProviderController;
+use Modules\Couriers\Http\Controllers\RescueController;
 use Modules\Couriers\Http\Controllers\ReturnController;
 use Modules\Couriers\Http\Controllers\ScorecardController;
 use Modules\Couriers\Http\Controllers\SettingsController;
@@ -14,6 +16,8 @@ use Modules\Couriers\Http\Controllers\ShipmentController;
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:orders'])->group(function (): void {
     Route::get('couriers/settings', [SettingsController::class, 'show'])->middleware('can:couriers.settings.view')->name('couriers.settings');
     Route::put('couriers/settings', [SettingsController::class, 'update'])->middleware('can:couriers.settings.manage')->name('couriers.settings.update');
+    // the couriers to book with, for those who book (no settings, no accounts): keys, names, enabled, connected
+    Route::get('couriers/providers', [ProviderController::class, 'index'])->middleware('can:couriers.shipments.create')->name('couriers.providers');
     Route::get('orders/{order}/shipment', [ShipmentController::class, 'show'])->whereUuid('order')->middleware('can:orders.orders.view')->name('orders.shipment');
     Route::post('orders/{order}/shipment', [ShipmentController::class, 'store'])->whereUuid('order')
         ->middleware(['can:couriers.shipments.create', 'idempotency:required'])->name('orders.shipment.store');
@@ -39,6 +43,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:order
     Route::get('couriers/settlements', [SettlementController::class, 'index'])->middleware('can:couriers.settlements.view')->name('couriers.settlements');
     Route::post('couriers/settlements', [SettlementController::class, 'store'])->middleware('can:couriers.settlements.manage')->name('couriers.settlements.store');
     Route::get('couriers/settlements/{settlement}', [SettlementController::class, 'show'])->whereUuid('settlement')->middleware('can:couriers.settlements.view')->name('couriers.settlements.show');
+
+    Route::get('couriers/rescues', [RescueController::class, 'index'])->middleware('can:orders.orders.view')->name('couriers.rescues');
 
     Route::get('orders/{order}/returns', [ReturnController::class, 'forOrder'])->whereUuid('order')->middleware('can:orders.orders.view')->name('orders.returns');
     Route::post('orders/{order}/returns', [ReturnController::class, 'store'])->whereUuid('order')->middleware('can:couriers.returns.request')->name('orders.returns.store');

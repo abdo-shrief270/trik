@@ -61,6 +61,14 @@ template's language, with the order number and the amount in the workspace's cur
   `window-closed` without one); 409 `order-not-pending`, `no-number`. A captured address does not confirm the order:
   the agent does.
 - A person fixing the address or settling the order closes the request.
+- **One request per order, never a 500 on a race:** an agent's ask and the customer's Confirm or Change take the
+  same per-order lock (`address-request:<order>`), with `pg_try_advisory_xact_lock` and short back-offs (5 tries:
+  50, 100, 200, 400 ms, about 0.75 s in all, `AddressCapture::LOCK_ATTEMPTS`), never an unbounded wait. Still taken
+  after that, or a serialization failure, deadlock or lock timeout in the agent's transaction: 409
+  `address-request-busy` (nothing sent; 4xx answers are not kept by Idempotency-Key, so the same key can retry). From
+  the engine (inside its transaction) the same Problem hands the run to a person (`needs_call`, reason
+  `address-request-busy`). The insert runs in a savepoint: a request created at the same moment by anything else is
+  returned instead, and the engine's transaction carries on.
 - **Gulf customers (#296, `gulf`):** the reply is read in the order's country, or, when the order names none, the
   country of the customer's phone (a Saudi, Emirati, Kuwaiti, Qatari, Bahraini or Omani number): its regions and places
   (Addresses' `CustomerAddressReader`), with the store's region as the fallback. Egyptian customers: unchanged.

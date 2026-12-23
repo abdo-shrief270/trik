@@ -23,7 +23,8 @@ use Modules\Payments\Application\Contracts\PaymentGateway;
  * - Links open Trik's own page `GET /v1/pay/link/{token}` (Pay / Fail buttons).
  * - Webhooks (`POST /webhooks/payments/fake/{account}`) take
  *   `{"id": "evt", "link_id": "…", "type": "paid"|"failed"|"refunded", "transaction_id"?, "amount"?, "currency"?}`
- *   signed `X-Fake-Signature: hex(hmac_sha256(body, the account's webhook secret))`.
+ *   signed `X-Fake-Signature: hex(hmac_sha256(body, the account's webhook secret))`. For `refunded`, `amount` is the
+ *   total refunded so far (cumulative, as Paymob reports it), none meaning all of it.
  * - Refunds (all or part) answer `fake_rf_…`; tests read them with `refunds()`.
  */
 final class FakeGateway implements PaymentGateway

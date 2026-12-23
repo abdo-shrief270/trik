@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Modules\Addresses\Domain\Address;
 use Modules\Analytics\Application\Digest;
 use Modules\Analytics\Application\ReportSchedules;
+use Modules\Analytics\Infrastructure\Console\ReportsTickCommand;
 use Modules\Analytics\Infrastructure\Notifications\DailyDigestNotice;
 use Modules\Analytics\Infrastructure\Notifications\ScheduledReportNotice;
 use Modules\Orders\Application\OrderInput;
@@ -140,4 +141,24 @@ describe('scheduled reports', function (): void {
 it('runs the tick on every database (the owner connection sees no test data: a smoke run)', function (): void {
     Queue::fake();
     $this->artisan('analytics:tick')->assertSuccessful();
+});
+
+describe('review follow-ups (2026-12-22)', function (): void {
+    it('never emails a System Lab workspace\'s scheduled report, as it never sends its digest', function (): void {
+        Notification::fake();
+        $id = inboxAs($this->owner['headers'])->postJson('/v1/analytics/schedules', ['report' => 'funnel', 'frequency' => 'weekly', 'recipients' => [$this->owner['user']->id]])->json('data.id');
+        Catalog::table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-21 09:05', 'Africa/Cairo'));
+        expect(inWs($this->ws, fn () => app(ReportSchedules::class)->run($id)))->toBeNull();
+        Notification::assertNothingSent();
+    });
+
+    it('prunes old digest rows on a shard\'s first tick of the day only', function (): void {
+        expect(ReportsTickCommand::firstTickToday(1))->toBeTrue()
+            ->and(ReportsTickCommand::firstTickToday(1))->toBeFalse()
+            ->and(ReportsTickCommand::firstTickToday(2))->toBeTrue();
+        $this->travel(1)->days();
+        expect(ReportsTickCommand::firstTickToday(1))->toBeTrue();
+    });
 });

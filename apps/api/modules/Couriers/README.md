@@ -67,6 +67,16 @@ fails once. Audited `couriers.account_connected` / `_updated` / `_disconnected`.
   else the default account. The courier's name, tracking number and link go on the order; the governorate, area and cash
   to collect are kept on the shipment (the scorecard reads them), and a courier label is stored when the courier returns
   one (`COURIERS_DISK`).
+- **Booking never holds a transaction open on the courier:** the shipment is claimed first (`booking_state: booking`, a
+  placeholder tracking number `pending-<id>`, committed), the courier is called (Bosta: a 10 s timeout), and its answer is
+  recorded in a second transaction (`booked` with the tracking number; or `failed` with `booking_error`, the account's
+  `last_error`). The claim's `booking_key` goes with the booking (`ShipmentRequest::$idempotencyKey`; Bosta gets an
+  `Idempotency-Key` header, the fake courier gives the same tracking number for the same key) and is kept across retries
+  on the same account: booking a failed shipment again, or taking over a claim whose process died (older than two
+  minutes), can't book the parcel twice. A claim in flight answers 409 `shipment-booking`. Only `booked` shipments have
+  labels, tracking, polling, reschedules, settlements and a place in the scorecard; the API shows `tracking_number: null`
+  until then. If two bookings on different accounts both succeed (only possible after a stale takeover), the first one
+  recorded stands and the timeline gets `shipment_booked_twice` so the seller can cancel the other with the courier.
 - **Bulk handoff** (#195): `POST /v1/couriers/handoffs {order_ids (≤ 100), account_id?}` → 202; one `BookHandoffOrder` job
   per order books it like the single endpoint (its own suggestion when no account is given), and the handoff keeps each
   result (`booked`, `existing`, `failed` with the problem code); `GET /v1/couriers/handoffs/{id}`.
@@ -74,7 +84,9 @@ fails once. Audited `couriers.account_connected` / `_updated` / `_disconnected`.
   courier's own label when it prints them (stored once fetched), else Trik's (`Infrastructure\Labels\LabelPdf`: a
   hand-written PDF, 100 × 150 mm, Code 128 barcode of the tracking number, order number, cash to collect, pieces, phone,
   governorate; Latin text only, as PDF base fonts carry no Arabic). `?format=html` / `format: html`: a printable page with
-  the full Arabic address (`LabelPage`, a strict CSP).
+  the full Arabic address (`LabelPage`, a strict CSP). A courier's label is checked by its bytes: anything that doesn't
+  start with `%PDF-` (an HTML error page, a script) is never served nor stored: 502 `label-invalid` (a stored label that
+  isn't a PDF is fetched again; one returned at booking is simply not kept).
 - **Account webhooks:** `/webhooks/couriers/{provider}/{account}` is checked with that account's own secret; the account
   is found with `couriers_account_route(uuid)` (a `SECURITY DEFINER` function returning ids only, active accounts only,
   through the `ShardRouter`). Events are matched to shipments of that workspace only: another seller's valid signature
@@ -116,17 +128,25 @@ address; payloads `trik:dr1:<choice>:<rescue id>`), outside it the seller's util
 answers count:
 - a day (tomorrow, or one of the next `rescue.days` (1–3) days after "another day", Western digits) → the courier's
   `reschedule`; the customer is told the day; `rescheduled`;
-- "fix the address" → `awaiting_address`; the customer's next text or location (found by the `MessagesLogged`
-  listener below) is normalised (`AddressNormaliser`); good enough → `ManageOrder::captureAddress` and the courier's
-  `updateAddress`; `address_updated`;
+- "fix the address" → `awaiting_address` (the request's message id is kept, `address_prompt_id`); the customer's next text
+  or location (found by the `MessagesLogged` listener below) is normalised (`AddressNormaliser`); good enough →
+  `ManageOrder::captureAddress` and the courier's `updateAddress`; `address_updated`. With two rescues waiting for the
+  same customer's address (two parcels), a reply that quotes one's message (the rescue's question or its request for the
+  address; WhatsApp's `context`, read with `MessageHistory::quotedMessageId`) goes to that one, any other reply to the
+  newest;
 - an unclear address or a courier that refuses or is down → `needs_agent`: timeline `delivery_rescue_needs_agent` and
   `delivery_rescue.needs_agent` on `inbox:{workspace}`.
 Unanswered after `COURIERS_RESCUE_ANSWER_HOURS` (12): `expired`. Delivered or returned closes it.
 A failed attempt counts once: the same attempt reported again under another event id (a webhook and a poll, a
 redelivery) neither raises `attempts` nor sends a second rescue; a new attempt follows another status, or comes six hours
-or more after the last failed one. Privacy requests (`CouriersPersonalData`): a rescue's phone and the address the
-customer typed are exported, and erased on redaction (an open rescue is closed). Return photos and notes are not covered
-yet: they move to the Media module's storage (#578) next.
+or more after the last failed one. Privacy requests (`CouriersPersonalData`, export key `couriers`: `rescues` and
+`returns`, found by the customer's phone): a rescue's phone and the address the customer typed are exported, and erased on
+redaction (an open rescue is closed); a return's reason (the customer's words), the team's decision note and its photos
+are exported (the photos as a count) and erased on redaction: the photo files are deleted from `COURIERS_DISK`
+(`Returns::deletePhotos`, after the row is cleared), the return itself stays without the phone (kind, status, items,
+refund: the seller's books). Returns keep the order's phone (`customer_phone`, filled from the order for older rows) so
+they are found after the order was anonymised. Return photos are still on `COURIERS_DISK`; moving them to the Media
+module's storage (#578) is separate.
 
 **In-transaction listener (documented exception):** `WhatsApp\MessagesLogged` → `Rescues::routeAddressReplies` runs in
 the webhook batch's transaction, set-based: one Generational flag read per workspace (`couriers.rescue-awaiting`, no
@@ -180,6 +200,11 @@ on, `SendShippingUpdate` sends one message per (order, status) (`couriers_order_
   A customer who wrote STOP still gets these: they are about their own order, not a broadcast (#127). Only the review
   request checks consent (`opted_out` when utility consent is revoked).
 
+**A cancelled order gets nothing:** a courier (or a store) reporting a delivery status on a cancelled order (e.g. delivered
+after the customer cancelled) sends no update and schedules no review request; the update is recorded as skipped
+(`order_cancelled`) and the timeline gets `delivery_on_cancelled_order` (`status`, `by`) for the seller to sort out. The
+queued job checks again when it runs (an order cancelled after the update was queued).
+
 Defaults: **out for delivery and delivered on**, the others off; language `ar`. Orders placed more than
 `COURIERS_MAX_ORDER_AGE_DAYS` (30) ago get nothing (a store backfill must not message old customers). Sends go through
 `SendMessage`, so System Lab workspaces stay behind the lab fence.
@@ -200,6 +225,11 @@ answer goes to the team: `review.unhappy` on `inbox:{workspace}` (the conversati
 `GET / PUT /v1/couriers/settings` (`couriers.settings.view` for agents too / `couriers.settings.manage`): `updates`
 (per status `enabled`, `template_name`), `language`, `number_id`, `review` (`enabled`, `delay_hours`, `template_name`,
 `link`), `rescue` (`enabled`, `template_name`, `days`), and the read-only `providers`. Partial updates.
+
+`GET /v1/couriers/providers` (`couriers.shipments.create`: whoever books, without needing the settings): the couriers to
+book with, `[{key, name, enabled, connected}]`: `enabled` when this workspace may use it (a System Lab workspace: the fake
+courier only), `connected` when the seller has an active account with it. Nothing about the accounts themselves (no
+credentials, secrets or ids). Needs the `orders` flag only, like booking by courier key.
 
 Configuration (`config/trik.php` › `couriers`): `COURIERS_BOSTA_ENABLED` (false), `COURIERS_BOSTA_BASE_URL`,
 `COURIERS_POLL_MINUTES` (120), `COURIERS_POLL_LIMIT` (2,000), `COURIERS_RESCUE_ANSWER_HOURS` (12),
@@ -236,3 +266,9 @@ currency, for the true profit of its order (#220).
 - Bosta checked against its live API (a sandbox account), and more couriers (Mylerz, Aramex, J&T).
 - Screens in the web app for accounts, handoff, labels, settlements, scorecard, rescue and returns (API only so far).
 - Refunds through a payment gateway for returns (recorded only).
+
+## Delivery rescues in one list (W9)
+
+`GET /v1/couriers/rescues` (`orders.orders.view`, flag `couriers`): the open rescues by default (scheduled, sent,
+waiting for the address, needing a person), or one `status`, newest first, with the order's number and customer name;
+never the phone or the address words. On `couriers_rescues_queue` (partial, open statuses).

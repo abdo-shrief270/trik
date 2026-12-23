@@ -44,6 +44,17 @@ account; Trik never receives or holds money, it only reads the gateway's signed 
     the account's webhook URL is sent as each intention's `notification_url`. The credential check creates a 1 EGP
     intention that is never shown (Paymob has no read-only check for a secret key). Test it with a Paymob test account
     before a pilot uses it.
+    - **HMAC:** every callback is refused (401) unless `?hmac=` is the HMAC-SHA512, keyed with the account's
+      `hmac_secret`, of the documented `obj` fields concatenated in Paymob's order (`amount_cents`, `created_at`,
+      `currency`, `error_occured`, `has_parent_transaction`, `id`, `integration_id`, `is_3d_secure`, `is_auth`,
+      `is_capture`, `is_refunded`, `is_standalone_payment`, `is_voided`, `order.id`, `owner`, `pending`,
+      `source_data.pan`, `source_data.sub_type`, `source_data.type`, `success`), compared in constant time.
+    - **Refunds are cumulative:** on a refunded transaction (`is_refunded`), `refunded_amount_cents` is the running total
+      refunded so far, not this refund. The event carries that total and its key includes it (`<id>:refunded:<total>`): a
+      repeated callback is a duplicate, a later partial refund (a higher total) is a new event, and the link keeps the
+      larger total, never a sum, so an older total arriving late changes nothing. A refunded callback without a readable
+      total is refused (422), never guessed. A void (`is_voided`) is a refund of the whole payment. Note that
+      `refunded_amount_cents` is not among the HMAC's fields: the total is capped at what was paid.
 - **Links** (`payments_links`): `POST /v1/orders/{id}/payment-links {purpose: order|prepaid, account_id?, send?}`
   (Idempotency-Key, `payments.links.create`: agents too) for what a not-yet-shipped COD order still owes, or that less
   the prepaid discount; one open link per order (whole amount or prepaid offer, so the customer can't pay twice); `GET …/payment-links`; `POST /v1/payment-links/{id}/send`
@@ -57,7 +68,11 @@ account; Trik never receives or holds money, it only reads the gateway's signed 
   not applied but shows on the timeline (`payment_on_closed_link`) for the team to refund. An unknown account and an
   unknown gateway on a known account both answer 404 `unknown-account`. Paid: `ManageOrder::paidOnline` takes the discount off the total
   and the amount off the cash to collect, and an order with nothing left becomes `prepaid` (timeline `paid_online`).
-  A refund through Trik and the gateway's own refund webhook never count twice.
+  Refunds are kept as a total (`refunded_amount`): a gateway's refund webhook reports the total refunded so far (no
+  amount: all of it) and only a larger total changes anything (outcome `refunded`, timeline `payment_refunded` with the
+  `amount` added and the new `total`; otherwise `ignored`). A refund through Trik sets the total to what was refunded
+  before it plus its amount, or the gateway's total if its webhook already landed meanwhile: a refund through Trik and
+  the gateway's own refund webhook never count twice, in either order.
 - **Prepaid offer (#189):** `GET/PUT /v1/payments/settings`: `prepaid.enabled`, `prepaid.discount_type` (`percent` in
   basis points, at most 50%, or `fixed` minor units; either way never more than half the amount, nor more than the
   amount less 1 EGP), `prepaid.on_confirm` (the
@@ -99,3 +114,12 @@ Audited: `payments.account_connected` / `_updated` / `_disconnected`, `payments.
 `payments_deposits`, `payments_accounts`, `payments_links`, `payments_events`, `payments_settings` (shard, row-level
 security) and the definer functions `payments_deposit_route`, `payments_account_route`, `payments_link_route` (the gateway webhook
 finds the workspace from the deposit id; ids only).
+
+## The customer's payment page (A14, C2, C3)
+
+`GET /v1/pay/{token}` (no session; 60 a minute per address): a link's state by its 40-character secret token
+(`AccountRouter::workspaceOfToken`, then `Application\PaymentPage` in its workspace): status (`expired` also for an
+open link past its time), shop, order number, purpose, amount, discount, the order total, what is left to pay at the
+door (a deposit; from the order's cash to collect), deadline, paid time and amount, and the gateway's own checkout address while open (card details are
+never typed on Trik's pages). Nothing personal. Unknown, malformed, switched off (`payment_links` and `deposit_links`)
+or suspended: the same 404; `Cache-Control: no-store`.

@@ -11,6 +11,18 @@ Nothing here is live until the next release is published.
 The deploy checklist is in `docs/releases/v1.8.0.md`.
 
 ### Added
+- **The seller screens' APIs for the UI refresh** (API-SELLER.md, API only): a per-person **notifications feed** (W64:
+  mentions, assignments, failed deliveries to the order's owner, finished campaigns to their creator; unread counts by
+  kind, read state, `notification.created`/`notification.read` on `user:{id}`, per-event choices per channel (S1), kept
+  30 days; new `Notifications` module, flag `notifications`); the **command bar** (M5: `GET /v1/search` over customers,
+  orders and conversations, each section by the person's own permissions, phones masked and never searched without
+  `contacts.pii.view`; new `Search` module, flag `command_bar`); **your account** (S1, S2: name, password change that
+  signs out other devices, email change confirmed by a link to the new address, sign out other devices, recovery codes
+  left); a **refusal risk estimate** before an order exists (W7); **add a customer**, a tag filter and tags in the
+  customers list, and "save as segment" from the list's filters (W10, W11); **campaign failures by cause** (W32) and the
+  **consent summary** (W33); every automation's **30-day numbers in one call** and the list by priority (W41); one list of
+  **open delivery rescues** (W9); the **payment page's public state** by its token (A14, C2, C3); and the tracking page's
+  **step times and the shop's WhatsApp link** (C1). Both new flags are `none` in production.
 - **Selling in chat** (WP23, API part; flag `chat_commerce`, `none` in production): a built-in catalogue with variants,
   SKUs, prices, stock, weight, images and collections (#119); product cards with "Add to cart" and product lists or
   collections without a Meta catalogue, stock-aware (#213, #219); an in-chat cart per conversation with a guided checkout
@@ -274,6 +286,35 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   brother" as thanks, "خليك جدي معايا", "خليك حبيبي", "الدور التالت") don't. The attack and ordinary corpus grew in both
   languages.
 
+### Fixed (channels, AI, selling, analytics, profit and automations, review follow-ups 2026-12-22; behind flags that are `none` in production)
+- **A public reply's claim holds when Meta may have posted** (Channels): a read timeout, a 5xx after the request reached
+  Meta, or a success without a reply id gave the claim back at once, so a retry could post a second reply. The claim now
+  holds until it gets stale (`CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS`, 120): 503 `meta-no-answer` with `Retry-After`. Only
+  an answer that proves nothing was posted (a refusal, a connection never made, the hourly limit) gives it back at once.
+- **Erasure of a customer's Messenger people** (Channels) deletes their Facebook commenter links in one statement per
+  batch of 500 customers, not one per person.
+- **Back-in-stock alerts past the per-run cap** (Selling) continue on the next five-minute run (the job carries its
+  workspace, ids in the cache) instead of waiting for the next full sweep (up to 30 minutes); a run stopped at `--limit`
+  workspaces looks at the same changes again.
+- **Profit's unique locks** (Profit) last the job's delay plus 900 s: a backfill delays a day's job by up to 6,000 s, so
+  the fixed 900 s lock ran out while it waited and a second copy could be queued.
+- **Automations:** at most `AUTOMATIONS_MAX_MESSAGES_PER_RUN` (10) messages per run (the step past it fails the run,
+  `message-cap-reached`, audited `automation.message_cap_reached`); a template step's approval is looked up before the
+  run's row is locked (no provider call under the lock); a keyword or button answer whose run doesn't start (blocked,
+  once per customer, cooldown, daily limit, conditions) no longer holds back "message received" automations, and
+  `KeywordAnswers::answers()` takes the customer (optional) so Team's welcome message can ask the same; the Persian yeh
+  and kaf (ی ک) match the Arabic ي ك; abandoned carts are paged by (update time, id) (`automations_automations.cursor_key`,
+  read through Commerce's new `AbandonedCartPages`), so carts updated at the same moment at a batch boundary are never
+  skipped; run history and test runs show customers' names masked (`M•••`) to people without `contacts.contacts.view`.
+- **Analytics:** scheduled reports skip System Lab (sandbox) workspaces like the digest; old digest rows are pruned once a
+  day per shard instead of every 15 minutes; chat link stats carry the attribution window (`attribution_days`,
+  `ANALYTICS_ATTRIBUTION_DAYS`); the raw SQL of attribution, conversation and order sources, link and click-to-chat stats and the
+  campaign results' attribution names the workspace instead of relying on row-level security alone.
+- Already on main and left as they were (checked): the Channels foreign-key indexes, the confirmed-only privacy export,
+  the 422 `ai-channel-unsupported` for channel conversations, AI hand-off notes as the agent, the knowledge caps under a
+  lock, the inline-queue lock skip, one spend source per platform and day, CSV formula escaping, idempotent cart adds,
+  restoring a cancelled order's final items, and Selling reading products through Commerce.
+
 ### Changed
 - **The billing currency follows the workspace's country, with a Trik HQ override (Billing, part of #147, owner decision
   2026-12-18; behind `billing`).** The country decides (Egypt EGP, Saudi Arabia SAR, the UAE AED, else
@@ -481,6 +522,83 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - **Tombstone re-key** (#589): `trik:tombstones:rekey` moves each batch with one insert and one delete (was two
   statements per row); a `TOMBSTONE_KEY` that isn't valid base64 says so (`not valid base64`), in the error and in the
   ops alert, instead of "shorter than 32 bytes".
+
+### Fixed (review follow-ups: platform security, developer API, WhatsApp onboarding, search, campaigns)
+- **Turnstile requires the exact configured action:** a token without an action (or an empty one) passed; now the
+  token's action must equal the route's (`register`, `forgot_password`), and a refusal logs Cloudflare's `error-codes`
+  (never the token, secret or address).
+- **Developer one-time codes have a per-IP limit:** 30 sends and 60 checks a minute per caller address across every key
+  and workspace (`DEVELOPER_OTP_PER_IP_PER_MINUTE`, `DEVELOPER_OTP_VERIFY_PER_IP_PER_MINUTE`; 429 `rate-limited`).
+- **Messages sent through the developer API keep the key that sent them** (`whatsapp_messages.api_key_id`, additive;
+  public messages and one-time codes), for a per-key cost split.
+- **Idempotency:** an API key's `Idempotency-Key` on a multipart request compared empty bodies (PHP keeps no raw body
+  for multipart): both middlewares now fingerprint the fields and each file's name, size and SHA-256
+  (`RequestFingerprint`). The budget counters could be left without a TTL at a window's edge (`add` then `increment`):
+  INCRBY and EXPIRE now run in one Lua script (`WindowCounter`).
+- **WhatsApp onboarding and numbers (#556):** the Meta code exchange sends the app secret in a POST body (it was in a
+  GET query string); submitting or deleting a template (the manager's and the raw number templates') needs an
+  `Idempotency-Key`; a template status webhook for a number without a WABA matched every WABA-less number of the
+  provider, now only itself; connecting a number, completing an onboarding and refreshing number health no longer call
+  the provider inside a database transaction (the onboarding completion is serialised per signup instead: 409
+  `onboarding-in-progress`; 409 `number-connect-in-progress` for a simultaneous connect); number alerts read the
+  workspace's name and owners through `WorkspaceDirectory`; a member can dismiss a number alert for themselves
+  (`POST /v1/whatsapp/numbers/{number}/alerts/{alert}/dismiss`, `whatsapp.numbers.view`, new shard table
+  `whatsapp_number_alert_dismissals`; `dismissed` on each alert, `recent_alerts` leaves them out for that member).
+- **Search keeps Arabic-Indic digits:** `trik_search_normalize`'s diacritics range (U+064B–U+0670) also removed the
+  digits ٠–٩, so "٠١٢" matched nothing; it now drops U+064B–U+065F, U+0670 and the tatweel and folds the digits to ASCII
+  (the inbox snippet's PHP mirror too). The message, contact name and Channels people-search trigram indexes are
+  rebuilt concurrently.
+- **Campaigns:** `campaigns:tick --limit` takes campaigns in turns across workspaces (one busy workspace could keep
+  later ones out); a broadcast stalled through an outage no longer piles up drain jobs every minute (`ResumeBroadcastDrain`,
+  unique per broadcast and slot); handing sends back is bounded to their monthly partitions; an audience over 25,000 is
+  written in steps and each day's part is queued 25,000 per transaction (`part_filling`, resumable), so the broadcast
+  lock is never held for a whole big part (`CAMPAIGNS_START_SINGLE_MAX`, `CAMPAIGNS_START_QUEUE_CHUNK`).
+- **A fixed order for workspaces, their members and WhatsApp numbers created in the same second** (by id): the
+  organization's billing page and workspace list, the workspace switcher and the numbers list could change order
+  between two reads.
+- **A signup whose number another request is connecting stays pending** (409 `number-connect-in-progress`) instead of
+  failing for good; a multipart request with bytes that aren't UTF-8 and an `Idempotency-Key` is no longer a 500.
+
+### Fixed (orders, couriers, payments, media and store connectors, review follow-ups)
+- **Couriers** (flag `couriers`): booking a shipment no longer holds a database transaction open while the courier
+  answers. The shipment is claimed and committed, the courier is called with a short timeout and an idempotency key, and
+  the answer is recorded in a second transaction; a retry reuses the key, a booking in progress answers 409
+  `shipment-booking`. Shipments gain `booking_state` and `booking_error`; `tracking_number` is null until booked.
+- **Couriers:** a delivery status reported on a cancelled order no longer messages the customer or asks for a review; it
+  is recorded as skipped (`order_cancelled`) and on the timeline (`delivery_on_cancelled_order`). A failed attempt on
+  a cancelled order no longer asks the customer for another delivery day.
+- **Couriers:** a courier label that is not a PDF (`%PDF-`) is refused with 502 `label-invalid` and never stored.
+- **Couriers:** with two delivery rescues waiting for the same customer's address, a reply quoting one goes to that one,
+  otherwise to the newest.
+- **Couriers:** new `GET /v1/couriers/providers` (`couriers.shipments.create`): courier keys, names, enabled and
+  connected, without account details, for whoever books shipments.
+- **Privacy:** erasure also removes return photos (the files), return reasons and the team's notes on returns, and a
+  customer's inbound WhatsApp files (bytes deleted, records anonymised; a store's redaction leaves them, as it leaves the
+  conversation). The privacy export key for couriers is now `couriers` (`rescues`, `returns`); a new `media` source.
+  Files are deleted only once the whole erasure commits, and a file erased while it is being scanned stays erased.
+- **Media** (flag `media`): the storage quota is checked under a row lock, so concurrent uploads can no longer go over it
+  together. A per-member limit on uploads not yet sent (`MEDIA_MEMBER_QUOTA_MB`, default 1024; 409
+  `media-quota-reached` with `scope: member`). `media:prune` also deletes stored bytes no file row stands for (a
+  rolled-back store such as a deposit proof whose deposit failed to save, or a killed worker) once they are
+  `MEDIA_ORPHAN_HOURS` (6) old.
+- **Queues:** `REDIS_QUEUE_RETRY_AFTER` now defaults to 3,660 s (was 90 s), above the longest job timeout (3,600 s,
+  the Shopify backfill), so long jobs no longer start a second time alongside the first. A CI test keeps it above every
+  job's timeout. Workers get two minutes to finish the job in hand on a release (`stop_grace_period`), so a deploy
+  doesn't leave it waiting an hour.
+- **Payments** (flag `payment_links`): refunds reported by a gateway are read as a running total (Paymob's
+  `refunded_amount_cents`): several partial refunds are all recorded, a repeated or late callback never counts twice,
+  and a refund made in Trik is not double-counted when Paymob's callback arrives first. A Paymob refund callback
+  without its total is refused (422) instead of being read as a full refund; a voided transaction is a full refund.
+- **Shopify** (flag `commerce`): the app URL verifies Shopify's session token (`id_token`) in full when present
+  (signature with the current or previous secret, audience, expiry, same shop); only an active store goes to
+  `?shopify=open&shop=…&notice=shopify-opened`.
+- **Orders** (flag `branches`): an address change that no branch serves takes the order off its old branch (or to the
+  workspace's fallback branch), recorded on the timeline (`data.branch {from, to}`).
+- **Orders / Addresses:** recording orders in bulk reads the workspace's country once per workspace per request or job,
+  not once or twice per order.
+- **Confirmation:** an agent's address request racing the customer's Confirm or Change no longer fails with a 500: the
+  agent gets 409 `address-request-busy` after a short wait (retry with the same Idempotency-Key), the customer's run goes
+  to a person.
 
 ## [1.7.0] - 2026-12-15
 

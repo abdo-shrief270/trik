@@ -49,3 +49,33 @@ it('queues the start of each due campaign with its workspace, and skips suspende
     $this->artisan('campaigns:tick')->assertSuccessful();
     expect(DB::table('jobs')->where('payload', 'like', '%StartCampaignJob%')->count())->toBe(1);
 });
+
+it('takes campaigns in turns across workspaces, so a busy workspace cannot starve the next ones', function (): void {
+    config(['queue.default' => 'database']);
+    $o = DB::connection('owner');
+    // the first workspace (lower id) gets many more due campaigns than the limit
+    $number = (string) $o->table('whatsapp_numbers')->where('workspace_id', $this->ids['ws'])->value('id');
+    for ($i = 0; $i < 4; $i++) {
+        $o->table('campaigns_campaigns')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ids['ws'], 'name' => "busy {$i}", 'number_id' => $number,
+            'template_name' => 'summer_sale', 'template_language' => 'ar', 'template_category' => 'marketing', 'status' => 'scheduled', 'schedule_at' => now()->subMinutes(2)]);
+    }
+    $late = (string) Str::uuid7();
+    $o->table('workspaces')->insert(['id' => $late, 'organization_id' => $this->ids['org'], 'name' => 'late', 'slug' => 'tick-'.$late, 'created_at' => now(), 'updated_at' => now()]);
+    $lateNumber = (string) Str::uuid7();
+    $o->table('whatsapp_numbers')->insert(['id' => $lateNumber, 'workspace_id' => $late, 'provider' => 'fake', 'external_id' => 'PNID-'.$lateNumber, 'credentials' => '', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+    $lateCampaign = (string) Str::uuid7();
+    $o->table('campaigns_campaigns')->insert(['id' => $lateCampaign, 'workspace_id' => $late, 'name' => 'late', 'number_id' => $lateNumber,
+        'template_name' => 'summer_sale', 'template_language' => 'ar', 'template_category' => 'marketing', 'status' => 'scheduled', 'schedule_at' => now()->subMinute()]);
+
+    try {
+        $this->artisan('campaigns:tick', ['--limit' => 2])->assertSuccessful()->expectsOutputToContain('Queued 2 start(s)');
+        $started = DB::table('jobs')->pluck('payload')->map(fn (string $p): array => json_decode($p, true))
+            ->filter(fn (array $p): bool => $p['displayName'] === StartCampaignJob::class)
+            ->map(fn (array $p): string => (string) $p['workspace_id'])->sort()->values()->all();
+
+        expect($started)->toBe(collect([$this->ids['ws'], $late])->sort()->values()->all());
+        expect(DB::table('jobs')->where('payload', 'like', '%'.$lateCampaign.'%')->exists())->toBeTrue();
+    } finally {
+        $o->table('workspaces')->where('id', $late)->delete();
+    }
+});

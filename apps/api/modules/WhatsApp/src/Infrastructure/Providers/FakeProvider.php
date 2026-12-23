@@ -127,6 +127,9 @@ final class FakeProvider implements WhatsAppProvider
 
     public function numberInfo(): NumberInfo
     {
+        if ($this->state->whileAskingNumberInfo !== null) {
+            ($this->state->whileAskingNumberInfo)();
+        }
         if ($this->state->numberInfoFailure !== null) {
             throw $this->state->numberInfoFailure;
         }

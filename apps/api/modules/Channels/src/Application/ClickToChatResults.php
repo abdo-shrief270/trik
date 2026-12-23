@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Channels\Application;
 
 use App\Support\Http\CursorPage;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,11 +23,11 @@ use Modules\Orders\Application\OrderOutcomes;
  */
 final class ClickToChatResults
 {
-    public function __construct(private readonly LinkStats $links, private readonly OrderOutcomes $orders, private readonly ContactDirectory $contacts) {}
+    public function __construct(private readonly LinkStats $links, private readonly OrderOutcomes $orders, private readonly ContactDirectory $contacts, private readonly TenantContext $tenant) {}
 
     /**
      * @param  list<string>  $linkIds
-     * @return array<string, array{clicks: int, visitors: int, conversations: int, orders: int, delivered_orders: int, delivered_revenue: int, currency: string|null}>
+     * @return array<string, array{clicks: int, visitors: int, conversations: int, orders: int, delivered_orders: int, delivered_revenue: int, currency: string|null, attribution_days: int}>
      */
     public function forLinks(array $linkIds): array
     {
@@ -43,25 +44,26 @@ final class ClickToChatResults
             return [];
         }
         $ids = '{'.implode(',', $campaignIds).'}';
+        $ws = $this->tenant->require(); // named in every query, not left to row-level security alone
         $links = $clicks = $people = $conversations = [];
         $groups = array_fill_keys($campaignIds, []);
 
         foreach (DB::select(
             'select l.campaign_id, l.id, l.url, count(c.id) as clicks, count(distinct c.contact_id) as unique_clickers
-             from channels_tracked_links l left join channels_clicks c on c.tracked_link_id = l.id
-             where l.campaign_id = any(?::uuid[]) group by l.campaign_id, l.id, l.url, l.place, l.position order by l.place, l.position',
-            [$ids],
+             from channels_tracked_links l left join channels_clicks c on c.tracked_link_id = l.id and c.workspace_id = l.workspace_id
+             where l.workspace_id = ?::uuid and l.campaign_id = any(?::uuid[]) group by l.campaign_id, l.id, l.url, l.place, l.position order by l.place, l.position',
+            [$ws, $ids],
         ) as $r) {
             $links[(string) $r->campaign_id][] = ['id' => (string) $r->id, 'url' => (string) $r->url, 'clicks' => (int) $r->clicks, 'unique_clickers' => (int) $r->unique_clickers];
         }
-        foreach (DB::select('select campaign_id, count(*) as n, count(distinct contact_id) as people from channels_clicks where campaign_id = any(?::uuid[]) and tracked_link_id is not null group by campaign_id', [$ids]) as $r) {
+        foreach (DB::select('select campaign_id, count(*) as n, count(distinct contact_id) as people from channels_clicks where workspace_id = ?::uuid and campaign_id = any(?::uuid[]) and tracked_link_id is not null group by campaign_id', [$ws, $ids]) as $r) {
             $clicks[(string) $r->campaign_id] = (int) $r->n;
             $people[(string) $r->campaign_id] = (int) $r->people;
         }
-        foreach (DB::select("select campaign_id, count(distinct contact_id) as n from channels_touches where campaign_id = any(?::uuid[]) and kind = 'chat_link' group by campaign_id", [$ids]) as $r) {
+        foreach (DB::select("select campaign_id, count(distinct contact_id) as n from channels_touches where workspace_id = ?::uuid and campaign_id = any(?::uuid[]) and kind = 'chat_link' group by campaign_id", [$ws, $ids]) as $r) {
             $conversations[(string) $r->campaign_id] = (int) $r->n;
         }
-        foreach (DB::select('select campaign_id, order_id from channels_attributions where campaign_id = any(?::uuid[])', [$ids]) as $r) {
+        foreach (DB::select('select campaign_id, order_id from channels_attributions where workspace_id = ?::uuid and campaign_id = any(?::uuid[])', [$ws, $ids]) as $r) {
             $groups[(string) $r->campaign_id][] = (string) $r->order_id;
         }
         $results = $this->orders->totals($groups);

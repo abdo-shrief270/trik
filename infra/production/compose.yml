@@ -196,6 +196,9 @@ services:
     command: ["php", "artisan", "queue:work", "redis", "--queue=default", "--sleep=1", "--tries=3", "--max-time=3600", "--memory=256"]
     volumes: ["app_private:/app/storage/app/private"]
     healthcheck: { disable: true }
+    # SIGTERM: the worker finishes the job in hand and exits. Docker's default (10 s, then SIGKILL) would leave a longer
+    # job reserved until REDIS_QUEUE_RETRY_AFTER (about an hour); an idle worker still stops within a second.
+    stop_grace_period: 2m
     deploy:
       replicas: ${WORKER_REPLICAS:-2}
       resources: { limits: { memory: 512m } }
@@ -207,6 +210,7 @@ services:
     command: ["php", "artisan", "queue:work", "redis", "--queue=lab", "--sleep=1", "--tries=1", "--timeout=85", "--max-time=3600", "--memory=256"]
     volumes: ["app_private:/app/storage/app/private"]
     healthcheck: { disable: true }
+    stop_grace_period: 2m
     deploy: { resources: { limits: { memory: 384m } } }
 
   # Runs the Laravel schedule (whatsapp:maintain and whatsapp:sweep need the owner role, see docs/runbooks/database-roles.md).

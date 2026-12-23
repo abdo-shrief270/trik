@@ -28,8 +28,15 @@ use Modules\Payments\Application\Contracts\PaymentGateway;
  *   link id, `notification_url` = the account's webhook URL) → `client_secret`; the customer opens
  *   `/unifiedcheckout/?publicKey=…&clientSecret=…`.
  * - Webhook: the transaction-processed callback (`{"type": "TRANSACTION", "obj": {…}}`) with `?hmac=`: HMAC-SHA512 with
- *   `hmac_secret` over the documented fields of `obj`, in order. `success` → paid; `is_refunded` → refunded; else failed.
- *   The link is `obj.order.merchant_order_id` (the intention's `special_reference`).
+ *   `hmac_secret` over the documented fields of `obj`, in order. `is_refunded` → refunded; `is_voided` → refunded in
+ *   full (`amount_cents`); `success` (not pending) → paid; else failed. The link is `obj.order.merchant_order_id` (the
+ *   intention's `special_reference`).
+ * - Refund amounts are CUMULATIVE: on a refunded transaction `refunded_amount_cents` is everything refunded so far, not
+ *   this refund. The event carries that total and its key includes it (`<id>:refunded:<total>`), so a repeated callback
+ *   is a duplicate, a later partial refund (a higher total) is a new event, and PaymentLinks keeps the larger total
+ *   (never a sum): nothing is counted twice, whatever the order. `refunded_amount_cents` is not among the fields Paymob's
+ *   HMAC covers (`is_refunded` and `amount_cents` are): the total is capped at what was paid. A refund callback without
+ *   it is refused (422), never guessed.
  * - Refunds: `POST /api/acceptance/void_refund/refund {transaction_id, amount_cents}`.
  */
 final class PaymobGateway implements PaymentGateway
@@ -114,12 +121,33 @@ final class PaymobGateway implements PaymentGateway
         if (! is_string($link) || $link === '' || ! is_scalar($id)) {
             throw new InvalidGatewayWebhook('Expected a transaction with its merchant order id.');
         }
-        $type = ($obj['is_refunded'] ?? false) === true ? GatewayEvent::REFUNDED
-            : (($obj['success'] ?? false) === true && ($obj['pending'] ?? false) !== true ? GatewayEvent::PAID : GatewayEvent::FAILED);
-        $amount = $type === GatewayEvent::REFUNDED ? ($obj['refunded_amount_cents'] ?? $obj['amount_cents'] ?? null) : ($obj['amount_cents'] ?? null);
+        $currency = is_string($obj['currency'] ?? null) ? $obj['currency'] : null;
+        $paid = self::cents($obj['amount_cents'] ?? null);
 
-        return new GatewayEvent("{$id}:{$type}", $link, $type, (string) $id, is_int($amount) ? $amount : null,
-            is_string($obj['currency'] ?? null) ? $obj['currency'] : null);
+        if (($obj['is_refunded'] ?? false) === true) {
+            // the running total refunded on this transaction (cumulative), never this refund alone
+            $total = self::cents($obj['refunded_amount_cents'] ?? null)
+                ?? throw new InvalidGatewayWebhook('A refunded transaction without its refunded amount.');
+
+            return new GatewayEvent("{$id}:refunded:{$total}", $link, GatewayEvent::REFUNDED, (string) $id, $total, $currency);
+        }
+        if (($obj['is_voided'] ?? false) === true) {
+            // a void gives the whole payment back
+            return new GatewayEvent("{$id}:voided", $link, GatewayEvent::REFUNDED, (string) $id, $paid, $currency);
+        }
+        $type = ($obj['success'] ?? false) === true && ($obj['pending'] ?? false) !== true ? GatewayEvent::PAID : GatewayEvent::FAILED;
+
+        return new GatewayEvent("{$id}:{$type}", $link, $type, (string) $id, $paid, $currency);
+    }
+
+    /** An amount in piastres as Paymob sends it (an integer, sometimes as a string of digits). */
+    private static function cents(mixed $value): ?int
+    {
+        return match (true) {
+            is_int($value) && $value >= 0 => $value,
+            is_string($value) && $value !== '' && strlen($value) <= 15 && ctype_digit($value) => (int) $value,
+            default => null,
+        };
     }
 
     public function refund(GatewayAccount $account, string $transactionId, int $amount, string $currency): string
