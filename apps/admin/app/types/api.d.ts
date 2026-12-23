@@ -15006,11 +15006,10 @@ export interface components {
                 days: number;
             };
             /**
-             * @description What the updates link to ({{3}} of the templates, and the messages inside the window): the courier's own tracking page (or the number), or Trik's (`/track/<token>`: the steps, the courier and what is left to pay) while the `customer_pages` feature is on.
-             * @default courier
+             * @description What the updates link to ({{3}} of the templates, and the messages inside the window): the courier's own tracking page (or the number), or Trik's (`/track/<token>`: the steps, the courier and what is left to pay) while the `customer_pages` feature is on. Default: `courier`.
              * @enum {string}
              */
-            tracking_link: "courier" | "trik";
+            tracking_link?: "courier" | "trik";
         };
         /** Shipment */
         Shipment: {
