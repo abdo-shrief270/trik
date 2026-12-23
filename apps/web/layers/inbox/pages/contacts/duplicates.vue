@@ -51,7 +51,9 @@ function merged(result: MergeResult, keeper: CrmCustomer, other: CrmCustomer) {
 const step = (by: -1 | 1) => (picked.value = pairBeside(reviewable.value, pair.value?.id ?? null, by))
 async function scan() {
   try {
-    if (await actions.scan()) toast.success(t('customerSafety.merge.scanStarted'))
+    if (!(await actions.scan())) return
+    toast.success(t('customerSafety.merge.scanStarted'))
+    list.followScan()
   } catch (e) {
     toast.error(explain(e))
   }
