@@ -101,6 +101,7 @@ const KNOWN = new Set([
 /** The i18n key for a toast or form-level message. */
 export function problemMessageKey(p: ApiProblem): string {
   if (KNOWN.has(p.code)) return `errors.${p.code}`
+  if (p.code === 'workspace-suspended') return 'ui.problem.suspended.body' // not "try again": it will not get better
   if (p.status === 0) return 'errors.network'
   if (p.status === 401) return 'errors.unauthenticated'
   if (p.status === 403) return 'errors.forbidden'
