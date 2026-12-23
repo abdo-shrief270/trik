@@ -27,9 +27,9 @@ async function retry() {
 </script>
 
 <template>
-  <main class="grid min-h-dvh place-items-center bg-paper px-6">
-    <UiEmptyState icon="alert" :title="t('sessionUnavailable.title')" :body="t(problemMessageKey(props.problem))">
+  <main class="grid min-h-dvh place-items-center bg-surface-page px-6">
+    <UiProblemState kind="unavailable" centered :title="t('sessionUnavailable.title')" :body="t(problemMessageKey(props.problem))">
       <UiButton :loading="retrying" @click="retry">{{ t('sessionUnavailable.retry') }}</UiButton>
-    </UiEmptyState>
+    </UiProblemState>
   </main>
 </template>

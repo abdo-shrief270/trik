@@ -1,39 +1,73 @@
 <script setup lang="ts">
-/** Who is signed in: language, settings, sign out. An entry at the bottom of the desktop rail (the menu opens upwards). */
-const props = withDefaults(defineProps<{ wide?: boolean }>(), { wide: false })
+import { AGENT_DOT, AGENT_STATUSES, type AgentStatus } from '../utils/agentStatus'
+
+/**
+ * Who is signed in (W65): the avatar at the bottom of the rail, with the person's status dot. The menu opens
+ * upwards: name and email, their status (for someone who answers conversations), profile, language, theme,
+ * keyboard shortcuts and sign out.
+ */
 const session = useSessionStore()
 const { t } = useI18n()
+const toast = useToast()
 const { other, set: setLanguage } = useLanguage()
-
-// The accessible name starts with what is shown (the user's name when the rail is wide), then says what it is.
-const shown = computed(() => (props.wide ? (session.user?.name ?? t('nav.account')) : t('nav.account')))
-const row = 'flex min-h-11 w-full items-center gap-3 rounded-control px-3 py-2 text-start focus:outline-none'
+const shortcuts = useShortcutsSheet()
+const { status, available, saving, set } = useAgentStatus()
+const current = computed<AgentStatus>(() => status.value ?? 'offline')
+async function pick(next: AgentStatus, close: (refocus?: boolean) => void) {
+  close()
+  if (next === current.value) return
+  try {
+    await set(next)
+    toast.success(t(`agentStatus.set.${next}`))
+  } catch (e) {
+    toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
+  }
+}
 </script>
 
 <template>
-  <UiMenu :label="t('shell.account')" placement="side-up" width="w-64">
+  <UiMenu :label="t('shell.account')" placement="side-up" width="w-72">
     <template #trigger="{ toggle, attrs }">
-      <AppRailItem v-bind="attrs" :label="shown" :wide="props.wide" :aria-label="`${shown} · ${t('shell.account')}`" @click="toggle">
-        <UiAvatar :id="session.user?.id" :name="session.user?.name ?? '?'" size="sm" />
-      </AppRailItem>
+      <UiTooltip :text="available ? `${t('shell.account')} · ${t(`agentStatus.${current}`)}` : t('shell.account')" side="end" :describe="false">
+        <button
+          type="button"
+          v-bind="attrs"
+          class="relative grid size-10 place-items-center rounded-card hit-44 hover:bg-surface-hover"
+          :aria-label="available ? t('agentStatus.trigger', { status: t(`agentStatus.${current}`) }) + ' · ' + t('shell.account') : `${session.user?.name ?? t('nav.account')} · ${t('shell.account')}`"
+          :data-agent-status="available ? 'rail' : undefined"
+          @click="toggle"
+        >
+          <UiAvatar :id="session.user?.id" :name="session.user?.name ?? '?'" size="sm" />
+          <span v-if="available" class="absolute end-0 bottom-0 grid size-3.5 place-items-center rounded-pill bg-surface-page" aria-hidden="true"><span class="size-2.5 rounded-pill" :class="AGENT_DOT[current]" /></span>
+        </button>
+      </UiTooltip>
     </template>
     <template #default="{ close }">
-      <div class="border-b border-line px-3 pt-2 pb-3">
-        <p class="truncate font-semibold">{{ session.user?.name }}</p>
-        <p class="truncate text-sm text-muted" dir="ltr">{{ session.user?.email }}</p>
+      <div class="flex items-center gap-2.5 px-2.5 pt-1.5 pb-2.5">
+        <UiAvatar :id="session.user?.id" :name="session.user?.name ?? '?'" size="md" />
+        <div class="min-w-0">
+          <p class="truncate font-semibold">{{ session.user?.name }}</p>
+          <p class="truncate text-caption text-muted" dir="ltr">{{ session.user?.email }}</p>
+        </div>
       </div>
-      <div class="pt-1.5">
-        <button v-if="other" type="button" role="menuitem" :class="row" class="hover:bg-paper focus:bg-paper" @click="setLanguage(other.code)">
-          <UiIcon name="globe" :size="18" class="text-muted" />
-          <span :lang="other.code">{{ other.name }}</span>
-        </button>
-        <NuxtLink to="/settings" role="menuitem" :class="row" class="hover:bg-paper focus:bg-paper" @click="close(false)">
-          <UiIcon name="settings" :size="18" class="text-muted" />{{ t('nav.settings') }}
-        </NuxtLink>
-        <button type="button" role="menuitem" :class="row" class="text-danger hover:bg-danger-bg focus:bg-danger-bg" @click="session.signOut()">
-          <UiIcon name="logout" :size="18" />{{ t('auth.signOut') }}
-        </button>
+      <template v-if="available">
+        <UiMenuDivider />
+        <p class="px-2.5 pt-0.5 pb-1 text-caption font-medium text-muted">{{ t('agentStatus.label') }}</p>
+        <UiMenuItem v-for="s in AGENT_STATUSES" :key="s" :checked="s === current" :disabled="saving" @click="pick(s, close)">
+          <template #icon><span class="size-2 shrink-0 rounded-pill" :class="AGENT_DOT[s]" aria-hidden="true" /></template>
+          {{ t(`agentStatus.${s}`) }}<template #hint>{{ t(`agentStatus.hint.${s}`) }}</template>
+        </UiMenuItem>
+      </template>
+      <UiMenuDivider />
+      <UiMenuItem icon="user" to="/settings" @click="close(false)">{{ t('shell.profile') }}</UiMenuItem>
+      <UiMenuItem v-if="other" icon="globe" @click="setLanguage(other.code)"><span :lang="other.code">{{ other.name }}</span></UiMenuItem>
+      <UiMenuItem icon="keyboard" keys="?" @click="close(); shortcuts = true">{{ t('shortcuts.title') }}</UiMenuItem>
+      <div class="flex items-center justify-between gap-3 px-2.5 py-1.5">
+        <span class="text-ink">{{ t('ui.theme.label') }}</span>
+        <UiThemePicker compact />
       </div>
+      <UiMenuDivider />
+      <UiMenuItem icon="logout" tone="danger" @click="session.signOut()">{{ t('auth.signOut') }}</UiMenuItem>
     </template>
   </UiMenu>
 </template>

@@ -316,7 +316,9 @@ for (const app of apps) {
 
 let browser
 try {
-  browser = await chromium.launch()
+  // TRIK_CHROMIUM: use a Chromium that is already on the machine (a sandbox whose browser is not the build this
+  // Playwright version downloads) instead of the one from `playwright install`.
+  browser = await chromium.launch(process.env.TRIK_CHROMIUM ? { executablePath: process.env.TRIK_CHROMIUM } : {})
 } catch (e) {
   console.error(`Chromium did not start: run \`pnpm exec playwright install chromium\` in apps/web (or set PLAYWRIGHT_BROWSERS_PATH).\n${String(e).split('\n')[0]}`)
   process.exit(2)

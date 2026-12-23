@@ -4,6 +4,7 @@
  * Tested in tests/unit/shell.spec.ts.
  */
 import type { IconName } from '../../layers/ui/utils/icons'
+import type { FeatureView } from './features'
 
 export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'contacts' | 'campaigns' | 'results' | 'settings' | 'support'
 
@@ -94,6 +95,8 @@ export interface ShellNavItem {
   tab?: boolean
   /** The i18n name under `nav.` and `nav.short.` when it is not the id (Results becomes Reports where reports are on). */
   label?: string
+  /** Set by `shellNav`: the feature is not on for this workspace, but is shown and explains itself (M9). The link still works: the page says why. */
+  mark?: 'locked' | 'soon' | 'new'
 }
 
 /** The i18n name of a destination: `t(\`nav.${navLabel(item)}\`)`. */
@@ -115,26 +118,36 @@ export function reportsHome(can: (permission: string) => boolean): string | null
 export const SHELL_NAV: readonly ShellNavItem[] = [
   { id: 'home', to: '/', icon: 'home', tab: true },
   { id: 'inbox', to: '/inbox', icon: 'inbox', feature: 'inbox', tab: true },
-  { id: 'confirmations', to: '/confirmations', icon: 'checkCircle', feature: 'orders', tab: true },
+  { id: 'confirmations', to: '/confirmations', icon: 'confirm', feature: 'orders', tab: true },
   { id: 'orders', to: '/orders', icon: 'orders', feature: 'orders', tab: true },
-  { id: 'contacts', to: '/contacts', icon: 'user', permission: 'contacts.contacts.view' },
+  { id: 'contacts', to: '/contacts', icon: 'users', permission: 'contacts.contacts.view' },
   { id: 'campaigns', to: '/campaigns', icon: 'megaphone', permission: 'campaigns.campaigns.view', feature: 'campaigns' },
   { id: 'results', to: '/results', icon: 'results', permission: 'analytics.reports.view' },
 ]
 
 /**
- * What this member sees: `rail` (desktop), `tabs` (phone tab bar, before "More") and `more` (in the sheet).
- * A destination behind a feature needs both the permission and the feature to be on in this workspace.
+ * What this member sees: `rail` (desktop), `tabs` (phone tab bar, before "More") and `more` (on the More page).
+ * A destination behind a feature needs the permission, and the feature must be on in this workspace, or shown as
+ * locked / coming soon (`view`, from useFeatures: those keep their place with a mark, and their page explains
+ * itself). Without `view` a feature that is off is hidden, as before.
  */
 export function shellNav(
   can: (permission: string) => boolean,
   enabled: (feature: ShellFeature) => boolean = (f) => CORE_FEATURES.includes(f),
+  view?: (feature: ShellFeature) => { view: FeatureView; isNew?: boolean },
 ): { rail: ShellNavItem[]; tabs: ShellNavItem[]; more: ShellNavItem[] } {
   // Where the reports area is on (#140), Results becomes Reports: the dashboard, with the before-and-after page inside it.
   const reports = enabled('reports') ? reportsHome(can) : null
+  const state = (i: ShellNavItem) => (i.feature ? (view?.(i.feature) ?? { view: enabled(i.feature) ? 'on' as const : 'hidden' as const }) : { view: 'on' as const })
+  const shown = (i: ShellNavItem) => (!i.permission || can(i.permission)) && (!i.feature || enabled(i.feature) || state(i).view === 'locked' || state(i).view === 'coming_soon')
+  const marked = (i: ShellNavItem): ShellNavItem => {
+    const s = state(i)
+    const mark = !i.feature ? undefined : s.view === 'locked' ? 'locked' as const : s.view === 'coming_soon' ? 'soon' as const : s.isNew ? 'new' as const : undefined
+    return mark ? { ...i, mark } : i
+  }
   const rail = SHELL_NAV
-    .filter((i) => (i.id === 'results' && reports) || ((!i.permission || can(i.permission)) && (!i.feature || enabled(i.feature))))
-    .map((i) => (i.id === 'results' && reports ? { ...i, to: reports, label: 'reports' } : i))
+    .filter((i) => (i.id === 'results' && reports) || shown(i))
+    .map((i) => (i.id === 'results' && reports ? { ...i, to: reports, label: 'reports' } : marked(i)))
   return { rail, tabs: rail.filter((i) => i.tab), more: rail.filter((i) => !i.tab) }
 }
 
@@ -156,19 +169,20 @@ export function shellSection(path: string): ShellSection | null {
   return null
 }
 
-/** "More" on the phone tab bar is current when the page is one the sheet holds (not one of the four tabs). */
+/** "More" on the phone tab bar is current when the page is one the More page holds (not one of the four tabs), or the More page itself. */
 export function moreIsCurrent(path: string): boolean {
+  if (path === '/more') return true
   const section = shellSection(path)
   return section !== null && !SHELL_NAV.some((i) => i.tab && i.id === section)
 }
 
-export type BannerKind = 'suspended' | 'maintenance' | 'incident' | 'billing' | 'verify' | 'warning' | 'info'
+export type BannerKind = 'suspended' | 'offline' | 'maintenance' | 'incident' | 'billing' | 'verify' | 'warning' | 'info'
 export interface ShellBanner {
   id: string
   kind: BannerKind
 }
 
-const BANNER_ORDER: readonly BannerKind[] = ['suspended', 'maintenance', 'incident', 'billing', 'verify', 'warning', 'info']
+const BANNER_ORDER: readonly BannerKind[] = ['suspended', 'offline', 'maintenance', 'incident', 'billing', 'verify', 'warning', 'info']
 
 /** Most urgent first; notices of the same kind keep the order they came in. */
 export function orderBanners<T extends ShellBanner>(banners: readonly T[]): T[] {
@@ -191,18 +205,20 @@ export function visibleBanners<T extends ShellBanner>(banners: readonly T[], exp
 }
 
 /** Never behind "+N". */
-export const PINNED_BANNERS: readonly BannerKind[] = ['suspended', 'maintenance', 'incident', 'billing']
+export const PINNED_BANNERS: readonly BannerKind[] = ['suspended', 'offline', 'maintenance', 'incident', 'billing']
 
 /** Colours and live-region role of a notice. Urgent kinds interrupt (`alert`); the rest are polite. */
 export const BANNER_STYLE: Record<BannerKind, { tone: string; icon: IconName; role: 'alert' | 'status' }> = {
   suspended: { tone: 'bg-danger-bg text-danger', icon: 'alert', role: 'alert' },
+  // this device lost its connection (M3): what is written is kept, and the app says so
+  offline: { tone: 'bg-warning-bg text-warning', icon: 'offline', role: 'status' },
   maintenance: { tone: 'bg-warning-bg text-warning', icon: 'info', role: 'alert' },
   incident: { tone: 'bg-danger-bg text-danger', icon: 'alert', role: 'alert' },
   // a limited workspace or a failed payment (#149, #150): it explains why new campaigns are refused, without alarm
   billing: { tone: 'bg-warning-bg text-warning', icon: 'info', role: 'status' },
   verify: { tone: 'bg-warning-bg text-warning', icon: 'mail', role: 'status' },
   warning: { tone: 'bg-warning-bg text-warning', icon: 'alert', role: 'status' },
-  info: { tone: 'bg-paper text-ink', icon: 'info', role: 'status' },
+  info: { tone: 'bg-surface-page text-ink', icon: 'info', role: 'status' },
 }
 
 export interface SettingsNavItem {

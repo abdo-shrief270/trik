@@ -78,7 +78,7 @@ describe('help links', () => {
   })
 
   it('no component writes a guide URL by hand', () => {
-    for (const f of ['app/components/HelpMenu.vue', 'app/components/AppMoreSheet.vue', 'app/components/AppRail.vue', 'app/layouts/default.vue']) {
+    for (const f of ['app/components/HelpMenu.vue', 'app/components/AppMore.vue', 'app/components/AppMoreSheet.vue', 'app/components/AppCommandBar.vue', 'app/components/AppRail.vue', 'app/layouts/default.vue']) {
       expect(app(f), f).not.toMatch(/trik\.chat|\/help\//)
     }
   })
@@ -125,7 +125,7 @@ describe('shell navigation', () => {
     const src = app('app/composables/useFeatures.ts')
     expect(src).toContain("GET('/workspace/features'")
     expect(src).not.toContain("GET('/campaigns'")
-    for (const f of ['app/components/AppRail.vue', 'app/components/AppTabBar.vue', 'app/components/AppMoreSheet.vue', 'app/layouts/default.vue', 'layers/settings/components/SettingsNav.vue']) {
+    for (const f of ['app/components/AppRail.vue', 'app/components/AppTabBar.vue', 'app/components/AppMore.vue', 'app/components/AppCommandBar.vue', 'app/layouts/default.vue', 'layers/settings/components/SettingsNav.vue']) {
       expect(app(f), f).toContain('useFeatures()')
     }
   })
@@ -234,7 +234,7 @@ describe('notices region', () => {
 
 describe('shell rules', () => {
   it('no lime on the light phone bars, and no physical left/right classes in the shell', () => {
-    for (const f of ['AppTabBar', 'AppMoreSheet', 'AppBanners', 'AppRail', 'AppRailItem', 'AppTopBar', 'HelpMenu', 'AccountMenu', 'WorkspaceSwitcher', 'WorkspaceList']) {
+    for (const f of ['AppTabBar', 'AppMore', 'AppMoreSheet', 'AppBanners', 'AppRail', 'AppTopBar', 'AppCommandBar', 'HelpMenu', 'AccountMenu', 'AgentStatusMenu', 'WorkspaceSwitcher', 'WorkspaceList']) {
       const src = app(`app/components/${f}.vue`)
       expect(src, f).not.toMatch(/(?:text|bg|border)-lime/)
       expect(src, f).not.toMatch(/\b(?:ml|mr|pl|pr|left|right)-\d/)

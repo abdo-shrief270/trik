@@ -29,12 +29,12 @@ watch(desktop, (wide) => wide && (open.value = false))
 </script>
 
 <template>
-  <aside v-if="desktop" class="flex w-64 shrink-0 flex-col border-e border-line bg-surface" :aria-label="title">
-    <header class="flex h-16 items-center justify-between gap-2 px-5">
-      <component :is="headingTag" class="text-title font-bold">{{ title }}</component>
+  <aside v-if="desktop" class="flex w-side shrink-0 flex-col border-e border-line bg-surface-page" :aria-label="title">
+    <header class="flex h-topbar items-center justify-between gap-2 px-4">
+      <component :is="headingTag" class="text-title font-semibold">{{ title }}</component>
       <slot name="action" />
     </header>
-    <div class="flex-1 overflow-y-auto px-3 pb-6">
+    <div class="flex-1 overflow-y-auto px-2.5 pb-4">
       <AppFilterGroups v-model="selected" :groups="groups" />
       <slot />
     </div>

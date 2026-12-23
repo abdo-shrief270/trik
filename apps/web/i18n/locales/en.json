@@ -58,6 +58,29 @@
       "button": "Filters",
       "done": "Show results",
       "on": "Filters on: {n}"
+    },
+    "profile": "Profile and settings",
+    "offline": "You are offline. Trik reconnects by itself; what you see may be out of date until then.",
+    "command": {
+      "open": "Search and commands",
+      "jump": "Jump to",
+      "actions": "Actions",
+      "newOrder": "New order",
+      "switchTo": "Switch workspace: {workspace}",
+      "status": "Set my status to {status}",
+      "theme": "Theme: {theme}"
+    },
+    "feature": {
+      "turnedOff": {
+        "title": "This was turned off a moment ago",
+        "body": "What you saved is kept and nothing was deleted. The page follows its new state from here on."
+      },
+      "locked": {
+        "titlePlan": "This is in the {plan} plan",
+        "bodyOwner": "Change your plan to turn it on for this workspace.",
+        "bodyMember": "Ask the workspace owner to change the plan.",
+        "upgrade": "See plans"
+      }
     }
   },
   "roles": {
@@ -119,6 +142,122 @@
     "table": {
       "selectAll": "Select all",
       "selectRow": "Select {label}"
+    },
+    "copy": "Copy",
+    "copied": "Copied",
+    "done": "Done",
+    "save": "Save",
+    "discard": "Discard",
+    "trikd": "Trik'd",
+    "frame": {
+      "side": "Menu",
+      "aside": "Details"
+    },
+    "bulk": {
+      "label": "Selected rows",
+      "selected": "1 selected | {n} selected",
+      "selectAll": "Select all {n}",
+      "clear": "Clear selection"
+    },
+    "theme": {
+      "label": "Theme",
+      "light": "Light",
+      "dark": "Dark",
+      "device": "Same as my device"
+    },
+    "feature": {
+      "new": "New",
+      "locked": "Locked",
+      "inPlan": "In the {plan} plan",
+      "soon": "Soon",
+      "comingSoon": "Coming soon",
+      "beta": "Beta",
+      "pilot": "Pilot",
+      "off": "Off"
+    },
+    "problem": {
+      "permission": {
+        "title": "Your role can't open this",
+        "body": "Ask an owner or admin of this workspace for access."
+      },
+      "featureOff": {
+        "title": "This isn't turned on for this workspace",
+        "body": "Trik turns some features on workspace by workspace. Write to support if you need this one."
+      },
+      "hidden": {
+        "title": "This page is not part of your workspace",
+        "body": "If your team used it before, ask the workspace owner."
+      },
+      "locked": {
+        "title": "This is in a bigger plan",
+        "body": "Your plan does not include it yet."
+      },
+      "soon": {
+        "title": "Coming soon",
+        "body": "This is announced and not turned on yet. It appears here by itself when it is."
+      },
+      "offline": {
+        "title": "You are offline",
+        "body": "Check your connection. This page loads again when it is back."
+      },
+      "suspended": {
+        "title": "This workspace is suspended",
+        "body": "Nothing can be sent from it for now. Incoming messages are still kept."
+      },
+      "unavailable": {
+        "title": "We can't load this right now",
+        "body": "This is on our side and usually clears in a minute."
+      },
+      "notFound": {
+        "title": "Page not found",
+        "body": "The link may be old, or the page was moved."
+      }
+    },
+    "dateRange": {
+      "quick": "Quick ranges",
+      "pick": "Pick the first and the last day",
+      "apply": "Apply",
+      "fromTo": "{from} to {to}",
+      "days": "1 day | {n} days",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "compare": "Compare with the day before | Compare with the {n} days before",
+      "presets": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "last7": "Last 7 days",
+        "last30": "Last 30 days",
+        "thisMonth": "This month",
+        "lastMonth": "Last month"
+      }
+    },
+    "multiSelect": {
+      "matches": "{n} of {total} match \"{query}\"",
+      "selected": "Selected",
+      "none": "Nothing matches",
+      "count": "1 selected | {n} selected",
+      "clear": "Clear"
+    },
+    "command": {
+      "label": "Search or jump to",
+      "placeholder": "Jump to a page, or type > for actions",
+      "results": "Results",
+      "recent": "Recent",
+      "move": "move",
+      "open": "open",
+      "run": "run",
+      "newTab": "open in a new tab",
+      "actions": "actions",
+      "orders": "orders",
+      "people": "people",
+      "none": "Nothing matches \"{query}\"",
+      "empty": "Type to find a page or an action",
+      "failed": "Search did not answer. Try again.",
+      "mode": {
+        "actions": "Actions",
+        "orders": "Orders",
+        "people": "People"
+      }
     }
   },
   "verify": {

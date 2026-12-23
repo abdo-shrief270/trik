@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * The phone navigation (below `md`): Home, Inbox, Confirm, Orders and "More", which opens the sheet with the rest
- * (AppMoreSheet). White with an indigo current tab: lime is never used on a light surface.
+ * The phone navigation (below `md`): Home, Inbox, Confirm, Orders and More. The current tab is indigo; a count
+ * sits on its icon. "More" opens the More sheet (the same content is the /more page).
  */
 const more = defineModel<boolean>('more', { default: false })
 const session = useSessionStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const { can } = usePermissions()
 const { enabled } = useFeatures()
@@ -14,8 +14,8 @@ const tabs = computed(() => shellNav(can, enabled).tabs)
 const section = computed(() => shellSection(route.path))
 const unread = computed(() => session.workspace?.badges?.unread ?? 0)
 const moreCurrent = computed(() => moreIsCurrent(route.path))
-const tab = 'relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-xs transition-colors duration-fast focus-visible:-outline-offset-3'
-const on = 'font-semibold text-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-chip before:bg-indigo'
+const tab = 'relative flex h-tabbar flex-col items-center justify-center gap-0.5 px-1 text-micro transition-colors duration-fast focus-visible:-outline-offset-2'
+const on = 'font-semibold text-indigo'
 const off = 'font-medium text-muted hover:text-ink'
 </script>
 
@@ -26,17 +26,17 @@ const off = 'font-medium text-muted hover:text-ink'
         <NuxtLink :to="item.to" :class="[tab, section === item.id ? on : off]" :aria-current="section === item.id ? 'page' : undefined">
           <span class="relative">
             <UiIcon :name="item.icon" :size="22" />
-            <span v-if="item.id === 'inbox' && unread > 0" class="absolute -end-3 -top-1.5" aria-hidden="true"><UiBadge tone="indigo" :count="unread" /></span>
+            <span v-if="item.id === 'inbox' && unread > 0" class="absolute -end-2.5 -top-1.5" aria-hidden="true"><UiBadge tone="alert" :count="unread" /></span>
           </span>
           <span class="max-w-full truncate">{{ t(`nav.short.${navLabel(item)}`) }}</span>
-          <span v-if="item.id === 'inbox' && unread > 0" class="sr-only">, {{ t('shell.unreadCount', { n: unread }) }}</span>
+          <span v-if="item.id === 'inbox' && unread > 0" class="sr-only">, {{ t('shell.unreadCount', { n: formatNumber(unread, locale) }) }}</span>
         </NuxtLink>
       </li>
       <li class="min-w-0">
         <button type="button" class="w-full" :class="[tab, moreCurrent ? on : off]" aria-haspopup="dialog" :aria-expanded="more" @click="more = true">
           <span class="relative">
-            <UiIcon name="menu" :size="22" />
-            <span v-if="session.unreadElsewhere > 0" class="absolute -end-1 -top-0.5 size-2.5 rounded-full border-2 border-surface bg-indigo" aria-hidden="true" />
+            <UiIcon name="more" :size="22" />
+            <span v-if="session.unreadElsewhere > 0" class="absolute -end-1 -top-0.5 size-2.5 rounded-pill border-2 border-surface bg-indigo" aria-hidden="true" />
           </span>
           <span class="max-w-full truncate">{{ t('nav.more') }}</span>
         </button>
