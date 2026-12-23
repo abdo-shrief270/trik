@@ -58,7 +58,7 @@ the account; only keyed hashes) and emails the owner (`AccountNotice('new_sign_i
 code was asked for; never a location) when one it didn't use in the last 90 days signs in. A browser is known by a random
 id in its `trik_device` cookie (httpOnly, 400 days); without the cookie by its browser and network; an app by its
 `device_name`. No email for signing up, nor for the first sign-in after it (nor the first one after this release, for
-older accounts); a device causes one email, then it is known. At most 50 devices an account. `SIGN_IN_NOTICES` (config
+older accounts); a device causes one email, then it is known, and an account gets at most 5 in 24 hours. At most 50 devices an account. `SIGN_IN_NOTICES` (config
 `trik.sign_in_notices`, off in production until set) turns the email on; devices are remembered either way. Turning two-step sign-in on or off always sends
 a notice (`two_factor_on`, `two_factor_off`).
 

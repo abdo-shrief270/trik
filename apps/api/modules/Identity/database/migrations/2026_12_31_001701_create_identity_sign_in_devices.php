@@ -23,6 +23,7 @@ return new class extends Migration
                 signed_in boolean not null default true,
                 first_seen_at timestamptz not null,
                 last_seen_at timestamptz not null,
+                told_at timestamptz,
                 primary key (user_id, device_hash)
             )
             SQL);

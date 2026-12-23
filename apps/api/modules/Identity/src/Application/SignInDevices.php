@@ -20,6 +20,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  *
  * Never for the first sign-in Trik sees on an account: neither signing up nor the first time after it, nor an account
  * older than this table. A device that was told about is known from then on, so it can't cause a second email.
+ * An account gets at most 5 of these emails in 24 hours.
  * `trik.sign_in_notices` turns the email on; devices are remembered either way, so turning it on doesn't write to everyone.
  */
 final class SignInDevices
@@ -30,6 +31,9 @@ final class SignInDevices
 
     /** Per account: a client that never keeps its cookie can't grow the table. */
     private const int KEPT = 50;
+
+    /** Emails an account gets in 24 hours: whoever has the password can't flood its owner by changing browser each time. */
+    private const int TOLD_A_DAY = 5;
 
     private const int COOKIE_MINUTES = 60 * 24 * 400; // the longest browsers allow
 
@@ -51,6 +55,11 @@ final class SignInDevices
                     [$user->id, $hash, $signedUp ? 'false' : 'true', now(), now()],
                 );
             }
+            $tell = ! $signedUp && $signedInBefore && ! $seen && (bool) config('trik.sign_in_notices')
+                && $devices()->where('told_at', '>', now()->subDay())->count() < self::TOLD_A_DAY;
+            if ($tell) {
+                $devices()->where('device_hash', $store[0])->update(['told_at' => now()]);
+            }
             // the newest always stays: it says the account signed in before
             Catalog::connection()->statement(
                 'delete from identity_sign_in_devices d using (select device_hash, last_seen_at, row_number() over (order by last_seen_at desc, first_seen_at desc) as n
@@ -59,7 +68,7 @@ final class SignInDevices
                 [$user->id, $user->id, self::KEPT, now()->subDays(self::KNOWN_DAYS)],
             );
 
-            if (! $signedUp && $signedInBefore && ! $seen && (bool) config('trik.sign_in_notices')) {
+            if ($tell) {
                 $notice = new AccountNotice('new_sign_in');
                 ['browser' => $notice->browser, 'os' => $notice->os] = Device::of((string) $request->userAgent());
                 $notice->twoFactor = $twoFactor;

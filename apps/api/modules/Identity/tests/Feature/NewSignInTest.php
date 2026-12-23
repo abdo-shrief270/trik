@@ -147,3 +147,14 @@ it('tells the owner when two-step sign-in is turned on and off, and says a code 
     app(TwoFactor::class)->disable($user->refresh(), 'password', Totp::code($setup['secret'], Totp::step(now()->getTimestamp())));
     Notification::assertSentTo($user, AccountNotice::class, fn (AccountNotice $n): bool => $n->kind === 'two_factor_off');
 });
+
+it('never floods the owner: at most five of these emails in 24 hours', function (): void {
+    webSignIn();
+    foreach (range(1, 8) as $i) {
+        webSignIn('Mozilla/5.0 Changing/'.$i);
+    }
+    expect(newSignIns($this->user))->toBe(5);
+    $this->travel(25)->hours();
+    webSignIn('Mozilla/5.0 Changing/9');
+    expect(newSignIns($this->user))->toBe(6);
+});
