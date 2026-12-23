@@ -852,7 +852,7 @@ function sellerHandlers(state, locale = 'ar') {
       // orders and home: the catalogue picker
       chat_commerce: true, retention: true,
       // the inbox (UI refresh): files, payment links, suggestions, other channels with comments, duplicates, profit, couriers, notifications
-      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, command_bar: true, order_exports: true, notifications: state !== 'notifyoff', contacts: true },
+      media: true, payment_links: true, ai_assist: true, instagram: true, messenger: true, webchat: true, crm: true, profit: true, couriers: true, automations: true, order_exports: true, notifications: state !== 'notifyoff', contacts: true },
       // feature flags v2: what Settings › Features lists
       items: [['campaigns', { can_hide: true }], ['automations', { can_hide: true, new_since: ago(40), seen: false }], ['risk_actions', { can_hide: true }], ['deposits', { can_hide: true, badge: 'beta' }], ['call_queue', { can_hide: true, hidden_for_team: true }], ['reports', { can_hide: true }], ['ai_agent', { can_hide: true, badge: 'pilot', until: ago(-600) }], ['inbox', {}], ['orders', {}],
         ['commerce_woocommerce', { view: 'coming_soon', expected_at: ago(-700) }], ['gulf', { view: 'coming_soon', notify: true }], ['interactive_messages', { view: 'locked', plan: 'pro' }], ['branches', { view: 'locked', plan: 'pro' }]]
@@ -1528,7 +1528,6 @@ function accessPack(pathname, method, state, origin) {
   if (pay) return pay === 'missing' ? { status: 404, body: { code: 'not-found', status: 404 } } : ok(PAYMENT(pay))
   const track = /^\/track\/([a-z]+)0+$/.exec(pathname)?.[1]
   if (track) return ok(TRACKING_PAGE(track))
-  if (pathname === '/search') return ok({ customers: [], orders: [{ id: FIRST_ID, number: '1048', status: 'awaiting_deposit', total: 125_000, currency: 'EGP', customer_name: 'منى عادل', contact_id: uuid('contact', 0), placed_at: ago(20) }], conversations: [] })
   if (pathname === '/support/tickets' && method === 'GET') return ok(state === 'empty' ? [] : TICKETS())
   if (/^\/support\/tickets\/[^/]+(\/messages)?$/.test(pathname)) {
     const { ...ticket } = TICKETS()[state === 'ticketclosed' ? 4 : 0]
