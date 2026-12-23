@@ -80,7 +80,7 @@ function open(n: ApiNotification) {
     <header v-if="heading" class="flex shrink-0 items-center gap-2 px-3.5 pt-3 pb-2">
       <h2 :id="titleId" class="min-w-0 flex-1 truncate text-h2 font-semibold">{{ title }}</h2>
       <UiButton v-if="tabs.length" variant="ghost" size="sm" class="!text-indigo" :disabled="!counts.all" :loading="marking" data-notify-read-all @click="readAll">{{ t('notify.readAll') }}</UiButton>
-      <NuxtLink to="/settings" class="relative grid size-7 shrink-0 place-items-center rounded-control text-muted hit-44 hover:bg-surface-hover hover:text-ink" :aria-label="t('notify.settings')" :title="t('notify.settings')" @click="emit('navigate')">
+      <NuxtLink to="/settings/profile" class="relative grid size-7 shrink-0 place-items-center rounded-control text-muted hit-44 hover:bg-surface-hover hover:text-ink" :aria-label="t('notify.settings')" :title="t('notify.settings')" @click="emit('navigate')">
         <UiIcon name="settings" :size="16" />
       </NuxtLink>
     </header>

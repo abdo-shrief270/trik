@@ -366,5 +366,6 @@ export function switcherOrder<W extends { id?: string }>(organizations: readonly
 export function settingsSection(path: string): string | null {
   const items = SETTINGS_NAV.flatMap((g) => g.items)
   const hit = items.filter((i) => path === i.to || path.startsWith(`${i.to}/`)).sort((a, b) => b.to.length - a.to.length)[0]
-  return hit?.id ?? (path === '/settings' ? 'profile' : null)
+  // the problems page (W53) belongs to WhatsApp, beside its own page and not below it
+  return hit?.id ?? (path === '/settings' ? 'profile' : path === '/settings/whatsapp-problems' ? 'whatsapp' : null)
 }
