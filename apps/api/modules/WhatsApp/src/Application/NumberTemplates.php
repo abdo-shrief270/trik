@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\LockProvider;
@@ -184,17 +185,24 @@ final class NumberTemplates
      * @param  list<array{0: string, 1: string}>  $templates  [name, language]
      * @return array<string, list<string>> name => languages
      */
-    public function approvedLanguages(WhatsAppNumber $number, array $templates, int $budgetSeconds): array
+    public function approvedLanguages(WhatsAppNumber $number, array $templates, CarbonInterface $deadline): array
     {
-        if (! $this->providers->for($number->toConnected())->supports(Capability::Templates)) {
-            return [];
+        try {
+            if (! $this->providers->for($number->toConnected())->supports(Capability::Templates)) {
+                return [];
+            }
+        } catch (UnreadableSecret) {
+            return []; // its credentials can't be read any more: nothing can be asked
         }
         $entry = $this->cached($number->id);
         $known = $entry['templates'] ?? [];
         $missing = array_filter($templates, fn (array $t): bool => ! self::approved(self::find($known, new TemplateMessage($t[0], $t[1])))) !== [];
         if ($entry === null || ($missing && now()->getTimestamp() - $entry['at'] >= self::RECHECK_AFTER_SECONDS)) {
             try {
-                $known = $this->fresh($number, now()->addSeconds($budgetSeconds));
+                if (! $deadline->isFuture()) {
+                    return [];
+                }
+                $known = $this->fresh($number, $deadline);
             } catch (ProviderRequestFailed) {
                 return [];
             }

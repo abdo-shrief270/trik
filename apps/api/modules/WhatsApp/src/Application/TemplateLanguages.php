@@ -16,8 +16,10 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
  */
 final class TemplateLanguages
 {
-    /** What saving settings may wait for the provider, per number. */
-    private const int BUDGET_SECONDS = 5;
+    /** What saving settings may wait for the providers in all, and how many numbers it asks (with more, it can't tell). */
+    private const int BUDGET_SECONDS = 8;
+
+    private const int MAX_NUMBERS = 5;
 
     public function __construct(private readonly NumberTemplates $templates) {}
 
@@ -36,11 +38,15 @@ final class TemplateLanguages
         if ($changed === []) {
             return;
         }
-        $numbers = WhatsAppNumber::query()->where('status', 'active')->when($numberId !== null, fn ($q) => $q->whereKey($numberId))->orderBy('created_at')->limit(5)->get();
+        $numbers = WhatsAppNumber::query()->where('status', 'active')->when($numberId !== null, fn ($q) => $q->whereKey($numberId))->orderBy('created_at')->limit(self::MAX_NUMBERS + 1)->get();
+        if ($numbers->count() > self::MAX_NUMBERS) {
+            return;
+        }
+        $deadline = now()->addSeconds(self::BUDGET_SECONDS);
         $wrong = $changed;
         $approved = [];
         foreach ($numbers as $number) {
-            $known = $this->templates->approvedLanguages($number, array_values(array_map(fn (array $t): array => [(string) $t[0], $t[1]], $wrong)), self::BUDGET_SECONDS);
+            $known = $this->templates->approvedLanguages($number, array_values(array_map(fn (array $t): array => [(string) $t[0], $t[1]], $wrong)), $deadline);
             foreach ($wrong as $field => [$name, $language]) {
                 $languages = $known[(string) $name] ?? [];
                 if ($languages === [] || in_array($language, $languages, true)) {
