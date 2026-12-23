@@ -95,7 +95,7 @@ const needsPerson = computed(() => rescue.value && ['needs_agent', 'expired', 's
         <template v-if="profit">
           <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('inbox.order.shippingAds') }}</dt><dd class="tabular-nums"><bdi>{{ amount(-(profit.shipping_cost + profit.ad_cost)) }}</bdi></dd></div>
           <div v-if="other" class="flex justify-between gap-3"><dt class="text-muted">{{ t('inbox.order.otherCosts') }}</dt><dd class="tabular-nums"><bdi>{{ amount(-other) }}</bdi></dd></div>
-          <div class="flex justify-between gap-3 font-semibold" data-order-profit><dt>{{ t(profit.estimated ? 'inbox.order.profitEstimated' : 'inbox.order.profit') }}</dt><dd class="tabular-nums" :class="profit.profit < 0 ? 'text-danger' : 'text-success'"><bdi>{{ amount(profit.profit) }}</bdi></dd></div>
+          <div class="flex justify-between gap-3 font-semibold" data-order-profit><dt>{{ t('inbox.order.profit') }}</dt><dd><NetProfit :profit="{ amount: profit.profit, currency: profit.currency, estimated: profit.estimated, costed: profit.costed }" /></dd></div>
         </template>
       </dl>
 

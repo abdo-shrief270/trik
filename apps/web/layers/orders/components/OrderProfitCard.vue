@@ -40,7 +40,7 @@ const missing = computed(() => (data.value?.missing ?? []).map((m) => t(`order.p
       <div v-for="c in costs" :key="c.key" class="flex justify-between gap-3"><dt class="text-muted">{{ t(`order.profit.${c.key}`) }}</dt><dd dir="ltr">−<bdi>{{ money(c.amount) }}</bdi></dd></div>
       <div class="flex justify-between gap-3 border-t border-line pt-2.5 font-semibold">
         <dt>{{ t('order.profit.net') }}</dt>
-        <dd :class="(data.profit ?? 0) < 0 ? 'text-danger' : 'text-success'" dir="ltr"><bdi>{{ money(data.profit ?? 0) }}</bdi></dd>
+        <dd><NetProfit :profit="{ amount: data.profit, currency: data.currency, estimated: data.estimated, costed: data.costed }" /></dd>
       </div>
     </dl>
     <p v-if="missing.length" class="mt-2.5 text-caption text-muted">{{ t('order.profit.missingNote', { parts: missing.join(locale === 'ar' ? '، ' : ', ') }) }}</p>

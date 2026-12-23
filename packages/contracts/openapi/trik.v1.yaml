@@ -36756,6 +36756,7 @@ components:
             - amount
             - currency
             - estimated
+            - costed
             properties:
               amount:
                 type: integer
@@ -36765,6 +36766,9 @@ components:
               estimated:
                 type: boolean
                 description: The order is still open, or a cost is missing
+              costed:
+                type: boolean
+                description: 'False: no product in the order has a cost, so the amount is not a profit. Show "–" and ask for the product costs; the order counts neither as `profitable` nor as `loss`.'
           - type: 'null'
           description: The order's profit after every cost (#220), in the workspace's currency, in the orders list only and only for people who may see it; null until it is computed.
     OrderCounts:
@@ -54437,6 +54441,7 @@ components:
       - profit
       - estimated
       - missing
+      - costed
       - attribution
       - computed_at
       properties:
@@ -54498,6 +54503,9 @@ components:
         estimated:
           type: boolean
           description: Still open, or a cost is missing.
+        costed:
+          type: boolean
+          description: 'False: no product in the order has a cost, so `profit` is not a profit yet. Show "–" and ask for the product costs.'
         missing:
           type: array
           items:

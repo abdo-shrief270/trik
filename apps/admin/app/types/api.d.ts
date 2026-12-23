@@ -11872,6 +11872,8 @@ export interface components {
                 currency: string;
                 /** @description The order is still open, or a cost is missing */
                 estimated: boolean;
+                /** @description False: no product in the order has a cost, so the amount is not a profit. Show "–" and ask for the product costs; the order counts neither as `profitable` nor as `loss`. */
+                costed: boolean;
             } | null;
         };
         /**
@@ -19148,6 +19150,8 @@ export interface components {
             profit: number;
             /** @description Still open, or a cost is missing. */
             estimated: boolean;
+            /** @description False: no product in the order has a cost, so `profit` is not a profit yet. Show "–" and ask for the product costs. */
+            costed: boolean;
             missing: ("product_cost" | "shipping_cost" | "cod_fee" | "payment_fee" | "fx_rate")[];
             /** @description `ad:<id>`, `chat_link:<id>` or `campaign:<id>` (last touch), or null. */
             attribution: string | null;

@@ -282,7 +282,8 @@ final class OrderExports
             ];
             if ($profit) {
                 $p = $profits[$o->id] ?? null;
-                array_push($line, $p === null ? null : self::decimal($p['amount'], $p['currency']), $p['currency'] ?? null, $p['estimated'] ?? null);
+                // without any product cost there is no profit to give: the two cells stay empty, `net_profit_estimated` says true
+                array_push($line, $p === null || ! $p['costed'] ? null : self::decimal($p['amount'], $p['currency']), $p !== null && $p['costed'] ? $p['currency'] : null, $p['estimated'] ?? null);
             }
             CsvWriter::row($out, $line);
         }
