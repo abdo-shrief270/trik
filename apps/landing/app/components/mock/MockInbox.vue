@@ -34,7 +34,7 @@ const facts = computed(() => [[4, t('mock.inbox.orders')], [2, t('mock.inbox.del
     <div class="flex h-full">
       <!-- the chats -->
       <div class="w-[272px] flex-none border-e border-line">
-        <div class="flex h-14 items-center gap-2 border-b border-line px-3.5"><strong class="font-semibold">{{ queues[1] }}</strong><span class="text-muted">7</span></div>
+        <div class="flex h-14 items-center gap-2 border-b border-line px-3.5"><strong class="font-semibold">{{ queues[1] }}</strong><span class="text-muted">7</span><VisualPin :n="3" class="ms-auto desk:hidden" /></div>
         <div class="border-b border-line p-3"><div class="flex items-center gap-2 rounded-control border border-outline px-2.5 py-1.5 text-muted"><MockIcon name="search" /><span class="truncate">{{ t('mock.inbox.search') }}</span></div></div>
         <div v-for="(o, i) in orders" :key="o.id" class="flex gap-2.5 border-s-[3px] border-b border-b-line-soft px-3 py-3" :class="i === 0 ? 'border-s-indigo bg-surface-selected' : 'border-s-transparent'">
           <MockAvatar :name="o.name[lang]" :tint="i" />
@@ -56,6 +56,7 @@ const facts = computed(() => [[4, t('mock.inbox.orders')], [2, t('mock.inbox.del
         <div class="flex flex-none items-center gap-3 border-b border-indigo-soft bg-surface-selected px-4 py-2.5">
           <BrandMark :ticks="2" :size="24" />
           <div class="min-w-0 flex-1"><strong class="font-semibold">{{ t('chat.orderWord') }} <bdi dir="ltr">#{{ mona.id }}</bdi></strong> · <bdi>{{ money(mona.amount) }}</bdi><div class="text-caption text-warning">{{ t('mock.inbox.depositPending') }}</div></div>
+          <VisualPin :n="1" class="desk:hidden" />
           <span class="rounded-control bg-indigo px-3 py-1 font-medium text-white">{{ t('mock.confirmOrder') }}</span>
         </div>
         <div class="flex flex-1 flex-col gap-3.5 overflow-hidden p-4">

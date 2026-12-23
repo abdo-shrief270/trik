@@ -69,6 +69,7 @@ html[dir="rtl"] :is(.h-section, .h-page) { font-family: var(--font-arabic); line
 .band { background: var(--trik-surface-page); border-block: 1px solid var(--trik-surface-border); }
 
 /* Chips: square-ish, tinted, medium weight (the kit's UiChip tones). Lime only as the Trik'd chip. */
+@layer components {
 .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--trik-radius-chip); padding: 0 6px; font-size: 12px; line-height: 20px; font-weight: 500; white-space: nowrap; }
 .chip-ok { background: var(--trik-color-success-bg); color: var(--trik-color-success-text); }
 .chip-warn { background: var(--trik-color-warning-bg); color: var(--trik-color-warning-text); }
@@ -77,6 +78,7 @@ html[dir="rtl"] :is(.h-section, .h-page) { font-family: var(--font-arabic); line
 .chip-mute { background: var(--trik-surface-sunken); color: var(--trik-surface-text-soft); }
 .chip-out { border: 1px solid var(--trik-surface-border-outline); line-height: 18px; }
 .chip-trik { background: var(--trik-color-lime); color: var(--trik-color-on-lime); }
+}
 
 /* Lenis smooth scroll */
 html.lenis, html.lenis body { height: auto; }

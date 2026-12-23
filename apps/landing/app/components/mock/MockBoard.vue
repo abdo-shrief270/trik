@@ -5,7 +5,7 @@ const { list } = useCopy()
 const lang = computed(() => (locale.value === 'ar' ? 'ar' : 'en'))
 const rows = [...SAMPLE_ORDERS].sort((a, b) => b.risk - a.risk)
 const picked = [1048, 1045, 1050]
-const TINT = { high: 'bg-alert', medium: 'bg-warning', low: 'bg-online' } as const
+const TINT = { high: 'bg-alert', medium: 'bg-risk-medium', low: 'bg-online' } as const
 /** How far each order is up the ladder: message, reminder, call. */
 const STEP: Record<number, number> = { 1048: 2, 1045: 3, 1051: 1, 1049: 3, 1050: 2, 1044: 2, 1047: 1, 1052: 1 }
 const LADDER = ['chat', 'bell', 'phone'] as const

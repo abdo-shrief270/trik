@@ -30,7 +30,7 @@ const links = computed(() => [
         </p>
       </div>
       <div>
-        <p class="text-[19px] font-semibold text-muted" dir="ltr">{{ error.statusCode }}</p>
+        <p class="text-[19px] font-semibold text-muted">{{ error.statusCode }}</p>
         <h1 class="h-page mt-2 max-w-[10em]">{{ t('notFound.title') }}</h1>
         <p class="mt-4 text-[17px] text-soft lg:text-[19px]">{{ t('notFound.body') }}</p>
         <UiButton :to="localePath('/')" size="lg" class="mt-7 max-sm:w-full">{{ t('notFound.back') }}</UiButton>

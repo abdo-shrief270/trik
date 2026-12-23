@@ -58,6 +58,14 @@ export default defineNuxtConfig({
     },
   },
 
+  hooks: {
+    // The 3D mark and the road's scroll animation load only where they run (a wide or capable device, motion allowed):
+    // no <link rel="prefetch"> for their chunks, or every phone would download them anyway.
+    'build:manifest': (manifest) => {
+      for (const [id, chunk] of Object.entries(manifest)) if (/mark3d|[\\/]gsap[\\/]/.test(id)) chunk.prefetch = false
+    },
+  },
+
   nitro: {
     prerender: { crawlLinks: true, routes: ['/', '/en', '/404.html'] }, // modules/help adds /help and every guide
   },

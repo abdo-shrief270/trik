@@ -50,9 +50,9 @@ const fill = (v: number, min: number, max: number) => `${((v - min) / (max - min
           <span dir="ltr">{{ formatNumber(total) }}</span>
         </bdi>
       </p>
-      <div role="img" :aria-label="t('calc.split', { shipping: t('calc.shipping'), a: split.shipping, ads: t('calc.ads'), b: split.ads })" class="mt-5 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
+      <div role="img" :aria-label="t('calc.split', { shipping: t('calc.shipping'), a: split.shipping, ads: t('calc.ads'), b: split.ads })" class="mt-5 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface-sunken">
         <span class="bg-indigo transition-[flex-basis] duration-glide" :style="{ flex: `0 0 ${split.shipping}%` }" />
-        <span class="flex-1 bg-indigo-tint" />
+        <span class="bg-indigo-tint" :class="cost.total > 0 ? 'flex-1' : ''" />
       </div>
       <dl class="mt-3.5 text-[15.5px]">
         <div class="flex items-center gap-2.5 border-t border-indigo-soft py-2.5">

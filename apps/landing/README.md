@@ -14,9 +14,9 @@ pnpm generate     # static site in .output/public
 
 | Route | What |
 |---|---|
-| `/` | Home: live chat hero, order ticker, the problem, the pinned "road" (Chat → Profit), live confirmation board, refusal calculator, features, call-to-action band |
-| `/features`, `/features/<slug>` | Overview and one page per feature (`confirmation`, `risk`, `inbox`, `stores`), each with its own animated visual |
-| `/how-it-works` | Four steps with a sticky panel that follows the step in view |
+| `/` | Home: live chat hero with the 3D mark, the road (Chat → Profit), live confirmation board, refusal calculator, the problem, features, call-to-action band |
+| `/features`, `/features/<slug>` | Overview and one page per feature (`confirmation`, `risk`, `inbox`, `stores`): a product screen drawn in HTML from 1024 px (`FeatureScreen`, `components/mock`), a compact card on a phone (`FeatureVisual`), with pins that match the three points |
+| `/how-it-works` | Four steps, each with its own small card |
 | `/pricing` | Plan finder (orders a month → plan), plans, FAQ |
 | `/help`, `/help/<slug>` | The Help Center: search, guides by topic, and one page per guide in `docs/guides` |
 
@@ -44,21 +44,29 @@ browser (`utils/help.ts`: Arabic letters, diacritics and digits are compared in 
 - **Reveal on scroll:** `v-reveal` (optionally `v-reveal="120"` for a delay). Rendered on the server; content is
   never hidden without JavaScript.
 - **Smooth scroll:** Lenis (`plugins/motion.client.ts`), off under `prefers-reduced-motion`.
-- **Pinned horizontal scroll:** `RoadSection` loads GSAP + ScrollTrigger on demand, only on wide screens with
-  motion allowed, so no other page or phone downloads it.
+- **The road:** `RoadSection` loads GSAP + ScrollTrigger on demand, only on wide screens with motion allowed, so no
+  other page or phone downloads it.
+- **The 3D mark:** `TrikMark3D` (hero and closing band). The flat drawing is in the HTML at its final size; `three` is
+  its own chunk, loaded when the page is idle and the mark is visible. It stays flat with reduced motion, Save-Data, no
+  WebGL or a small device.
 - **Demos:** `HeroChat`, `BoardDemo`, `visual/*` run on timers that pause off-screen and in background tabs,
   and show their final state when motion is reduced.
-- **Budget:** decorative glows are static (an animated blur cost ~1.7 s of main thread on a GPU-less device);
-  the marquee is transform-only on its own layer and pauses off-screen. Check with the long-task numbers in
+- **Budget:** decorative glows are static (an animated blur cost ~1.7 s of main thread on a GPU-less device). Check with the long-task numbers in
   DevTools before adding anything that animates forever.
+
+## Dark theme
+
+The site follows the device: there is no switch and no script. `modules/theme` rewrites the dark block of
+`packages/design-tokens/tokens.css` to `prefers-color-scheme: dark` at build time, so a token changed there changes
+here. Never write a colour in a component; use the token classes.
 
 ## Brand rules that the code follows
 
 Tokens and the Tailwind theme come from `packages/design-tokens` (`theme.css`, the same file the seller app and Trik
 HQ import, so `bg-indigo`, `text-body`, `rounded-control` mean the same everywhere; `UiButton` and `BrandMark` here
 are drawn from the same tokens as the kit's). No page may be wider than a 390 px phone: `pnpm visual landing` in
-`apps/web` checks every page in both languages (`docs/frontend/visual-checks.md`). Lime only marks a confirmed order (the third tick, the Trik'd label)
-and never sits on a light background. The tick mark sits left of the word in both languages. Arabic text uses
+`apps/web` checks every page in both languages (`docs/frontend/visual-checks.md`). Lime only marks a confirmed order: the third tick on indigo,
+and the Trik'd chip (ink text). The tick mark sits left of the word in both languages. Arabic text uses
 Cairo throughout and Latin text Geist (the same tokens as the apps). Fonts are self-hosted at build time (`@nuxt/fonts`).
 
 ## Start on WhatsApp
@@ -80,3 +88,8 @@ is live, change `composables/useStart.ts` to point at it; every button follows.
   pricing is set (#147, #148). Prices show "Ask on WhatsApp".
 - No public email address yet: contact goes through WhatsApp.
 - Legal pages (#175), an Open Graph image (#176) and analytics (#177) are not in this app yet.
+
+The names, orders and numbers in the product pictures are sample data and say so. They show only what the site already
+claims: no courier or payment company, no other channel, no result rates.
+
+"و" before a Latin name in `ar.json` is followed by a Unicode isolate (U+2066 … U+2069), the text form of `<bdi>`.
