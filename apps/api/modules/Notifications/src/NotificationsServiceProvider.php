@@ -9,10 +9,14 @@ use App\Support\Modules\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Inbox\Application\Events\ConversationAssigned;
+use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\Inbox\Application\Events\MentionsCreated;
 use Modules\Notifications\Application\Listeners;
 use Modules\Notifications\Infrastructure\Console\PruneCommand;
 use Modules\Orders\Application\Events\OrderDeliveryChanged;
+use Modules\Orders\Application\Events\OrderDepositPaid;
+use Modules\Orders\Application\Events\OrderNeedsCall;
+use Modules\WhatsApp\Application\Events\TemplatesApproved;
 
 /**
  * The per-person notifications feed (W64) and preferences (S1). Registered automatically; migrations and
@@ -37,6 +41,10 @@ final class NotificationsServiceProvider extends ModuleServiceProvider
         Event::listen(MentionsCreated::class, [Listeners::class, 'mentionsCreated']);
         Event::listen(ConversationAssigned::class, [Listeners::class, 'conversationAssigned']);
         Event::listen(OrderDeliveryChanged::class, [Listeners::class, 'deliveryChanged']);
+        Event::listen(OrderNeedsCall::class, [Listeners::class, 'orderNeedsCall']);
+        Event::listen(OrderDepositPaid::class, [Listeners::class, 'depositPaid']);
+        Event::listen(CustomersWrote::class, [Listeners::class, 'customersWrote']);
+        Event::listen(TemplatesApproved::class, [Listeners::class, 'templatesApproved']);
         Event::listen(IntegrationEvent::class, [Listeners::class, 'integrationEvent']);
     }
 }

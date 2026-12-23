@@ -5,20 +5,31 @@ declare(strict_types=1);
 namespace Modules\Notifications\Application;
 
 use App\Support\Events\IntegrationEvent;
+use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use Modules\Campaigns\Application\CampaignDirectory;
+use Modules\Inbox\Application\ConversationReader;
 use Modules\Inbox\Application\Events\ConversationAssigned;
+use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\Inbox\Application\Events\MentionsCreated;
+use Modules\Notifications\Application\Jobs\NotifyCustomerReplies;
 use Modules\Notifications\Domain\NotificationEvent;
 use Modules\Orders\Application\Events\OrderDeliveryChanged;
+use Modules\Orders\Application\Events\OrderDepositPaid;
+use Modules\Orders\Application\Events\OrderNeedsCall;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Domain\DeliveryStatus;
+use Modules\WhatsApp\Application\Events\TemplatesApproved;
 
 /**
  * Where notifications come from (W64):
  *  - mentioned: Inbox's MentionsCreated, inside the note's transaction (a set-based insert, documented in the README);
  *  - assigned: Inbox's ConversationAssigned to a new assignee (a person or the automatic assignment), in its transaction;
  *  - delivery_failed: Orders' OrderDeliveryChanged to a failed attempt, to the order's owner (after commit);
+ *  - order_refused: the same event to "returned"; order_needs_call: Orders' OrderNeedsCall; deposit_paid: Orders'
+ *    OrderDepositPaid: to the order's owner, or without one to whoever has the customer's conversation (after commit);
+ *  - customer_replied: Inbox's CustomersWrote, to each conversation's assignee, on the queue (the webhook path);
+ *  - template_approved: WhatsApp's TemplatesApproved, to whoever made the template (after commit);
  *  - campaign_finished: a campaign completed or failed (the `campaign.*` integration event), to whoever made it.
  */
 final class Listeners
@@ -42,6 +53,11 @@ final class Listeners
 
     public function deliveryChanged(OrderDeliveryChanged $e): void
     {
+        if ($e->status === DeliveryStatus::Returned) {
+            $this->aboutOrder(NotificationEvent::ORDER_REFUSED, $e->workspaceId, $e->orderId, null, []);
+
+            return;
+        }
         if ($e->status !== DeliveryStatus::FailedAttempt) {
             return;
         }
@@ -49,6 +65,50 @@ final class Listeners
             $owner = app(OrderReader::class)->find($e->orderId)?->ownerId;
 
             return $owner === null ? 0 : $this->notifier->notify(NotificationEvent::DELIVERY_FAILED, [$owner], ['order', $e->orderId], null, ['status' => $e->status->value]);
+        });
+    }
+
+    public function orderNeedsCall(OrderNeedsCall $e): void
+    {
+        $this->aboutOrder(NotificationEvent::ORDER_NEEDS_CALL, $e->workspaceId, $e->orderId, null, ['reason' => $e->reason]);
+    }
+
+    public function depositPaid(OrderDepositPaid $e): void
+    {
+        $this->aboutOrder(NotificationEvent::DEPOSIT_PAID, $e->workspaceId, $e->orderId, $e->actorId, ['amount' => $e->amount, 'currency' => $e->currency]);
+    }
+
+    /** On the webhook path: no query and, unless a conversation of the batch belongs to someone, no job either. */
+    public function customersWrote(CustomersWrote $e): void
+    {
+        $assignees = [];
+        foreach ($e->conversations as $c) {
+            if ($c->assigneeId !== null) {
+                $assignees[$c->conversationId] = $c->assigneeId;
+            }
+        }
+        if ($assignees !== [] && Features::enabled('notifications', $e->workspaceId)) {
+            $this->safely($e->workspaceId, function () use ($assignees): int {
+                NotifyCustomerReplies::dispatch($assignees);
+
+                return 0;
+            });
+        }
+    }
+
+    public function templatesApproved(TemplatesApproved $e): void
+    {
+        $this->safely($e->workspaceId, function () use ($e): int {
+            $told = [];
+            foreach ($e->templates as $t) {
+                // the same template on two numbers of the WABA is one piece of news
+                $key = $t['created_by'].'|'.$t['name'].'|'.$t['language'];
+                if ($t['created_by'] !== null && ! isset($told[$key])) {
+                    $told[$key] = $this->notifier->notify(NotificationEvent::TEMPLATE_APPROVED, [$t['created_by']], ['template', $t['id']], null, ['template_name' => $t['name'], 'language' => $t['language']]);
+                }
+            }
+
+            return array_sum($told);
         });
     }
 
@@ -67,6 +127,21 @@ final class Listeners
             return $creator === null ? 0 : $this->notifier->notify(NotificationEvent::CAMPAIGN_FINISHED, [$creator], ['campaign', $id], null, [
                 'status' => $e->type === 'campaign.completed' ? 'completed' : 'failed',
             ]);
+        });
+    }
+
+    /**
+     * To the order's owner, or without one to whoever has the customer's open conversation; nobody when neither.
+     *
+     * @param  array<string, scalar|null>  $data
+     */
+    private function aboutOrder(string $event, string $workspaceId, string $orderId, ?string $actorId, array $data): void
+    {
+        $this->safely($workspaceId, function () use ($event, $orderId, $actorId, $data): int {
+            $order = Features::enabled('notifications', $this->tenant->require()) ? app(OrderReader::class)->find($orderId) : null;
+            $person = $order === null ? null : ($order->ownerId ?? app(ConversationReader::class)->assigneeForContact($order->contactId));
+
+            return $person === null ? 0 : $this->notifier->notify($event, [$person], ['order', $orderId], $actorId, $data);
         });
     }
 
