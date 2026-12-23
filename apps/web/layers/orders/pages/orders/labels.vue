@@ -83,9 +83,11 @@ async function download() {
 <style>
 @page courier-label { size: 100mm 150mm; margin: 0; }
 @media print {
+  /* the whole document is on the label's page: anything after the labels on another page size would print a blank sheet */
+  html:has(.label-page), html:has(.label-page) body { page: courier-label; margin: 0; }
   .label-page { min-height: 0 !important; background: white !important; }
   .label-sheet { display: block !important; overflow: visible !important; padding: 0 !important; }
-  .label-sheet > .courier-label { page: courier-label; break-after: page; break-inside: avoid; }
+  .label-sheet > .courier-label { break-after: page; break-inside: avoid; }
   .label-sheet > .courier-label:last-child { break-after: auto; }
 }
 </style>

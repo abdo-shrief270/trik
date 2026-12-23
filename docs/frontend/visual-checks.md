@@ -38,7 +38,7 @@ Each app needs its dependencies installed (`pnpm install` in `apps/web`, `apps/a
 | A control has no name | A visible link, button, tab, menu item or switch with no text, `aria-label`, `aria-labelledby`, `title` or image `alt` |
 | A field has no label | A visible input, select or textarea with no `<label>`, `aria-label`, `aria-labelledby` or `title`. A placeholder is not a label |
 | A failed submit loses the keyboard | For the forms submitted with mistakes (`*.invalid-*`): focus must be on the first invalid field, with exactly one alert on the page |
-| The page did not load | Navigation error or timeout |
+| The page did not load | Navigation error or timeout, or the page crashed and shows Nuxt's own 404 / 500 page (it passes every layout check) |
 
 A failure we already know about and have planned can be listed in `KNOWN_FAILURES` (`pages.mjs`) with its reason:
 it is still reported, but not counted. The list is empty today: keep it that way where you can, and delete an entry

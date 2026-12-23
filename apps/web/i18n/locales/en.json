@@ -556,8 +556,6 @@
   },
   "order": {
     "confirm": "Confirm order",
-    "trikd": "Trik'd",
-    "awaitingDeposit": "Awaiting deposit",
     "risk": "Refusal risk",
     "title": "Order {n}",
     "building": "Building",
@@ -653,7 +651,6 @@
       "by": "by {name}",
       "riskChip": "Risk {n}",
       "riskChange": "Change",
-      "noOwner": "Owner: nobody yet",
       "depositPaid": "Deposit received",
       "depositPending": "Deposit asked for, not paid"
     }
@@ -1537,8 +1534,6 @@
     "new": "New order",
     "items": "Items",
     "statusCol": "Status",
-    "placed": "Placed",
-    "pieces": "one piece | {n} pieces",
     "fixAddress": "Fix address",
     "openPage": "Open the order page",
     "empty": {
@@ -1560,7 +1555,6 @@
     "fixBanner": "The address needs fixing before this order can be confirmed. Edit it below.",
     "item": "Item",
     "qty": "Qty",
-    "price": "Price",
     "subtotal": "Subtotal",
     "shipping": "Shipping",
     "discount": "Discount",
@@ -1674,7 +1668,6 @@
   },
   "create": {
     "title": "New order",
-    "sub": "For an order taken on a call or in a chat. It joins the confirmation board like any other.",
     "denied": "Your role can't create orders.",
     "phone": "Customer phone",
     "phoneHint": "With the country code, e.g. 201012345678.",
@@ -1707,7 +1700,6 @@
       "blocked": "Blocked"
     },
     "profile": "Profile",
-    "useName": "Use this name",
     "pick": "Pick from products",
     "pickTitle": "Your products",
     "pickSearch": "Product name or SKU",
@@ -6084,10 +6076,6 @@
       "title": "Couriers aren't on here",
       "body": "Delivery rescue and returns come with couriers. Trik turns them on per workspace."
     },
-    "group": {
-      "couriers": "Couriers"
-    },
-    "scorecard": "Scorecard by area",
     "settings": "Delivery settings",
     "rescue": {
       "title": "Delivery rescue",
@@ -6103,7 +6091,6 @@
         "rescued": "No rescued parcels yet"
       },
       "emptyBody": "When a delivery attempt fails, Trik asks the customer and it shows here.",
-      "failed": "We couldn't load the delivery rescues.",
       "col": {
         "order": "Order",
         "customer": "Customer",
@@ -6162,8 +6149,7 @@
       }
     },
     "list": {
-      "title": "Returns and exchanges",
-      "failed": "We couldn't load the returns."
+      "title": "Returns and exchanges"
     },
     "view": {
       "all": "All",
@@ -6232,7 +6218,6 @@
       "noteNeeded": "Say why you are rejecting it.",
       "readOnly": "Your role can see returns but not decide them.",
       "decisionNote": "Your note",
-      "pickup": "Pickup",
       "refunded": "Refunded {amount} · {method}",
       "exchangeOrder": "Open the new order"
     },
