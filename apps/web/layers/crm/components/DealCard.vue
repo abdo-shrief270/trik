@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { besideStage, closeIsLate, daysInStage, type Deal, type Stage } from '../utils/deals'
+import { isolate } from '../../inbox/utils/bidi'
+import { besideStage, closeDay, closeIsLate, daysInStage, type Deal, type Stage } from '../utils/deals'
 
 /**
  * One deal on the board (W14): a press opens it. With a mouse the card is dragged to a stage; everyone else moves it
@@ -9,15 +10,17 @@ const props = defineProps<{ deal: Deal; stages: readonly Stage[]; task?: 'overdu
 const emit = defineEmits<{ open: []; move: [stage: Stage]; drag: [on: boolean] }>()
 const { t, locale } = useI18n()
 const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
+const today = useMinuteClock()
 const customer = computed(() => props.deal.contact.name || (props.deal.contact.phone ? formatPhone(props.deal.contact.phone) : '') || t('contacts.noName'))
 const beside = computed(() => besideStage(props.stages, props.deal.stage_id))
-const late = computed(() => closeIsLate(props.deal, todayIn(timeZone.value)))
+const late = computed(() => closeIsLate(props.deal, todayIn(timeZone.value, new Date(today.value))))
 const note = computed(() => {
   const d = props.deal
-  if (d.status !== 'open') return [t(`crm.deals.closed.${d.status}`, { when: formatDate(d.closed_at, locale.value, 'short', timeZone.value) }), props.reason].filter(Boolean).join(' · ')
-  const days = daysInStage(d)
+  if (d.status !== 'open') return [t(`crm.deals.closed.${d.status}`, { when: when(d.closed_at) }), props.reason].filter(Boolean).join(' · ')
+  const days = daysInStage(d, today.value)
   return [
-    d.expected_close_on ? t('crm.deals.closeBy', { when: calendarDayLabel(d.expected_close_on, locale.value, 'short') }) : '',
+    d.expected_close_on ? t('crm.deals.closeBy', { when: closeDay(d.expected_close_on, locale.value, todayIn(timeZone.value)) }) : '',
     days ? t(`crm.deals.inStage.${pluralForm(days, locale.value)}`, { n: formatNumber(days, locale.value) }) : t('crm.deals.enteredToday'),
   ].filter(Boolean).join(' · ')
 })
@@ -52,8 +55,8 @@ function start(e: DragEvent) {
     <div v-if="phone" class="relative z-1 mt-2 flex items-center gap-2 border-t border-line-soft pt-2">
       <span class="flex min-w-0 flex-1 items-center gap-1.5 text-caption text-muted"><template v-if="owner"><UiAvatar :id="deal.owner_id ?? undefined" :name="owner" size="xs" /><span class="truncate"><bdi>{{ owner }}</bdi></span></template></span>
       <template v-if="mayMove">
-        <UiButton v-if="beside.before" variant="secondary" size="lg" :aria-label="t('crm.deals.backTo', { stage: beside.before.name })" @click="emit('move', beside.before)">{{ t('crm.deals.back') }}</UiButton>
-        <UiButton v-if="beside.after" variant="secondary" size="lg" class="!border-indigo-soft !bg-indigo-soft !text-indigo-strong min-w-0" @click="emit('move', beside.after)"><span class="max-w-32 truncate">{{ t('crm.deals.forwardTo', { stage: beside.after.name }) }}</span><UiIcon name="chevronRight" :size="14" /></UiButton>
+        <UiButton v-if="beside.before" variant="secondary" size="lg" :aria-label="t('crm.deals.backTo', { stage: isolate(beside.before.name) })" @click="emit('move', beside.before)">{{ t('crm.deals.back') }}</UiButton>
+        <UiButton v-if="beside.after" variant="secondary" size="lg" class="!border-indigo-soft !bg-indigo-soft !text-indigo-strong min-w-0" @click="emit('move', beside.after)"><span class="max-w-32 truncate">{{ t('crm.deals.forwardTo', { stage: isolate(beside.after.name) }) }}</span><UiIcon name="chevronRight" :size="14" /></UiButton>
       </template>
     </div>
   </article>

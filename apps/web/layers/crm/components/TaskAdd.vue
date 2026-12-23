@@ -22,13 +22,20 @@ const more = ref(false)
 const saving = ref(false)
 const failure = ref('')
 const input = ref<HTMLInputElement | null>(null)
+let suggested = ''
 function reset() {
   title.value = ''
-  due.value = tomorrowAtTen(new Date(), timeZone.value)
+  due.value = suggested = tomorrowAtTen(new Date(), timeZone.value)
   owner.value = session.user?.id ?? ''
   customer.value = props.deal?.contact ?? props.contact
 }
-watch([timeZone, () => session.user?.id], reset, { immediate: true })
+watch([() => session.user?.id, () => session.workspaceId], reset, { immediate: true })
+/** "Tomorrow at ten" is worked out again when the workspace's clock arrives, and on a page left open overnight, until someone sets a time. */
+function freshDue() {
+  if (due.value !== suggested) return
+  due.value = suggested = tomorrowAtTen(new Date(), timeZone.value)
+}
+watch(timeZone, freshDue)
 watch(() => [props.deal?.id, props.contact?.id], ([d, c]) => {
   customer.value = props.deal?.contact ?? props.contact
   if (d || c) { more.value = true; void nextTick(() => input.value?.focus()) }
@@ -58,7 +65,7 @@ defineExpose({ focus: () => { more.value = true; input.value?.focus() } })
 </script>
 
 <template>
-  <form class="rounded-card border border-line px-3 py-2" @submit.prevent="save" @focusin="more = true">
+  <form class="rounded-card border border-line px-3 py-2" @submit.prevent="save" @focusin="more = true; freshDue()">
     <div class="flex items-center gap-2.5">
       <UiIcon name="plus" :size="16" class="shrink-0 text-muted" />
       <input ref="input" v-model="title" type="text" dir="auto" maxlength="200" autocomplete="off" :aria-label="t('crm.tasks.add')" :placeholder="t('crm.tasks.add')" class="h-9 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted max-md:text-base">

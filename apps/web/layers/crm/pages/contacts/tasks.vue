@@ -21,7 +21,7 @@ const phone = useMediaQuery('(max-width: 47.99rem)', false)
 useHead({ title: () => `${t('crm.tasks.title')} · ${t('brand.name')}` })
 
 const allowed = computed(() => can('contacts.tasks.view'))
-const mayManage = computed(() => can('contacts.tasks.manage'))
+const mayManage = computed(() => can('contacts.tasks.manage') && !session.suspended)
 const mayAssign = computed(() => can('contacts.tasks.assign'))
 /** Your own tasks, or ones you gave; anyone's for someone who assigns (the API's rule, `not-task-owner`). */
 const mayEdit = (x: Task) => mayManage.value && (mayAssign.value || x.owner_id === session.user?.id || x.created_by === session.user?.id)
@@ -42,7 +42,10 @@ const list = useCursorPages<Task>(async (cursor) => {
 }, () => [owner.value, status.value, when.value, session.workspaceId, allowed.value, timeZone.value].join(), () => allowed.value)
 const { rows, loading, error } = list
 const waiting = useDelayedLoading(() => loading.value)
-const groups = computed(() => (status.value === 'open' ? groupTasks(rows.value, new Date(), timeZone.value) : rows.value.length ? [{ id: status.value, tasks: [...rows.value] }] : []))
+/** A page left open: a task turns overdue, and tomorrow's become today's, without a reload. */
+const clock = useMinuteClock()
+const now = computed(() => new Date(clock.value))
+const groups = computed(() => (status.value === 'open' ? groupTasks(rows.value, now.value, timeZone.value) : rows.value.length ? [{ id: status.value, tasks: [...rows.value] }] : []))
 const whole = computed(() => status.value === 'open' && !when.value && !loading.value && !error.value && !list.hasMore.value)
 /** "6 open for you, 2 overdue": only when every open task is on screen, so the numbers are true. */
 const summary = computed(() => {
@@ -69,38 +72,45 @@ const forDeal = ref<Deal | null>(null)
 const forContact = ref<components['schemas']['CrmCustomer'] | null>(null)
 watch(() => [route.query.task, route.query.deal, route.query.contact, allowed.value] as const, async ([task, deal, contact, ok]) => {
   if (!ok) return
+  // what was asked last wins: a row pressed meanwhile, or another link, is not replaced by a late answer
+  const before = picked.value
+  const still = () => route.query.task === task && route.query.deal === deal && route.query.contact === contact
   try {
     if (text(task) && picked.value?.id !== text(task)) {
       const found = (await call(useApi().GET('/crm/tasks/{task}', { params: { ...inWorkspace(), path: { task: text(task)! } } }))).data
       if (found.deal_id && mayDeals.value) void deals.ask([found.deal_id])
-      show(found)
+      if (still() && picked.value === before) show(found)
     }
-    if (text(deal)) forDeal.value = (await call(useApi().GET('/crm/deals/{deal}', { params: { ...inWorkspace(), path: { deal: text(deal)! } } }))).data
-    else if (text(contact)) {
+    if (text(deal)) {
+      const found = (await call(useApi().GET('/crm/deals/{deal}', { params: { ...inWorkspace(), path: { deal: text(deal)! } } }))).data
+      if (still()) forDeal.value = found
+    } else if (text(contact)) {
       const c = (await call(useApi().GET('/contacts/{contact}', { params: { ...inWorkspace(), path: { contact: text(contact)! } } }))).data
-      forContact.value = { id: c.id, name: c.name, phone: c.phone }
+      if (still()) forContact.value = { id: c.id, name: c.name, phone: c.phone }
     }
   } catch (e) {
     toast.error(e instanceof ApiError && e.status === 404 ? t('crm.tasks.gone') : explain(e))
   }
 }, { immediate: true })
+watch(() => session.workspaceId, () => { picked.value = null; asideOpen.value = false; forDeal.value = forContact.value = null })
 function unlink() {
   forDeal.value = forContact.value = null
   void setQuery({ deal: undefined, contact: undefined })
 }
 function changed(x: Task) {
   if (picked.value?.id === x.id) picked.value = x
-  if (x.status !== status.value || (owner.value === 'me' && x.owner_id !== session.user?.id)) list.remove(x.id)
+  if (x.status !== status.value || (owner.value !== 'all' && x.owner_id !== (owner.value === 'me' ? session.user?.id : owner.value))) list.remove(x.id)
   else list.replace(x)
 }
 function added(x: Task) {
   if (forDeal.value || forContact.value) unlink()
   if (status.value === 'open' && (owner.value === 'all' || x.owner_id === (owner.value === 'me' ? session.user?.id : owner.value))) void list.reload(true)
 }
-const busy = ref<string | null>(null)
+/** The tasks being saved: a second click on one does nothing, and ticking five in a row works. */
+const busy = ref<ReadonlySet<string>>(new Set())
 async function setStatus(x: Task, to: 'open' | 'done' | 'cancelled') {
-  if (busy.value) return
-  busy.value = x.id
+  if (busy.value.has(x.id)) return
+  busy.value = new Set([...busy.value, x.id])
   try {
     const data = (await call(useApi().PATCH('/crm/tasks/{task}', { params: { ...inWorkspace(), path: { task: x.id } }, body: { status: to } }))).data
     changed(data)
@@ -109,7 +119,7 @@ async function setStatus(x: Task, to: 'open' | 'done' | 'cancelled') {
   } catch (e) {
     toast.error(explain(e))
   } finally {
-    busy.value = null
+    busy.value = new Set([...busy.value].filter((id) => id !== x.id))
   }
 }
 async function undo(x: Task, to: Task['status']) {
@@ -175,20 +185,20 @@ const pickWhen = (key: string) => void setQuery({ status: undefined, when: when.
           <h2 class="flex items-center gap-2 border-b border-line bg-surface-page px-3.5 py-2 font-semibold" :class="g.id === 'overdue' ? 'text-danger' : ''">{{ t(`crm.tasks.group.${g.id}`) }} <span v-if="!list.hasMore.value" class="text-caption font-normal text-muted tabular-nums">{{ num(g.tasks.length) }}</span></h2>
           <UiListMotion tag="div" :keys="g.tasks.map((x) => x.id)">
             <div v-for="x in g.tasks" :key="x.id" class="border-b border-line-soft last:border-0">
-              <TaskRow :task="x" :current="picked?.id === x.id" :may-edit="mayEdit(x)" :busy="busy === x.id" :deal="dealOf(x)" :owner="nameOf(x.owner_id)" @open="show(x)" @tick="setStatus(x, x.status === 'open' ? 'done' : 'open')" />
+              <TaskRow :task="x" :current="picked?.id === x.id" :may-edit="mayEdit(x)" :busy="busy.has(x.id)" :now="now" :deal="dealOf(x)" :owner="nameOf(x.owner_id)" @open="show(x)" @tick="setStatus(x, x.status === 'open' ? 'done' : 'open')" />
               <!-- a phone: the task opens under its row (W15-M) -->
-              <div v-if="phone && picked?.id === x.id" class="border-t border-line bg-surface-selected px-gutter py-3"><TaskEditor :task="picked" :may-edit="mayEdit(x)" :may-assign="mayAssign" :deal="dealOf(picked)" @changed="changed" @status="setStatus(picked, $event)" /></div>
+              <div v-if="phone && picked?.id === x.id" class="border-t border-line bg-surface-selected px-gutter py-3"><TaskEditor :task="picked" :may-edit="mayEdit(x)" :may-assign="mayAssign" :busy="busy.has(picked.id)" :deal="dealOf(picked)" @changed="changed" @status="setStatus(picked, $event)" /></div>
             </div>
           </UiListMotion>
         </section>
         <UiPagination class="max-md:px-gutter" :loaded="rows.length" :has-more="list.hasMore.value" :loading="list.loadingMore.value" @load-more="list.more" />
       </template>
       <!-- opened from a link, and not in the list on screen -->
-      <section v-if="phone && picked && !loading && !rows.some((x) => x.id === picked?.id)" class="border-y border-line bg-surface-selected px-gutter py-3"><TaskEditor :task="picked" :may-edit="mayEdit(picked)" :may-assign="mayAssign" :deal="dealOf(picked)" @changed="changed" @status="setStatus(picked, $event)" /></section>
+      <section v-if="phone && picked && !loading && !rows.some((x) => x.id === picked?.id)" class="border-y border-line bg-surface-selected px-gutter py-3"><TaskEditor :task="picked" :may-edit="mayEdit(picked)" :may-assign="mayAssign" :busy="busy.has(picked.id)" :deal="dealOf(picked)" @changed="changed" @status="setStatus(picked, $event)" /></section>
     </div>
 
     <template v-if="picked && !phone" #aside>
-      <UiEndPanel :title="t('crm.tasks.task')" @close="picked = null"><TaskEditor :task="picked" :may-edit="mayEdit(picked)" :may-assign="mayAssign" :deal="dealOf(picked)" @changed="changed" @status="setStatus(picked, $event)" /></UiEndPanel>
+      <UiEndPanel :title="t('crm.tasks.task')" @close="picked = null"><TaskEditor :task="picked" :may-edit="mayEdit(picked)" :may-assign="mayAssign" :busy="busy.has(picked.id)" :deal="dealOf(picked)" @changed="changed" @status="setStatus(picked, $event)" /></UiEndPanel>
     </template>
   </UiFrame>
 </template>

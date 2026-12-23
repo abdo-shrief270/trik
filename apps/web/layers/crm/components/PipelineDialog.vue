@@ -18,9 +18,10 @@ const failure = ref('')
 const id = useId()
 let made = 0
 const key = () => `new-${++made}`
+const stageRows = (p: Pipeline): StageRow[] => [...p.stages].sort((a, b) => a.position - b.position).map((s) => ({ key: s.id, id: s.id, name: s.name, kind: s.kind, deals: s.deals }))
 watch(open, (v) => {
   if (!v) return
-  stages.value = [...props.pipeline.stages].sort((a, b) => a.position - b.position).map((s) => ({ key: s.id, id: s.id, name: s.name, kind: s.kind, deals: s.deals }))
+  stages.value = stageRows(props.pipeline)
   reasons.value = props.pipeline.lost_reasons.filter((r) => !r.archived).sort((a, b) => a.position - b.position).map((r) => ({ key: r.id, id: r.id, label: r.label }))
   attempted.value = false
   failure.value = ''
@@ -43,7 +44,11 @@ async function save() {
   saving.value = true
   try {
     // each list is saved on its own: what went through is kept even when the other is refused
-    if (!same(nextStages, nowStages)) emit('saved', (await call(useApi().PUT('/crm/pipeline/stages', { params: inWorkspace(), body: { stages: nextStages } }))).data)
+    if (!same(nextStages, nowStages)) {
+      const data = (await call(useApi().PUT('/crm/pipeline/stages', { params: inWorkspace(), body: { stages: nextStages } }))).data
+      stages.value = stageRows(data) // the new stages have their ids now: saving again must not make them twice
+      emit('saved', data)
+    }
     if (!same(nextReasons, nowReasons)) emit('saved', (await call(useApi().PUT('/crm/pipeline/lost-reasons', { params: inWorkspace(), body: { reasons: nextReasons } }))).data)
     open.value = false
     toast.success(t('crm.pipeline.saved'))

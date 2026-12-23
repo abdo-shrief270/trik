@@ -3,7 +3,8 @@ import type { components } from '~/types/api'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import type { Pipeline } from '../../composables/usePipeline'
-import { STAGE_DOT, movedTotals, type Deal, type Stage } from '../../utils/deals'
+import { isolate } from '../../../inbox/utils/bidi'
+import { STAGE_DOT, closeDay, movedTotals, type Deal, type Stage } from '../../utils/deals'
 
 /**
  * Deals (W14; #270, #271): sales that take a few steps, by stage. A board on a desktop (drag a card, or its Move menu), one stage
@@ -17,6 +18,7 @@ const toast = useToast()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
 const { currency, timeZone } = useWorkspaceSettings()
+const when = useWhen()
 const { members, nameOf } = useInboxPeople()
 const { pipeline, stages, reasons, allReasons, openDeals, pending, error, reload: reloadPipeline, set: setPipeline } = usePipeline()
 const explain = useCrmError()
@@ -25,7 +27,7 @@ const phone = useMediaQuery('(max-width: 47.99rem)', false)
 useHead({ title: () => `${t('crm.deals.pageTitle')} · ${t('brand.name')}` })
 
 const allowed = computed(() => can('contacts.deals.view'))
-const mayManage = computed(() => can('contacts.deals.manage'))
+const mayManage = computed(() => can('contacts.deals.manage') && !session.suspended)
 const num = (n: number) => formatNumber(n, locale.value)
 const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
@@ -64,16 +66,18 @@ const columns = computed<TableColumn[]>(() => [
 
 // ---- the last 30 days --------------------------------------------------------------------------------------------------------
 const recent = ref<components['schemas']['PipelineReport'] | null>(null)
+let recentRun = 0
 async function loadRecent() {
-  recent.value = null
-  if (!allowed.value) return
+  const mine = ++recentRun
+  if (!allowed.value) return void (recent.value = null)
   try {
-    recent.value = (await call(useApi().GET('/crm/pipeline/report', { params: inWorkspace() }))).data
+    const data = (await call(useApi().GET('/crm/pipeline/report', { params: inWorkspace() }))).data
+    if (mine === recentRun) recent.value = data
   } catch {
     // a line of context: the page works without it
   }
 }
-watch([allowed, () => session.workspaceId], loadRecent, { immediate: true })
+watch([allowed, () => session.workspaceId], () => { recent.value = null; void loadRecent() }, { immediate: true })
 
 // ---- one deal ---------------------------------------------------------------------------------------------------------------
 const drawer = ref(false)
@@ -84,10 +88,15 @@ function show(d: Deal) { picked.value = d; drawer.value = true }
 function add(stage: string | null = null) { picked.value = null; startIn.value = stage; drawer.value = true }
 watch(() => [route.query.deal, route.query.contact, allowed.value] as const, async ([deal, contact, ok]) => {
   if (!ok) return
+  // a deal pressed while the asked one was being read stays open
+  const still = () => !drawer.value && route.query.deal === deal && route.query.contact === contact
   try {
-    if (text(deal)) show((await call(useApi().GET('/crm/deals/{deal}', { params: { ...inWorkspace(), path: { deal: text(deal)! } } }))).data)
-    else if (text(contact) && mayManage.value) {
+    if (text(deal)) {
+      const found = (await call(useApi().GET('/crm/deals/{deal}', { params: { ...inWorkspace(), path: { deal: text(deal)! } } }))).data
+      if (still()) show(found)
+    } else if (text(contact) && mayManage.value) {
       const c = (await call(useApi().GET('/contacts/{contact}', { params: { ...inWorkspace(), path: { contact: text(contact)! } } }))).data
+      if (!still()) return
       forContact.value = { id: c.id, name: c.name, phone: c.phone }
       add()
     }
@@ -96,6 +105,7 @@ watch(() => [route.query.deal, route.query.contact, allowed.value] as const, asy
     void setQuery({ deal: undefined, contact: undefined })
   }
 }, { immediate: true })
+watch(() => session.workspaceId, () => { drawer.value = lostOpen.value = settings.value = reporting.value = false; picked.value = losing.value = null })
 watch(drawer, (v) => { if (!v) { forContact.value = null; if (route.query.deal || route.query.contact) void setQuery({ deal: undefined, contact: undefined }) } })
 function saved(d: Deal, isNew: boolean) {
   board.place(d)
@@ -115,7 +125,6 @@ const losing = ref<{ deal: Deal; stage: Stage } | null>(null)
 const lostOpen = ref(false)
 const lostBusy = ref(false)
 const lostFailure = ref('')
-const said = ref('')
 function askMove(d: Deal, to: Stage) {
   if (d.stage_id === to.id || !mayManage.value) return
   if (to.kind === 'lost') {
@@ -127,24 +136,36 @@ function askMove(d: Deal, to: Stage) {
 async function move(d: Deal, to: Stage, lost?: { reason: string | null; note: string | null }): Promise<boolean> {
   const from = stageOf(d)
   const before = pipeline.value
+  const workspace = session.workspaceId
   if (before) setPipeline({ ...before, stages: movedTotals(before.stages, d, to.id) })
   try {
     const done = await board.move(d, { stage_id: to.id, ...(lost ? { lost_reason_id: lost.reason, lost_note: lost.note } : {}) })
+    if (workspace !== session.workspaceId) return true
     if (picked.value?.id === done.id) picked.value = done
     if (view.value === 'list') { if (done.status === (status.value ?? 'open')) list.replace(done); else list.remove(done.id) }
-    said.value = t('crm.deals.moved', { deal: d.title, stage: to.name })
     // going back to a lost stage would need its reason again: no undo from there
-    toast.success(said.value, from && from.kind !== 'lost' ? { action: { label: t('ui.undo'), onClick: () => void move(done, from) } } : undefined)
+    toast.success(t('crm.deals.moved', { deal: isolate(d.title), stage: isolate(to.name) }), from && from.kind !== 'lost' ? { action: { label: t('ui.undo'), onClick: () => void move(done, from) } } : undefined)
     void reloadPipeline()
     if (to.kind !== 'open' || from?.kind !== 'open') void loadRecent()
     return true
   } catch (e) {
+    if (workspace !== session.workspaceId) return false
     if (before) setPipeline(before)
     void reloadPipeline()
+    if (e instanceof ApiError && e.status === 404) { list.remove(d.id); if (picked.value?.id === d.id) drawer.value = false }
     if (lost) lostFailure.value = explain(e)
     else toast.error(explain(e))
     return false
   }
+}
+/** From a card's own menu or buttons: the card leaves its place, and the keyboard goes with it (or stays with the stage, on a phone). */
+async function moveCard(d: Deal, to: Stage) {
+  askMove(d, to)
+  if (to.kind === 'lost' || d.stage_id === to.id) return
+  await nextTick()
+  await nextTick()
+  const card = [...document.querySelectorAll<HTMLElement>('[data-deal]')].find((x) => x.dataset.deal === d.id)
+  ;(card?.querySelector<HTMLElement>('h3 button') ?? document.querySelector<HTMLElement>('[data-shown-stage]'))?.focus()
 }
 async function lose(reason: string | null, note: string | null) {
   if (!losing.value || lostBusy.value) return
@@ -198,7 +219,7 @@ const empty = computed(() => !!pipeline.value && !owner.value && view.value === 
       <span v-if="openDeals" class="text-caption text-muted">{{ t('crm.deals.summary', { n: num(openDeals.count) }) }} · <bdi>{{ money(openDeals.value) }}</bdi></span>
       <div class="ms-auto flex items-center gap-2">
         <UiSegmented v-if="!phone" v-model="view" size="sm" :label="t('crm.deals.view')" :options="[{ value: 'board', label: t('crm.deals.board') }, { value: 'list', label: t('crm.deals.list') }]" />
-        <UiButton v-if="can('contacts.pipeline.manage') && pipeline" size="sm" variant="secondary" :aria-label="t('crm.pipeline.title')" data-pipeline @click="settings = true"><UiIcon name="sliders" :size="14" /><span class="max-md:hidden">{{ t('crm.pipeline.title') }}</span></UiButton>
+        <UiButton v-if="can('contacts.pipeline.manage') && pipeline && !session.suspended" size="sm" variant="secondary" :aria-label="t('crm.pipeline.title')" data-pipeline @click="settings = true"><UiIcon name="sliders" :size="14" /><span class="max-md:hidden">{{ t('crm.pipeline.title') }}</span></UiButton>
         <UiButton v-if="mayManage && pipeline" size="sm" :aria-label="t('crm.deals.new')" data-new-deal @click="add()"><UiIcon name="plus" :size="14" /><span class="max-md:hidden">{{ t('crm.deals.new') }}</span></UiButton>
       </div>
     </template>
@@ -242,7 +263,7 @@ const empty = computed(() => !!pipeline.value && !owner.value && view.value === 
                 <template v-if="!owner"><span class="text-caption text-muted tabular-nums">{{ num(s.deals) }}</span><bdi class="ms-auto shrink-0 text-caption text-muted tabular-nums">{{ money(s.value) }}</bdi></template>
               </header>
               <UiListMotion tag="div" class="space-y-2" :keys="board.column(s.id).rows.map((d) => d.id)">
-                <DealCard v-for="d in board.column(s.id).rows" :key="d.id" :deal="d" :stages="stages" :task="due.get(d.id)" :owner="nameOf(d.owner_id)" :reason="reasonOf(d)" :may-move="mayManage" :phone="false" :current="drawer && picked?.id === d.id" @open="show(d)" @move="askMove(d, $event)" @drag="dragging = $event ? d : null" />
+                <DealCard v-for="d in board.column(s.id).rows" :key="d.id" :deal="d" :stages="stages" :task="due.get(d.id)" :owner="nameOf(d.owner_id)" :reason="reasonOf(d)" :may-move="mayManage" :phone="false" :current="drawer && picked?.id === d.id" @open="show(d)" @move="moveCard(d, $event)" @drag="dragging = $event ? d : null" />
               </UiListMotion>
               <div v-if="!board.column(s.id).loaded && !board.column(s.id).error" class="space-y-2" aria-hidden="true"><UiSkeleton v-for="i in 2" :key="i" class="h-28 w-full !rounded-card" /></div>
               <p v-else-if="board.column(s.id).error" class="px-1 py-2 text-caption text-muted">{{ t('crm.deals.stageFailed') }} <button type="button" class="relative font-medium text-indigo hit-44 hover:underline" @click="board.load(s.id)">{{ t('ui.error.retry') }}</button></p>
@@ -264,11 +285,11 @@ const empty = computed(() => !!pipeline.value && !owner.value && view.value === 
           </div>
           <div class="flex items-center justify-between px-gutter">
             <UiButton icon="arrowStart" variant="ghost" :label="t('crm.deals.stageBefore')" :disabled="shownStage.id === stages[0]?.id" @click="step(-1)" />
-            <div class="text-center"><h2 class="font-semibold"><bdi>{{ shownStage.name }}</bdi></h2><p class="text-caption text-muted">{{ t('crm.deals.stageOf', { n: num(stages.indexOf(shownStage) + 1), total: num(stages.length) }) }}</p></div>
+            <div class="text-center"><h2 class="font-semibold outline-none" tabindex="-1" data-shown-stage><bdi>{{ shownStage.name }}</bdi></h2><p class="text-caption text-muted">{{ t('crm.deals.stageOf', { n: num(stages.indexOf(shownStage) + 1), total: num(stages.length) }) }}</p></div>
             <UiButton icon="arrowEnd" variant="ghost" :label="t('crm.deals.stageAfter')" :disabled="shownStage.id === stages.at(-1)?.id" @click="step(1)" />
           </div>
           <div class="space-y-2.5 px-gutter">
-            <DealCard v-for="d in board.column(shownStage.id).rows" :key="d.id" :deal="d" :stages="stages" :task="due.get(d.id)" :owner="nameOf(d.owner_id)" :reason="reasonOf(d)" :may-move="mayManage" phone :current="false" @open="show(d)" @move="askMove(d, $event)" />
+            <DealCard v-for="d in board.column(shownStage.id).rows" :key="d.id" :deal="d" :stages="stages" :task="due.get(d.id)" :owner="nameOf(d.owner_id)" :reason="reasonOf(d)" :may-move="mayManage" phone :current="false" @open="show(d)" @move="moveCard(d, $event)" />
             <div v-if="!board.column(shownStage.id).loaded && !board.column(shownStage.id).error" class="space-y-2.5" aria-hidden="true"><UiSkeleton v-for="i in 3" :key="i" class="h-32 w-full !rounded-card" /></div>
             <UiErrorState v-else-if="board.column(shownStage.id).error" compact :message="t('crm.deals.stageFailed')" @retry="board.load(shownStage.id)" />
             <p v-else-if="!board.column(shownStage.id).rows.length" class="py-4 text-center text-muted">{{ t('crm.deals.stageEmpty') }}</p>
@@ -287,7 +308,7 @@ const empty = computed(() => !!pipeline.value && !owner.value && view.value === 
         <template #cell-stage="{ row: d }"><UiChip :tone="d.status === 'won' ? 'ok' : d.status === 'lost' ? 'mute' : 'info'"><bdi>{{ stageOf(d)?.name ?? '—' }}</bdi></UiChip></template>
         <template #cell-value="{ row: d }"><bdi>{{ formatMoney({ amount: d.value, currency: d.currency }, locale) }}</bdi></template>
         <template #cell-owner="{ row: d }"><bdi>{{ nameOf(d.owner_id) ?? '—' }}</bdi></template>
-        <template #cell-when="{ row: d }">{{ status ? formatDate(d.closed_at, locale, 'medium', timeZone) : d.expected_close_on ? calendarDayLabel(d.expected_close_on, locale) : '—' }}</template>
+        <template #cell-when="{ row: d }">{{ status ? when(d.closed_at) : d.expected_close_on ? closeDay(d.expected_close_on, locale, todayIn(timeZone)) : '—' }}</template>
         <template #error><UiErrorState :message="t(problemMessageKey(list.error.value!.problem))" :request-id="list.error.value?.problem.requestId" support-to="/support" @retry="list.reload()" /></template>
         <template #empty><UiEmptyState :variant="owner || status ? 'filtered' : 'default'" icon="coin" :title="t('crm.deals.noneTitle')" :body="t('crm.deals.noneBody')"><UiButton v-if="owner || status" size="sm" variant="secondary" @click="setQuery({ owner: undefined, status: undefined })">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState></template>
       </UiTable>
@@ -300,7 +321,6 @@ const empty = computed(() => !!pipeline.value && !owner.value && view.value === 
           <div class="flex justify-between py-2"><dt class="text-muted">{{ t('crm.report.rate') }}</dt><dd>{{ formatPercent(recent.win_rate, locale, 0) }}</dd></div>
         </dl>
       </section>
-      <p class="sr-only" role="status">{{ said }}</p>
     </div>
 
     <DealDrawer v-model="drawer" :deal="picked" :stages="stages" :start-in="startIn" :contact="forContact" :reason="picked ? reasonOf(picked) : null" :may-manage="mayManage" @saved="saved" @removed="removed" @move="picked && askMove(picked, $event)" />

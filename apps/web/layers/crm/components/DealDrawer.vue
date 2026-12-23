@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
 import { idempotencyKeeper } from '../../inbox/utils/templates'
+import { isolate } from '../../inbox/utils/bidi'
 import type { Deal, Stage } from '../utils/deals'
 import type { Task } from '../utils/tasks'
 
@@ -11,12 +12,13 @@ import type { Task } from '../utils/tasks'
 const props = defineProps<{ deal: Deal | null; stages: readonly Stage[]; startIn: string | null; contact: components['schemas']['CrmCustomer'] | null; reason: string | null; mayManage: boolean }>()
 const emit = defineEmits<{ saved: [deal: Deal, isNew: boolean]; removed: [deal: Deal]; move: [stage: Stage] }>()
 const open = defineModel<boolean>({ default: false })
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
 const session = useSessionStore()
 const { can } = usePermissions()
-const { currency, timeZone } = useWorkspaceSettings()
+const { currency } = useWorkspaceSettings()
+const when = useWhen()
 const { nameOf } = useInboxPeople()
 const explain = useCrmError()
 const keys = idempotencyKeeper()
@@ -53,7 +55,12 @@ async function save() {
   saving.value = true
   try {
     let saved: Deal
-    if (d) saved = (await call(useApi().PATCH('/crm/deals/{deal}', { params: { ...inWorkspace(), path: { deal: d.id } }, body: fields }))).data
+    if (d) {
+      // only what was changed here: a teammate may have changed the rest since this deal was read
+      const patch = Object.fromEntries(Object.entries(fields).filter(([k, v]) => v !== (d[k as keyof typeof fields] ?? null)))
+      if (!Object.keys(patch).length) return void (open.value = false)
+      saved = (await call(useApi().PATCH('/crm/deals/{deal}', { params: { ...inWorkspace(), path: { deal: d.id } }, body: patch }))).data
+    }
     else {
       const body = { ...fields, contact_id: customer.value!.id, stage_id: form.stage || null }
       saved = (await call(useApi().POST('/crm/deals', { params: { header: { ...inWorkspace().header, 'Idempotency-Key': keys.keyFor(body) } }, body }))).data
@@ -70,10 +77,10 @@ async function save() {
 }
 async function remove() {
   const d = props.deal
-  if (!d || !(await confirm({ title: t('crm.deals.deleteTitle', { deal: d.title }), body: t('crm.deals.deleteBody'), confirmLabel: t('crm.deals.delete'), tone: 'danger' }))) return
+  if (!d || !(await confirm({ title: t('crm.deals.deleteTitle', { deal: isolate(d.title) }), body: t('crm.deals.deleteBody'), confirmLabel: t('crm.deals.delete'), tone: 'danger' }))) return
   try {
     await call(useApi().DELETE('/crm/deals/{deal}', { params: { ...inWorkspace(), path: { deal: d.id } } }))
-    open.value = false
+    if (props.deal?.id === d.id) open.value = false
     toast.success(t('crm.deals.deleted'))
     emit('removed', d)
   } catch (e) {
@@ -88,6 +95,12 @@ const stage = computed({
     if (to && to.id !== props.deal.stage_id) emit('move', to)
   },
 })
+
+// the ways on, for someone who may open them
+const NuxtLink = resolveComponent('NuxtLink')
+const mayOpen = computed(() => can('contacts.contacts.view'))
+const chat = computed(() => can('inbox.conversations.view') && !!props.deal?.conversation_id)
+const order = computed(() => can('orders.orders.view') && !!props.deal?.order_id)
 
 // its open follow-ups
 const mayTasks = computed(() => can('contacts.tasks.view'))
@@ -112,9 +125,9 @@ const name = computed(() => customer.value?.name || (customer.value?.phone ? for
       <UiInput v-model="form.title" required :label="t('crm.deals.title')" :placeholder="deal ? undefined : t('crm.deals.titleHint')" :error="errors.title" :disabled="!mayManage" dir="auto" maxlength="160" autocomplete="off" />
       <div v-if="deal" class="space-y-1">
         <p class="font-medium">{{ t('crm.deals.customer') }}</p>
-        <NuxtLink :to="`/contacts/${deal.contact.id}`" class="flex min-h-11 items-center gap-2 rounded-control border border-line px-2.5 hover:bg-surface-hover">
-          <UiAvatar :id="deal.contact.id" :name="name" size="xs" /><span class="min-w-0 flex-1 truncate"><bdi>{{ name }}</bdi></span><UiIcon name="chevronRight" :size="14" class="text-muted" />
-        </NuxtLink>
+        <component :is="mayOpen ? NuxtLink : 'div'" :to="mayOpen ? `/contacts/${deal.contact.id}` : undefined" class="flex min-h-11 items-center gap-2 rounded-control border border-line px-2.5" :class="mayOpen ? 'hover:bg-surface-hover' : ''">
+          <UiAvatar :id="deal.contact.id" :name="name" size="xs" /><span class="min-w-0 flex-1 truncate"><bdi>{{ name }}</bdi></span><UiIcon v-if="mayOpen" name="chevronRight" :size="14" class="text-muted" />
+        </component>
       </div>
       <CustomerPick v-else v-model="customer" :label="t('crm.deals.customer')" :error="errors.customer" />
       <div class="grid grid-cols-2 gap-3">
@@ -125,19 +138,19 @@ const name = computed(() => customer.value?.name || (customer.value?.phone ? for
       <OwnerSelect v-model="form.owner" none :label="t('crm.owner.label')" :disabled="!mayManage" />
 
       <template v-if="deal">
-        <UiAlert v-if="deal.status === 'lost'" tone="info" :title="t('crm.deals.closed.lost', { when: formatDate(deal.closed_at, locale, 'medium', timeZone) })">{{ reason ?? t('crm.lost.noReason') }}<span v-if="deal.lost_note" class="block"><bdi>{{ deal.lost_note }}</bdi></span></UiAlert>
-        <section v-if="deal.conversation_id || deal.order_id" class="flex flex-wrap gap-2">
-          <UiButton v-if="deal.conversation_id" size="sm" variant="secondary" :to="`/inbox?c=${deal.conversation_id}`"><UiIcon name="chat" :size="14" />{{ t('customers.openChat') }}</UiButton>
-          <UiButton v-if="deal.order_id" size="sm" variant="secondary" :to="`/orders/${deal.order_id}`"><UiIcon name="orders" :size="14" />{{ t('customers.timeline.open.order') }}</UiButton>
+        <UiAlert v-if="deal.status === 'lost'" tone="info" :title="t('crm.deals.closed.lost', { when: when(deal.closed_at) })">{{ reason ?? t('crm.lost.noReason') }}<span v-if="deal.lost_note" class="block"><bdi>{{ deal.lost_note }}</bdi></span></UiAlert>
+        <section v-if="chat || order" class="flex flex-wrap gap-2">
+          <UiButton v-if="chat" size="sm" variant="secondary" :to="`/inbox?c=${deal.conversation_id}`"><UiIcon name="chat" :size="14" />{{ t('customers.openChat') }}</UiButton>
+          <UiButton v-if="order" size="sm" variant="secondary" :to="`/orders/${deal.order_id}`"><UiIcon name="orders" :size="14" />{{ t('customers.timeline.open.order') }}</UiButton>
         </section>
         <section v-if="mayTasks" class="rounded-card border border-line px-3 py-2.5">
           <div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{{ t('crm.deals.tasks') }}</h3><NuxtLink v-if="can('contacts.tasks.manage')" :to="{ path: '/contacts/tasks', query: { deal: deal.id } }" class="relative text-caption font-medium text-indigo hit-44 hover:underline">{{ t('crm.deals.addTask') }}</NuxtLink></div>
           <p v-if="tasks && !tasks.length" class="mt-1 text-caption text-muted">{{ t('crm.deals.noTasks') }}</p>
           <ul v-else-if="tasks" class="mt-1.5 space-y-1.5">
-            <li v-for="x in tasks" :key="x.id" class="flex items-start justify-between gap-2"><NuxtLink :to="{ path: '/contacts/tasks', query: { task: x.id } }" class="min-w-0 hover:underline"><bdi>{{ x.title }}</bdi></NuxtLink><UiChip :tone="x.overdue ? 'bad' : 'mute'" class="shrink-0">{{ formatDateTime(x.due_at, locale, timeZone) }}</UiChip></li>
+            <li v-for="x in tasks" :key="x.id" class="flex items-start justify-between gap-2"><NuxtLink :to="{ path: '/contacts/tasks', query: { task: x.id } }" class="min-w-0 hover:underline"><bdi>{{ x.title }}</bdi></NuxtLink><UiChip :tone="x.overdue ? 'bad' : 'mute'" class="shrink-0">{{ when(x.due_at, true) }}</UiChip></li>
           </ul>
         </section>
-        <p class="text-caption text-muted">{{ nameOf(deal.created_by) ? t('crm.createdBy', { name: nameOf(deal.created_by), when: formatDate(deal.created_at, locale, 'medium', timeZone) }) : t('crm.createdOn', { when: formatDate(deal.created_at, locale, 'medium', timeZone) }) }}</p>
+        <p class="text-caption text-muted">{{ nameOf(deal.created_by) ? t('crm.createdBy', { name: isolate(nameOf(deal.created_by)), when: when(deal.created_at) }) : t('crm.createdOn', { when: when(deal.created_at) }) }}</p>
       </template>
       <UiAlert v-if="failure" tone="danger" live="assertive">{{ failure }}</UiAlert>
     </form>

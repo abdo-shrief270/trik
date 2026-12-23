@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { besideStage, closeIsLate, daysInStage, hasOpenStage, movedTotals, nameProblems, openTotals, type Stage } from '../../layers/crm/utils/deals'
-import { dealTasks, fromWall, groupTasks, taskGroup, tomorrowAtTen, toWall, whenQuery, type Task } from '../../layers/crm/utils/tasks'
+import { besideStage, closeDay, closeIsLate, daysInStage, hasOpenStage, movedTotals, nameProblems, openTotals, type Stage } from '../../layers/crm/utils/deals'
+import { dealTasks, fromWall, groupTasks, taskGroup, taskPatch, tomorrowAtTen, toWall, whenQuery, type Task } from '../../layers/crm/utils/tasks'
 
 const CAIRO = 'Africa/Cairo'
 const NOW = new Date('2026-12-23T12:00:00Z') // 14:00 in Cairo
@@ -29,6 +29,10 @@ describe('the pipeline', () => {
     expect(closeIsLate({ status: 'open', expected_close_on: '2026-12-22' }, '2026-12-23')).toBe(true)
     expect(closeIsLate({ status: 'open', expected_close_on: '2026-12-23' }, '2026-12-23')).toBe(false)
     expect(closeIsLate({ status: 'won', expected_close_on: '2026-12-01' }, '2026-12-23')).toBe(false)
+  })
+  it('says the year of a closing day only when it is another one', () => {
+    expect(closeDay('2026-12-30', 'en', '2026-12-23')).not.toContain('2026')
+    expect(closeDay('2027-01-02', 'en', '2026-12-23')).toContain('2027')
   })
   it('checks the names of stages and reasons', () => {
     expect(nameProblems([{ key: 'a', text: ' New ' }, { key: 'b', text: 'new' }, { key: 'c', text: ' ' }, { key: 'd', text: 'x'.repeat(61) }], 60)).toEqual({ b: 'repeated', c: 'required', d: 'tooLong' })
@@ -63,6 +67,20 @@ describe('follow-up tasks', () => {
     expect(fromWall('', CAIRO)).toBeNull()
     expect(toWall(null, CAIRO)).toBe('')
     expect(tomorrowAtTen(new Date('2026-12-23T22:30:00Z'), CAIRO)).toBe('2026-12-25T10:00') // already the 24th in Cairo
+  })
+  it('sends what an edit changed, and the reminder the form shows', () => {
+    const DUE = '2026-12-24T08:00:00Z'
+    const form = (x: Task, over = {}) => ({ title: x.title, notes: x.notes ?? '', due: toWall(x.due_at, CAIRO), remind: toWall(x.remind_at, CAIRO), owner: x.owner_id, ...over })
+    const x = task('a', DUE)
+    expect(taskPatch(x, form(x), CAIRO)).toEqual({})
+    expect(taskPatch(x, form(x, { title: ' Call ', owner: 'sara' }), CAIRO)).toEqual({ title: 'Call', owner_id: 'sara' })
+    // a reminder at the due time moves with it (the API does that)
+    expect(taskPatch(x, form(x, { due: '2026-12-25T10:00' }), CAIRO)).toEqual({ due_at: '2026-12-25T08:00:00.000Z' })
+    // one an hour before, or none, would be moved to the new due time unless it is sent
+    const early = task('a', DUE, { remind_at: '2026-12-24T07:00:00Z' })
+    expect(taskPatch(early, form(early, { due: '2026-12-25T10:00' }), CAIRO)).toEqual({ due_at: '2026-12-25T08:00:00.000Z', remind_at: '2026-12-24T07:00:00.000Z' })
+    const none = task('a', DUE, { remind_at: null })
+    expect(taskPatch(none, form(none, { due: '2026-12-25T10:00' }), CAIRO)).toEqual({ due_at: '2026-12-25T08:00:00.000Z', remind_at: null })
   })
   it('marks a deal with its most urgent task', () => {
     const due = dealTasks([task('1', '2026-12-23T15:00:00Z', { deal_id: 'a' }), task('2', '2026-12-22T15:00:00Z', { deal_id: 'a' }), task('3', '2026-12-23T16:00:00Z', { deal_id: 'b' }), task('4', '2026-12-28T16:00:00Z', { deal_id: 'c' }), task('5', '2026-12-01T16:00:00Z', { deal_id: 'd', status: 'done' })], NOW, CAIRO)

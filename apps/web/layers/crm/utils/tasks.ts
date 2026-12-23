@@ -49,6 +49,26 @@ export function fromWall(value: string, timeZone: string): string | null {
   const guess = wall - zoneOffsetMinutes(new Date(wall), timeZone) * 60_000
   return new Date(wall - zoneOffsetMinutes(new Date(guess), timeZone) * 60_000).toISOString()
 }
+export interface TaskForm { title: string; notes: string; due: string; remind: string; owner: string }
+/**
+ * What an edit changed. The API moves the reminder along with a new due time unless it is sent: a reminder set apart
+ * from the due time, or taken off, is sent with it, so what the form shows is what is kept.
+ */
+export function taskPatch(x: Pick<Task, 'title' | 'notes' | 'due_at' | 'remind_at' | 'owner_id'>, f: TaskForm, timeZone: string): { title?: string; notes?: string | null; due_at?: string; remind_at?: string | null; owner_id?: string } {
+  const title = f.title.trim()
+  const notes = f.notes.trim() || null
+  const due = f.due !== toWall(x.due_at, timeZone) ? fromWall(f.due, timeZone) : null
+  const remindChanged = f.remind !== toWall(x.remind_at, timeZone)
+  const apart = due !== null && toWall(x.remind_at, timeZone) !== toWall(x.due_at, timeZone)
+  return {
+    ...(title !== x.title ? { title } : {}),
+    ...(notes !== (x.notes ?? null) ? { notes } : {}),
+    ...(due ? { due_at: due } : {}),
+    ...(remindChanged || apart ? { remind_at: f.remind ? fromWall(f.remind, timeZone) : null } : {}),
+    ...(f.owner !== x.owner_id ? { owner_id: f.owner } : {}),
+  }
+}
+
 /** Tomorrow at ten: when a follow-up is due unless someone says otherwise. */
 export const tomorrowAtTen = (now: Date, timeZone: string): string => `${addDays(todayIn(timeZone, now), 1)}T10:00`
 
