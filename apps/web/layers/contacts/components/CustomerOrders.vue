@@ -6,7 +6,7 @@ import type { TableColumn } from '../../ui/components/UiTable.vue'
 type Order = components['schemas']['Order']
 const props = defineProps<{ contactId: string; total: number | null; phone: string | null }>()
 const { t, locale } = useI18n()
-const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
 const { orders, failed, load, allowed } = useCustomerOrders(() => props.contactId, 5)
 /** Six columns need the desktop's width: below it the orders are short rows (W11-M). */
 const short = useMediaQuery('(max-width: 74.99rem)', false)
@@ -20,7 +20,7 @@ const columns = computed<TableColumn[]>(() => [
   { id: 'what', label: t('customers.orders.what') },
 ])
 const items = (o: Order) => (o.items ?? []).map((i) => `${i.title ?? ''}${i.variant ? ` (${i.variant})` : ''}${(i.quantity ?? 1) > 1 ? ` ×${i.quantity}` : ''}`).join(t('customers.listJoin')) || '—'
-const date = (iso: string | null | undefined) => formatDate(iso, locale.value, 'medium', timeZone.value) || '—'
+const date = (iso: string | null | undefined) => when(iso) || '—'
 /** What the order's own fields say happened: the courier and where the parcel is, the deposit, the risk while it is open. */
 function what(o: Order): string {
   const open = !['delivered', 'returned', 'cancelled'].includes(o.status)

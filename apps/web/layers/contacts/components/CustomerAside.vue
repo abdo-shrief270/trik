@@ -11,7 +11,11 @@ const props = defineProps<{ row: components['schemas']['ContactListItem'] }>()
 const emit = defineEmits<{ close: []; changed: [ContactProfile]; tagged: [string, string[]] }>()
 const { t, locale } = useI18n()
 const { can } = usePermissions()
-const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
+const session = useSessionStore()
+// a suspended workspace changes nothing (423)
+const mayEdit = computed(() => can('contacts.contacts.update') && !session.suspended)
+const mayBlock = computed(() => can('contacts.contacts.block') && !session.suspended)
 const id = computed(() => props.row.id)
 const { profile, loading, error, load } = useCustomerProfile(() => id.value, () => can('contacts.contacts.view'))
 const { orders, failed, allowed: mayOrders } = useCustomerOrders(() => id.value, 3)
@@ -21,7 +25,7 @@ const waiting = useDelayedLoading(() => loading.value)
 
 const name = computed(() => props.row.name || t('contacts.noName'))
 const num = (n: number) => formatNumber(n, locale.value)
-const date = (iso: string | null | undefined, style: 'short' | 'medium' = 'medium') => formatDate(iso, locale.value, style, timeZone.value) || '—'
+const date = (iso: string | null | undefined) => when(iso) || '—'
 const mine = computed<InboxTag[]>(() => (conversation.value?.tags as InboxTag[] | undefined) ?? tags.value.filter((x) => props.row.tag_ids?.includes(x.id)))
 const picking = ref(false)
 async function apply(ids: string[]) {
@@ -61,11 +65,11 @@ const stats = computed(() => {
     <div class="flex gap-2">
       <UiButton v-if="row.conversation_id && can('inbox.conversations.view')" size="sm" class="flex-1" :to="`/inbox?c=${row.conversation_id}`"><UiIcon name="chat" :size="14" />{{ t('customers.openChat') }}</UiButton>
       <UiButton size="sm" variant="secondary" :class="row.conversation_id ? '' : 'flex-1'" :to="`/contacts/${row.id}`" data-open-profile>{{ t('customers.panel.short') }}</UiButton>
-      <UiMenu v-if="profile && (can('contacts.contacts.update') || can('contacts.contacts.block'))" :label="t('customers.more')" placement="end">
+      <UiMenu v-if="profile && (mayEdit || mayBlock)" :label="t('customers.more')" placement="end">
         <template #trigger="{ toggle, attrs }"><UiButton icon="more" size="sm" variant="secondary" :label="t('customers.more')" v-bind="attrs" @click="toggle" /></template>
         <template #default="{ close }">
-          <UiMenuItem v-if="can('contacts.contacts.update')" icon="flag" @click="close(); flagging = true">{{ t(profile.flags.some((f) => f.code === 'manual') ? 'customers.flag.remove' : 'customers.flag.action') }}</UiMenuItem>
-          <UiMenuItem v-if="can('contacts.contacts.block')" icon="ban" :tone="profile.blocked ? 'default' : 'danger'" @click="close(); blocking = true">{{ t(profile.blocked ? 'customers.block.undo' : 'customers.block.action') }}</UiMenuItem>
+          <UiMenuItem v-if="mayEdit" icon="flag" @click="close(); flagging = true">{{ t(profile.flags.some((f) => f.code === 'manual') ? 'customers.flag.remove' : 'customers.flag.action') }}</UiMenuItem>
+          <UiMenuItem v-if="mayBlock" icon="ban" :tone="profile.blocked ? 'default' : 'danger'" @click="close(); blocking = true">{{ t(profile.blocked ? 'customers.block.undo' : 'customers.block.action') }}</UiMenuItem>
         </template>
       </UiMenu>
     </div>
@@ -113,7 +117,7 @@ const stats = computed(() => {
               <bdi dir="ltr" class="font-semibold text-indigo">#{{ orderNo(o.number) }}</bdi>
               <OrderStateChip :status="o.status" />
               <bdi class="ms-auto tabular-nums">{{ formatMoney(o.total, locale) }}</bdi>
-              <span class="text-caption text-muted">{{ date(o.placed_at, 'short') }}</span>
+              <span class="text-caption text-muted">{{ date(o.placed_at) }}</span>
             </NuxtLink>
           </li>
         </ul>

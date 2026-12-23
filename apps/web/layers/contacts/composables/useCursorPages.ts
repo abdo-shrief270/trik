@@ -1,3 +1,12 @@
+/** How many pages a quiet refresh reads again, at most: beyond that the rest comes back with "Load more". */
+const REFRESH_PAGES = 5
+
+/** Two pages as one list: a page can overlap the one before while rows arrive. */
+function joined<T extends { id: string }>(have: readonly T[], more: readonly T[]): T[] {
+  const seen = new Set(have.map((x) => x.id))
+  return [...have, ...more.filter((x) => !seen.has(x.id))]
+}
+
 /**
  * A list read a page at a time (keyset cursors): the first page when `key` changes, "Load more", and a quiet refresh
  * that keeps the rows on screen. An answer that arrives after the list moved on is dropped.
@@ -18,6 +27,10 @@ export function useCursorPages<T extends { id: string }>(
 
   async function reload(quiet = false) {
     const mine = ++run
+    // a refresh in the middle of the first load is that load: nothing is on screen yet to keep
+    if (loading.value) quiet = false
+    // a quiet refresh reads as far as the list was read, so "Load more" is not undone under someone's eyes
+    const had = quiet ? rows.value.length : 0
     if (!allowed()) {
       rows.value = []
       next.value = null
@@ -31,9 +44,14 @@ export function useCursorPages<T extends { id: string }>(
     loading.value = !quiet
     error.value = null
     try {
-      const r = await read()
+      let r = await read()
+      let data = r.data
+      for (let page = 1; r.next && data.length < had && page < REFRESH_PAGES && mine === run; page++) {
+        r = await read(r.next)
+        data = joined(data, r.data)
+      }
       if (mine !== run) return
-      rows.value = r.data
+      rows.value = data
       next.value = r.next
     } catch (e) {
       // a quiet refresh that failed leaves the list as it was
@@ -49,8 +67,7 @@ export function useCursorPages<T extends { id: string }>(
     try {
       const r = await read(next.value)
       if (mine !== run) return
-      const seen = new Set(rows.value.map((x) => x.id))
-      rows.value = [...rows.value, ...r.data.filter((x) => !seen.has(x.id))]
+      rows.value = joined(rows.value, r.data)
       next.value = r.next
     } catch (e) {
       if (mine === run) toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))

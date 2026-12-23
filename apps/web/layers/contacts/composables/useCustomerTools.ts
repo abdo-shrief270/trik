@@ -9,19 +9,21 @@ export function useCustomerProfile(id: () => string | null | undefined, allowed:
   const profile = ref<ContactProfile | null>(null)
   const loading = ref(false)
   const error = ref<ApiError | null>(null)
+  let run = 0
   async function load() {
     const contact = id()
+    const mine = ++run // the last question asked is the one answered: the customer or the workspace may have changed
     profile.value = null
     error.value = null
     if (!contact || !allowed()) return void (loading.value = false)
     loading.value = true
     try {
       const data = (await call(useApi().GET('/contacts/{contact}', { params: { ...inWorkspace(), path: { contact } } }))).data
-      if (id() === contact) profile.value = data
+      if (mine === run) profile.value = data
     } catch (e) {
-      if (id() === contact) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+      if (mine === run) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
     } finally {
-      if (id() === contact) loading.value = false
+      if (mine === run) loading.value = false
     }
   }
   watch([id, () => session.workspaceId, allowed], load, { immediate: true })
@@ -36,16 +38,18 @@ export function useCustomerOrders(id: () => string | null | undefined, count: nu
   const allowed = computed(() => can('orders.orders.view') && enabled('orders'))
   const orders = ref<Order[] | null>(null)
   const failed = ref(false)
+  let run = 0
   async function load() {
     const contact = id()
+    const mine = ++run
     orders.value = null
     failed.value = false
     if (!allowed.value || !contact) return
     try {
       const res = await call(useApi().GET('/orders', { params: { ...inWorkspace(), query: { contact_id: contact, per_page: count } } }))
-      if (id() === contact) orders.value = (res.data ?? []).slice(0, count)
+      if (mine === run) orders.value = (res.data ?? []).slice(0, count)
     } catch {
-      if (id() === contact) failed.value = true
+      if (mine === run) failed.value = true
     }
   }
   watch([id, allowed, () => session.workspaceId], load, { immediate: true })
@@ -61,9 +65,10 @@ export function useCustomerConversation(id: () => string | null | undefined) {
   const toast = useToast()
   const { can } = usePermissions()
   const { enabled } = useFeatures()
+  const session = useSessionStore()
   const conversation = ref<components['schemas']['Conversation'] | null>(null)
   const saving = ref(false)
-  const mayTag = computed(() => can('inbox.conversations.reply') && !!conversation.value)
+  const mayTag = computed(() => can('inbox.conversations.reply') && !!conversation.value && !session.suspended)
   async function load() {
     const c = id()
     conversation.value = null

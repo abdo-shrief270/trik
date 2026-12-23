@@ -13,7 +13,7 @@ type Contact = components['schemas']['ContactListItem']
  * Customers (W10; #91, #73, #555): everyone the workspace has talked to or taken an order from, newest first, with
  * what each is worth and their risk flags. A row opens the end panel, its name the profile (on a phone the row opens
  * the profile). One search box: a name for everyone, a phone number too for people who see whole numbers (#85). The
- * search and the filters live in the URL.
+ * filters live in the URL; the search never does (`useCustomerSearch()`).
  */
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -21,7 +21,7 @@ const router = useRouter()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
 const { view } = useFeatures()
-const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
 const { tags } = useInboxTags()
 useHead({ title: () => `${t('customers.title')} · ${t('brand.name')}` })
 
@@ -33,20 +33,26 @@ const mayExport = computed(() => can('contacts.contacts.export'))
 const mayAdd = computed(() => can('contacts.contacts.update') && maySearch.value && !session.suspended)
 const mayTags = computed(() => can('inbox.conversations.view') && tags.value.length > 0)
 const maySegment = computed(() => view('crm') === 'on' && can('contacts.segments.manage'))
-/** Until the permissions are known, a ?phone= from the address is kept (the API refuses it if it may not be asked). */
+/** Until the permissions are known, a number searched before is kept (the API refuses it if it may not be asked). */
 const seesPhones = computed(() => !permsLoaded.value || maySearch.value)
 const phone = useMediaQuery('(max-width: 47.99rem)', false)
 
 const fromQuery = (v: unknown) => (typeof v === 'string' ? v.slice(0, 100) : '')
-const typed = ref(fromQuery(route.query.q) || fromQuery(route.query.phone))
 /** What the box held when typing paused (or Enter): the list follows this, not every keystroke. */
-const settled = ref(typed.value)
+const settled = useCustomerSearch()
+// an old link or bookmark may still carry a search: it is used once and taken out of the address (below)
+settled.value = fromQuery(route.query.q) || fromQuery(route.query.phone) || settled.value
+const typed = ref(settled.value)
 const typing = computed(() => customerSearch(typed.value, seesPhones.value))
 const search = computed(() => customerSearch(settled.value, seesPhones.value))
 const filters = ref<CustomerFilters>(customerFiltersFromQuery(route.query))
 const query = computed(() => customersQuery(filters.value, search.value))
 const queryKey = computed(() => JSON.stringify(query.value))
-watch(queryKey, () => router.replace({ query: { ...route.query, ...customerFiltersToRoute(filters.value), q: query.value.q, phone: query.value.phone } }))
+const toAddress = () => router.replace({ query: { ...route.query, ...customerFiltersToRoute(filters.value), q: undefined, phone: undefined } })
+watch(filters, toAddress)
+onMounted(() => { if ('q' in route.query || 'phone' in route.query) void toAddress() })
+// another workspace: other customers, and other tags
+watch(() => session.workspaceId, () => { clearSearch(); filters.value = { ...filters.value, tag: null } })
 
 const pick = <K extends 'tier' | 'flag' | 'marketing' | 'utility' | 'tag'>(key: K) => computed({
   get: () => filters.value[key] as string | null,
@@ -129,7 +135,8 @@ const columns = computed<TableColumn[]>(() => [
   { id: 'orders', label: t('customers.value.orders'), numeric: true },
   { id: 'delivered', label: t('customers.value.delivered'), numeric: true },
   { id: 'refused', label: t('customers.value.refusal'), numeric: true },
-  { id: 'created_at', label: t('contacts.col.added'), class: 'whitespace-nowrap' },
+  // with a customer open the table needs the room, and the panel says when they were first seen
+  ...(picked.value && asideOpen.value ? [] : [{ id: 'created_at', label: t('contacts.col.added'), class: 'whitespace-nowrap' }]),
 ])
 const num = (n: number) => formatNumber(n, locale.value)
 const pct = (r: number | null | undefined) => (r === null || r === undefined ? '—' : formatPercent(r, locale.value, 0))
@@ -229,7 +236,7 @@ const emptyKey = computed(() => (search.value.state === 'ready' && search.value.
         <template #cell-orders="{ row: c }">{{ num(c.value.orders) }}</template>
         <template #cell-delivered="{ row: c }"><span :class="c.value.delivery_success_rate === null ? 'text-muted' : ''">{{ pct(c.value.delivery_success_rate) }}</span></template>
         <template #cell-refused="{ row: c }"><span :class="c.value.refusal_rate === null ? 'text-muted' : REFUSAL[refusalTone(c.value.refusal_rate)]">{{ pct(c.value.refusal_rate) }}</span></template>
-        <template #cell-created_at="{ row: c }"><span class="text-muted">{{ formatDate(c.created_at, locale, picked && !phone ? 'short' : 'medium', timeZone) || '—' }}</span></template>
+        <template #cell-created_at="{ row: c }"><span class="text-muted">{{ when(c.created_at) || '—' }}</span></template>
 
         <template #error>
           <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="list.reload()" />

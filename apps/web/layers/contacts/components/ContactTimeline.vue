@@ -7,6 +7,7 @@ import { changedFields, knownTimelineType, mergeTimeline, timelineLink, timeline
  */
 const props = defineProps<{ contactId: string; refreshKey?: number; members?: { id?: string; name?: string | null }[] }>()
 const { t, locale } = useI18n()
+const { timeZone } = useWorkspaceSettings()
 
 const events = ref<TimelineEvent[]>([])
 const next = ref<string | null>(null)
@@ -87,7 +88,7 @@ const actor = (e: TimelineEvent) => (e.actor_id ? props.members?.find((m) => m.i
           <div class="min-w-0 flex-1 pt-0.5">
             <p class="flex flex-wrap items-baseline gap-x-3">
               <span class="min-w-0 flex-1"><span class="font-medium">{{ title(e) }}</span><span v-if="actor(e)" class="text-caption text-muted"> · <bdi>{{ actor(e) }}</bdi></span></span>
-              <time class="text-caption text-muted" :datetime="e.at" :title="formatDateTime(e.at, locale)">{{ relativeTime(e.at, locale) }}</time>
+              <time class="text-caption text-muted" :datetime="e.at" :title="formatDateTime(e.at, locale, timeZone)">{{ relativeTime(e.at, locale) }}</time>
             </p>
             <p v-if="detail(e)" class="mt-0.5 text-caption text-muted" :class="e.type === 'note' ? 'rounded-control bg-warning-bg/60 px-3 py-2 text-ink' : ''" dir="auto">{{ detail(e) }}</p>
             <p v-if="timelineLink(e)" class="mt-0.5 text-caption">

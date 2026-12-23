@@ -11,7 +11,7 @@ const route = useRoute()
 const toast = useToast()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
-const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
 const { defs, reload: reloadDefs } = useContactAttributes()
 
 const id = computed(() => String(route.params.id ?? ''))
@@ -19,8 +19,8 @@ const timelineKey = ref(0)
 const wide = useBreakpoint('lg')
 
 const allowed = computed(() => can('contacts.contacts.view'))
-const mayEdit = computed(() => can('contacts.contacts.update'))
-const mayBlock = computed(() => can('contacts.contacts.block'))
+const mayEdit = computed(() => can('contacts.contacts.update') && !session.suspended)
+const mayBlock = computed(() => can('contacts.contacts.block') && !session.suspended)
 const mayChat = computed(() => can('inbox.conversations.view'))
 const { profile, loading, error, load } = useCustomerProfile(() => id.value, () => allowed.value)
 
@@ -35,6 +35,13 @@ function apply(next: ContactProfile | null) {
   profile.value = next
   timelineKey.value++
   return true
+}
+
+/** After a merge this customer may be the one that went into the other: their page is gone, the kept one opens. */
+function merged(keeper: string) {
+  if (keeper !== id.value) return void navigateTo(`/contacts/${keeper}`, { replace: true })
+  void load()
+  timelineKey.value++
 }
 
 // ---- the team (names in the notes and the activity) ----
@@ -136,7 +143,7 @@ const attributeShown = (key: string) => {
   if (def?.type === 'number' && typeof v === 'number') return formatNumber(v, locale.value, { maximumFractionDigits: 6 })
   return String(v)
 }
-const date = (iso: string | null | undefined) => formatDate(iso, locale.value, 'medium', timeZone.value) || '—'
+const date = (iso: string | null | undefined) => when(iso) || '—'
 </script>
 
 <template>
@@ -271,7 +278,7 @@ const date = (iso: string | null | undefined) => formatDate(iso, locale.value, '
               </ul>
             </section>
 
-            <CustomerDuplicate :contact="profile" @merged="load(); timelineKey++" />
+            <CustomerDuplicate :contact="profile" @merged="merged" />
             <!-- one column: who they are comes before what happened (W11-M) -->
             <template v-if="!wide">
               <CustomerNotes v-if="mayChat && chat" :conversation-id="chat.id" :people="people" @added="timelineKey++" />

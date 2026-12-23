@@ -7,6 +7,7 @@ import { flagChip, refusalFacts, type ContactFlag } from '../utils/customers'
  */
 defineProps<{ flags: ContactFlag[]; compact?: boolean }>()
 const { t, locale } = useI18n()
+const when = useWhen()
 const num = (n: number) => formatNumber(n, locale.value)
 function detail(flag: ContactFlag): string {
   const facts = refusalFacts(flag)
@@ -28,7 +29,7 @@ function detail(flag: ContactFlag): string {
       <div class="min-w-0 flex-1">
         <p class="text-body font-medium">{{ t(`customers.flags.code.${f.code}`) }}</p>
         <p class="text-caption text-muted"><bdi>{{ detail(f) }}</bdi></p>
-        <p v-if="f.at" class="text-caption text-muted"><bdi>{{ formatDate(f.at, locale, 'medium') }}</bdi></p>
+        <p v-if="f.at" class="text-caption text-muted"><bdi>{{ when(f.at) }}</bdi></p>
       </div>
       <slot :flag="f" />
     </li>
