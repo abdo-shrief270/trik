@@ -12,7 +12,7 @@ const STAFF = ['owner@example.test', 'support@example.test', 'engineer@example.t
 const TOTAL = 142
 const F = (feature, state, on, over = {}) => ({
   feature, managed: state !== 'default', state, config: state === 'default' ? 'none' : 'none', plans: [], percent: 100, stage: null, seller_view: 'hidden', expected_at: null, paused_at: null, emergency_at: null,
-  next_change: null, needs: [], needed_by: [], on, workspaces: TOTAL, by_rule: { [on ? 'everyone' : 'off']: on || TOTAL }, ...over,
+  version: 'v1', next_change: null, needs: [], needed_by: [], on, workspaces: TOTAL, by_rule: { [on ? 'everyone' : 'off']: on || TOTAL }, ...over,
 })
 const change = (n, over) => ({ id: id(700 + n), feature: 'campaigns', at: day(n), scheduled: true, state: null, plans: [], percent: null, status: 'scheduled', stage: null, reason: 'Wider once the send errors stayed low.', created_by: id(500), created_at: ago(72), ...over })
 const FEATURES = [
@@ -53,7 +53,7 @@ const RELEASES = [
 const LIMITS = [[300, 1, 1, 10_000], [1500, 5, 2, 50_000], [5000, 50, 5, 250_000]]
 const MATRIX = {
   plans: [['starter', 'Starter', 'البداية', 64], ['growth', 'Growth', 'النمو', 33], ['pro', 'Pro', 'المحترفين', 18]].map(([key, name, name_ar, workspaces], i) => ({ key, name, name_ar, workspaces, active: true, limits: { included_orders: LIMITS[i][0], seats: LIMITS[i][1], numbers: LIMITS[i][2], daily_broadcast_limit: LIMITS[i][3] } })),
-  features: FEATURES.filter((f) => f.state === 'plans').map((f) => ({ feature: f.feature, plans: f.plans, percent: f.percent, needs: f.needs })),
+  features: FEATURES.filter((f) => f.state === 'plans').map((f) => ({ feature: f.feature, plans: f.plans, percent: f.percent, needs: f.needs, version: 'v1' })),
   everyone: FEATURES.filter((f) => f.state === 'everyone').map((f) => f.feature), not_sold: FEATURES.filter((f) => !['everyone', 'plans'].includes(f.state)).map((f) => f.feature),
 }
 const EFFECT = { at: day(0), changes: { campaigns: { turns_on: 18, turns_off: 0 } }, needs: [], widens: [], kept: 0 }
