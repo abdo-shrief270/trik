@@ -2,7 +2,7 @@
 title: Deletions and privacy
 description: Delete a workspace with two people and a 24-hour delay, and know what staff may and may not see.
 order: 9
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Deletions and privacy
@@ -23,19 +23,22 @@ Who can do what:
 
 Only when the seller asked for it in writing (a ticket), or for a legal or security reason the owner agreed to.
 
-1. Open the workspace and select **Delete workspace**.
+1. Open the workspace. In the **Actions** menu at the top, select **Delete workspace**.
 2. Enter the **Reason** (the ticket, or what happened).
-3. Type the workspace's name in **Type {name} to confirm**.
-4. Select **Delete workspace** and enter your code.
+3. Type the workspace's name to confirm.
+4. Enter your code if it is asked for, and select **Delete workspace**.
 
-Nothing changes for the seller yet. Trik's owner staff are emailed, and the workspace page shows **Deletion requested
-by {by}, waiting for an owner.**
+Nothing changes for the seller yet. Trik's owner staff are emailed, and the workspace page says who asked and that it
+waits for an owner.
 
 ## Approve a deletion (owner)
 
 1. Open **Deletions**, tab **Open**.
-2. Read the request: who asked, when, and the reason.
-3. Select **Approve deletion**, enter a reason and your code.
+2. Select the request. Beside the list, read who asked, when, and the reason.
+3. Read **What will be deleted**: how many conversations, orders, contacts, members, numbers and stores, counted now.
+4. Read **Before you approve**: it says whether the workspace has open invoices.
+5. Select **Approve deletion**, type the workspace's name and enter your code. No new reason is needed: the request has
+   one.
 
 The workspace is suspended now. Its owners are emailed the date. 24 hours later it is deleted, with all its
 conversations, orders and contacts. If you asked for it yourself, you see **You asked for this: another owner has to
@@ -45,14 +48,14 @@ approve it.**
 
 Any time before it runs:
 
-1. Open **Deletions**, find the request and select **Cancel deletion**.
+1. Open **Deletions**, select the request, then **Cancel request** (not approved yet) or **Cancel deletion**.
 2. Enter the **Reason** and your code.
 
 The suspension the deletion added is lifted. A suspension that was there before stays.
 
 ## What happens when it runs
 
-- The workspace and everything in it is deleted in one step.
+- The workspace and everything in it is deleted in one step. Its invoices are kept, as the law asks.
 - Users stay: they may be members of other workspaces.
 - The audit log and the deletion request stay as the record.
 - The seller and Trik's owners are emailed.
@@ -68,7 +71,7 @@ The suspension the deletion added is lifted. A suspension that was there before 
 - Emergency access without consent is planned for legal or security emergencies only. It is not built yet.
 - Internal notes are for staff only and never reach sellers. Write facts, not opinions about people.
 - Customers' privacy requests (access or erasure from a seller's customer) are handled by the seller in the
-  seller app (**Settings**, then **Privacy requests**), and by Shopify's privacy webhooks. Trik HQ shows them on the
+  seller app (**Settings** › **Privacy**), and by Shopify's privacy webhooks. Trik HQ shows them on the
   workspace's **Timeline** (**Privacy request received**, **Customer data exported**, **Customer data erased**), not
   their content.
 - Testing never uses a real seller's workspace or real customer data. Use the [System Lab](./system-lab.md).
@@ -89,6 +92,10 @@ The suspension the deletion added is lifted. A suspension that was there before 
 
 Only the owner approves, and never their own request. With one owner on the staff, an admin asks and the owner
 approves.
+
+### The **Approve deletion** button is grey
+
+The counts didn't load. Close the request and open it again: nobody approves without seeing what goes.
 
 ### The seller changed their mind
 

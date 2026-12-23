@@ -2,7 +2,7 @@
 title: Privacy requests
 description: What Trik does when Shopify asks to share or erase a customer's data, and what you still have to do yourself.
 order: 13
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Privacy requests
@@ -13,7 +13,12 @@ Customers have the right to ask what data you hold about them, and to have it er
 store platform, Shopify forwards it to every connected app, including Trik. Trik handles it by itself and lists it in
 **Settings** › **Privacy**, so you have a record.
 
-Only owners, admins and custom roles with the right permission see this page.
+Owners and admins see this page and download the files. Read-only members can read the list. Other roles don't see it,
+unless a custom role allows it.
+
+The same page also holds **Support access** (who at Trik may look: see
+[Team and roles](./team-and-roles.md)) and, if your plan has it, **Retention**: how long Trik keeps conversations, files
+and logs before erasing them. Everything is kept until you set a period.
 
 ## The three kinds of request
 
@@ -26,12 +31,13 @@ Only owners, admins and custom roles with the right permission see this page.
 Orders your team created in the chat are your own records: a store's request doesn't touch them. The customer's
 WhatsApp conversation with you stays too: erasing it on request isn't in Trik yet.
 
-Each row shows where it came from ("From …") and what it covered, for example "3 orders", "one contact".
+Each row shows what was asked and where it came from, when it was received, its status, and under **What Trik found** what
+it covered, for example "3 orders". The status list above the table narrows it.
 
 ## Send a data request file
 
 1. Go to **Settings** › **Privacy**.
-2. Find the **Customer data request** with the status **Done**.
+2. Under **Privacy requests**, find the **Customer data request** with the status **Done**.
 3. Choose **Download the data**. The file is available for 30 days ("Available until …"). Each download is recorded
    in the audit log.
 4. Send it to whoever asked, through a private channel.
@@ -44,6 +50,7 @@ After that date the row says "The file has expired."
 |---|---|
 | **In progress** | Trik is working on it. |
 | **Done** | Finished. For a data request, the file is ready. |
+| **Late** | It passed the day under **What is next** ("Due by …") and isn't finished. Contact [Trik support](./get-support.md). |
 | **Failed** | Trik couldn't finish it. Contact [Trik support](./get-support.md) with the date of the request. |
 
 ## Common problems

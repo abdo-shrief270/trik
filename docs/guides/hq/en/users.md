@@ -1,8 +1,8 @@
 ---
 title: Users
-description: Find a user, read their account and security history, and sign them out, resend verification, reset two-step sign-in, change their email or suspend them.
+description: Find a user, read their account and security history, unlock their sign-in, sign them out, resend verification, reset two-step sign-in, change their email or suspend them.
 order: 3
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Users
@@ -16,9 +16,11 @@ Who can do what:
 
 - Every staff role can see users.
 - **Security history** of one user: owner, admin, support.
-- **Sign out everywhere**, **Resend verification**, **Reset two-step sign-in**, **Change email**: owner and admin.
+- **Unlock now**, **Sign out everywhere**, **Resend verification**, **Reset two-step sign-in**, **Change email**: owner
+  and admin.
 - **Suspend user** and **Reactivate user**: owner and admin.
 
+The actions are beside the account, under **Account actions**, and in the panel of the list, under **Quick actions**.
 Every action asks for a **Reason**, needs a fresh code and is written to the audit log. You can't act on your own
 account, and only the owner can act on another staff member's account.
 
@@ -26,24 +28,37 @@ account, and only the owner can act on another staff member's account.
 
 1. Open **Users**.
 2. In **Search**, type an email, a name or an id.
-3. The list shows **Name**, **Email**, **Security** (**verified** or **not verified**, **no 2FA**) and **Joined**.
-4. Select the name to open the user's page.
+3. Or choose a list: **Not verified**, **No 2FA**, **Locked or suspended** or **Trik staff**.
+4. Select a row to see the account beside the list. Select the name, or **Open account**, for the whole page.
+
+The list shows the name and email, the first workspace and role, **Security** (**Verified** or **Not verified**, **2FA**
+or **No 2FA**, **Locked** or **Suspended**), **Joined** and **Last active**.
 
 ## Read the user's page
 
-- **Email**: when it was verified, or **not verified**.
-- **Two-step sign-in**: **On** or **Off**.
-- **Sign-in**: failed attempts this hour, or **Locked (too many failures)**.
-- **Joined**.
+- The four boxes at the top: **Email** (**Verified** or **Not verified**), **Two-step sign-in** (**On** or **Off**),
+  **Failed attempts** this hour, and **Sessions and devices**.
+- A red strip when the account is **Suspended** or **Locked (too many failures)**.
 - **Workspaces**: each workspace with the user's role there, and their organizations.
 - **Sessions and devices**: browsers and app tokens, when each was created and last used. Networks only (a.b.\*.\*):
   never full IP addresses.
 - **Recent security changes**: **Last password reset**, **Last email change**, **Last two-step sign-in reset**. Select a
-  date to open it in the audit log, or **All in the audit log**.
-- **Security history** (for support staff, who can't read the whole audit log): this user's security changes only.
+  date to open it in the audit log.
+- **Security history**: this user's security changes only, with the reason and who did it. **All in the audit log** opens
+  the log filtered to the user, if your role may read it.
 - **Internal notes**: staff-only notes about this user.
 
 A **Trik staff · {role}** badge means the user is on Trik's staff, with their role.
+
+## Unlock a sign-in
+
+Too many wrong passwords lock a sign-in for a while. It unlocks on its own, and the page says when. To end it now:
+
+1. Make sure it is really the seller who is trying.
+2. Select **Unlock now**.
+3. Enter the **Reason** and confirm with your code.
+
+This ends the lock only. It doesn't change the password.
 
 ## Sign a user out everywhere
 
@@ -66,8 +81,8 @@ see a message telling you to try again later.
 
 ## Reset two-step sign-in
 
-Only after checking the person's identity. Follow the
-[two-step sign-in reset runbook](../../../runbooks/two-factor-reset.md) every time.
+Only after checking the person's identity. Follow the [two-step sign-in reset
+runbook](../../../runbooks/two-factor-reset.md) every time.
 
 1. Stop first: under **Recent security changes**, look for an email change, a password reset or another two-step
    sign-in reset in the last 7 days. If there is one, don't reset: escalate to the owner.
@@ -94,16 +109,16 @@ address already used by another account is refused.
 Suspending signs the user out everywhere, and they can't sign in until reactivated. Their workspaces keep working for
 the other members.
 
-1. Select **Suspend user**, enter the **Reason** and confirm.
+1. Select **Suspend user**, enter the **Reason**, type the user's email to confirm, and confirm with your code.
 2. To undo it, select **Reactivate user**, enter the reason and confirm.
 
 ## What each status means
 
 | Label | Meaning |
 |---|---|
-| **verified** / **not verified** | Whether the user confirmed their email |
-| **no 2FA** | Two-step sign-in is off |
-| **Locked (too many failures)** | Too many wrong passwords: sign-in is blocked for a while |
+| **Verified** / **Not verified** | Whether the user confirmed their email |
+| **2FA** / **No 2FA** | Whether two-step sign-in is on |
+| **Locked** / **Locked (too many failures)** | Too many wrong passwords: sign-in is blocked for a while |
 | **Suspended** | Staff suspended the account: the user can't sign in |
 | **Trik staff · {role}** | The user is Trik staff, with that role |
 | **admin** (on a token) | A Trik HQ session token |

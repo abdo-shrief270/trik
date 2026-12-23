@@ -2,18 +2,20 @@
 title: The confirmation board
 description: Work through the orders waiting for confirmation, call the ones that need a person, confirm or cancel one or many at once.
 order: 6
-updated: 2026-12-15
+updated: 2026-12-23
 ---
 
 # The confirmation board
 
 ## What it's for
 
-The **Confirm** board (**Confirmations** in the page title) shows every order on its way to confirmation, in five
-tabs. Trik moves most orders by itself: it sends the WhatsApp message, the reminders, and confirms or cancels when the
-customer taps a button. Your team only steps in for the orders that need a person.
+The confirmation board shows every order on its way to confirmation, in five tabs. Open **Confirmations** in the menu
+(on a phone, the **Confirm** tab at the bottom). Trik moves most orders by itself: it sends the WhatsApp message, the
+reminders, and confirms or cancels when the customer taps a button. Your team only steps in for the orders that need a
+person.
 
-The board refreshes by itself every 20 seconds while it is open.
+The board updates by itself while it is open. Owners, admins, supervisors, agents and confirmation agents confirm and
+cancel here; marketers and read-only members can only look.
 
 <a id="tabs"></a>
 
@@ -29,28 +31,36 @@ The board refreshes by itself every 20 seconds while it is open.
 
 The number next to each tab is how many orders it holds. **Needs a call** turns red when it isn't empty.
 
-On a computer the tabs are on the side under **Queue**; on a phone they are chips at the top.
+On a computer the tabs are in the side panel under **Queue**; on a phone they are chips at the top.
 
 <a id="read-a-row"></a>
 
 ## Read a row
 
-- **Order**: the order number and where it came from (**Chat**, **Shopify** or **EasyOrders**).
-- **Customer**: name and phone.
+- **Order**: the order number and where it came from (**Chat**, **Shopify**, **EasyOrders**, **WooCommerce** or
+  **Custom store**).
+- **Customer**: the name, with the area and governorate.
 - **Amount**: what to collect on delivery. **Prepaid** under the amount means nothing to collect.
 - **Refusal risk**: the score and **High**, **Medium** or **Low** (if refusal risk is on for your workspace; see
   [Refusal risk](./refusal-risk.md)).
-- **Step**: where the order is, for example **Confirming**, **Address needs fixing**, or in **Needs a call** the
-  reason: **No reply: call**, **Wants a change**, **Message failed: call**, **No WhatsApp: call**. The clock shows how
-  long it has been waiting.
+- **Step**: four small icons for WhatsApp, the reminder, the call and the SMS (green: done; blue: where it stands now;
+  red: it didn't work), then where the order is, for example **Confirming**, **Address needs fixing**, or in
+  **Needs a call** the reason: **No reply: call**, **Wants a change**, **Message failed: call**,
+  **No WhatsApp: call**.
+- **Waiting**: how long it has been waiting. It turns amber after an hour and red after 6 hours.
 
-Choose the order number (or the row) to open the order on the side: its details, **WhatsApp confirmation** and
-**Timeline**. **Open the order page** shows everything.
+Choose the order number (or the row) to open the order beside the list (on a phone it comes up from the bottom): the
+change request, the deposit, the refusal risk, the address, **WhatsApp confirmation** and **Timeline**. **Order page**
+opens everything about it.
+
+On a computer, people who can see reports also get **Confirmation rate**, **Median time to confirm** and
+**Confirmed on WhatsApp, no agent** above the list, for today or for the days you pick in
+**Placed**. If your plan has deposits, there is also **Deposits collected today**.
 
 ## Handle "Needs a call"
 
 1. Open the **Needs a call** tab.
-2. Start with the orders waiting the longest, or filter by **Refusal risk** to start with the riskiest.
+2. Start with the orders waiting the longest, or tick **High** under **Refusal risk** to start with the riskiest.
 3. Call the customer (or write to them in the **Inbox** if the 24-hour window is open).
 4. Then:
    - the customer agrees → **Confirm** on the row;
@@ -60,13 +70,13 @@ Choose the order number (or the row) to open the order on the side: its details,
 
 ## Call from the call queue
 
-Where Trik turned the call queue on, **Call queue** at the top of the board opens one list of every order that needs a
+If your plan has the call queue, **Call queue** at the top of the board opens one list of every order that needs a
 call, the most urgent first, with one-tap dialling and a result for each call. Two people never get the same customer.
 See [The call queue](./call-queue.md).
 
 ## Held orders, deposits and checks
 
-Some orders carry chips under their amount, on the board and on the order page:
+Some orders carry chips in the **Step** column and on the order page:
 
 | Chip | What it means |
 |---|---|
@@ -89,24 +99,30 @@ An order whose customer asked for a change shows **Change requested** in the **S
 
 ## Confirm or cancel one order
 
-- **Confirm** on the row confirms it straight away: Trik shows "Order #… is Trik'd."
-- To cancel, open the order and choose **Cancel**. Pick a reason in **Why is it cancelled?** (optional, but it feeds
-  your confirmation report), add a note in **Reason (optional)** if useful (kept on the order for your team), then
-  **Cancel the order**. **Keep the order** closes the window without cancelling.
+- **Confirm** on the row confirms it straight away: the row shows **Trik'd** for a moment, then leaves the list.
+- To cancel, open the order and choose **Cancel** (on a phone it is also in the menu on the row). Pick a reason in
+  **Why is it cancelled?** (optional, but it feeds your confirmation report), add a note in **Reason (optional)** if
+  useful (kept on the order for your team), then **Cancel the order**. **Keep the order** closes the window without
+  cancelling.
 
-An order whose address needs fixing can't be confirmed: the row shows **Fix address** instead of **Confirm**.
+An order whose address needs fixing can't be confirmed: the row shows **Fix address** instead of **Confirm**. An order
+that is held or waits for its deposit shows **Open** instead.
+
+To cancel an order that is already confirmed, tick it in the **Trik'd** tab and choose **Cancel orders** (below).
 
 ## Act on many orders at once
 
-1. Tick the orders (or the box in the header to select all orders on the page; on a phone, **Select all N**).
+1. Tick the orders (or the box in the header to tick every order on the page; the bar also has **Select all** with their
+   number).
 2. A bar shows "N selected" with the actions the tab allows:
-   - **Confirm**: confirms them all;
+   - **Confirm**, with how many can be confirmed now. A line under the bar says which ones can't, and why;
    - **Send reminder**: sends the reminder template again now (also takes orders out of **Needs a call**);
+   - **Add to call queue**, in **New** and **Awaiting customer**, if your plan has the call queue: reminders stop and
+     your team calls;
    - **Cancel orders**: asks "Cancel N orders?" with the same reason fields, then cancels them all.
 3. Trik reports the result, for example "12 confirmed", "2 skipped (already there)", "1 not done: …".
 
-Up to 100 orders go in one action. In **Trik'd**, only **Cancel orders** is offered; in **Cancelled**, nothing.
-**Clear selection** unticks everything.
+In **Trik'd**, only **Cancel orders** is offered; in **Cancelled**, nothing. **Clear selection** unticks everything.
 
 <a id="keyboard-shortcuts"></a>
 
@@ -117,7 +133,7 @@ On a computer you can work the board without the mouse (when you are not typing 
 | Key | What it does |
 |---|---|
 | **J** / **K** | Next or previous order |
-| **Enter** | Open the order |
+| **Enter** or **O** | Open the order |
 | **C** | Confirm the order |
 | **X** | Tick the order for bulk actions |
 | **/** | Go to the filters |
@@ -125,15 +141,23 @@ On a computer you can work the board without the mouse (when you are not typing 
 
 ## Filter the board
 
-Under **Filters** (on a phone, the **Filters** button):
+The filters are in the side panel (on a phone or tablet, the button at the start of the top bar opens it):
 
+- **Refusal risk**: **High**, **Medium** or **Low**. The numbers next to them follow your own flag line
+  ([Refusal risk](./refusal-risk.md)). **Low** can't be combined with the others;
+- **Governorate**: the five with the most orders still to confirm. The others are under **Another governorate**;
 - **Owner**: **Everyone**, **Mine** or **Nobody yet**;
-- **Governorate**: **All governorates** or one of the 27;
-- **Refusal risk**: **Any**, **40+** or **60+**;
-- **Min amount** and **Max amount**;
-- **Placed from** and **Placed to**.
+- **Min amount** and **Max amount**.
 
-The filters apply to every tab. **Clear filters** removes them.
+**Refusal risk** and **Governorate** show how many orders each choice has. **Placed**, above the list, keeps the orders
+of the days you pick.
+
+The filters apply to every tab. **Clear filters** (or **Reset** in the side panel) removes them.
+
+## Download the list
+
+If your plan has it, owners and admins see **Export** at the top of the board on a computer. It asks for a spreadsheet
+of the tab as you filtered it. The steps are in [Orders](./orders.md#export).
 
 ## What each status means
 
@@ -166,7 +190,7 @@ confirm. See [Asking customers for their address](./address-capture.md).
 
 ### "This order has moved on; refresh to see where it is."
 
-Someone (or the customer) settled the order while you were looking at it. The board refreshes by itself; open the order
+Someone (or the customer) settled the order while you were looking at it. The board updates by itself; open the order
 to see what happened.
 
 ### I don't see Confirm or the tick boxes

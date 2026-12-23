@@ -2,7 +2,7 @@
 title: Asking customers for their address
 description: How Trik checks every delivery address, asks the customer for a better one on WhatsApp, and when your team has to fix it.
 order: 7
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Asking customers for their address
@@ -13,7 +13,7 @@ A wrong or vague address is one of the main reasons a COD order comes back. Trik
 it a confidence score, and when the address isn't good enough, asks the customer for it on WhatsApp before the order is
 confirmed. Your team only steps in when the customer's answer is still unclear.
 
-This works by itself once confirmation is on. There is nothing to switch on.
+The reading and the score work by themselves. Asking the customer in the chat is a switch you turn on (below).
 
 <a id="reading"></a>
 
@@ -33,9 +33,10 @@ flagged with **Flag to fix**.
 
 ## What happens when the address needs fixing
 
-Asking in the chat is **off** until you turn it on: **Ask the customer for the address** in
-[Confirmation rules](./confirmation-rules.md). While it is off, a **Confirm** tap on an order whose address needs fixing
-moves the order to **Needs a call** instead, and your team can still ask from the order page (below). When it is on:
+Asking in the chat is off until you turn it on: **Settings** › **Confirmation**, then
+**Ask the customer for the address** ([Confirmation rules](./confirmation-rules.md)). While it is off, a **Confirm**
+tap on an order whose address needs fixing moves the order to **Needs a call** instead, and your team can still ask
+from the order page (below). When it is on:
 
 1. Trik sends the confirmation message as usual.
 2. The customer taps **Confirm**. Instead of confirming straight away, Trik answers in the chat and asks for the full
@@ -56,36 +57,35 @@ The messages go out in the language of your confirmation template, with the orde
 
 ## Fix an address yourself
 
-1. On the board, choose **Fix address** on the row (or open the order from **Orders**). The order page says "The
-   address needs fixing before this order can be confirmed. Edit it below."
-2. Choose **Edit address**. The quickest way: paste what the customer wrote into **Paste the address** and choose
-   **Fill the fields**; Trik fills what it can read and shows its confidence. Then check **Governorate**,
-   **District or area** (pick it from the list, or choose **Another area (type it)**) and **Street**, and if you have
-   them **Building**, **Floor**, **Apartment** and **Landmark**. **As written** keeps what the customer or the store
-   wrote, for reference.
+1. On the board, choose **Fix address** on the row: the order page opens with the address ready to edit. From
+   **Orders**, open the order and choose **Edit address**.
+2. The quickest way: paste what the customer wrote into **Paste the address** and choose **Fill the fields**. Trik
+   fills the empty fields it can read and shows its confidence; **Replace all** also overwrites what you typed. Then
+   check **Governorate**, **District or area** (pick it from the list, or choose **Another area (type it)**) and
+   **Street**, and if you have them **Building**, **Floor**, **Apartment** and **Landmark**. **As written** keeps what
+   the customer or the store wrote, for reference.
 3. Choose **Save address**. The order can be confirmed now.
 
 A delivery address needs at least the governorate, the area and the street.
 
 If an address looks fine to Trik but you know it is wrong, choose **Flag to fix** on the order page: the order can't
 be confirmed until someone fixes it, and Trik asks the customer when they tap **Confirm** (if asking in the chat is
-on). **Clear the flag** removes
-the flag.
+on). **Clear the flag** removes the flag.
 
 If your store is connected, Trik can send the fixed address back to it (see [Connect your store](./connect-store.md)).
 
 ## Ask a customer yourself
 
-On the order page (or after opening the order on the board), choose **Ask for address on WhatsApp**. Trik asks the
-customer in the chat, reads the answer and saves a clear address on the order, exactly as it does after a
-**Confirm** tap. The order page shows where the request stands, for example "Asked on WhatsApp. Waiting for the
-customer's reply."
+On the order page (or after opening the order on the board), choose **Ask for address on WhatsApp**. The button shows
+while the order waits for confirmation and its address needs fixing. Trik asks the customer in the chat, reads the
+answer and saves a clear address on the order. Then your team confirms the order. The order page shows where the
+request stands, for example "Asked on WhatsApp. Waiting for the customer's reply."
 
-Inside the 24-hour window the question goes out as a normal message. After it, Trik needs an approved template:
-choose it in **Confirmation rules** under **Address template** (see [Confirmation rules](./confirmation-rules.md)).
-Without one you see "The 24-hour window is closed and no address template is chosen."
+Inside the 24-hour window the question goes out as a normal message. After it, Trik needs an approved template: choose
+it in **Settings** › **Confirmation** under **Address template**. Without one you see "The 24-hour window is closed
+and no address template is chosen…"
 
-The **Address confidence** card on the order shows the score from 0 to 100 and what Trik read.
+The **Address confidence** card on the order shows the score from 0 to 100 and what raised or lowered it.
 
 ## What each status means
 

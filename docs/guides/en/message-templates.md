@@ -2,7 +2,7 @@
 title: Message templates and the 24-hour window
 description: Create the order confirmation template, get it approved by Meta, and understand when WhatsApp lets you write freely.
 order: 3
-updated: 2026-12-15
+updated: 2026-12-23
 ---
 
 # Message templates and the 24-hour window
@@ -21,8 +21,10 @@ footer and buttons (quick replies, a link or a phone number).
 
 Trik fills in a ready template for you.
 
-Where **Settings** › **WhatsApp** has the **Templates** and **Template library** tabs, the order confirmation is the
-first template in the library: see "Start from a ready template" below. Otherwise:
+Owners and admins add, change and delete templates.
+
+Where **Settings** › **WhatsApp** has the tabs **Numbers** and **Templates**, the order confirmation is one of the ready
+templates: see [Start from a ready template](./message-templates.md#library). Otherwise:
 
 1. Go to **Settings** › **WhatsApp**. The **Message templates** section appears once a number is connected.
 2. If you have more than one number, pick it in **Number**. Templates belong to one number.
@@ -43,16 +45,17 @@ When it says **Approved**, choose it in [Confirmation rules](./confirmation-rule
 
 ## Start from a ready template
 
-**Settings** › **WhatsApp** › **Template library** has 33 ready templates for what Trik sends: order confirmation,
-asking for the address, shipping updates (picked up, on the way, out for delivery, delivery attempt failed,
-delivered, returned), asking for a review, a re-order reminder and an abandoned cart. Each one comes in
-**Egyptian Arabic**, **Gulf Arabic** and **English**.
+In **Settings** › **WhatsApp** › **Templates**, open **Ready templates** under your own list. It has 33 ready templates
+for what Trik sends: order confirmation, asking for the address, shipping updates (picked up, on the way, out for
+delivery, delivery attempt failed, delivered, returned), asking for a review, a re-order reminder and an abandoned
+cart. Each one comes in **Egyptian Arabic**, **Gulf Arabic** and **English**.
 
-1. Pick the **Dialect**, and filter by use if you like (**Order confirmation**, **Shipping updates**…).
-2. Each card shows the message as the customer sees it, with examples in place of the values, and under it what each
-   value is (customer name, order number, tracking link…).
-3. Choose **Use this**. If you have more than one number, pick the **Number**; change the **Name** if you want another
-   one. Choose **Use this** again.
+1. Choose **Ready templates**. Pick the **Dialect**, and filter by use if you like (**Order confirmation**,
+   **Shipping updates**…).
+2. Choose **Use this** next to a template. A window shows the message as the customer sees it, with examples in place of
+   the values, and what each value is (customer name, order number, tracking link…).
+3. If you have more than one number, pick the **Number**; change the **Name** if you want another one. Choose
+   **Use this**.
 4. Trik saves it as a **Draft** and opens it in the editor. Change the wording if you like, then choose
    **Send for approval**.
 
@@ -60,17 +63,17 @@ delivered, returned), asking for a review, a re-order reminder and an abandoned 
 
 Use **New template** for any other message, for example a reminder or a message to write to a customer after 24 hours.
 
-1. **Settings** › **WhatsApp** › **Templates** › **New template**. The editor opens with a **Preview** beside it: the
-   message as the customer sees it, with your examples. An Arabic template reads right to left in the preview, whatever
-   language you use Trik in.
+1. Go to **Settings** › **WhatsApp** › **Templates** and choose **New template**. The editor opens with a **Preview**
+   beside it: the message as the customer sees it, with your examples. An Arabic template reads right to left in the
+   preview, whatever language you use Trik in.
 2. **Name**: lowercase letters, numbers and _ only, for example order_reminder_ar.
 3. Choose the **Language** and the **Category**. Order updates are **Utility (orders, delivery)**; offers are
    **Marketing (offers)** (Meta charges more for marketing and is stricter about it).
 4. Optional: a **Header**. **Text** is a short title, up to 60 characters, with at most one value. **Picture**,
    **Video** or **Document** shows a placeholder: give a **Sample file link** for WhatsApp to review; the real file is
    chosen when the message is sent.
-5. Write the **Message**. Put {{1}}, {{2}}… where the customer name, order number or amount go (**Add value** inserts
-   the next one). For each value, fill in **Example for {{1}}** and so on: Meta reviews the examples.
+5. Write the **Message**. Put {{1}}, {{2}}… where the customer name, order number or amount go (the button under the
+   message inserts the next one). For each value, fill in its example: Meta reviews the examples.
 6. Optional: a **Footer (optional)** (up to 60 characters) and buttons: **Quick reply**, **Link** (a full https link,
    which can end with one value) or **Phone number**. Up to 10 in all, with at most 2 links and 1 phone number.
 7. Choose **Save as draft** to finish later, or **Send for approval**.
@@ -81,27 +84,30 @@ Rules Meta enforces (Trik checks them as you type and before sending):
 - The message can't start or end with a value, and is at most 1,024 characters.
 - A link button must start with https://.
 - A marketing template should tell customers how to stop the messages (for example a "Stop" button or footer): Trik
-  warns you under the preview when it doesn't.
+  warns you beside the editor when it doesn't.
 
-If something would be refused, Trik lists what to fix above the form and marks the field, before anything is sent to
-WhatsApp. Warnings ("WhatsApp often rejects this") don't stop you. When nothing is wrong, the preview says
-**Ready to send for approval.**
+**Before you send**, beside the editor, lists what to fix as you type. If something would be refused, Trik also lists it
+above the form and marks the field, before anything is sent to WhatsApp. Warnings don't stop you. When nothing is wrong,
+the list says **Ready to send for approval.**
+
+Where **Settings** › **WhatsApp** has no **Templates** tab, **New template** opens a shorter form: name, language,
+category, message, footer and up to three quick-reply buttons, sent for approval straight away.
 
 ## Edit and send again
 
-Choose **Edit** next to a draft at any time. Next to a **Rejected**, **Paused** or **Approved** template, choose
-**Edit and send again**: change the text and choose **Send for approval again**. The name and language stay as they
-are. With the Meta Cloud API the template is edited in place; with 360dialog Trik tells you to save it under a new name
-and send that one. While a template is **Waiting for approval** it can't be changed.
+In **Settings** › **WhatsApp** › **Templates**, choose a template under **Your templates** to open it. A draft can
+change at any time. For a **Rejected**, **Paused** or **Approved** template, change the text and choose
+**Send for approval again**: the name and language stay as they are. With the Meta Cloud API the template is edited in
+place; with 360dialog Trik tells you to save it under a new name and send that one. While a template is
+**Waiting for approval** it can't be changed.
 
 A rejected template shows **WhatsApp's reason** and **What to change** in the list and at the top of the editor.
 
 ## Delete a template
 
-Next to the template, choose the delete button (its label reads "Delete" and the template name). A draft is just
-removed. A sent template is removed from WhatsApp for this number, in every language with that name (that's how
-WhatsApp deletes templates). Don't delete a template your confirmation rules use: choose another one there
-first.
+Open the template and choose **Delete** (where there is no **Templates** tab, choose the bin next to it). A draft is just removed. A sent template is removed from WhatsApp for this
+number, in every language with that name (that's how WhatsApp deletes templates). Don't delete a template your
+confirmation rules use: choose another one there first.
 
 <a id="24-hour-window"></a>
 
@@ -110,11 +116,13 @@ first.
 - When a customer writes to you, WhatsApp opens a 24-hour window. Inside it, your team can reply freely from the
   **Inbox**: any text.
 - Each new customer message starts the 24 hours again.
-- When the window has closed, WhatsApp only accepts approved templates. In the Inbox, the reply box shows
-  **24h window closed** and offers **Choose a template** instead. The chat reopens as soon as the customer writes again.
-- While the window is open, the reply box shows how much time is left, for example "24h window: 3:20 left".
-- **Free (ad)** next to the timer means the customer came from a WhatsApp ad: your messages are free for a while. It
-  does not make the window longer.
+- When the window has closed, WhatsApp only accepts approved templates. In the Inbox, the conversation shows
+  **24h window closed** in the list, and your approved templates take the place of the reply box (on a phone, choose
+  **Choose a template**). The chat reopens as soon as the customer writes again.
+- While the window is open, the chat shows above the reply box how much time is left, for example "24h window: 3:20
+  left".
+- **Free** next to the timer means a reply costs nothing now: the number still has free messages this month, or the
+  customer came from an ad in the last 72 hours. An ad does not make the window longer.
 - The window belongs to one business number. If you have two numbers, the customer has to have written to the number
   you reply from.
 
@@ -174,7 +182,7 @@ approval.
 ### I can't send a template from the Inbox
 
 Some templates can't be sent from the Inbox yet (with an image header, a value in the header, named values or a button
-that needs a value), and one-time code templates never can. The list marks them **Not supported yet**. Create a simple
+that needs a value), and one-time code templates never can. The list says why next to each. Create a simple
 text template for that use.
 
 ## Related guides

@@ -2,15 +2,16 @@
 title: Staff
 description: See who has access to Trik HQ, and how the owner grants, changes and removes staff access.
 order: 11
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Staff
 
 ## What it's for
 
-**Staff** lists who has access to Trik HQ: **Name**, **Email**, **Role** and **Access granted** (when, and by whom).
-Owner and admin can open it. The page is read only: access is granted and revoked only on the server, never over the
+**Staff** lists who has access to Trik HQ: **Name**, **Email**, **Role**, **Security** (**2FA** or **No 2FA**), **Access
+granted** (when, and by whom) and **Last active**. Under it, **Roles** shows what each role may do. Owner and admin can
+open it. The page is read only: access is granted and revoked only on the server, never over the
 web. That way a stolen staff session can't create more staff.
 
 Getting in takes two things, and removing someone takes removing both:
@@ -26,13 +27,14 @@ Getting in takes two things, and removing someone takes removing both:
 | **Admin** | Operations: features, suspensions, account fixes, maintenance |
 | **Support** | Support agents: the desk, viewing, diagnostics, asking sellers for support access |
 | **Engineer** | On-call: health, operations, the System Lab, maintenance; no account actions |
-| **Finance** | Billing (no billing page yet) |
+| **Finance** | Billing: trials, credit, partner and promotion codes |
 
-Give the smallest role that does the job. See the full table in [Overview and staff roles](./overview.md).
+Give the smallest role that does the job. **Roles** on this page has every permission, a column for each role. On a phone,
+pick a role to see what it may do. [Overview and staff roles](./overview.md) explains them.
 
 ## Grant access (owner, on the server)
 
-1. The new staff member creates a Trik account and turns on two-step sign-in (**Settings**, then **Account**, in the
+1. The new staff member creates a Trik account and turns on two-step sign-in (**Settings** › **Security**, in the
    seller app). The grant is refused without it.
 2. The owner runs the grant command on the server, with the role and a note:
 
@@ -64,11 +66,6 @@ Trik account.
 ### Someone turned off two-step sign-in on their account
 
 Staff access requires it: they can't use Trik HQ until it is on again.
-
-### The overview says roles change on the Staff page
-
-The hint under **Your access** says so. Today the page is read only: roles change on the server as
-above.
 
 ## Related guides
 

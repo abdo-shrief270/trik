@@ -2,7 +2,7 @@
 title: The inbox
 description: Answer your customers' WhatsApp chats as a team, with search, notes and mentions, quick replies, tags, snooze, bulk actions, templates and orders from the chat.
 order: 9
-updated: 2026-12-15
+updated: 2026-12-23
 ---
 
 # The inbox
@@ -13,19 +13,33 @@ The **Inbox** is one shared WhatsApp inbox for your whole team. Every message a 
 numbers lands here, next to that customer's orders. Several people can work at once: each conversation shows who owns
 it, so two people don't answer the same customer.
 
+Open **Inbox** from the icon menu on a computer, or from the tab bar on a phone.
+
 ## Find a conversation
 
-The list on the left (on a phone, the first screen) shows the newest activity first. Choose what to show under
-**Queue**:
+On a wide computer screen the page has four parts: the views in the side panel, the list of conversations, the chat and
+the customer. On a smaller screen, open the views with **Open the views** at the top of the list. On a phone the list is
+the first screen, and the queues are the chips under the search box.
+
+The queues are the first group in the side panel, with a number next to each one except **Closed**:
 
 - **All open**: every open conversation;
-- **Assigned to me**: the ones you own (the number shows how many);
+- **Assigned to me**: the ones you own;
 - **Unassigned**: nobody owns them yet. Check this one often;
-- **Mentions**: conversations where a teammate mentioned you in a note (the number shows the unread ones);
+- **Mentions**: conversations where a teammate mentioned you in a note;
 - **Snoozed**: conversations put aside until a time;
 - **Closed**: finished conversations.
 
-**Load more** shows older conversations.
+Under them, the side panel has more views:
+
+- **Orders**: what the customer's open order waits for: **Awaiting confirmation**, **Awaiting deposit**, **High risk**,
+  **No reply** or **Delivery issue** (for roles that see orders);
+- **Channels**: one entry per WhatsApp number when you have more than one, and Instagram, Messenger, the live chat and
+  the [comments](./comments.md) where your workspace has them;
+- **Team**: one teammate's conversations;
+- **Teams**, **Tags** and **Saved views**.
+
+Choose a view again to go back to all the open conversations. **Load more** under the list shows older conversations.
 
 ### Search
 
@@ -38,42 +52,58 @@ also finds closed and snoozed conversations.
 
 ### Filters and saved views
 
-Choose **Filters** to narrow the queue: **Unread only**, **Priority** and **Tags**. The filters that are on show as
-chips under the search box; choose a chip to take it off, or **Clear filters**.
+Under the search box, one chip filters by the customer's order (**Order**) and one sorts the list: **Newest**, or
+**Longest wait**, which shows only customers who are waiting for a reply.
+
+The **Filters** button at the top of the list opens **Filters and views**: **Unread only**, **Overdue only** (customers
+who waited past your response target), the order, the sort, **Priority**, **Tags**, and the team and WhatsApp number when
+you have more than one. On a phone and on a smaller screen it also has **Status**, **Channel** and **Assigned to**. The
+filters that are on show as chips; choose a chip to take it off, or **Clear filters**.
 
 A queue with its filters and search can be kept as a view, yours alone (up to 20):
 
 1. Set the queue, the filters and the search you want.
-2. Choose **Filters**, type a name under **Save the current view as**, then **Save view**.
-3. Next time, choose **Filters** and pick the view under **Saved views**. The two buttons next to a view rename and
-   delete it.
+2. Choose **Filters**, type a name in **Save the current view as**, then choose **Save view**.
+3. Next time, pick the view under **Saved views** in the side panel, or in **Filters**. The two buttons next to a view
+   in **Filters** rename and delete it.
+
+The channel filter and the sort are not kept in a saved view.
 
 On a computer: **J** and **K** move through the list, **Enter** opens a conversation, **R** goes to the reply box,
-**M** to a note, **E** closes the conversation, **S** snoozes it, **T** opens its tags, **P** its priority, **X**
-ticks it for bulk actions, **/** goes to the search box, and **?** lists every shortcut.
+**M** to a note, **E** closes the conversation, **S** snoozes it, **T** opens its tags, **P** its priority, **X** ticks
+it for bulk actions, **N** makes an order for the customer, **/** goes to the search box, and **?** lists every
+shortcut.
 
 ## Reply to a customer
 
 1. Choose the conversation. The chat opens with the customer's messages and your team's replies.
 2. Type in **Your reply** and press Enter (Shift+Enter starts a new line), or choose **Send**.
 
-Under the reply box, Trik shows how long the 24-hour window stays open, for example "24h window: 3:20 left". WhatsApp
-only allows free text while the window is open. See [The 24-hour window](./message-templates.md#24-hour-window).
+Above the reply box, Trik shows how long the 24-hour window stays open, for example "24h window: 3:20 left", and
+whether a reply is **Free** or a **Paid reply**. On a phone the time shows when the window is about to close, and any
+time under the **+** next to the reply box. WhatsApp only allows free text while the window is open. See
+[The 24-hour window](./message-templates.md#24-hour-window).
 
 A message marked **Automatic** was sent by Trik on its own (a welcome or away message, see
 [Team and working hours](./team-and-hours.md)); nobody on your team typed it.
 
 Each of your messages shows its status: **Queued**, **Sending**, **Sent**, **Delivered**, **Read** or **Not sent**.
 
-To answer with a saved text, type **/** in the reply box and pick a quick reply: see
-[Quick replies](./quick-replies.md).
+Under the reply box are the reply tools (on a phone, choose **+**):
+
+- **Quick replies**: insert a saved text, or type **/** in the reply box. See [Quick replies](./quick-replies.md);
+- **Order**: make an order for this customer ([below](./inbox.md#create-order));
+- **Attach a file**, **Suggest a reply** and **Payment link** show only where your workspace has them. A file is checked
+  for viruses before it is sent, a suggested reply is a draft that is never sent for you, and a payment link asks the
+  customer for what is left on the order ([Payments](./payments.md)).
 
 <a id="collision"></a>
 
 ## When a teammate is in the same conversation
 
 Above the reply box Trik tells you who else has the conversation open: "Sara is viewing this conversation", or
-"Sara is typing a reply…". Wait a moment before you answer the same customer.
+"Sara is typing a reply…". Wait a moment before you answer the same customer, or choose **Take over** to take the
+conversation.
 
 If a teammate (or an automatic message) answered while you were writing, your reply is not sent. Trik shows
 "Sara replied while you were writing" with their message, and your text stays in the box:
@@ -87,30 +117,33 @@ If a teammate (or an automatic message) answered while you were writing, your re
 
 A note is for your team only. It is never sent to the customer.
 
-1. Above the reply box, choose **Note** (or press **M**). The box turns amber and says **Only your team sees this**.
+1. Above the reply box, choose **Note** (or press **M**). On a phone, choose **+** next to the reply box, then
+   **Internal note**. The box turns amber and says **Only your team sees this**.
 2. Write the note. To ask a teammate, type **@** and pick their name (arrow keys and Enter work).
 3. Choose **Save note**. The note appears in the chat where it was written, marked **Internal note**.
 
 You can **Edit** or **Delete** your own notes. Owners and admins can also **Delete** a teammate's note (it is recorded
 in the audit log), but only its author can edit it. Notes work even when the 24-hour window is closed.
 
-A mentioned teammate gets "A teammate mentioned you in a note." with **Open**, and the bell (**Mentions**) shows how
+A mentioned teammate gets "A teammate mentioned you in a note." with **Open**, and the bell in the icon menu shows how
 many they haven't read. Choose the bell to see every mention; opening one goes to its conversation and marks it read,
-and **Mark all read** clears the count.
+and **Mark all as read** clears the count. On a phone the bell is at the top of the inbox. See
+[Notifications](./notifications.md).
 
 <a id="tags"></a>
 
 ## Tags and priority
 
-Under the chat's header:
+Both are in the menu with the three dots at the top of the chat:
 
-- **Priority**: choose **Urgent**, **High**, **Low** or **No priority**. Urgent and high conversations carry an
-  icon in the list.
-- **Add tag** (or **T**): tick up to 10 tags, then **Save tags**. Owners and admins can create a tag in the same
-  window, and manage the whole list in **Settings** › **Tags** (name and colour; deleting a tag takes it off every
-  conversation).
+- **Priority**: choose **Urgent**, **High**, **Low** or **No priority** (or press **P**). Urgent and high conversations
+  carry an icon in the list.
+- **Add tag** (or **T**): tick up to 10 tags, then **Save tags**. You can also do this in the customer panel. Owners,
+  admins and supervisors can create a tag in the same window, and manage the whole list in **Settings** › **Tags** (name
+  and colour, up to 200 tags; deleting a tag takes it off every conversation).
 
-Filter the list by tag or priority under **Filters**.
+What you set shows in a line under the chat's header. To see one tag's conversations, choose it under **Tags** in the
+side panel; for priority, use **Filters**.
 
 <a id="snooze"></a>
 
@@ -118,18 +151,19 @@ Filter the list by tag or priority under **Filters**.
 
 Snooze hides a conversation from the open list until you need it again.
 
-1. Choose **Snooze** (or **S**), then **Later today**, **Tomorrow** (9:00), **Next week** (9:00) or
-   **Pick a date and time…**. Times are in the workspace's time zone, shown under the time field.
+1. Choose the clock (**Snooze**) at the top of the chat, or press **S**, then **Later today**, **Tomorrow** (9:00),
+   **Next week** (9:00) or **Pick a date and time…** (up to 90 days). Times are in the workspace's time zone, shown
+   under the time field.
 2. The conversation moves to **Snoozed** and shows **Snoozed until** with the time.
 
 It comes back by itself at that time, or sooner if the customer writes; whoever snoozed it sees "A conversation you
-snoozed is back." **Wake now** brings it back at once. A closed conversation can't be snoozed. A snoozed conversation
-doesn't count in the unread number until it comes back.
+snoozed is back." **Wake now** brings it back at once (on a phone, in the menu with the three dots). A closed
+conversation can't be snoozed. A snoozed conversation doesn't count in the unread number until it comes back.
 
 ## Act on many conversations
 
-1. Choose **Select** above the list (or press **X** on a conversation), then tick the conversations. Shift+click
-   ticks everything in between; **Select the … shown** ticks the loaded ones (up to 100).
+1. Choose **Select**, the round tick at the top of the list (or press **X** on a conversation), then tick the
+   conversations. Shift+click ticks everything in between; "Select the … shown" ticks the loaded ones (up to 100).
 2. Choose what to do: **Assign**, **Move to team** (when your workspace has teams), **Close** (or **Reopen**),
    **Tags** (**Add tags…** / **Remove tags…**), **Snooze** or **Priority**.
 3. Trik reports what happened, for example "18 done, 2 unchanged". A conversation your role may not change is
@@ -139,11 +173,13 @@ doesn't count in the unread number until it comes back.
 
 ## Write after 24 hours: send a template
 
-When the customer last wrote more than 24 hours ago, the box shows **24h window closed**.
+When the customer last wrote more than 24 hours ago, the conversation shows **24h window closed** in the list, and the
+reply box gives way to your approved templates.
 
-1. Choose **Choose a template**.
-2. Pick an approved template. Templates that can't be sent from the Inbox are marked **Not supported yet**.
-3. Fill in each value (**Value for {{1}}** and so on). **Preview** shows the message as the customer will see it.
+1. On a computer the templates are in the reply box. On a phone, choose **Choose a template**.
+2. Under **Pick an approved template**, choose one. A template that can't be sent from the Inbox says why.
+3. Check each value ("Value for {{1}}" and so on): Trik fills in what it knows about the customer and the order.
+   **Preview** shows the message as the customer will see it.
 4. Choose **Send template**. Trik shows **Template sent.**
 
 When the customer answers, the window opens again for 24 hours: "The customer wrote again: you can reply freely for 24
@@ -151,36 +187,47 @@ hours."
 
 No templates? Choose **Go to WhatsApp settings** and add one (see [Message templates](./message-templates.md)).
 
+Instagram, Messenger and the live chat have no templates. When their time to answer is over, Trik says so, and the chat
+opens again as soon as the customer writes.
+
 ## Assign, take and close conversations
 
 At the top of the chat:
 
 - **Take it**: you own the conversation from now on.
-- The owner menu (**Assign**, owners and admins): pick a teammate, or **Unassign**.
+- The owner menu (it shows the teammate's name or **Unassigned**; owners, admins and supervisors): pick a teammate, or
+  **Unassign**.
 - **Close**: the conversation is done. It moves to **Closed**. A new message from the customer reopens it by itself.
 - **Reopen**: opens a closed conversation again.
 
-Agents can only take conversations for themselves; owners and admins can assign anyone who can see the Inbox.
+On a phone these are in the menu with the three dots at the top of the chat.
+
+Agents can only take conversations for themselves; owners, admins and supervisors can assign anyone who can see the
+Inbox. In the customer panel, **Assignment** shows who has the conversation and its history, and moves it to another
+team when you have teams.
 
 ## See the customer and their orders
 
-Next to the chat (on a phone, **Customer and orders**), Trik shows the customer, their numbers (**Orders**,
-**Delivered**, **Refused**) and their orders. An order waiting for confirmation shows its next step.
+Next to the chat (on a smaller screen or a phone, choose **Customer and orders** at the top of the chat), Trik shows the
+customer, their tier and risk flags, their numbers (**Orders**, **Delivered**, **Refused**), their open order and
+**Earlier orders**. **Profile** opens the whole profile, and the three dots next to it flag or block the customer (see
+[Customers](./customers.md)).
 
-- **Confirm order** confirms the order straight from the chat (when the address is complete).
+- **Confirm order** confirms the order straight from the chat (when the address is complete). The bar over the messages
+  has it too, with **Resend confirmation** while the order waits for the customer.
 - **Cancel** asks "Cancel order #…?", then **Cancel the order** (or **Keep the order**).
-- If the address needs fixing, the card says so: open the order and fix it first (see
-  [Asking customers for their address](./address-capture.md)).
+- If the address needs fixing, choose **Fix address** (see [Asking customers for their address](./address-capture.md)).
+- **Delivery** shows the address, the courier and the tracking number.
 
 <a id="create-order"></a>
 
 ## Create an order from a chat
 
-1. Open the conversation and choose **Create order** (in the chat's header, or next to **Orders** in the customer
-   panel). With the keyboard: **N**.
+1. Open the conversation and choose **Order** under the reply box, or **Create order** in the menu with the three dots
+   (on a phone, also under **+**). With the keyboard: **N**. The form opens in place of the customer panel.
 2. Trik fills in the **Customer name** and the customer's last good address, and says where the address came from.
    Check both.
-3. Under **Items**, add each item: **Item**, **Size or colour**, **Qty** and **Price, EGP**.
+3. Under **Items**, add each item: **Item**, **Size or colour**, **Qty** and the price. **Add an item** adds a row.
 4. Choose the **Payment**, add **Shipping** and **Discount** if any, and a **Note** for your team.
 5. Choose **Create the order**. Trik shows "Order #… created."
 
@@ -188,9 +235,9 @@ The order is linked to the conversation: the chat shows "Order #… created from
 order card appears in the customer panel. A cash-on-delivery order joins the confirmation board and gets the
 WhatsApp confirmation if it is on. Creating orders needs the right to create orders.
 
-When a customer asked to change their order, the order's bar shows **Change requested**: choose
-**Review the change** to decide it ([Orders](./orders.md#change-requests)). A customer who answers a review request
-with "Bad" gets **Unhappy review** on their conversation, so you can reply first.
+When a customer asked to change their order, the order's bar says so: choose **Review the change** to decide it
+([Orders](./orders.md#change-requests)). A customer who answers a review request with "Bad" gets **Unhappy review** on
+their conversation, so you can reply first.
 
 ## What each status means
 
@@ -202,8 +249,10 @@ with "Bad" gets **Unhappy review** on their conversation, so you can reply first
 | **Snoozed until** | Hidden from the open list until that time, or until the customer writes. |
 | **Internal note** | Written for the team. The customer never sees it. |
 | **Urgent** / **High** / **Low** | The conversation's priority. |
-| **24h window closed** | Only approved templates can be sent now. |
-| **Free (ad)** | The customer came from a WhatsApp ad: messages are free for a while. The window is not longer. |
+| **24h window closed** / **Template needed** | Only approved templates can be sent now. |
+| **Free** | This reply costs nothing: it uses the number's free monthly messages, or the customer came from an ad in the last 72 hours. An ad does not make the window longer. |
+| **Paid reply** | The number's free messages for the month are used, so WhatsApp bills this reply. |
+| **Flagged** | The customer has a risk flag. |
 | **Queued** / **Sending** / **Sent** / **Delivered** / **Read** | Where your message is. |
 | **Not sent** | WhatsApp refused it. Choose **Try again**, or **Discard**. |
 
@@ -211,7 +260,7 @@ with "Bad" gets **Unhappy review** on their conversation, so you can reply first
 
 ### "No open conversations" and nothing arrives
 
-No WhatsApp number is connected, or customers haven't written yet. Choose **Connect WhatsApp** (see
+No WhatsApp number is connected, or customers haven't written yet. If the page shows **Connect WhatsApp**, choose it (see
 [Connect your WhatsApp number](./connect-whatsapp.md)).
 
 ### "The 24-hour window closed: only template messages can be sent now."
@@ -256,6 +305,8 @@ again, call the customer.
 
 - [Message templates and the 24-hour window](./message-templates.md)
 - [Quick replies](./quick-replies.md)
+- [Notifications](./notifications.md)
+- [Comments and messages from Facebook and Instagram](./comments.md)
 - [The confirmation board](./confirmation-board.md)
 - [Orders](./orders.md)
 - [Customers](./customers.md)

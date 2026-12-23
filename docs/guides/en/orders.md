@@ -2,7 +2,7 @@
 title: Orders
 description: Find any order, add an order taken by phone or chat, fix its address, set its owner and note, and follow it until delivery.
 order: 10
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Orders
@@ -13,46 +13,75 @@ updated: 2026-12-14
 team created by hand. The confirmation board shows only orders on their way to confirmation; **Orders** is the full
 history.
 
+Open it from the menu (on a phone, the **Orders** tab). Owners, admins, supervisors and agents add and edit orders;
+confirmation agents edit them; marketers and read-only members only look.
+
 ## Find an order
 
-1. Open **Orders**. The newest orders come first, with **Order**, **Customer**, **Items**, **Amount**, **Status** and
-   **Placed**.
-2. Choose a status to narrow the list: **All orders**, **New**, **Confirming**, **Awaiting deposit**, **Trik'd**,
-   **Ready to ship**, **Shipped**, **Delivered**, **Refused** or **Cancelled**.
-3. Tick **Address needs fixing** (under **Filters** on a phone) to see the orders that can't be confirmed until the
-   address is fixed.
-4. Choose an order to open its page.
+1. Open **Orders**. The newest orders come first, with **Order**, **Date**, **Customer** (and the items), **City**,
+   **Total**, **Payment**, **Status** and **Courier**.
+2. To find one order, type in the search box at the top: an order number, a name, a phone or a tracking number, at least
+   2 characters. If your role sees phone numbers hidden, a phone finds nothing: use the others.
+3. To narrow the list, use the side panel (on a phone or tablet, the button at the start of the top bar). Each choice
+   shows how many orders it has:
+   - **Status**: **All orders**, **New**, **Confirming**, **Awaiting deposit**, **Trik'd**, **Ready to ship**,
+     **Shipped**, **Delivered**, **Refused** or **Cancelled**;
+   - **Payment**: **COD**, **Paid online** or **Deposit + COD**;
+   - **Courier**, when your orders have one;
+   - **Address needs fixing**: the orders that can't be confirmed until the address is fixed.
+4. Above the list, **Any date** picks the days, and **Store** shows when your orders come from more than one place.
+5. Choose an order to open its page. **Clear filters** brings the whole list back.
 
 ## Add an order taken by phone or chat
 
-1. **Orders** › **New order**.
-2. Fill in **Customer phone** with the country code, for example 201012345678, and **Customer name**.
-3. Under **Items**, add each item: **Item**, **Size or colour**, **Qty** and **Price, EGP**. **Add an item** adds a
-   line.
-4. Add **Shipping** and **Discount** if any. Trik shows the **Total**.
-5. Choose the **Payment**: **Collect on delivery** or **Prepaid**.
-6. Fill in the **Delivery address**: **Governorate**, **Area**, **Street**, and if you have them **Building**,
-   **Floor**, **Apartment** and **Landmark**. You can add the address later; the order will need it before confirming.
-7. Add a **Note** for your team if useful.
-8. Choose **Create the order**. Trik shows "Order #… created."
+1. **Orders** › **Create order**.
+2. Fill in **Customer phone** with the country code, for example 201012345678, and **Customer name**. If the number is
+   already a customer, Trik shows how their earlier orders went.
+3. Under **Items**, add each item: **Item**, **Size or colour**, **Qty** and the price. **Add an item** adds a line.
+4. Fill in the **Delivery address**: paste it into **Paste the address** and choose **Fill the fields**, or fill in
+   **Governorate**, **District or area**, **Street** and the rest. You can add the address later; the order needs it
+   before confirming.
+5. Choose the **Payment**: **Collect on delivery** or **Prepaid**. Add **Shipping** and **Discount** if any. Trik shows
+   the **Total**.
+6. Add a **Note** for your team if useful.
+7. Choose **Create the order**. Trik shows "Order #… created."
 
 A cash-on-delivery order joins the confirmation board like any other and gets the WhatsApp confirmation if it is on.
 
 ## Work on an order
 
-The order page shows the items and totals, the **Delivery address**, the **Refusal risk**, the
-**WhatsApp confirmation** and the **Timeline**.
+The order page shows **Items** and what to collect, the **Timeline**, the **Delivery address**, **Shipping**, the
+customer, the deposit, and the **Refusal risk**. The buttons are at the top. On a phone, confirm, chat and call are at
+the bottom, and the rest is under **More actions**.
 
 - **Confirm order** / **Cancel**: while the order waits for confirmation. Cancelling asks for a reason in
-  **Why is it cancelled?** (optional) and a **Reason (optional)** note, then **Cancel the order**.
+  **Why is it cancelled?** (optional) and a **Reason (optional)** note, then **Cancel the order**. To cancel an order
+  that is already confirmed, use [the confirmation board](./confirmation-board.md).
+- **Resend confirmation**, under **More actions**: sends the confirmation message again while the customer hasn't
+  answered.
 - **Edit address**: change the address, then **Save address** (**Discard** drops your changes). **As written** keeps
   what the customer or the store wrote.
 - **Flag to fix**: marks the address as wrong even if it looks complete. The order can't be confirmed until someone
   fixes it. **Clear the flag** removes the mark.
-- **Owner**: the teammate in charge of the order (or **Nobody yet**). Only teammates who can see orders can own one.
-- **Note**: visible to your team only. **Save note** saves it.
+- **Owner**, on the customer's card: the teammate in charge of the order (or **Nobody yet**). Only teammates who can see
+  orders can own one.
+- **Add note** (or **Edit note**), next to **Timeline**: visible to your team only. **Save note** saves it.
 
 Every change goes on the **Timeline** with who did it and when.
+
+<a id="export"></a>
+
+## Download orders as a spreadsheet
+
+If your plan has it, owners and admins see **Export**.
+
+1. Filter the list first: the file holds what the list shows. On the confirmation board it holds the open tab.
+2. Choose **Export**, then **Request export**.
+3. Trik builds the file in the background and emails you a link. It also shows under **Recent exports**: choose
+   **Download**.
+
+You can ask for 5 a day, and files are kept for 72 hours. The file has your customers' phone numbers: share it with
+care.
 
 <a id="change-requests"></a>
 
@@ -63,9 +92,9 @@ saved from the chat. For the items, or anything else, the order shows **Change r
 
 1. Open the order (or choose **Review the change** on the board or in the inbox). The **Change request** card shows
    what **The customer wrote** and, when Trik understood it, **What the customer asked for**.
-2. Under **The order's new items**, set the items as they should be: **Item**, **Size or colour**, **Qty** and
-   **Price, EGP**. Change **Shipping** and **Discount** if needed. Trik shows **Total now** and
-   **Total after the change**.
+2. If the items aren't open yet, choose **Change the items**. Under **The order's new items**, set them as they should
+   be. Change **Shipping** and **Discount** if needed. Trik shows **Total now** and
+   **Total after the change (estimate)**.
 3. Leave **Tell the customer** on to send the new summary on WhatsApp. If the order is not confirmed yet, the
    customer confirms it again.
 4. Choose **Approve and notify** (or **Approve** with the switch off).
@@ -87,9 +116,12 @@ the steps: **Picked up**, **In transit**, **Out for delivery**, **Delivered** (o
 **Not sent** or **Failed**, with the reason, and the customer's answer (**Good**, **Okay** or **Bad**). You choose
 which updates are sent in [Shipping updates](./shipping-updates.md).
 
-To book a shipment with a connected courier: open a confirmed order and choose **Book shipment**. Trik shows
-"Shipment booked. Tracking number …". Only owners and admins can book. If no courier is connected, shipments are
-tracked from your store.
+To book a shipment with a connected courier, open a confirmed order. With one courier the button is "Book with" and
+its name; with more than one, choose the **Courier**, then **Book shipment**. Trik shows "Shipment booked. Tracking
+number …". Only owners and admins can book. If no courier is connected, shipments are tracked from your store.
+
+Many orders at once, and labels: [Hand orders to couriers and print labels](./courier-labels.md). A failed delivery,
+or a return: [Delivery rescue, returns and exchanges](./returns.md).
 
 ## What each status means
 
@@ -105,13 +137,13 @@ tracked from your store.
 | **Refused** | The customer refused it at the door. |
 | **Cancelled** | Cancelled by the customer or your team. |
 
-Shipping, delivery and refusal come from your store: they update when your courier updates the store.
+Shipping, delivery and refusal come from your store when your courier updates it, or from a courier connected to Trik.
 
 ## Common problems
 
 ### "No orders yet"
 
-Connect Shopify or EasyOrders and new orders arrive by themselves (**Connect a store**), or add an order you took by
+Connect your store and new orders arrive by themselves (**Connect a store**), or add an order you took by
 chat or phone (**New order**).
 
 ### "A delivery address needs the governorate, the area and the street."
@@ -158,3 +190,6 @@ Ask an owner or admin.
 - [Connect your store](./connect-store.md)
 - [Refusal risk](./refusal-risk.md)
 - [Customers](./customers.md)
+- [Hand orders to couriers and print labels](./courier-labels.md)
+- [Delivery rescue, returns and exchanges](./returns.md)
+- [Payment links and deposits](./payments.md)

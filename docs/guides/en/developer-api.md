@@ -2,7 +2,7 @@
 title: The Trik developer API
 description: Connect your own systems, Zapier, Make or n8n to Trik with an API key, send WhatsApp messages and login codes, and receive signed webhooks when something happens.
 order: 4.6
-updated: 2026-12-17
+updated: 2026-12-23
 ---
 
 # The Trik developer API
@@ -21,8 +21,10 @@ workspace:
 Only owners and admins of the workspace create keys and webhooks. A key belongs to the workspace, not to the person
 who created it, and it can only do what its scopes allow.
 
-The developer API is opened to sellers separately. Until it is on for your workspace, every address below answers
-404. The settings screen for keys and webhooks comes in a later version of the app; until then, ask Trik support.
+The developer API is opened to sellers separately: you have it if your plan has it and Trik turned it on. Until then
+**Settings** has no **Developers** page (or marks it locked or coming soon) and every address below answers 404.
+
+You manage it in **Settings** › **Developers**: **API keys**, **Webhooks** and **Usage** (requests each month, per key).
 
 If you only want to send your store's orders to Trik, use [the store API](./custom-store-api.md) instead.
 
@@ -33,7 +35,14 @@ If you only want to send your store's orders to Trik, use [the store API](./cust
 A key starts with `trk_dev_` (live) or `trk_test_` (the sandbox: Trik checks everything and sends nothing). It is shown
 once: Trik keeps only a fingerprint of it. Keep it on your server, never in a web page or an app.
 
-Choose the scopes the key needs. You can only give a key what you can do yourself in Trik, and the key keeps doing
+1. Go to **Settings** › **Developers** and choose **New key**.
+2. Type a **Name** that says what uses it, choose the **Mode** (**Live** or **Test**) and, if you want, the day it
+   **Ends**.
+3. Under **May**, tick what the key can do. Each choice shows its scope under it.
+4. Under **Limits**, keep the defaults or set your own (see below).
+5. Choose **Make the key** and copy it.
+
+Give the key only the scopes it needs. You can only give a key what you can do yourself in Trik, and the key keeps doing
 only what you can do: if your role changes, the key loses what you lost, and if you leave the workspace it stops
 working (`key-suspended`). Replacing (rotating) a key also needs every scope it has, and the new key becomes yours.
 
@@ -58,12 +67,12 @@ working (`key-suspended`). Replacing (rotating) a key also needs every scope it 
 
 For each key you can also set:
 
-- an IP allow-list (addresses or ranges such as 203.0.113.0/24): requests from anywhere else are refused;
-- a limit per minute (120 by default, at most 1,200) and a monthly limit;
-- an end date.
+- **Allowed IP addresses** (one per line, or ranges such as 203.0.113.0/24): requests from anywhere else are refused;
+- **Requests a minute** (120 by default, at most 1,200) and **Requests a month** (no limit unless you set one);
+- the day it **Ends** (only when you make it; empty means never).
 
-Replacing a key gives a new key with the same scopes and keeps the old one working for 24 hours, so you can deploy
-without downtime. Revoking a key stops it at once and removes the webhooks it subscribed.
+Choose a key in the list to change it. **Replace** gives a new key with the same scopes and keeps the old one working for
+24 hours, so you can deploy without downtime. **Revoke** stops a key at once and removes the webhooks it subscribed.
 
 ## Call the API
 
@@ -188,7 +197,10 @@ always 000000.
 
 ## Receive webhooks
 
-A webhook subscription sends a signed POST to your https address when an event happens. Events:
+A webhook subscription sends a signed POST to your https address when an event happens. In **Settings** › **Developers**,
+choose **Add an endpoint**, type the **Address**, tick the **Events**, and choose **Add endpoint**. Copy the secret: it
+is shown once. A workspace can have up to 20 endpoints. A tool can also subscribe by itself with its key (see Zapier,
+Make and n8n below); its endpoint is then in the same list. Events:
 
 | Event | When |
 |---|---|
@@ -229,9 +241,9 @@ function trik_verify(string $rawBody, string $ts, string $signature, string $sec
 
 Answer with any 2xx status within 10 seconds. Anything else is tried again after 1 minute, 5 minutes, 30 minutes,
 2 hours, 6 hours and 12 hours. Trik never follows redirects and only sends to public https addresses on port 443. Every
-attempt is in the subscription's delivery log for 30 days, where you can send an event again or send a test ping. A
-subscription that keeps failing for 3 days (10 failures in a row) is switched off and the workspace owners get an email;
-switch it back on when your server is fixed.
+attempt is in the endpoint's **Delivery log** for 30 days (choose the endpoint in the list), where you can send an event
+again. **Send a test** sends a test ping, and **New secret** replaces the secret at once. A subscription that keeps failing for 3 days (10 failures in a row) is switched off and the workspace owners get an email;
+switch it back on in the list when your server is fixed.
 
 <a id="zapier-make-n8n"></a>
 

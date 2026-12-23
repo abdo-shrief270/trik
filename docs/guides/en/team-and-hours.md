@@ -2,37 +2,40 @@
 title: Team and working hours
 description: Set your working hours, group people in teams, share out conversations automatically, greet customers and keep reply times in check.
 order: 11.5
-updated: 2026-12-15
+updated: 2026-12-23
 ---
 
 # Team and working hours
 
 ## What it's for
 
-**Settings** › **Team & hours** is where you tell Trik how your team works: when you are open, who gets a new
+**Settings** › **Teams and hours** is where you tell Trik how your team works: when you are open, who gets a new
 conversation, what a customer hears when nobody is there, and how fast a person should reply.
 
 Everything automatic is off until you turn it on. With nothing set you are **Always open**, conversations wait in
 **Unassigned**, and no automatic message is sent.
 
-Owners and admins change these settings. Supervisors and read-only members can open the page and read it. The page
-has four tabs: **Hours & messages**, **Assignment & targets**, **Teams** and **Team now**. The chip at the top says
-**Open now**, **Closed now** or **Always open**.
+Owners and admins change these settings. Everyone else who can see the teams can open the page and read it. It is one
+page with four sections: **Teams**, **Team now**, **Assignment & targets** and **Hours & messages**. The names at the top
+jump to each one. The **Right now** card says **Open now**, **Closed now** or **Always open**.
+
+The page has one save bar. When you change hours, messages, assignment or targets, choose **Save changes** at the top (at
+the bottom on a phone), or **Discard**. Teams and a person's settings have their own windows and save by themselves.
 
 <a id="working-hours"></a>
 
 ## Set your working hours
 
-1. Go to **Settings** › **Team & hours** › **Hours & messages**.
+1. Go to **Settings** › **Teams and hours** › **Hours & messages**.
 2. Turn on **Set working hours**.
 3. For each day, turn the switch on and pick the opening and closing times. A day that is off shows **Closed**.
 4. For a split day (10:00 to 14:00, then 17:00 to 22:00) choose **Add hours**. A day takes up to 4 sets of hours.
    Pick **Midnight** as the closing time to stay open until the end of the day.
 5. To give every day the same hours, set one day and choose **Copy to all days**.
-6. Choose **Save**.
+6. Choose **Save changes**.
 
 Times are in your workspace's time zone. Change it with **Change the time zone** (it opens **Settings** ›
-**Workspace**).
+**General**).
 
 Working hours decide three things: who is on shift for automatic assignment, when the away message goes out, and
 whether response targets pause while you are closed.
@@ -40,7 +43,7 @@ whether response targets pause while you are closed.
 ### Closures and holidays
 
 Under **Closures and holidays**, choose **Add a closure**, pick the **First day** (and the **Last day** for more than
-one day), give it a name if you like, then choose **Save**. The whole day counts as closed, whatever the weekly hours
+one day), give it a name if you like, then choose **Save changes**. The whole day counts as closed, whatever the weekly hours
 say. Closures only apply while working hours are on.
 
 <a id="auto-messages"></a>
@@ -54,7 +57,7 @@ In **Hours & messages**, under **Automatic messages**:
    in and falls back to the other one.
 3. Set **Don't repeat within** (12 hours unless you change it): each customer gets at most one welcome and one away
    message in that period.
-4. Choose **Save**.
+4. Choose **Save changes**.
 
 | Message | When it is sent |
 |---|---|
@@ -69,7 +72,7 @@ hours off you are always open, so it is never sent.
 
 ## Share out conversations automatically
 
-In **Assignment & targets**, under **Automatic assignment**, pick one:
+In **Assignment & targets**, under **Automatic assignment**, pick one and choose **Save changes**:
 
 | Method | What it does |
 |---|---|
@@ -99,7 +102,7 @@ team**, **The agent went offline**).
 
 A team groups people by what they handle, such as Sales or Support.
 
-1. Go to **Team & hours** › **Teams** and choose **New team**.
+1. Go to **Settings** › **Teams and hours** › **Teams** and choose **New team**.
 2. Type the **Team name** and tick its **Members**. A person can be in several teams.
 3. Under **Assignment in this team**, keep the workspace's rule or pick a different one for this team.
 4. Choose **Save team**.
@@ -114,8 +117,8 @@ Deleting a team leaves its conversations in the inbox with no team.
 
 ## Set your status
 
-Everyone who answers conversations has a status, shown with a dot beside the menu (on a phone: **More** › **Your
-status**).
+Everyone who answers conversations has a status, shown as a dot on your photo at the bottom of the icon bar. Choose your
+photo to change it. On a phone it is under **More** › **Your status**. It is in **Settings** › **Profile** too.
 
 | Status | What it means |
 |---|---|
@@ -124,7 +127,7 @@ status**).
 | **Offline** | Done for now: no new conversations. |
 
 Everyone starts **Offline**: set yourself **Online** when you start work. With **Mark inactive agents away** on
-(**Assignment & targets** › **Automatic away**), an online agent whose app has been closed or hidden for the time you
+(in **Assignment & targets**, with the time in **Away after**), an online agent whose app has been closed or hidden for the time you
 set (10 minutes unless you change it) becomes **Away**, and **Offline** an hour later. Opening the app again brings
 you back from an automatic **Away**. It never changes a status you chose yourself.
 
@@ -139,14 +142,14 @@ and their teams. Owners and admins can change a person's status there for someon
 2. Type the time and pick minutes or hours.
 3. Leave **Count working hours only** on to pause the clock while you are closed: a message at night is then due the
    next morning.
-4. Choose **Save**.
+4. Choose **Save changes**.
 
 The clock starts when a customer writes and stops when a person replies. Automatic messages and order confirmations
 don't stop it. In the inbox a waiting conversation shows **Due in** during its last 15 minutes and **Overdue** after
 that. Use **Filters** › **Overdue only** to see them, and save it as a view.
 
-**Results** › **Response times** shows **Overdue now**, **Missed the target** and **Average first reply** for the
-last 7, 30 or 90 days.
+Where reports are on for your workspace, **Reports** › **Team** shows **Answered late** and the first reply times for the
+days you choose. See [Reports](./reports.md#agents).
 
 A new target applies from each customer's next message.
 
@@ -192,4 +195,4 @@ an admin for a role that shows full numbers.
 - [The inbox](./inbox.md)
 - [Team and roles](./team-and-roles.md)
 - [Workspace settings](./workspace-settings.md)
-- [Results](./results.md)
+- [Reports](./reports.md)

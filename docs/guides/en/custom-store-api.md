@@ -2,7 +2,7 @@
 title: The store API for developers
 description: Connect a store you built yourself: send orders, products, customers and abandoned carts to Trik with an API key, and receive signed webhooks when orders change.
 order: 4.5
-updated: 2026-12-15
+updated: 2026-12-23
 ---
 
 # The store API for developers
@@ -16,7 +16,8 @@ First, someone with access to **Settings** › **Stores** creates the store and 
 [Connect your store](./connect-store.md)):
 
 1. **Settings** › **Stores** › **Your own store**: type a **Store name** and choose **Create**.
-2. On the store's card: **API keys and webhooks** › **New key**. Choose what the key can do:
+2. The store's **API keys and webhooks** page opens (later: choose the store in the list, then
+   **API keys and webhooks**). Choose **New key**, name it, choose what the key can do, then **Create**:
 
 | Scope | What it allows |
 |---|---|
@@ -100,7 +101,8 @@ with `"completed": true`. The answer counts what was received, applied and ignor
 
 ## Receive webhooks
 
-On the store's card choose **Add an endpoint**, paste an https address on your server and choose the events:
+On the store's **API keys and webhooks** page choose **Add an endpoint**, paste an https address on your server, choose
+the events, then **Create**. A store can have up to 5 endpoints.
 
 | Event | When |
 |---|---|

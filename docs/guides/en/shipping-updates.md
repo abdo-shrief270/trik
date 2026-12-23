@@ -1,8 +1,8 @@
 ---
 title: Shipping updates
-description: Choose which delivery updates your customers get on WhatsApp, set their templates, and ask for a review after delivery.
+description: Choose which delivery updates your customers get on WhatsApp, offer a new day when a delivery fails, and ask for a review.
 order: 16
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Shipping updates
@@ -10,31 +10,42 @@ updated: 2026-12-14
 ## What it's for
 
 While an order is on its way, Trik tells the customer on WhatsApp when its delivery status changes: from a connected
-courier, or from your store's fulfilment. After delivery it can ask how the order went. Everyone on the team can see
-these settings; only an owner or admin can change them. You need a connected WhatsApp number first
+courier, or from your store's fulfilment. After delivery it can ask how the order went. Owners and admins change
+these settings; supervisors, agents and read-only members can see them. You need a connected WhatsApp number first
 ([Connect your WhatsApp number](./connect-whatsapp.md)).
 
 ## Choose the updates
 
-1. **Settings** › **Shipping updates**.
-2. Under **How they are sent**, choose **Send from** (by default **The number the customer last wrote to**) and the
-   **Language** of the messages.
-3. Under **Delivery statuses**, turn on the statuses your customers should hear about: **Picked up**,
-   **In transit**, **Out for delivery**, **Delivery attempt failed**, **Delivered**, **Returned**. Until you change
-   them, **Out for delivery** and **Delivered** are on.
+1. Go to **Settings** › **Shipping**, then **Customer updates**.
+2. Choose **Send from** (by default **The number the customer last wrote to**) and the **Language** of the messages.
+3. Turn on the statuses your customers should hear about: **Picked up**, **In transit**, **Out for delivery**,
+   **Delivery attempt failed**, **Delivered**, **Returned**. Until you change them, **Out for delivery** and
+   **Delivered** are on.
 4. For each status, choose a template for outside the 24-hour window, or leave
    **None: send only inside the 24-hour window**.
-5. Choose **Save changes**. Trik shows "Shipping updates saved."
+5. Choose **Save changes** at the top (on a phone, at the bottom). Trik shows "Shipping settings saved."
 
 Inside the 24-hour window Trik writes a normal message. Outside it WhatsApp allows only an approved template
 ([Message templates and the 24-hour window](./message-templates.md)). In a template, the first variable is the
 customer name, the second the order number, the third the tracking link (not for delivered and returned).
 
+## Offer a new day when a delivery fails
+
+This part shows if your plan has couriers. On the same page, under **When a delivery fails**:
+
+1. Turn on **Offer a new delivery day**. When a delivery attempt fails, Trik asks the customer on WhatsApp with three
+   buttons: tomorrow, another day, or fix the address.
+2. Choose the **Rescue template** for outside the 24-hour window. It needs three quick-reply buttons.
+3. In **Days offered**, choose how many days the customer can pick from after "another day": 1 to 3.
+4. Choose **Save changes**.
+
+What your team does with the answers: [Delivery rescue, returns and exchanges](./returns.md#rescue).
+
 <a id="review-request"></a>
 
 ## Ask for a review after delivery
 
-1. **Settings** › **Shipping updates** › **Review request**.
+1. Go to **Settings** › **Shipping** and find **Review request**.
 2. Turn on **Ask for a review after delivery**.
 3. Set **Ask after**: from 1 to 168 hours (7 days) after delivery.
 4. Choose the **Review template** for outside the 24-hour window: the customer name, the order number, then three
@@ -45,6 +56,11 @@ customer name, the second the order number, the third the tracking link (not for
 
 A "Bad" answer comes to your team at once: Trik shows a notice, and the customer's conversation gets
 **Unhappy review** in the inbox. The answer also shows on the order, under **Messages to the customer**.
+
+## Also on this page
+
+If your plan has them, the same page holds **Rates** (what delivery costs the customer when you sell in chat) and
+**Couriers**, **Scorecard** and **Settlements** ([Hand orders to couriers and print labels](./courier-labels.md)).
 
 ## What each status means
 
@@ -87,8 +103,14 @@ The review link must be a full https address.
 
 Shipping updates are not turned on for this workspace yet. Write to Trik support ([Get support](./get-support.md)).
 
+### I don't see Shipping in Settings
+
+Your role can't see these settings. Ask an owner or admin.
+
 ## Related guides
 
 - [Orders](./orders.md)
+- [Delivery rescue, returns and exchanges](./returns.md)
+- [Hand orders to couriers and print labels](./courier-labels.md)
 - [Message templates and the 24-hour window](./message-templates.md)
 - [The inbox](./inbox.md)

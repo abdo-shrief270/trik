@@ -2,7 +2,7 @@
 title: Chat links, QR codes and the website button
 description: Make links and QR codes that open a WhatsApp chat with your number, add a chat button to your website, and see where each conversation came from.
 order: 15.5
-updated: 2026-12-15
+updated: 2026-12-23
 ---
 
 # Chat links, QR codes and the website button
@@ -20,20 +20,21 @@ Owners, admins and marketers make links. Supervisors and read-only members can s
 
 ## Make a chat link
 
-1. Open **Settings** › **Chat links** and choose **New link**.
+1. Open **Settings** › **Chat links** and choose **New link**. The form opens beside the list.
 2. Give it a name you will recognise, for example "Instagram bio" or "Flyer, December".
-3. Choose the WhatsApp number the chat opens with (your first number is chosen for you).
-4. Write the message the customer will send, in Arabic, in English or in both. The customer sees it in WhatsApp
-   and can change it before sending.
-5. Choose where you will post it (Instagram, Facebook, TikTok, website, Google, print or other). You can also add
-   UTM tags if you use them in your other reports.
-6. Save. Copy the link, or download its QR code as SVG (for print) or PNG.
+3. If you have more than one number, choose the **WhatsApp number** the chat opens with.
+4. Write the message the customer will send in **Message in Arabic**, **Message in English** or both. The customer sees
+   it in WhatsApp and can change it before sending.
+5. Under **Where you'll post it**, choose Instagram, Facebook, TikTok, website, Google, print or other.
+   **Add UTM tags** is there if you use them in your other reports.
+6. Choose **Save link**.
+7. Copy the link from the list. Its QR code is under the form: download it as SVG (for print) or PNG.
 
 The link looks like `https://api.trik.chat/c/7k2m9qx4ab`. It always opens your own number in WhatsApp and never
 another page.
 
-Turn a link off to stop it: anyone who opens it then sees a page saying the link isn't available. A link the website
-button uses can't be deleted; choose another link for the button first.
+Turn a link off with its switch in the list to stop it: anyone who opens it then sees a page saying the link isn't
+available. A link the website button uses can't be deleted; choose another link for the button first.
 
 <a id="ref"></a>
 
@@ -48,7 +49,7 @@ otherwise. A link with only one language always uses it.
 
 ## Read a link's numbers
 
-Each link shows:
+The list shows for each link (search it, or filter it by where you posted it):
 
 | Number | Meaning |
 |---|---|
@@ -68,14 +69,19 @@ Trik never stores the visitor's IP address. Clicks keep only a daily code that c
 ## The website button
 
 The website button is a round WhatsApp button in a corner of your website. A click opens the chat through one of your
-chat links, so its clicks and conversations show on that link.
+chat links, so its clicks and conversations show on that link. It is set up in **Settings** › **Website chat**, not in
+**Chat links**.
+
+The WhatsApp button is the only thing you can add to your website today. If your workspace shows **Chat widgets** on the
+same page, you can prepare a chat window there, but Trik doesn't have the code to put it on your site yet.
 
 1. Make a chat link for it first (source **Website**).
-2. Open **Settings** › **Website chat** › **Website button**.
-3. Choose the link, the corner (right or left), the colour (green, dark or light) and an optional greeting shown above
-   the button, in Arabic and English. **Language** follows your page's language when it is **Automatic**.
-4. Save, then copy the code and paste it before `</body>` on every page of your site (in Shopify: **Online Store** ›
-   **Themes** › **Edit code** › `theme.liquid`).
+2. Open **Settings** › **Website chat** and go to **Website button**.
+3. Turn on **Show the button** and choose the **Chat link**, the **Corner**, the **Colour** and an optional greeting
+   shown above the button, in Arabic and English. **Language** can follow your page's language. **Preview** shows the
+   result.
+4. Save. Under **Add it to your site**, choose **Copy code** and paste it before `</body>` on every page of your site
+   (in Shopify: **Online Store** › **Themes** › **Edit code** › `theme.liquid`).
 
 The code is one line:
 

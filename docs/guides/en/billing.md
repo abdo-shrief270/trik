@@ -2,7 +2,7 @@
 title: Billing
 description: Read your plan and this month's orders, choose or change a plan, pay invoices, export your data and cancel.
 order: 18
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Billing
@@ -10,13 +10,13 @@ updated: 2026-12-14
 ## What it's for
 
 **Settings** › **Billing** shows what your workspace pays for and what it has used: the plan, the orders counted this
-period, the plans you can choose, your invoices and a download of all your data.
+period, what happens past them, the plans you can choose, your invoices and a download of all your data.
 
 Owners choose the plan, pay and cancel. Admins and read-only members can open the page and read it. Other roles don't
 see it.
 
 Billing is being opened to workspaces gradually. Until it is open for yours, the page says "Billing is not open for
-this workspace yet" and nothing is charged.
+this workspace yet" (or **Billing** isn't in the menu) and nothing is charged.
 
 <a id="trial"></a>
 
@@ -50,19 +50,40 @@ left, a forecast for the end of the period at the pace so far, and what the orde
 - Every order that enters Trik is counted once, wherever it came from (your store, a chat, a file).
 - An order stays counted if it is cancelled or deleted later.
 - Orders from your store's history are not counted: an order placed more than 7 days before it reached Trik.
-- Orders over your bundle are charged at your plan's price for an extra order, with your next invoice.
+- Orders over your bundle are charged at your plan's price for an extra order, with your next invoice, unless you choose
+  a limit (see the next section).
 
 **Orders by day** shows the period day by day; **Show as a table** gives the same numbers as a list.
+
+<a id="over-limit"></a>
+
+## Choose what happens past the included orders
+
+Under **When you pass the included orders**, owners choose one, then **Save changes**. It applies to every period until
+you change it. The free trial never stops confirmations.
+
+| Choice | What happens |
+|---|---|
+| **Keep going and pay for each extra order** | The default. Every order is confirmed, and extra orders go on the next invoice. |
+| **Keep going up to a limit** | The same, up to the number you type in **Extra orders at most**. After it, automatic confirmation messages wait. |
+| **Stop at the limit** | Nothing extra is charged. After the included orders, automatic confirmation messages wait. |
+
+"Wait" means the orders still arrive and your team can confirm them by hand on the board. Automatic confirmation starts
+again with the next period, a higher limit or a bigger plan. While it is stopped, the page says how many orders were held
+back.
 
 <a id="change-plan"></a>
 
 ## Choose or change a plan
 
-1. Go to **Settings** › **Billing** and scroll to **Plans**.
+1. Go to **Settings** › **Billing**. **Plans** compares them: price, orders, extra order, seats, numbers and campaign
+   messages a day.
 2. Pick **Monthly** or **Annual**. Annual is paid once for the year and costs less.
-3. If you have a partner or promotion code, type it in **Discount code (optional)**.
-4. Choose **Choose plan** (or **Upgrade**, **Downgrade**, **Switch**) on the plan you want.
-5. Read the confirmation: it says when the change applies and what is charged. Confirm.
+3. Choose **Choose plan** (or **Upgrade**, **Downgrade**, **Switch**) next to the plan you want. The **Change plan** page
+   opens with the plans side by side; **Change plan** under **Your plan** leads there too.
+4. If you have a partner or promotion code, type it in **Discount code (optional)**.
+5. Read the panel of the plan you chose: when it applies, the price, and what changes from your plan today. Then confirm
+   with the button at its bottom (**Go to payment**, **Upgrade now**, **Confirm downgrade**…), or **Not now**.
 
 If a payment is needed and no payment method is saved, you are taken to the payment page. After paying you come back
 to **Billing**; the plan updates within a moment.
@@ -73,8 +94,11 @@ to **Billing**; the plan updates within a moment.
 | A cheaper plan (**Downgrade**) | At the end of the term | The new price from the next term. |
 | Monthly to annual, or back (**Switch**) | At the end of the term | The new price from the next term. |
 
-Payments are not refunded. A change that is waiting shows under **Change waiting**; choose **Keep this plan** on your
-current plan to drop it.
+Payments are not refunded. A change that is waiting shows under **Your plan** as **Change waiting**; to drop it, choose
+**Keep this plan** on your current plan.
+
+**Payment method** under **Your plan** shows the card or wallet renewals are charged to. **Remove** forgets it: each
+invoice then waits for you to pay it.
 
 ## What each status means
 
@@ -100,7 +124,7 @@ overdue you cannot change the plan: pay first.
 
 **Invoices** lists every invoice, newest first, with its status: **To pay**, **Paid**, **Void** or **Not collected**.
 
-1. Choose an invoice to see its lines: the plan, the orders over your bundle, a discount code, VAT when it applies,
+1. Choose an invoice to see its lines in a panel: the plan, the orders over your bundle, a discount code, VAT when it applies,
    credit used and the **Amount due**.
 2. Choose **Open printable invoice** to open it in a new tab, then **Print or save as PDF**.
 3. On an invoice that is **To pay**, owners choose **Pay now** to go to the payment page.
@@ -108,10 +132,12 @@ overdue you cannot change the plan: pay first.
 Invoices are due 7 days after they are issued. If Trik support gave your workspace credit, it pays your next invoices
 first and shows as **Paid from credit**.
 
-To put your company name and tax registration number on invoices, an owner of the organisation opens **Settings** ›
-**Organisation** › **Open organisation billing** and fills in **Billing contact**. Invoices issued from then on carry
-it; older ones keep what they had. The same page lists the plan, usage and invoices of every workspace in the
-organisation.
+<a id="organisation-invoices"></a>
+
+To put your company name and tax registration number on invoices, an owner of the organisation opens
+**Settings** › **Organisation** › **Billing contact**, fills it in and chooses **Save changes**. Invoices issued from then
+on carry it; older ones keep what they had. The same page shows the plan, the usage and the invoices of every workspace
+(brand) in the organisation.
 
 <a id="export"></a>
 
@@ -119,8 +145,8 @@ organisation.
 
 Owners can download everything in the workspace at any time, including after cancelling.
 
-1. Go to **Settings** › **Billing** › **Export your data**.
-2. Choose **Request an export**. Trik prepares a zip of spreadsheets: orders and their items, contacts,
+1. Go to **Settings** › **Billing**. Next to **Export your data**, choose **Request an export**.
+2. Trik prepares a zip of spreadsheets: orders and their items, contacts,
    conversations, message details without the text, and campaigns.
 3. When it is ready you get an email. Open its link (signed in), or come back to this page, and choose **Download**.
 
@@ -128,14 +154,14 @@ The file is kept for 72 hours, then deleted. You can request 3 exports a day.
 
 ## Cancel or resume
 
-1. Go to **Settings** › **Billing**. Under **Your plan**, choose **Cancel plan**.
-2. Confirm with **Cancel at the end of the period**.
+1. Go to **Settings** › **Billing**. In the **Danger zone** at the bottom, choose **Cancel plan**.
+2. Read what keeps working and what stops, then choose **Cancel at the end of the period** (or **Keep my plan**).
 
 Your plan stays as it is until the end of the period you paid for (during a trial: until the trial ends). After that
 the workspace is limited: orders keep being confirmed, campaigns already running finish, new campaigns wait. Nothing is
 deleted.
 
-Changed your mind before that day? Choose **Resume plan**. After it, choose a plan again under **Plans**.
+Changed your mind before that day? Choose **Resume plan** under **Your plan**. After it, choose a plan again under **Plans**.
 
 ## Common problems
 
@@ -156,6 +182,11 @@ Nothing was charged. Try again shortly; if it keeps happening, [contact support]
 ### "This file is not available any more. Request a new export."
 
 The export is older than 72 hours, or it did not finish. Request a new one.
+
+### "Automatic confirmation is waiting now"
+
+You chose a limit and passed it. Raise it or choose **Keep going and pay for each extra order** under **When you pass the
+included orders**, or upgrade. Orders that were held back are on the board for your team.
 
 ### A new campaign is refused with a message about your plan
 

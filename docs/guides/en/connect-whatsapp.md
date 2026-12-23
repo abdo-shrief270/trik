@@ -2,7 +2,7 @@
 title: Connect your WhatsApp number
 description: Connect the WhatsApp Business number your customers know, through 360dialog or the Meta Cloud API, and disconnect it when you need to.
 order: 2
-updated: 2026-12-15
+updated: 2026-12-23
 ---
 
 # Connect your WhatsApp number
@@ -13,14 +13,14 @@ Trik sends confirmation messages and receives customer chats through your own Wh
 is connected, nothing can be sent: no confirmations, no replies from the **Inbox**.
 
 The quickest way is **Connect WhatsApp**: you sign in to your WhatsApp provider in a window, pick or register your
-number, and Trik finishes the setup on its own. You can also connect a number with the details your provider gave
-you. Trik works with:
+number, and Trik finishes the setup on its own. Where **Connect WhatsApp** isn't on yet, you connect the number with the
+details your provider gave you. Trik works with:
 
 - **360dialog**: the simplest option. You get an API key and a channel id from the 360dialog hub.
 - **Meta Cloud API (advanced)**: if you already run your own app on Meta for Developers.
 
-Before connecting a real number you can try everything on your **test number**: it behaves like a real number but
-never sends anything to WhatsApp.
+With **Connect WhatsApp** on, you can also try everything on a **test number** before connecting a real one: it behaves
+like a real number but never sends anything to WhatsApp.
 
 ## Before you start
 
@@ -33,8 +33,9 @@ never sends anything to WhatsApp.
 
 ## Connect with Connect WhatsApp
 
-This is the guided way. It shows where Trik has turned it on for your workspace; if **Settings** › **WhatsApp** has no
-**Connect WhatsApp** button, use one of the two sections after this one.
+This is the guided way. It shows where Trik has turned it on for your workspace. If **Settings** › **WhatsApp** has
+**Connect a number** instead, use one of the two sections after this one; the parts of this guide on the test message,
+the test number, several numbers and number health don't apply to you yet.
 
 **Step 1: What you need.** Have these ready:
 
@@ -48,7 +49,7 @@ This is the guided way. It shows where Trik has turned it on for your workspace;
 **Step 2: Sign in and pick the number.**
 
 1. Go to **Settings** › **WhatsApp**. On the **Numbers** tab choose **Connect WhatsApp** (with a number connected
-   already, choose **Add a number** first).
+   already, choose **Add a number** first). The first step of the [guided setup](./guided-setup.md) is the same.
 2. Trik takes you to your WhatsApp provider. Sign in, choose your business, then choose the number (or add a new one
    and enter the code WhatsApp sends to it).
 3. Accept the permissions Trik asks for. The provider sends you back to Trik by itself.
@@ -59,8 +60,8 @@ This is the guided way. It shows where Trik has turned it on for your workspace;
 "Check that messages arrive" below). Then choose **Next: message templates**, or **Done**.
 
 If something goes wrong, Trik says what happened, why, and what to do next, with one button for that step:
-**Start again**, **Try again**, **See plans** or **Contact support**. Every message is explained in
-"Common problems" below. Nothing is connected until Trik shows **Number connected.**, and a started connection is
+**Start again**, **Try again**, **See plans** or **Contact support**. **Connection problems and fixes** opens a page with
+every way it can stop and the fix; the common ones are in "Common problems" below. Nothing is connected until Trik shows **Number connected.**, and a started connection is
 valid for 60 minutes.
 
 ## Connect a number with 360dialog
@@ -71,7 +72,8 @@ valid for 60 minutes.
 4. Paste the **API key** and the **Channel id**.
 5. Optional: type the number in **Phone number (optional)** as customers see it, for example +20 10 1234 5678. Trik
    shows it in lists so your team knows which number is which.
-6. Choose **Connect a number**. When Trik shows **Number connected.**, the number appears in the list as **Connected**.
+6. Choose **Connect a number**. When Trik shows **Number connected.**, choose **Done**: the number is in the list as
+   **Connected**.
 
 ## Connect a number with the Meta Cloud API
 
@@ -88,12 +90,14 @@ valid for 60 minutes.
 
 ## Check that messages arrive
 
-A connected number shows **Messages not checked yet** until WhatsApp has reported to Trik for it once.
+In the list of numbers, the **Messages** column says **Not checked yet** until WhatsApp has reported to Trik for the
+number once.
 
-1. Next to the number, choose **Send a test message** (the last step of **Connect WhatsApp** has the same form).
+1. Choose the number, then **Send a test message** at the bottom of its panel (the last step of **Connect WhatsApp** has
+   the same form).
 2. In **Your phone number**, type your own number with the country code. It must have WhatsApp.
 3. Choose **Send a test message**. Trik shows "Sent. Waiting for WhatsApp to report it delivered…".
-4. When WhatsApp reports the message delivered, the number shows **Messages arrive**.
+4. When WhatsApp reports the message delivered, Trik shows **Messages arrive**, and the list says **Arrive**.
 
 If Trik shows **Nothing came back yet** after two minutes, check that the message reached your phone. If it did,
 WhatsApp's reports aren't reaching Trik: see "Customers write but nothing shows in the Inbox" below, or contact
@@ -117,15 +121,15 @@ On the **Numbers** tab, under your numbers, choose **Create a test number**. Eac
 ## Several numbers
 
 You can connect more than one number, for example one for sales and one for support. Your plan sets how many: above
-the list Trik shows, for example, "2 of 2 numbers on Growth". When the plan is full, **Connect WhatsApp** is replaced
-by a link to **See plans**; the test number doesn't count. To add one, choose **Add a number**.
+the list Trik shows, for example, "2 of 2 numbers on Growth". When the plan is full, **Connect WhatsApp** is off and a notice
+leads to **See plans**; the test number doesn't count. To add one, choose **Add a number**.
 
-For each number, choose **Edit** to set:
+Choose a number in the list to open its panel. Under **Settings** there, set the following and choose **Save number**:
 
 - **Label**: a name your team understands, for example "Sales". Customers never see it.
 - **Colour**: shown next to this number's conversations in the Inbox.
 - **Default team**: new conversations on this number start in that team's queue (teams are made in **Settings** ›
-  **Team & hours**).
+  **Teams and hours**).
 
 In the **Inbox**, once two numbers are connected, each conversation carries a small coloured marker with its number's
 label, and **Filters** has a **WhatsApp number** filter to see one number's conversations. You can save that filter as
@@ -135,7 +139,9 @@ a view.
 
 ## Number health
 
-Every connected number has a **Number health** card on the **Numbers** tab, showing what WhatsApp reports about it:
+The list on the **Numbers** tab shows each number's **Quality**, how much of its limit is **Used in 24 hours**, and its
+**Account**. Choose a number to open its panel: the **Number health** card there shows everything WhatsApp reports about
+it.
 
 | What | What it means |
 |---|---|
@@ -149,7 +155,7 @@ Every connected number has a **Number health** card on the **Numbers** tab, show
 Trik checks it every hour and as soon as WhatsApp tells it something changed; "Checked 5 minutes ago" shows when.
 Owners and admins can choose **Check now** (once a minute).
 
-**Alerts.** Owners get an email, and the card shows an alert, when:
+**Alerts.** Owners get an email, and an **Alerts** card appears under the list of numbers, when:
 
 - **Quality dropped**: send only messages customers expect, and pause campaigns until it recovers.
 - **Close to the messaging limit**: the number has reached 80% of its limit. Campaigns never send more in a day than
@@ -158,13 +164,15 @@ Owners and admins can choose **Check now** (once a minute).
   contact support.
 - **Display name declined**: change the name with your provider to match your business name.
 
-Close an alert with its **Dismiss** button once you have read it. It is hidden for you in this browser; a new alert
-always shows.
+Close an alert with its **Dismiss** button once you have dealt with it. It is hidden for you, on all your devices; your
+teammates still see it, and a new alert always shows.
 
 ## Disconnect a number
 
 1. Go to **Settings** › **WhatsApp**.
-2. Next to the number, choose **Disconnect**, then **Disconnect** again in the window that opens.
+2. Choose the number, then **Disconnect** at the bottom of its panel (without **Connect WhatsApp**, the button is next to
+   the number).
+3. Choose **Disconnect** again in the window that opens.
 
 Trik stops sending and receiving on this number straight away. Conversations and messages stay, and you can connect
 the number again later with the same steps.
@@ -181,8 +189,8 @@ approved template. See [Message templates](./message-templates.md).
 | **Connected** | Trik sends and receives on this number. |
 | **Disconnected** | Someone disconnected it. Nothing is sent or received; old chats stay. |
 | **Test** | Your test number: nothing leaves Trik. |
-| **Messages arrive** | WhatsApp has reported to Trik for this number: customer messages and delivery reports reach Trik. |
-| **Messages not checked yet** | Nothing has come back from WhatsApp for this number yet. Send a test message. |
+| **Arrive** | WhatsApp has reported to Trik for this number: customer messages and delivery reports reach Trik. |
+| **Not checked yet** | Nothing has come back from WhatsApp for this number yet. Send a test message. |
 
 <a id="problems"></a>
 
@@ -196,7 +204,7 @@ key belongs to the same number as the id.
 ### "This number is connected to another Trik workspace. Disconnect it there first."
 
 A number can be connected to one workspace only. Switch to the other workspace (the workspace name at the top of the
-menu) and disconnect it there, or ask its owner to.
+side panel, or **More** on a phone) and disconnect it there, or ask its owner to.
 
 ### "You closed the WhatsApp window before finishing."
 
@@ -243,6 +251,14 @@ the provider again.
 
 Trik hasn't finished setting up the provider. Choose **Contact support** and we'll connect your number with you.
 
+### "This connection has already ended."
+
+It was finished or cancelled before. Start a new one with **Start again**.
+
+### "Your browser blocked the WhatsApp window."
+
+The signup opens in a new window and the browser stopped it. Allow pop-ups for Trik, then choose **Start again**.
+
 ### "The WhatsApp signup window couldn't open."
 
 An ad blocker or your network stopped the signup window from loading. Turn off the ad blocker for Trik or try another
@@ -275,10 +291,11 @@ still shows, contact support.
 
 ### I can't see the Connect a number button
 
-Your role can't manage numbers, or your email isn't confirmed yet. Ask an owner or admin, or confirm your email.
+Your role can't manage numbers. Ask an owner or admin. Where **Connect WhatsApp** is on, its button is there instead.
 
 ## Related guides
 
+- [Set up step by step](./guided-setup.md)
 - [Message templates](./message-templates.md)
 - [Confirmation rules](./confirmation-rules.md)
 - [Inbox](./inbox.md)
