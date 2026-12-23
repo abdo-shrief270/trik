@@ -4,6 +4,7 @@ One file per scenario. Each runbook says: how you notice, how bad it is, what to
 
 - [`deploy.md`](deploy.md): first production setup, releases, rollback
 - [`rollback.md`](rollback.md): undoing a feature, a release, a server setting or data, fastest first
+- [`feature-rollout.md`](feature-rollout.md): releasing a feature from HQ (pilot, plan, steps, dates, emergency off) and what a seller sees
 - [`incident-response.md`](incident-response.md): severity, the first 15 minutes, telling sellers, data exposure, closing
 - [`incident-template.md`](incident-template.md): the notes every incident keeps
 - [`queue-backlog.md`](queue-backlog.md): jobs waiting too long (workers, bursts, a failing job type, one workspace, Redis)

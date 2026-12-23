@@ -12,12 +12,19 @@ slower and touches more. Write what you did in the incident notes ([`incident-te
 
 ## 1. Turn the feature off
 
-New behaviour ships behind a flag that is `none` in production (CLAUDE.md, "Feature flags"). Turn it off for the
-workspace in **Trik HQ** (the workspace's feature overrides; an override, effective within seconds on every server:
-the flags are cached through `Generational`), or for everyone by setting the `FEATURE_<NAME>` value in
-`infra/ansible/vars.yml` and running Ansible (`--tags app`). Nothing is deleted: turning it on again resumes.
+New behaviour ships behind a flag that is `none` in production (CLAUDE.md, "Feature flags"). In **Trik HQ** ([`feature-rollout.md`](feature-rollout.md)):
+
+- one shop: the workspace › **Features** › **Override** off;
+- everyone: **Features** › the feature › **Emergency off** (it beats plans, picks and overrides).
+
+Both take effect within seconds on every server (the flags are cached through `Generational`). If HQ can't be reached, set
+the `FEATURE_<NAME>` value in the Ansible template and run Ansible (`--tags app`): it decides only for a feature HQ has no rule for.
+Nothing is deleted: turning it on again resumes.
 
 ## 2. Deploy the previous release
+
+**Going below v1.8.0?** Run the flags guard first ([`v1.8.0.md`](../releases/v1.8.0.md#5-rolling-back)): an older release would turn on what a
+rule or an emergency off keeps off.
 
 **Actions → Deploy → Run workflow → release:** type the release to go back to (e.g. `v1.7.0`). It must be a published,
 full release whose images were built. On the server it runs `infra/production/deploy.sh <tag>`, which pulls the images,
