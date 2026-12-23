@@ -142,7 +142,7 @@ watch(() => session.workspaceId, () => { acting.value = null; single.value = nul
     </template>
 
     <div v-if="!permsLoaded || featuresPending" class="p-gutter"><UiSkeletonRows shape="table" :rows="6" /></div>
-    <UiProblemState v-else-if="view('couriers') !== 'on'" kind="feature-off" centered class="m-gutter" :title="t('returns.off.title')" :body="t('returns.off.body')"><UiButton to="/orders" size="sm" variant="secondary">{{ t('orders.back') }}</UiButton></UiProblemState>
+    <UiProblemState v-else-if="view('couriers') !== 'on'" :kind="({ locked: 'locked', coming_soon: 'soon' } as const)[view('couriers') as 'locked'] ?? 'feature-off'" centered class="m-gutter" :title="t('returns.off.title')" :body="t('returns.off.body')"><UiButton to="/orders" size="sm" variant="secondary">{{ t('orders.back') }}</UiButton></UiProblemState>
     <UiProblemState v-else-if="!on" kind="permission" centered class="m-gutter" :title="t('board.denied.title')" :body="t('board.denied.body')" />
 
     <div v-else class="flex flex-col gap-4 px-gutter py-4">

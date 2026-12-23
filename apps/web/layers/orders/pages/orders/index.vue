@@ -15,7 +15,7 @@ const router = useRouter()
 const toast = useToast()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
-const { view } = useFeatures()
+const { view, mark } = useFeatures()
 const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.orders')} · ${t('brand.name')}` })
 
@@ -112,7 +112,8 @@ function clearFilters() {
 
 // ---- shipping from the list (#195), where couriers are on ----
 const canShip = computed(() => view('couriers') === 'on' && can('couriers.shipments.create'))
-const canReturns = computed(() => view('couriers') === 'on')
+// a locked or coming feature keeps its place with a mark; its page says what it is
+const canReturns = computed(() => view('couriers') !== 'hidden')
 const handoff = useHandoff()
 const picked = computed(() => rows.value.filter((o) => selected.value.includes(o.id)))
 const shippable = computed(() => picked.value.filter(needsCourier))
@@ -172,7 +173,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
         <UiCheckbox v-model="needsFix" :label="t('orders.needsFix')" :description="t('orders.needsFixHint')" />
         <p class="mt-1 ps-7"><UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" /></p>
       </div>
-      <UiSideGroup v-if="canReturns" class="mt-3.5" :title="t('orders.after')" :items="[{ key: 'returns', label: t('returns.title'), icon: 'undo', to: '/orders/returns' }]" />
+      <UiSideGroup v-if="canReturns" class="mt-3.5" :title="t('orders.after')" :items="[{ key: 'returns', label: t('returns.title'), icon: 'undo', to: '/orders/returns', mark: mark('couriers') }]" />
     </template>
 
     <template #topbar>
