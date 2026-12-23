@@ -1,16 +1,25 @@
 <script setup lang="ts">
 import type { Message, Note, Order } from '../../composables/useInbox'
 import { useConversation, useConversationList } from '../../composables/useInbox'
-import { bulkAct, useInboxTags, useMentionCount, usePresence, useSavedViews, type BulkBody, type InboxMention, type InboxView } from '../../composables/useInboxTools'
+import { useInboxPeople } from '../../composables/useInboxPeople'
+import { useInboxSearch } from '../../composables/useInboxSearch'
+import { bulkAct, useInboxTags, usePresence, useSavedViews, type BulkBody, type InboxView } from '../../composables/useInboxTools'
+import { attachErrorKey, type MediaFile } from '../../utils/attachments'
 import type { Collision } from '../../components/ChatComposer.vue'
+import { quietFocus } from '../../utils/focus'
 import { leaveByGoingBack, matchesConversation, messageView } from '../../utils/inbox'
-import { BULK_MAX, bulkSummary, isInboxQueue, mentionIds, narrowingCount, parsePriorities, sameFilters, searchTerm, selectRange, stateFromFilters, untilLabel, viewFilters, type InboxQueue, type InboxViewState, type Priority, type SnoozeChoice } from '../../utils/tools'
+import { BULK_MAX, bulkSummary, clearedView, mentionIds, sameFilters, savableFilters, searchTerm, selectRange, stateFromFilters, untilLabel, viewFilters, viewFromQuery, viewQuery, type InboxChannel, type InboxViewState, type Priority, type SnoozeChoice } from '../../utils/tools'
 import type { TemplatePayload } from '../../utils/templates'
 import { resendConfirmation, useOpsError } from '../../../orders/composables/useOrderOps'
 
-// The shared inbox: queues and filters · conversations · chat · customer and orders. State lives in the URL
-// (?f= queue, ?tag=, ?pr= priorities, ?team= a team or `none`, ?od=1 past the response target, ?c= conversation,
-// ?p=customer, ?mentions=1).
+/**
+ * The shared inbox (W1, W18, W19, X2, X3): views · conversations · chat · the customer and their order. State lives
+ * in the URL (`viewQuery()`: ?f= queue and what narrows it, ?v= a saved view, ?c= conversation, ?p=customer | order),
+ * so Back, a shared link and the side panel all land on the same view. What is searched for is never in it.
+ *
+ * From 1200 px all four columns show. Below it the views and the customer fold into drawers; on a phone one thing
+ * shows at a time: the list, the chat, then the customer or a new order.
+ */
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -19,33 +28,45 @@ const toast = useToast()
 const { can, loaded: permsLoaded } = usePermissions()
 useHead({ title: () => `${t('nav.inbox')} · ${t('brand.name')}` })
 
-// The view: a queue (?f=), narrowed by a tag (?tag=), priorities (?pr=) and "unread only".
-const queue = computed<InboxQueue>(() => (isInboxQueue(route.query.f) ? route.query.f : 'open'))
-const unreadOnly = ref(false)
-const state = computed<InboxViewState>(() => ({
-  queue: queue.value,
-  tag: typeof route.query.tag === 'string' && route.query.tag ? route.query.tag : null,
-  priority: parsePriorities(route.query.pr),
-  unread: unreadOnly.value,
-  team: typeof route.query.team === 'string' && route.query.team ? route.query.team : null,
-  overdue: route.query.od === '1',
-  number: typeof route.query.num === 'string' && route.query.num ? route.query.num : null,
-}))
+const state = computed<InboxViewState>(() => viewFromQuery(route.query))
+const queue = computed(() => state.value.queue)
 function setState(patch: Partial<InboxViewState>) {
   const next = { ...state.value, ...patch }
-  unreadOnly.value = next.unread
-  void router.replace({ query: { ...route.query, f: next.queue, tag: next.tag ?? undefined, pr: next.priority.join(',') || undefined, team: next.team ?? undefined, od: next.overdue ? '1' : undefined, num: next.number ?? undefined, c: 'queue' in patch ? undefined : route.query.c, p: 'queue' in patch ? undefined : route.query.p } })
+  const keep = next.queue === state.value.queue ? { c: route.query.c, p: route.query.p, v: route.query.v } : {}
+  void router.replace({ query: { ...viewQuery(next), ...keep } })
 }
 const selected = computed(() => (typeof route.query.c === 'string' ? route.query.c : null))
 
 // Search: what is typed narrows the loaded rows at once; once typing pauses (and it is 2 characters or more) the API
 // searches names, phones and the last 180 days of messages.
 const search = ref('')
-const asked = ref<string | null>(null)
+const asked = useInboxSearch()
+asked.value = null
 const term = computed(() => searchTerm(search.value))
+function setSearch(text: string) {
+  search.value = text
+  asked.value = searchTerm(text)?.q ?? null
+}
 function onSearch(value: string) {
   asked.value = searchTerm(value)?.q ?? null
+  // another search is not the saved view any more
+  if (route.query.v && asked.value !== (viewSearch.value ?? null)) void router.replace({ query: { ...route.query, v: undefined } })
 }
+const clearSearch = () => {
+  setSearch('')
+  onSearch('')
+}
+// A saved view in the address (?v=, from the side panel, a reload or Back): its search goes into the box, and leaves
+// it with the view, unless something else was typed since.
+const saved = useSavedViews()
+const viewSearch = computed(() => {
+  const view = typeof route.query.v === 'string' ? saved.views.value.find((v) => v.id === route.query.v) : null
+  return view ? searchTerm(stateFromFilters(view.filters).q)?.q ?? null : undefined
+})
+watch(() => [route.query.v, viewSearch.value] as const, ([view, q], before) => {
+  if (q !== undefined && (view !== before?.[0] || before?.[1] === undefined)) setSearch(q ?? '')
+  else if (!view && before?.[1] && asked.value === before[1]) setSearch('')
+}, { immediate: true })
 const filters = computed(() => viewFilters(state.value, asked.value))
 const list = useConversationList(filters)
 /** The API's answer for what is in the box is on screen (else the loaded rows are narrowed locally meanwhile). */
@@ -60,35 +81,28 @@ const searchHint = computed(() => {
   return t(term.value.kind === 'text' && !term.value.messages ? 'inbox.search.namesOnly' : 'inbox.search.scope')
 })
 watch(queue, () => {
-  search.value = ''
-  asked.value = null
+  if (!route.query.v) setSearch('')
 })
 const chat = useConversation(selected)
 
 // Team names for assignment and "sent by" (needs workspace.members.view; agents fall back to "teammate").
-const { data: members } = useAsyncData(
-  () => `members:${session.workspaceId}`,
-  async () => {
-    try {
-      return (await call(useApi().GET('/workspace/members', { params: inWorkspace() }))).data ?? []
-    } catch {
-      return []
-    }
-  },
-  { watch: [() => session.workspaceId], default: () => [] },
-)
-const nameOf = (id?: string | null) => (id ? (id === session.user?.id ? t('inbox.youName') : members.value.find((m) => m.user_id === id)?.name ?? null) : null)
+const { members, nameOf } = useInboxPeople()
+const people = computed(() => members.value.filter((m) => m.user_id && m.name).map((m) => ({ id: m.user_id as string, name: m.name as string })))
 
-const { count: mentionCount, refresh: refreshMentions } = useMentionCount()
-const queues = computed(() => [
-  { id: 'open', label: t('inbox.filters.open') },
-  { id: 'mine', label: t('inbox.filters.mine'), count: session.workspace?.badges?.assigned_to_me ?? 0 },
-  { id: 'unassigned', label: t('inbox.filters.unassigned') },
-  { id: 'mentions', label: t('inbox.filters.mentions'), count: mentionCount.value },
-  { id: 'snoozed', label: t('inbox.filters.snoozed') },
-  { id: 'closed', label: t('inbox.filters.closed') },
-])
-const queueChip = computed({ get: () => queue.value as string, set: (v: string | string[] | undefined) => isInboxQueue(v) && v !== queue.value && setState({ queue: v }) })
+// Mentions and the other notifications: the panel beside the rail, or its own page on a phone (X5). An older link
+// (?mentions=1) opens it too.
+const { total: newsCount, mentions: mentionCount } = useNotificationCount()
+const news = useNotificationsPanel()
+function openNews(kind?: 'mention', replace = false) {
+  if (md.value) news.show(kind)
+  else void navigateTo({ path: '/notifications', query: kind ? { kind } : {} }, { replace })
+}
+const md = useBreakpoint('md')
+onMounted(() => {
+  if (route.query.mentions !== '1') return
+  if (md.value) void router.replace({ query: { ...route.query, mentions: undefined } })
+  openNews('mention', true)
+})
 
 // Tags, the workspace's clock (snooze times), filters and saved views.
 const { tags, reload: reloadTags } = useInboxTags()
@@ -104,19 +118,21 @@ const numberLabel = (id: string) => {
   const n = numberById(id)
   return n ? n.label?.trim() || n.display_phone_number || n.external_id || t('inbox.number.one') : t('inbox.number.one')
 }
-const saved = useSavedViews()
-const activeView = computed(() => saved.views.value.find((v) => sameFilters(v.filters ?? {}, filters.value))?.id ?? null)
+// The other channels, where they are turned on (WP26).
+const { optIn } = useFeatures()
+const channels = computed<InboxChannel[]>(() => (['instagram', 'messenger', 'webchat'] as const).filter((c) => optIn(c)))
+const showComments = computed(() => can('channels.comments.view') && (optIn('instagram') || optIn('messenger')))
+const activeView = computed(() => saved.views.value.find((v) => sameFilters(v.filters ?? {}, savableFilters(filters.value)))?.id ?? null)
 function applyView(v: InboxView) {
   const { state: next, q } = stateFromFilters(v.filters)
-  search.value = q
-  asked.value = searchTerm(q)?.q ?? null
-  setState(next)
+  setSearch(q)
+  void router.replace({ query: { ...viewQuery({ ...clearedView(next), ...next }), v: v.id } })
 }
 const viewError = (e: unknown) => (e instanceof ApiError && (e.code === 'view-exists' || e.code === 'too-many-views') ? t(`inbox.views.errors.${e.code}`) : explain(e))
 async function saveView(name: string) {
   try {
-    await saved.create(name, filters.value)
-    toast.success(t('inbox.views.savedDone', { name }))
+    await saved.create(name, savableFilters(filters.value))
+    toast.success(t('inbox.views.savedDone', { name }) + (state.value.channel?.length ? ` ${t('inbox.views.noChannel')}` : ''))
     return null
   } catch (e) {
     return viewError(e)
@@ -146,21 +162,14 @@ const applied = computed(() => [
   ...(state.value.team ? [{ id: 'team', label: state.value.team === 'none' ? t('inbox.team.none') : teamNameOf(state.value.team) ?? t('inbox.team.one') }] : []),
   ...(state.value.overdue ? [{ id: 'overdue', label: t('inbox.due.filter') }] : []),
   ...(state.value.number ? [{ id: 'number', label: numberLabel(state.value.number) }] : []),
+  ...(state.value.channel?.length ? [{ id: 'channel', label: state.value.channel.map((c) => t(`inbox.channel.${c}`)).join(locale.value === 'ar' ? '، ' : ', ') }] : []),
+  ...(state.value.assignee && queue.value !== 'mine' && queue.value !== 'unassigned' ? [{ id: 'assignee', label: nameOf(state.value.assignee) ?? t('inbox.teammate') }] : []),
 ])
-function dropFilter(id: string) {
-  setState(id === 'unread' ? { unread: false } : id === 'priority' ? { priority: [] } : id === 'team' ? { team: null } : id === 'overdue' ? { overdue: false } : id === 'number' ? { number: null } : { tag: null })
+const DROP: Record<string, Partial<InboxViewState>> = {
+  unread: { unread: false }, priority: { priority: [] }, team: { team: null }, overdue: { overdue: false }, number: { number: null }, tag: { tag: null }, channel: { channel: [] }, assignee: { assignee: null },
 }
-const clearFilters = () => setState({ unread: false, priority: [], tag: null, team: null, overdue: false, number: null })
-
-// Mentions: the list opens from the bell here, from the rail and from the phone top bar (?mentions=1).
-const mentionsOpen = computed({
-  get: () => route.query.mentions === '1',
-  set: (v: boolean) => void router.replace({ query: { ...route.query, mentions: v ? '1' : undefined } }),
-})
-function openMention(m: InboxMention) {
-  void router.push({ query: { ...route.query, mentions: undefined, c: m.conversation_id, p: undefined } })
-}
-onMounted(refreshMentions)
+const dropFilter = (id: string) => setState(DROP[id] ?? {})
+const clearFilters = () => setState(clearedView(state.value))
 
 // Keep the open conversation's row up to date (read, assignment, status).
 watch(() => chat.conversation.value, (c) => c && list.patchLocal(c))
@@ -180,17 +189,26 @@ const collision = ref<Collision | null>(null)
 watch(selected, () => (collision.value = null))
 const presence = usePresence(selected)
 
-async function send(text: string, key: string = crypto.randomUUID(), force = false) {
+async function send(text: string, file: MediaFile | null = null, key: string = crypto.randomUUID(), force = false) {
+  const to = selected.value
+  const name = chat.conversation.value?.contact?.name
   try {
-    await chat.send(text, key, force)
+    await chat.send(text, key, force, file)
     void list.refresh()
   } catch (e) {
+    // Another customer's chat is open by now: nothing of this message may show there. It waits in its own chat as
+    // "Not sent", with "Try again".
+    if (selected.value !== to) {
+      toast.error(name ? t('inbox.notSentTo', { name: isolate(name) }) : explain(e))
+      return
+    }
     if (e instanceof ApiError && e.code === 'conversation-changed') {
       // not sent: the text goes back to the box, under the reply that got there first
       chat.discard(`local-${key}`)
       const newer = e.problem.message as Message | undefined
       collision.value = {
         text,
+        file,
         by: nameOf(newer?.sent_by),
         preview: newer ? messageView(newer.type ?? 'text', newer.content as Record<string, unknown> | null).text : null,
       }
@@ -198,13 +216,13 @@ async function send(text: string, key: string = crypto.randomUUID(), force = fal
       return
     }
     if (e instanceof ApiError && e.code === 'window-closed') {
-      // the text can't go out any more: drop it and offer a template
-      chat.discard(`local-${key}`)
+      // the text can't go out now: it stays as "Not sent" (they may write again), and the templates take its place
       justClosed.value = selected.value
       chat.markWindowClosed()
       return
     }
-    toast.error(explain(e))
+    const refused = e instanceof ApiError ? attachErrorKey(e.code) : null
+    toast.error(refused ? t(refused) : explain(e))
   }
 }
 
@@ -213,9 +231,9 @@ async function sendTemplate(template: TemplatePayload, key: string) {
   justClosed.value = null
   void list.refresh()
 }
-function sendAnyway(text: string) {
+function sendAnyway(text: string, file: MediaFile | null) {
   collision.value = null
-  if (text.trim()) void send(text, crypto.randomUUID(), true)
+  if (text.trim() || file) void send(text, file, crypto.randomUUID(), true)
 }
 function reviewFirst() {
   collision.value = null
@@ -243,8 +261,7 @@ async function saveNote(body: string, mentions: string[]) {
 }
 async function editNote(note: Note, body: string) {
   try {
-    const people = members.value.filter((m) => m.user_id && m.name).map((m) => ({ id: m.user_id as string, name: m.name as string }))
-    await chat.editNote(note.id, body, mentionIds(body, people, note.mentions))
+    await chat.editNote(note.id, body, mentionIds(body, people.value, note.mentions))
     return true
   } catch (e) {
     toast.error(explain(e))
@@ -300,18 +317,21 @@ async function unsnooze() {
 const selecting = ref(false)
 const picked = ref<string[]>([])
 let anchor: string | null = null
-function toggleRow(id: string, shift: boolean) {
-  const ids = shown.value.map((c) => c.id as string)
+/** `ids`: the rows as they are on screen, so Shift+click never ticks one that is still waiting to be shown. */
+function toggleRow(id: string, shift: boolean, ids: string[] = shown.value.map((c) => c.id as string)) {
   if (shift && anchor && picked.value.includes(anchor)) picked.value = [...new Set([...picked.value, ...selectRange(ids, anchor, id)])].slice(0, BULK_MAX)
   else picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id].slice(0, BULK_MAX)
   anchor = id
 }
 function stopSelecting() {
   selecting.value = false
+}
+watch(selecting, (on) => {
+  if (on) return
   picked.value = []
   anchor = null
-}
-watch(filters, () => (picked.value = []))
+})
+watch(() => JSON.stringify(filters.value), () => (picked.value = []))
 const busyBulk = ref(false)
 let bulkAttempt: { payload: string; key: string } | null = null
 async function runBulk(action: Omit<BulkBody, 'conversation_ids'>) {
@@ -347,7 +367,7 @@ async function runBulk(action: Omit<BulkBody, 'conversation_ids'>) {
 
 function retry(m: Message) {
   // a reply sent "anyway" over a teammate's (409 conversation-changed) stays forced when it is tried again
-  if (m.local) void send(m.local.text, m.local.key, m.local.force === true)
+  if (m.local) void send(m.local.text, m.local.file ?? null, m.local.key, m.local.force === true)
 }
 
 async function assign(userId: string | null) {
@@ -413,13 +433,19 @@ async function orderAction(order: Order, action: 'confirm' | 'cancel' | 'resend'
   }
 }
 
-// "Create order" for this customer (#112): the sheet, from the chat header, the customer panel or N.
-const creating = ref(false)
-const canCreateOrder = computed(() => can('orders.orders.create') && !chat.ordersHidden.value && !!chat.conversation.value)
+// "New order" for this customer (#112, W19): in the end panel, a drawer or the phone's screen (?p=order); N opens it.
+const canCreateOrder = computed(() => can('orders.orders.create') && !chat.ordersHidden.value && !!chat.conversation.value?.contact?.id)
 function openCreate() {
   if (!canCreateOrder.value) return false
-  creating.value = true
+  if (view.value !== 'order') void router.push({ query: { ...route.query, p: 'order' } })
 }
+// Another workspace: none of these ids (chat, tag, team, number, view) exist there. Never a chat of the last one.
+watch(() => session.workspaceId, (id, was) => {
+  if (!id || !was) return
+  setSearch('')
+  stopSelecting()
+  void router.replace({ query: { f: queue.value } })
+})
 
 // Leaving a view that was opened from the one before it (list → chat → customer) steps back in history, so the
 // browser's Back button is not left with a second copy of the same view; a view opened from a link is replaced.
@@ -428,65 +454,88 @@ function leave(query: Record<string, string | undefined>) {
   if (leaveByGoingBack(window.history.state?.back, router.resolve(to).fullPath)) router.back()
   else void router.replace(to)
 }
-// Keyboard: Esc closes the chat on narrow screens (the list comes back).
+/** The phone's back arrow: the list again. */
 function close() {
   leave({ c: undefined, p: undefined })
 }
+/** Esc closes the chat, unless it just closed something inside it (a dialog, a menu, the / list). */
+function onEscape(e: KeyboardEvent) {
+  if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('dialog,[role="dialog"],[role="menu"]')) return
+  close()
+}
 
-// Narrow screens show one thing at a time: the list, then the chat (?c=), then the customer and their orders
-// (?p=customer). From `md` the list stays beside the chat; from `2xl` the customer panel does too (below that it
-// takes the chat's place, so the chat is never squeezed between two columns).
-const md = useBreakpoint('md')
-const view = computed<'list' | 'chat' | 'customer'>(() => (!selected.value ? 'list' : route.query.p === 'customer' ? 'customer' : 'chat'))
+type View = 'list' | 'chat' | 'customer' | 'order'
+const desk = useMediaQuery(FRAME_QUERY.desk)
+const view = computed<View>(() => (!selected.value ? 'list' : route.query.p === 'customer' ? 'customer' : route.query.p === 'order' ? 'order' : 'chat'))
+const ordering = computed(() => view.value === 'order' && canCreateOrder.value)
+const loadedChat = computed(() => (permsLoaded.value && chat.conversation.value ? chat.conversation.value : null))
 function openCustomer() {
-  router.push({ query: { ...route.query, p: 'customer' } })
+  void router.push({ query: { ...route.query, p: 'customer' } })
 }
-function closeCustomer() {
-  leave({ p: undefined })
-}
-watch(view, (v, was) => v === 'chat' && was === 'customer' && nextTick(() => chatView.value?.toBottom()))
+const closePanel = () => leave({ p: undefined })
+/** The folded end panel (768 to 1199 px) follows the address: ?p=customer or ?p=order. On a phone they are screens. */
+const asideOpen = computed({
+  get: () => md.value && !desk.value && (view.value === 'customer' || view.value === 'order'),
+  set: (open: boolean) => {
+    if (open || !md.value || desk.value) return
+    if (view.value === 'customer' || view.value === 'order') closePanel()
+  },
+})
+const sideOpen = ref(false)
+watch(view, (v, was) => v === 'chat' && was !== 'list' && !md.value && nextTick(() => chatView.value?.toBottom()))
 
-// Where one view replaces another (phones; the customer panel below `2xl`), the keyboard and screen readers follow:
-// focus goes to the new view's back button, or back in the list to the conversation that was open.
+// Where one view replaces another (a phone), the keyboard and screen readers follow: focus goes to the new view's
+// back button, or back in the list to the conversation that was open.
 const root = ref<HTMLElement | null>(null)
-const xxl = useBreakpoint('2xl')
 const lastOpen = ref<string | null>(null)
 watch(selected, (_, was) => (lastOpen.value = was ?? lastOpen.value))
-function focusView(v: 'list' | 'chat' | 'customer') {
+function focusView(v: View) {
   const el = v === 'list'
     ? (lastOpen.value && root.value?.querySelector<HTMLElement>(`[data-conversation="${CSS.escape(lastOpen.value)}"]`)) || root.value?.querySelector<HTMLElement>('[data-view-focus="list"]')
     : root.value?.querySelector<HTMLElement>(`[data-view-focus="${v}"]`)
-  el?.focus()
+  quietFocus(el)
 }
-const replaces = (v: string, was: string) => (!md.value && v !== was) || (!xxl.value && (v === 'customer' || was === 'customer'))
-watch(view, (v, was) => replaces(v, was) && nextTick(() => focusView(v)))
+watch(view, (v, was) => !md.value && v !== was && nextTick(() => focusView(v)))
 // The chat arrives after its outline: the outline's back button had focus and is gone.
 watch(() => chat.conversation.value?.id, (id) => id && !md.value && nextTick(() => (document.activeElement === document.body || !document.activeElement) && focusView(view.value)))
+// The new order is a column beside the chat, or a drawer on a tablet: the keyboard goes there with it (once it is
+// open), and back to the reply.
+watch(ordering, (on) => {
+  if (!md.value) return
+  requestAnimationFrame(() => {
+    if (on) quietFocus(document.querySelector<HTMLElement>('[data-order-form] [data-order-title]'))
+    else if (!document.activeElement || document.activeElement === document.body) chatView.value?.focusComposer()
+  })
+})
+async function noteFromPanel() {
+  closePanel()
+  await nextTick()
+  setTimeout(() => chatView.value?.focusNote(), 50)
+}
+/** The customer was blocked, flagged or merged from the panel: the row, the chat and the orders follow. */
+function customerChanged() {
+  void list.refresh()
+  void chat.refresh()
+  chat.reloadOrders()
+}
 
 // Keyboard: J / K move through the conversations (Enter opens the focused one), R goes to the reply box, / to the
 // search box. Listed in the shortcuts sheet (`?`).
 const chatView = ref<{ toBottom: () => void; focusComposer: () => void; focusNote: () => unknown; openTool: (tool: 'snooze' | 'priority' | 'tags') => unknown } | null>(null)
-function moveConversation(delta: 1 | -1) {
-  const links = [...(root.value?.querySelectorAll<HTMLElement>('[data-conversation]') ?? [])]
-  const active = document.activeElement as HTMLElement | null
-  let at = links.findIndex((l) => l === active)
-  if (at === -1) at = links.findIndex((l) => l.dataset.conversation === selected.value)
-  const to = links[moveIndex(at, links.length, delta)]
-  if (!to) return false
-  to.focus()
-  to.scrollIntoView({ block: 'nearest' })
-}
+const listView = ref<{ move: (delta: 1 | -1) => unknown; focusSearch: () => false | undefined } | null>(null)
+/** The chat is on screen (always from 768 px). */
+const chatShown = computed(() => !!chatView.value && (md.value || view.value === 'chat'))
 useShortcuts({
-  j: () => moveConversation(1),
-  k: () => moveConversation(-1),
-  r: () => (chatView.value && view.value !== 'customer' ? chatView.value.focusComposer() : false),
+  j: () => (listView.value && shown.value.length ? void listView.value.move(1) : false),
+  k: () => (listView.value && shown.value.length ? void listView.value.move(-1) : false),
+  r: () => (chatShown.value ? chatView.value!.focusComposer() : false),
   n: () => openCreate(),
   // the open conversation: M a note for the team, E close it, S snooze, T tags, P priority
-  m: () => (chatView.value && view.value !== 'customer' ? chatView.value.focusNote() : false),
+  m: () => (chatShown.value ? void chatView.value!.focusNote() : false),
   e: () => (chatView.value && can('inbox.conversations.reply') && chat.conversation.value?.status === 'open' ? void setStatus('closed') : false),
-  s: () => (chatView.value && view.value !== 'customer' ? chatView.value.openTool('snooze') : false),
-  t: () => (chatView.value && view.value !== 'customer' ? chatView.value.openTool('tags') : false),
-  p: () => (chatView.value && view.value !== 'customer' ? chatView.value.openTool('priority') : false),
+  s: () => (chatShown.value ? (chatView.value!.openTool('snooze') as false | undefined) : false),
+  t: () => (chatShown.value ? (chatView.value!.openTool('tags') as false | undefined) : false),
+  p: () => (chatShown.value ? (chatView.value!.openTool('priority') as false | undefined) : false),
   // X ticks the focused conversation (as on the board)
   x: () => {
     if (!can('inbox.conversations.reply')) return false
@@ -495,234 +544,180 @@ useShortcuts({
     selecting.value = true
     toggleRow(id, false)
   },
-  '/': () => {
-    const box = root.value?.querySelector<HTMLElement>('[data-inbox-search] input')
-    if (!box || !box.offsetParent) return false
-    box.focus()
-  },
+  '/': () => listView.value?.focusSearch() ?? false,
 })
-
-// One h1 per view: the list's title, or on a phone whatever fills the screen.
-const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2'))
+const canReply = computed(() => can('inbox.conversations.reply'))
+const filterProps = computed(() => ({
+  state: state.value, tags: tags.value, teams: teams.value, numbers: manyNumbers.value ? waNumbers.value : [], channels: channels.value, people: people.value,
+  views: saved.views.value, activeView: activeView.value, saveView, renameView, wide: desk.value,
+}))
+const canMoveTeam = computed(() => canReply.value && (can('inbox.conversations.assign') || !chat.conversation.value?.assignee_id || chat.conversation.value.assignee_id === session.user?.id))
+const panelProps = computed(() => ({
+  conversation: loadedChat.value!,
+  orders: chat.orders.value,
+  ordersHidden: chat.ordersHidden.value,
+  canConfirm: can('orders.orders.confirm'),
+  canUpdate: can('orders.orders.update'),
+  canCreateOrder: canCreateOrder.value,
+  canReply: canReply.value,
+  canNote: can('inbox.notes.create'),
+  busyOrder: busyOrder.value,
+  teams: teams.value,
+  canMoveTeam: canMoveTeam.value,
+  nameOf,
+  notes: chat.notes.value,
+  people: people.value,
+  tags: tags.value,
+  canManageTags: can('inbox.tags.manage'),
+}))
+const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, team: moveTeam, tagIds: setTags, tagsCreated: reloadTags, addNote: noteFromPanel, changed: customerChanged }
 </script>
 
 <template>
-  <div ref="root" class="flex min-h-0 flex-1">
-    <!-- Conversations -->
-    <section
-      class="flex w-full shrink-0 flex-col border-e border-line bg-surface md:w-[340px]"
-      :class="selected ? 'max-md:hidden' : ''"
-      :aria-label="t('inbox.conversations')"
-    >
-      <header class="border-b border-line px-4 py-3">
-        <div class="flex min-h-10 items-center justify-between gap-2">
-          <component :is="listTag" tabindex="-1" data-view-focus="list" class="font-display text-h2 font-bold tracking-[-0.02em] outline-none">{{ t('nav.inbox') }}</component>
-          <div class="flex items-center gap-1">
-            <UiButton variant="secondary" size="sm" aria-haspopup="dialog" data-inbox-filters @click="filtersOpen = true">
-              <UiIcon name="filter" :size="16" /><span class="max-[360px]:sr-only">{{ t('shell.filters.button') }}</span>
-              <template v-if="narrowingCount(state)">
-                <UiBadge tone="indigo" :count="narrowingCount(state)" aria-hidden="true" />
-                <span class="sr-only">{{ t('shell.filters.on', { n: formatNumber(narrowingCount(state), locale) }) }}</span>
-              </template>
-            </UiButton>
-            <UiButton variant="ghost" size="sm" class="relative" data-mentions aria-haspopup="dialog" :aria-label="mentionCount ? t('inbox.mentions.buttonUnread', { n: formatNumber(mentionCount, locale) }) : t('inbox.mentions.title')" @click="mentionsOpen = true">
-              <UiIcon name="bell" :size="18" /><UiBadge v-if="mentionCount" tone="indigo" :count="mentionCount" aria-hidden="true" />
-            </UiButton>
-            <UiButton v-if="can('inbox.conversations.reply')" variant="ghost" size="sm" data-select-toggle :aria-pressed="selecting" @click="selecting ? stopSelecting() : (selecting = true)">
-              <UiIcon name="checkCircle" :size="16" />{{ t('inbox.bulk.select') }}
-            </UiButton>
-          </div>
-        </div>
-        <!-- From `md` the list is a 340 px column: the queues wrap so "Closed" is never scrolled out of sight -->
-        <UiFilterChips v-model="queueChip" class="mt-2" :wrap="md" :label="t('inbox.queue')" :chips="queues" />
-        <UiSearchField v-model="search" data-inbox-search class="mt-3" :debounce="350" :label="t('inbox.search.label')" :placeholder="t('inbox.search.placeholder')" :hint="searchHint" @search="onSearch" />
-        <UiFilterChips v-if="applied.length" class="mt-2" removable clearable wrap :label="t('inbox.views.applied')" :chips="applied" @remove="dropFilter" @clear="clearFilters" />
-      </header>
-      <InboxBulkBar
-        v-if="selecting"
-        :count="picked.length"
-        :loaded="shown.length"
-        :queue="queue"
+  <UiFrame v-model:side-open="sideOpen" v-model:aside-open="asideOpen" flush :side-label="t('inbox.side.label')" :aside-label="t('inbox.customerInfo')">
+    <template #side><InboxSidePanel /></template>
+
+    <div ref="root" class="flex min-h-0 flex-1">
+      <InboxList
+        v-show="md || view === 'list'"
+        ref="listView"
+        v-model:search="search"
+        v-model:selecting="selecting"
+        v-model:filters-open="filtersOpen"
+        :state="state"
+        :items="shown"
+        :loaded="list.items.value.length"
+        :loading="list.loading.value"
+        :error="list.error.value"
+        :more-failed="list.moreFailed.value"
+        :has-more="list.hasMore.value"
+        :searched="searched"
+        :search-hint="searchHint"
+        :highlight="search.trim() ? (term?.q ?? search.trim()) : null"
+        :selected="selected"
+        :picked="picked"
+        :busy-bulk="busyBulk"
+        :applied="applied"
         :members="members"
-        :can-assign-others="can('inbox.conversations.assign')"
+        :name-of="nameOf"
+        :team-name-of="teamNameOf"
+        :number-of="(id) => (manyNumbers ? numberById(id) : null)"
         :tags="tags"
         :teams="teams"
-        :can-manage-tags="can('inbox.tags.manage')"
+        :channels="channels"
         :time-zone="timeZone"
-        :busy="busyBulk"
-        @act="runBulk"
+        :mention-count="mentionCount"
+        :news-count="newsCount"
+        :comments="showComments"
+        :can-reply="canReply"
+        :can-assign-others="can('inbox.conversations.assign')"
+        :can-manage-tags="can('inbox.tags.manage')"
+        :heading-tag="md || view === 'list' ? 'h1' : 'h2'"
+        :explain="explain"
+        @search="onSearch"
+        @change="setState"
+        @drop="dropFilter"
+        @clear-filters="clearFilters"
+        @clear-search="clearSearch"
+        @reload="list.reload()"
+        @more="list.loadMore()"
+        @toggle="toggleRow"
         @all="picked = shown.slice(0, BULK_MAX).map((c) => c.id as string)"
-        @clear="stopSelecting"
+        @bulk="runBulk"
         @tags-created="reloadTags"
-      />
+        @side="sideOpen = true"
+        @mentions="openNews()"
+      >
+        <template #filters><InboxFiltersSheet v-if="md" v-model="filtersOpen" v-bind="filterProps" @change="setState" @apply="applyView" @remove="removeView" @clear="clearFilters" /></template>
+      </InboxList>
+      <InboxFiltersSheet v-if="!md" v-model="filtersOpen" sheet v-bind="filterProps" @change="setState" @apply="applyView" @remove="removeView" @clear="clearFilters" />
 
-      <div class="flex-1 overflow-y-auto">
-        <div v-if="list.loading.value && !list.items.value.length" aria-busy="true">
-          <div v-for="i in 7" :key="i" class="flex gap-3 border-b border-line px-4 py-3.5">
-            <UiSkeleton class="size-10 shrink-0 !rounded-chip" />
-            <div class="flex-1 space-y-2 pt-0.5"><div class="flex justify-between gap-6"><UiSkeleton class="h-4 w-1/2" /><UiSkeleton class="h-3 w-10" /></div><UiSkeleton class="h-3 w-3/4" /></div>
+      <!-- Chat -->
+      <template v-if="selected">
+        <!-- Loading: a chat's outline (header, a few bubbles, the reply box) -->
+        <div v-if="chat.loading.value && !chat.conversation.value" class="flex min-w-0 flex-1 flex-col" aria-busy="true">
+          <div class="flex min-h-topbar items-center gap-2.5 border-b border-line px-2.5 md:px-3.5">
+            <UiButton class="md:hidden" data-view-focus="chat" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" @click="close" />
+            <component :is="md ? 'h2' : 'h1'" class="sr-only">{{ t('inbox.loadingChat') }}</component>
+            <UiSkeleton class="size-8 !rounded-pill" /><div class="space-y-1.5"><UiSkeleton class="h-3.5 w-32" /><UiSkeleton class="h-3 w-24" /></div>
           </div>
+          <UiSkeletonRows class="flex-1 px-3.5 py-4" shape="chat" :rows="5" />
+          <div class="border-t border-line px-3.5 py-3"><UiSkeleton class="h-20 w-full" /></div>
         </div>
-        <UiErrorState v-else-if="list.error.value" compact :message="explain(list.error.value)" :request-id="list.error.value.problem.requestId" :retrying="list.loading.value" @retry="list.reload()" />
-        <template v-else-if="!list.items.value.length">
-          <UiEmptyState v-if="searched" compact variant="filtered" :title="t('inbox.search.none')" :body="t('inbox.search.noneApi')">
-            <UiButton variant="secondary" size="sm" @click="search = ''; asked = null">{{ t('inbox.search.clear') }}</UiButton>
-          </UiEmptyState>
-          <UiEmptyState v-else-if="narrowingCount(state)" variant="filtered" :title="t('inbox.views.emptyFiltered.title')" :body="t('inbox.views.emptyFiltered.body')">
-            <UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton>
-          </UiEmptyState>
-          <UiEmptyState
-            v-else-if="queue === 'open'"
-            variant="first-run"
-            icon="inbox"
-            :title="t('inbox.empty.open.title')"
-            :body="t('inbox.empty.open.body')"
-            :steps="[t('inbox.empty.open.step1'), t('inbox.empty.open.step2')]"
-            :learn-more-href="helpUrl('inbox', locale)"
-            :learn-more-label="t('inbox.empty.open.guide')"
-          >
-            <SetupHint :needs="['whatsapp']" />
-          </UiEmptyState>
-          <UiEmptyState v-else :variant="queue === 'closed' || queue === 'snoozed' || queue === 'mentions' ? 'default' : 'done'" :icon="queue === 'mentions' ? 'bell' : queue === 'snoozed' ? 'clock' : undefined" :title="t(`inbox.empty.${queue}.title`)" :body="t(`inbox.empty.${queue}.body`)" />
+        <div v-else-if="chat.error.value" class="flex min-w-0 flex-1 items-center justify-center">
+          <UiErrorState :message="explain(chat.error.value)" :request-id="chat.error.value.problem.requestId" no-retry>
+            <UiButton variant="secondary" @click="close"><UiIcon name="arrowStart" :size="16" />{{ t('inbox.backToList') }}</UiButton>
+          </UiErrorState>
+        </div>
+        <template v-else-if="loadedChat">
+          <ChatView
+            v-show="md || view === 'chat'"
+            ref="chatView"
+            :heading-tag="!md && view === 'chat' ? 'h1' : 'h2'"
+            :conversation="loadedChat"
+            :messages="chat.messages.value"
+            :notes="chat.notes.value"
+            :tags="tags"
+            :can-manage-tags="can('inbox.tags.manage')"
+            :presence="presence.others.value"
+            :collision="collision"
+            :time-zone="timeZone"
+            :save-note="saveNote"
+            :edit-note="editNote"
+            :has-older="chat.hasOlder.value"
+            :loading-older="chat.loadingOlder.value"
+            :orders="chat.orders.value"
+            :members="members"
+            :can="can"
+            :busy-order="busyOrder"
+            :can-create-order="canCreateOrder"
+            :just-closed="justClosed === selected"
+            :send-template="sendTemplate"
+            @keydown.esc="onEscape"
+            @back="close"
+            @customer="openCustomer"
+            @send="(text, file) => send(text, file)"
+            @retry="retry"
+            @discard="chat.discard($event.id!)"
+            @older="chat.loadOlder()"
+            @assign="assign"
+            @status="setStatus"
+            @priority="setPriority"
+            @tags="setTags"
+            @snooze="snooze"
+            @unsnooze="unsnooze"
+            @remove-note="removeNote"
+            @typing="presence.setTyping($event)"
+            @send-anyway="sendAnyway"
+            @review="reviewFirst"
+            @window-closed="windowClosedNow"
+            @tags-created="reloadTags"
+            @order-action="orderAction"
+            @create-order="openCreate"
+          />
+          <!-- a phone: the customer, or a new order, is the whole screen -->
+          <div v-if="!md && (view === 'customer' || view === 'order')" class="relative min-w-0 flex-1 overflow-y-auto bg-surface-page">
+            <ChatOrderForm v-if="ordering" page :conversation="loadedChat" @created="chat.addOrder($event)" @close="closePanel" />
+            <CustomerPanel v-else page heading-tag="h1" v-bind="panelProps" v-on="panelEvents" />
+          </div>
         </template>
-        <UiEmptyState v-else-if="!shown.length" compact variant="filtered" :title="t('inbox.search.none')" :body="t(list.hasMore.value ? 'inbox.search.noneMore' : 'inbox.search.noneAll')">
-          <UiButton variant="secondary" size="sm" @click="search = ''; asked = null">{{ t('inbox.search.clear') }}</UiButton>
-        </UiEmptyState>
-        <ul v-else>
-          <li v-for="c in shown" :key="c.id">
-            <ConversationItem
-              :conversation="c"
-              :active="c.id === selected"
-              :assignee-name="nameOf(c.assignee_id)"
-              :team-name="teamNameOf(c.team_id)"
-              :number="manyNumbers ? numberById(c.number_id) : null"
-              :highlight="search.trim() ? (term?.q ?? search.trim()) : null"
-              :selecting="selecting"
-              :selected="picked.includes(c.id as string)"
-              :time-zone="timeZone"
-              @toggle="toggleRow(c.id as string, $event)"
-            />
-          </li>
-        </ul>
-        <div v-if="list.items.value.length" class="px-4 py-3">
-          <UiPagination :loaded="list.items.value.length" :has-more="list.hasMore.value" :loading="list.loading.value" @load-more="list.loadMore()" />
-        </div>
-      </div>
-    </section>
-
-    <!-- Chat -->
-    <template v-if="selected">
-      <!-- Loading: a chat's outline (header, a few bubbles, the reply box) -->
-      <div v-if="chat.loading.value && !chat.conversation.value" class="flex min-w-0 flex-1 flex-col" aria-busy="true">
-        <div class="flex items-center gap-3 border-b border-line bg-surface px-3 py-3 md:px-5">
-          <UiButton class="md:hidden" data-view-focus="chat" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="close" />
-          <component :is="md ? 'h2' : 'h1'" class="sr-only">{{ t('inbox.loadingChat') }}</component>
-          <UiSkeleton class="size-10 !rounded-chip" /><div class="space-y-2"><UiSkeleton class="h-4 w-32" /><UiSkeleton class="h-3 w-24" /></div>
-        </div>
-        <div class="flex-1 space-y-3 px-3 py-4 md:px-5">
-          <UiSkeleton class="h-12 w-3/5 !rounded-card" /><UiSkeleton class="ms-auto h-10 w-2/5 !rounded-card" /><UiSkeleton class="h-16 w-1/2 !rounded-card" /><UiSkeleton class="ms-auto h-10 w-1/3 !rounded-card" />
-        </div>
-        <div class="border-t border-line bg-surface px-3 py-3 md:px-5"><UiSkeleton class="h-20 w-full !rounded-card" /></div>
-      </div>
-      <div v-else-if="chat.error.value" class="flex min-w-0 flex-1 items-center justify-center">
-        <UiErrorState :message="explain(chat.error.value)" :request-id="chat.error.value.problem.requestId" no-retry>
-          <UiButton variant="secondary" @click="close"><UiIcon name="arrowStart" :size="16" />{{ t('inbox.backToList') }}</UiButton>
-        </UiErrorState>
-      </div>
-      <template v-else-if="chat.conversation.value && permsLoaded">
-        <ChatView
-          ref="chatView"
-          :class="view === 'customer' ? 'max-2xl:hidden' : ''"
-          :heading-tag="!md && view === 'chat' ? 'h1' : 'h2'"
-          :conversation="chat.conversation.value"
-          :messages="chat.messages.value"
-          :notes="chat.notes.value"
-          :tags="tags"
-          :can-manage-tags="can('inbox.tags.manage')"
-          :presence="presence.others.value"
-          :collision="collision"
-          :time-zone="timeZone"
-          :save-note="saveNote"
-          :edit-note="editNote"
-          :has-older="chat.hasOlder.value"
-          :loading-older="chat.loadingOlder.value"
-          :orders="chat.orders.value"
-          :members="members"
-          :can="can"
-          :busy-order="busyOrder"
-          :can-create-order="canCreateOrder"
-          :just-closed="justClosed === selected"
-          :send-template="sendTemplate"
-          @keydown.esc="close"
-          @back="close"
-          @customer="openCustomer"
-          @send="send"
-          @retry="retry"
-          @discard="chat.discard($event.id!)"
-          @older="chat.loadOlder()"
-          @assign="assign"
-          @status="setStatus"
-          @priority="setPriority"
-          @tags="setTags"
-          @snooze="snooze"
-          @unsnooze="unsnooze"
-          @remove-note="removeNote"
-          @typing="presence.setTyping($event)"
-          @send-anyway="sendAnyway"
-          @review="reviewFirst"
-          @window-closed="windowClosedNow"
-          @tags-created="reloadTags"
-          @order-action="orderAction"
-          @create-order="openCreate"
-        />
-        <CustomerPanel
-          :class="view === 'customer' ? 'max-2xl:min-w-0 max-2xl:flex-1' : 'max-2xl:hidden'"
-          :heading-tag="!md && view === 'customer' ? 'h1' : 'h2'"
-          :conversation="chat.conversation.value"
-          :orders="chat.orders.value"
-          :orders-hidden="chat.ordersHidden.value"
-          :can-confirm="can('orders.orders.confirm')"
-          :can-update="can('orders.orders.update')"
-          :can-create-order="canCreateOrder"
-          :busy-order="busyOrder"
-          :teams="teams"
-          :can-move-team="can('inbox.conversations.reply') && (can('inbox.conversations.assign') || !chat.conversation.value.assignee_id || chat.conversation.value.assignee_id === session.user?.id)"
-          :name-of="nameOf"
-          @team="moveTeam"
-          @back="closeCustomer"
-          @order-action="orderAction"
-          @create-order="openCreate"
-        />
-        <ChatOrderSheet v-model="creating" :conversation="chat.conversation.value" @created="chat.addOrder($event)" />
       </template>
+      <section v-else class="flex flex-1 items-center justify-center max-md:hidden">
+        <UiEmptyState icon="inbox" centered :title="t('inbox.pick.title')" :body="t('inbox.pick.body')" />
+      </section>
+
+      <UiModal v-model="cancelOpen" :title="t('order.cancelTitle', { n: orderNo(cancelling?.number) })" size="sm">
+        <p class="leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
+        <template #footer>
+          <UiButton variant="secondary" @click="cancelling = null">{{ t('order.keep') }}</UiButton>
+          <UiButton variant="danger" @click="cancelling && orderAction(cancelling, 'cancel')">{{ t('order.cancelYes') }}</UiButton>
+        </template>
+      </UiModal>
+    </div>
+
+    <template v-if="md && loadedChat" #aside>
+      <ChatOrderForm v-if="ordering" :key="loadedChat.id" :conversation="loadedChat" @created="chat.addOrder($event)" @close="closePanel" />
+      <CustomerPanel v-else :closable="!desk" v-bind="panelProps" v-on="panelEvents" />
     </template>
-    <section v-else class="flex-1 items-center justify-center max-md:hidden md:flex">
-      <UiEmptyState icon="inbox" :title="t('inbox.pick.title')" :body="t('inbox.pick.body')" />
-    </section>
-
-    <InboxFiltersSheet
-      v-model="filtersOpen"
-      :state="state"
-      :tags="tags"
-      :teams="teams"
-      :numbers="manyNumbers ? waNumbers : []"
-      :views="saved.views.value"
-      :active-view="activeView"
-      :save-view="saveView"
-      :rename-view="renameView"
-      @change="setState"
-      @apply="applyView"
-      @remove="removeView"
-      @clear="clearFilters"
-    />
-    <MentionsSheet v-model="mentionsOpen" :name-of="nameOf" @open="openMention" />
-
-    <UiModal v-model="cancelOpen" :title="t('order.cancelTitle', { n: orderNo(cancelling?.number) })" size="sm">
-      <p class="text-body leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
-      <template #footer>
-        <UiButton variant="secondary" @click="cancelling = null">{{ t('order.keep') }}</UiButton>
-        <UiButton variant="danger" @click="cancelling && orderAction(cancelling, 'cancel')">{{ t('order.cancelYes') }}</UiButton>
-      </template>
-    </UiModal>
-  </div>
+  </UiFrame>
 </template>

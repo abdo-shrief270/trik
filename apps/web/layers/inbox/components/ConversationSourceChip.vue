@@ -37,7 +37,7 @@ const detail = computed(() => {
     <span class="inline-flex min-w-0 items-center gap-1 rounded-chip bg-info-bg px-2 py-0.5 font-semibold text-info">
       <UiIcon :name="source.kind === 'ad' ? 'megaphone' : 'link'" :size="14" />
       <span class="shrink-0">{{ t(`inbox.source.${source.kind}`) }}</span>
-      <span class="truncate font-normal" dir="auto">· {{ detail }}</span>
+      <span class="truncate font-normal">· <bdi>{{ detail }}</bdi></span>
     </span>
   </p>
 </template>

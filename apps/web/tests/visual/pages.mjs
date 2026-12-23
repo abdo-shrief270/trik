@@ -1,6 +1,6 @@
 // What the visual checks open: every page of the three apps, plus the states that only show with the right data.
 // A page is [name, url]; the screenshot is <app>/<name>[.<variant>]-<ar|en>-<1440|390>.png.
-import { FIRST_ID, WA_STATE, waTemplateId } from './mock.mjs'
+import { FIRST_ID, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
 
 const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
@@ -51,7 +51,17 @@ export const WEB = [
   ['settings-shipping-rate', '/settings/shipping'], ['settings-shipping-courier', '/settings/shipping'], ['settings-payments', '/settings/payments'], ['settings-payments-connect', '/settings/payments'], ['settings-selling', '/settings/selling'], ['settings-selling-discount', '/settings/selling'],
   ['settings-ai', '/settings/ai'], ['settings-ai-review', '/settings/ai'], ['settings-ai-question', '/settings/ai'], ['settings-costs-products', '/settings/message-costs/products'], ['settings-costs-products-new', '/settings/message-costs/products'],
   ['settings-developers', '/settings/developers'], ['settings-developers-key', '/settings/developers'], ['settings-developers-webhook', '/settings/developers'], ['settings-features', '/settings/features'],
+  // the inbox redrawn (W1, W16, W18, W19, W62–W64, X2, X3, X5, A15): the suggested reply, a payment link, blocking,
+  // the merge dialog, comments and their rules, duplicates, notifications (the panel and the page), the website chat
+  ['inbox-template', `/inbox?c=${CONVERSATION}`], ['inbox-tools', `/inbox?c=${CONVERSATION}`], ['inbox-assist', `/inbox?c=${CONVERSATION}`], ['inbox-payment', `/inbox?c=${CONVERSATION}`], ['inbox-block', `/inbox?c=${CONVERSATION}&p=customer`], ['inbox-merge', `/inbox?c=${CONVERSATION}&p=customer`],
+  ['comments', '/inbox/comments'], ['comment', `/inbox/comments?c=${CONVERSATION}`], ['comment-rule-new', `/inbox/comments?c=${CONVERSATION}`],
+  ['duplicates', '/contacts/duplicates'], ['notifications', '/notifications'], ['notifications-panel', '/inbox'], ['widget', `/widget/${WIDGET_KEY}`],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
+  // automations (W40 to W42): the list with the recipes, the builder with a step open, its phone sheet, runs, a test and versions
+  ['automations', '/automations'], ['automations-recipes', '/automations?recipes=all'], ['automation', `/automations/${ORDER}`], ['automation-step', `/automations/${ORDER}`], ['automation-add', `/automations/${ORDER}`],
+  // the guided setup (W50 to W52) and every way connecting WhatsApp can stop (W53)
+  ['setup', '/setup'], ['setup-whatsapp', '/setup?step=whatsapp'], ['setup-store', '/setup?step=store'], ['setup-payments', '/setup?step=payments'], ['setup-rules', '/setup?step=rules'], ['whatsapp-problems', '/settings/whatsapp-problems?code=number-registered-elsewhere'],
+  ['automation-runs', `/automations/${ORDER}/runs`], ['automation-run', `/automations/${ORDER}/runs`],
 ]
 
 /** Signed out. */
@@ -78,22 +88,24 @@ export const WEB_STATES = {
   // phones masked (#85: no search, no copy), team settings read-only; and a blocked customer (profile and inbox panel)
   masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours'],
   blocked: ['contact', 'inbox-customer'],
-  empty: ['settings-shipping', 'settings-payments', 'settings-selling', 'settings-ai', 'settings-costs-products', 'settings-developers', 'settings-privacy', 'settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
-  firstrun: ['home'],
+  notifyoff: ['notifications'],
+  gone: ['widget'],
+  empty: ['comments', 'duplicates', 'notifications', 'settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support', 'automations', 'automation-runs', 'campaign-consent', 'settings-shipping', 'settings-payments', 'settings-selling', 'settings-ai', 'settings-costs-products', 'settings-developers', 'settings-privacy'],
+  firstrun: ['home', 'setup', 'setup-store'],
   // reports: an agent sees only their own numbers; the month's budget nearly spent with the hard stop on (the meter,
   // the settings, and a campaign the budget refuses before it is sent)
   agentown: ['reports-agents', 'home'],
   budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
-  error: ['confirmations-settings', 'settings-risk', 'settings-shipping', 'settings-payments', 'settings-selling', 'settings-ai', 'settings-costs-products', 'settings-developers', 'settings-privacy', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
-  loading: ['confirmations-settings', 'settings-ai', 'settings-features', 'reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
-  closed: ['inbox-chat'],
+  error: ['comments', 'duplicates', 'notifications', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'campaigns', 'automations', 'automation', 'confirmations-settings', 'settings-risk', 'settings-shipping', 'settings-payments', 'settings-selling', 'settings-ai', 'settings-costs-products', 'settings-developers', 'settings-privacy'],
+  loading: ['comments', 'reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order', 'campaigns', 'campaign', 'automations', 'automation', 'confirmations-settings', 'settings-ai', 'settings-features'],
+  closed: ['inbox-chat', 'inbox-template'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
   // a campaign over the daily limit: part 1 sent, the rest waiting for tomorrow (#554)
   parts: ['campaign', 'campaigns'],
   // WhatsApp: the screen as it was (Connect WhatsApp not turned on), one number, and the provider return while it
   // connects, refused (the number is on WhatsApp elsewhere), over the plan, and connected (the test-message step)
-  walegacy: ['settings-whatsapp'],
+  walegacy: ['settings-whatsapp', 'whatsapp-problems'],
   wasingle: ['settings-whatsapp', 'inbox', 'settings-whatsapp-connect'],
   waconnecting: ['settings-whatsapp-return'],
   wafailed: ['settings-whatsapp-return'],
@@ -101,6 +113,11 @@ export const WEB_STATES = {
   waconnected: ['settings-whatsapp-return'],
   shipped: ['order'],
   book: ['order'],
+  // growth: the shared feature pages. Campaigns in a bigger plan, for an owner (W60) and for a member; Campaigns announced (M9)
+  featurelocked: ['campaigns'],
+  featuremember: ['campaigns'],
+  featuresoon: ['campaigns'],
+  featurenew: ['automations'],
 }
 
 export const ADMIN = [
@@ -133,9 +150,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'settings-profile', 'settings-security', 'settings-two-factor-code', 'settings-workspace', 'kit', 'kit-frame', 'kit-motion', 'sign-in',
-    // settings and billing (S1 to S33)
-    'confirmations-settings', 'settings-whatsapp', 'settings-stores', 'settings-risk', 'settings-shipping', 'settings-privacy', 'settings-audit', 'settings-organisation', 'settings-billing', 'settings-billing-invoice', 'settings-billing-plan', 'settings-team-invite', 'settings-team-role', 'settings-quick-replies', 'settings-quick-replies-new', 'settings-tags', 'settings-tags-new', 'settings-custom-fields', 'settings-custom-fields-new', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-team-new', 'settings-team-hours-panel', 'settings-team-hours-agent', 'settings-whatsapp-connect', 'settings-whatsapp-edit', 'settings-whatsapp-test-message', 'settings-whatsapp-templates', 'settings-whatsapp-template-new', 'settings-whatsapp-template-rejected', 'settings-whatsapp-library', 'settings-whatsapp-library-use', 'settings-chat-links', 'settings-chat-links-new', 'settings-chat-links-qr', 'settings-chat-links-button', 'settings-message-costs', 'settings-report-emails', 'settings-report-emails-new', 'settings-two-factor', 'settings-two-factor-codes', 'settings-team-new-role', 'settings-shipping-rate', 'settings-shipping-courier', 'settings-payments', 'settings-payments-connect', 'settings-selling', 'settings-selling-discount', 'settings-ai', 'settings-ai-review', 'settings-ai-question', 'settings-costs-products', 'settings-costs-products-new', 'settings-developers', 'settings-developers-key', 'settings-developers-webhook', 'settings-features'],
+  web: ['home', 'inbox', 'inbox-chat', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in', 'campaign', 'campaign-review', 'campaign-consent', 'automations', 'automation', 'automation-step', 'automation-run', 'setup-store', 'whatsapp-problems', 'settings-profile', 'settings-security', 'settings-two-factor-code', 'settings-workspace', 'confirmations-settings', 'settings-whatsapp', 'settings-stores', 'settings-risk', 'settings-shipping', 'settings-privacy', 'settings-audit', 'settings-organisation', 'settings-billing', 'settings-billing-invoice', 'settings-billing-plan', 'settings-team-invite', 'settings-team-role', 'settings-quick-replies', 'settings-quick-replies-new', 'settings-tags', 'settings-tags-new', 'settings-custom-fields', 'settings-custom-fields-new', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-team-new', 'settings-team-hours-panel', 'settings-team-hours-agent', 'settings-whatsapp-connect', 'settings-whatsapp-edit', 'settings-whatsapp-test-message', 'settings-whatsapp-templates', 'settings-whatsapp-template-new', 'settings-whatsapp-template-rejected', 'settings-whatsapp-library', 'settings-whatsapp-library-use', 'settings-chat-links', 'settings-chat-links-new', 'settings-chat-links-qr', 'settings-chat-links-button', 'settings-message-costs', 'settings-report-emails', 'settings-report-emails-new', 'settings-two-factor', 'settings-two-factor-codes', 'settings-team-new-role', 'settings-shipping-rate', 'settings-shipping-courier', 'settings-payments', 'settings-payments-connect', 'settings-selling', 'settings-selling-discount', 'settings-ai', 'settings-ai-review', 'settings-ai-question', 'settings-costs-products', 'settings-costs-products-new', 'settings-developers', 'settings-developers-key', 'settings-developers-webhook', 'settings-features'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
   landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }

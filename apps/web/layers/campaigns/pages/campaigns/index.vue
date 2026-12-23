@@ -1,14 +1,21 @@
 <script setup lang="ts">
-import { CAMPAIGN_STATUSES, campaignTone, isCampaignStatus, type Campaign } from '../../utils/campaigns'
-import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import { formatUsd, presetRange } from '../../../analytics/utils/reports'
+import { CAMPAIGN_STATUSES, campaignTotals, isCampaignStatus, type Campaign } from '../../utils/campaigns'
 
-// Campaigns, newest first. The status filter lives in the URL (?status=).
+// Campaigns, newest first (W30). The state is in the address (?status=); the side panel, or chips on a phone, choose it.
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const { can } = usePermissions()
+const { enabled } = useFeatures()
+const { timeZone } = useWorkspaceSettings()
+const whenOf = useWhen()
+const { nameOf: segmentName } = useSegments()
+const { meter } = useCostMeter()
 const toast = useToast()
+const intro = useFeatureIntro('campaigns')
+const tablet = useMediaQuery(FRAME_QUERY.tablet)
 useHead({ title: () => `${t('nav.campaigns')} · ${t('brand.name')}` })
 
 const status = computed({
@@ -18,12 +25,12 @@ const status = computed({
 const statusChip = chipModel(status)
 const chips = computed(() => [{ id: 'all', label: t('campaigns.filter.all') }, ...CAMPAIGN_STATUSES.map((s) => ({ id: s, label: t(`campaigns.status.${s}`) }))])
 
-const rows = ref<Campaign[]>([])
+// ---- the list -----------------------------------------------------------------------------------------------------
+const rows = shallowRef<Campaign[]>([])
 const next = ref<string | null>(null)
 const loading = ref(false)
 const error = ref<ApiError | null>(null)
-/** The API answers 404 where Campaigns is not rolled out for the workspace yet. */
-const unavailable = ref(false)
+let asked = 0 // only the latest request may fill the list (a quick change of state, a slow answer)
 
 async function page(cursor?: string) {
   const res = await call(useApi().GET('/campaigns', {
@@ -32,138 +39,121 @@ async function page(cursor?: string) {
   return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
 }
 async function reload() {
+  const mine = ++asked
   rows.value = []
   next.value = null
   loading.value = true
   error.value = null
-  unavailable.value = false
   try {
     const r = await page()
+    if (mine !== asked) return
     rows.value = r.data
     next.value = r.next
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) unavailable.value = true
-    else error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+    if (mine === asked) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
   } finally {
-    loading.value = false
+    if (mine === asked) loading.value = false
   }
 }
 async function loadMore() {
   if (!next.value || loading.value) return
+  const mine = asked
   loading.value = true
   try {
     const r = await page(next.value)
+    if (mine !== asked) return
     rows.value = [...rows.value, ...r.data.filter((c) => !rows.value.some((x) => x.id === c.id))]
     next.value = r.next
   } catch (e) {
     toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
   } finally {
-    loading.value = false
+    if (mine === asked) loading.value = false
   }
 }
 watch([status, () => session.workspaceId], reload, { immediate: true })
+const { cancel, cancelRest } = useCampaignCancel((c) => (rows.value = rows.value.map((x) => (x.id === c.id ? c : x))), reload)
 
-const columns = computed<TableColumn[]>(() => [
-  { id: 'name', label: t('campaigns.col.name'), primary: true },
-  { id: 'status', label: t('campaigns.col.status') },
-  { id: 'template', label: t('campaigns.col.template') },
-  { id: 'audience', label: t('campaigns.col.audience'), numeric: true },
-  { id: 'delivered', label: t('campaigns.col.delivered'), numeric: true },
-  { id: 'read', label: t('campaigns.col.read'), numeric: true },
-  { id: 'when', label: t('campaigns.col.when'), class: 'whitespace-nowrap' },
-])
-const num = (n?: number | null) => (n == null ? '—' : formatNumber(n, locale.value))
-const share = (n: number | undefined, c: Campaign) => (c.stats && c.stats.total > 0 && n !== undefined ? formatPercent(n / c.stats.total, locale.value, 0) : '')
-/** The moment that matters for the state: when it starts, started, or was last edited. */
-function when(c: Campaign): { label: string; at: string } {
-  if (c.status === 'scheduled' && c.schedule_at) return { label: t('campaigns.when.starts'), at: c.schedule_at }
-  if (c.status === 'draft') return { label: t('campaigns.when.edited'), at: c.updated_at }
-  if (c.started_at) return { label: t('campaigns.when.started'), at: c.started_at }
-  return { label: t('campaigns.when.created'), at: c.failed_at ?? c.cancelled_at ?? c.created_at }
-}
 const rowTo = (c: Campaign) => (c.status === 'draft' && can('campaigns.campaigns.create') ? { path: '/campaigns/new', query: { id: c.id } } : `/campaigns/${c.id}`)
+/** The state, with the moment that matters for it: "Sent · 18 Dec", "26 Dec, 18:00". */
+function when(c: Campaign): string {
+  const name = t(`campaigns.status.${c.status}`)
+  if (c.status === 'scheduled' && c.schedule_at) return whenOf(c.schedule_at, true)
+  if (c.status === 'completed' && c.started_at) return `${name} · ${whenOf(c.started_at)}`
+  return name
+}
+const who = (c: Campaign) => segmentName(c.audience.segment_id) ?? (c.audience.segment_id ? t('campaigns.who.segment') : t(`campaigns.who.${c.audience.purpose}`))
+
+// ---- the period's numbers (the campaign report, where reports are on) ---------------------------------------------
+const PERIODS = ['month', '30d', '90d'] as const
+const period = ref<(typeof PERIODS)[number]>('month')
+const mayReport = computed(() => enabled('reports') && can('analytics.reports.view'))
+const { data: totals, status: totalsStatus } = useAsyncData(
+  () => `campaign-totals:${session.workspaceId}:${period.value}`,
+  async () => {
+    if (!session.workspaceId || !mayReport.value) return null
+    return campaignTotals((await call(useApi().GET('/analytics/campaigns', { params: { ...inWorkspace(), query: presetRange(period.value, timeZone.value) } }))).data ?? [])
+  },
+  { watch: [() => session.workspaceId, mayReport, period, timeZone], default: () => null },
+)
+const totalsWaiting = computed(() => totalsStatus.value === 'pending' && !totals.value)
 </script>
 
 <template>
-  <UiPage width="wide">
-    <UiPageHeader :title="t('nav.campaigns')" :subtitle="t('campaigns.sub')" :help-href="helpUrl('campaigns', locale)">
-      <template v-if="!unavailable" #actions>
-        <UiButton v-if="can('contacts.consent.manage')" to="/campaigns/consent" variant="secondary" size="sm"><UiIcon name="upload" :size="16" />{{ t('consent.import.cta') }}</UiButton>
-        <UiButton v-if="can('campaigns.campaigns.create')" to="/campaigns/new" size="sm"><UiIcon name="plus" :size="16" />{{ t('campaigns.new') }}</UiButton>
-      </template>
-      <UiFilterChips v-if="!unavailable" v-model="statusChip" :label="t('campaigns.col.status')" :chips="chips" />
-    </UiPageHeader>
+  <UiFrame :title="t('nav.campaigns')">
+    <template #side><CampaignSide :current="status" /></template>
+    <template #topbar>
+      <FeatureBadge feature="campaigns" />
+      <div class="ms-auto flex items-center gap-2">
+        <UiMenu v-if="mayReport" :label="t('campaigns.period.label')" placement="end" width="w-48">
+          <template #trigger="{ toggle, attrs }"><UiFilterChip icon="calendar" :label="t(`campaigns.period.${period}`)" v-bind="attrs" @click="toggle" /></template>
+          <template #default="{ close }"><UiMenuItem v-for="p in PERIODS" :key="p" :checked="p === period" @click="close(); period = p">{{ t(`campaigns.period.${p}`) }}</UiMenuItem></template>
+        </UiMenu>
+        <UiButton v-if="can('whatsapp.templates.view')" :to="{ path: '/settings/whatsapp', query: { tab: 'templates' } }" variant="secondary" size="sm" class="max-md:hidden"><UiIcon name="note" :size="14" />{{ t('campaigns.side.templates') }}</UiButton>
+        <UiButton v-if="can('campaigns.campaigns.create')" to="/campaigns/new" icon="plus" :label="t('campaigns.new')" class="md:hidden" :disabled="session.suspended" />
+      </div>
+    </template>
 
-    <UiCard v-if="unavailable">
-      <UiEmptyState icon="megaphone" :title="t('campaigns.unavailable.title')" :body="t('campaigns.unavailable.body')">
-        <UiButton to="/support" variant="secondary" size="sm">{{ t('campaigns.unavailable.contact') }}</UiButton>
-      </UiEmptyState>
-    </UiCard>
+    <div class="flex flex-col gap-4 px-gutter py-4">
+      <FeatureNewTip v-if="intro.tip.value" feature="campaigns" @done="intro.gotIt()" />
+      <UiAlert v-if="meter" icon="card">
+        {{ t('campaigns.fees.body') }} {{ t('campaigns.fees.month') }} <strong class="font-semibold whitespace-nowrap"><bdi>{{ formatUsd(meter.month.cost_micros, locale) }}</bdi></strong>.
+        <a :href="helpUrl('costs-and-budget', locale)" target="_blank" rel="noopener" class="ms-1 text-indigo hover:underline">{{ t('campaigns.fees.how') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>
+      </UiAlert>
 
-    <UiTable
-      v-else
-      :caption="status === 'all' ? t('nav.campaigns') : t(`campaigns.status.${status}`)"
-      :columns="columns"
-      :rows="rows"
-      stack
-      :loading="loading && !rows.length"
-      :error="!!error"
-      :skeleton-rows="6"
-      :row-to="rowTo"
-      :row-label="(c) => c.name"
-      :loaded="rows.length"
-      :has-more="!!next"
-      :loading-more="loading && rows.length > 0"
-      @load-more="loadMore"
-    >
-      <template #cell-name="{ row: c }"><bdi class="font-semibold">{{ c.name }}</bdi></template>
-      <template #cell-status="{ row: c }">
-        <span class="inline-flex flex-wrap items-center gap-1.5 max-md:justify-end">
-          <UiBadge :tone="campaignTone(c.status)">{{ t(`campaigns.status.${c.status}`) }}</UiBadge>
-          <UiBadge v-if="c.status === 'scheduled' && c.deferred_for_daily_limit" tone="warning"><UiIcon name="clock" :size="13" />{{ t('campaigns.limitShort') }}</UiBadge>
-          <UiBadge v-else-if="c.status === 'scheduled' && c.deferred_for_quiet_hours" tone="warning"><UiIcon name="clock" :size="13" />{{ t('campaigns.quietShort') }}</UiBadge>
-          <UiBadge v-if="c.parts && c.parts.total > 1" tone="neutral">{{ t('campaigns.parts.badge', { current: formatNumber(c.parts.current, locale), total: formatNumber(c.parts.total, locale) }) }}</UiBadge>
-        </span>
-      </template>
-      <template #cell-template="{ row: c }">
-        <span class="block max-w-56 truncate" dir="ltr">{{ c.template.name }}</span>
-        <span class="block text-caption text-muted">{{ t(`campaigns.category.${c.template.category}`) }}</span>
-      </template>
-      <template #cell-audience="{ row: c }">{{ num(c.stats?.total ?? c.audience.count) }}</template>
-      <template #cell-delivered="{ row: c }">
-        <template v-if="c.stats">{{ num(c.stats.reached.delivered) }} <span class="text-caption text-muted">{{ share(c.stats.reached.delivered, c) }}</span></template>
-        <template v-else>—</template>
-      </template>
-      <template #cell-read="{ row: c }">
-        <template v-if="c.stats">{{ num(c.stats.reached.read) }} <span class="text-caption text-muted">{{ share(c.stats.reached.read, c) }}</span></template>
-        <template v-else>—</template>
-      </template>
-      <template #cell-when="{ row: c }">
-        <span class="text-muted">{{ when(c).label }} <bdi>{{ formatDateTime(when(c).at, locale) }}</bdi></span>
-      </template>
+      <div v-if="mayReport && (totals || totalsWaiting)" class="grid grid-cols-2 gap-3 desk:grid-cols-4">
+        <UiKpi :label="t('campaigns.kpi.delivered')" :value="totals?.delivered ?? null" :loading="totalsWaiting" :hint="t(`campaigns.period.${period}`)" />
+        <UiKpi :label="t('campaigns.kpi.read')" :value="formatPercent(totals?.readRate, locale, 0)" :loading="totalsWaiting" :hint="t('campaigns.kpi.readHint')" />
+        <UiKpi :label="t('campaigns.kpi.started')" :value="totals?.campaigns ?? null" :loading="totalsWaiting" :hint="t(`campaigns.period.${period}`)" to="/reports/campaigns" />
+        <UiKpi :label="t('campaigns.kpi.cost')" :value="formatUsd(totals?.costMicros, locale)" :loading="totalsWaiting" :hint="t('campaigns.kpi.costHint')" to="/reports/costs" />
+      </div>
 
-      <template #error>
-        <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" :no-retry="error?.status === 403" support-to="/support" @retry="reload" />
-      </template>
-      <template #empty>
-        <UiEmptyState v-if="status !== 'all'" variant="filtered" :title="t('campaigns.empty.filtered')" :body="t('campaigns.empty.filteredBody')">
-          <UiButton variant="secondary" size="sm" @click="status = 'all'">{{ t('ui.filters.clear') }}</UiButton>
-        </UiEmptyState>
-        <UiEmptyState
-          v-else
-          variant="first-run"
-          icon="megaphone"
-          :title="t('campaigns.empty.title')"
-          :body="t('campaigns.empty.body')"
-          :steps="[t('campaigns.empty.step1'), t('campaigns.empty.step2'), t('campaigns.empty.step3')]"
-          :learn-more-href="helpUrl('campaigns', locale)"
-          :learn-more-label="t('campaigns.empty.guide')"
-        >
-          <UiButton v-if="can('campaigns.campaigns.create')" to="/campaigns/new" size="sm"><UiIcon name="plus" :size="16" />{{ t('campaigns.new') }}</UiButton>
-          <UiButton v-if="can('contacts.consent.manage')" to="/campaigns/consent" variant="secondary" size="sm"><UiIcon name="upload" :size="16" />{{ t('consent.import.cta') }}</UiButton>
-          <UiButton v-if="can('whatsapp.templates.view')" to="/settings/whatsapp" variant="ghost" size="sm">{{ t('campaigns.empty.templates') }}</UiButton>
-        </UiEmptyState>
-      </template>
-    </UiTable>
-  </UiPage>
+      <UiFilterChips v-if="!tablet" v-model="statusChip" :label="t('campaigns.col.status')" :chips="chips" />
+
+      <CampaignPhoneList v-if="!tablet && rows.length" :rows="rows" :to="rowTo" :when="when" :who="who" />
+      <UiPagination v-if="!tablet && rows.length" :loaded="rows.length" :has-more="!!next" :loading="loading" @load-more="loadMore" />
+      <CampaignTable
+        v-if="tablet || !rows.length"
+        :rows="rows" :caption="status === 'all' ? t('nav.campaigns') : t(`campaigns.status.${status}`)" :loading="loading" :error="!!error" :has-more="!!next"
+        :to="rowTo" :when="when" :who="who" @load-more="loadMore" @cancel="cancel" @cancel-rest="cancelRest"
+      >
+        <template #error>
+          <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" :no-retry="error?.status === 403" support-to="/support" @retry="reload" />
+        </template>
+        <template #empty>
+          <UiEmptyState v-if="status !== 'all'" variant="filtered" :title="t('campaigns.empty.filtered')" :body="t('campaigns.empty.filteredBody')">
+            <UiButton variant="secondary" size="sm" @click="status = 'all'">{{ t('ui.filters.clear') }}</UiButton>
+          </UiEmptyState>
+          <UiEmptyState
+            v-else variant="first-run" :title="t('campaigns.empty.title')" :body="t('campaigns.empty.body')"
+            :steps="[t('campaigns.empty.step1'), t('campaigns.empty.step2'), t('campaigns.empty.step3')]" :learn-more-href="helpUrl('campaigns', locale)" :learn-more-label="t('campaigns.empty.guide')"
+          >
+            <UiButton v-if="can('campaigns.campaigns.create')" to="/campaigns/new" size="sm" :disabled="session.suspended"><UiIcon name="plus" :size="16" />{{ t('campaigns.new') }}</UiButton>
+            <UiButton v-if="can('contacts.consent.manage')" to="/campaigns/consent" variant="secondary" size="sm"><UiIcon name="upload" :size="16" />{{ t('consent.import.cta') }}</UiButton>
+            <UiButton v-if="can('whatsapp.templates.view')" to="/settings/whatsapp" variant="ghost" size="sm">{{ t('campaigns.empty.templates') }}</UiButton>
+          </UiEmptyState>
+        </template>
+      </CampaignTable>
+      <FeatureNote feature="campaigns" />
+    </div>
+  </UiFrame>
 </template>

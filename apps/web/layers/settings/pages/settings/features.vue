@@ -14,7 +14,7 @@ useHead({ title: () => `${t('settingsNav.features')} · ${t('brand.name')}` })
 const canHide = computed(() => can('workspace.workspace.update'))
 const billing = computed(() => features.enabled('billing') && can('billing.subscription.view'))
 const owner = computed(() => session.workspace?.role === 'owner')
-const { busy, tellMe, askOwner, hide } = useFeatureRequests()
+const { busy, tellMe, askOwner, hide } = useFeatureList()
 
 const lists = computed(() => featureLists(features.details.value, (id) => te(`featuresPage.names.${id}`)))
 const none = computed(() => !lists.value.on.length && !lists.value.soon.length && !lists.value.locked.length)

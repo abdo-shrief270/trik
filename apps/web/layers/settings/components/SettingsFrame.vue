@@ -67,7 +67,7 @@ const blocked = computed<'permission' | 'locked' | 'soon' | 'hidden' | null>(() 
 })
 /** The feature the blocked page is about: what "tell me" and "ask the owner" name. */
 const asked = computed(() => [props.feature ?? []].flat().find((f) => ['locked', 'coming_soon'].includes(features.view(f))) ?? null)
-const { busy, tellMe, askOwner } = useFeatureRequests()
+const { busy, told, asked: ownerAsked, tellMe, askOwner } = useFeatureRequests(() => asked.value ?? '')
 const savable = computed(() => props.dirty !== undefined && !blocked.value)
 useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
 </script>
@@ -98,8 +98,8 @@ useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
     <div v-if="$slots.tabs && !blocked" class="sticky top-0 z-sticky shrink-0 border-b border-line bg-surface px-gutter"><slot name="tabs" /></div>
     <div class="flex w-full flex-col gap-4 px-gutter py-5" :class="wide ? '' : 'max-w-5xl'" data-settings-page>
       <UiProblemState v-if="blocked" :kind="blocked">
-        <UiButton v-if="blocked === 'soon' && asked && !features.detail(asked)?.notify" size="sm" variant="secondary" :loading="busy !== null" @click="tellMe(asked)">{{ t('featuresPage.tell') }}</UiButton>
-        <UiButton v-if="blocked === 'locked' && asked && !can('billing.subscription.view') && !features.detail(asked)?.upgradeRequested" size="sm" :loading="busy !== null" @click="askOwner(asked)">{{ t('featuresPage.ask') }}</UiButton>
+        <UiButton v-if="blocked === 'soon' && asked && !told" size="sm" variant="secondary" :loading="busy" @click="tellMe">{{ t('featuresPage.tell') }}</UiButton>
+        <UiButton v-if="blocked === 'locked' && asked && !can('billing.subscription.view') && !ownerAsked" size="sm" :loading="busy" @click="askOwner">{{ t('featuresPage.ask') }}</UiButton>
         <UiButton v-if="blocked === 'locked' && can('billing.subscription.view') && features.enabled('billing')" to="/settings/billing" size="sm">{{ t('settingsUi.seePlans') }}</UiButton>
       </UiProblemState>
       <slot v-else />

@@ -1,8 +1,9 @@
 /**
- * What a member may do about a feature (feature flags v2): be told when a coming one is ready, ask the owner for one in
- * a bigger plan, and, for who manages the workspace, hide one from the team. Each refreshes useFeatures().
+ * The buttons of the features page (S30), where every row has its own: be told when a coming one is ready, ask the owner
+ * for one in a bigger plan, and hide one from the team. `busy` is the row at work. A page about one feature uses
+ * `useFeatureRequests(feature)`.
  */
-export function useFeatureRequests() {
+export function useFeatureList() {
   const { t } = useI18n()
   const { refresh } = useFeatures()
   const { busy, run } = useSettingsAction()
