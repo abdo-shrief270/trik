@@ -71,7 +71,7 @@ The website button is a round WhatsApp button in a corner of your website. A cli
 chat links, so its clicks and conversations show on that link.
 
 1. Make a chat link for it first (source **Website**).
-2. Open **Settings** › **Chat links** › **Website button**.
+2. Open **Settings** › **Website chat** › **Website button**.
 3. Choose the link, the corner (right or left), the colour (green, dark or light) and an optional greeting shown above
    the button, in Arabic and English. **Language** follows your page's language when it is **Automatic**.
 4. Save, then copy the code and paste it before `</body>` on every page of your site (in Shopify: **Online Store** ›

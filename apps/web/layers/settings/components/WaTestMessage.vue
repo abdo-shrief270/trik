@@ -57,7 +57,7 @@ async function send() {
 <template>
   <div>
     <p v-if="verified" class="flex items-center gap-2 font-semibold text-success" role="status" data-webhook="verified">
-      <UiIcon name="checkCircle" :size="18" />{{ t('whatsapp.testMessage.verified') }}
+      <UiIcon name="checkCircle" :size="16" />{{ t('whatsapp.testMessage.verified') }}
     </p>
     <template v-else>
       <form class="flex flex-wrap items-end gap-3" novalidate @submit.prevent="send">

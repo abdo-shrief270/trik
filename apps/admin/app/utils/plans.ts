@@ -99,6 +99,41 @@ export function planFieldText(f: PlanField, v: string | number | boolean | undef
   return formatNumber(v, locale)
 }
 
+// ---------- prices in the other currencies (#147): EGP is the plan's own price above ----------
+
+export const OTHER_CURRENCIES = ['SAR', 'AED', 'USD'] as const
+export type OtherCurrency = (typeof OTHER_CURRENCIES)[number]
+/** What the form holds per currency: both empty means "not sold in it". */
+export type PriceForm = Record<OtherCurrency, { monthly: string; overage: string }>
+export type PriceBody = Partial<Record<OtherCurrency, { monthly_price: number; overage_price: number } | null>>
+type Prices = Record<string, { monthly_price: number; overage_price: number } | null | undefined> | null | undefined
+
+export function priceForm(prices: Prices): PriceForm {
+  return Object.fromEntries(OTHER_CURRENCIES.map((c) => {
+    const p = prices?.[c]
+    return [c, { monthly: p ? minorUnitsToInput(p.monthly_price) : '', overage: p ? minorUnitsToInput(p.overage_price) : '' }]
+  })) as PriceForm
+}
+
+/** Only the currencies that differ; null stops selling the plan in one. A price without its overage price (or the other way) is refused by name. */
+export function priceChanges(prices: Prices, form: PriceForm): { body: PriceBody; invalid: OtherCurrency[] } {
+  const body: PriceBody = {}
+  const invalid: OtherCurrency[] = []
+  for (const c of OTHER_CURRENCIES) {
+    const before = prices?.[c] ?? null
+    const { monthly, overage } = form[c]
+    if (!monthly.trim() && !overage.trim()) {
+      if (before) body[c] = null
+      continue
+    }
+    const m = parseMinorUnits(monthly, PLAN_BOUNDS.monthly_price[1])
+    const o = parseMinorUnits(overage, PLAN_BOUNDS.overage_price[1])
+    if (m === null || o === null) { invalid.push(c); continue }
+    if (before?.monthly_price !== m || before?.overage_price !== o) body[c] = { monthly_price: m, overage_price: o }
+  }
+  return { body, invalid }
+}
+
 /** Before and after for each changed field, for the confirm step. */
 export function planDiff(p: AdminPlan, body: PlanBody, changed: readonly PlanField[]): { field: PlanField; before: string | number | boolean; after: string | number | boolean }[] {
   return changed.map((field) => ({ field, before: planValue(p, field), after: (body as Record<string, string | number | boolean>)[field]! }))

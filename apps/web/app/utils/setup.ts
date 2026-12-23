@@ -17,7 +17,7 @@ export interface SetupStep {
 
 /** In the order a new seller does them: each needs the one before (the template needs a number…). */
 export const STEP_ORDER: Omit<SetupStep, 'state'>[] = [
-  { id: 'email', icon: 'mail', to: '/settings' },
+  { id: 'email', icon: 'mail', to: '/settings/profile' },
   { id: 'whatsapp', icon: 'phone', to: '/settings/whatsapp' },
   { id: 'template', icon: 'inbox', to: '/settings/whatsapp' },
   { id: 'store', icon: 'store', to: '/settings/stores' },
@@ -25,7 +25,7 @@ export const STEP_ORDER: Omit<SetupStep, 'state'>[] = [
   // the outcome of the steps above (#51): the first order a customer confirmed on WhatsApp, or the team by hand
   { id: 'firstOrder', icon: 'checkCircle', to: '/confirmations' },
   { id: 'team', icon: 'user', to: '/settings/team', optional: true },
-  { id: 'twoFactor', icon: 'devices', to: '/settings', optional: true },
+  { id: 'twoFactor', icon: 'devices', to: '/settings/security', optional: true },
 ]
 
 export function setupSteps(states: Partial<Record<StepId, StepState>>): SetupStep[] {

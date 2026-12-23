@@ -154,9 +154,20 @@ async function act(page, job) {
     }
     await page.waitForTimeout(900)
   }
-  if (job.name === 'settings-quick-replies-new' || job.name === 'settings-tags-new') await click('main header button:not([aria-haspopup])')
-  if (job.name === 'settings-chat-links-new') await click('main header button')
-  if (job.name === 'settings-chat-links-qr') await click('main [data-chat-link] [data-qr-button]')
+  // the settings pages' panels and dialogs: what opens each one
+  const opens = {
+    'settings-quick-replies-new': '[data-new-reply]', 'settings-tags-new': '[data-new-tag]', 'settings-shipping-rate': '[data-rate]', 'settings-shipping-courier': '[data-account]', 'settings-payments-connect': '[data-new-account]',
+    'settings-selling-discount': '[data-discount]', 'settings-ai-review': '[data-ai-review]', 'settings-ai-question': '[data-new-faq]', 'settings-costs-products-new': '[data-new-cost]', 'settings-developers-key': '[data-key]', 'settings-developers-webhook': '[data-hook]', 'settings-social-rule': '[data-rule]',
+  }
+  if (opens[job.name]) await click(`main ${opens[job.name]}`)
+  if (job.name === 'settings-chat-links-new') await click('main [data-new-link]')
+  if (job.name === 'settings-chat-links-qr') await click('main [data-chat-link]')
+  // two-step sign-in: the password, then (codes) a right code
+  if (/^settings-two-factor-code/.test(job.name)) {
+    await page.locator('main input[type=password]').fill('a sample password')
+    await click('main form button[type=submit]')
+    if (job.name.endsWith('codes')) { await page.locator('#otp').fill('482013'); await page.waitForTimeout(500) }
+  }
   // team and hours
   if (job.name === 'settings-team-hours-team-new') await click('main [data-new-team]')
   if (job.name === 'settings-team-hours-agent') await click('main [data-edit-agent]')
@@ -169,21 +180,50 @@ async function act(page, job) {
   if (job.name === 'inbox-create-order') await click('main [data-create-order]')
   if (job.name === 'confirmations-drawer') await click('main [data-row-key] button')
   // settings pack: the invitation's role picker, and "Change role" with one role's "what can this role do?" open
-  if (job.name === 'settings-team-invite') await click('main section header button')
+  if (job.name === 'settings-team-invite') await click('main [data-invite]')
+  if (job.name === 'settings-team-new-role') await click('main [data-new-role]')
   if (job.name === 'settings-team-role') {
-    await click('main section ul li button')
+    if (job.viewport.phone) { await click('main [data-member-menu] button'); await click('[role=menu] [data-change-role]') } // a phone keeps it behind "⋯"
+    else await click('main [data-change-role]')
     await click('dialog[open] li:nth-child(3) button[aria-expanded]')
   }
   // billing: the plan confirmation, and HQ's "Grant credit" and "New code" dialogs
   if (job.name === 'settings-billing-plan') await click('main #plans li:last-child button:not([disabled])')
   if (job.name === 'workspace-billing-credit') await click('main [data-billing-action=credit]')
-  if (job.name === 'coupons-new') await click('main header button')
+  if (job.name === 'coupons-new') await click('main [data-new-code]') // on a desktop the form is beside the list already
+  // Trik HQ
+  if (/^(workspaces|features|users|deletions|audit)-panel$/.test(job.name)) await click('main [data-row-key] td')
+  if (job.name === 'releases-panel') await click(job.viewport.width >= 1200 ? 'main table li button[draggable=true]' : 'main section li button')
+  if (job.name === 'releases-schedule') await click('main [data-schedule-release]')
+  if (job.name === 'workspace-features-override') await click('main [data-row-key=campaigns] button')
+  if (job.name === 'workspace-suspend') {
+    if (job.viewport.phone) await click('main [aria-haspopup=menu]')
+    await click('[data-suspend]:visible')
+  }
+  if (job.name === 'feature-change') {
+    // everyone, in steps: what changed, how many workspaces it touches, and the reason it still needs
+    await page.locator('main input[type=radio][value=everyone]').first().check({ force: true })
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'feature-emergency') await click('[data-emergency]:visible')
+  if (job.name === 'plans-features-change') {
+    const boxes = page.locator('main input[type=checkbox]')
+    if ((await boxes.count()) > 1) await boxes.nth(1).click({ force: true })
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'menu') await click(job.viewport.phone ? '[data-test=hq-menu]' : '[data-test=hq-account]')
+  if (job.name === 'search') {
+    await click(job.viewport.phone ? '[data-test=hq-topbar] button:not([data-test=hq-menu])' : '[data-test=hq-search]')
+    const field = page.locator('dialog[open] input').first()
+    if (await field.count()) await field.fill('بيت')
+    await page.waitForTimeout(900)
+  }
   if (job.name === 'plans-edit' || job.name === 'plans-confirm') await click('main [data-row-key] button')
   if (job.name === 'plans-confirm') {
-    const fields = page.locator('dialog[open] form input')
+    const fields = page.locator('form#plan-form input')
     await fields.nth(2).fill('599')
     await fields.last().fill('New prices from January')
-    await click('dialog[open] footer button[type=submit]')
+    await click('button[form=plan-form]')
   }
   if (job.name === 'settings-workspace-search') {
     const search = page.locator('main input[type=search]').first()
@@ -196,7 +236,7 @@ async function act(page, job) {
   // with room on the plan, start the signup: the mock answers the demo provider (no real provider in a mock)
   if (job.name === 'settings-whatsapp-connect' && job.state === 'wasingle') await click('main [data-connect-start]:not([disabled])')
   if (job.name === 'settings-whatsapp-edit') await click('main [data-edit-number]')
-  if (job.name === 'settings-whatsapp-test-message') await click('main [data-test-message]')
+  if (job.name === 'settings-whatsapp-test-message') { await click('main [data-edit-number]'); await click('main [data-test-message]') }
   if (job.name === 'settings-whatsapp-library-use') await click('main [data-use-template]')
   if (job.name === 'settings-whatsapp-template-new' || job.name === 'settings-whatsapp-template-invalid') {
     const invalid = job.name.endsWith('invalid')

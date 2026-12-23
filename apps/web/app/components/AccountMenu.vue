@@ -59,7 +59,8 @@ async function pick(next: AgentStatus, close: (refocus?: boolean) => void) {
         </UiMenuItem>
       </template>
       <UiMenuDivider />
-      <UiMenuItem icon="user" to="/settings" @click="close(false)">{{ t('shell.profile') }}</UiMenuItem>
+      <UiMenuItem icon="user" to="/settings/profile" @click="close(false)">{{ t('shell.profile') }}</UiMenuItem>
+      <UiMenuItem icon="lock" to="/settings/security" @click="close(false)">{{ t('settingsNav.security') }}<template v-if="session.user?.two_factor" #end><UiChip tone="ok">{{ t('shell.twoStepOn') }}</UiChip></template></UiMenuItem>
       <UiMenuItem v-if="other" icon="globe" @click="setLanguage(other.code)"><span :lang="other.code">{{ other.name }}</span></UiMenuItem>
       <UiMenuItem icon="keyboard" keys="?" @click="close(); shortcuts = true">{{ t('shortcuts.title') }}</UiMenuItem>
       <div class="flex items-center justify-between gap-3 px-2.5 py-1.5">

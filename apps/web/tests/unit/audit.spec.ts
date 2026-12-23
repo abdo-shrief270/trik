@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_FILTERS, actionLabel, actionOptions, auditDetail, auditQuery, datesReversed, filterCount, type AuditActionInfo } from '../../layers/settings/utils/audit'
 import { dayBounds, todayIn, zoneOffsetLabel, zoneOffsetMinutes } from '../../layers/ui/utils/format'
@@ -105,5 +107,14 @@ describe('audit rows and filters', () => {
       expect((ar.audit.groups as Record<string, string>)[group], group).toBeTruthy()
       expect((en.audit.groups as Record<string, string>)[group], group).toBeTruthy()
     }
+  })
+})
+
+describe('the areas of the log (S29)', () => {
+  it('every group the API writes has a name in Arabic and English', () => {
+    const php = readFileSync(join(process.cwd(), '../api/modules/Workspaces/src/Domain/AuditActions.php'), 'utf8')
+    const groups = [...new Set([...php.matchAll(/^\s+'([a-z_]+)\.[a-z_]+'/gm)].map((m) => m[1]!))]
+    expect(groups.length).toBeGreaterThan(15)
+    for (const g of groups) for (const l of [ar, en]) expect((l.audit.groups as Record<string, string>)[g], g).toBeTypeOf('string')
   })
 })

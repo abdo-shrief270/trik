@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { NUMBER_COLORS, DEFAULT_NUMBER_COLOR, numberColor, numberPhone, type WaNumber } from '../utils/whatsappSetup'
+import { NUMBER_COLORS, DEFAULT_NUMBER_COLOR, numberColor, type WaNumber } from '../utils/whatsappSetup'
 
 /**
  * A number's settings in Trik (#267): the label the team reads, its colour in the inbox and the team new
  * conversations on it start in (PATCH /whatsapp/numbers/{id}).
  */
-const props = defineProps<{ number: WaNumber | null }>()
-const emit = defineEmits<{ saved: [] }>()
-const open = defineModel<boolean>({ default: false })
+const props = defineProps<{ number: WaNumber }>()
+const emit = defineEmits<{ saved: []; dirty: [boolean] }>()
 const { t } = useI18n()
 const toast = useToast()
 const { teams } = useTeams()
@@ -17,13 +16,17 @@ const color = ref<string>(DEFAULT_NUMBER_COLOR)
 const team = ref('none')
 const error = ref('')
 const saving = ref(false)
-watch(open, (v) => {
-  if (!v || !props.number) return
+let original = ''
+const snapshot = () => JSON.stringify([label.value, color.value, team.value])
+watch(() => [props.number.id, props.number.label, props.number.color, props.number.default_team_id], () => {
   label.value = props.number.label ?? ''
   color.value = numberColor(props.number.color).toUpperCase()
   team.value = props.number.default_team_id ?? 'none'
   error.value = ''
-})
+  original = snapshot()
+}, { immediate: true })
+const dirty = computed(() => snapshot() !== original)
+watch(dirty, (v) => emit('dirty', v))
 const teamOptions = computed(() => [{ value: 'none', label: t('whatsapp.list.form.noTeam') }, ...teams.value.map((x) => ({ value: x.id, label: x.name }))])
 
 const swatches = ref<HTMLButtonElement[]>([])
@@ -37,7 +40,7 @@ function onKey(e: KeyboardEvent, i: number) {
 const picked = computed(() => NUMBER_COLORS.findIndex((c) => c.hex.toUpperCase() === color.value.toUpperCase()))
 
 async function save() {
-  if (!props.number?.id || saving.value) return
+  if (!props.number.id || saving.value) return
   const value = label.value.trim()
   error.value = [...value].length > 60 ? t('whatsapp.list.form.long') : ''
   if (error.value) return
@@ -47,7 +50,8 @@ async function save() {
       params: { ...inWorkspace(), path: { number: props.number.id } },
       body: { label: value || null, color: color.value, default_team_id: team.value === 'none' ? null : team.value },
     }))
-    open.value = false
+    original = snapshot()
+    emit('dirty', false)
     toast.success(t('whatsapp.list.form.saved'))
     emit('saved')
   } catch (e) {
@@ -60,11 +64,11 @@ async function save() {
 </script>
 
 <template>
-  <UiModal v-model="open" size="md" :title="t('whatsapp.list.form.title', { number: number ? numberPhone(number) : '' })" :dismissible="!saving">
-    <form id="wa-number-form" class="space-y-5" novalidate @submit.prevent="save">
+  <SettingsCard :title="t('nav.settings')" :level="3" padded>
+    <form id="wa-number-form" class="flex flex-col gap-4" novalidate @submit.prevent="save">
       <UiInput v-model="label" dir="auto" :maxlength="60" :label="t('whatsapp.list.form.label')" :hint="t('whatsapp.list.form.labelHint')" :placeholder="t('whatsapp.list.form.labelPlaceholder')" :error="error || undefined" />
       <fieldset>
-        <legend class="mb-1.5 text-sm font-medium">{{ t('whatsapp.list.form.color') }}</legend>
+        <legend class="mb-1.5 text-caption font-medium">{{ t('whatsapp.list.form.color') }}</legend>
         <div role="radiogroup" :aria-label="t('whatsapp.list.form.color')" class="flex flex-wrap gap-1">
           <button
             v-for="(c, i) in NUMBER_COLORS"
@@ -76,21 +80,18 @@ async function save() {
             :aria-label="t(`inbox.tags.colors.${c.id}`)"
             :title="t(`inbox.tags.colors.${c.id}`)"
             :tabindex="picked === i || (picked < 0 && i === 0) ? 0 : -1"
-            class="relative flex size-7 items-center justify-center rounded-chip border-2 hit-44"
+            class="relative flex size-7 items-center justify-center rounded-pill border-2 hit-44"
             :class="picked === i ? 'border-ink' : 'border-transparent'"
             @click="color = c.hex"
             @keydown="onKey($event, i)"
           >
-            <span class="size-4 rounded-chip" :style="{ backgroundColor: c.hex }" aria-hidden="true" />
+            <span class="size-4 rounded-pill" :style="{ backgroundColor: c.hex }" aria-hidden="true" />
           </button>
         </div>
         <p class="mt-1.5 text-caption text-muted">{{ t('whatsapp.list.form.colorHint') }}</p>
       </fieldset>
       <UiSelect v-model="team" :label="t('whatsapp.list.form.team')" :hint="t(teams.length ? 'whatsapp.list.form.teamHint' : 'whatsapp.list.form.teamNone')" :options="teamOptions" :disabled="!teams.length" />
+      <UiButton class="self-start" type="submit" size="sm" variant="secondary" :disabled="!dirty" :loading="saving">{{ t('settingsUi.whatsapp.saveNumber') }}</UiButton>
     </form>
-    <template #footer>
-      <UiButton variant="secondary" :disabled="saving" @click="open = false">{{ t('ui.cancel') }}</UiButton>
-      <UiButton type="submit" form="wa-number-form" :loading="saving">{{ t('whatsapp.list.form.save') }}</UiButton>
-    </template>
-  </UiModal>
+  </SettingsCard>
 </template>

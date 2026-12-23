@@ -56,14 +56,15 @@ useShortcuts({ '?': () => (shortcuts.value = true) })
 
 // Ctrl / Cmd + 1…9 switches workspace, in the order the switcher lists them (#369). Not while typing in a field,
 // and not inside a dialog. In a browser tab the browser may keep these keys for its own tabs; the installed app gets them.
-function onWorkspaceKey(e: KeyboardEvent) {
+const mayLeave = useWorkspaceLeave()
+async function onWorkspaceKey(e: KeyboardEvent) {
   const index = workspaceShortcut(e)
   if (index === null || e.defaultPrevented) return
   if (isTypingTarget(e.target as HTMLElement | null) || document.querySelector('dialog[open]')) return
   const target = switcherOrder(session.organizations, session.workspaces)[index]
   if (!target?.id) return
   e.preventDefault()
-  if (target.id === session.workspaceId) return
+  if (target.id === session.workspaceId || !(await mayLeave())) return
   session.selectWorkspace(target.id)
   refreshNuxtData()
   toast.success(t('shell.switched', { workspace: target.name ?? '' }))

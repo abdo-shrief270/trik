@@ -4,8 +4,8 @@ import { LIBRARY_DIALECTS, LIBRARY_USES, TEMPLATE_NAME_RULE, defaultDialect, dra
 
 /**
  * The template library (#53): ready templates for what Trik sends, by use and by dialect (Egyptian Arabic, Gulf
- * Arabic, English). Each shows as the customer would see it, with what every value is. "Use this" copies it as a
- * draft for a number and opens it in the editor.
+ * Arabic, English), as a group under the workspace's own (S9). "Use this" shows it as the customer would see it, with
+ * what every value is, then copies it as a draft for a number and opens it in the editor.
  */
 const props = defineProps<{ numbers: WaNumber[] }>()
 const emit = defineEmits<{ used: [id: string] }>()
@@ -31,10 +31,13 @@ onMounted(load)
 
 const use = ref('all')
 const dialect = ref<string>(defaultDialect(locale.value))
-const useModel = computed({ get: () => use.value, set: (v: string | string[] | undefined) => (use.value = typeof v === 'string' ? v : 'all') })
-const useChips = computed(() => [{ id: 'all', label: t('whatsapp.library.allUses') }, ...LIBRARY_USES.map((u) => ({ id: u, label: t(`whatsapp.library.uses.${u}`) }))])
+const useOptions = computed(() => [{ value: 'all', label: t('whatsapp.library.allUses') }, ...LIBRARY_USES.map((u) => ({ value: u, label: t(`whatsapp.library.uses.${u}`) }))])
 const dialectOptions = computed(() => LIBRARY_DIALECTS.map((d) => ({ value: d, label: t(`whatsapp.library.dialects.${d}`) })))
 const shown = computed(() => filterLibrary(all.value, use.value === 'all' ? null : use.value, dialect.value))
+const open = ref(true)
+const showAll = ref(false)
+watch([use, dialect], () => { showAll.value = false })
+const listed = computed(() => (showAll.value ? shown.value : shown.value.slice(0, 5)))
 const v = (n: number) => `{{${n}}}`
 const variableLabel = (name: string) => (te(`whatsapp.library.variables.${name}`) ? t(`whatsapp.library.variables.${name}`) : name.replaceAll('_', ' '))
 const titleOf = (tpl: LibraryTemplate) => {
@@ -80,50 +83,37 @@ async function useIt() {
 
 <template>
   <section aria-labelledby="wa-library-title" data-template-library>
-    <header class="max-w-xl">
-      <h3 id="wa-library-title" class="flex items-center gap-1 text-title font-bold">
-        {{ t('whatsapp.library.title') }}
-        <UiHelp :title="t('whatsapp.library.title')" :text="t('whatsapp.library.help')" :href="helpUrl('template-library', locale)" />
-      </h3>
-      <p class="mt-1 text-body text-muted">{{ t('whatsapp.library.sub') }}</p>
-    </header>
-
-    <div class="mt-4 space-y-3">
-      <UiSegmented v-model="dialect" :label="t('whatsapp.library.dialect')" :options="dialectOptions" size="sm" />
-      <UiFilterChips v-model="useModel" :label="t('whatsapp.library.use')" :chips="useChips" />
-    </div>
-
-    <div v-if="loading" class="mt-4 grid gap-4 sm:grid-cols-2"><UiSkeleton v-for="n in 4" :key="n" class="h-64 w-full !rounded-card" /></div>
-    <UiErrorState v-else-if="error" class="mt-4" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" @retry="load" />
-    <UiCard v-else-if="!shown.length" class="mt-4">
-      <UiEmptyState variant="filtered" :title="t('whatsapp.library.none')">
-        <UiButton variant="secondary" size="sm" @click="use = 'all'">{{ t('ui.filters.clear') }}</UiButton>
-      </UiEmptyState>
-    </UiCard>
-    <ul v-else class="mt-4 grid gap-4 sm:grid-cols-2">
-      <li v-for="tpl in shown" :key="tpl.key" class="flex flex-col rounded-card border border-line bg-surface p-4" :data-library="tpl.key">
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div class="min-w-0">
-            <h4 class="font-bold">{{ titleOf(tpl) }}</h4>
-            <p class="text-caption text-muted">{{ t(`whatsapp.library.uses.${tpl.use_case}`) }} · {{ t(`whatsapp.manager.categoryShort.${tpl.category}`) }}</p>
+    <button type="button" class="flex w-full items-center gap-1.5 border-t border-line px-3.5 pt-3 pb-1 text-caption font-semibold text-muted" :aria-expanded="open" @click="open = !open">
+      <UiIcon :name="open ? 'chevronDown' : 'chevronRight'" :size="14" /><h3 id="wa-library-title">{{ t('settingsUi.whatsapp.ready') }}</h3><span v-if="all.length" class="ms-auto font-normal">{{ formatNumber(all.length, locale) }}</span>
+    </button>
+    <template v-if="open">
+      <div class="flex flex-col gap-2 px-3.5 pb-3">
+        <p class="text-caption text-muted">{{ t('settingsUi.whatsapp.readySub') }}</p>
+        <UiSegmented v-model="dialect" :label="t('whatsapp.library.dialect')" :options="dialectOptions" size="sm" />
+        <UiSelect v-model="use" :label="t('whatsapp.library.use')" hide-label :options="useOptions" />
+      </div>
+      <div v-if="loading" class="px-3.5 pb-3"><UiSkeletonRows shape="lines" :rows="4" /></div>
+      <UiErrorState v-else-if="error" compact :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" @retry="load" />
+      <UiEmptyState v-else-if="!shown.length" compact variant="filtered" :title="t('whatsapp.library.none')"><UiButton variant="secondary" size="sm" @click="use = 'all'">{{ t('ui.filters.clear') }}</UiButton></UiEmptyState>
+      <ul v-else>
+        <li v-for="tpl in listed" :key="tpl.key" class="border-t border-line-soft px-3.5 py-2.5" :data-library="tpl.key">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0"><p class="font-medium">{{ titleOf(tpl) }}</p><p class="text-caption text-muted">{{ t(`whatsapp.library.uses.${tpl.use_case}`) }} · {{ t(`whatsapp.manager.categoryShort.${tpl.category}`) }}</p></div>
+            <UiButton v-if="canEdit" variant="secondary" size="sm" :aria-label="t('whatsapp.library.useOne', { name: titleOf(tpl) })" data-use-template @click="pick(tpl)">{{ t('whatsapp.library.useThis') }}</UiButton>
           </div>
-        </div>
-        <WaTemplatePreview class="mt-3" compact :preview="previewTemplate(draftFromLibrary(tpl))" />
-        <dl v-if="tpl.variables?.length" class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-caption text-muted">
-          <div v-for="(variable, i) in tpl.variables" :key="variable" class="flex items-center gap-1">
-            <dt class="font-mono text-ink" dir="ltr">{{ v(i + 1) }}</dt>
-            <dd>{{ variableLabel(variable) }}</dd>
-          </div>
-        </dl>
-        <div class="mt-auto pt-4">
-          <UiButton v-if="canEdit" variant="secondary" size="sm" :aria-label="t('whatsapp.library.useOne', { name: titleOf(tpl) })" data-use-template @click="pick(tpl)">{{ t('whatsapp.library.useThis') }}</UiButton>
-        </div>
-      </li>
-    </ul>
+          <p class="mt-0.5 line-clamp-1 text-caption" :dir="previewTemplate(draftFromLibrary(tpl)).dir">{{ draftFromLibrary(tpl).body }}</p>
+        </li>
+        <li v-if="shown.length > listed.length" class="border-t border-line-soft px-3.5 py-2"><button type="button" class="relative text-caption text-indigo hit-44 hover:underline" @click="showAll = true">{{ t('settingsUi.showAll', { n: formatNumber(shown.length, locale) }) }}</button></li>
+      </ul>
+    </template>
 
     <UiModal v-model="pickOpen" size="md" :title="t('whatsapp.library.useTitle', { name: picking ? titleOf(picking) : '' })" :dismissible="!saving">
       <form id="wa-library-use" class="space-y-5" novalidate @submit.prevent="useIt">
-        <p class="text-body text-muted">{{ t('whatsapp.library.useBody') }}</p>
+        <p class="text-muted">{{ t('whatsapp.library.useBody') }}</p>
+        <WaTemplatePreview v-if="picking" compact :preview="previewTemplate(draftFromLibrary(picking))" />
+        <dl v-if="picking?.variables?.length" class="flex flex-wrap gap-x-3 gap-y-1 text-caption text-muted">
+          <div v-for="(variable, i) in picking.variables" :key="variable" class="flex items-center gap-1"><dt class="font-mono text-ink" dir="ltr">{{ v(i + 1) }}</dt><dd>{{ variableLabel(variable) }}</dd></div>
+        </dl>
         <UiAlert v-if="pickError" tone="danger" live="assertive">{{ pickError }}</UiAlert>
         <UiSelect v-if="numbers.length > 1" v-model="numberId" :label="t('whatsapp.templates.number')" :options="numberOptions" />
         <UiInput v-model="name" dir="ltr" autocomplete="off" :label="t('whatsapp.templates.name')" :hint="t('whatsapp.templates.nameRule')" :error="nameError || undefined" />
