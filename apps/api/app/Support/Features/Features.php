@@ -262,7 +262,7 @@ final class Features
         return $state;
     }
 
-    /** Drops an entry cached without the plan: the next read caches one with it. A cache that is down keeps nothing anyway. */
+    /** A new generation, reported (not thrown) when the cache is down: for a read, or after a change is settled. */
     private static function refresh(string $workspaceId): void
     {
         try {
@@ -282,20 +282,24 @@ final class Features
 
     /**
      * The workspace's plan changed (Billing, in its shard transaction): a new generation now, and again once that
-     * transaction commits.
+     * transaction commits or rolls back (a read inside it may have cached a plan that was never saved).
      */
     public static function invalidatePlan(string $workspaceId): void
     {
         Memo::forget(self::NAME.':'.$workspaceId);
         Generational::bump(self::NAME, $workspaceId);
-        DB::afterCommit(static function () use ($workspaceId): void {
-            try {
-                Memo::forget(self::NAME.':'.$workspaceId);
-                Generational::bump(self::NAME, $workspaceId);
-            } catch (Throwable $e) {
-                report($e);
-            }
-        });
+        $again = static function () use ($workspaceId): void {
+            Memo::forget(self::NAME.':'.$workspaceId);
+            self::refresh($workspaceId);
+        };
+        $connection = DB::connection()->getName();
+        $transaction = app('db.transactions')->callbackApplicableTransactions()
+            ->last(static fn ($t): bool => $t->connection === $connection);
+        if ($transaction === null) {
+            return;
+        }
+        $transaction->addCallback($again);
+        $transaction->addCallbackForRollback($again);
     }
 
     /** The name callers used before generations: the same as invalidate(). */

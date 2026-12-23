@@ -689,6 +689,19 @@ describe('what must never happen', function (): void {
         }
     });
 
+    it('forgets a plan that was never saved: read inside a change that rolled back', function (): void {
+        ffStaff($this->staff)->change('upsell', ['state' => 'plans', 'plans' => ['pro']], 'by plan');
+        putOnPlan($this->ws, 'growth');
+        app(TenantContext::class)->run($this->ws, function (): void {
+            DB::beginTransaction();
+            DB::table('billing_subscriptions')->where('workspace_id', $this->ws)->update(['plan' => 'pro']);
+            AccessCache::invalidate($this->ws);
+            expect(Features::enabled('upsell', $this->ws))->toBeTrue(); // what an event written in the change reads
+            DB::rollBack();
+        });
+        expect(Features::enabled('upsell', $this->ws))->toBeFalse();
+    });
+
     it('turns nothing on when the previous release comes back after the rollback guard', function (): void {
         $rules = ffStaff($this->staff);
         $lab = ownerWithWorkspace('Lab')['workspace'];
