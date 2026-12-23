@@ -6,6 +6,7 @@ namespace Modules\Contacts\Application;
 
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Contacts\Domain\PhoneKey;
@@ -91,6 +92,24 @@ final class Duplicates
 
             return (int) DB::selectOne("select count(*) as n from contacts_duplicates where workspace_id = ?::uuid and status = 'open'", [$ws])->n;
         });
+    }
+
+    /**
+     * The workspaces of a shard whose customers changed since their last scan (or were never scanned), longest ago first.
+     * Ids only, on the shard's owner connection.
+     *
+     * @return list<string>
+     */
+    public function due(ConnectionInterface $shard, int $limit): array
+    {
+        return array_map(fn (object $row): string => (string) ($row->id ?? ''), array_values($shard->select(<<<'SQL'
+            select w.id from workspaces w
+              left join contacts_duplicate_scans s on s.workspace_id = w.id
+             where w.suspended_at is null
+               and exists (select 1 from contacts_contacts c where c.workspace_id = w.id and c.merged_into_id is null
+                            and (s.scanned_at is null or c.updated_at >= s.scanned_at))
+             order by s.scanned_at nulls first, w.id limit ?
+            SQL, [$limit])));
     }
 
     /**
