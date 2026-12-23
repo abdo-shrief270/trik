@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Modules\Orders\Application;
 
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderItem;
+use Modules\WhatsApp\Application\NumberDirectory;
 
 /**
  * The order-tracking page's data (#289): a signed token per order (no expiry; it names the workspace, so the request
@@ -19,6 +23,8 @@ use Modules\Orders\Infrastructure\Models\OrderItem;
  */
 final class OrderTracking
 {
+    public function __construct(private readonly NumberDirectory $numbers) {}
+
     public static function token(string $orderId, ?string $workspaceId = null): string
     {
         $workspaceId ??= app(TenantContext::class)->require();
@@ -67,7 +73,58 @@ final class OrderTracking
             'tracking_url' => $order->tracking_url, 'total' => $order->total, 'currency' => $order->currency, 'payment_method' => $order->payment_method,
             'items' => $order->items->map(fn (OrderItem $i): array => ['title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity])->values()->all(),
             'placed_at' => $order->placed_at->toIso8601String(), 'delivered_at' => $order->delivered_at?->toIso8601String(),
+            'steps' => $this->steps($order),
+            'whatsapp_url' => $this->whatsAppUrl($order->number),
         ];
+    }
+
+    /**
+     * When each step happened (C1), in order: placed, confirmed, shipped, out for delivery, delivered; a step not reached
+     * yet has `at: null`. A cancelled or returned order ends with that step instead of the ones it never reached. The
+     * courier's steps come from the order's delivery timeline (the first time each status was seen; one query on
+     * `orders_events_order_idx`).
+     *
+     * @return list<array{key: string, at: string|null}>
+     */
+    private function steps(Order $order): array
+    {
+        /** @var array<string, string> $firstSeen delivery status => the first time it was recorded */
+        $firstSeen = [];
+        foreach (DB::select("select data->>'status' as status, min(created_at) as at from orders_events where order_id = ? and type = 'delivery_status' group by 1", [$order->id]) as $r) {
+            if (is_string($r->status)) {
+                $firstSeen[$r->status] = (string) $r->at;
+            }
+        }
+        $iso = fn (mixed $at): ?string => $at === null ? null : Carbon::parse($at)->toIso8601String();
+        $shipped = $order->shipped_at ?? $firstSeen[DeliveryStatus::PickedUp->value] ?? $firstSeen[DeliveryStatus::InTransit->value] ?? null;
+        $out = $firstSeen[DeliveryStatus::OutForDelivery->value] ?? null;
+        if ($out === null && $order->delivery_status === DeliveryStatus::OutForDelivery) {
+            $out = $order->delivery_status_at;
+        }
+
+        $steps = [
+            ['key' => 'placed', 'at' => $iso($order->placed_at)],
+            ['key' => 'confirmed', 'at' => $iso($order->confirmed_at)],
+            ['key' => 'shipped', 'at' => $iso($shipped)],
+            ['key' => 'out_for_delivery', 'at' => $iso($out)],
+            ['key' => 'delivered', 'at' => $iso($order->delivered_at)],
+        ];
+        $end = $order->cancelled_at !== null ? ['key' => 'cancelled', 'at' => $iso($order->cancelled_at)]
+            : ($order->returned_at !== null ? ['key' => 'returned', 'at' => $iso($order->returned_at)] : null);
+        if ($end !== null) {
+            $steps = [...array_values(array_filter($steps, fn (array $s): bool => $s['at'] !== null && $s['key'] !== 'delivered')), $end];
+        }
+
+        return $steps;
+    }
+
+    /** The shop's WhatsApp chat (wa.me, its first connected number; never a number from the request), or null. */
+    private function whatsAppUrl(string $orderNumber): ?string
+    {
+        $id = $this->numbers->defaultNumberId();
+        $digits = $id === null ? null : $this->numbers->phoneDigits($id);
+
+        return $digits === null ? null : 'https://wa.me/'.$digits.'?text='.rawurlencode($orderNumber);
     }
 
     /** @return non-empty-list<string> */
