@@ -37,7 +37,7 @@ export const WEB = [
   ['settings-whatsapp-template-rejected', `/settings/whatsapp?tab=templates&template=${waTemplateId('winter_offer_ar')}`],
   ['settings-whatsapp-library', '/settings/whatsapp?tab=library'], ['settings-whatsapp-library-use', '/settings/whatsapp?tab=library'],
   // click-to-chat (#139, #243): the links with their numbers, a new link, a QR code, the website button
-  ['settings-chat-links', '/settings/chat-links'], ['settings-chat-links-new', '/settings/chat-links'], ['settings-chat-links-qr', '/settings/chat-links'], ['settings-chat-links-button', '/settings/chat-links?tab=button'],
+  ['settings-chat-links', '/settings/chat-links'], ['settings-chat-links-new', '/settings/chat-links'], ['settings-chat-links-qr', '/settings/chat-links'], ['settings-chat-links-button', '/settings/website-chat'],
   // reports and costs (#140–#145, #133–#136, #125, #226, #227): the dashboard, the funnel, the team, campaign results and
   // one campaign's, the cost report; the budget and report emails in settings (and the schedule dialog); the review
   // step of a campaign with its cost estimate

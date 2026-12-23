@@ -274,7 +274,8 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'whatsapp', to: '/settings/whatsapp', icon: 'chat', permission: 'whatsapp.numbers.view' },
       { id: 'stores', to: '/settings/stores', icon: 'store', permission: 'commerce.stores.view', feature: 'commerce' },
       { id: 'social', to: '/settings/social', icon: 'users', permission: 'channels.accounts.view', anyFeature: ['instagram', 'messenger'] },
-      { id: 'widget', to: '/settings/website-chat', icon: 'help', permission: 'channels.accounts.view', feature: 'webchat' },
+      // the chat widgets (the `webchat` feature) and the plain WhatsApp button, which every workspace has
+      { id: 'widget', to: '/settings/website-chat', icon: 'chat', permission: 'channels.links.view' },
       // tracked chat links, their QR codes and the website button (#139, #243)
       { id: 'chatLinks', to: '/settings/chat-links', icon: 'link', permission: 'channels.links.view' },
     ],

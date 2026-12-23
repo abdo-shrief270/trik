@@ -172,34 +172,34 @@ defineExpose({ start })
 
 <template>
   <section class="rounded-card border border-line bg-surface" aria-labelledby="wa-connect-title" :data-stage="stage">
-    <header class="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-6">
+    <header class="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-4">
       <div class="min-w-0">
-        <h3 id="wa-connect-title" class="text-title font-bold">{{ t('whatsapp.onboard.title') }}</h3>
+        <h3 id="wa-connect-title" class="text-title font-semibold">{{ t('whatsapp.onboard.title') }}</h3>
         <p class="mt-1 text-body text-muted">{{ t('whatsapp.onboard.sub') }}</p>
       </div>
       <UiButton v-if="closable && (stage === 'intro' || stage === 'failed')" variant="ghost" size="sm" @click="emit('close')">{{ t('ui.close') }}</UiButton>
     </header>
 
-    <ol class="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-b border-line px-5 pb-4 text-caption sm:px-6" :aria-label="t('whatsapp.onboard.stepsLabel')">
+    <ol class="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-b border-line px-5 pb-4 text-caption sm:px-4" :aria-label="t('whatsapp.onboard.stepsLabel')">
       <li v-for="s in steps" :key="s.n" class="flex items-center gap-2" :aria-current="s.state === 'current' ? 'step' : undefined">
         <span
-          class="grid size-6 shrink-0 place-items-center rounded-chip text-xs font-bold"
-          :class="s.state === 'done' ? 'bg-success-bg text-success' : s.state === 'current' ? 'bg-indigo text-white' : 'bg-ink/[.06] text-muted'"
+          class="grid size-6 shrink-0 place-items-center rounded-chip text-caption font-semibold"
+          :class="s.state === 'done' ? 'bg-success-bg text-success' : s.state === 'current' ? 'bg-indigo text-white' : 'bg-surface-sunken text-muted'"
         >
           <UiIcon v-if="s.state === 'done'" name="check" :size="14" />
           <span v-else dir="ltr">{{ s.n }}</span>
         </span>
-        <span :class="s.state === 'current' ? 'font-bold text-ink' : 'text-muted'">{{ s.label }}</span>
+        <span :class="s.state === 'current' ? 'font-semibold text-ink' : 'text-muted'">{{ s.label }}</span>
       </li>
     </ol>
 
-    <div class="px-5 py-5 sm:px-6">
+    <div class="px-5 py-5 sm:px-4">
       <!-- 1. what is needed -->
       <template v-if="stage === 'intro' || stage === 'starting'">
-        <h4 class="font-bold">{{ t('whatsapp.onboard.need.title') }}</h4>
+        <h4 class="font-semibold">{{ t('whatsapp.onboard.need.title') }}</h4>
         <ul class="mt-3 space-y-3">
           <li v-for="k in ['number', 'facebook', 'details'] as const" :key="k" class="flex gap-3">
-            <span class="grid size-9 shrink-0 place-items-center rounded-control bg-indigo-soft text-indigo"><UiIcon :name="k === 'number' ? 'phone' : k === 'facebook' ? 'building' : 'note'" :size="18" /></span>
+            <span class="grid size-9 shrink-0 place-items-center rounded-control bg-indigo-soft text-indigo"><UiIcon :name="k === 'number' ? 'phone' : k === 'facebook' ? 'building' : 'note'" :size="16" /></span>
             <span class="min-w-0">
               <span class="block font-semibold">{{ t(`whatsapp.onboard.need.${k}.title`) }}</span>
               <span class="block text-body text-muted">{{ t(`whatsapp.onboard.need.${k}.body`) }}</span>
@@ -232,7 +232,7 @@ defineExpose({ start })
       <div v-else-if="stage === 'provider' || stage === 'completing'" class="flex items-start gap-3" role="status">
         <UiSpinner class="mt-0.5 shrink-0 text-indigo" />
         <div class="min-w-0">
-          <p class="font-bold">{{ t(stage === 'provider' ? 'whatsapp.onboard.provider.title' : 'whatsapp.onboard.completing.title', { provider: providerName }) }}</p>
+          <p class="font-semibold">{{ t(stage === 'provider' ? 'whatsapp.onboard.provider.title' : 'whatsapp.onboard.completing.title', { provider: providerName }) }}</p>
           <p class="mt-1 text-body text-muted">{{ t(stage === 'provider' ? 'whatsapp.onboard.provider.body' : 'whatsapp.onboard.completing.body') }}</p>
         </div>
       </div>
@@ -252,9 +252,9 @@ defineExpose({ start })
       <!-- it did not work: why, and what to do next -->
       <div v-else-if="stage === 'failed' && failure" role="alert" :data-failure="failure.code">
         <div class="flex items-start gap-3">
-          <span class="grid size-9 shrink-0 place-items-center rounded-control bg-danger-bg text-danger"><UiIcon name="alert" :size="18" /></span>
+          <span class="grid size-9 shrink-0 place-items-center rounded-control bg-danger-bg text-danger"><UiIcon name="alert" :size="16" /></span>
           <div class="min-w-0">
-            <p class="font-bold">{{ failureText.title }}</p>
+            <p class="font-semibold">{{ failureText.title }}</p>
             <p class="mt-1 text-body">{{ failureText.body }}</p>
             <p class="mt-2 text-body text-muted"><span class="font-semibold text-ink">{{ t('whatsapp.onboard.next') }}</span> {{ failureText.next }}</p>
           </div>
@@ -273,17 +273,17 @@ defineExpose({ start })
       <!-- 3. connected: check that messages arrive -->
       <div v-else-if="stage === 'connected'">
         <div class="flex items-start gap-3" role="status">
-          <span class="grid size-9 shrink-0 place-items-center rounded-control bg-success-bg text-success"><UiIcon name="checkCircle" :size="18" /></span>
+          <span class="grid size-9 shrink-0 place-items-center rounded-control bg-success-bg text-success"><UiIcon name="checkCircle" :size="16" /></span>
           <div class="min-w-0">
-            <p class="font-bold">{{ t('whatsapp.connected') }}</p>
+            <p class="font-semibold">{{ t('whatsapp.connected') }}</p>
             <p v-if="liveNumber" class="mt-1 text-body text-muted">
               <bdi>{{ numberName(liveNumber) }}</bdi>
               <template v-if="liveNumber.label"> · <span dir="ltr">{{ numberPhone(liveNumber) }}</span></template>
             </p>
           </div>
         </div>
-        <div v-if="liveNumber" class="mt-5 rounded-control border border-line bg-paper p-4">
-          <h4 class="font-bold">{{ t('whatsapp.testMessage.title') }}</h4>
+        <div v-if="liveNumber" class="mt-5 rounded-control border border-line bg-surface-sunken p-4">
+          <h4 class="font-semibold">{{ t('whatsapp.testMessage.title') }}</h4>
           <p class="mt-1 mb-3 text-body text-muted">{{ t(liveNumber.webhook_verified_at ? 'whatsapp.testMessage.doneBody' : 'whatsapp.testMessage.body') }}</p>
           <WaTestMessage :number="liveNumber" />
         </div>

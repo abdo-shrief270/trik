@@ -21,7 +21,7 @@ const id = useId()
 <template>
   <section class="min-w-0 scroll-mt-14 rounded-card border bg-surface" :class="tone === 'danger' ? 'border-danger/40' : 'border-line'" :aria-labelledby="title ? id : undefined">
     <header v-if="title || $slots.actions" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-4 py-3">
-      <div class="min-w-0 flex-1 basis-52">
+      <div class="min-w-0 flex-1 basis-32">
         <component :is="`h${level}`" v-if="title" :id="id" class="text-title font-semibold">{{ title }}</component>
         <p v-if="description || $slots.description" class="mt-0.5 text-caption text-muted"><slot name="description">{{ description }}</slot></p>
       </div>

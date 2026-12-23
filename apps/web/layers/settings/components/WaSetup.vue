@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { RETURN_PARAMS, limitReached, numberName, readPending, sortNumbers, type WaNumber } from '../utils/whatsappSetup'
+import type { TableColumn } from '../../ui/components/UiTable.vue'
+import { RETURN_PARAMS, accountKey, accountTone, alertTone, limitReached, numberColor, numberName, numberPhone, openAlerts, qualityKey, qualityTone, readPending, sortNumbers, tierUsage, type NumberAlert, type NumberHealth, type WaNumber } from '../utils/whatsappSetup'
+import type { EditorSide } from '../utils/whatsappTemplates'
 
 /**
- * Settings › WhatsApp where "Connect WhatsApp" is on (the `whatsapp_onboarding` feature): the numbers with their
- * health and the test number, the template manager and the template library. The tab is in the URL (?tab=).
+ * S8 and S9, Settings › WhatsApp where "Connect WhatsApp" is on (the `whatsapp_onboarding` feature): the numbers with
+ * their health (one opens in the end panel), WhatsApp's alerts, the test number, and the templates with the ready ones
+ * beside them. The tab is in the URL (?tab=; the older ?tab=library leads to the ready templates).
  */
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const confirm = useConfirm()
 const session = useSessionStore()
 const { can } = usePermissions()
 const { numbers, active, limit, loaded, failed, reload } = useWhatsAppNumbers()
@@ -27,12 +31,18 @@ const testNumber = computed(() => active.value.find((n) => n.test) ?? null)
 const full = computed(() => limitReached(limit.value))
 
 // ---- tabs
-const TABS = ['numbers', 'templates', 'library'] as const
-const tabs = computed(() => TABS.filter((id) => id === 'numbers' || (canTemplates.value && active.value.length > 0)).map((id) => ({ id, label: t(`whatsapp.tabs.${id}`) })))
-const tab = computed<string>({
-  get: () => (tabs.value.some((x) => x.id === route.query.tab) ? (route.query.tab as string) : 'numbers'),
-  set: (v) => void router.replace({ query: { ...route.query, tab: v === 'numbers' ? undefined : v, template: undefined } }),
-})
+const templateCount = ref<number | null>(null)
+const tab = computed(() => (canTemplates.value && (route.query.tab === 'templates' || route.query.tab === 'library') ? 'templates' : 'numbers'))
+const tabs = computed(() => [
+  { id: 'numbers', label: t('whatsapp.tabs.numbers'), count: real.value.length },
+  ...(canTemplates.value ? [{ id: 'templates', label: t('whatsapp.tabs.templates'), ...(templateCount.value === null ? {} : { count: templateCount.value }) }] : []),
+])
+async function go(id: string) {
+  await router.replace({ query: { ...route.query, tab: id === 'numbers' ? undefined : id, template: undefined } })
+}
+const canEditTemplates = computed(() => can('whatsapp.templates.manage'))
+const side = ref<EditorSide | null>(null)
+watch(tab, () => { side.value = null })
 
 // ---- connect: open on a first run, on a provider return, or when asked
 const returning = RETURN_PARAMS.some((k) => typeof route.query[k] === 'string')
@@ -53,8 +63,17 @@ const resumable = ref(false)
 onMounted(() => (resumable.value = !returning && !!readPending(window.sessionStorage, session.workspaceId ?? '')))
 
 // ---- one number's dialogs
-const editing = ref<WaNumber | null>(null)
-const editOpen = computed({ get: () => !!editing.value, set: (v) => { if (!v) editing.value = null } })
+const openId = ref<string | null>(null)
+const opened = computed(() => numbers.value.find((n) => n.id === openId.value) ?? null)
+const panel = ref(false)
+const formDirty = ref(false)
+useUnsavedGuard(() => formDirty.value)
+async function openNumber(id: string | null) {
+  if (formDirty.value && id !== openId.value && !(await confirm({ title: t('settingsUi.leave.title'), body: t('settingsUi.leave.body'), confirmLabel: t('settingsUi.leave.confirm'), cancelLabel: t('settingsUi.leave.stay'), tone: 'danger' }))) return
+  formDirty.value = false
+  openId.value = id
+  panel.value = id !== null
+}
 const testing = ref<WaNumber | null>(null)
 const testOpen = computed({ get: () => !!testing.value, set: (v) => { if (!v) testing.value = null } })
 const disconnecting = ref<WaNumber | null>(null)
@@ -68,6 +87,7 @@ async function disconnect() {
     await call(useApi().DELETE('/whatsapp/numbers/{number}', { params: { ...inWorkspace(), path: { number: n.id } } }))
     toast.success(t('whatsapp.disconnected', { number: numberName(n) }))
     disconnecting.value = null
+    openId.value = null
     await reload()
   } catch (e) {
     toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
@@ -76,16 +96,80 @@ async function disconnect() {
   }
 }
 
-// ---- health: a live alert refreshes the cards; a slow poll while live updates are down
-const tick = ref(0)
+// ---- health: every connected number's, for the table, the alerts and the panel. A live alert reads it again; a
+// slow poll while live updates are down.
+const health = ref<Record<string, NumberHealth>>({})
+const healthFailed = ref<Record<string, boolean>>({})
+const refreshing = ref(false)
+const watched = computed(() => active.value.filter((n) => n.id && !n.test).map((n) => n.id!))
+async function loadHealth() {
+  await Promise.all(watched.value.map(async (id) => {
+    try {
+      const data = (await call(useApi().GET('/whatsapp/numbers/{number}/health', { params: { ...inWorkspace(), path: { number: id } } }))).data
+      health.value = { ...health.value, [id]: data }
+      healthFailed.value = { ...healthFailed.value, [id]: false }
+    } catch {
+      healthFailed.value = { ...healthFailed.value, [id]: !health.value[id] }
+    }
+  }))
+}
+watch(() => watched.value.join(), () => void loadHealth(), { immediate: true })
+async function refreshHealth(id: string) {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    const data = (await call(useApi().POST('/whatsapp/numbers/{number}/health', { params: { ...inWorkspace(), path: { number: id } } }))).data
+    health.value = { ...health.value, [id]: data }
+    toast.success(t('whatsapp.health.refreshed'))
+  } catch (e) {
+    toast.error(t(e instanceof ApiError && e.status === 429 ? 'whatsapp.health.refreshWait' : e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
+  } finally {
+    refreshing.value = false
+  }
+}
 const bump = settle(() => {
-  tick.value++
+  void loadHealth()
   void reload()
 }, 600)
 onRealtime((e) => (e.type === 'whatsapp.number_alert' || e.type === 'resync') && bump())
 let poll: ReturnType<typeof setInterval> | undefined
 onMounted(() => (poll = setInterval(() => !realtimeConnected.value && document.visibilityState === 'visible' && bump(), 60_000)))
 onBeforeUnmount(() => clearInterval(poll))
+
+// ---- alerts of every number, newest first; dismissing hides one for this person, on all their devices (#556)
+const alerts = computed(() => openAlerts(active.value, health.value))
+function alertText(a: NumberAlert, n: WaNumber): string {
+  const d = (a.data ?? {}) as Record<string, unknown>
+  const num = (v: unknown) => formatNumber(typeof v === 'number' ? v : 0, locale.value)
+  const q = (v: unknown) => t(`whatsapp.health.quality.${qualityKey(typeof v === 'string' ? v : '')}`)
+  return t(`whatsapp.health.alerts.${a.kind}.body`, { used: num(d.used), limit: num(d.limit), from: q(d.from), to: q(d.to), name: typeof d.verified_name === 'string' ? d.verified_name : n.verified_name ?? '' })
+}
+const dismissing = ref<string | null>(null)
+async function dismiss(n: WaNumber, a: NumberAlert) {
+  dismissing.value = a.id
+  try {
+    await call(useApi().POST('/whatsapp/numbers/{number}/alerts/{alert}/dismiss', { params: { ...inWorkspace(), path: { number: n.id!, alert: a.id } } }))
+    const h = health.value[n.id!]
+    if (h) health.value = { ...health.value, [n.id!]: { ...h, alerts: (h.alerts ?? []).map((x) => (x.id === a.id ? { ...x, dismissed: true } : x)) } }
+  } catch (e) {
+    toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
+  } finally {
+    dismissing.value = null
+  }
+}
+
+// ---- the table
+const summaryOf = (n: WaNumber) => health.value[n.id ?? ''] ?? n.health ?? null
+const usageOf = (n: WaNumber) => tierUsage(health.value[n.id ?? ''] ?? { messaging_tier: n.health?.messaging_tier })
+const DOT = { success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', neutral: 'bg-muted' } as Record<string, string>
+const columns = computed<TableColumn[]>(() => [
+  { id: 'number', label: t('settingsUi.whatsapp.number'), primary: true },
+  { id: 'team', label: t('settingsUi.whatsapp.team') },
+  { id: 'quality', label: t('whatsapp.health.qualityLabel') },
+  { id: 'used', label: t('settingsUi.whatsapp.used') },
+  { id: 'account', label: t('whatsapp.health.accountLabel') },
+  { id: 'messages', label: t('settingsUi.whatsapp.messages') },
+])
 
 const limitText = computed(() => {
   const l = limit.value
@@ -96,74 +180,104 @@ const limitText = computed(() => {
 </script>
 
 <template>
-  <div>
-    <header>
-      <h2 class="text-h2 font-bold">{{ t('whatsapp.title') }}</h2>
-      <p class="mt-1 max-w-2xl text-body text-muted">{{ t('whatsapp.setupSub') }}</p>
-    </header>
+  <SettingsFrame v-model:aside-open="panel" :subtitle="t(tab === 'templates' ? 'whatsapp.templates.sub' : 'settingsUi.whatsapp.sub')" wide permission="whatsapp.numbers.view" :panel="tab === 'numbers'" :aside-label="t('settingsUi.whatsapp.number')">
+    <template #actions>
+      <UiButton v-if="tab === 'numbers' && canManage && !showConnect && numbers.length" data-add-number @click="connectOpen = true"><UiIcon name="plus" :size="16" />{{ t('whatsapp.list.add') }}</UiButton>
+      <UiButton v-if="tab === 'templates' && canEditTemplates" data-new-template @click="router.replace({ query: { ...route.query, template: 'new' } })"><UiIcon name="plus" :size="16" />{{ t('whatsapp.templates.new') }}</UiButton>
+    </template>
+    <template v-if="tabs.length > 1" #tabs><UiTabs id="wa" :model-value="tab" :label="t('whatsapp.tabs.label')" :tabs="tabs" @update:model-value="go($event ?? 'numbers')" /></template>
 
-    <UiTabs v-if="tabs.length > 1" id="wa" v-model="tab" class="mt-5" :label="t('whatsapp.tabs.label')" :tabs="tabs" />
+    <div v-if="tab === 'numbers'" :id="tabPanelId('wa', 'numbers')" :role="tabs.length > 1 ? 'tabpanel' : undefined" :aria-labelledby="tabs.length > 1 ? tabDomId('wa', 'numbers') : undefined" class="flex flex-col gap-4">
+      <div v-if="!loaded" class="flex flex-col gap-4"><UiSkeleton v-for="n in 2" :key="n" class="h-40 w-full !rounded-card" /></div>
+      <UiErrorState v-else-if="failed && !numbers.length" :message="t('whatsapp.list.failed')" @retry="reload" />
+      <template v-else>
+        <WaConnectFlow
+          v-if="showConnect"
+          :limit="limit"
+          :closable="real.some((n) => n.status === 'active')"
+          :has-test-number="!!testNumber"
+          @connected="onConnected"
+          @close="closeConnect"
+          @templates="closeConnect(); go('templates')"
+        />
+        <p v-if="showConnect && resumable && !connecting" class="-mt-2 text-caption text-muted">{{ t('whatsapp.onboard.resumable') }}</p>
+        <UiEmptyState v-if="!canManage && !numbers.length" icon="phone" :title="t('whatsapp.list.noneTitle')" :body="t('whatsapp.list.noneReadOnly')" />
 
-    <div :id="tabPanelId('wa', tab)" :role="tabs.length > 1 ? 'tabpanel' : undefined" :aria-labelledby="tabs.length > 1 ? tabDomId('wa', tab) : undefined" class="mt-6">
-      <template v-if="tab === 'numbers'">
-        <div v-if="!loaded" class="space-y-4"><UiSkeleton v-for="n in 2" :key="n" class="h-40 w-full !rounded-card" /></div>
-        <UiErrorState v-else-if="failed && !numbers.length" :message="t('whatsapp.list.failed')" @retry="reload" />
-        <div v-else class="space-y-5">
-          <WaConnectFlow
-            v-if="showConnect"
-            :limit="limit"
-            :closable="real.some((n) => n.status === 'active')"
-            :has-test-number="!!testNumber"
-            @connected="onConnected"
-            @close="closeConnect"
-            @templates="closeConnect(); tab = 'templates'"
-          />
-          <p v-if="showConnect && resumable && !connecting" class="-mt-2 text-caption text-muted">{{ t('whatsapp.onboard.resumable') }}</p>
+        <SettingsCard v-if="numbers.length" :title="t('whatsapp.numbers')">
+          <template v-if="limitText" #description>
+            <span data-limit :class="full ? 'font-medium text-warning' : ''">{{ limitText }}.</span> {{ t('settingsUi.whatsapp.testFree') }}
+            <NuxtLink v-if="limit?.source === 'plan' && can('billing.subscription.view')" to="/settings/billing" class="text-indigo hover:underline">{{ t('settingsUi.seePlans') }}</NuxtLink>
+          </template>
+          <UiTable class="border-0" :caption="t('whatsapp.numbers')" :columns="columns" :rows="sorted" stack :stack-below="700" clickable :current="openId" @row-click="openNumber($event.id ?? null)">
+            <template #cell-number="{ row }">
+              <span class="flex min-w-0 items-center gap-2.5" :data-number="row.id">
+                <span class="size-2 shrink-0 rounded-pill" :style="{ backgroundColor: numberColor(row.color) }" aria-hidden="true" />
+                <span class="min-w-0">
+                  <button type="button" class="relative block max-w-full truncate text-start font-medium hit-44 hover:text-indigo" data-edit-number @click="openNumber(row.id ?? null)"><bdi :dir="row.label ? 'auto' : 'ltr'">{{ numberName(row) }}</bdi></button>
+                  <span v-if="row.label" class="block text-caption font-normal text-muted" dir="ltr">{{ numberPhone(row) }}</span>
+                </span>
+              </span>
+            </template>
+            <template #cell-team="{ row }"><span :class="teamNameOf(row.default_team_id) ? '' : 'text-muted'">{{ teamNameOf(row.default_team_id) ?? t('whatsapp.list.noTeam') }}</span></template>
+            <template #cell-quality="{ row }">
+              <span v-if="row.test || row.status !== 'active'" class="text-muted">—</span>
+              <span v-else class="inline-flex items-center gap-1.5 font-medium" :data-quality="qualityKey(summaryOf(row)?.quality_rating)"><span class="size-2 rounded-pill" :class="DOT[qualityTone(summaryOf(row)?.quality_rating)]" aria-hidden="true" />{{ t(`whatsapp.health.quality.${qualityKey(summaryOf(row)?.quality_rating)}`) }}</span>
+            </template>
+            <template #cell-used="{ row }">
+              <span v-if="row.test" class="text-caption text-muted">{{ t('settingsUi.whatsapp.never') }}</span>
+              <span v-else-if="row.status !== 'active'" class="text-muted">—</span>
+              <span v-else class="block min-w-28">
+                <span class="text-caption">{{ typeof usageOf(row).limit === 'number' ? t('whatsapp.health.usedOf', { used: formatNumber(usageOf(row).used, locale), limit: formatNumber(usageOf(row).limit!, locale) }) : t('whatsapp.health.usedOnly', { used: formatNumber(usageOf(row).used, locale) }) }}</span>
+                <UiProgress v-if="typeof usageOf(row).limit === 'number'" class="mt-1" :value="Math.round(Math.min(usageOf(row).share ?? 0, 1) * 100)" :tone="usageOf(row).level === 'near' ? 'warning' : usageOf(row).level === 'full' ? 'danger' : undefined" :label="t('settingsUi.whatsapp.used')" />
+              </span>
+            </template>
+            <template #cell-account="{ row }">
+              <UiChip v-if="row.test" data-test-badge>{{ t('whatsapp.list.test') }}</UiChip>
+              <UiChip v-else-if="row.status !== 'active'">{{ t('whatsapp.status.disconnected') }}</UiChip>
+              <UiChip v-else :tone="CHIP[accountTone(summaryOf(row)?.account_status)] ?? 'mute'">{{ t(`whatsapp.health.account.${accountKey(summaryOf(row)?.account_status)}`) }}</UiChip>
+            </template>
+            <template #cell-messages="{ row }">
+              <UiChip v-if="row.webhook_verified_at" tone="ok" data-webhook="verified">{{ t('settingsUi.whatsapp.arrive') }}</UiChip>
+              <UiChip v-else-if="row.status === 'active' && !row.test" tone="warn" data-webhook="unverified">{{ t('settingsUi.whatsapp.unchecked') }}</UiChip>
+              <span v-else class="text-muted">—</span>
+            </template>
+          </UiTable>
+        </SettingsCard>
 
-          <UiCard v-if="!canManage && !numbers.length">
-            <UiEmptyState icon="phone" :title="t('whatsapp.list.noneTitle')" :body="t('whatsapp.list.noneReadOnly')" />
-          </UiCard>
+        <SettingsCard v-if="alerts.length" :title="t('settingsUi.whatsapp.alerts')" :description="t('settingsUi.whatsapp.alertsSub')" data-alerts>
+          <template #actions><UiChip tone="bad">{{ t('settingsUi.whatsapp.openAlerts', { n: formatNumber(alerts.length, locale) }) }}</UiChip></template>
+          <div v-for="{ alert, number: n } in alerts" :key="alert.id" class="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-3">
+            <UiChip :tone="CHIP[alertTone(alert.kind)] ?? 'warn'">{{ t(`whatsapp.health.alerts.${alert.kind}.title`) }}</UiChip>
+            <p class="min-w-0 flex-1 basis-60"><bdi class="font-medium">{{ numberName(n) }}</bdi> · {{ alertText(alert, n) }}<span v-if="alert.created_at" class="block text-caption text-muted">{{ relativeTime(alert.created_at, locale) }}</span></p>
+            <UiButton v-if="alert.kind === 'quality_dropped' && canTemplates" size="sm" variant="secondary" @click="go('templates')">{{ t('settingsUi.whatsapp.seeTemplates') }}</UiButton>
+            <UiButton icon="x" size="sm" variant="ghost" :loading="dismissing === alert.id" :label="`${t('ui.dismiss')}: ${t(`whatsapp.health.alerts.${alert.kind}.title`)}`" @click="dismiss(n, alert)" />
+          </div>
+        </SettingsCard>
 
-          <section v-if="numbers.length" aria-labelledby="wa-numbers-title">
-            <header class="flex flex-wrap items-end justify-between gap-3">
-              <div class="min-w-0">
-                <h3 id="wa-numbers-title" class="text-title font-bold">{{ t('whatsapp.numbers') }}</h3>
-                <p v-if="limitText" class="mt-0.5 text-body" :class="full ? 'font-semibold text-warning' : 'text-muted'" data-limit>
-                  {{ limitText }}
-                  <NuxtLink v-if="full && limit?.source === 'plan'" to="/settings/billing" class="ms-1 font-semibold text-indigo hover:underline">{{ t('whatsapp.onboard.actions.billing') }}</NuxtLink>
-                </p>
-              </div>
-              <UiButton v-if="canManage && !showConnect" data-add-number @click="connectOpen = true"><UiIcon name="plus" :size="16" />{{ t('whatsapp.list.add') }}</UiButton>
-            </header>
-            <ul class="mt-4 space-y-4">
-              <li v-for="n in sorted" :key="n.id">
-                <WaNumberCard :number="n" :can-manage="canManage" :team-name="teamNameOf(n.default_team_id)" :tick="tick" @edit="editing = n" @test="testing = n" @disconnect="disconnecting = n" />
-              </li>
-            </ul>
-          </section>
-
-          <WaTestNumber v-if="canManage || testNumber" :number="testNumber" :can-manage="canManage" @created="reload" />
-        </div>
+        <WaTestNumber v-if="canManage || testNumber" :number="testNumber" :can-manage="canManage" @created="reload" />
       </template>
-
-      <WaTemplates v-else-if="tab === 'templates'" :numbers="active" @library="tab = 'library'" />
-      <WaTemplateLibrary v-else :numbers="active" @used="(id) => router.replace({ query: { ...route.query, tab: 'templates', template: id } })" />
     </div>
-
-    <WaNumberForm v-model="editOpen" :number="editing" @saved="reload" />
+    <WaTemplates v-else :id="tabPanelId('wa', 'templates')" v-model:side="side" role="tabpanel" :aria-labelledby="tabDomId('wa', 'templates')" :numbers="active" @count="templateCount = $event" />
 
     <UiModal v-model="testOpen" size="md" :title="t('whatsapp.testMessage.title')">
-      <p class="mb-4 text-body text-muted">{{ t('whatsapp.testMessage.body') }}</p>
+      <p class="mb-4 text-muted">{{ t('whatsapp.testMessage.body') }}</p>
       <WaTestMessage v-if="testing" :number="testing" />
       <template #footer><UiButton variant="secondary" @click="testing = null">{{ t('ui.close') }}</UiButton></template>
     </UiModal>
-
     <UiModal v-model="disconnectOpen" size="sm" :title="t('whatsapp.disconnectTitle', { number: disconnecting ? numberName(disconnecting) : '' })">
-      <p class="text-body">{{ t('whatsapp.disconnectBody') }}</p>
+      <p>{{ t('whatsapp.disconnectBody') }}</p>
       <template #footer>
         <UiButton variant="secondary" :disabled="disconnectBusy" @click="disconnecting = null">{{ t('ui.cancel') }}</UiButton>
         <UiButton variant="danger" :loading="disconnectBusy" @click="disconnect">{{ t('whatsapp.disconnect') }}</UiButton>
       </template>
     </UiModal>
-  </div>
+
+    <template v-if="tab === 'numbers' ? opened : side" #aside>
+      <WaNumberPanel
+        v-if="tab === 'numbers' && opened" :key="opened.id" :number="opened" :can-manage="canManage" :health="health[opened.id ?? ''] ?? null" :failed="!!healthFailed[opened.id ?? '']" :refreshing="refreshing"
+        @close="openNumber(null)" @refresh="refreshHealth(opened.id!)" @saved="reload" @dirty="formDirty = $event" @test="testing = opened" @disconnect="disconnecting = opened"
+      />
+      <WaTemplateSide v-else-if="side" :side="side" />
+    </template>
+  </SettingsFrame>
 </template>

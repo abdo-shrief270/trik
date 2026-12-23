@@ -161,3 +161,9 @@ export function claimProblem(code: string | undefined): { key: string; retry: bo
       return { key: 'stores.claim.expired', retry: true }
   }
 }
+
+/** The platform's own name; null for a store built by hand (the app names it in the reader's language). */
+export const storeBrand = (platform: string): string | null => (platform === 'custom' ? null : platformName(platform))
+
+/** Can past orders (or the sheet) be read again now? */
+export const canImport = (s: { platform: string; capabilities: readonly string[]; sheet?: unknown }): boolean => s.capabilities.includes('backfill') || (s.platform === 'sheets' && !!s.sheet)

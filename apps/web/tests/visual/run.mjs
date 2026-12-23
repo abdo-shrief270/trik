@@ -131,8 +131,8 @@ async function act(page, job) {
     await page.waitForTimeout(900)
   }
   if (job.name === 'settings-quick-replies-new' || job.name === 'settings-tags-new') await click('main header button:not([aria-haspopup])')
-  if (job.name === 'settings-chat-links-new') await click('main header button')
-  if (job.name === 'settings-chat-links-qr') await click('main [data-chat-link] [data-qr-button]')
+  if (job.name === 'settings-chat-links-new') await click('main [data-new-link]')
+  if (job.name === 'settings-chat-links-qr') await click('main [data-chat-link]')
   // two-step sign-in: the password, then (codes) a right code
   if (/^settings-two-factor-code/.test(job.name)) {
     await page.locator('main input[type=password]').fill('a sample password')
@@ -179,7 +179,7 @@ async function act(page, job) {
   // with room on the plan, start the signup: the mock answers the demo provider (no real provider in a mock)
   if (job.name === 'settings-whatsapp-connect' && job.state === 'wasingle') await click('main [data-connect-start]:not([disabled])')
   if (job.name === 'settings-whatsapp-edit') await click('main [data-edit-number]')
-  if (job.name === 'settings-whatsapp-test-message') await click('main [data-test-message]')
+  if (job.name === 'settings-whatsapp-test-message') { await click('main [data-edit-number]'); await click('main [data-test-message]') }
   if (job.name === 'settings-whatsapp-library-use') await click('main [data-use-template]')
   if (job.name === 'settings-whatsapp-template-new' || job.name === 'settings-whatsapp-template-invalid') {
     const invalid = job.name.endsWith('invalid')

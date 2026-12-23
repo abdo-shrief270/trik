@@ -279,3 +279,6 @@ export const defaultDialect = (locale: string): (typeof LIBRARY_DIALECTS)[number
 export function filterLibrary(all: readonly LibraryTemplate[], use: string | null, dialect: string | null): LibraryTemplate[] {
   return all.filter((t) => (!use || t.use_case === use) && (!dialect || t.dialect === dialect))
 }
+
+/** What the editor shows beside it (S9): the message as the customer sees it, and what still stops it. */
+export interface EditorSide { preview: TemplatePreview; errors: string[]; warnings: string[] }
