@@ -6,6 +6,7 @@ namespace Modules\Platform\Application;
 
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
+use App\Support\Sharding\ShardDirectory;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Facades\Notification;
@@ -155,6 +156,28 @@ final class WorkspaceDeletions
     {
         return WorkspaceDeletion::query()->where('workspace_id', $workspaceId)
             ->whereIn('status', [DeletionStatus::Requested, DeletionStatus::Scheduled])->first();
+    }
+
+    /**
+     * What deleting the workspace removes (ui-refresh H10), counted now: members from the catalog, the rest from
+     * admin_deletion_impact() on its shard. Only while the request is open (the workspace still exists): 409
+     * `deletion-closed` otherwise. Invoices are counted too: they are kept as the law asks (privacy policy).
+     *
+     * @return array<string, int>
+     */
+    public function impact(string $id): array
+    {
+        $d = WorkspaceDeletion::query()->find($id) ?? throw Problem::notFound();
+        if (! in_array($d->status, [DeletionStatus::Requested, DeletionStatus::Scheduled], true) || ! $this->workspaces->exists($d->workspace_id)) {
+            throw Problem::make(409, 'deletion-closed', 'This deletion request is no longer open.');
+        }
+        $counts = (array) json_decode((string) app(ShardDirectory::class)->connection($d->workspace_id)
+            ->selectOne('select admin_deletion_impact(?) as d', [$d->workspace_id])?->d, true);
+
+        return [
+            'members' => Catalog::table('workspaces_members')->where('workspace_id', $d->workspace_id)->count(),
+            ...array_map(fn (mixed $v): int => (int) $v, $counts),
+        ];
     }
 
     /** @return CursorPaginator<int, WorkspaceDeletion> */

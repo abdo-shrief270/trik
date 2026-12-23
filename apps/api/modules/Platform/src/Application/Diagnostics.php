@@ -18,10 +18,29 @@ final class Diagnostics
     /** Events from catalog tables (membership, team and staff audit logs); the rest come from the workspace's shard. */
     private const array CATALOG_KINDS = ['workspace.created', 'owner.signed_up'];
 
+    /** The timeline's groups (ui-refresh H29), for its filter chips. */
+    public const array GROUPS = ['setup', 'problem', 'team', 'staff'];
+
+    private const array SETUP_KINDS = ['workspace.created', 'owner.signed_up', 'number.connected', 'store.connected', 'store.backfill', 'order.first', 'confirmation.first'];
+
+    private const array PROBLEM_KINDS = ['confirmation.failed', 'messages.failed', 'store.problems', 'number.disconnected', 'store.uninstalled'];
+
     public function __construct(private readonly ShardDirectory $shards) {}
 
-    /** @return list<array{at: string, kind: string, detail: array<string, mixed>}> */
-    public function timeline(string $workspaceId): array
+    /** Which group a timeline kind belongs to: setup milestones, problems, the team's events or staff actions. */
+    public static function group(string $kind): string
+    {
+        return match (true) {
+            str_starts_with($kind, 'staff.') => 'staff',
+            str_starts_with($kind, 'team.') => 'team',
+            in_array($kind, self::PROBLEM_KINDS, true) => 'problem',
+            in_array($kind, self::SETUP_KINDS, true) => 'setup',
+            default => 'other',
+        };
+    }
+
+    /** @return list<array{at: string, kind: string, group: string, detail: array<string, mixed>}> */
+    public function timeline(string $workspaceId, ?string $group = null): array
     {
         $sql = 'select at, kind, detail from admin_workspace_timeline(?)';
         $shard = $this->shards->connection($workspaceId);
@@ -38,11 +57,14 @@ final class Diagnostics
             $rows = array_slice($rows, 0, 300);
         }
 
-        return array_values(array_map(fn (\stdClass $r): array => [
+        $events = array_map(fn (\stdClass $r): array => [
             'at' => Carbon::parse((string) $r->at)->toIso8601String(),
             'kind' => (string) $r->kind,
+            'group' => self::group((string) $r->kind),
             'detail' => (array) json_decode((string) $r->detail, true),
-        ], $rows));
+        ], $rows);
+
+        return array_values($group === null ? $events : array_filter($events, fn (array $e): bool => $e['group'] === $group));
     }
 
     /**

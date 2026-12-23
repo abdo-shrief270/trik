@@ -34,6 +34,7 @@ use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
  * @property Carbon|null $locale_set_at when it was set (sign-up, a choice, or the browser once: BrowserLocale)
  * @property 'gregorian'|'hijri'|null $calendar how the apps show dates to them (#296); null = the workspace's
  * @property string|null $last_workspace_id the workspace they last opened (#290), the switcher's server fallback
+ * @property Carbon|null $sign_in_locked_until the account-wide sign-in lock's end, mirrored for Trik HQ (ui-refresh H6)
  */
 final class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
 {
@@ -55,7 +56,7 @@ final class User extends Authenticatable implements HasLocalePreference, MustVer
 
     protected $fillable = ['name', 'email', 'password', 'locale'];
 
-    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step'];
+    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step', 'sign_in_locked_until'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -69,6 +70,7 @@ final class User extends Authenticatable implements HasLocalePreference, MustVer
             'two_factor_last_step' => 'integer',
             'suspended_at' => 'datetime',
             'locale_set_at' => 'datetime',
+            'sign_in_locked_until' => 'datetime',
         ];
     }
 

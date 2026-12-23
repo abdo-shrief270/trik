@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Identity\Application\AccountAdministration;
 use Modules\Identity\Infrastructure\Models\User;
 
 final class LoginRequest extends FormRequest
@@ -38,7 +39,7 @@ final class LoginRequest extends FormRequest
     public function authenticate(): User
     {
         $key = $this->throttleKey();
-        $accountKey = 'login-account:'.sha1(Str::lower($this->string('email')->toString()));
+        $accountKey = AccountAdministration::signInLockKey($this->string('email')->toString());
 
         foreach ([[$key, self::MAX_ATTEMPTS], [$accountKey, self::MAX_ATTEMPTS_PER_ACCOUNT]] as [$k, $max]) {
             if (RateLimiter::tooManyAttempts($k, $max)) {
@@ -58,6 +59,10 @@ final class LoginRequest extends FormRequest
         if ($user === null || ! $valid) {
             RateLimiter::hit($key, self::DECAY_SECONDS);
             RateLimiter::hit($accountKey, self::ACCOUNT_DECAY_SECONDS);
+            // the lock starts now: mirror it on the account so Trik HQ can list locked accounts (ui-refresh H6)
+            if ($user !== null && RateLimiter::attempts($accountKey) === self::MAX_ATTEMPTS_PER_ACCOUNT) {
+                User::query()->whereKey($user->id)->update(['sign_in_locked_until' => now()->addSeconds(max(1, RateLimiter::availableIn($accountKey)))]);
+            }
 
             throw ValidationException::withMessages(['email' => __('auth.failed')]);
         }
