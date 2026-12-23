@@ -1395,10 +1395,24 @@
     "teamNotes": "Team notes",
     "addNote": "Note",
     "noteTab": "Internal note",
+    "products": {
+      "title": "Send products",
+      "sent": "Products sent.",
+      "sendMany": "Send {n} products",
+      "sendOne": "Send {name}",
+      "collection": "Collection · {n}",
+      "errors": {
+        "out-of-stock": "Out of stock now, so it wasn't sent. Pick another product.",
+        "product-has-no-link": "This product has no price or web page to send. Add one on the Products page.",
+        "feature-disabled": "Sending products is not turned on for this workspace.",
+        "catalog-not-connected": "Several products need a catalogue on this number. Send one at a time."
+      }
+    },
     "tools": {
       "quick": "Quick replies",
       "attach": "Attach a file",
       "suggest": "Suggest a reply",
+      "products": "Products",
       "payment": "Payment link",
       "order": "Order",
       "label": "Reply tools",

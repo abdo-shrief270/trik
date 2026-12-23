@@ -49,7 +49,12 @@ export function messageView(type: string, content: Content): MessageView {
     const buttons = ((obj(interactive.action)?.buttons as unknown[]) ?? [])
       .map((b) => str(obj(obj(b)?.reply)?.title))
       .filter((t): t is string => !!t)
-    return { ...base, kind: 'buttons', text: body, buttons }
+    // a list (products to choose from): its rows
+    const rows = ((obj(interactive.action)?.sections as unknown[]) ?? [])
+      .flatMap((s) => (obj(s)?.rows as unknown[]) ?? [])
+      .map((r) => str(obj(r)?.title))
+      .filter((t): t is string => !!t)
+    return { ...base, kind: 'buttons', text: body, buttons: buttons.length ? buttons : rows }
   }
 
   // Inbound parsed fields (and plain outbound text)

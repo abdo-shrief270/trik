@@ -25,6 +25,11 @@ describe('messageView', () => {
       type: 'interactive',
       interactive: { type: 'button', body: { text: 'Confirm #1048?' }, action: { buttons: [{ type: 'reply', reply: { id: 'confirm', title: 'تأكيد' } }, { type: 'reply', reply: { id: 'edit', title: 'تعديل' } }] } },
     })).toEqual({ kind: 'buttons', text: 'Confirm #1048?', buttons: ['تأكيد', 'تعديل'] })
+    // a list of products: its rows are what the customer can choose
+    expect(messageView('interactive', {
+      type: 'interactive',
+      interactive: { type: 'list', body: { text: 'Pick one' }, action: { button: 'Choose', sections: [{ rows: [{ id: 'a', title: 'Sneakers' }, { id: 'b', title: 'Cap' }] }] } },
+    })).toEqual({ kind: 'buttons', text: 'Pick one', buttons: ['Sneakers', 'Cap'] })
   })
 
   it('never throws on strange content', () => {
