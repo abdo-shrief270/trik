@@ -58,6 +58,8 @@ const whole = (text: string, max: number): number | null | undefined => {
   return /^\d+$/.test(v) && Number(v) <= max ? Number(v) : undefined
 }
 const https = (text: string) => { try { return new URL(text).protocol === 'https:' && text.length <= 2000 } catch { return false } }
+/** As the API takes it: letters and digits of any language, and . _ / - */
+const SKU = /^[\p{L}\p{N}._/-]+$/u
 const long = (text: string, max: number) => [...text.trim()].length > max
 
 /** What is wrong with the form, by field (`variant:<key>:title` for a variant's). */
@@ -69,6 +71,7 @@ export function productProblems(f: ProductForm): Record<string, ProductProblem> 
   else if (parseMinorUnits(f.price, PRICE_MAX) === null) out.price = 'money'
   if (long(f.description, 2000)) out.description = 'tooLong'
   if (long(f.sku, 100)) out.sku = 'tooLong'
+  else if (f.sku.trim() && !SKU.test(f.sku.trim())) out.sku = 'sku'
   if (!f.variants.length && whole(f.stock, STOCK_MAX) === undefined) out.stock = 'number'
   if (whole(f.weight, STOCK_MAX) === undefined) out.weight = 'number'
   if (f.image.trim() && !https(f.image.trim())) out.image = 'https'
@@ -76,7 +79,7 @@ export function productProblems(f: ProductForm): Record<string, ProductProblem> 
   for (const v of f.variants) {
     if (!v.title.trim()) out[`variant:${v.key}:title`] = 'required'
     else if (long(v.title, 100)) out[`variant:${v.key}:title`] = 'tooLong'
-    if (v.sku.trim() && !/^[A-Za-z0-9._/-]{1,100}$/.test(v.sku.trim())) out[`variant:${v.key}:sku`] = 'sku'
+    if (v.sku.trim() && (long(v.sku, 100) || !SKU.test(v.sku.trim()))) out[`variant:${v.key}:sku`] = 'sku'
     if (v.price.trim() && parseMinorUnits(v.price, PRICE_MAX) === null) out[`variant:${v.key}:price`] = 'money'
     if (whole(v.stock, STOCK_MAX) === undefined) out[`variant:${v.key}:stock`] = 'number'
   }
@@ -91,6 +94,24 @@ export function productBody(f: ProductForm): Omit<ProductInput, 'currency'> {
     weight_grams: whole(f.weight, STOCK_MAX) ?? null, image_url: f.image.trim() || null, url: f.url.trim() || null,
     variants: f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), title: v.title.trim(), sku: v.sku.trim() || null, price: v.price.trim() ? parseMinorUnits(v.price, PRICE_MAX) : null, stock: whole(v.stock, STOCK_MAX) ?? null })),
   }
+}
+/**
+ * An edit sends only what was changed: stock moves with every order, so the number that was on screen when the form
+ * opened must not be written back. The variants go as one list; `now` is the product read again just before, and each
+ * variant whose stock was not touched takes its stock from there.
+ */
+export function productPatch(before: Product, f: ProductForm, now: Product = before): Partial<ProductInput> {
+  const was = productBody(productForm(before))
+  const next = productBody(f)
+  const patch = Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k as keyof typeof was]))) as Partial<ProductInput>
+  if (patch.variants) {
+    patch.variants = patch.variants.map((v) => {
+      const old = v.id ? before.variants.find((x) => x.id === v.id) : undefined
+      const live = v.id ? now.variants.find((x) => x.id === v.id) : undefined
+      return old && live && (old.stock ?? null) === (v.stock ?? null) ? { ...v, stock: live.stock } : v
+    })
+  }
+  return patch
 }
 /** "Set stock": a typed number, null for "not tracked" (empty), undefined when it is not a number. */
 export const stockInput = (text: string): number | null | undefined => whole(text, STOCK_MAX)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countAlerts, pageOf, productBody, productForm, productProblems, stockInput, stockState, variantNames, type Product } from '../../layers/products/utils/products'
+import { countAlerts, pageOf, productBody, productForm, productPatch, productProblems, stockInput, stockState, variantNames, type Product } from '../../layers/products/utils/products'
 
 const product = (over: Partial<Product> = {}): Product => ({ id: 'p', source: 'builtin', title: 'Scarf', status: 'active', price: 42050, currency: 'EGP', stock: null, in_stock: true, variants: [], editable: true, sku: 'GB-01', ...over })
 
@@ -24,6 +24,26 @@ describe('products', () => {
   it('says what is wrong, field by field', () => {
     const form = { ...productForm(null), price: 'abc', image: 'http://x.test/a.png', url: 'javascript:alert(1)', variants: [{ key: 'n', id: null, title: '', sku: 'a b', price: '-2', stock: 'x' }] }
     expect(productProblems(form)).toEqual({ title: 'required', price: 'money', image: 'https', url: 'https', 'variant:n:title': 'required', 'variant:n:sku': 'sku', 'variant:n:price': 'money', 'variant:n:stock': 'number' })
+  })
+  it('takes a SKU in any language, as the API does', () => {
+    expect(productProblems({ ...productForm(null), title: 'x', price: '1', sku: 'فستان-٢' })).toEqual({})
+    expect(productProblems({ ...productForm(null), title: 'x', price: '1', sku: 'a b' })).toEqual({ sku: 'sku' })
+  })
+  it('an edit never writes back stock it did not change', () => {
+    const variant = (id: string, stock: number | null) => ({ id, title: id, sku: null, price: null, stock })
+    const plain = product({ stock: 10, variants: [] })
+    expect(productPatch(plain, productForm(plain))).toEqual({})
+    expect(productPatch(plain, { ...productForm(plain), title: 'New' })).toEqual({ title: 'New' })
+    expect(productPatch(plain, { ...productForm(plain), stock: '4' })).toEqual({ stock: 4 })
+
+    // the form opened at 5 and 7; an order took two of "a" since, and the seller only renamed "b"
+    const before = product({ variants: [variant('a', 5), variant('b', 7)] })
+    const form = productForm(before)
+    form.variants[1]!.title = 'Blue'
+    const now = product({ variants: [variant('a', 3), variant('b', 7)] })
+    expect(productPatch(before, form, now).variants).toEqual([{ id: 'a', title: 'a', sku: null, price: null, stock: 3 }, { id: 'b', title: 'Blue', sku: null, price: null, stock: 7 }])
+    form.variants[0]!.stock = '9' // typed: that is what the seller counted
+    expect(productPatch(before, form, now).variants?.[0]).toMatchObject({ id: 'a', stock: 9 })
   })
   it('opens only web addresses a store sent', () => {
     expect(pageOf({ url: 'https://shop.example.test/p/1' })).toBe('https://shop.example.test/p/1')

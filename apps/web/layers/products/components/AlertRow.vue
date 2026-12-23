@@ -1,22 +1,23 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
+import { isolate } from '../../inbox/utils/bidi'
 import type { Product, StockAlert } from '../utils/products'
 import { alertChip } from '../utils/products'
 
 /** One customer waiting for a product to come back (#199). `product` is shown in the list of all alerts, not under its product. */
 const props = defineProps<{ alert: StockAlert; customer: components['schemas']['ContactProfile'] | null | undefined; product?: Product | null; showProduct?: boolean; busy: boolean }>()
 defineEmits<{ cancel: [] }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const { can } = usePermissions()
-const { timeZone } = useWorkspaceSettings()
+const whenOf = useWhen()
 const { nameOf } = useInboxPeople()
 const name = computed(() => props.customer?.name || (props.customer?.phone ? formatPhone(props.customer.phone) : '') || t('products.alerts.customer'))
 const variant = computed(() => props.product?.variants.find((v) => v.id === props.alert.variant_id)?.title ?? null)
-const day = (iso: string | null | undefined) => formatDate(iso, locale.value, 'short', timeZone.value)
+const day = (iso: string | null | undefined) => whenOf(iso)
 const facts = computed(() => {
   const a = props.alert
   const by = nameOf(a.recorded_by)
-  const how = a.consent_source === 'customer_tap' ? t('products.alerts.tapped') : by ? t('products.alerts.askedBy', { name: by }) : t('products.alerts.asked')
+  const how = a.consent_source === 'customer_tap' ? t('products.alerts.tapped') : by ? t('products.alerts.askedBy', { name: isolate(by) }) : t('products.alerts.asked')
   const until = a.status === 'waiting' ? t('products.alerts.until', { when: day(a.expires_at) }) : a.status === 'notified' ? t('products.alerts.told', { when: day(a.notified_at) }) : t(`products.alerts.status.${a.status}`)
   return [how, until, a.status === 'waiting' && a.outcome === 'window-closed' ? t('products.alerts.windowClosed') : ''].filter(Boolean).join(' · ')
 })

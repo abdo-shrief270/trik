@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SelectOption } from '../../ui/utils/select'
+import { isolate } from '../../inbox/utils/bidi'
 import type { Collection, Product } from '../utils/products'
 
 /** Collections (#213): named groups of up to 30 products, sent in a chat as one list. The list, then one to add or change. */
@@ -81,7 +82,7 @@ async function save() {
   }
 }
 async function remove(c: Collection) {
-  if (!(await confirm({ title: t('products.collections.removeTitle', { name: c.name }), body: t('products.collections.removeBody'), confirmLabel: t('products.collections.remove'), tone: 'danger' }))) return
+  if (!(await confirm({ title: t('products.collections.removeTitle', { name: isolate(c.name) }), body: t('products.collections.removeBody'), confirmLabel: t('products.collections.remove'), tone: 'danger' }))) return
   try {
     await call(useApi().DELETE('/catalog/collections/{collection}', { params: { ...inWorkspace(), path: { collection: c.id } } }))
     toast.success(t('products.collections.removed'))

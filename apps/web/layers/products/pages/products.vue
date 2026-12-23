@@ -17,7 +17,7 @@ const phone = useMediaQuery('(max-width: 47.99rem)', false)
 useHead({ title: () => `${t('products.title')} · ${t('brand.name')}` })
 
 const allowed = computed(() => can('commerce.catalog.view'))
-const mayManage = computed(() => can('commerce.catalog.manage'))
+const mayManage = computed(() => can('commerce.catalog.manage') && !session.suspended)
 const mayAlerts = computed(() => can('selling.carts.manage'))
 const num = (n: number) => formatNumber(n, locale.value)
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
@@ -61,6 +61,7 @@ function show(p: Product) {
   asideOpen.value = true
 }
 watch(alerts, () => (picked.value = null))
+watch(() => session.workspaceId, () => { picked.value = null; asideOpen.value = dialog.value = collecting.value = false })
 function changed(p: Product) {
   list.replace(p)
   if (picked.value?.id === p.id) picked.value = p
@@ -75,10 +76,17 @@ function saved(p: Product, isNew: boolean) {
 }
 function removed(p: Product) {
   list.remove(p.id)
-  picked.value = null
+  if (picked.value?.id === p.id) picked.value = null
   void reloadCollections()
 }
 const collecting = ref(false)
+async function collectionsChanged() {
+  await reloadCollections()
+  if (!collection.value) return
+  // the one being looked at may be the one that was removed
+  if (collections.value.some((c) => c.id === collection.value)) void list.reload()
+  else void setQuery({ collection: undefined })
+}
 const startCollection = ref<string | null>(null)
 function openCollections(start: string | null = null) { startCollection.value = start; collecting.value = true }
 async function cancelAlert(a: StockAlert) { if (await told.cancel(a)) void waiting.reload() }
@@ -198,7 +206,7 @@ const anyStore = computed(() => rows.value.some((p) => p.source === 'store'))
     </div>
 
     <ProductDialog v-if="mayManage" v-model="dialog" :product="editing" @saved="saved" />
-    <CollectionsDialog v-model="collecting" :collections="collections" :may-manage="mayManage" :start="startCollection" @changed="reloadCollections(); collection && list.reload()" />
+    <CollectionsDialog v-model="collecting" :collections="collections" :may-manage="mayManage" :start="startCollection" @changed="collectionsChanged" />
 
     <template v-if="picked && !phone && !alerts" #aside>
       <UiEndPanel :title="picked.title" @close="picked = null">

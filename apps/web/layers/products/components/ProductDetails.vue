@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { idempotencyKeeper } from '../../inbox/utils/templates'
+import { isolate } from '../../inbox/utils/bidi'
 import { pageOf, stockInput, type Product, type Variant } from '../utils/products'
 
 /**
@@ -22,6 +23,7 @@ async function cancel(a: Parameters<typeof waiting.cancel>[0]) { if (await waiti
 // ---- stock ----
 const editing = ref<string | null>(null) // a variant's id, or '' for a product without variants
 const typed = ref('')
+const shown = ref<number | null>(null)
 const attempted = ref(false)
 const saving = ref(false)
 const failure = ref('')
@@ -30,6 +32,7 @@ watch(() => props.product.id, () => (editing.value = null))
 function edit(v: Variant | null) {
   editing.value = v?.id ?? ''
   const stock = v ? v.stock : props.product.stock
+  shown.value = stock
   typed.value = stock === null ? '' : String(stock)
   attempted.value = false
   failure.value = ''
@@ -40,26 +43,32 @@ async function save() {
   failure.value = ''
   const set = stockInput(typed.value)
   if (set === undefined || saving.value) return
+  // not changed: sending the number that was on screen would undo an order that came in since
+  if (set === shown.value) return void (editing.value = null)
+  const product = props.product.id
   const body = { ...(editing.value ? { variant_id: editing.value } : {}), set }
   saving.value = true
   try {
-    const data = (await call(useApi().POST('/catalog/products/{product}/stock', { params: { path: { product: props.product.id }, header: { ...inWorkspace().header, 'Idempotency-Key': keys.keyFor([props.product.id, body]) } }, body }))).data
+    const data = (await call(useApi().POST('/catalog/products/{product}/stock', { params: { path: { product }, header: { ...inWorkspace().header, 'Idempotency-Key': keys.keyFor([product, body]) } }, body }))).data
     keys.reset()
-    editing.value = null
+    // another product may be open by now, with a field of its own
+    if (props.product.id === product) editing.value = null
     toast.success(t('products.stock.saved'))
     emit('changed', data)
   } catch (e) {
-    failure.value = explain(e)
+    if (props.product.id === product) failure.value = explain(e)
+    else toast.error(explain(e))
   } finally {
     saving.value = false
   }
 }
 async function remove() {
-  if (!(await confirm({ title: t('products.removeTitle', { product: props.product.title }), body: t('products.removeBody'), confirmLabel: t('products.remove'), tone: 'danger' }))) return
+  const p = props.product
+  if (!(await confirm({ title: t('products.removeTitle', { product: isolate(p.title) }), body: t('products.removeBody'), confirmLabel: t('products.remove'), tone: 'danger' }))) return
   try {
-    await call(useApi().DELETE('/catalog/products/{product}', { params: { ...inWorkspace(), path: { product: props.product.id } } }))
+    await call(useApi().DELETE('/catalog/products/{product}', { params: { ...inWorkspace(), path: { product: p.id } } }))
     toast.success(t('products.removed'))
-    emit('removed', props.product)
+    emit('removed', p)
   } catch (e) {
     toast.error(explain(e))
   }

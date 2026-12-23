@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { idempotencyKeeper } from '../../inbox/utils/templates'
-import { VARIANTS_MAX, productBody, productForm, productProblems, type Product } from '../utils/products'
+import { VARIANTS_MAX, productBody, productForm, productPatch, productProblems, type Product } from '../utils/products'
 
 /** Add a product, or change one added in Trik (#119): price, stock, variants. A store's products are changed in the store. */
 const props = defineProps<{ product: Product | null }>()
@@ -39,8 +39,16 @@ async function save() {
   const body = { ...productBody(form.value), currency: money.value }
   saving.value = true
   try {
-    const data = p
-      ? (await call(useApi().PATCH('/catalog/products/{product}', { params: { ...inWorkspace(), path: { product: p.id } }, body }))).data
+    let patch: ReturnType<typeof productPatch> | null = null
+    if (p) {
+      // the variants go as one list, stock included: read them again, so an order that came in since keeps its pieces
+      const params = { ...inWorkspace(), path: { product: p.id } }
+      patch = productPatch(p, form.value)
+      if (patch.variants) patch = productPatch(p, form.value, (await call(useApi().GET('/catalog/products/{product}', { params }))).data)
+      if (!Object.keys(patch).length) return void (open.value = false)
+    }
+    const data = p && patch
+      ? (await call(useApi().PATCH('/catalog/products/{product}', { params: { ...inWorkspace(), path: { product: p.id } }, body: { ...patch, currency: p.currency } }))).data
       : (await call(useApi().POST('/catalog/products', { params: { header: { ...inWorkspace().header, 'Idempotency-Key': keys.keyFor(body) } }, body }))).data
     keys.reset()
     open.value = false

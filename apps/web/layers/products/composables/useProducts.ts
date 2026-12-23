@@ -42,12 +42,15 @@ export function useWaiting(allowed: () => boolean) {
   const session = useSessionStore()
   const alerts = shallowRef<StockAlert[]>([])
   const whole = ref(false)
+  let run = 0
   async function reload() {
+    const mine = ++run
     whole.value = false
     alerts.value = []
     if (!allowed()) return
     try {
       const res = await call(useApi().GET('/selling/stock-alerts', { params: { ...inWorkspace(), query: { status: 'waiting', per_page: 100 } } }))
+      if (mine !== run) return
       alerts.value = res.data ?? []
       whole.value = !res.meta?.next_cursor
     } catch {
