@@ -231,6 +231,7 @@ final class Invoices
 
     /**
      * What an email about the invoice says, in minor units: what it is for, tax, credit used and what is left to pay.
+     * `amount` is the same in words: v1.7.0 reads it, so an email queued now can still be sent after a rollback.
      *
      * @return array<string, string|int>
      */
@@ -243,7 +244,8 @@ final class Invoices
             'plan' => $this->plans->find($i->plan)->name ?? ucfirst($i->plan),
             'plan_minor' => $of('plan'), 'overage_minor' => $of('overage'), 'proration_minor' => $of('proration'),
             'discount_minor' => $i->discount, 'tax_minor' => $i->tax, 'tax_rate' => $i->tax_rate_basis_points,
-            'credit_minor' => $i->credit_applied, 'amount_minor' => $i->amount_due, 'due' => $i->due_at->toIso8601String(),
+            'credit_minor' => $i->credit_applied, 'amount_minor' => $i->amount_due,
+            'amount' => Money::format($i->amount_due, $i->currency), 'due' => $i->due_at->toIso8601String(),
         ];
     }
 

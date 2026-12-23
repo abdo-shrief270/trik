@@ -50,6 +50,8 @@ return [
         'title' => 'We could not collect your payment',
         'line' => 'We could not collect the payment for invoice :number. Nothing has stopped yet, and you can pay now.',
         'line_card' => 'The card ending :card was declined for invoice :number. Nothing has stopped yet, and you can pay now.',
+        'line_undated' => 'We could not collect the payment for invoice :number. You can pay it now.',
+        'line_card_undated' => 'The card ending :card was declined for invoice :number. You can pay it now.',
         'retry' => 'We try again on',
         'after' => 'If it is still unpaid on **:grace**, new campaigns are paused. Orders keep being confirmed and your inbox keeps working.',
         'after_undated' => 'Orders keep being confirmed and your inbox keeps working.',

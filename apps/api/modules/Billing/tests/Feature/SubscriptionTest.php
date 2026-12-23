@@ -105,7 +105,8 @@ it('records a plan chosen during the trial and starts it when the trial ends: un
     $sub = inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data');
     expect($sub['status'])->toBe('active')->and($sub['payment_method']['last4'])->toBe('4242')->and($sub['open_invoice'])->toBeNull();
     Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n): bool => $n->kind === 'payment_received'
-        && str_contains(bnText($n), 'We received EGP ') && str_contains(bnText($n), 'Next payment: '));
+        && str_contains(bnText($n), 'We received EGP ') && str_contains(bnText($n), 'Next payment: ')
+        && $n->data['amount'] === '499.00 EGP'); // what v1.7.0 reads, if a rollback finds this email in the queue
 
     // a month on: the renewal is charged to the saved method
     $this->travel(1)->months();
@@ -291,6 +292,9 @@ it('runs dunning on a declined card: retries, then limits after the grace period
     $this->travel(6)->days();
     billCycle($this->ws);
     expect($failed())->toBe(3)->and(app(BillingGate::class)->restriction($this->ws))->toBe('payment_overdue');
+    // past the grace day the email no longer says that nothing has stopped, nor names a day gone by
+    Notification::assertSentOnDemand(BillingNotice::class, fn (BillingNotice $n): bool => $n->kind === 'payment_failed' && $n->data['grace_ends'] === ''
+        && $n->data['amount'] !== '' && ! str_contains(bnText($n), 'Nothing has stopped yet') && ! str_contains(bnText($n), 'still unpaid on'));
 
     // paying the invoice at a checkout clears it
     $open = inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data.open_invoice.id');

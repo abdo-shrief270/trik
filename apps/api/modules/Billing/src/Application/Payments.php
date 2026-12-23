@@ -203,16 +203,21 @@ final class Payments
                     $sub = $this->subscriptions->current();
                     // the card that was charged, when it is known: the saved one, or the one just saved
                     $method = $payment->method === 'saved' || $saved !== null ? PaymentMethod::query()->where('is_default', true)->first() : null;
-                    $data = [...$this->invoices->forMail($invoice), 'card' => (string) $method?->last4];
+                    // "declined" is said only of a card a bank turned down, not when the gateway didn't answer
+                    $refused = $outcome === 'paid' || ! in_array($payment->failure_code, ['gateway-unavailable', 'amount_mismatch'], true);
+                    $data = [...$this->invoices->forMail($invoice), 'card' => $refused ? (string) $method?->last4 : ''];
                     if ($outcome === 'paid') {
                         // the term that is running, for an invoice that pays one
                         $term = $sub !== null && $sub->status === SubscriptionStatus::Active && in_array($invoice->kind, [InvoiceKind::Start, InvoiceKind::Subscription], true);
                         $this->notifier->tell($invoice->workspace_id, 'payment_received', [...$data, 'amount_minor' => $payment->amount,
+                            'amount' => Money::format($payment->amount, $payment->currency),
                             'next' => $term ? $sub->term_ends_at->toIso8601String() : '', 'renews' => $sub !== null && $sub->cancel_at_period_end ? 0 : 1]);
                     } else {
+                        // only a day still to come: past it, or for a plan being chosen again, "nothing has stopped" isn't true
+                        $grace = $sub?->past_due_since?->addDays((int) config('billing.dunning.grace_days', 7));
                         $this->notifier->tell($invoice->workspace_id, 'payment_failed', [...$data,
                             'retry' => (string) $sub?->next_retry_at?->toIso8601String(),
-                            'grace_ends' => $sub?->past_due_since?->addDays((int) config('billing.dunning.grace_days', 7))->toDateString() ?? '']);
+                            'grace_ends' => $grace?->isFuture() === true ? $grace->toDateString() : '']);
                     }
                 }
             } catch (Throwable $e) {

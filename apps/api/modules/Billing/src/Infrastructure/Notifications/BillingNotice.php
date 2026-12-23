@@ -64,7 +64,7 @@ final class BillingNotice extends Notification implements ShouldQueue
             'trial_ending' => $this->trialEnding($mail, $with),
             'trial_ended' => $mail->say(__($t.'line', $with))->rows($this->afterTrial(now: true))->button(__('billing::mail.choose_plan'), $this->url),
             'payment_failed' => $mail
-                ->say(__($t.($this->has('card') ? 'line_card' : 'line'), [...$with, 'card' => MailText::ltr((string) ($this->data['card'] ?? ''))]))
+                ->say(__($t.($this->has('card') ? 'line_card' : 'line').($with['grace'] !== '' ? '' : '_undated'), [...$with, 'card' => MailText::ltr((string) ($this->data['card'] ?? ''))]))
                 ->rows([
                     ['label' => __('billing::mail.invoice'), 'value' => $with['number']],
                     ['label' => __('billing::mail.amount_due'), 'value' => $with['amount']],
