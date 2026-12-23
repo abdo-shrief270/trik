@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { riskBands, riskLevel } from '../../inbox/utils/inbox'
+
 /**
  * An order's refusal risk: the score out of 100, whether it passed the seller's limit, and why. `all` lists every
  * reason (the order page), otherwise the three biggest. Hidden until scored, and where risk is not on.
@@ -19,10 +21,7 @@ const { data } = useAsyncData(
   { watch: [() => props.orderId, () => props.refreshKey] },
 )
 
-const band = computed(() => {
-  const s = data.value?.score ?? 0
-  return data.value?.flagged ? 'high' : s >= 40 ? 'medium' : 'low'
-})
+const band = computed(() => (data.value ? riskLevel(data.value.score, riskBands(data.value.threshold)) : 'low'))
 const reasons = computed(() => (props.all ? data.value?.reasons ?? [] : data.value?.top ?? []).filter((r) => r.points !== 0))
 const text = (r: { text: { ar: string; en: string } }) => (locale.value === 'ar' ? r.text.ar : r.text.en)
 </script>

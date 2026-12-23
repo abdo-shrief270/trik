@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatMoney } from '../../layers/ui/utils/format'
-import { leaveByGoingBack, matchesConversation, sameLocation, filterQuery, groupByDay, mergeConversations, messageView, orderTone, riskLevel, windowLeft } from '../../layers/inbox/utils/inbox'
+import { leaveByGoingBack, matchesConversation, sameLocation, filterQuery, groupByDay, mergeConversations, messageView, orderTone, riskBands, riskLevel, windowLeft } from '../../layers/inbox/utils/inbox'
 
 describe('filterQuery', () => {
   it('maps the inbox filters to the list endpoint', () => {
@@ -75,7 +75,9 @@ describe('orders and list', () => {
   })
 
   it('uses the board risk bands', () => {
-    expect([riskLevel(72), riskLevel(59), riskLevel(40), riskLevel(12)]).toEqual(['high', 'medium', 'medium', 'low'])
+    expect([riskLevel(72), riskLevel(69), riskLevel(50), riskLevel(42)]).toEqual(['high', 'medium', 'medium', 'low'])
+    // the seller's own limit, as the API's RiskBand cuts it
+    expect([riskLevel(42, riskBands(60)), riskLevel(39, riskBands(60)), riskLevel(5, riskBands(10))]).toEqual(['medium', 'low', 'medium'])
   })
 
   it('merges a refreshed first page into loaded pages, newest first, without duplicates', () => {

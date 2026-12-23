@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { riskLevel } from '../../inbox/utils/inbox'
 import type { NextItem } from '../utils/home'
 import { waitParts } from '../utils/home'
 import type { ChipTone } from '../../ui/utils/kit'
@@ -58,7 +59,7 @@ const label = (i: NextItem) => t('home.next.actFor', { action: t(`home.next.act.
           <bdi class="max-w-full truncate font-semibold" :dir="i.name ? 'auto' : 'ltr'">{{ name(i) || t('home.next.kind.rescue') }}</bdi>
           <NuxtLink v-if="i.orderId && i.number" :to="`/orders/${i.orderId}`" class="relative hit-44"><UiChip tone="out"><bdi dir="ltr">#{{ orderNo(i.number) }}</bdi></UiChip></NuxtLink>
           <UiTrikChip :playing="playing.includes(i.id)" :before-tone="TONE[i.kind]"><template #before>{{ t(`home.next.kind.${i.kind}`) }}</template></UiTrikChip>
-          <UiChip v-if="(i.risk ?? 0) >= 60 && !playing.includes(i.id)" tone="bad">{{ t('calls.risk', { n: i.risk }) }}</UiChip>
+          <UiChip v-if="riskLevel(i.risk ?? 0) === 'high' && !playing.includes(i.id)" tone="bad">{{ t('calls.risk', { n: i.risk }) }}</UiChip>
         </p>
         <p class="mt-0.5 line-clamp-2 text-caption text-muted" dir="auto">{{ detail(i) }}</p>
       </div>

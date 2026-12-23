@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Order } from '../composables/useInbox'
 import { useOrderExtras } from '../composables/useOrderExtras'
-import { orderTone, riskLevel } from '../utils/inbox'
+import { orderTone, riskBands, riskLevel } from '../utils/inbox'
 import { canResendConfirmation, nextStep, safeUrl } from '../../orders/utils/ops'
 
 /**
@@ -17,7 +17,7 @@ const { can } = usePermissions()
 const money = (m: Order['total'] | undefined) => formatMoney(m, locale.value)
 const { risk, profit, courier, rescues } = useOrderExtras(() => (props.compact ? null : props.order))
 const score = computed(() => (risk.value?.score ?? props.order.risk_score ?? null) as number | null)
-const level = computed(() => (score.value === null ? 'low' : risk.value?.flagged ? 'high' : riskLevel(score.value)))
+const level = computed(() => (score.value === null ? 'low' : riskLevel(score.value, risk.value && riskBands(risk.value.threshold))))
 const reasons = computed(() => (risk.value?.top ?? []).filter((r) => r.points > 0).map((r) => (locale.value === 'ar' ? r.text.ar : r.text.en)))
 const amount = (n: number) => formatMoney({ amount: n, currency: profit.value!.currency }, locale.value)
 const other = computed(() => (profit.value ? profit.value.product_cost + profit.value.return_cost + profit.value.cod_fee + profit.value.payment_fee + profit.value.message_cost : 0))

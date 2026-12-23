@@ -2,7 +2,7 @@
 import type { Conversation, Order } from '../composables/useInbox'
 import { useAttempt, useOpsError } from '../../orders/composables/useOrderOps'
 import { addressBody, addressLooksComplete, draftTotals, emptyAddress, type DraftErrors, type DraftItem } from '../../orders/utils/orders'
-import { riskLevel } from '../utils/inbox'
+import { riskBands, riskLevel } from '../utils/inbox'
 import { draftPrefill, emptyItem, itemsBody, validateItems } from '../../orders/utils/ops'
 
 /**
@@ -129,7 +129,7 @@ watch(() => (riskOn.value && totals.value.total > 0 ? JSON.stringify([phone.valu
   }, 700)
 })
 onBeforeUnmount(() => clearTimeout(riskTimer))
-const riskWords = computed(() => (risk.value ? t('inbox.orderForm.riskAbout', { n: formatNumber(risk.value.score, locale.value), level: t(`orderRisk.level.${risk.value.flagged ? 'high' : riskLevel(risk.value.score)}`) }) : ''))
+const riskWords = computed(() => (risk.value ? t('inbox.orderForm.riskAbout', { n: formatNumber(risk.value.score, locale.value), level: t(`orderRisk.level.${riskLevel(risk.value.score, riskBands(risk.value.threshold))}`) }) : ''))
 </script>
 
 <template>

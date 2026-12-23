@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { riskLevel } from '../../inbox/utils/inbox'
 import type { BoardOrder } from '../composables/useBoard'
 import { confirmBlock } from '../utils/board'
 import { canResendConfirmation } from '../../orders/utils/ops'
@@ -45,7 +46,7 @@ function changed() {
       <UiTrikChip v-if="playing" playing />
       <OrderStatusChip v-else :status="order.status" />
       <OrderFlags :order="order" />
-      <UiChip v-if="order.risk_score !== null && order.risk_score !== undefined" :tone="order.risk_score >= 60 ? 'bad' : order.risk_score >= 40 ? 'warn' : 'mute'">{{ t('calls.risk', { n: order.risk_score }) }}</UiChip>
+      <UiChip v-if="order.risk_score !== null && order.risk_score !== undefined" :tone="({ high: 'bad', medium: 'warn', low: 'mute' } as const)[riskLevel(order.risk_score)]">{{ t('calls.risk', { n: order.risk_score }) }}</UiChip>
       <bdi class="ms-auto font-semibold">{{ formatMoney(order.total, locale) }}</bdi>
     </div>
 

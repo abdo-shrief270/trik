@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { riskLevel } from '../../../inbox/utils/inbox'
 import type { components } from '~/types/api'
 import { callReasons, isCallReason } from '../../utils/board'
 import { useGovernorates } from '../../composables/useBoard'
@@ -283,7 +284,7 @@ const asideOpen = ref(false)
             <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <NuxtLink :to="`/orders/${current.order?.id}`" class="font-semibold text-indigo hover:underline" dir="ltr">#{{ orderNo(current.order?.number ?? '') }}</NuxtLink>
               <UiChip :tone="reasonTone(current)">{{ reasonText(current) }}</UiChip>
-              <UiChip v-if="current.order?.risk_score != null" :tone="current.order.risk_score >= 60 ? 'bad' : current.order.risk_score >= 40 ? 'warn' : 'mute'">{{ t('calls.risk', { n: current.order.risk_score }) }}</UiChip>
+              <UiChip v-if="current.order?.risk_score != null" :tone="({ high: 'bad', medium: 'warn', low: 'mute' } as const)[riskLevel(current.order.risk_score)]">{{ t('calls.risk', { n: current.order.risk_score }) }}</UiChip>
               <UiChip v-if="governorates.nameOf(current.order?.governorate)" tone="out">{{ governorates.nameOf(current.order?.governorate) }}</UiChip>
               <span class="ms-auto text-caption text-muted">{{ t('order.cod') }} <bdi class="font-semibold text-ink">{{ money(current.order?.cod_amount) }}</bdi></span>
             </p>
