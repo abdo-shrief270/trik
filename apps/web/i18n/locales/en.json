@@ -5790,6 +5790,192 @@
     "title": "Getting started"
   },
   "featurePage": {
-    "title": "Features"
+    "title": "Features",
+    "names": {
+      "general": "This feature",
+      "campaigns": "Campaigns",
+      "automations": "Automations",
+      "deposits": "Deposits",
+      "risk_actions": "Risk actions",
+      "risk": "Refusal risk",
+      "call_queue": "Call queue",
+      "reports": "Reports",
+      "commerce": "Stores",
+      "billing": "Billing",
+      "upsell": "Offers after confirmation",
+      "order_checks": "Order checks",
+      "confirmation_ladder": "Confirmation reminders"
+    },
+    "locked": {
+      "sideLabel": "What lives here",
+      "asideLabel": "The plan",
+      "plan": "{plan} plan",
+      "perMonth": "a month",
+      "current": "You are on {plan}, {price} a month.",
+      "limits": {
+        "broadcast": "{n} campaign messages a day",
+        "orders": "{n} orders a month",
+        "seats": "{n} team members",
+        "numbers": "{n} WhatsApp numbers",
+        "today": "{n} today",
+        "label": "What the plan gives you"
+      },
+      "upgrade": "Upgrade",
+      "upgradeTo": "Upgrade to {plan}",
+      "seePlans": "See plans",
+      "compare": "Compare all plans",
+      "opens": "{name} opens the moment the payment goes through. You can go back to your plan from the next term.",
+      "questions": "Questions first?",
+      "talk": "Talk to Trik on WhatsApp",
+      "memberTitle": "Only an owner can change the plan",
+      "memberBody": "Ask {owner} to upgrade. Nothing here is broken: your plan does not include it yet.",
+      "memberBodyNoName": "Ask the workspace owner to upgrade. Nothing here is broken: your plan does not include it yet.",
+      "sample": {
+        "title": "What it looks like",
+        "note": "A sample shop, not your numbers",
+        "chip": "Sample",
+        "foot": "This is a sample shop, not your numbers."
+      }
+    },
+    "stories": {
+      "general": {
+        "headline": "{name} is in a bigger plan",
+        "headlinePlan": "{name} is in the {plan} plan",
+        "lead": "Your plan does not include it yet. Everything you already use keeps working as it is.",
+        "sideNote": "This is where it will live once your plan includes it."
+      },
+      "campaigns": {
+        "headline": "Send offers on WhatsApp to customers who said yes",
+        "lead": "Campaigns is how you write to all the customers who agreed to hear from you, at once.",
+        "points": {
+          "1": {
+            "title": "Pick who gets it",
+            "body": "Everyone who bought in the last 90 days, your VIPs, or people who asked about a product."
+          },
+          "2": {
+            "title": "See what came back",
+            "body": "Delivered, read, replies, orders and revenue for each campaign."
+          },
+          "3": {
+            "title": "Stay safe with Meta",
+            "body": "Only customers who agreed get it. “Stop” takes them off every list. A daily limit protects your number."
+          }
+        },
+        "action": "New campaign",
+        "sideNote": "This is where your campaigns, templates and consent will live.",
+        "side": {
+          "campaigns": "Campaigns",
+          "all": "All",
+          "scheduled": "Scheduled",
+          "sent": "Sent",
+          "drafts": "Drafts",
+          "consent": "Marketing consent"
+        },
+        "sample": {
+          "caption": "A sample list of campaigns",
+          "campaign": "Campaign",
+          "audience": "Audience",
+          "status": "Status",
+          "delivered": "Delivered",
+          "read": "Read",
+          "replies": "Replies",
+          "orders": "Orders",
+          "revenue": "Revenue (EGP)",
+          "winter": "Winter collection launch",
+          "winterSub": "Bought in last 90 days",
+          "winterStatus": "Sent · Nov 18",
+          "cart": "Abandoned cart · 1 h",
+          "cartSub": "Automation · rolling",
+          "cartStatus": "Running",
+          "friday": "Black Friday early access",
+          "fridaySub": "VIP · 3+ orders",
+          "fridayStatus": "Nov 27, 18:00",
+          "line": "{delivered} delivered · {orders} orders · EGP {revenue}"
+        }
+      },
+      "automations": {
+        "headline": "Rules that do the follow-up for you",
+        "lead": "Automations sends the reminder, the thank-you and the tracking link by itself, so your team does not have to remember.",
+        "points": {
+          "1": {
+            "title": "Start with a recipe",
+            "body": "Reminders, thank-yous and tracking links are ready. You can change every step before it runs."
+          },
+          "2": {
+            "title": "It starts by itself",
+            "body": "When an order is placed, confirmed, shipped or delivered, or when a customer goes quiet."
+          },
+          "3": {
+            "title": "You stay in control",
+            "body": "Nothing runs until you turn a rule on. Every run is listed, and messages count toward your WhatsApp fees like any other."
+          }
+        },
+        "action": "New rule",
+        "sideNote": "This is where your rules, recipes and runs will live.",
+        "side": {
+          "automations": "Automations",
+          "recipes": "Recipes",
+          "rules": "Your rules",
+          "runs": "Runs"
+        }
+      }
+    },
+    "soon": {
+      "headline": "{name} is on its way",
+      "expected": "Expected {date}. Dates can move.",
+      "noDate": "It is announced, with no date yet.",
+      "body": "It is not on for any shop like yours yet. Nothing you use today changes."
+    },
+    "hidden": {
+      "title": "Page not here",
+      "headline": "This page is not part of your workspace",
+      "body": "If your team used it before, ask the workspace owner.",
+      "home": "Go to Home"
+    },
+    "turnedOff": {
+      "title": "{name} was turned off a moment ago",
+      "body": "What you saved is kept and nothing was deleted. The page follows its new state from the next page you open.",
+      "home": "Go to Home",
+      "why": "Why did this happen?"
+    },
+    "new": {
+      "tipTitle": "New: {name}",
+      "tipTitleOn": "New: {name} is on for your shop",
+      "gotIt": "Got it",
+      "only": "The only tip for this feature",
+      "label": "A new feature",
+      "tips": {
+        "general": "It is on for your shop now. Have a look when you have a minute.",
+        "automations": "Let Trik send the reminder, the thank-you and the tracking link. Pick a recipe and turn it on.",
+        "campaigns": "Write to every customer who agreed to hear from you, at once. Start with one small campaign."
+      }
+    },
+    "whatsNew": {
+      "title": "What's new",
+      "inTrik": "New in Trik",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "on": "{name} is on for your shop",
+      "open": "Open {name}",
+      "unread": "Not opened yet",
+      "once": "You see this once per new feature.",
+      "list": "Features turned on for your shop",
+      "items": {
+        "general": "Turned on for your shop.",
+        "automations": "Rules that remind, thank and follow up by themselves. Start with a recipe.",
+        "campaigns": "Offers on WhatsApp to the customers who agreed to hear from you.",
+        "deposits": "Ask a risky customer for a deposit before you ship. In Settings, Refusal risk.",
+        "call_queue": "High-risk orders wait for a call instead of a WhatsApp message.",
+        "reports": "Confirmation, team, costs and campaign numbers in one place."
+      }
+    },
+    "button": {
+      "lockedTitle": "{name} is in a bigger plan",
+      "lockedTitlePlan": "{name} is in the {plan} plan",
+      "lockedBody": "Your plan does not include it yet.",
+      "seePlan": "See the plan",
+      "askOwner": "Ask the workspace owner to upgrade.",
+      "close": "Close"
+    }
   }
 }

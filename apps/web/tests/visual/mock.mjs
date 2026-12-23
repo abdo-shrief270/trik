@@ -788,6 +788,26 @@ function usage(state) {
 
 const INVOICE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Invoice</title><style>body{font:14px system-ui;margin:32px;color:#14121F}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{padding:8px 0;border-bottom:1px solid #E5E7EB;text-align:start}</style></head><body><h1>Invoice TRK-2026-000412</h1><p>Trik · Billed to: Beit El Otn Trading</p><table><tr><th>Item</th><th>Amount</th></tr><tr><td>Growth plan (monthly)</td><td>EGP 1,499</td></tr><tr><th>Total</th><th>EGP 1,499</th></tr></table></body></html>'
 
+// ---- growth: the shared feature pages (W60 locked, W61 just turned on, M9 states) ----
+// `featurelocked` (an owner on Starter, Campaigns in Growth), `featuremember` (the same for someone who cannot change
+// the plan), `featuresoon` (Campaigns announced) and `featurenew` (Automations turned on two hours ago).
+const FEATURE_STATES = ['featurelocked', 'featuremember', 'featuresoon', 'featurenew']
+const FEATURE_ITEM = (feature, view, over = {}) => ({ feature, view, badge: null, plan: null, expected_at: null, until: null, new_since: null, seen: true, notify: false, upgrade_requested: false, hidden_for_team: false, can_hide: false, ...over })
+function featureStates(pathname, state, hand) {
+  if (!FEATURE_STATES.includes(state)) return null
+  if (pathname === '/workspace/features') {
+    const { features } = hand[pathname]().data
+    if (state === 'featurenew') return { data: { features: { ...features, automations: true }, items: [FEATURE_ITEM('automations', 'on', { new_since: ago(2), seen: false }), FEATURE_ITEM('deposits', 'on', { new_since: ago(72) }), FEATURE_ITEM('call_queue', 'on', { new_since: ago(220) })] } }
+    const item = state === 'featuresoon' ? FEATURE_ITEM('campaigns', 'coming_soon', { expected_at: days(27) }) : FEATURE_ITEM('campaigns', 'locked', { plan: 'growth' })
+    return { data: { features: { ...features, campaigns: false }, items: [item] } }
+  }
+  if (state === 'featuremember' && pathname === '/workspace/permissions') return { data: { permissions: hand[pathname]().data.permissions.filter((p) => !p.startsWith('billing.')) } }
+  if (state === 'featuremember' && pathname === '/workspace/members') return { data: [{ id: uuid('member', 0), user_id: uuid('user_id', 9), name: 'ليلى حسن', email: 'owner@example.test', role: 'owner' }], meta: { next_cursor: null } }
+  if (state === 'featurelocked' && pathname === '/billing/offer') return { data: PLANS, meta: { currency: 'EGP', workspace_billing_currency: 'EGP' } }
+  if (state === 'featurelocked' && pathname === '/billing/subscription') return { data: { ...subscription('data'), plan: PLANS[0], pending_change: null } }
+  return null
+}
+
 /** Billing answers that tell one story per state. Null: not a billing route (the contract's generated answer is used). */
 function sellerBilling(pathname, method, state) {
   const trial = state === 'trial' || state === 'empty' || state === 'firstrun'
@@ -975,6 +995,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
 
     if (pathname === '/sanctum/csrf-cookie') return route.fulfill({ status: 204 })
     if (state === 'guest' && pathname === '/auth/me') return json(401, { code: 'unauthenticated', status: 401, title: 'Unauthenticated' })
+    const growthFeatures = app === 'web' ? featureStates(pathname, state, hand) : null
+    if (growthFeatures) return json(200, growthFeatures)
     if (hand[pathname]) {
       const b = hand[pathname]()
       return b.__status ? json(b.__status, b) : json(200, b)

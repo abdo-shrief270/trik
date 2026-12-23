@@ -94,6 +94,10 @@ export const WEB_STATES = {
   waconnected: ['settings-whatsapp-return'],
   shipped: ['order'],
   book: ['order'],
+  // growth: the shared feature pages. Campaigns in a bigger plan, for an owner (W60) and for a member; Campaigns announced (M9)
+  featurelocked: ['campaigns'],
+  featuremember: ['campaigns'],
+  featuresoon: ['campaigns'],
 }
 
 export const ADMIN = [
