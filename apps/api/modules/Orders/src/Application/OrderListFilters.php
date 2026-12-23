@@ -94,7 +94,7 @@ final class OrderListFilters
             $filters['placed_from'] = CarbonImmutable::parse($text('placed_from'), $timezone)->startOfDay()->utc()->toIso8601String();
         }
         if ($text('placed_to') !== null) {
-            $filters['placed_before'] = CarbonImmutable::parse($text('placed_to'), $timezone)->startOfDay()->addDay()->utc()->toIso8601String();
+            $filters['placed_before'] = CarbonImmutable::parse($text('placed_to'), $timezone)->addDay()->startOfDay()->utc()->toIso8601String();
         }
         if ($text('profit') !== null) {
             if (! $this->profits->visible()) {

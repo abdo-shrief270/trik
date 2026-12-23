@@ -234,6 +234,10 @@ return [
         ],
     ],
 
+    // "New sign-in to your account" emails (E12), for every account: off in production until the owner turns them on. The
+    // devices are remembered either way (Identity README).
+    'sign_in_notices' => (bool) env('SIGN_IN_NOTICES', env('APP_ENV', 'production') !== 'production'),
+
     'features' => [
         'inbox' => env('FEATURE_INBOX', 'all'),
         'orders' => env('FEATURE_ORDERS', 'all'),
@@ -346,11 +350,16 @@ return [
         'command_bar' => env('FEATURE_COMMAND_BAR', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // CSV exports of the orders list and the confirmation board (W3, W5). Off in production until the screens ship.
         'order_exports' => env('FEATURE_ORDER_EXPORTS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Messages to customers carry Trik's own pages (/pay/<token>, /track/<token> on the web app) instead of the
+        // gateway's or the courier's address. Off in production until the pages are live; off: the addresses of before.
+        'customer_pages' => env('FEATURE_CUSTOMER_PAGES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 
     // The notifications feed (W64): how long notifications are kept
     'notifications' => [
         'keep_days' => (int) env('NOTIFICATIONS_KEEP_DAYS', 30),
+        // "replied" and "needs a call" for the same customer within these minutes tell a person once (0: always both)
+        'same_customer_minutes' => (int) env('NOTIFICATIONS_SAME_CUSTOMER_MINUTES', 5),
     ],
 
     // The command bar (M5): searches a person may run a minute in a workspace

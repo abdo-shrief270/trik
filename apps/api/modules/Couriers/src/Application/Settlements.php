@@ -12,6 +12,7 @@ use DateTimeImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Addresses\Domain\Currency;
 use Modules\Couriers\Application\Contracts\CourierCapability;
 use Modules\Couriers\Application\Contracts\CourierRequestFailed;
 use Modules\Couriers\Application\Contracts\SettlementLine;
@@ -82,12 +83,13 @@ final class Settlements
             throw Problem::unprocessable('invalid-settlement', 'The file needs a tracking_number and a cod_collected column.');
         }
 
+        $digits = Currency::minorDigits($currency);
         $lines = [];
         $reportDay = null;
         foreach (array_slice($rows, 1) as $n => $row) {
             $tracking = trim((string) ($row[$index['tracking_number']] ?? ''));
-            $cod = self::money((string) ($row[$index['cod_collected']] ?? ''));
-            $fees = isset($index['fees']) ? self::money((string) ($row[$index['fees']] ?? '0')) : 0;
+            $cod = self::money((string) ($row[$index['cod_collected']] ?? ''), $digits);
+            $fees = isset($index['fees']) ? self::money((string) ($row[$index['fees']] ?? '0'), $digits) : 0;
             $day = isset($index['settled_on']) ? self::day((string) ($row[$index['settled_on']] ?? '')) : null;
             if ($tracking === '' || strlen($tracking) > 64 || $cod === null || $fees === null) {
                 throw Problem::unprocessable('invalid-settlement', 'Line '.($n + 2).' needs a tracking number and amounts like 1250.50.', ['line' => $n + 2]);
@@ -197,16 +199,16 @@ final class Settlements
     }
 
     /** "1,250.50" → 125050 (minor units), without floats; null when it isn't an amount. */
-    public static function money(string $text): ?int
+    public static function money(string $text, int $digits = 2): ?int
     {
         $text = str_replace([',', ' ', "\u{00A0}"], '', trim($text));
         if ($text === '') {
             return 0;
         }
-        if (preg_match('/^(-?)(\d{1,12})(?:\.(\d{1,2}))?$/', $text, $m) !== 1) {
+        if (preg_match('/^(-?)(\d{1,12})(?:\.(\d{1,'.$digits.'}))?$/', $text, $m) !== 1) {
             return null;
         }
-        $minor = (int) $m[2] * 100 + (int) str_pad($m[3] ?? '0', 2, '0');
+        $minor = (int) $m[2] * 10 ** $digits + (int) str_pad($m[3] ?? '0', $digits, '0');
 
         return $m[1] === '-' ? -$minor : $minor;
     }

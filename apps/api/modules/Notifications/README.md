@@ -28,6 +28,11 @@ There is no route permission: every query is on the caller's user id, inside the
 - Kept `NOTIFICATIONS_KEEP_DAYS` (30): `notifications:prune` daily at 04:50 on every shard's owner connection.
 - Delivered today: `in_app` and `sound` (`delivered_channels`). Email and the phone app are stored choices for later.
 
+**One thing, told once.** A customer's reply is often what asks for the call: whoever was told about one of
+`customer_replied` and `order_needs_call` isn't told about the other for the same customer within
+`NOTIFICATIONS_SAME_CUSTOMER_MINUTES` (5; 0: always both). `SameCustomer` checks under the customer's lock, in the
+transaction that writes, so two workers can't both tell.
+
 ## Events
 
 | Emits | Listens to |

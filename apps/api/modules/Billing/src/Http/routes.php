@@ -29,6 +29,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:billi
 
     Route::get('payment-methods', [BillingController::class, 'paymentMethods'])->middleware('can:billing.subscription.view')->name('payment-methods.index');
     Route::delete('payment-methods/{method}', [BillingController::class, 'removePaymentMethod'])->middleware('can:billing.subscription.manage')->whereUuid('method')->name('payment-methods.destroy');
+    // where the payer lands after a checkout (?payment=<id>): whether it was really paid
+    Route::get('payments/{payment}', [BillingController::class, 'payment'])->middleware('can:billing.subscription.view')->whereUuid('payment')->name('payments.show');
     Route::post('payments/{payment}/fake-complete', [BillingController::class, 'fakeComplete'])->middleware('can:billing.subscription.manage')->whereUuid('payment')->name('payments.fake-complete');
 
     Route::get('exports', [BillingController::class, 'exports'])->middleware('can:billing.exports.create')->name('exports.index');

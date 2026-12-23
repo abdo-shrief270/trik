@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Modules\Addresses\Domain\Address;
+use Modules\Automations\Application\RunFacts;
+use Modules\Automations\Domain\Placeholders;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Application\OrderTracking;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
+use Modules\Orders\Infrastructure\Models\Order;
 
 require_once __DIR__.'/../AutomationsHelpers.php';
 
@@ -58,4 +62,14 @@ it('accepts the courier triggers in a definition and starts nothing without the 
     config(['trik.features.automations' => 'none']);
     courierSaid($this->a['ws'], $this->order, DeliveryStatus::FailedAttempt);
     expect(autoRuns($this->a['ws'], $id))->toBe([]);
+});
+
+it('fills Trik\'s own tracking page, and the courier\'s address while the pages are off', function (): void {
+    config(['trik.features.couriers' => 'all', 'app.frontend_url' => 'https://app.example']);
+    inWs($this->a['ws'], fn () => Order::query()->whereKey($this->order)->update(['tracking_url' => 'https://courier.example/T1']));
+    $vars = fn () => inWs($this->a['ws'], fn () => (new RunFacts((string) Order::query()->findOrFail($this->order)->contact_id, ['order_id' => $this->order]))->variables(['order.tracking_page', 'order.tracking_url']));
+    expect($vars())->toBe(['order.tracking_page' => 'https://app.example/track/'.OrderTracking::token($this->order, $this->a['ws']), 'order.tracking_url' => 'https://courier.example/T1']);
+    config(['trik.features.customer_pages' => 'none']);
+    expect($vars()['order.tracking_page'])->toBe('https://courier.example/T1');
+    expect(Placeholders::unknown('{{order.tracking_page}}'))->toBe([]);
 });

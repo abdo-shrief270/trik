@@ -47,7 +47,7 @@ Pause stops new runs (live runs carry on); archive ends them too.
 - **Drafts** may be incomplete (no trigger or steps yet, a `next` to a step still to add) but not wrong: each value is
   checked when saved.
 - **Variables** (`Domain\Placeholders`): `contact.name`, `contact.first_name`, `order.number`, `order.total`,
-  `order.status`, `order.tracking_url`, `order.tracking_number`, `order.courier`, `cart.url`, `cart.total`, `keyword`.
+  `order.status`, `order.tracking_url` (the courier's), `order.tracking_page` (Trik's own, the courier's while `customer_pages` is off), `order.tracking_number`, `order.courier`, `cart.url`, `cart.total`, `keyword`.
   Any other `{{…}}` is refused. A template step whose variable is empty fails (`missing-variable`) rather than send a
   half-filled message.
 - **Conditions** (`Domain\Condition`): `contact.language`, `contact.tag` (has / not_has), `contact.tier`,
@@ -283,3 +283,10 @@ and goals; per-step rate limits other than the daily cap.
   messages sent and estimated cost over the window, in two grouped queries on the `(workspace_id, created_at)` indexes
   (`Application\AutomationSummary`). An automation with nothing in the window is absent.
 - `GET /v1/automations?sort=priority`: lower priority first, then newest (cursor on `priority`, `id`).
+
+## Two people on one automation
+
+Every automation has a `revision` (a hash of its name, description, priority and draft). A save, publish or restore may
+send the one it was made on (`expected_revision`): when someone changed the automation meanwhile, 409
+`automation-changed` with it as it is now (`current`), and nothing is saved. Checked under the row's lock; not sent: not
+checked.

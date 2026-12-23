@@ -15,6 +15,7 @@ use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 beforeEach(function (): void {
@@ -79,7 +80,7 @@ it('counts the engine\'s older "customer_cancelled" note as that reason', functi
         ->assertJsonPath('data.cancellation_reasons', [['code' => 'customer_cancelled', 'count' => 1]]);
 });
 
-it('takes a period in Cairo days, at most a year, for people who can see reports', function (): void {
+it('takes a period in the shop\'s days, at most a year, for people who can see reports', function (): void {
     $h = fn () => test()->flushHeaders()->withHeaders($this->owner['headers']);
     $h()->getJson('/v1/analytics/confirmation?from=2026-11-01&to=2026-11-30')->assertOk()->assertJsonPath('data.from', '2026-11-01')->assertJsonPath('data.to', '2026-11-30');
     $h()->getJson('/v1/analytics/confirmation?from=2026-12-01&to=2026-11-01')->assertUnprocessable();
@@ -89,4 +90,13 @@ it('takes a period in Cairo days, at most a year, for people who can see reports
     $agent = teammate($this->ws, WorkspaceRole::Agent);
     app('auth')->forgetGuards();
     test()->flushHeaders()->withHeaders($agent['headers'])->getJson('/v1/analytics/confirmation')->assertForbidden();
+});
+
+it('counts the days of the shop\'s own time zone', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['timezone' => 'Asia/Dubai'], null);
+    $id = reportOrder($this->ws, 'gulf-1', 1);
+    inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $id)->update(['placed_at' => '2026-11-09 20:30:00+00'])); // 00:30 on the 10th in Dubai, 22:30 on the 9th in Cairo
+    $day = fn (string $d) => inboxAs($this->owner['headers'])->getJson("/v1/analytics/confirmation?from={$d}&to={$d}")->assertOk()->assertJsonPath('data.timezone', 'Asia/Dubai');
+    $day('2026-11-09')->assertJsonPath('data.totals.placed', 0);
+    $day('2026-11-10')->assertJsonPath('data.totals.placed', 1);
 });

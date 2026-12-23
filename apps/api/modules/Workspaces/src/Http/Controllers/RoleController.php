@@ -57,7 +57,7 @@ final class RoleController
             $this->actor($request, $gate),
             CustomRole::query()->findOrFail($role),
             $data['name'] ?? null,
-            $data['description'] ?? null,
+            array_key_exists('description', $data) ? $data['description'] : false, // null (or an empty text) clears it
             isset($data['permissions']) ? array_values($data['permissions']) : null,
         );
 

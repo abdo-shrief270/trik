@@ -26,12 +26,12 @@ final readonly class ReportRange
     {
         $today = CarbonImmutable::now($timezone)->startOfDay();
         $end = $to === null ? $today : self::day($to, $timezone, 'to');
-        $start = $from === null ? $end->subDays(29) : self::day($from, $timezone, 'from');
+        $start = $from === null ? $end->subDays(29)->startOfDay() : self::day($from, $timezone, 'from');
         if ($start->greaterThan($end) || $start->diffInDays($end) >= $maxDays) {
             throw Problem::invalid(['from' => ["Pick a start on or before the end, at most {$maxDays} days apart."]]);
         }
 
-        return new self($start->toDateString(), $end->toDateString(), $start->utc(), $end->addDay()->utc(), $timezone);
+        return new self($start->toDateString(), $end->toDateString(), $start->utc(), $end->addDay()->startOfDay()->utc(), $timezone); // a day can start at 01:00 (Cairo, the last Friday of April)
     }
 
     /** @return array{from: string, to: string, timezone: string} */

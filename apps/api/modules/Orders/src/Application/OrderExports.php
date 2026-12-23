@@ -308,10 +308,8 @@ final class OrderExports
     {
         $n = 0;
         foreach ($exports->get() as $export) {
-            if ($export->path !== null) {
-                Storage::disk($export->disk)->delete($export->path);
-            }
             $export->forceFill(['status' => 'expired', 'path' => null, 'filters' => (object) []])->save();
+            Storage::disk($export->disk)->delete(self::path($export)); // by its name: a build finishing meanwhile wrote it after the row was read
             $n++;
         }
 

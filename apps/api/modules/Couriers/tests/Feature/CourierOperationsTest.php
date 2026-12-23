@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\Catalog;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -12,16 +13,23 @@ use Illuminate\Support\Str;
 use Modules\Addresses\Domain\Governorate;
 use Modules\Couriers\Application\Shipments;
 use Modules\Couriers\Infrastructure\Models\Account;
+use Modules\Couriers\Infrastructure\Models\CouriersSettings;
 use Modules\Couriers\Infrastructure\Models\Shipment;
 use Modules\Couriers\Infrastructure\Providers\FakeCourier;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderEvent;
+use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Domain\Template;
+use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
 use Modules\Workspaces\Application\CreateOrganization;
 use Modules\Workspaces\Application\CreateWorkspace;
 use Modules\Workspaces\Application\SandboxWorkspaces;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 require_once __DIR__.'/../CouriersHelpers.php';
@@ -354,4 +362,83 @@ it('lists the couriers to book with for whoever books shipments, with nothing ab
     inboxAs($this->owner['headers'])->getJson('/v1/couriers/providers')->assertOk();
     config(['trik.features.orders' => 'none']);
     inboxAs($this->owner['headers'])->getJson('/v1/couriers/providers')->assertNotFound();
+});
+
+it('counts the shop\'s own days in the scorecard, and never adds two currencies', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['timezone' => 'Asia/Dubai', 'currency' => 'AED'], null);
+    $h = $this->owner['headers'];
+    $account = cpConnect($h)->json('data.id');
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 21:00', 'UTC')); // already the 11th in Dubai (UTC+4)
+    $tracking = [];
+    foreach (['SC-1', 'SC-2', 'SC-3'] as $n) {
+        $order = cpOrder($this->ws, $n);
+        $tracking[] = cpBook($h, $order->id)->json('data.tracking_number');
+    }
+    // delivered at 21:00 UTC on the 12th: the 13th in Dubai; settled on the 15th there, two days later
+    inWs($this->ws, fn () => Shipment::query()->update(['status' => 'delivered', 'delivered_at' => '2026-12-12 21:00:00+00']));
+    $import = fn (string $line, string $currency) => inboxAs($h)->post('/v1/couriers/settlements', ['account_id' => $account, 'currency' => $currency,
+        'file' => UploadedFile::fake()->createWithContent('s.csv', "tracking_number,cod_collected,fees,settled_on\n{$line}\n")], ['Accept' => 'application/json'])->assertCreated();
+    $import("{$tracking[0]},100.00,10,2026-12-15", 'AED');
+    $import("{$tracking[1]},50.00,5,2026-12-15", 'AED');
+    $import("{$tracking[2]},900.00,45,2026-12-15", 'EGP');
+
+    $card = fn (string $q) => inboxAs($h)->getJson('/v1/couriers/scorecard?group=courier&'.$q)->assertOk();
+    $card('from=2026-12-10&to=2026-12-10')->assertJsonPath('data', []);
+    $card('from=2026-12-11&to=2026-12-11')->assertJsonPath('meta.timezone', 'Asia/Dubai')->assertJsonPath('meta.currency', 'AED')
+        ->assertJsonPath('data.0.shipments', 3)->assertJsonPath('data.0.avg_settlement_days', 2)
+        ->assertJsonPath('data.0.currency', 'AED')->assertJsonPath('data.0.cod_collected', 15000)->assertJsonPath('data.0.fees', 1500)
+        ->assertJsonPath('data.0.other_currencies', [['currency' => 'EGP', 'cod_collected' => 90000, 'fees' => 4500]]);
+    inboxAs($h)->getJson('/v1/couriers/scorecard?group=area&governorate=GZ&from=2026-12-11&to=2026-12-11')->assertOk()->assertJsonPath('data.0.cod_collected', 15000);
+});
+
+it('refuses a shipping template in a language it isn\'t approved in, and leaves saved settings alone', function (): void {
+    $fake = app(FakeWhatsApp::class);
+    $fake->templates['shipped'] = new Template('shipped', 'en', 'APPROVED', 'UTILITY', []);
+    $number = inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-TL', ['api_key' => 'k']))->id;
+    $put = fn (array $body) => inboxAs($this->owner['headers'])->putJson('/v1/couriers/settings', $body);
+
+    // no list read yet: Trik doesn't know, and saving never asks the provider
+    $fake->templatesFailure = new ProviderRequestFailed('must not be asked', retryable: true);
+    $put(['updates' => ['returned' => ['template_name' => 'shipped']]])->assertOk();
+    $put(['updates' => ['returned' => ['template_name' => null]]])->assertOk();
+    $fake->templatesFailure = null;
+    inboxAs($this->owner['headers'])->getJson("/v1/whatsapp/numbers/{$number}/templates")->assertOk(); // the screen's picker
+    $fake->templatesFailure = new ProviderRequestFailed('must not be asked', retryable: true);
+
+    $put(['updates' => ['picked_up' => ['template_name' => 'shipped']]])->assertUnprocessable()->assertJsonPath('code', 'template-language-not-approved')
+        ->assertJsonPath('templates.0', ['field' => 'updates.picked_up.template_name', 'name' => 'shipped', 'language' => 'ar', 'approved_languages' => ['en']])
+        ->assertJsonStructure(['errors' => ['updates.picked_up.template_name']]);
+    $put(['language' => 'en', 'updates' => ['picked_up' => ['template_name' => 'shipped']]])->assertOk();
+    $put(['review' => ['template_name' => 'nobody_knows']])->assertOk(); // nothing is known about it
+    $put(['language' => 'ar'])->assertUnprocessable();
+
+    // saved before the check: the rest of the form still saves
+    inWs($this->ws, fn () => CouriersSettings::query()->update(['language' => 'ar']));
+    $put(['language' => 'ar', 'updates' => ['picked_up' => ['template_name' => 'shipped']], 'review' => ['enabled' => true]])->assertOk()->assertJsonPath('data.review.enabled', true);
+
+    // the list is old: not known any more
+    $this->travel(10)->minutes();
+    $put(['rescue' => ['template_name' => 'shipped']])->assertOk();
+});
+
+it('counts a day that starts at 01:00 once, and reads a settlement in a three-digit currency', function (): void {
+    $h = $this->owner['headers'];
+    $account = cpConnect($h)->json('data.id');
+    $tracking = [];
+    // Cairo's 24 April 2026 is 23 April 22:00 to 24 April 21:00 UTC
+    foreach (['2026-04-23 21:59:59', '2026-04-23 22:00:00', '2026-04-24 20:59:59', '2026-04-24 21:30:00'] as $i => $at) {
+        $tracking[] = cpBook($h, cpOrder($this->ws, "DS-{$i}")->id)->json('data.tracking_number');
+        inWs($this->ws, fn () => Shipment::query()->where('tracking_number', end($tracking))->update(['created_at' => $at.'+00']));
+    }
+    $card = fn (string $day): array => inboxAs($h)->getJson("/v1/couriers/scorecard?group=courier&from={$day}&to={$day}")->assertOk()->json('data');
+    foreach (['2026-04-23' => 1, '2026-04-24' => 2, '2026-04-25' => 1] as $day => $shipments) {
+        $sql = (int) inWs($this->ws, fn () => DB::table('couriers_shipments')->whereRaw("(created_at at time zone 'Africa/Cairo')::date = ?", [$day])->count());
+        expect($card($day)[0]['shipments'])->toBe($shipments)->toBe($sql);
+    }
+
+    $file = fn (string $line) => inboxAs($h)->post('/v1/couriers/settlements', ['account_id' => $account, 'currency' => 'KWD',
+        'file' => UploadedFile::fake()->createWithContent('s.csv', "tracking_number,cod_collected,fees,settled_on\n{$line}\n")], ['Accept' => 'application/json']);
+    $file("{$tracking[1]},12.250,1.5,2026-05-01")->assertCreated();
+    $file("{$tracking[2]},1.2505,0,2026-05-01")->assertUnprocessable();
+    expect($card('2026-04-24')[0]['other_currencies'])->toBe([['currency' => 'KWD', 'cod_collected' => 12250, 'fees' => 1500]]);
 });

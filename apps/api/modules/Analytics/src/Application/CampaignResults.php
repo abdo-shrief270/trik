@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Analytics\Application;
 
+use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Facades\DB;
 use Modules\Campaigns\Application\CampaignDirectory;
 use Modules\MessageCosts\Application\CostReport;
@@ -27,15 +28,35 @@ final class CampaignResults
         private readonly WorkspaceLocale $locale,
     ) {}
 
-    /** @return list<array<string, mixed>> the `CampaignResultSummary` rows */
-    public function list(ReportRange $range): array
+    /**
+     * A page of the period's campaigns, newest first.
+     *
+     * @return array{rows: list<array<string, mixed>>, next: Cursor|null, previous: Cursor|null} the `CampaignResultSummary` rows
+     */
+    public function page(ReportRange $range, int $perPage = 100, ?Cursor $cursor = null): array
     {
-        $campaigns = $this->campaigns->startedBetween($range->fromUtc, $range->toUtc, 100);
+        $page = $this->campaigns->startedBetween($range->fromUtc, $range->toUtc, $perPage, $cursor);
+        [$next, $previous] = [$page->nextCursor(), $page->previousCursor()];
+        $campaigns = array_values($page->items());
         $ids = array_column($campaigns, 'id');
         $stats = $this->stats->many($ids);
         $costs = $this->costs->broadcasts($ids);
 
-        return array_map(fn (array $c): array => $this->summary($c, $stats, $costs), $campaigns);
+        return ['rows' => array_map(fn (array $c): array => $this->summary($c, $stats, $costs), $campaigns), 'next' => $next, 'previous' => $previous];
+    }
+
+    /** @return list<array<string, mixed>> every campaign of the period (the CSV and the scheduled report) */
+    public function list(ReportRange $range): array
+    {
+        $rows = [];
+        $cursor = null;
+        do {
+            $page = $this->page($range, 100, $cursor);
+            array_push($rows, ...$page['rows']);
+            $cursor = $page['next'];
+        } while ($cursor !== null);
+
+        return $rows;
     }
 
     /** @return array<string, mixed>|null the `CampaignResult`, null when there is no such campaign */

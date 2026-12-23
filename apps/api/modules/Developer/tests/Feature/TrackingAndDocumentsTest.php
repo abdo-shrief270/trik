@@ -40,7 +40,7 @@ it('shows the tracking page data for a signed token, without personal data', fun
         $this->getJson('/v1/track/'.substr($token, 0, -1).$spare)->assertNotFound();
     }
     $this->getJson('/v1/track/'.str_repeat('A', 59))->assertNotFound();
-    config(['trik.features.developer_api' => 'none']);
+    config(['trik.features.developer_api' => 'none', 'trik.features.couriers' => 'none']); // either one keeps it on
     $this->getJson("/v1/track/{$token}")->assertNotFound();
 });
 

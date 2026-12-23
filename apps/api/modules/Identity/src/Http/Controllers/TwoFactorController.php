@@ -59,7 +59,7 @@ final class TwoFactorController
         $user = $this->twoFactor->completeChallenge($data['challenge'], $data['code']);
         $browser->adopt($user, $request);
 
-        return response()->json(['user' => AuthController::payload($user, true), ...$this->startSession($request, $user)]);
+        return response()->json(['user' => AuthController::payload($user, true), ...$this->startSession($request, $user, twoFactor: true)]);
     }
 
     private function user(Request $request): User

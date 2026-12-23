@@ -253,9 +253,10 @@ final class PaymentLinks
     private function open(OrderSnapshot $order, string $purpose, ?string $accountId, int $amount, int $discount, ?string $depositId, ?string $actorId, int $hours): PaymentLink
     {
         [$gateway, $account, $model] = $this->accounts->resolve($accountId);
-        $token = Str::random(40);
+        $id = (string) Str::uuid7();
+        $token = PaymentPage::token($id);
         $expires = new DateTimeImmutable('+'.max(1, min(168, $hours)).' hours');
-        $link = DB::transaction(function () use ($order, $purpose, $model, $amount, $discount, $depositId, $actorId, $token, $expires): PaymentLink {
+        $link = DB::transaction(function () use ($order, $purpose, $model, $amount, $discount, $depositId, $actorId, $id, $token, $expires): PaymentLink {
             // one open link for the order's amount at a time (the whole amount or the prepaid offer): with both open the
             // customer could pay twice
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['payments-link:'.$order->id]);
@@ -264,11 +265,14 @@ final class PaymentLinks
                 throw Problem::conflict('link-open', 'This order already has an open payment link. Cancel it first.');
             }
             try {
-                return PaymentLink::query()->create([
-                    'order_id' => $order->id, 'account_id' => $model->id, 'provider' => $model->provider, 'purpose' => $purpose,
+                $link = (new PaymentLink)->forceFill([
+                    'id' => $id, 'order_id' => $order->id, 'account_id' => $model->id, 'provider' => $model->provider, 'purpose' => $purpose,
                     'deposit_id' => $depositId, 'amount' => $amount, 'discount' => $discount, 'currency' => $order->currency,
                     'status' => 'open', 'token_hash' => hash('sha256', $token), 'expires_at' => $expires, 'created_by' => $actorId,
                 ]);
+                $link->save();
+
+                return $link;
             } catch (UniqueConstraintViolationException) {
                 throw Problem::conflict('link-open', 'This order already has an open link of this kind. Cancel it first.');
             }

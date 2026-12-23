@@ -25,6 +25,7 @@ use Modules\Identity\Infrastructure\Models\User;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Application\OrderTracking;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderSource;
@@ -147,6 +148,23 @@ it('follows the courier\'s tracking: the order moves, and the customer hears wha
         ->assertJsonCount(4, 'data.events')
         ->assertJsonPath('data.messages.1.kind', 'delivered');
     expect(collect($this->realtime->sent)->where('data.type', 'order.updated')->where('data.status', 'delivered'))->not->toBeEmpty();
+});
+
+it('links the update to Trik\'s own tracking page when the seller chooses it, and to the courier\'s while the pages are off', function (): void {
+    config(['app.frontend_url' => 'https://app.example']);
+    $h = $this->owner['headers'];
+    inboxAs($h)->getJson('/v1/couriers/settings')->assertOk()->assertJsonPath('data.tracking_link', 'courier');
+    inboxAs($h)->putJson('/v1/couriers/settings', ['tracking_link' => 'https://evil.example'])->assertUnprocessable();
+    inboxAs($h)->putJson('/v1/couriers/settings', ['tracking_link' => 'trik', 'updates' => ['picked_up' => ['enabled' => true]]])->assertOk()->assertJsonPath('data.tracking_link', 'trik');
+    $tracking = bookShipment($h, $this->order->id)->json('data.tracking_number');
+    $text = fn (): string => inWs($this->ws, fn (): string => (string) last(customerMessages())->body['text']['body']);
+
+    courierSays([courierEvent($tracking, 'PICKED_UP', 'p1')])->assertOk();
+    expect($text())->toContain('https://app.example/track/'.OrderTracking::token($this->order->id, $this->ws))->not->toContain('courier.example');
+    config(['trik.features.customer_pages' => 'none']);
+    $this->travel(1)->seconds();
+    courierSays([courierEvent($tracking, 'OUT_FOR_DELIVERY', 'p2')])->assertOk();
+    expect($text())->toContain("https://courier.example/track/{$tracking}")->not->toContain('app.example');
 });
 
 it('does not tell the customer of a cancelled order that it was delivered: the timeline records it instead', function (): void {

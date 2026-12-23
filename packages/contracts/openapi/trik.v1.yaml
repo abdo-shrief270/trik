@@ -974,7 +974,7 @@ paths:
                     type: string
                   minItems: 1
       x-permission: workspace.roles.manage
-      description: Requires the `workspace.roles.manage` permission in the workspace.
+      description: 'Requires the `workspace.roles.manage` permission in the workspace. `description`: null or an empty text clears it, left out it stays.'
       responses:
         '200':
           description: Updated
@@ -2316,6 +2316,12 @@ paths:
                   - 'null'
                   format: uuid
                   description: 'Move to a team''s queue (null: no team). Unassigned, it goes through that team''s assignment.'
+                expected_user_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: 'Who the caller saw the conversation with (null: nobody). When someone else has it by now: 409 `assignee-changed` with `current.assignee_id`, and nothing changes. Not sent: not checked.'
       x-permission: inbox.conversations.reply
       description: Requires the `inbox.conversations.reply` permission in the workspace. Taking an unassigned conversation or letting go of your own needs only this; assigning anyone else also needs `inbox.conversations.assign` (403 `cannot-assign`). The assignee must be on the team and able to see conversations (422 `assignee-cannot-view`). `priority` and `tag_ids` (422 `unknown-tag`) need only `inbox.conversations.reply`. Closing clears a snooze. Moving someone else's conversation to another team is assigning too (403 `cannot-assign`); an unknown team is 422. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
@@ -2338,6 +2344,23 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`assignee-changed`: someone else picked it up meanwhile'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    current:
+                      type: object
+                      properties:
+                        assignee_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
   /inbox/conversations/{conversation}/read:
     post:
       operationId: markConversationRead
@@ -2738,6 +2761,56 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /orders/by-ids:
+    get:
+      operationId: getOrdersByIds
+      summary: Up to 100 orders by id, in one request
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: ids
+        required: true
+        schema:
+          type: string
+          maxLength: 4000
+        description: 1 to 100 order ids, separated by commas
+      x-permission: orders.orders.view
+      description: 'Requires `orders.orders.view`. The orders as `GET /orders/{order}` shows them, in the order asked for (each once): courier labels, a selection. Ids that are not this workspace''s orders are in `meta.missing`. Phones are masked without `contacts.pii.view`. Returns 404 where orders are not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: The orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+                  meta:
+                    type: object
+                    required:
+                    - missing
+                    properties:
+                      missing:
+                        type: array
+                        items:
+                          type: string
+                          format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /orders/counts:
     get:
       tags:
@@ -3645,7 +3718,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ConfirmationSettings'
       x-permission: confirmation.settings.manage
-      description: Requires the `confirmation.settings.manage` permission in the workspace. Turning it on needs a template name. Returns 404 where orders are not rolled out yet (feature flag).
+      description: 'Requires the `confirmation.settings.manage` permission in the workspace. Turning it on needs a template name. Returns 404 where orders are not rolled out yet (feature flag). A template named with a language it is not approved in: 422 `template-language-not-approved` (`errors` per field, `templates` with `approved_languages`), only when Trik knows it (approved in another language on the number) and only for what the request changes.'
       responses:
         '200':
           description: Settings
@@ -3851,11 +3924,13 @@ paths:
         schema:
           type: string
           format: date
+        description: From this day, in the workspace's time zone (a date with a time is that moment)
       - in: query
         name: placed_to
         schema:
           type: string
           format: date
+        description: To the end of this day, in the workspace's time zone (a date with a time is that moment)
       x-permission: orders.orders.view
       description: Requires the `orders.orders.view` permission in the workspace. Open columns list the longest-waiting first; confirmed and cancelled newest first. Counts use the same filters. Returns 404 where orders are not rolled out yet (feature flag).
       responses:
@@ -8994,7 +9069,7 @@ paths:
       operationId: confirmationReport
       summary: Confirmation report
       x-permission: analytics.reports.view
-      description: 'Confirmation rate, time to confirm (median, p90, share within an hour), who confirmed, and why orders were cancelled, for COD orders placed between two Cairo days (the last 30 by default; a year at most). Behind the `orders` feature. #142.'
+      description: 'Confirmation rate, time to confirm (median, p90, share within an hour), who confirmed, and why orders were cancelled, for COD orders placed between two days of the shop''s own time zone (the last 30 by default; a year at most). Behind the `orders` feature. #142.'
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: query
@@ -9965,7 +10040,7 @@ paths:
                       minimum: 1
                       maximum: 3
       x-permission: couriers.settings.manage
-      description: 'Requires the `couriers.settings.manage` permission in the workspace. Partial: only the statuses and fields given change; an empty template name removes it. Returns 404 where orders are not rolled out yet (feature flag).'
+      description: 'Requires the `couriers.settings.manage` permission in the workspace. Partial: only the statuses and fields given change; an empty template name removes it. Returns 404 where orders are not rolled out yet (feature flag). A template named with a language it is not approved in: 422 `template-language-not-approved` (`errors` per field, `templates` with `approved_languages`), only when Trik knows it (approved in another language on the number) and only for what the request changes.'
       responses:
         '200':
           description: Settings
@@ -11295,6 +11370,41 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /billing/payments/{payment}:
+    get:
+      operationId: getBillingPayment
+      summary: 'One payment: was that checkout really paid?'
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: payment
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The checkout's `payment_id`; the page the payer comes back to has it in its address (`/settings/billing?payment=<id>`).
+      x-permission: billing.subscription.view
+      description: 'Requires `billing.subscription.view`. As the gateway''s signed event left it: the address a payer comes back to proves nothing, this does. `pending` until the gateway reports (ask again for a few seconds); `failed` can still become `paid` on a second try. Returns 404 where billing is not rolled out (feature flag `billing`) and for another workspace''s payment.'
+      responses:
+        '200':
+          description: The payment
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingPayment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /billing/payments/{payment}/fake-complete:
     post:
       operationId: fakeCompleteBillingPayment
@@ -11738,7 +11848,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.billing.manage
-      description: Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Adds days to a running trial, or reopens a trial that ended without a plan for that many days from now (409 `not-in-trial` otherwise). Audited `billing.trial_extended`.
+      description: 'Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Adds days to a running trial, or reopens a trial that ended without a plan for that many days from now (409 `not-in-trial` otherwise). Audited `billing.trial_extended`. Send an `Idempotency-Key` (one per confirmed dialog): a retry with it answers the first result and adds no more days.'
       parameters:
       - in: path
         name: workspace
@@ -11746,6 +11856,7 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
           description: OK
@@ -11801,7 +11912,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.billing.manage
-      description: 'Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Piastres of credit: open invoices are paid from it first (oldest first), the rest waits for the next invoices. Audited `billing.credit_granted`.'
+      description: 'Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Piastres of credit: open invoices are paid from it first (oldest first), the rest waits for the next invoices. Audited `billing.credit_granted`. Send an `Idempotency-Key` (one per confirmed dialog): a retry with it answers the first result and grants nothing more.'
       parameters:
       - in: path
         name: workspace
@@ -11809,6 +11920,7 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '200':
           description: OK
@@ -13269,7 +13381,7 @@ paths:
           type: string
           format: uuid
       x-permission: contacts.contacts.export
-      description: Requires `contacts.contacts.export`. 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      description: 'Requires `contacts.contacts.export`. 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default). A file with phones and emails in clear needs `contacts.pii.view`, whoever asked for it: 403 `export-not-visible` without it (make your own export instead).'
       responses:
         '200':
           description: The CSV
@@ -14356,6 +14468,12 @@ paths:
                   maxLength: 60
                 filters:
                   $ref: '#/components/schemas/InboxViewFilters'
+                sort:
+                  type: string
+                  enum:
+                  - newest
+                  - oldest_waiting
+                  description: The list's `sort`; `newest` by default
       x-permission: inbox.conversations.view
       description: Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views (422 `too-many-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
@@ -14406,6 +14524,12 @@ paths:
                   maxLength: 60
                 filters:
                   $ref: '#/components/schemas/InboxViewFilters'
+                sort:
+                  type: string
+                  enum:
+                  - newest
+                  - oldest_waiting
+                  description: The list's `sort`
       x-permission: inbox.conversations.view
       description: Requires the `inbox.conversations.view` permission in the workspace. Your own only (404 otherwise). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
@@ -16769,7 +16893,7 @@ paths:
       operationId: analyticsCampaigns
       summary: Campaign results
       x-permission: analytics.reports.view
-      description: 'Campaigns started in the period, newest first (at most 100): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.'
+      description: 'Campaigns started in the period, newest first, a page at a time (100 unless `per_page` says less; `meta.next_cursor` for the rest): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.'
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: query
@@ -16784,6 +16908,8 @@ paths:
           type: string
           format: date
         description: 'Last day, included. Default: today.'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
           description: OK
@@ -16796,8 +16922,11 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/CampaignResultSummary'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
                 required:
                 - data
+                - meta
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -16806,6 +16935,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /analytics/campaigns/{campaign}/results:
     get:
       tags:
@@ -19429,6 +19560,10 @@ paths:
                   description: 'Lower runs first: among keyword rules, the lowest matching one answers. Default 100.'
                 definition:
                   $ref: '#/components/schemas/AutomationDefinition'
+                expected_revision:
+                  type: string
+                  maxLength: 64
+                  description: 'The `revision` this was made on. When someone changed the automation since: 409 `automation-changed` with the automation as it is now in `current`, and nothing is saved. Not sent: not checked.'
       responses:
         '200':
           description: The automation
@@ -19448,7 +19583,16 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`automation-changed`: someone changed it after `expected_revision` (`current`: the automation now). Also `automation-archived` and the limits.'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    current:
+                      $ref: '#/components/schemas/AutomationDetail'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
@@ -19498,6 +19642,17 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_revision:
+                  type: string
+                  maxLength: 64
+                  description: 'The `revision` this was made on. When someone changed the automation since: 409 `automation-changed` with the automation as it is now in `current`, and nothing is saved. Not sent: not checked.'
       x-permission: automations.automations.manage
       description: 'Requires `automations.automations.manage`. The draft is checked in full: 422 `definition-invalid` with `errors` by path (a missing trigger or step, a loop, a step nothing reaches, a tag, team, person, number or custom field that does not exist, a webhook address that is not public https). Steps act with the publisher''s permissions: a step that tags or notes needs `inbox.conversations.reply`, one that assigns or hands off `inbox.conversations.assign`, one that sets a field `contacts.contacts.update`, else 403 `missing-permission` with `permission`, `step` and `path`. A webhook gets the customer''s phone only if the publisher had `contacts.pii.view`. Activates the automation (at most `automations.max_active`, 50: 409 `active-limit`). Publishing an unchanged draft returns the current version. Runs already going finish on the version they started with. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.'
       responses:
@@ -19524,7 +19679,16 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`automation-changed`: someone changed it after `expected_revision` (`current`: the automation now). Also `automation-archived` and the limits.'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    current:
+                      $ref: '#/components/schemas/AutomationDetail'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /automations/{automation}/pause:
@@ -19655,6 +19819,17 @@ paths:
         schema:
           type: integer
           minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_revision:
+                  type: string
+                  maxLength: 64
+                  description: 'The `revision` this was made on. When someone changed the automation since: 409 `automation-changed` with the automation as it is now in `current`, and nothing is saved. Not sent: not checked.'
       x-permission: automations.automations.manage
       description: Requires `automations.automations.manage`. Publishes the version's definition as a new version (checked as on publish) and makes it the draft. 404 `version-not-found`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
       responses:
@@ -19681,7 +19856,16 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: '`automation-changed`: someone changed it after `expected_revision` (`current`: the automation now). Also `automation-archived` and the limits.'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    current:
+                      $ref: '#/components/schemas/AutomationDetail'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /automations/{automation}/test:
@@ -20366,7 +20550,7 @@ paths:
               required:
               - date
       x-permission: couriers.shipments.create
-      description: Requires the `couriers.shipments.create` permission in the workspace. Through the courier interface (capability `reschedule`; 409 `courier-unsupported`), on the timeline as `delivery_rescheduled`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      description: Requires the `couriers.shipments.create` permission in the workspace. Through the courier interface (capability `reschedule`; 409 `courier-unsupported`), on the timeline as `delivery_rescheduled`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`). A delivery rescue waiting for a person (`needs_agent`) is done with it.
       responses:
         '200':
           description: Rescheduled
@@ -20404,7 +20588,7 @@ paths:
           type: string
           format: uuid
       x-permission: couriers.shipments.create
-      description: Requires the `couriers.shipments.create` permission in the workspace. After fixing the address on the order (`PATCH /orders/{id}`), sends it for the shipment on its way (capability `address_update`; 409 `courier-unsupported`). Timeline `delivery_address_sent`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      description: Requires the `couriers.shipments.create` permission in the workspace. After fixing the address on the order (`PATCH /orders/{id}`), sends it for the shipment on its way (capability `address_update`; 409 `courier-unsupported`). Timeline `delivery_address_sent`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`). A delivery rescue waiting for a person (`needs_agent`) is done with it.
       responses:
         '200':
           description: Sent
@@ -20472,11 +20656,13 @@ paths:
         schema:
           type: string
           format: date
+        description: First day (the workspace's time zone)
       - in: query
         name: to
         schema:
           type: string
           format: date
+        description: 'Last day, included. Default: today.'
       - in: query
         name: governorate
         schema:
@@ -20496,7 +20682,7 @@ paths:
         schema:
           type: string
       x-permission: couriers.scorecard.view
-      description: 'Requires the `couriers.scorecard.view` permission in the workspace. Per courier and governorate (or area, or courier only) over the deliveries booked in the period (default the last 90 days, at most a year): delivery and refusal rates, average days to deliver and attempts, settlement delay, cash collected and fees. `meta.suggestions`: how often suggestions were overridden. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      description: 'Requires the `couriers.scorecard.view` permission in the workspace. Per courier and governorate (or area, or courier only) over the deliveries booked in the period (whole days of the shop''s time zone; default the last 90 days, at most a year): delivery and refusal rates, average days to deliver and attempts, settlement delay, cash collected and fees. `meta.suggestions`: how often suggestions were overridden. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
       responses:
         '200':
           description: Rows
@@ -20532,6 +20718,11 @@ paths:
                             type:
                             - number
                             - 'null'
+                      timezone:
+                        type: string
+                        description: The days are counted in it
+                      currency:
+                        type: string
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -21808,7 +21999,7 @@ paths:
           type: string
           format: uuid
       x-permission: payments.links.create
-      description: Requires the `payments.links.create` permission in the workspace. 409 `window-closed` outside the 24-hour window, `link-not-open`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      description: Requires the `payments.links.create` permission in the workspace. 409 `window-closed` outside the 24-hour window, `link-not-open`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`). The message links to Trik's own page (`/pay/<token>`) where the `customer_pages` feature is on and the page can show the link, otherwise to `url`.
       responses:
         '200':
           description: The link
@@ -23228,7 +23419,7 @@ paths:
         schema:
           type: string
           pattern: ^[A-Za-z0-9_-]{59}$
-      description: 'For whoever holds the order''s signed `tracking_token` (from the public API or a webhook): the customer, or a widget on the seller''s own site (any origin may read it, without cookies). Only what the customer already knows: number, status, where the parcel is, the items and the total; never the phone, the name or the address. Unknown, forged or switched off (feature flag `developer_api`) is 404. 60 requests a minute per address (#289).'
+      description: 'For whoever holds the order''s signed `tracking_token` (from the public API or a webhook): the customer, or a widget on the seller''s own site (any origin may read it, without cookies). Only what the customer already knows: number, status, where the parcel is, the items, the total and what is left to pay the courier; never the phone, the name or the address. Unknown, forged or switched off (feature flags `couriers` and `developer_api` both off) is 404. 60 requests a minute per address (#289).'
       responses:
         '200':
           description: The order
@@ -26272,7 +26463,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       x-permission: selling.settings.manage
-      description: Requires `selling.settings.manage` in the workspace. Only what is sent changes. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      description: 'Requires `selling.settings.manage` in the workspace. Only what is sent changes. Returns 404 where selling in chat is off (feature flag `chat_commerce`). A template named with a language it is not approved in: 422 `template-language-not-approved` (`errors` per field, `templates` with `approved_languages`), only when Trik knows it (approved in another language on the number) and only for what the request changes.'
       requestBody:
         required: true
         content:
@@ -29479,6 +29670,12 @@ paths:
                   - string
                   - 'null'
                   format: uuid
+                expected_user_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: 'Who the caller saw the conversation with (null: nobody). When someone else has it by now: 409 `assignee-changed` with `current.assignee_id`, and nothing changes. Not sent: not checked.'
       x-permission: team.supervision.manage
       description: 'Requires `team.supervision.manage`. To a member who can see conversations (422 `assignee-cannot-view`), or null: back to the queue. Audited; the previous agent is told in real time. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
       responses:
@@ -29501,6 +29698,23 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: '`assignee-changed`: someone else picked it up meanwhile'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    current:
+                      type: object
+                      properties:
+                        assignee_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
   /team/supervision/agents/{user}/notes:
     get:
       operationId: listCoachingNotes
@@ -32929,6 +33143,9 @@ paths:
                               type: array
                               items:
                                 type: string
+                            version:
+                              type: string
+                              description: Send it back in `expected_versions`.
                       everyone:
                         type: array
                         items:
@@ -33000,6 +33217,12 @@ paths:
                   minLength: 3
                   maxLength: 500
                   description: 'Why: kept in the audit log.'
+                expected_versions:
+                  type: object
+                  additionalProperties:
+                    type: string
+                    maxLength: 64
+                  description: 'Per changed feature, the `version` the matrix showed: 409 `feature-changed` when one changed since (`feature`, `current`). Features left out are not checked.'
               required:
               - changes
               - reason
@@ -33059,6 +33282,9 @@ paths:
                               type: array
                               items:
                                 type: string
+                            version:
+                              type: string
+                              description: Send it back in `expected_versions`.
                       everyone:
                         type: array
                         items:
@@ -33079,11 +33305,18 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '409':
-          description: See the codes in the description.
+          description: '`feature-changed`: someone changed the feature after this version (`current`: the feature now). Also the conflicts of the action itself (`feature-needs`, `feature-paused`…).'
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    feature:
+                      type: string
+                    current:
+                      $ref: '#/components/schemas/AdminFeature'
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
         '401':
@@ -33231,11 +33464,18 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '409':
-          description: See the codes in the description.
+          description: '`feature-changed`: someone changed the feature after this version (`current`: the feature now). Also the conflicts of the action itself (`feature-needs`, `feature-paused`…).'
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    feature:
+                      type: string
+                    current:
+                      $ref: '#/components/schemas/AdminFeature'
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
         '401':
@@ -33427,6 +33667,10 @@ paths:
                   minLength: 3
                   maxLength: 500
                   description: 'Why: kept in the audit log.'
+                expected_version:
+                  type: string
+                  maxLength: 64
+                  description: 'The `version` of the feature this change was made on. When the feature changed since: 409 `feature-changed` with the feature as it is now in `current`, and nothing is saved. Not sent: not checked. A preview ignores it.'
               required:
               - reason
       responses:
@@ -33444,11 +33688,18 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '409':
-          description: See the codes in the description.
+          description: '`feature-changed`: someone changed the feature after this version (`current`: the feature now). Also the conflicts of the action itself (`feature-needs`, `feature-paused`…).'
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    feature:
+                      type: string
+                    current:
+                      $ref: '#/components/schemas/AdminFeature'
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
         '401':
@@ -33484,6 +33735,10 @@ paths:
                   minLength: 3
                   maxLength: 500
                   description: 'Why: kept in the audit log.'
+                expected_version:
+                  type: string
+                  maxLength: 64
+                  description: 'The `version` of the feature this change was made on. When the feature changed since: 409 `feature-changed` with the feature as it is now in `current`, and nothing is saved. Not sent: not checked. A preview ignores it.'
               required:
               - reason
       responses:
@@ -33501,11 +33756,18 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '409':
-          description: See the codes in the description.
+          description: '`feature-changed`: someone changed the feature after this version (`current`: the feature now). Also the conflicts of the action itself (`feature-needs`, `feature-paused`…).'
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    feature:
+                      type: string
+                    current:
+                      $ref: '#/components/schemas/AdminFeature'
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
         '401':
@@ -33545,6 +33807,10 @@ paths:
                   type: integer
                   minimum: 0
                   maximum: 99
+                expected_version:
+                  type: string
+                  maxLength: 64
+                  description: 'The `version` of the feature this change was made on. When the feature changed since: 409 `feature-changed` with the feature as it is now in `current`, and nothing is saved. Not sent: not checked. A preview ignores it.'
               required:
               - reason
               - percent
@@ -33563,11 +33829,18 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '409':
-          description: See the codes in the description.
+          description: '`feature-changed`: someone changed the feature after this version (`current`: the feature now). Also the conflicts of the action itself (`feature-needs`, `feature-paused`…).'
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    feature:
+                      type: string
+                    current:
+                      $ref: '#/components/schemas/AdminFeature'
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
         '401':
@@ -33660,6 +33933,10 @@ paths:
                   minLength: 3
                   maxLength: 500
                   description: 'Why: kept in the audit log.'
+                expected_version:
+                  type: string
+                  maxLength: 64
+                  description: 'The `version` of the feature this change was made on. When the feature changed since: 409 `feature-changed` with the feature as it is now in `current`, and nothing is saved. Not sent: not checked. A preview ignores it.'
               required:
               - reason
       responses:
@@ -33677,11 +33954,18 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '409':
-          description: See the codes in the description.
+          description: '`feature-changed`: someone changed the feature after this version (`current`: the feature now). Also the conflicts of the action itself (`feature-needs`, `feature-paused`…).'
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    feature:
+                      type: string
+                    current:
+                      $ref: '#/components/schemas/AdminFeature'
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
         '401':
@@ -33726,6 +34010,10 @@ paths:
                   minLength: 3
                   maxLength: 500
                   description: 'Why: kept in the audit log.'
+                expected_version:
+                  type: string
+                  maxLength: 64
+                  description: 'The `version` of the feature this change was made on. When the feature changed since: 409 `feature-changed` with the feature as it is now in `current`, and nothing is saved. Not sent: not checked. A preview ignores it.'
               required:
               - at
               - reason
@@ -33744,11 +34032,18 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '409':
-          description: See the codes in the description.
+          description: '`feature-changed`: someone changed the feature after this version (`current`: the feature now). Also the conflicts of the action itself (`feature-needs`, `feature-paused`…).'
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    feature:
+                      type: string
+                    current:
+                      $ref: '#/components/schemas/AdminFeature'
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
         '401':
@@ -33789,6 +34084,10 @@ paths:
                   minLength: 3
                   maxLength: 500
                   description: 'Why: kept in the audit log.'
+                expected_version:
+                  type: string
+                  maxLength: 64
+                  description: 'The `version` of the feature this change was made on. When the feature changed since: 409 `feature-changed` with the feature as it is now in `current`, and nothing is saved. Not sent: not checked. A preview ignores it.'
               required:
               - reason
       responses:
@@ -33806,11 +34105,18 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '409':
-          description: See the codes in the description.
+          description: '`feature-changed`: someone changed the feature after this version (`current`: the feature now). Also the conflicts of the action itself (`feature-needs`, `feature-paused`…).'
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    feature:
+                      type: string
+                    current:
+                      $ref: '#/components/schemas/AdminFeature'
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id or feature.'
         '401':
@@ -44248,6 +44554,12 @@ components:
               maximum: 3
               default: 3
               description: Days offered after "another day"
+        tracking_link:
+          type: string
+          enum:
+          - courier
+          - trik
+          description: 'What the updates link to ({{3}} of the templates, and the messages inside the window): the courier''s own tracking page (or the number), or Trik''s (`/track/<token>`: the steps, the courier and what is left to pay) while the `customer_pages` feature is on. Default: `courier`.'
     Shipment:
       title: Shipment
       type: object
@@ -45534,6 +45846,62 @@ components:
       - expires
       - is_default
       - created_at
+    BillingPayment:
+      title: BillingPayment
+      type: object
+      required:
+      - id
+      - status
+      - method
+      - amount
+      - currency
+      - invoice_id
+      - invoice_status
+      - failure_code
+      - created_at
+      - completed_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - pending
+          - paid
+          - failed
+        method:
+          type: string
+          enum:
+          - checkout
+          - saved
+        amount:
+          type: integer
+          description: Minor units of `currency`.
+        currency:
+          type: string
+        invoice_id:
+          type: string
+          format: uuid
+        invoice_status:
+          type:
+          - string
+          - 'null'
+          description: '`open`, `paid` or `void`: a payment for an invoice already settled is kept as credit.'
+        failure_code:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
     BillingDataExport:
       type: object
       properties:
@@ -46292,6 +46660,7 @@ components:
       - id
       - name
       - filters
+      - sort
       description: A saved list view of one team member.
       properties:
         id:
@@ -46307,6 +46676,12 @@ components:
           - string
           - 'null'
           format: date-time
+        sort:
+          type: string
+          enum:
+          - newest
+          - oldest_waiting
+          description: The list's `sort`
     InboxBulkResult:
       title: InboxBulkResult
       type: object
@@ -50523,6 +50898,7 @@ components:
       - recipe_key
       - live_runs
       - last_error
+      - revision
       - created_at
       - updated_at
       properties:
@@ -50561,6 +50937,9 @@ components:
           - 'null'
           description: 'The last step that failed: code, detail, run_id, at.'
           additionalProperties: true
+        revision:
+          type: string
+          description: Changes with the name, the description, the priority and the draft. Send it back as `expected_revision`.
         created_at:
           type: string
           format: date-time
@@ -50933,7 +51312,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Why it was skipped or closed: opted_out, window_closed, no_number, no_answer, next_attempt, delivered, returned, template-not-approved…'
+          description: 'Why it was skipped or closed: opted_out, window_closed, no_number, no_answer, next_attempt, delivered, returned, by_hand (a person gave the courier the day or the address), template-not-approved…'
         channel:
           type:
           - string
@@ -51215,13 +51594,34 @@ components:
           description: Days from delivery to the courier settling the cash
         cod_collected:
           type: integer
+          description: Settled in the shop's currency (`currency`), minor units
         fees:
           type: integer
+          description: Settled in the shop's currency (`currency`), minor units
         score:
           type:
           - number
           - 'null'
           description: What the suggestion ranks by
+        currency:
+          type: string
+          description: The shop's currency
+        other_currencies:
+          type: array
+          description: 'What was settled in another currency, each apart: two currencies are never added'
+          items:
+            type: object
+            required:
+            - currency
+            - cod_collected
+            - fees
+            properties:
+              currency:
+                type: string
+              cod_collected:
+                type: integer
+              fees:
+                type: integer
     CourierSuggestion:
       title: CourierSuggestion
       type: object
@@ -52122,6 +52522,7 @@ components:
       - items
       - total
       - currency
+      - remaining_on_delivery
       description: 'Only what the customer already knows: never the phone, the name or the address.'
       properties:
         number:
@@ -52202,6 +52603,9 @@ components:
           - string
           - 'null'
           description: 'C1: the shop''s WhatsApp chat (wa.me, its first connected number, the order number as the message); null without one.'
+        remaining_on_delivery:
+          type: integer
+          description: 'What is still to pay the courier, in minor units: the cash to collect (a paid deposit and anything paid online are already off it), 0 once the order was delivered, returned or cancelled.'
     PublicContact:
       title: PublicContact
       type: object
@@ -56943,6 +57347,9 @@ components:
                 - 'null'
         result:
           $ref: '#/components/schemas/AdminFeatureEffect'
+        version:
+          type: string
+          description: Changes with every change to the feature's rule; `none` without a rule. Send it back as `expected_version`.
       required:
       - feature
       - managed
@@ -57055,6 +57462,10 @@ components:
           minLength: 3
           maxLength: 500
           description: 'Why: kept in the audit log.'
+        expected_version:
+          type: string
+          maxLength: 64
+          description: 'The `version` of the feature this change was made on. When the feature changed since: 409 `feature-changed` with the feature as it is now in `current`, and nothing is saved. Not sent: not checked. A preview ignores it.'
     WorkspaceFeatureItem:
       type: object
       properties:

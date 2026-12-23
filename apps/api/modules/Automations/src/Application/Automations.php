@@ -30,6 +30,9 @@ use Modules\Workspaces\Application\AuditLog;
  * fully on publish (the graph, the references, the publisher's permissions). Publishing freezes the draft as a new
  * version (the same draft again publishes nothing new); runs keep the version they started on. Every move is audited
  * (`automation.created`, `updated`, `published`, `paused`, `resumed`, `archived`, `restored`).
+ *
+ * A save, publish or restore may send the revision the person saw (`expected_revision`): when someone changed the draft
+ * meanwhile nothing is saved, and the answer is 409 `automation-changed` with the automation as it is now (`current`).
  */
 final class Automations
 {
@@ -75,7 +78,7 @@ final class Automations
     }
 
     /** @param array{name?: string, description?: string|null, priority?: int, definition?: array<string, mixed>} $data */
-    public function update(Automation $automation, array $data, string $actorId): Automation
+    public function update(Automation $automation, array $data, string $actorId, ?string $expected = null): Automation
     {
         if ($automation->status === 'archived') {
             throw Problem::conflict('automation-archived', 'An archived automation can\'t be changed.');
@@ -84,7 +87,8 @@ final class Automations
             self::assertDraft($data['definition']);
         }
 
-        return DB::transaction(function () use ($automation, $data, $actorId): Automation {
+        return DB::transaction(function () use ($automation, $data, $actorId, $expected): Automation {
+            $automation = $this->locked($automation, $expected);
             $automation->fill(array_filter([
                 'name' => $data['name'] ?? null,
                 'priority' => $data['priority'] ?? null,
@@ -116,10 +120,13 @@ final class Automations
      *
      * @param  array<string, mixed>|null  $definition
      */
-    public function publish(Automation $automation, string $actorId, ?array $definition = null, string $action = 'published'): AutomationVersion
+    public function publish(Automation $automation, string $actorId, ?array $definition = null, string $action = 'published', ?string $expected = null): AutomationVersion
     {
         if ($automation->status === 'archived') {
             throw Problem::conflict('automation-archived', 'An archived automation can\'t be published.');
+        }
+        if ($expected !== null && $expected !== self::revision($automation)) {
+            throw self::changed($automation);
         }
         $raw = $definition ?? $automation->draft;
         $errors = Definition::problems($raw);
@@ -132,9 +139,8 @@ final class Automations
         $this->assertCeiling($def, $grants);
         $this->assertReferences($def);
 
-        return DB::transaction(function () use ($automation, $raw, $def, $actorId, $grants, $action): AutomationVersion {
-            /** @var Automation $locked */
-            $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
+        return DB::transaction(function () use ($automation, $raw, $def, $actorId, $grants, $action, $expected): AutomationVersion {
+            $locked = $this->locked($automation, $expected);
             $current = $locked->published_version_id === null ? null : AutomationVersion::query()->find($locked->published_version_id);
             if ($current !== null && $current->definition == $raw && $locked->status === 'active') {
                 return $current;
@@ -167,15 +173,55 @@ final class Automations
     }
 
     /** #252: an earlier version becomes the draft and is published again, as a new version. */
-    public function restore(Automation $automation, int $version, string $actorId): AutomationVersion
+    public function restore(Automation $automation, int $version, string $actorId, ?string $expected = null): AutomationVersion
     {
         $old = AutomationVersion::query()->where('automation_id', $automation->id)->where('version', $version)->first();
         if ($old === null) {
             throw Problem::notFound('version-not-found', 'No such version of this automation.');
         }
-        $automation->update(['draft' => $old->definition, 'draft_updated_at' => now(), 'updated_by' => $actorId]);
+        $automation = DB::transaction(function () use ($automation, $old, $actorId, $expected): Automation {
+            $locked = $this->locked($automation, $expected);
+            $locked->update(['draft' => $old->definition, 'draft_updated_at' => now(), 'updated_by' => $actorId]);
+
+            return $locked;
+        });
 
         return $this->publish($automation, $actorId, $old->definition, 'restored');
+    }
+
+    /** What a person edits (name, description, priority, draft), as an opaque text: the same content, the same revision. */
+    public static function revision(Automation $automation): string
+    {
+        $sorted = static function (mixed $value) use (&$sorted): mixed {
+            if (! is_array($value)) {
+                return $value;
+            }
+            if (! array_is_list($value)) {
+                ksort($value); // jsonb keeps its own key order
+            }
+
+            return array_map($sorted, $value);
+        };
+
+        return md5((string) json_encode($sorted(['name' => $automation->name, 'description' => $automation->description, 'priority' => $automation->priority, 'draft' => $automation->draft])));
+    }
+
+    /** The automation as it is now, locked for this transaction, unless it isn't what the person saw any more. */
+    private function locked(Automation $automation, ?string $expected): Automation
+    {
+        /** @var Automation $locked */
+        $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
+        if ($expected !== null && $expected !== self::revision($locked)) {
+            throw self::changed($locked);
+        }
+
+        return $locked;
+    }
+
+    private static function changed(Automation $now): Problem
+    {
+        return Problem::make(409, 'automation-changed', 'Someone changed this automation after you opened it. Look at it again before you save.',
+            ['current' => app(AutomationPresenter::class)->one($now)]);
     }
 
     /** No new runs; runs already going carry on. */

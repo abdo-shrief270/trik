@@ -368,6 +368,26 @@ describe('Trik HQ', function (): void {
         paAs($this->admin)->patchJson('/v1/admin/features/campaigns', ['state' => 'off', 'reason' => 'stop'])->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
     });
 
+    it('refuses a change made on an old version, with the feature as it is now', function (): void {
+        $url = '/v1/admin/features/campaigns';
+        expect(paAs($this->admin)->getJson($url)->assertOk()->json('data.version'))->toBe('none');
+        $v1 = paAs($this->admin)->patchJson($url, ['state' => 'picked', 'reason' => 'pilot', 'expected_version' => 'none'])->assertOk()->json('data.version');
+        expect($v1)->toMatch('/^[0-9a-f]{32}$/');
+        // somebody else saves in between
+        $v2 = paAs($this->admin)->patchJson($url, ['stage' => 'beta', 'reason' => 'label'])->assertOk()->json('data.version');
+        expect($v2)->not->toBe($v1);
+        paAs($this->admin)->patchJson($url, ['state' => 'everyone', 'reason' => 'launch', 'expected_version' => $v1])->assertConflict()
+            ->assertJsonPath('code', 'feature-changed')->assertJsonPath('current.version', $v2)->assertJsonPath('current.stage', 'beta')->assertJsonPath('current.state', 'picked');
+        paAs($this->admin)->postJson("{$url}/pause", ['reason' => 'wait', 'expected_version' => $v1])->assertConflict();
+        $v3 = paAs($this->admin)->postJson("{$url}/pause", ['reason' => 'wait', 'expected_version' => $v2])->assertOk()->json('data.version');
+        $list = collect(paAs($this->admin)->getJson('/v1/admin/features')->assertOk()->json('data.features'))->pluck('version', 'feature');
+        expect($list['campaigns'])->toBe($v3)->and($list['billing'])->toBe('none');
+
+        // stopping never waits for a reload
+        paAs($this->admin)->postJson("{$url}/emergency-off", ['reason' => 'broken', 'expected_version' => $v3])->assertUnprocessable();
+        paAs($this->admin)->postJson("{$url}/emergency-off", ['reason' => 'broken'])->assertOk();
+    });
+
     it('asks to turn the needs on in the same change, and never in a cycle', function (): void {
         paAs($this->admin)->patchJson('/v1/admin/features/risk_actions', ['state' => 'everyone', 'reason' => 'launch'])
             ->assertStatus(409)->assertJsonPath('code', 'feature-needs')->assertJsonPath('needs.0.feature', 'risk');
@@ -473,6 +493,17 @@ describe('Trik HQ', function (): void {
         expect(Features::decide('upsell', $this->ws)->rule)->toBe(Decision::OVERRIDE) // kept until the term ends
             ->and(Catalog::table('workspace_features')->where('workspace_id', $this->ws)->where('feature', 'upsell')->value('ends_at'))->not->toBeNull()
             ->and(Features::decide('upsell', $this->b['workspace'])->rule)->toBe(Decision::PLAN);
+    });
+
+    it('refuses a plan matrix saved on an old version of a feature', function (): void {
+        $this->hq = paSignIn(paUser(PlatformRole::Owner));
+        $url = '/v1/admin/features/plans';
+        $seen = paAs($this->hq)->patchJson('/v1/admin/features/campaigns', ['state' => 'plans', 'plans' => ['growth'], 'reason' => 'sold'])->assertOk()->json('data.version');
+        expect(collect(paAs($this->hq)->getJson($url)->json('data.features'))->firstWhere('feature', 'campaigns')['version'])->toBe($seen);
+        paAs($this->hq)->patchJson('/v1/admin/features/campaigns', ['stage' => 'live', 'reason' => 'label'])->assertOk();
+        $body = ['changes' => [['feature' => 'campaigns', 'plan' => 'starter', 'included' => true]], 'reason' => 'more'];
+        paAs($this->hq)->putJson($url, [...$body, 'expected_versions' => ['campaigns' => $seen]])->assertConflict()->assertJsonPath('code', 'feature-changed')->assertJsonPath('feature', 'campaigns');
+        paAs($this->hq)->putJson($url, $body)->assertOk();
     });
 
     it('lets support look but not change, and sellers reach none of it', function (): void {

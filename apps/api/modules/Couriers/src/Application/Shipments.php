@@ -7,6 +7,7 @@ namespace Modules\Couriers\Application;
 use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ use Modules\Couriers\Application\Contracts\ShipmentRequest;
 use Modules\Couriers\Application\Contracts\TrackingUpdate;
 use Modules\Couriers\Application\Contracts\UnsupportedByCourier;
 use Modules\Couriers\Application\Jobs\StartRescue;
+use Modules\Couriers\Domain\RescueStatus;
 use Modules\Couriers\Infrastructure\Labels\LabelPdf;
 use Modules\Couriers\Infrastructure\Models\Account;
 use Modules\Couriers\Infrastructure\Models\Shipment;
@@ -333,6 +335,9 @@ final class Shipments
         [$provider, $account] = $this->connector($shipment);
         $this->call(fn () => $provider->reschedule($account, $shipment->tracking_number, $day), $provider, CourierCapability::Reschedule);
         OrderTimeline::add($orderId, 'delivery_rescheduled', $actorId, ['date' => $day->format('Y-m-d'), 'channel' => $channel, 'courier' => $provider->key()]);
+        if ($actorId !== null) {
+            app(Rescues::class)->doneByHand($shipment->id, RescueStatus::Rescheduled, CarbonImmutable::instance($day)->toDateString());
+        }
 
         return $shipment;
     }
@@ -346,6 +351,9 @@ final class Shipments
         $this->call(fn () => $provider->updateAddress($account, $shipment->tracking_number, $order->address), $provider, CourierCapability::AddressUpdate);
         $shipment->forceFill(['governorate' => $order->address['governorate'] ?? null, 'area' => self::area($order)])->save();
         OrderTimeline::add($orderId, 'delivery_address_sent', $actorId, ['channel' => $channel, 'courier' => $provider->key()]);
+        if ($actorId !== null) {
+            app(Rescues::class)->doneByHand($shipment->id, RescueStatus::AddressUpdated);
+        }
 
         return $shipment;
     }

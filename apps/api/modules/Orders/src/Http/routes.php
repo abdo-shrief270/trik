@@ -13,6 +13,7 @@ use Modules\Orders\Http\PublicApi\PublicOrdersController;
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:orders'])->prefix('orders')->name('orders.')->group(function (): void {
     Route::get('/', [OrderController::class, 'index'])->middleware('can:orders.orders.view')->name('index');
     Route::get('board', [BoardController::class, 'index'])->middleware('can:orders.orders.view')->name('board');
+    Route::get('by-ids', [OrderController::class, 'byIds'])->middleware('can:orders.orders.view')->name('by-ids');
     Route::get('counts', [OrderController::class, 'counts'])->middleware('can:orders.orders.view')->name('counts');
     Route::post('/', [OrderController::class, 'store'])->middleware(['can:orders.orders.create', 'idempotency:required'])->name('store');
 

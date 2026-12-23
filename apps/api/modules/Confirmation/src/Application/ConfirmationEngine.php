@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\Addresses\Domain\Currency;
 use Modules\Campaigns\Domain\QuietHours;
 use Modules\Confirmation\Application\Jobs\AdvanceRun;
 use Modules\Confirmation\Domain\ReplyAction;
@@ -588,7 +589,7 @@ final class ConfirmationEngine
      */
     public static function components(string $runId, OrderSnapshot $order): array
     {
-        $amount = number_format($order->total / 100, $order->total % 100 === 0 ? 0 : 2).' '.($order->currency === 'EGP' ? 'ج.م' : $order->currency);
+        $amount = Currency::major($order->total, $order->currency).' '.($order->currency === 'EGP' ? 'ج.م' : $order->currency);
         $name = OutgoingMessages::cleanTemplateText($order->customerName ?? '');
 
         return [
