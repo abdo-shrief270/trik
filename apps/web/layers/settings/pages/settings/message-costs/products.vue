@@ -226,7 +226,7 @@ const parts = computed(() => {
     <template #aside>
       <SettingsCard v-if="example" :title="t('profitCosts.exampleTitle')" :description="t('profitCosts.example', { number: String(example.number).replace(/^#/, '') })" padded>
         <SettingsFacts :facts="parts" />
-        <p class="mt-2 flex justify-between gap-3 border-t border-line pt-2 text-caption font-semibold"><span>{{ t('profitCosts.net') }}</span><bdi :class="example.profit.profit < 0 ? 'text-danger' : 'text-success'">{{ money(example.profit.profit, example.profit.currency) }}</bdi></p>
+        <p class="mt-2 flex justify-between gap-3 border-t border-line pt-2 text-caption font-semibold"><span>{{ t('profitCosts.net') }}</span><NetProfit :profit="{ amount: example.profit.profit, currency: example.profit.currency, estimated: example.profit.estimated, costed: example.profit.costed }" /></p>
         <p v-if="example.profit.missing.length" class="mt-2 text-caption text-warning">{{ t('profitCosts.missing') }}</p>
       </SettingsCard>
       <SettingsNotes :title="t('riskPage.how')" :items="[t('profitCosts.how1'), t('profitCosts.how2'), t('profitCosts.how3')]" />
