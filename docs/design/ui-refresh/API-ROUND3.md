@@ -18,5 +18,11 @@ Found by the reviews of the new screens. First check each one in the code; build
 - `customer_replied` and `order_needs_call` for the same customer within a few minutes notify a person once.
 - Status Worker (`services/status-worker`): the cache key ignores unknown query parameters.
 
+## 4. Numbers in the reports
+- The courier scorecard counts UTC days and adds fees and cash without checking the currency: count the shop's own days, never add two currencies.
+- The confirmation report counts Cairo days for every shop: use the shop's time zone (Gulf shops).
+- The campaigns report stops at 100 campaigns without saying so: page it, or say it is cut.
+- Reassigning a chat takes the owner the caller saw (`expected_user_id`, optional) and answers 409 when someone else picked it up meanwhile.
+
 ## Base
 Branch from `next/ui` (it has everything in `main` plus the new mail layout and the screens) and open the PR to `next/ui`.
