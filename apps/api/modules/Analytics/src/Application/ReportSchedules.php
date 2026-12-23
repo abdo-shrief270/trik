@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Notification;
 use Modules\Analytics\Infrastructure\Models\ReportSchedule;
 use Modules\Analytics\Infrastructure\Notifications\ScheduledReportNotice;
 use Modules\Team\Application\Targets;
+use Modules\Workspaces\Application\SandboxWorkspaces;
 use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Application\WorkspaceMembers;
 
@@ -94,6 +95,9 @@ final class ReportSchedules
             $schedule = ReportSchedule::query()->lockForUpdate()->find($scheduleId);
             if ($schedule === null || ! $schedule->enabled || $schedule->next_run_at->isFuture()) {
                 return null;
+            }
+            if (app(SandboxWorkspaces::class)->is($schedule->workspace_id)) {
+                return null; // a System Lab workspace emails nobody (the tick skips it too, as it skips its digest)
             }
             $tz = $this->locale->timezone($schedule->workspace_id);
             $at = CarbonImmutable::instance($schedule->next_run_at);

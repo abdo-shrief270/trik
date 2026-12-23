@@ -99,6 +99,7 @@ final class AuditActions
         'automation.paused' => ['ar' => 'إيقاف أتمتة مؤقتاً', 'en' => 'Automation paused'],
         'automation.resumed' => ['ar' => 'تشغيل أتمتة', 'en' => 'Automation resumed'],
         'automation.archived' => ['ar' => 'أرشفة أتمتة', 'en' => 'Automation archived'],
+        'automation.message_cap_reached' => ['ar' => 'أتمتة وصلت للحد الأقصى من الرسائل في التشغيل', 'en' => 'Automation stopped at its message limit'],
         'couriers.account_connected' => ['ar' => 'ربط حساب شركة شحن', 'en' => 'Courier account connected'],
         'couriers.account_updated' => ['ar' => 'تعديل حساب شركة شحن', 'en' => 'Courier account changed'],
         'couriers.account_disconnected' => ['ar' => 'فصل حساب شركة شحن', 'en' => 'Courier account disconnected'],

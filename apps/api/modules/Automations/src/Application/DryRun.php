@@ -38,6 +38,9 @@ final class DryRun
         }
         $definition = Definition::of($raw);
         $facts = new RunFacts($contactId, $context);
+        if (! AutomationPresenter::revealsNames()) {
+            $facts->maskingNames(); // a marketer without contacts.contacts.view never reads names through a test run
+        }
         if ($facts->contact() === null) {
             throw Problem::notFound('contact-not-found', 'No such customer in this workspace.');
         }

@@ -81,13 +81,15 @@ final class StockAlerts
     /**
      * Sends the alerts that are due in the active workspace (the product is back), and lapses the old ones.
      *
-     * @return array{notified: int, waiting: int, cancelled: int, expired: int}
+     * `capped`: the run stopped at `$limit` alerts, so more may be due (the job carries the workspace to the next run).
+     *
+     * @return array{notified: int, waiting: int, cancelled: int, expired: int, capped: bool}
      */
     public function notifyDue(int $limit): array
     {
         $expired = StockAlert::query()->where('status', 'waiting')->where('expires_at', '<=', now())->update(['status' => 'expired', 'outcome' => 'expired', 'updated_at' => now()]);
         $settings = SellingSettings::current();
-        $out = ['notified' => 0, 'waiting' => 0, 'cancelled' => 0, 'expired' => $expired];
+        $out = ['notified' => 0, 'waiting' => 0, 'cancelled' => 0, 'expired' => $expired, 'capped' => false];
         // a message nobody is waiting for at this moment: never in quiet hours
         if ($this->clock->quietHours()->isQuiet(CarbonImmutable::now())) {
             return $out;
@@ -102,6 +104,7 @@ final class StockAlerts
         if ($alerts->isEmpty()) {
             return $out;
         }
+        $out['capped'] = $alerts->count() >= max(1, $limit);
         $products = [];
         foreach ($this->catalog->find(array_values(array_unique($alerts->pluck('product_id')->map(fn (mixed $id): string => (string) $id)->all()))) as $p) {
             $products[$p['id']] = $p;

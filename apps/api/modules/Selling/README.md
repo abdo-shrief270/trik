@@ -77,6 +77,9 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
   alert waits for the customer to write (`outcome: window-closed`) until it lapses. Never to a blocked customer or one who
   revoked utility messages (cancelled, `opted-out`). A variant still out of stock keeps waiting and goes to the back of the
   line.
+  A workspace whose job stopped at `selling.stock_alerts_per_run` with more due is carried to the next five-minute
+  run (`Application\StockAlertsCarry`, ids in the cache), and a run that stopped at `--limit` workspaces doesn't move its
+  shard's "last run" forward: neither waits for the next full sweep (review follow-up 2026-12-22).
 - **Receipts** (#217): `Receipts::text` — the lines, discount, delivery, total, cash to collect and address, in the
   settings' language with Western digits. Sent after a chat checkout when `receipts_enabled` (a session message: outside
   the window nothing is sent and the timeline says `receipt_skipped`), or by an agent (`POST /orders/{order}/receipt`).

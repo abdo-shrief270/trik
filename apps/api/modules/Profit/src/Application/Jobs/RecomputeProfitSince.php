@@ -16,11 +16,13 @@ use Modules\Profit\Application\Recompute;
  * A cost, rate or settings change (#220, #221): finds the workspace's days from `$from` on that have orders, computed
  * profit or ad spend (bounded by `profit.recompute_days`) and queues each day's RecomputeProfitDay. Runs in the queue so
  * the request that saved the change never scans the orders; unique while queued per workspace and start day.
- * The unique lock is taken only when a queue really holds the job (UniqueWhenQueued: not on `sync` or `null`).
+ * The unique lock is taken only when a queue really holds the job (UniqueWhenQueued: not on `sync` or `null`), and
+ * held for the job's delay plus `$uniqueFor` (LockOutlastsDelay).
  */
 final class RecomputeProfitSince implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Dispatchable;
+    use LockOutlastsDelay;
     use Queueable;
     use UniqueWhenQueued;
 
@@ -29,6 +31,7 @@ final class RecomputeProfitSince implements ShouldBeUniqueUntilProcessing, Shoul
     /** @var list<int> */
     public array $backoff = [30, 120];
 
+    /** Seconds the lock outlasts the job's delay (LockOutlastsDelay::uniqueFor). */
     public int $uniqueFor = 900;
 
     /**
