@@ -83,14 +83,20 @@ async function pick(e: CalendarEntry) {
   }
 }
 const pickRow = (r: FeatureChange) => pick({ id: r.id, feature: r.feature!, at: r.at, change: r })
-const { dialog, explain, preview, move, cancel } = useFeatureActions(() => { picked.value = null; panel.value = false; load() })
+const { dialog, explain, preview, seen, move, cancel } = useFeatureActions(
+  () => { picked.value = null; panel.value = false; load() },
+  (now) => { if (picked.value?.feature === now.feature) feature.value = now },
+)
+/** The version the open panel shows; a release dragged on the calendar has none, and the dialog reads it. */
+const versionOf = (e: CalendarEntry) => (feature.value?.feature === e.feature ? feature.value.version : undefined)
 const mayChange = computed(() => session.can('platform.flags.manage'))
 const asChange = (e: CalendarEntry) => ({ ...e.change!, feature: e.feature })
 /** Dropped on another day: the same hour there. The dialog still asks for the reason, and the date can be corrected. */
-const drop = (e: CalendarEntry, day: string) => move(asChange(e), `${day}T${toCairoInput(e.at).slice(11)}`)
+const drop = (e: CalendarEntry, day: string) => move(asChange(e), `${day}T${toCairoInput(e.at).slice(11)}`, versionOf(e))
 function releaseNow(e: CalendarEntry) {
   const c = e.change!
   const held = c.status === 'held'
+  const send = seen({ feature: e.feature, version: versionOf(e) })
   dialog.value = {
     title: t('rel.nowTitle', { feature: w.name(e.feature), what: w.change(c) }), description: t(held ? 'rel.nowHeld' : 'rel.nowBody', { when: w.when(c.at) }), submit: t('rel.now'),
     // held back: nothing turns on or off by moving it, and the description says so
@@ -98,7 +104,7 @@ function releaseNow(e: CalendarEntry) {
     preview: held ? undefined : () => preview(e.feature, { ...(c.state ? { state: c.state } : {}), ...(c.plans?.length ? { plans: c.plans } : {}), ...(typeof c.percent === 'number' ? { percent: c.percent } : {}) }, false),
     run: async ({ reason }) => {
       // the release's own date becomes now (a minute ahead: the API takes no moment that has passed)
-      await adminCall(() => api.PATCH('/admin/features/{feature}/changes/{change}', { params: { path: { feature: e.feature, change: c.id } }, body: { at: new Date(Date.now() + 60_000).toISOString(), reason } }))
+      await send((expected_version) => adminCall(() => api.PATCH('/admin/features/{feature}/changes/{change}', { params: { path: { feature: e.feature, change: c.id } }, body: { at: new Date(Date.now() + 60_000).toISOString(), reason, expected_version } })))
       useToast().success(t(held ? 'rel.nowHeldDone' : 'rel.nowDone', { feature: w.name(e.feature) }))
       picked.value = null
       panel.value = false
@@ -216,9 +222,9 @@ const checks = computed(() => {
         </UiEndPanelSection>
         <div class="flex flex-wrap gap-2">
           <template v-if="mayChange && picked.change && waits(picked.change)">
-            <UiButton size="sm" @click="move(asChange(picked))">{{ t('rel.move') }}</UiButton>
+            <UiButton size="sm" @click="move(asChange(picked), undefined, versionOf(picked))">{{ t('rel.move') }}</UiButton>
             <UiButton size="sm" variant="secondary" @click="releaseNow(picked)">{{ t('rel.now') }}</UiButton>
-            <UiButton size="sm" variant="danger-quiet" @click="cancel(asChange(picked))">{{ t('rel.cancel') }}</UiButton>
+            <UiButton size="sm" variant="danger-quiet" @click="cancel(asChange(picked), versionOf(picked))">{{ t('rel.cancel') }}</UiButton>
           </template>
           <UiButton size="sm" variant="secondary" :to="`/features/${picked.feature}`">{{ t('ff.open') }}</UiButton>
         </div>

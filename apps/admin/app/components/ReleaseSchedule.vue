@@ -37,7 +37,7 @@ async function save() {
   if (!ready.value || busy.value) return
   busy.value = true
   error.value = null
-  const args = { params: { path: { feature: form.feature } }, body: { ...body.value!, reason: form.reason.trim() } }
+  const args = { params: { path: { feature: form.feature } }, body: { ...body.value!, reason: form.reason.trim(), expected_version: features.value.find((f) => f.feature === form.feature)?.version } }
   try {
     try {
       if (!(await effect.confirm())) return void (error.value = t('ff.effect.moved'))
@@ -48,6 +48,9 @@ async function save() {
     useToast().success(t('rel.scheduled', { feature: w.name(args.params.path.feature) }))
     emit('done')
   } catch (e) {
+    // changed since the list was read: the next press is about the feature as it is now
+    const now = e instanceof ApiError ? featureNow(e.problem) : null
+    if (now) features.value = features.value.map((f) => (f.feature === now.feature ? { ...f, ...now } : f))
     if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) error.value = t('actions.unsure')
     else error.value = e instanceof ApiError ? w.explain(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic') : t('errors.generic')
   } finally {

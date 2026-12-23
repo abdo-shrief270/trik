@@ -244,6 +244,12 @@ export function ruleRows(byRule: Record<string, number> | null | undefined): { r
 
 /** Refusals of the feature API said in our own words (`ff.errors.*`), or null: the server's detail is shown. */
 const FEATURE_ERRORS = ['feature-needs', 'choice-required', 'steps-out-of-order', 'date-in-past', 'feature-paused', 'feature-not-paused', 'nothing-to-roll-back', 'feature-stopped', 'feature-not-stopped', 'change-applied', 'unknown-change', 'not-picked', 'releases-paused', 'releases-not-paused', 'step-up-required', 'feature-not-by-plan', 'unknown-plan']
+/** The feature as it is now, when someone changed it since it was read here (409 `feature-changed`); else null. */
+export function featureNow(p: { code: string; current?: unknown }): Feature | null {
+  const current = p.code === 'feature-changed' ? (p.current as Feature | undefined) : undefined
+  return current && typeof current.feature === 'string' ? current : null
+}
+
 export function featureErrorKey(p: { code: string }): string | null {
   return FEATURE_ERRORS.includes(p.code) ? `ff.errors.${p.code}` : null
 }

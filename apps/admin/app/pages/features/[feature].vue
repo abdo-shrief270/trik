@@ -106,15 +106,9 @@ async function save() {
   // what is sent is what was on screen when Save was pressed, however long the code takes
   const feature = key.value
   const sent = JSON.parse(JSON.stringify(form.value)) as FeatureForm
-  const body = { ...wanted.value, reason: reason.value.trim() }
+  const body = { ...wanted.value, reason: reason.value.trim(), expected_version: f.value!.version }
   try {
     try {
-      const now = (await adminCall(() => api.GET('/admin/features/{feature}', { params: { path: { feature } } }))).data
-      if (ruleMark(now) !== ruleMark(f.value!)) {
-        show(now)
-        error.value = t('ff.effect.edited')
-        return
-      }
       if (!(await effect.confirm())) {
         error.value = t('ff.effect.moved')
         return
@@ -131,7 +125,13 @@ async function save() {
     withNeeds.value = false
     useToast().success(t('ff.done.saved', { feature: w.name(next.feature) }))
   } catch (e) {
-    if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) error.value = t('actions.unsure')
+    // someone changed it since this page read it: shown as it is now, with what was edited here still in the form
+    const now = e instanceof ApiError ? featureNow(e.problem) : null
+    if (now) {
+      if (now.feature === key.value) show(now)
+      error.value = t('ff.effect.edited', { now: w.standing(now) })
+    }
+    else if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) error.value = t('actions.unsure')
     else error.value = e instanceof ApiError ? explain(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic') : t('errors.generic')
   } finally {
     saving.value = false
@@ -239,15 +239,15 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
               <p class="text-caption">{{ s.status === 'running' ? t('ff.since', { when: w.when(s.at) }) : w.when(s.at) }}</p>
               <p v-if="s.idle" class="text-caption text-warning">{{ t('ff.steps.idle') }}</p>
               <p v-if="mayChange && (s.status === 'scheduled' || s.status === 'held')" class="mt-2 flex gap-2">
-                <UiButton size="sm" variant="secondary" @click="move({ ...f!.changes!.find((c) => c.id === s.id)!, feature: key })">{{ t('rel.move') }}</UiButton>
-                <UiButton size="sm" variant="ghost" @click="cancel({ ...f!.changes!.find((c) => c.id === s.id)!, feature: key })">{{ t('rel.cancel') }}</UiButton>
+                <UiButton size="sm" variant="secondary" @click="move({ ...f!.changes!.find((c) => c.id === s.id)!, feature: key }, undefined, f?.version)">{{ t('rel.move') }}</UiButton>
+                <UiButton size="sm" variant="ghost" @click="cancel({ ...f!.changes!.find((c) => c.id === s.id)!, feature: key }, f?.version)">{{ t('rel.cancel') }}</UiButton>
               </p>
             </li>
           </ol>
           <ul v-if="waiting.length" class="mt-2.5 divide-y divide-line-soft rounded-card border border-line">
             <li v-for="c in waiting" :key="c.id" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5">
               <UiIcon name="calendar" :size="14" class="text-muted" /><span class="font-medium">{{ w.change(c) }}</span><span class="text-caption text-muted">{{ w.when(c.at) }}</span><UiChip v-if="c.status === 'held'" tone="warn">{{ t('ff.held') }}</UiChip>
-              <span v-if="mayChange" class="ms-auto flex gap-2"><UiButton size="sm" variant="secondary" @click="move({ ...c, feature: key })">{{ t('rel.move') }}</UiButton><UiButton size="sm" variant="ghost" @click="cancel({ ...c, feature: key })">{{ t('rel.cancel') }}</UiButton></span>
+              <span v-if="mayChange" class="ms-auto flex gap-2"><UiButton size="sm" variant="secondary" @click="move({ ...c, feature: key }, undefined, f?.version)">{{ t('rel.move') }}</UiButton><UiButton size="sm" variant="ghost" @click="cancel({ ...c, feature: key }, f?.version)">{{ t('rel.cancel') }}</UiButton></span>
             </li>
           </ul>
           <div v-if="mayChange && hasPercent(f.state) && steps.length" class="mt-3 flex flex-wrap items-center gap-2">
@@ -276,7 +276,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
             <div>
               <p class="font-medium">{{ t('ff.offOn.title') }}</p>
               <p class="mt-1 flex min-h-9 flex-wrap items-center gap-2">{{ offChange ? w.when(offChange.at) : t('ff.offOn.never') }}
-                <template v-if="mayChange"><template v-if="offChange"><UiButton size="sm" variant="secondary" @click="move({ ...offChange, feature: key })">{{ t('rel.move') }}</UiButton><UiButton size="sm" variant="ghost" @click="cancel({ ...offChange, feature: key })">{{ t('rel.cancel') }}</UiButton></template>
+                <template v-if="mayChange"><template v-if="offChange"><UiButton size="sm" variant="secondary" @click="move({ ...offChange, feature: key }, undefined, f?.version)">{{ t('rel.move') }}</UiButton><UiButton size="sm" variant="ghost" @click="cancel({ ...offChange, feature: key }, f?.version)">{{ t('rel.cancel') }}</UiButton></template>
                   <UiButton v-else-if="f.state !== 'off'" size="sm" variant="secondary" @click="turnOffOn">{{ t('ff.offOn.set') }}</UiButton></template>
               </p>
             </div>

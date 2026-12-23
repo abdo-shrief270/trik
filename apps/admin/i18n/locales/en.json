@@ -1041,7 +1041,10 @@
       "members": "members will see “suspended”"
     },
     "target": "For",
-    "unsure": "Trik didn't answer, so we don't know if it was saved. Close this and check before you try again."
+    "unsure": "Trik didn't answer, so we don't know if it was saved. Close this and check before you try again.",
+    "sendAgain": "No answer came, so we don't know if it was done. Send it again: it is the same request, so it counts once.",
+    "again": "Send it again",
+    "wentThrough": "It went through the first time. Close this: the page shows it."
   },
   "deletions": {
     "sub": "Two people: one asks, an owner approves, and it runs 24 hours later unless cancelled",
@@ -2579,7 +2582,7 @@
       "offRenewal": "Leaves the plan of {n}: they keep it until their term ends",
       "offForever": "Leaves the plan of {n}: they keep it for good",
       "moved": "The numbers changed while you were writing. Look at them again, then save.",
-      "edited": "Someone changed this feature while you were writing. Your changes are still here: look at what they do now, then save.",
+      "edited": "Someone changed this feature while you were writing: it is now {now}. Your changes are still here: look at what they do now, then save.",
       "first": "Choose the value first: then you see how many workspaces it touches."
     },
     "history": "History",
@@ -2644,7 +2647,8 @@
       "step-up-required": "This needs a fresh code from your authenticator app. Nothing was saved.",
       "feature-not-by-plan": "That feature isn't sold by plan any more. Reload the page.",
       "unknown-plan": "That plan no longer exists. Reload the page."
-    }
+    },
+    "changedNow": "Someone changed {feature} after you opened this, so nothing was saved. It is now: {now}. Check that, then press the button again."
   },
   "rel": {
     "title": "Releases",
@@ -2768,7 +2772,9 @@
     "everyoneBody": "{n} features every plan has. They are not set here.",
     "notSold": "Not sold by plan yet",
     "notSoldBody": "{n} features are off, or only for picked customers. Set one to “By plan” on its page and it shows up here.",
-    "needsOff": "{list} is not on the same plans, so nobody there would get it. Tick it too, then save both in one change."
+    "needsOff": "{list} is not on the same plans, so nobody there would get it. Tick it too, then save both in one change.",
+    "changed": "Someone changed {feature} after you opened this page, so nothing was saved. The table shows it as it is now, with your ticks on top: check them, then save again.",
+    "changedSome": "Someone changed one of these features after you opened this page, so nothing was saved. The table is up to date, with your ticks on top: check them, then save again."
   },
   "wf": {
     "title": "Override for this workspace",

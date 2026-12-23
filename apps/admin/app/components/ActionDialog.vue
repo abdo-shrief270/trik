@@ -35,6 +35,8 @@ export interface ActionRequest {
   preview?: (input: { value?: string; at?: string; with_needs: boolean }) => Promise<{ data: FeatureEffect }>
   /** a need in the way is said, but can't be turned on in the same request */
   tellNeeds?: boolean
+  /** `run` sends one Idempotency-Key: when no answer came, the same request can be sent again and is done once */
+  resend?: boolean
   /** what it touches, counted: "47 open conversations" */
   impact?: { n: string; label: string }[]
   run: (input: ActionInput) => Promise<void>
@@ -71,6 +73,8 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 /** sent, and no answer came: sending it again could do it twice (a credit, a trial), so this box is over */
 const unsure = ref(false)
+/** what was sent when no answer came, for an action that may be sent again (`resend`): exactly this goes, nothing in the box can change */
+const unanswered = shallowRef<ActionInput | null>(null)
 
 const withNeeds = ref(false)
 const asked = computed(() => ({ ...(props.fields?.value ? { value: typed.value } : {}), ...(props.fields?.date ? { at: atIso.value ?? undefined } : {}), with_needs: withNeeds.value }))
@@ -116,23 +120,35 @@ async function send() {
         return
       }
     }
-    await props.run({
+    const input: ActionInput = unanswered.value ?? {
       reason: reason.value.trim(),
       ...(props.fields?.value ? { value: typed.value } : {}),
       ...(props.preview && withNeeds.value ? { with_needs: true } : {}),
       ...(props.fields?.date ? { at: atIso.value! } : {}),
       ...(props.fields?.email ? { email: email.value.trim() } : {}),
       ...(props.fields?.identityChecks ? { identity_checks: { email_code: emailCode.value, whatsapp_code: whatsappCode.value } } : {}),
-    })
+    }
+    try {
+      await props.run(input)
+    } catch (e) {
+      unanswered.value = props.resend && e instanceof ApiError && (e.status === 0 || e.status >= 500 || e.code === 'idempotency-in-progress') ? input : null
+      throw e
+    }
     emit('done')
   } catch (e) {
     // no answer, or a broken one: it may have been done, so "try again" would be the wrong advice
-    if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
+    if (unanswered.value) error.value = t('actions.sendAgain')
+    // the first one did go through, but its answer wasn't kept
+    else if (e instanceof ApiError && e.code === 'idempotency-replay-unavailable') {
+      error.value = t('actions.wentThrough')
+      unsure.value = true
+    }
+    else if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
       error.value = t('actions.unsure')
       unsure.value = true
     }
     else error.value = e instanceof ApiError ? (props.explain?.(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic')) : t('errors.generic')
-    if (unsure.value || (e instanceof ApiError && [404, 409].includes(e.status))) emit('stale')
+    if (unsure.value || unanswered.value || (e instanceof ApiError && [404, 409].includes(e.status))) emit('stale')
   } finally {
     busy.value = false
   }
@@ -148,7 +164,7 @@ async function send() {
         <li v-for="i in impact" :key="i.label" class="rounded-card border border-line px-3 py-2"><span class="block font-semibold tabular-nums"><bdi>{{ i.n }}</bdi></span><span class="text-caption text-muted">{{ i.label }}</span></li>
       </ul>
       <slot />
-      <UiInput v-if="fields?.value" v-model="value" :label="fields.value.label" :hint="fields.value.hint" :suffix="fields.value.suffix" :inputmode="fields.value.inputmode" :error="valueError" dir="ltr" autocomplete="off" />
+      <UiInput v-if="fields?.value" v-model="value" :disabled="!!unanswered" :label="fields.value.label" :hint="fields.value.hint" :suffix="fields.value.suffix" :inputmode="fields.value.inputmode" :error="valueError" dir="ltr" autocomplete="off" />
       <HqDateTimeField v-if="fields?.date" v-model="at" :label="fields.date.label" :hint="fields.date.hint ?? t('when.cairo')" :error="atError" />
       <UiInput v-if="fields?.email" v-model="email" :label="t('actions.newEmail')" type="email" dir="ltr" />
       <template v-if="preview">
@@ -163,7 +179,7 @@ async function send() {
         <UiCheckbox v-model="emailCode" :label="t('actions.emailCode')" />
         <UiCheckbox v-model="whatsappCode" class="mt-2" :label="t('actions.whatsappCode')" />
       </fieldset>
-      <UiInput v-if="!fields?.noReason" v-model="reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" maxlength="500" />
+      <UiInput v-if="!fields?.noReason" v-model="reason" :disabled="!!unanswered" :label="t('actions.reason')" :hint="t('actions.reasonHint')" maxlength="500" />
       <UiInput v-if="fields?.confirmText" v-model="confirm" :label="t('actions.typeName', { name: plainText(fields.confirmText) })" autocomplete="off" />
       <div v-if="askCode" class="rounded-card border border-line bg-surface-page p-3.5">
         <p class="flex items-center gap-2 font-semibold"><UiIcon name="shield" :size="16" />{{ t('stepUp.title') }}</p>
@@ -176,7 +192,7 @@ async function send() {
       <div class="flex w-full flex-wrap items-center justify-end gap-2">
         <p class="min-w-0 flex-1 text-caption text-muted max-md:basis-full">{{ t('actions.recordedAs', { name: session.staff.value?.name ?? '' }) }}</p>
         <UiButton variant="secondary" :disabled="busy" @click="emit('close')">{{ t('workspace.cancel') }}</UiButton>
-        <UiButton type="submit" :form="formId" :variant="danger ? 'danger' : 'primary'" :loading="busy" :disabled="!ready">{{ submit ?? title }}</UiButton>
+        <UiButton type="submit" :form="formId" :variant="danger ? 'danger' : 'primary'" :loading="busy" :disabled="!ready">{{ unanswered ? t('actions.again') : submit ?? title }}</UiButton>
       </div>
     </template>
   </UiSheet>
