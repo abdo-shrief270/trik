@@ -34610,6 +34610,17 @@ paths:
                           type: boolean
                         push:
                           type: boolean
+                    task_due:
+                      type: object
+                      properties:
+                        in_app:
+                          type: boolean
+                        sound:
+                          type: boolean
+                        email:
+                          type: boolean
+                        push:
+                          type: boolean
                     daily_summary:
                       type: object
                       properties:
@@ -57594,6 +57605,7 @@ components:
           - order_refused
           - campaign_finished
           - template_approved
+          - task_due
           - daily_summary
         target:
           type:
@@ -57610,6 +57622,7 @@ components:
               - order
               - campaign
               - template
+              - task
             id:
               type: string
               format: uuid
@@ -57632,7 +57645,7 @@ components:
         data:
           type: object
           additionalProperties: true
-          description: 'Details for the text: `customer_name` (conversation and order targets), `order_number`, `campaign_name`, `note_id` (mentions), `source` and `reason` (assignments: `person` or `auto`), `status` (`failed_attempt`; a campaign''s `completed` or `failed`).'
+          description: 'Details for the text: `customer_name` (conversation and order targets), `order_number`, `campaign_name`, `task_title`, `note_id` (mentions), `source` and `reason` (assignments: `person` or `auto`), `status` (`failed_attempt`; a campaign''s `completed` or `failed`).'
         read:
           type: boolean
         read_at:
@@ -57675,7 +57688,7 @@ components:
       - events
       - channels
       - delivered_channels
-      description: 'Your choices in this workspace, every event and channel (the defaults filled in: in the app for everything but the daily summary; a sound for assignments and mentions; email and phone off). Only `delivered_channels` (`in_app`, `sound`) are delivered today: email and the phone app are kept for when they ship. Events produced today: `assigned`, `mentioned`, `delivery_failed` (to the order''s owner), `campaign_finished` (to whoever made it); the others are choices for producers still to come.'
+      description: 'Your choices in this workspace, every event and channel (the defaults filled in: in the app for everything but the daily summary; a sound for assignments, mentions and task reminders; email and phone off). Only `delivered_channels` (`in_app`, `sound`) are delivered today: email and the phone app are kept for when they ship. Events produced today: `assigned`, `mentioned`, `delivery_failed` (to the order''s owner), `campaign_finished` (to whoever made it); the others are choices for producers still to come.'
       properties:
         events:
           type: array
@@ -57701,6 +57714,7 @@ components:
                 - order_refused
                 - campaign_finished
                 - template_approved
+                - task_due
                 - daily_summary
               kind:
                 type: string

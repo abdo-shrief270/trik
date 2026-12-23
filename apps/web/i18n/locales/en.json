@@ -8147,6 +8147,8 @@
       "body": "Trik turns notifications on workspace by workspace. Write to support if you need them."
     },
     "event": {
+      "taskDueNamed": "Task due: {title}",
+      "taskDue": "A task is due",
       "mentioned": {
         "by": "{name} mentioned you in a note",
         "someone": "A teammate mentioned you in a note"
@@ -10317,6 +10319,10 @@
         "order_refused": {
           "title": "An order is refused at the door",
           "hint": "The courier is bringing it back"
+        },
+        "task_due": {
+          "title": "A follow-up task is due",
+          "hint": "The reminder you set, or its due time"
         },
         "template_approved": {
           "title": "Meta approves a template",

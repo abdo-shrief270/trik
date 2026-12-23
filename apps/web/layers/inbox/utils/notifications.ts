@@ -235,6 +235,10 @@ export function describeNotification(n: ApiNotification, number: (n: string) => 
       const template = text(n.data.template_name)
       return { icon: 'check', glyph: null, tone: 'success', title: { key: 'notify.event.templateApproved' }, detail: parts(template ? { text: template } : null) }
     }
+    case 'task_due': {
+      const task = text(n.data.task_title)
+      return { icon: 'clock', glyph: null, tone: 'indigo', title: { key: 'notify.event.taskDue' }, detail: parts(task ? { text: task } : null) }
+    }
     case 'delivery_failed':
       return { icon: 'truck', glyph: null, tone: 'danger', title: { key: 'notify.event.deliveryFailed' }, detail: parts(customerPart, orderPart, { key: 'notify.detail.failedAttempt' }) }
     case 'campaign_finished': {
@@ -253,7 +257,7 @@ export function describeNotification(n: ApiNotification, number: (n: string) => 
 // ---------- where a row leads ----------
 
 export interface NotifyRoute { path: string; query?: Record<string, string> }
-export interface NotifyAccess { can: (permission: string) => boolean; enabled: (feature: 'inbox' | 'orders' | 'campaigns') => boolean; /** Delivery rescue is on here (feature `couriers`). */ rescues?: boolean }
+export interface NotifyAccess { can: (permission: string) => boolean; enabled: (feature: 'inbox' | 'orders' | 'campaigns' | 'crm') => boolean; /** Delivery rescue is on here (feature `couriers`). */ rescues?: boolean }
 
 /** The screen a target opens on, with what it takes to open it there. */
 const TARGETS = {
@@ -262,6 +266,8 @@ const TARGETS = {
   campaign: { permission: 'campaigns.campaigns.view', feature: 'campaigns', route: (id: string): NotifyRoute => ({ path: `/campaigns/${encodeURIComponent(id)}` }) },
   // the templates screen needs only its permission
   template: { permission: 'whatsapp.templates.view', feature: null, route: (id: string): NotifyRoute => ({ path: '/settings/whatsapp', query: { tab: 'templates', template: id } }) },
+  // the tasks page opens the task by its id
+  task: { permission: 'contacts.tasks.view', feature: 'crm', route: (id: string): NotifyRoute => ({ path: '/contacts/tasks', query: { task: id } }) },
 } as const
 
 /**

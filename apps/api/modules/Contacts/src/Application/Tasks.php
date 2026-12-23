@@ -106,6 +106,22 @@ final class Tasks
         });
     }
 
+    /**
+     * The titles of these tasks of the active workspace (a notification names the task when it is read).
+     *
+     * @param  list<string>  $ids
+     * @return array<string, string> id => title
+     */
+    public function titles(array $ids): array
+    {
+        $out = [];
+        foreach ($ids === [] ? [] : Task::query()->whereIn('id', $ids)->get(['id', 'title']) as $task) {
+            $out[$task->id] = $task->title;
+        }
+
+        return $out;
+    }
+
     /** May this person change this task? Their own, or anyone's with `contacts.tasks.assign`. */
     public function mayChange(Task $task, string $userId, bool $canAssign): bool
     {

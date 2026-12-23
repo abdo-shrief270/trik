@@ -20319,10 +20319,10 @@ export interface components {
             /** @enum {string} */
             kind: "mention" | "assignment" | "order" | "system";
             /** @enum {string} */
-            event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "daily_summary";
+            event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "task_due" | "daily_summary";
             target: {
                 /** @enum {string} */
-                type: "conversation" | "order" | "campaign" | "template";
+                type: "conversation" | "order" | "campaign" | "template" | "task";
                 /** Format: uuid */
                 id: string;
             } | null;
@@ -20332,7 +20332,7 @@ export interface components {
                 id: string;
                 name: string | null;
             } | null;
-            /** @description Details for the text: `customer_name` (conversation and order targets), `order_number`, `campaign_name`, `note_id` (mentions), `source` and `reason` (assignments: `person` or `auto`), `status` (`failed_attempt`; a campaign's `completed` or `failed`). */
+            /** @description Details for the text: `customer_name` (conversation and order targets), `order_number`, `campaign_name`, `task_title`, `note_id` (mentions), `source` and `reason` (assignments: `person` or `auto`), `status` (`failed_attempt`; a campaign's `completed` or `failed`). */
             data: {
                 [key: string]: unknown;
             };
@@ -20354,12 +20354,12 @@ export interface components {
         };
         /**
          * NotificationPreferences
-         * @description Your choices in this workspace, every event and channel (the defaults filled in: in the app for everything but the daily summary; a sound for assignments and mentions; email and phone off). Only `delivered_channels` (`in_app`, `sound`) are delivered today: email and the phone app are kept for when they ship. Events produced today: `assigned`, `mentioned`, `delivery_failed` (to the order's owner), `campaign_finished` (to whoever made it); the others are choices for producers still to come.
+         * @description Your choices in this workspace, every event and channel (the defaults filled in: in the app for everything but the daily summary; a sound for assignments, mentions and task reminders; email and phone off). Only `delivered_channels` (`in_app`, `sound`) are delivered today: email and the phone app are kept for when they ship. Events produced today: `assigned`, `mentioned`, `delivery_failed` (to the order's owner), `campaign_finished` (to whoever made it); the others are choices for producers still to come.
          */
         NotificationPreferences: {
             events: {
                 /** @enum {string} */
-                event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "daily_summary";
+                event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "task_due" | "daily_summary";
                 /** @enum {string} */
                 kind: "mention" | "assignment" | "order" | "system";
                 in_app: boolean;
@@ -47677,6 +47677,12 @@ export interface operations {
                             push?: boolean;
                         };
                         template_approved?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        task_due?: {
                             in_app?: boolean;
                             sound?: boolean;
                             email?: boolean;
