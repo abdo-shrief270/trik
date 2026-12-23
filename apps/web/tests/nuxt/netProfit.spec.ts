@@ -20,6 +20,11 @@ describe('an order\'s net profit', () => {
     manages = true
   })
 
+  it('keeps a table column narrow: "est." goes under the amount', async () => {
+    const w = await mountSuspended(NetProfit, { props: { profit: profit({ estimated: true }), below: true } })
+    expect(w.findAll('span').at(-1)!.classes()).toContain('unstacked:block')
+  })
+
   it('is green or red only when it is final; an estimate says so in words', async () => {
     expect((await show({})).html()).toContain('text-success')
     expect((await show({ amount: -500 })).html()).toContain('text-danger')
