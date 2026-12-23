@@ -1,6 +1,6 @@
 // What the visual checks open: every page of the three apps, plus the states that only show with the right data.
 // A page is [name, url]; the screenshot is <app>/<name>[.<variant>]-<ar|en>-<1440|390>.png.
-import { FIRST_ID, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
+import { FIRST_ID, uuid, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
 
 const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
@@ -26,6 +26,10 @@ export const WEB = [
   ['contact', `/contacts/${ORDER}`], ['contact-edit', `/contacts/${ORDER}`], ['contact-block', `/contacts/${ORDER}`], ['contacts-export', '/contacts?exports=1'],
   ['contacts-filters', '/contacts?tier=vip'], ['contacts-filtered', `/contacts?tier=vip&mc=granted&flag=any&q=${encodeURIComponent('منى')}`],
   ['contacts-import', '/contacts/import'], ['contacts-import-check', '/contacts/import'], ['settings-custom-fields', '/settings/custom-fields'], ['settings-custom-fields-new', '/settings/custom-fields'],
+  // segments, deals, follow-ups, products (W13 to W15, W17), a row open in the end panel, and their dialogs
+  ['contacts-panel', '/contacts'], ['contacts-add', '/contacts'], ['contacts-save-segment', '/contacts?tier=vip&mc=granted'], ['contact-flag', `/contacts/${ORDER}`],
+  ['segments', '/contacts/segments'], ['segments-new', '/contacts/segments?s=new'], ['deals', '/contacts/deals'], ['deals-list', '/contacts/deals?view=list'], ['deal', `/contacts/deals?deal=${uuid('deal', 4)}`], ['deal-new', '/contacts/deals'], ['deals-pipeline', '/contacts/deals'],
+  ['tasks', '/contacts/tasks'], ['task', `/contacts/tasks?task=${uuid('task', 2)}`], ['products', '/products'], ['product', '/products'], ['product-new', '/products'], ['products-alerts', '/products?alerts=waiting'], ['products-collections', '/products'],
   // team and hours: the four tabs, the team and agent dialogs, the status menu, the inbox's overdue filter and assignment history
   ['settings-team-hours', '/settings/team-hours'], ['settings-team-hours-assignment', '/settings/team-hours?tab=assignment'], ['settings-team-hours-teams', '/settings/team-hours?tab=teams'], ['settings-team-hours-team-new', '/settings/team-hours?tab=teams'],
   ['settings-team-hours-panel', '/settings/team-hours?tab=panel'], ['settings-team-hours-agent', '/settings/team-hours?tab=panel'], ['shell-status', '/inbox'], ['inbox-overdue', '/inbox?od=1'], ['inbox-assignment', `/inbox?c=${CONVERSATION}&p=customer`],
@@ -79,13 +83,13 @@ export const WEB_STATES = {
   notifyoff: ['notifications'],
   gone: ['widget'],
   empty: ['comments', 'duplicates', 'notifications', 'settings-chat-links', 'settings-chat-links-button', 'reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
-  firstrun: ['home'],
+  firstrun: ['segments', 'deals', 'tasks', 'products', 'home'],
   // reports: an agent sees only their own numbers; the month's budget nearly spent with the hard stop on (the meter,
   // the settings, and a campaign the budget refuses before it is sent)
   agentown: ['reports-agents', 'home'],
   budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
-  error: ['comments', 'duplicates', 'notifications', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
-  loading: ['comments', 'reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
+  error: ['segments', 'deals', 'tasks', 'products', 'contact', 'comments', 'duplicates', 'notifications', 'reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
+  loading: ['contact', 'segments', 'deals', 'tasks', 'products', 'comments', 'reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
   closed: ['inbox-chat', 'inbox-template'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
@@ -132,7 +136,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
+  web: ['home', 'inbox', 'inbox-chat', 'inbox-customer', 'inbox-filters', 'inbox-create-order', 'inbox-assist', 'comments', 'comment', 'duplicates', 'notifications', 'widget', 'confirmations', 'orders', 'order', 'contacts', 'contacts-panel', 'contact', 'contacts-import', 'contacts-import-check', 'segments', 'deals', 'deals-list', 'tasks', 'task', 'products', 'product', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
 }
 export const TABLET = { width: 1024, height: 768, phone: false }
