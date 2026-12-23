@@ -38,6 +38,7 @@ const refs = ref<HTMLElement[]>([])
 const scroller = ref<HTMLElement | null>(null)
 const { edges } = useOverflowFade(scroller)
 const route = useRoute()
+const { locale } = useI18n()
 
 const linkMode = computed(() => props.tabs.some((t) => t.to))
 const current = computed(() => {
@@ -65,8 +66,8 @@ watch(current, async (id) => {
 }, { immediate: true })
 
 const tabClass = (on: boolean) => [
-  'relative flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-body font-semibold whitespace-nowrap transition-colors duration-fast focus-visible:-outline-offset-3',
-  on ? 'border-indigo text-ink' : 'border-transparent text-muted hover:text-ink',
+  'relative flex shrink-0 items-center gap-1.5 border-b-2 pt-2.5 pb-[9px] text-body font-medium whitespace-nowrap transition-colors duration-fast hit-44 focus-visible:-outline-offset-2',
+  on ? 'border-indigo text-indigo' : 'border-transparent text-muted hover:text-ink',
 ]
 </script>
 
@@ -77,15 +78,15 @@ const tabClass = (on: boolean) => [
       ref="scroller"
       :role="linkMode ? undefined : 'tablist'"
       :aria-label="label"
-      class="fade-edges -mb-px flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      class="fade-edges -mb-px flex gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       :data-fade-left="edges.left || undefined"
       :data-fade-right="edges.right || undefined"
     >
       <template v-if="linkMode">
         <NuxtLink v-for="tab in tabs" :key="tab.id" ref="refs" :to="tab.to" :aria-current="current === tab.id ? 'page' : undefined" :class="tabClass(current === tab.id)">
-          <UiIcon v-if="tab.icon" :name="tab.icon" :size="18" />
+          <UiIcon v-if="tab.icon" :name="tab.icon" :size="16" />
           {{ tab.label }}
-          <UiBadge v-if="tab.count !== undefined" :count="tab.count" />
+          <span v-if="tab.count !== undefined" class="text-caption tabular-nums" :class="current === tab.id ? '' : 'text-muted'">{{ formatNumber(tab.count, locale) }}</span>
         </NuxtLink>
       </template>
       <template v-else>
@@ -103,9 +104,9 @@ const tabClass = (on: boolean) => [
           @click="active = tab.id"
           @keydown="onKey($event, i)"
         >
-          <UiIcon v-if="tab.icon" :name="tab.icon" :size="18" />
+          <UiIcon v-if="tab.icon" :name="tab.icon" :size="16" />
           {{ tab.label }}
-          <UiBadge v-if="tab.count !== undefined" :count="tab.count" />
+          <span v-if="tab.count !== undefined" class="text-caption tabular-nums" :class="current === tab.id ? '' : 'text-muted'">{{ formatNumber(tab.count, locale) }}</span>
         </button>
       </template>
     </component>

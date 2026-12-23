@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * Help: the guide for the page you are on, getting started, all guides (on the marketing site, in a new tab) and
- * Trik support. `variant`: `rail` (an entry of the desktop rail), `icon` (the phone top bar) open a menu; `list`
- * renders the same links as rows (the phone "More" sheet).
+ * Help: the guide for the page you are on, getting started, all guides (on the marketing site, in a new tab),
+ * the keyboard shortcuts and Trik support. `variant`: `rail` (an icon of the rail) and `icon` (the phone top bar)
+ * open a menu; `list` renders the same links as a grid of buttons (the phone More page).
  *
  * Guide links come from `helpUrl()` (app/utils/help.ts): add a topic there, not a URL here.
  */
-const props = withDefaults(defineProps<{ variant?: 'rail' | 'icon' | 'list'; wide?: boolean }>(), { variant: 'rail', wide: false })
+const props = withDefaults(defineProps<{ variant?: 'rail' | 'icon' | 'list' }>(), { variant: 'rail' })
 const route = useRoute()
 const { t, locale } = useI18n()
 
@@ -17,53 +17,38 @@ const items = computed(() => [
   { id: 'all', icon: 'help' as const, label: t('shell.help.all'), href: helpUrl('index', locale.value) },
 ])
 // Support remembers where the user came from (the ticket carries the page they were on).
-const support = computed(() => ({ path: '/support', query: route.path.startsWith('/support') ? {} : { from: route.path } }))
+const support = computed(() => ({ path: '/support', query: route.path.startsWith('/support') || route.path === '/more' ? {} : { from: route.path } }))
 const shortcuts = useShortcutsSheet()
-const row = 'flex w-full items-center gap-3 rounded-control px-3 py-2 text-start hover:bg-paper focus:bg-paper'
+const tile = 'flex min-h-11 items-center gap-2 rounded-control border border-outline bg-surface px-3 text-start hover:bg-surface-hover'
 </script>
 
 <template>
-  <ul v-if="props.variant === 'list'">
+  <ul v-if="props.variant === 'list'" class="grid grid-cols-2 gap-2 [&>li:last-child:nth-child(odd)]:col-span-2">
     <li v-for="item in items" :key="item.id">
-      <a :href="item.href" target="_blank" rel="noopener" :class="row" class="min-h-12">
-        <UiIcon :name="item.icon" :size="20" class="text-muted" /><span class="flex-1">{{ item.label }}</span>
-        <UiIcon name="externalLink" :size="16" class="text-muted" /><span class="sr-only">{{ t('ui.newTab') }}</span>
+      <a :href="item.href" target="_blank" rel="noopener" :class="tile">
+        <UiIcon :name="item.icon" :size="16" class="shrink-0 text-muted" /><span class="min-w-0 flex-1 truncate">{{ item.label }}</span><span class="sr-only">{{ t('ui.newTab') }}</span>
       </a>
     </li>
     <li>
-      <NuxtLink :to="support" :class="row" class="min-h-12">
-        <UiIcon name="mail" :size="20" class="text-muted" /><span class="flex-1">{{ t('support.contact') }}</span>
-        <UiIcon name="chevronRight" :size="16" class="text-muted" />
-      </NuxtLink>
+      <NuxtLink :to="support" :class="tile"><UiIcon name="mail" :size="16" class="shrink-0 text-muted" /><span class="min-w-0 flex-1 truncate">{{ t('support.contact') }}</span></NuxtLink>
     </li>
   </ul>
 
   <UiMenu v-else :label="t('nav.help')" :placement="props.variant === 'rail' ? 'side-up' : 'end'" width="w-64">
     <template #trigger="{ toggle, attrs }">
-      <button
-        v-if="props.variant === 'icon'"
-        type="button"
-        v-bind="attrs"
-        class="grid size-11 place-items-center rounded-control text-mist hover:bg-white/6 hover:text-white"
-        :aria-label="t('nav.help')"
-        @click="toggle"
-      >
-        <UiIcon name="help" :size="22" />
+      <button v-if="props.variant === 'icon'" type="button" v-bind="attrs" class="grid size-11 place-items-center rounded-control text-muted hover:bg-surface-hover hover:text-ink" :aria-label="t('nav.help')" @click="toggle">
+        <UiIcon name="help" :size="20" />
       </button>
-      <AppRailItem v-else v-bind="attrs" icon="help" :label="t('nav.help')" :wide="props.wide" @click="toggle" />
+      <UiTooltip v-else :text="t('nav.help')" side="end" :describe="false">
+        <button type="button" v-bind="attrs" class="relative grid size-10 place-items-center rounded-card text-muted transition-colors duration-fast hit-44 hover:bg-surface-hover hover:text-ink" :aria-label="t('nav.help')" @click="toggle">
+          <UiIcon name="help" :size="20" />
+        </button>
+      </UiTooltip>
     </template>
     <template #default="{ close }">
-      <a v-for="item in items" :key="item.id" :href="item.href" target="_blank" rel="noopener" role="menuitem" :class="row" class="min-h-11 focus:outline-none" @click="close(false)">
-        <UiIcon :name="item.icon" :size="18" class="text-muted" /><span class="flex-1">{{ item.label }}</span>
-        <UiIcon name="externalLink" :size="14" class="text-muted" /><span class="sr-only">{{ t('ui.newTab') }}</span>
-      </a>
-      <button type="button" role="menuitem" :class="row" class="min-h-11 focus:outline-none" @click="close(); shortcuts = true">
-        <UiIcon name="rules" :size="18" class="text-muted" /><span class="flex-1">{{ t('shortcuts.title') }}</span>
-        <kbd class="rounded-md border border-line-strong bg-paper px-1.5 text-sm font-semibold text-muted" aria-hidden="true">?</kbd>
-      </button>
-      <NuxtLink :to="support" role="menuitem" :class="row" class="min-h-11 focus:outline-none" @click="close(false)">
-        <UiIcon name="mail" :size="18" class="text-muted" />{{ t('support.contact') }}
-      </NuxtLink>
+      <UiMenuItem v-for="item in items" :key="item.id" :icon="item.icon" :href="item.href" @click="close(false)">{{ item.label }}</UiMenuItem>
+      <UiMenuItem icon="keyboard" keys="?" @click="close(); shortcuts = true">{{ t('shortcuts.title') }}</UiMenuItem>
+      <UiMenuItem icon="mail" :to="support" @click="close(false)">{{ t('support.contact') }}</UiMenuItem>
     </template>
   </UiMenu>
 </template>

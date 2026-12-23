@@ -49,9 +49,10 @@ function build(app) {
     process.exit(2)
   }
   console.log(`building apps/${app} (pnpm generate)…`)
-  // The kit preview (/dev/kit) is left out, as in production. NUXT_PUBLIC_* are unset so the build talks to the
-  // default API origin, which is the one the mock answers.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('NUXT_PUBLIC_')))
+  // The kit preview pages (/dev/kit, /dev/frame, /dev/motion) are built in: production leaves them out, the visual
+  // checks look at them. NUXT_PUBLIC_* are unset so the build talks to the default API origin, which is the one
+  // the mock answers.
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('NUXT_PUBLIC_'))), TRIK_KIT_PREVIEW: '1' }
   const log = path.join(OUT, `build-${app}.log`)
   const res = spawnSync('pnpm', ['generate'], { cwd: dir, env, encoding: 'utf8' })
   fs.writeFileSync(log, `${res.stdout ?? ''}\n${res.stderr ?? ''}`)
@@ -137,7 +138,7 @@ async function act(page, job) {
   if (job.name === 'settings-team-hours-agent') await click('main [data-edit-agent]')
   if (job.name === 'inbox-assignment') await click('main [data-assignment-toggle]')
   if (job.name === 'shell-status') {
-    if (job.viewport.phone) await click('nav button[aria-haspopup=dialog]')
+    if (job.viewport.phone) await click('nav button[aria-haspopup=dialog]:visible') // the tab bar's More, not the hidden rail's search
     else await click('[data-agent-status=rail]')
   }
   if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')
@@ -263,6 +264,8 @@ async function shoot(browser, base, job) {
   page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && errors.push(m.text().slice(0, 160)))
   page.on('pageerror', (e) => errors.push(`page error: ${String(e).slice(0, 160)}`))
   if (app !== 'landing') {
+    // the theme the person chose on this device (layers/ui/public/theme.js reads it before the first paint)
+    await page.addInitScript((theme) => localStorage.setItem('trik.theme', theme), job.theme ?? 'light')
     await mockApi(page, app, state, locale)
     await page.addInitScript(([workspace, lang, isAdmin, signedIn, fake, pending]) => {
       if (isAdmin) {
@@ -316,7 +319,9 @@ for (const app of apps) {
 
 let browser
 try {
-  browser = await chromium.launch()
+  // TRIK_CHROMIUM: use a Chromium that is already on the machine (a sandbox whose browser is not the build this
+  // Playwright version downloads) instead of the one from `playwright install`.
+  browser = await chromium.launch(process.env.TRIK_CHROMIUM ? { executablePath: process.env.TRIK_CHROMIUM } : {})
 } catch (e) {
   console.error(`Chromium did not start: run \`pnpm exec playwright install chromium\` in apps/web (or set PLAYWRIGHT_BROWSERS_PATH).\n${String(e).split('\n')[0]}`)
   process.exit(2)

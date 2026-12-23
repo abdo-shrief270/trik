@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { addIdRef, checklistProgress, contrastRatio, deltaTone, describedBy, FOCUSABLE, isStacked, overflowEdges, placePopover, removeIdRef, rovingIndex, selectedTab, selectionState, tabDomId, tabPanelId, toggleAll, toggleOne } from '../../layers/ui/utils/kit'
+import { addIdRef, CHIP_TONE, checklistProgress, contrastRatio, deltaTone, describedBy, FOCUSABLE, isStacked, overflowEdges, placePopover, removeIdRef, rovingIndex, selectedTab, selectionState, tabDomId, tabPanelId, toggleAll, toggleOne } from '../../layers/ui/utils/kit'
 import { ICONS, MIRRORED } from '../../layers/ui/utils/icons'
 import { useConfirm, useConfirmQueue } from '../../layers/ui/composables/useConfirm'
 import { useToast } from '../../layers/ui/composables/useToast'
@@ -187,10 +187,26 @@ describe('tabs', () => {
 })
 
 describe('kit source rules', () => {
-  it('lime is the brand mark only: no lime class in a kit component', () => {
+  // The approved design (SPEC, "The look") lets lime onto a surface in one place: the "Trik'd" chip, with ink text.
+  it("lime is the brand mark and the Trik'd chip only: no other kit component has a lime class, and lime text is never used", () => {
     const dir = join(repo, 'apps/web/layers/ui/components')
-    const offenders = readdirSync(dir).filter((f) => /(?:text|bg|border|ring|fill|stroke)-lime\b/.test(readFileSync(join(dir, f), 'utf8')))
-    expect(offenders).toEqual([])
+    const read = (f: string) => readFileSync(join(dir, f), 'utf8')
+    const offenders = readdirSync(dir).filter((f) => /(?:text|bg|border|ring|fill|stroke)-lime\b/.test(read(f)))
+    expect(offenders).toEqual(['UiTrikChip.vue'])
+    expect(read('UiTrikChip.vue')).toMatch(/bg-lime[^"]*text-on-lime/)
+    expect(CHIP_TONE.trik).toBe('bg-lime text-on-lime')
+    for (const [tone, classes] of Object.entries(CHIP_TONE)) if (tone !== 'trik') expect(classes, tone).not.toContain('lime')
+    for (const f of readdirSync(dir)) expect(read(f), f).not.toMatch(/(?:text|border)-lime\b/)
+  })
+
+  // In a template the build does not see the name and leaves it as text: the browser gets a dead <nuxtlink>.
+  it('no template calls resolveComponent()', () => {
+    for (const root of ['apps/web/app', 'apps/web/layers', 'apps/admin/app']) {
+      for (const f of readdirSync(join(repo, root), { recursive: true, encoding: 'utf8' }).filter((x) => x.endsWith('.vue') && !x.includes('node_modules'))) {
+        const src = readFileSync(join(repo, root, f), 'utf8')
+        expect(src.slice(src.search(/^<template/m)), `${root}/${f}`).not.toContain('resolveComponent(')
+      }
+    }
   })
 
   it('UiInput calls useSlots() in setup, not inside a computed', () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Everything Trik has to tell the user above the page, in one region: a suspended workspace (#423), maintenance and
- * announcements (#434), billing (#149, #150), an unverified email. Suspension, maintenance, incidents and the
+ * announcements (#434), billing (#149, #150), an unverified email, and this device being offline. Suspension, maintenance, incidents and the
  * billing notice always show; otherwise the most
  * urgent notice shows on one row. The others wait behind "+N".
  * On a phone a notice is cut at two lines until it is opened. To add a kind of notice, add it to `banners` (and to
@@ -18,8 +18,12 @@ const pick = (ar?: string | null, en?: string | null) => (locale.value === 'ar' 
 const { notice: billing, canManage: managesBilling } = useBilling()
 
 interface Banner extends ShellBanner { text: string; dismissible?: boolean; action?: { label: string; to: string } }
+// This device lost its connection (M3): say so, in the shell, until it is back.
+const online = useOnline()
+
 const banners = computed<Banner[]>(() => [
   ...(session.suspended ? [{ id: 'suspended', kind: 'suspended' as const, text: t('suspended.banner') }] : []),
+  ...(online.value ? [] : [{ id: 'offline', kind: 'offline' as const, text: t('shell.offline') }]),
   ...(notices.maintenance ? [{ id: 'maintenance', kind: 'maintenance' as const, text: pick(notices.maintenance.message_ar, notices.maintenance.message_en) || t('notices.maintenance') }] : []),
   ...(billing.value && !session.suspended ? [{
     id: 'billing',
@@ -66,22 +70,22 @@ onBeforeUnmount(() => clearInterval(timer))
       v-for="(b, i) in view.shown"
       :key="b.id"
       :role="i < view.live ? BANNER_STYLE[b.kind].role : undefined"
-      class="flex items-center gap-x-3 gap-y-2 px-gutter py-2.5 text-sm md:text-body"
+      class="flex items-center gap-x-2.5 gap-y-2 px-gutter py-2 text-body"
       :class="[BANNER_STYLE[b.kind].tone, i > 0 ? 'border-t border-ink/10' : '', expanded ? 'max-md:flex-wrap' : '']"
     >
-      <UiIcon :name="BANNER_STYLE[b.kind].icon" :size="18" class="max-md:self-start max-md:mt-0.5" />
+      <UiIcon :name="BANNER_STYLE[b.kind].icon" :size="16" class="max-md:self-start max-md:mt-0.5" />
       <p class="min-w-0 flex-1" :class="expanded ? '' : 'max-md:line-clamp-2'">{{ b.text }}</p>
       <UiButton v-if="b.kind === 'suspended' && whatsapp" size="sm" variant="secondary" :to="`https://wa.me/${whatsapp}`" target="_blank" rel="noopener">{{ t('suspended.contact') }}</UiButton>
       <UiButton v-if="b.kind === 'verify'" size="sm" variant="secondary" :loading="sending" :disabled="sent" @click="resend">{{ sent ? t('verify.sentShort') : t('verify.resend') }}</UiButton>
       <UiButton v-if="b.action" size="sm" variant="secondary" :to="b.action.to">{{ b.action.label }}</UiButton>
-      <button v-if="b.dismissible" type="button" class="relative grid size-8 shrink-0 place-items-center rounded-control hit-44 hover:bg-ink/5" :aria-label="t('notices.dismiss')" @click="notices.dismiss(b.id.slice(2))">
+      <button v-if="b.dismissible" type="button" class="relative grid size-7 shrink-0 place-items-center rounded-control hit-44 hover:bg-ink/5" :aria-label="t('notices.dismiss')" @click="notices.dismiss(b.id.slice(2))">
         <UiIcon name="x" :size="16" />
       </button>
       <!-- "+N" when more notices wait; on a phone also the way to read a notice that was cut at two lines -->
       <button
         v-if="i === view.live - 1"
         type="button"
-        class="relative inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 font-semibold tabular-nums hit-44 hover:bg-ink/5"
+        class="relative inline-flex h-7 shrink-0 items-center gap-1 rounded-control px-2 font-medium tabular-nums hit-44 hover:bg-ink/5"
         :class="banners.length > view.live ? '' : 'md:hidden'"
         :aria-expanded="expanded"
         :aria-label="expanded ? t('shell.noticesLess') : view.hidden > 0 ? t('shell.noticesMore', { n: view.hidden }, view.hidden) : t('shell.noticeFull')"

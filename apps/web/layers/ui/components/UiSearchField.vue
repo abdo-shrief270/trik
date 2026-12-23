@@ -43,7 +43,7 @@ defineExpose({ focus: () => input.value?.focus() })
 <template>
   <UiField v-slot="{ id, describedBy: ids }" :label="label" :hint="hint" :hide-label="!showLabel">
     <div class="relative" role="search">
-      <UiIcon name="search" :size="18" class="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-muted" />
+      <UiIcon name="search" :size="16" class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted" />
       <input
         :id="id"
         ref="input"
@@ -54,17 +54,17 @@ defineExpose({ focus: () => input.value?.focus() })
         :placeholder="placeholder"
         :disabled="disabled"
         :aria-describedby="ids"
-        class="h-11 w-full min-w-0 rounded-control border border-line-strong bg-surface ps-10 pe-11 text-body transition-[border-color,box-shadow] duration-fast outline-none placeholder:text-muted focus:border-indigo focus:shadow-focus disabled:cursor-not-allowed disabled:bg-paper [&::-webkit-search-cancel-button]:appearance-none"
+        class="h-9 w-full min-w-0 rounded-control border border-line-strong bg-surface ps-8.5 pe-9 text-body transition-[border-color,box-shadow] duration-fast outline-none placeholder:text-muted focus:border-indigo focus:shadow-focus disabled:cursor-not-allowed disabled:bg-surface-sunken max-md:h-11 max-md:pe-11 max-md:text-base [&::-webkit-search-cancel-button]:appearance-none"
         @keydown.enter.prevent="fire"
       >
       <button
         v-if="model"
         type="button"
-        class="absolute inset-y-0 end-0 grid w-11 place-items-center rounded-control text-muted hover:text-ink"
+        class="absolute inset-y-0 end-0 grid w-9 place-items-center rounded-control text-muted hover:text-ink max-md:w-11"
         :aria-label="t('ui.search.clear')"
         @click="clear"
       >
-        <UiIcon name="x" :size="16" />
+        <UiIcon name="x" :size="14" />
       </button>
     </div>
   </UiField>

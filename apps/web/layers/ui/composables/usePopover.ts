@@ -1,11 +1,18 @@
 import { nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { placePopover } from '../utils/kit'
+import { placePopover, type PopoverSide } from '../utils/kit'
 
 /**
  * Positions a floating panel (UiTooltip, UiHelp) next to its trigger with fixed coordinates, so it is never clipped
  * by a scrolling card or table, and keeps it in place while the page scrolls or resizes.
  */
-export function usePopover(trigger: Ref<HTMLElement | null>, panel: Ref<HTMLElement | null>, open: Ref<boolean>, side: () => 'top' | 'bottom' = () => 'top') {
+/** `start` / `end` follow the reading direction; the rest are physical already. */
+export function physicalSide(side: PopoverSide | 'start' | 'end', rtl: boolean): PopoverSide {
+  if (side === 'start') return rtl ? 'right' : 'left'
+  if (side === 'end') return rtl ? 'left' : 'right'
+  return side
+}
+
+export function usePopover(trigger: Ref<HTMLElement | null>, panel: Ref<HTMLElement | null>, open: Ref<boolean>, side: () => PopoverSide | 'start' | 'end' = () => 'top') {
   const style = ref<{ top: string; left: string }>({ top: '0px', left: '0px' })
 
   function place() {
@@ -17,7 +24,7 @@ export function usePopover(trigger: Ref<HTMLElement | null>, panel: Ref<HTMLElem
       { top: r.top, left: r.left, width: r.width, height: r.height },
       { width: p.offsetWidth, height: p.offsetHeight },
       { width: document.documentElement.clientWidth, height: window.innerHeight },
-      side(),
+      physicalSide(side(), getComputedStyle(t).direction === 'rtl'),
     )
     style.value = { top: `${at.top}px`, left: `${at.left}px` }
   }

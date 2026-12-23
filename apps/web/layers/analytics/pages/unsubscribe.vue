@@ -28,7 +28,7 @@ async function stop() {
 
 <template>
   <div class="text-center">
-    <div class="mx-auto grid size-20 place-items-center rounded-3xl bg-ink"><BrandMark tone="ink" :size="48" /></div>
+    <div class="mx-auto grid size-20 place-items-center rounded-3xl bg-night"><BrandMark tone="ink" :size="48" /></div>
     <template v-if="state === 'done'">
       <h1 class="mt-8 font-display text-h1 font-bold tracking-[-0.03em]" tabindex="-1">{{ t('unsubscribe.doneTitle') }}</h1>
       <p class="mt-3 text-muted" role="status">{{ t('unsubscribe.doneBody') }}</p>

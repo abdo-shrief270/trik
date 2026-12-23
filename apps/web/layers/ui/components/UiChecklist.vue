@@ -34,11 +34,11 @@ const stateLabel = (s: ChecklistItem['state']) => t(`ui.checklist.state.${s}`)
 <template>
   <div>
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <h2 v-if="title" class="text-title font-bold">{{ title }}</h2>
-      <p class="text-sm font-semibold text-muted tabular-nums">{{ summary }}</p>
+      <h2 v-if="title" class="text-title font-semibold">{{ title }}</h2>
+      <p class="text-caption text-muted tabular-nums">{{ summary }}</p>
     </div>
     <div
-      class="mt-3 h-2 overflow-hidden rounded-chip bg-surface-sunken"
+      class="mt-2.5 h-1.5 overflow-hidden rounded-pill bg-surface-sunken"
       role="progressbar"
       :aria-label="title ?? summary"
       aria-valuemin="0"
@@ -46,26 +46,26 @@ const stateLabel = (s: ChecklistItem['state']) => t(`ui.checklist.state.${s}`)
       :aria-valuenow="progress.done"
       :aria-valuetext="summary"
     >
-      <span class="block h-full rounded-chip bg-indigo transition-[width] duration-base" :style="{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }" />
+      <span class="block h-full rounded-pill bg-indigo transition-[width] duration-base" :style="{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }" />
     </div>
-    <ol class="mt-4 flex flex-col gap-2">
+    <ol class="mt-3 flex flex-col gap-2">
       <li
         v-for="step in steps"
         :key="step.id"
-        class="rounded-xl border px-4 py-3"
-        :class="step.id === progress.nextId ? 'border-indigo bg-surface shadow-1' : 'border-line bg-surface'"
+        class="rounded-card border px-3.5 py-2.5"
+        :class="step.id === progress.nextId ? 'border-indigo-soft bg-surface-selected' : 'border-line bg-surface'"
         :aria-current="step.id === progress.nextId ? 'step' : undefined"
       >
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex min-w-0 items-start gap-3">
             <span
-              class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-chip"
+              class="mt-px grid size-5 shrink-0 place-items-center rounded-pill"
               :class="{ done: 'bg-success-bg text-success', pending: 'bg-warning-bg text-warning', todo: step.id === progress.nextId ? 'bg-indigo text-white' : 'border border-line-strong text-muted', blocked: 'border border-line-strong text-muted' }[step.state]"
               aria-hidden="true"
             >
-              <UiIcon v-if="step.state === 'done'" name="check" :size="14" />
-              <UiIcon v-else-if="step.state === 'pending'" name="clock" :size="14" />
-              <span v-else class="size-1.5 rounded-chip bg-current" />
+              <UiIcon v-if="step.state === 'done'" name="check" :size="12" :stroke="3" />
+              <UiIcon v-else-if="step.state === 'pending'" name="clock" :size="12" />
+              <span v-else class="size-1.5 rounded-pill bg-current" />
             </span>
             <div class="min-w-0">
               <p class="font-semibold" :class="{ 'text-muted': step.state === 'done' }">
@@ -73,10 +73,10 @@ const stateLabel = (s: ChecklistItem['state']) => t(`ui.checklist.state.${s}`)
                 <span class="sr-only">({{ stateLabel(step.state) }})</span>
                 <span v-if="step.meta" class="ms-1.5 text-caption font-normal text-muted">{{ step.meta }}</span>
               </p>
-              <p v-if="step.body && (step.id === progress.nextId || step.state === 'pending')" class="mt-1 text-sm leading-relaxed text-muted">{{ step.body }}</p>
+              <p v-if="step.body && (step.id === progress.nextId || step.state === 'pending')" class="mt-0.5 text-caption text-muted">{{ step.body }}</p>
             </div>
           </div>
-          <div v-if="step.state !== 'done' && (step.actionLabel || $slots.action)" class="shrink-0 ps-9 sm:ps-0">
+          <div v-if="step.state !== 'done' && (step.actionLabel || $slots.action)" class="shrink-0 ps-8 sm:ps-0">
             <slot name="action" :step="step">
               <UiButton :to="step.to" size="sm" :variant="step.id === progress.nextId ? 'primary' : 'secondary'" :disabled="step.state === 'blocked'" @click="$emit('action', step)">{{ step.actionLabel }}</UiButton>
             </slot>

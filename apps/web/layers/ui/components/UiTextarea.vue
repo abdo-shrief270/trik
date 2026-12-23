@@ -45,7 +45,7 @@ defineExpose({ focus: () => area.value?.focus() })
         :readonly="readonly"
         :aria-invalid="invalid"
         :aria-describedby="ids"
-        class="min-h-11 w-full resize-y rounded-control border bg-surface px-3.5 py-2.5 text-body transition-[border-color,box-shadow] duration-fast outline-none placeholder:text-muted read-only:bg-paper read-only:text-muted focus:border-indigo focus:shadow-focus disabled:cursor-not-allowed disabled:bg-paper"
+        class="min-h-9 w-full resize-y rounded-control border bg-surface px-2.5 py-1.5 text-body transition-[border-color,box-shadow] duration-fast outline-none placeholder:text-muted read-only:bg-surface-sunken read-only:text-muted focus:border-indigo focus:shadow-focus disabled:cursor-not-allowed disabled:bg-surface-sunken max-md:min-h-11 max-md:text-base"
         :class="error ? 'border-danger' : 'border-line-strong'"
       />
       <!-- Not a live region: it changes on every key. The browser enforces maxlength. -->

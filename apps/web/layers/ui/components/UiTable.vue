@@ -42,7 +42,9 @@ export interface TableColumn {
  *   filter column, not the window, decides whether the columns fit. In cell slots and column classes, style the two
  *   layouts with the `stacked:` and `unstacked:` variants (they follow either rule); the root has `data-stacked`.
  * - `selectable` + `v-model:selected` (row keys): a checkbox column with "select all" (dash when partly selected).
- *   `row-label` names each row for screen readers.
+ *   `row-label` names each row for screen readers. While rows are selected the `#bulk` slot (`{ selected, clear }`)
+ *   shows above the table inside a UiBulkBar: put the actions there. A selected row is tinted, with a 3 px indigo
+ *   edge at its start. `current` (a row key) marks the row whose details are open in the end panel the same way.
  * - `row-to`: the row opens a page. The `primary` cell holds the real link (keyboard, screen readers, middle-click);
  *   a click elsewhere in the row follows it too. Buttons, links and checkboxes inside the row keep working.
  * - States: `loading` with no rows shows skeleton rows; `error` shows the `#error` slot; no rows shows `#empty`.
@@ -75,10 +77,12 @@ const props = withDefaults(
     total?: number | null
     hasMore?: boolean
     loadingMore?: boolean
+    /** The key of the row that is open beside the table (the end panel): tinted like a selected row. */
+    current?: string | null
   }>(),
   {
     rowKey: undefined, density: 'comfortable', stack: false, stackBelow: undefined, sticky: false, maxHeight: undefined, loading: false, skeletonRows: 5, error: false,
-    selectable: false, rowLabel: undefined, rowTo: undefined, clickable: false, loaded: undefined, total: undefined, hasMore: false, loadingMore: false,
+    selectable: false, rowLabel: undefined, rowTo: undefined, clickable: false, loaded: undefined, total: undefined, hasMore: false, loadingMore: false, current: undefined,
   },
 )
 const emit = defineEmits<{ 'load-more': []; 'row-click': [row: Row] }>()
@@ -86,7 +90,7 @@ const selected = defineModel<string[]>('selected', { default: () => [] })
 defineSlots<
   { [K in `cell-${string}`]?: (props: { row: Row; value: unknown; index: number }) => unknown }
   & { [K in `head-${string}`]?: (props: { column: TableColumn }) => unknown }
-  & { empty?: () => unknown; error?: () => unknown; footer?: () => unknown }
+  & { empty?: () => unknown; error?: () => unknown; footer?: () => unknown; bulk?: (props: { selected: string[]; clear: () => void }) => unknown }
 >()
 const { t } = useI18n()
 
@@ -138,18 +142,20 @@ onBeforeUnmount(() => {
 })
 const stacked = computed(() => props.stack && isStacked(props.stackBelow, width.value, narrowWindow.value))
 
-const pad = computed(() => (props.density === 'compact' ? 'px-3 py-2' : 'px-3 py-3'))
+const pad = computed(() => (props.density === 'compact' ? 'px-3 py-1.5' : 'px-3 py-2.5'))
 const align = (c: TableColumn) => ({ start: 'text-start', end: 'text-end', center: 'text-center' })[c.align ?? (c.numeric ? 'end' : 'start')]
-const edge = (n: number) => [n === 0 && !props.selectable ? 'ps-5' : '', n === props.columns.length - 1 ? 'pe-5' : '']
+// the 3 px indigo edge of a selected or open row sits on its first cell
+const EDGE = 'relative before:absolute before:inset-y-0 before:start-0 before:w-[3px] before:bg-indigo'
+const edge = (n: number) => [n === 0 && !props.selectable ? 'ps-4' : '', n === props.columns.length - 1 ? 'pe-4' : '']
 // Stacked, the table's boxes become blocks (roles keep the table semantics for screen readers). The two layouts
 // never share a cell's spacing classes: one set or the other, so no rule has to win over another.
-const CARD = 'mb-3 block rounded-card border p-4 last:mb-0'
-const LINE = 'flex items-start justify-between gap-4 py-1.5 text-start before:shrink-0 before:text-caption before:text-muted before:content-[attr(data-label)]'
-const TITLE = 'block pb-2 text-start font-semibold'
+const CARD = 'mb-2 block rounded-card border px-3.5 py-3 last:mb-0'
+const LINE = 'flex items-start justify-between gap-4 py-1 text-start before:shrink-0 before:text-caption before:text-muted before:content-[attr(data-label)]'
+const TITLE = 'block pb-1.5 text-start font-semibold'
 const rowClass = (chosen: boolean) =>
   stacked.value
     ? [CARD, chosen ? 'border-indigo bg-indigo-soft' : 'border-line bg-surface']
-    : ['border-b border-line last:border-0', interactive.value ? 'cursor-pointer hover:bg-paper focus-within:bg-paper' : '', chosen ? 'bg-indigo-soft/50' : '']
+    : ['border-b border-line-soft last:border-0', interactive.value ? 'cursor-pointer' : '', chosen ? 'bg-surface-selected' : interactive.value ? 'hover:bg-surface-hover focus-within:bg-surface-hover' : '']
 const cellClass = (c: TableColumn, n: number) =>
   stacked.value
     ? [c.numeric ? 'tabular-nums' : '', c.class, c.stackHidden ? 'hidden' : '', c.primary ? TITLE : LINE]
@@ -163,12 +169,15 @@ const cellClass = (c: TableColumn, n: number) =>
     :data-unstacked="!stacked || undefined"
     :class="[stacked && showTable ? '' : 'overflow-hidden rounded-card border border-line bg-surface', sticky && !stacked ? 'flex min-h-0 flex-col' : '']"
   >
+    <UiBulkBar v-if="selectable && selected.length && $slots.bulk && showTable" :count="selected.length" :class="stacked ? 'mb-2 rounded-card border border-line' : 'border-b border-line'" @clear="selected = []">
+      <slot name="bulk" :selected="selected" :clear="() => (selected = [])" />
+    </UiBulkBar>
     <div v-if="showTable" :class="stacked ? '' : ['overflow-x-auto', sticky ? 'min-h-0 overflow-y-auto' : '']" :style="sticky && !stacked ? { maxHeight: maxHeight ?? '100%' } : undefined">
       <table role="table" class="w-full border-collapse text-body" :class="stacked ? 'block' : ''" :aria-busy="loading || undefined">
         <caption class="sr-only">{{ caption }}</caption>
         <thead role="rowgroup" :class="stacked ? 'sr-only' : ''">
           <tr role="row">
-            <th v-if="selectable" role="columnheader" scope="col" class="w-12 border-b border-line bg-surface py-2.5 ps-5 pe-1 text-start" :class="sticky ? 'sticky top-0 z-sticky' : ''">
+            <th v-if="selectable" role="columnheader" scope="col" class="w-10 border-b border-line bg-surface-page py-2 ps-3 pe-1 text-start" :class="sticky ? 'sticky top-0 z-sticky' : ''">
               <UiCheckbox
                 :model-value="state === 'all'"
                 :indeterminate="state === 'some'"
@@ -183,8 +192,8 @@ const cellClass = (c: TableColumn, n: number) =>
               :key="c.id"
               role="columnheader"
               scope="col"
-              class="border-b border-line bg-surface py-2.5 text-caption font-semibold whitespace-nowrap text-muted"
-              :class="[align(c), n === 0 && !selectable ? 'ps-5 pe-3' : n === columns.length - 1 ? 'ps-3 pe-5' : 'px-3', sticky ? 'sticky top-0 z-sticky' : '']"
+              class="border-b border-line bg-surface-page py-2 text-caption font-medium whitespace-nowrap text-muted"
+              :class="[align(c), n === 0 && !selectable ? 'ps-4 pe-3' : n === columns.length - 1 ? 'ps-3 pe-4' : 'px-3', sticky ? 'sticky top-0 z-sticky' : '']"
             >
               <span :class="c.hideLabel ? 'sr-only' : 'inline-flex items-center gap-1'"><slot :name="`head-${c.id}`" :column="c">{{ c.label }}</slot></span>
             </th>
@@ -192,10 +201,10 @@ const cellClass = (c: TableColumn, n: number) =>
         </thead>
         <tbody role="rowgroup" :class="stacked ? 'block' : ''">
           <template v-if="showSkeleton">
-            <tr v-for="r in skeletonRows" :key="r" role="row" :class="stacked ? [CARD, 'border-line bg-surface'] : 'border-b border-line last:border-0'">
-              <td v-if="selectable" role="cell" :class="stacked ? 'float-end block' : 'py-3 ps-5 pe-1'"><UiSkeleton class="size-5" /></td>
+            <tr v-for="r in skeletonRows" :key="r" role="row" :class="stacked ? [CARD, 'border-line bg-surface'] : 'border-b border-line-soft last:border-0'">
+              <td v-if="selectable" role="cell" :class="stacked ? 'float-end block' : 'py-2.5 ps-3 pe-1'"><UiSkeleton class="size-4" /></td>
               <td v-for="(c, n) in columns" :key="c.id" role="cell" :class="stacked ? [c.stackHidden ? 'hidden' : 'block', c.primary ? 'pb-2' : 'py-1.5'] : [pad, ...edge(n)]">
-                <UiSkeleton class="h-4" :class="c.primary ? 'w-40 max-w-full' : n % 2 ? 'w-24' : 'w-16'" />
+                <UiSkeleton class="my-[2.5px] h-4" :class="c.primary ? 'w-40 max-w-full' : n % 2 ? 'w-24' : 'w-16'" />
               </td>
             </tr>
           </template>
@@ -204,15 +213,16 @@ const cellClass = (c: TableColumn, n: number) =>
             :key="keyOf(row, i)"
             role="row"
             class="transition-colors duration-fast"
-            :class="rowClass(selected.includes(keyOf(row, i)))"
+            :class="rowClass(selected.includes(keyOf(row, i)) || current === keyOf(row, i))"
+            :aria-current="current === keyOf(row, i) ? 'true' : undefined"
             :data-row-key="keyOf(row, i)"
             @click="onRowClick($event, row)"
           >
-            <td v-if="selectable" role="cell" :class="stacked ? 'float-end block' : 'w-12 py-3 ps-5 pe-1 align-middle'">
+            <td v-if="selectable" role="cell" :class="stacked ? 'float-end block' : ['w-10 py-2.5 ps-3 pe-1 align-middle', selected.includes(keyOf(row, i)) || current === keyOf(row, i) ? EDGE : '']">
               <UiCheckbox :model-value="selected.includes(keyOf(row, i))" :label="labelOf(row, i)" hide-label @update:model-value="selected = toggleOne(selected, keyOf(row, i))" />
             </td>
-            <td v-for="(c, n) in columns" :key="c.id" role="cell" :class="cellClass(c, n)" :data-label="c.primary || c.hideLabel ? undefined : c.label">
-              <NuxtLink v-if="c.primary && rowTo?.(row)" :to="rowTo(row)!" class="relative rounded-sm font-semibold text-indigo hit-44 hover:underline" :class="stacked ? 'inline-flex min-h-11 items-center' : ''">
+            <td v-for="(c, n) in columns" :key="c.id" role="cell" :class="[cellClass(c, n), !stacked && n === 0 && !selectable && (selected.includes(keyOf(row, i)) || current === keyOf(row, i)) ? EDGE : '']" :data-label="c.primary || c.hideLabel ? undefined : c.label">
+              <NuxtLink v-if="c.primary && rowTo?.(row)" :to="rowTo(row)!" class="relative rounded-chip font-semibold text-indigo hit-44 hover:underline" :class="stacked ? 'inline-flex min-h-11 items-center' : ''">
                 <slot :name="`cell-${c.id}`" :row="row" :value="valueOf(row, c)" :index="i">{{ text(valueOf(row, c)) }}</slot>
               </NuxtLink>
               <span v-else :class="stacked && !c.primary ? 'block min-w-0 text-end' : 'contents'">
@@ -225,7 +235,7 @@ const cellClass = (c: TableColumn, n: number) =>
     </div>
     <slot v-else-if="error" name="error" />
     <slot v-else name="empty" />
-    <div v-if="showTable && !showSkeleton && ($slots.footer || loaded !== undefined || hasMore)" :class="stacked ? 'py-3' : 'border-t border-line px-5 py-3'">
+    <div v-if="showTable && !showSkeleton && ($slots.footer || loaded !== undefined || hasMore)" :class="stacked ? 'py-2.5' : 'border-t border-line px-4 py-2.5'">
       <slot name="footer">
         <UiPagination :loaded="loaded ?? rows.length" :total="total" :has-more="hasMore" :loading="loadingMore" @load-more="emit('load-more')" />
       </slot>

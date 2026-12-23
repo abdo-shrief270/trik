@@ -17,7 +17,7 @@ You are a senior product designer for Trik.
 ## Rules
 - **Read the current screens before redesigning.** Keep what works; change what the task needs.
 - A mental model sellers already know from shared-inbox tools, with Trik's own signature: the `trik.` wordmark and
-  the existing palette. Clean, not flashy. Brand rule: lime only means "confirmed", and never on a light background.
+  the existing palette. Clean, not flashy. Brand rule: lime only means "confirmed" (the third tick and the "Trik'd" chip, with ink text).
 - Use the Trik design system: tokens for color, type, 4/8 px spacing, radius and shadow, and the shared components.
   Create or extend it in Figma when something is missing, and keep the Figma tokens in step with the code tokens.
 - Fix spacing, density and hierarchy: whitespace, layout grid, table and card density, sticky headers, and every

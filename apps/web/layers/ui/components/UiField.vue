@@ -23,12 +23,12 @@ const ids = computed(() => describedBy(props.error && `${fieldId.value}-error`, 
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5">
+  <div class="flex flex-col gap-1">
     <div v-if="$slots.help" class="-my-0.5 flex items-center gap-1.5" :class="{ 'sr-only': hideLabel }">
-      <label :for="fieldId" class="text-sm font-semibold">{{ label }}</label>
+      <label :for="fieldId" class="text-body font-medium">{{ label }}</label>
       <slot name="help" />
     </div>
-    <label v-else :for="fieldId" class="text-sm font-semibold" :class="{ 'sr-only': hideLabel }">{{ label }}</label>
+    <label v-else :for="fieldId" class="text-body font-medium" :class="{ 'sr-only': hideLabel }">{{ label }}</label>
     <slot :id="fieldId" :described-by="ids" :invalid="!!error || undefined" />
     <p v-if="hint && !error" :id="`${fieldId}-hint`" class="text-caption text-muted">{{ hint }}</p>
     <p v-if="error" :id="`${fieldId}-error`" class="flex items-center gap-1.5 text-caption text-danger">

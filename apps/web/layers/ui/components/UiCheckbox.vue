@@ -25,8 +25,8 @@ watchEffect(() => {
 
 <template>
   <div class="flex flex-col gap-1">
-    <label class="inline-flex items-start gap-3" :class="disabled ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'">
-      <span class="relative mt-px grid size-5 shrink-0 place-items-center hit-44">
+    <label class="inline-flex items-start gap-2.5" :class="disabled ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'">
+      <span class="relative mt-[2.5px] grid size-4 shrink-0 place-items-center hit-44">
         <input
           :id="id"
           ref="input"
@@ -36,14 +36,14 @@ watchEffect(() => {
           :aria-label="hideLabel ? label : undefined"
           :aria-describedby="describedBy(error && `${id}-error`, description && !hideLabel && `${id}-description`)"
           :aria-invalid="!!error || undefined"
-          class="peer size-5 cursor-[inherit] appearance-none rounded-md border bg-surface transition-colors duration-fast checked:border-indigo checked:bg-indigo indeterminate:border-indigo indeterminate:bg-indigo"
+          class="peer size-4 cursor-[inherit] appearance-none rounded-chip border-[1.5px] bg-surface transition-colors duration-fast checked:border-indigo checked:bg-indigo indeterminate:border-indigo indeterminate:bg-indigo"
           :class="error ? 'border-danger' : 'border-line-strong'"
         >
-        <UiIcon name="check" :size="14" class="pointer-events-none absolute text-white opacity-0 peer-checked:opacity-100 peer-indeterminate:opacity-0" />
-        <UiIcon name="minus" :size="14" class="pointer-events-none absolute text-white opacity-0 peer-indeterminate:opacity-100" />
+        <UiIcon name="check" :size="12" :stroke="3" class="pointer-events-none absolute text-white opacity-0 peer-checked:opacity-100 peer-indeterminate:opacity-0" />
+        <UiIcon name="minus" :size="12" :stroke="3" class="pointer-events-none absolute text-white opacity-0 peer-indeterminate:opacity-100" />
       </span>
       <span v-if="!hideLabel" class="min-w-0 text-body">
-        <span class="font-medium"><slot>{{ label }}</slot></span>
+        <span><slot>{{ label }}</slot></span>
         <span v-if="description" :id="`${id}-description`" class="mt-0.5 block text-caption text-muted">{{ description }}</span>
       </span>
     </label>

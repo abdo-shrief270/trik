@@ -1,9 +1,13 @@
 /** Avatar helpers used by UiAvatar. In the layer itself, so any app extending it (web, admin) has them. */
 
-/** Initials for an avatar: first letters of the first two words (works for Arabic too). */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  return (words.slice(0, 2).map((w) => [...w][0]).join('') || '?').toUpperCase()
+/**
+ * Initials for an avatar: the first letter or digit of the first `max` words, skipping punctuation and emoji, so
+ * "Nadine (you)" is "NY" and never "N(". Works for Arabic too; a lone ه is written هـ, as people write it.
+ */
+export function initials(name: string, max = 2): string {
+  const letters = name.normalize('NFC').split(/\s+/).map((w) => w.match(/[\p{L}\p{N}]/u)?.[0]).filter((l): l is string => !!l).slice(0, max)
+  if (letters.length === 1 && letters[0] === 'ه') return 'هـ'
+  return letters.join('').toUpperCase() || '?'
 }
 
 /** A stable tint per id, so the same person or workspace always gets the same colour. */

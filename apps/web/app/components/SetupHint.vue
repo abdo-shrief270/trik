@@ -16,7 +16,7 @@ const position = computed(() => (step.value ? steps.value.findIndex((s) => s.id 
 
 <template>
   <div v-if="step" class="flex w-full flex-col items-center gap-3">
-    <p class="text-sm text-muted">
+    <p class="text-caption text-muted">
       <span class="font-semibold text-ink">{{ t('home.missing', { n: position, total: steps.length, title: t(`home.steps.${step.id}.title`) }) }}</span>
       {{ step.state === 'pending' ? t('home.state.pending') : t(`home.steps.${step.id}.body`) }}
     </p>

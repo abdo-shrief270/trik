@@ -34,13 +34,13 @@ const model = defineModel<string>({ required: true })
           :required="required"
           :aria-invalid="invalid"
           :aria-describedby="ids"
-          class="h-11 w-full appearance-none rounded-control border bg-surface ps-3.5 pe-10 text-body transition-[border-color,box-shadow] duration-fast outline-none focus:border-indigo focus:shadow-focus disabled:cursor-not-allowed disabled:bg-paper disabled:text-muted"
+          class="h-9 w-full appearance-none rounded-control border bg-surface ps-2.5 pe-8 text-body transition-[border-color,box-shadow] duration-fast outline-none focus:border-indigo focus:shadow-focus disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-muted max-md:h-11 max-md:text-base"
           :class="error ? 'border-danger' : 'border-line-strong'"
         >
           <option v-if="placeholder" value="" disabled>{{ placeholder }}</option>
           <option v-for="o in options" :key="o.value" :value="o.value" :disabled="o.disabled">{{ o.label }}</option>
         </select>
-        <UiIcon name="chevronDown" :size="18" class="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-muted" />
+        <UiIcon name="chevronDown" :size="14" class="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-muted" />
       </div>
     </template>
   </UiField>

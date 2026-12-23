@@ -59,7 +59,7 @@ HQ import, so `bg-indigo`, `text-body`, `rounded-control` mean the same everywhe
 are drawn from the same tokens as the kit's). No page may be wider than a 390 px phone: `pnpm visual landing` in
 `apps/web` checks every page in both languages (`docs/frontend/visual-checks.md`). Lime only marks a confirmed order (the third tick, the Trik'd label)
 and never sits on a light background. The tick mark sits left of the word in both languages. Arabic text uses
-IBM Plex Sans Arabic throughout. Fonts are self-hosted at build time (`@nuxt/fonts`).
+Cairo throughout and Latin text Geist (the same tokens as the apps). Fonts are self-hosted at build time (`@nuxt/fonts`).
 
 ## Start on WhatsApp
 

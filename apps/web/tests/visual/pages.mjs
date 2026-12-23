@@ -6,7 +6,7 @@ const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
 
 export const WEB = [
-  ['home', '/'], ['inbox', '/inbox'], ['inbox-chat', `/inbox?c=${CONVERSATION}`], ['inbox-customer', `/inbox?c=${CONVERSATION}&p=customer`],
+  ['home', '/'], ['more', '/more'], ['inbox', '/inbox'], ['inbox-chat', `/inbox?c=${CONVERSATION}`], ['inbox-customer', `/inbox?c=${CONVERSATION}&p=customer`],
   ['confirmations', '/confirmations'], ['confirmations-filters', '/confirmations'], ['confirmations-selected', '/confirmations'], ['confirmations-settings', '/confirmations/settings'], ['confirmations-calls', '/confirmations/calls'],
   ['inbox-create-order', `/inbox?c=${CONVERSATION}`], ['confirmations-drawer', '/confirmations'],
   ['orders', '/orders'], ['orders-filters', '/orders'], ['order', `/orders/${ORDER}`], ['order-new', '/orders/new'],
@@ -117,6 +117,19 @@ export const LANDING = [
  */
 export const KNOWN_FAILURES = []
 
+/** The kit preview pages (development pages: the visual build includes them). */
+export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-motion', '/dev/motion']]
+
+/**
+ * The pages also shot in the dark theme (`<page>.dark-…`) and at tablet width (1024 px: the rail stays, the side
+ * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
+ */
+export const ALSO = {
+  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
+  admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
+}
+export const TABLET = { width: 1024, height: 768, phone: false }
+
 export const VIEWPORTS = [
   { width: 1440, height: 900, phone: false },
   { width: 390, height: 844, phone: true },
@@ -128,10 +141,19 @@ export function jobsFor(app) {
   const jobs = []
   for (const locale of LOCALES) {
     for (const viewport of VIEWPORTS) {
-      const add = (name, url, state, variant) => jobs.push({ app, name, url, locale, viewport, state, variant })
+      const push = (job) => jobs.push(job)
+      // every page in the light theme; the ALSO pages again in the dark theme, and (below) at tablet width
+      const add = (name, url, state, variant) => {
+        push({ app, name, url, locale, viewport, state, variant })
+        if (!variant && ALSO[app]?.includes(name)) {
+          push({ app, name, url, locale, viewport, state, variant: 'dark', theme: 'dark' })
+          if (viewport === VIEWPORTS[0]) for (const theme of ['light', 'dark']) push({ app, name, url, locale, viewport: TABLET, state, variant: theme === 'dark' ? 'dark' : undefined, theme })
+        }
+      }
       if (app === 'web') {
         for (const [n, u] of WEB) add(n, u, 'data')
         for (const [n, u] of WEB_GUEST) add(n, u, 'guest')
+        for (const [n, u] of WEB_KIT) add(n, u, 'guest')
         for (const n of WEB_INVALID) add(n, WEB_GUEST.find((p) => p[0] === n)[1], 'guest', 'invalid')
         for (const [state, names] of Object.entries(WEB_STATES)) for (const n of names) add(n, WEB.find((p) => p[0] === n)[1], state, state)
       } else if (app === 'admin') {

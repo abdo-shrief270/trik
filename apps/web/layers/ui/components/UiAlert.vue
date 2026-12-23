@@ -27,17 +27,17 @@ const icons = { info: 'info', success: 'checkCircle', warning: 'alert', danger: 
 
 <template>
   <div
-    class="flex items-start gap-3 rounded-xl px-4 py-3 text-body"
-    :class="TONE_SOFT[tone]"
+    class="flex items-start gap-2.5 rounded-card border px-3.5 py-2.5 text-body"
+    :class="TONE_PANEL[tone]"
     :role="live === 'assertive' ? 'alert' : live === 'polite' ? 'status' : undefined"
   >
-    <UiIcon :name="icon ?? icons[tone]" :size="18" class="mt-0.5" />
+    <UiIcon :name="icon ?? icons[tone]" :size="16" class="mt-[3px]" />
     <div class="min-w-0 flex-1">
-      <p v-if="title" class="font-bold">{{ title }}</p>
-      <div v-if="$slots.default" class="leading-relaxed" :class="{ 'mt-0.5': title }"><slot /></div>
-      <div v-if="$slots.action" class="mt-2.5 flex flex-wrap gap-2"><slot name="action" /></div>
+      <p v-if="title" class="font-semibold">{{ title }}</p>
+      <div v-if="$slots.default" :class="{ 'mt-0.5': title }"><slot /></div>
+      <div v-if="$slots.action" class="mt-2 flex flex-wrap items-center gap-2"><slot name="action" /></div>
     </div>
-    <button v-if="dismissible" type="button" class="relative -me-1 grid size-6 shrink-0 place-items-center rounded-md hit-44 hover:bg-ink/10" :aria-label="t('ui.dismiss')" @click="$emit('dismiss')">
+    <button v-if="dismissible" type="button" class="relative -me-1 grid size-6 shrink-0 place-items-center rounded-chip hit-44 hover:bg-ink/10" :aria-label="t('ui.dismiss')" @click="$emit('dismiss')">
       <UiIcon name="x" :size="16" />
     </button>
   </div>

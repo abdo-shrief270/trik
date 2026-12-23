@@ -25,7 +25,7 @@ const model = defineModel<string>({ default: '' })
       :disabled="disabled"
       :aria-invalid="invalid"
       :aria-describedby="ids"
-      class="h-11 w-full min-w-0 rounded-control border bg-surface px-3.5 text-body tabular-nums transition-[border-color,box-shadow] duration-fast outline-none focus:border-indigo focus:shadow-focus disabled:cursor-not-allowed disabled:bg-paper"
+      class="h-9 max-md:h-11 max-md:text-base w-full min-w-0 rounded-control border bg-surface px-2.5 text-body tabular-nums transition-[border-color,box-shadow] duration-fast outline-none focus:border-indigo focus:shadow-focus disabled:cursor-not-allowed disabled:bg-surface-sunken"
       :class="error ? 'border-danger' : 'border-line-strong'"
     >
   </UiField>

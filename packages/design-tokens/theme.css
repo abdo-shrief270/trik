@@ -8,18 +8,29 @@
  */
 @import "./tokens.css";
 
-@theme {
-  /* Brand and status colours */
+/*
+ * `inline`: a class reads the token itself (`var(--trik-…)`), not a copy resolved once on <html>. So the tokens can
+ * change below the root: an element with data-theme="light" inside a dark page is light, with everything in it.
+ */
+@theme inline {
+  /*
+   * Colours. A token may paint differently by role in the dark theme (indigo is #5B48F5 as a fill and #A69BFF as
+   * text), so each role has its own slot: --color-* is the fill (bg-*), --text-color-* the text (text-*),
+   * --border-color-* the line (border-*, divide-*). Classes stay the same in both themes.
+   */
   --color-ink: var(--trik-color-ink);
+  --color-night: var(--trik-color-night);
   --color-ink-2: var(--trik-color-ink-2);
   --color-ink-3: var(--trik-color-ink-3);
   --color-indigo: var(--trik-color-indigo);
   --color-indigo-strong: var(--trik-color-indigo-strong);
   --color-indigo-soft: var(--trik-color-indigo-soft);
   --color-lime: var(--trik-color-lime);
+  --color-on-lime: var(--trik-color-on-lime);
   --color-paper: var(--trik-color-paper);
   --color-muted: var(--trik-color-muted);
   --color-line: var(--trik-surface-border);
+  --color-line-strong: var(--trik-surface-border-control);
   --color-mist: var(--trik-color-mist);
   --color-dusk: var(--trik-color-dusk);
   --color-success: var(--trik-color-success);
@@ -30,6 +41,8 @@
   --color-danger-bg: var(--trik-color-danger-bg);
   --color-danger-strong: var(--trik-color-danger-strong);
   --color-danger-on-dark: var(--trik-color-danger-on-dark);
+  --color-alert: var(--trik-color-alert);
+  --color-online: var(--trik-color-online);
   --color-info: var(--trik-color-info);
   --color-info-bg: var(--trik-color-info-bg);
   --color-risk-medium: var(--trik-color-risk-medium);
@@ -43,14 +56,46 @@
   --color-tag-purple: var(--trik-color-tag-purple);
   --color-tag-pink: var(--trik-color-tag-pink);
 
-  /* Semantic surfaces (the slots a dark theme will fill): bg-surface, bg-surface-page, border-line-strong… */
+  /* The same names as text: lighter in the dark theme, so text-indigo, text-success… stay readable on dark surfaces. */
+  --text-color-indigo: var(--trik-color-indigo-text);
+  --text-color-indigo-strong: var(--trik-color-indigo-strong-text);
+  --text-color-success: var(--trik-color-success-text);
+  --text-color-warning: var(--trik-color-warning-text);
+  --text-color-danger: var(--trik-color-danger-text);
+  --text-color-info: var(--trik-color-info-text);
+  --text-color-risk-medium: var(--trik-color-risk-medium-text);
+  --text-color-clay: var(--trik-color-clay-text);
+  --text-color-haze: var(--trik-color-haze-text);
+  --text-color-tag-teal: var(--trik-color-tag-teal-text);
+  --text-color-tag-blue: var(--trik-color-tag-blue-text);
+  --text-color-tag-purple: var(--trik-color-tag-purple-text);
+  --text-color-tag-pink: var(--trik-color-tag-pink-text);
+  --text-color-soft: var(--trik-surface-text-soft);
+
+  /* …and as lines. */
+  --border-color-indigo: var(--trik-color-indigo-border);
+  --border-color-indigo-soft: var(--trik-color-indigo-soft-border);
+  --border-color-warning: var(--trik-color-warning-border);
+  --border-color-danger: var(--trik-color-danger-text);
+  --border-color-success: var(--trik-color-success-text);
+  --border-color-line-soft: var(--trik-surface-border-soft);
+  --border-color-outline: var(--trik-surface-border-outline);
+
+  /* A white background is a surface: it follows the theme (text-white stays white, for text on indigo and night). */
+  --background-color-white: var(--trik-surface-card);
+
+  /* Semantic surfaces: bg-surface, bg-surface-page, bg-surface-raised, bg-surface-hover, bg-surface-selected… */
   --color-surface: var(--trik-surface-card);
   --color-surface-page: var(--trik-surface-page);
+  --color-surface-raised: var(--trik-surface-raised);
   --color-surface-sunken: var(--trik-surface-sunken);
+  --color-surface-hover: var(--trik-surface-hover);
+  --color-surface-selected: var(--trik-surface-selected);
+  --color-surface-skeleton: var(--trik-surface-skeleton);
   --color-surface-inverse: var(--trik-surface-inverse);
-  --color-line-strong: var(--trik-surface-border-control);
+  --color-scrim: var(--trik-surface-scrim);
 
-  /* Type scale: text-micro, text-caption, text-body, text-body-lg, text-title, text-h2, text-h1, text-h1-lg, text-display */
+  /* Type scale: text-micro, text-caption, text-body, text-body-lg, text-title, text-h2, text-h1, text-kpi, text-display */
   --text-micro: var(--trik-text-micro);
   --text-micro--line-height: var(--trik-text-micro-line-height);
   --text-caption: var(--trik-text-caption);
@@ -67,33 +112,49 @@
   --text-h1--line-height: var(--trik-text-h1-line-height);
   --text-h1-lg: var(--trik-text-h1-lg);
   --text-h1-lg--line-height: var(--trik-text-h1-lg-line-height);
+  --text-kpi: var(--trik-text-kpi);
+  --text-kpi--line-height: var(--trik-text-kpi-line-height);
   --text-display: var(--trik-text-display);
   --text-display--line-height: var(--trik-text-display-line-height);
 
-  /* Radius: rounded-control, rounded-card, rounded-sheet, rounded-chip */
+  /* Radius: rounded-control (6), rounded-card (8), rounded-chip (4), rounded-pill (999), rounded-sheet (16) */
   --radius-control: var(--trik-radius-control);
   --radius-card: var(--trik-radius-card);
   --radius-sheet: var(--trik-radius-sheet);
   --radius-chip: var(--trik-radius-chip);
+  --radius-pill: var(--trik-radius-pill);
 
-  /* Elevation: shadow-1 (hover, sticky), shadow-2 (menus, toasts), shadow-3 (dialogs), shadow-focus (field halo) */
+  /* Elevation, only for things that float: shadow-1 (sticky), shadow-2 (menus, toasts), shadow-3 (dialogs), shadow-focus */
   --shadow-1: var(--trik-shadow-1);
   --shadow-2: var(--trik-shadow-2);
   --shadow-3: var(--trik-shadow-3);
   --shadow-focus: var(--trik-shadow-focus);
 
-  /* Page frames: max-w-form, max-w-page, max-w-wide */
+  /* Page frames: max-w-form, max-w-page, max-w-wide; the shell's columns: w-rail, w-side, w-aside, h-topbar */
   --container-form: var(--trik-container-form);
   --container-page: var(--trik-container-page);
   --container-wide: var(--trik-container-wide);
-
-  --font-display: 'Space Grotesk', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-sans: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-arabic: 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --spacing-rail: var(--trik-layout-rail);
+  --spacing-side: var(--trik-layout-side);
+  --spacing-aside: var(--trik-layout-aside);
+  --spacing-topbar: var(--trik-layout-topbar);
+  --spacing-tabbar: var(--trik-layout-tabbar);
 }
 
-/* Page gutters: 16 px on phones, 24 px on tablets, 32 px on desktop (UiPage uses it). */
+@theme {
+  /*
+   * Fonts: Geist for Latin, Cairo for Arabic, self-hosted by each app's `fonts` config. No component names a font.
+   * The names are written out here (the same values as font.* in tokens.json): @nuxt/fonts reads the families from
+   * `--font-*` declarations to generate the @font-face rules, and does not follow a var() to another variable.
+   */
+  --font-display: 'Geist', 'Cairo', system-ui, sans-serif;
+  --font-sans: 'Geist', 'Cairo', system-ui, sans-serif;
+  --font-arabic: 'Cairo', 'Geist', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --ease-out-expo: var(--trik-ease-out-expo);
+}
+
+/* Page gutters: 16 px on phones, 20 px from 640 px (UiPage uses it). */
 @utility px-gutter {
   padding-inline: var(--trik-gutter-phone);
   @media (width >= 40rem) { padding-inline: var(--trik-gutter-tablet); }
@@ -103,6 +164,8 @@
 /* Motion and stacking order, by name. */
 @utility duration-fast { transition-duration: var(--trik-duration-fast); }
 @utility duration-base { transition-duration: var(--trik-duration-base); }
+@utility duration-glide { transition-duration: var(--trik-duration-glide); }
+@utility duration-draw { transition-duration: var(--trik-duration-draw); }
 @utility z-sticky { z-index: var(--trik-z-sticky); }
 @utility z-nav { z-index: var(--trik-z-nav); }
 @utility z-menu { z-index: var(--trik-z-menu); }

@@ -52,7 +52,9 @@ ones, and expects security, load and edge cases checked before he merges.
 - The VPS also hosts another product (`/srv/dentlegal`). Never touch it.
 - All UI text goes through i18n keys. Arabic (RTL) is the default, English (LTR) second; check every UI change in both.
 - Brand rules (every app): numbers in Western digits in both languages (format with `ar-EG-u-nu-latn`, never plain
-  `ar-EG`); lime only means "confirmed" and is never used on a light background.
+  `ar-EG`); lime only means "confirmed": the third tick of the mark and the "Trik'd" chip (ink text), nothing else.
+- UI work builds on the foundation: tokens in light and dark, the kit, the shell (`UiFrame`), motion and feature
+  states are in `docs/frontend/ui-foundation.md`. No hex colours or one-off sizes in pages.
 - Follow existing conventions; read the relevant ADRs before designing anything.
 
 ## Always ask Abdo first (🔒)

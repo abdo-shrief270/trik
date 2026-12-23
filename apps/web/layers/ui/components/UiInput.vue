@@ -56,10 +56,10 @@ defineExpose({ focus: () => input.value?.focus() })
     <template v-if="$slots.help" #help><slot name="help" /></template>
     <template #default="{ id, describedBy: ids, invalid }">
       <div
-        class="relative flex h-11 items-center rounded-control border bg-surface transition-[border-color,box-shadow] duration-fast focus-within:border-indigo focus-within:shadow-focus"
-        :class="[error ? 'border-danger' : 'border-line-strong', disabled || readonly ? 'bg-paper' : '']"
+        class="relative flex h-9 items-center rounded-control border bg-surface transition-[border-color,box-shadow] duration-fast focus-within:border-indigo focus-within:shadow-focus max-md:h-11"
+        :class="[error ? 'border-danger' : 'border-line-strong', disabled || readonly ? 'bg-surface-sunken' : '']"
       >
-        <span v-if="prefix || $slots.prefix" class="flex shrink-0 items-center ps-3.5 text-body text-muted select-none"><slot name="prefix">{{ prefix }}</slot></span>
+        <span v-if="prefix || $slots.prefix" class="flex shrink-0 items-center ps-2.5 text-body text-muted select-none"><slot name="prefix">{{ prefix }}</slot></span>
         <input
           :id="id"
           ref="input"
@@ -78,19 +78,19 @@ defineExpose({ focus: () => input.value?.focus() })
           :maxlength="maxlength"
           :aria-invalid="invalid"
           :aria-describedby="ids"
-          class="h-full w-full min-w-0 rounded-control bg-transparent px-3.5 text-body outline-none placeholder:text-muted read-only:text-muted disabled:cursor-not-allowed"
-          :class="[type === 'password' ? 'pe-11' : '', dir === 'ltr' && !adorned ? 'rtl:text-right' : '', type === 'number' ? 'tabular-nums' : '']"
+          class="h-full w-full min-w-0 rounded-control bg-transparent px-2.5 text-body outline-none placeholder:text-muted read-only:text-muted disabled:cursor-not-allowed max-md:text-base"
+          :class="[type === 'password' ? 'pe-9 max-md:pe-11' : '', dir === 'ltr' && !adorned ? 'rtl:text-right' : '', type === 'number' ? 'tabular-nums' : '']"
         >
-        <span v-if="suffix || $slots.suffix" class="flex shrink-0 items-center pe-3.5 text-body text-muted select-none"><slot name="suffix">{{ suffix }}</slot></span>
+        <span v-if="suffix || $slots.suffix" class="flex shrink-0 items-center pe-2.5 text-body text-muted select-none"><slot name="suffix">{{ suffix }}</slot></span>
         <button
           v-if="type === 'password'"
           type="button"
-          class="absolute inset-y-0 end-0 grid w-11 place-items-center rounded-control text-muted hover:text-ink"
+          class="absolute inset-y-0 end-0 grid w-9 place-items-center rounded-control text-muted hover:text-ink max-md:w-11"
           :aria-label="reveal ? t('ui.hidePassword') : t('ui.showPassword')"
           :aria-pressed="reveal"
           @click="reveal = !reveal"
         >
-          <UiIcon :name="reveal ? 'eyeOff' : 'eye'" :size="18" />
+          <UiIcon :name="reveal ? 'eyeOff' : 'eye'" :size="16" />
         </button>
       </div>
     </template>

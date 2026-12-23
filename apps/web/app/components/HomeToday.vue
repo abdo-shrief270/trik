@@ -28,8 +28,8 @@ const showBoard = computed(() => loading.value || !!counts.value)
 
 <template>
   <section aria-labelledby="today">
-    <h2 id="today" class="text-sm font-semibold text-muted">{{ t('home.today.title') }}</h2>
-    <div class="mt-3 grid grid-cols-2 gap-3 sm:gap-4" :class="showBoard ? 'lg:grid-cols-4' : ''">
+    <h2 id="today" class="text-caption font-semibold text-muted">{{ t('home.today.title') }}</h2>
+    <div class="mt-2 grid grid-cols-2 gap-3" :class="showBoard ? 'lg:grid-cols-4' : ''">
       <UiStat :label="t('home.today.unread')" :value="badges?.unread ?? 0" to="/inbox" :hint="t('home.today.unreadHint')" />
       <UiStat :label="t('home.today.mine')" :value="badges?.assigned_to_me ?? 0" :to="{ path: '/inbox', query: { f: 'mine' } }" :hint="t('home.today.mineHint')" />
       <template v-if="showBoard">

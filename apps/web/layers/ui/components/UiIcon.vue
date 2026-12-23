@@ -11,6 +11,7 @@ const props = defineProps({
   name: { type: String as PropType<IconName>, required: true },
   size: { type: Number, default: 20 },
   label: { type: String, default: undefined },
+  stroke: { type: Number, default: 2 },
 })
 </script>
 
@@ -21,7 +22,7 @@ const props = defineProps({
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    stroke-width="2"
+    :stroke-width="stroke"
     stroke-linecap="round"
     stroke-linejoin="round"
     class="shrink-0"

@@ -16,7 +16,8 @@ export interface FilterChip { id: string; label: string; count?: number }
  *
  *   <UiFilterChips removable clearable :label="t('x.applied')" :chips="applied" @remove="drop" @clear="reset" />
  *
- * Chips are toggle buttons (`aria-pressed`) in a labelled group; counts use Western digits.
+ * Chips are toggle buttons (`aria-pressed`) in a labelled group; counts use Western digits. A filter that opens a
+ * menu or a picker ("Last 30 days ▾", "Store: All ▾") is a UiFilterChip.
  */
 const props = withDefaults(defineProps<{ chips: FilterChip[]; label: string; multiple?: boolean; removable?: boolean; clearable?: boolean; wrap?: boolean }>(), {
   multiple: false,
@@ -52,17 +53,17 @@ function press(id: string) {
       v-for="chip in chips"
       :key="chip.id"
       type="button"
-      class="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-chip border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors duration-fast hit-44 focus-visible:-outline-offset-3"
-      :class="isOn(chip.id) ? 'border-indigo bg-indigo-soft text-indigo-strong' : 'border-line bg-surface text-ink hover:bg-paper'"
+      class="relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-control border px-2.5 text-caption whitespace-nowrap transition-colors duration-fast hit-44 focus-visible:-outline-offset-2 max-md:h-9"
+      :class="isOn(chip.id) ? 'border-indigo-soft bg-indigo-soft font-medium text-indigo-strong' : 'border-outline bg-surface text-ink hover:bg-surface-hover'"
       :aria-pressed="removable ? undefined : isOn(chip.id)"
       :aria-label="removable ? t('ui.filters.remove', { label: chip.label }) : undefined"
       @click="press(chip.id)"
     >
       {{ chip.label }}
       <span v-if="chip.count !== undefined" class="tabular-nums" :class="isOn(chip.id) ? '' : 'text-muted'"><span class="sr-only">{{ t('ui.count') }}: </span>{{ formatNumber(chip.count, locale) }}</span>
-      <UiIcon v-if="removable" name="x" :size="14" />
+      <UiIcon v-if="removable" name="x" :size="12" />
     </button>
-    <button v-if="clearable && chips.length" type="button" class="relative h-9 shrink-0 rounded-control px-2 text-sm font-semibold text-indigo hit-44 hover:underline" @click="emit('clear')">
+    <button v-if="clearable && chips.length" type="button" class="relative h-7 shrink-0 rounded-control px-1.5 text-caption font-medium text-indigo hit-44 hover:underline" @click="emit('clear')">
       {{ t('ui.filters.clear') }}
     </button>
   </div>

@@ -26,7 +26,7 @@ describe('campaign navigation', () => {
   const all = () => true
   it('shows Campaigns only with the permission and the feature on', () => {
     expect(shellNav(all, () => true).rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'contacts', 'campaigns', 'results'])
-    expect(shellNav(all, () => true).more.map((i) => i.id)).toEqual(['contacts', 'campaigns', 'results'])
+    expect(shellNav(all, () => true).more.map((i) => i.id)).toEqual(['results', 'contacts', 'campaigns'])
     expect(shellNav(all, (f) => f !== 'campaigns').rail.map((i) => i.id)).not.toContain('campaigns')
     expect(shellNav(all).rail.map((i) => i.id)).not.toContain('campaigns')
     expect(shellNav((p) => p !== 'campaigns.campaigns.view', () => true).rail.map((i) => i.id)).not.toContain('campaigns')

@@ -1,16 +1,18 @@
 <script setup lang="ts">
 /**
- * A dropdown: the trigger slot gets `toggle` and the ARIA props; items are any [role="menuitem"] in the panel.
+ * A dropdown: the trigger slot gets `toggle` and the ARIA props; items are any [role="menuitem"] (or menuitemradio / menuitemcheckbox) in the panel.
  * Arrow keys move, Home/End jump, Esc closes and returns focus, a click outside closes it.
- * `placement`: `start` / `end` open below the trigger; `side` opens beside it going down, `side-up` beside it going
- * up (a trigger at the bottom of the rail).
+ * `placement`: `start` / `end` open below the trigger, `up-start` / `up-end` above it; `side` opens beside it going
+ * down, `side-up` beside it going up (a trigger at the bottom of the rail).
+ *
+ * Items are best written as UiMenuItem (icon, label, key cap, danger tone); any [role="menuitem"] works.
  *
  *   <UiMenu :label="t('x.actions')" placement="end">
  *     <template #trigger="{ toggle, attrs }"><UiButton icon="more" :label="t('x.actions')" variant="ghost" v-bind="attrs" @click="toggle" /></template>
- *     <template #default="{ close }"><button role="menuitem" @click="close(); edit()">{{ t('x.edit') }}</button></template>
+ *     <template #default="{ close }"><UiMenuItem icon="edit" @click="close(); edit()">{{ t('x.edit') }}</UiMenuItem></template>
  *   </UiMenu>
  */
-const props = withDefaults(defineProps<{ label: string; placement?: 'start' | 'end' | 'side' | 'side-up'; width?: string }>(), { placement: 'start', width: 'w-72' })
+const props = withDefaults(defineProps<{ label: string; placement?: 'start' | 'end' | 'side' | 'side-up' | 'up-start' | 'up-end'; width?: string }>(), { placement: 'start', width: 'w-64' })
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
@@ -18,14 +20,16 @@ const id = useId()
 const triggerAttrs = computed(() => ({ 'aria-haspopup': 'menu' as const, 'aria-expanded': open.value, 'aria-controls': id }))
 
 function items(): HTMLElement[] {
-  return [...(panel.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])]
+  return [...(panel.value?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? [])] // and menuitemradio, menuitemcheckbox
 }
 
 async function toggle() {
   open.value = !open.value
   if (open.value) {
     await nextTick()
-    items()[0]?.focus()
+    // always inside the panel, so the arrows and Esc reach it even when there is nothing to pick
+    const target = items()[0] ?? panel.value
+    target?.focus()
   }
 }
 
@@ -59,18 +63,19 @@ defineExpose({ close })
 <template>
   <div ref="root" class="relative">
     <slot name="trigger" :toggle="toggle" :open="open" :attrs="triggerAttrs" />
-    <Transition enter-active-class="transition duration-150 ease-out" enter-from-class="opacity-0 scale-95" leave-active-class="transition duration-100" leave-to-class="opacity-0">
+    <Transition name="ui-pop">
       <div
         v-if="open"
         :id="id"
         ref="panel"
         role="menu"
+        tabindex="-1"
         :aria-label="props.label"
-        class="absolute z-menu rounded-xl border border-line bg-surface p-1.5 text-ink shadow-2"
+        class="ui-menu absolute outline-none z-menu rounded-card border border-line bg-surface-raised p-1.5 text-ink shadow-2"
         :class="[
           props.width,
-          props.placement === 'side' ? 'start-full top-0 ms-2 origin-top-left rtl:origin-top-right' : props.placement === 'side-up' ? 'start-full bottom-0 ms-2 origin-bottom-left rtl:origin-bottom-right' : 'top-full mt-2',
-          props.placement === 'end' ? 'end-0' : props.placement === 'start' ? 'start-0' : '',
+          props.placement === 'side' ? 'start-full top-0 ms-2 origin-top-left rtl:origin-top-right' : props.placement === 'side-up' ? 'start-full bottom-0 ms-2 origin-bottom-left rtl:origin-bottom-right' : props.placement.startsWith('up') ? 'bottom-full mb-1.5 origin-bottom' : 'top-full mt-1.5 origin-top',
+          props.placement.endsWith('end') ? 'end-0' : props.placement.endsWith('start') ? 'start-0' : '',
         ]"
         @keydown="onKey"
       >
