@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { previewFromComponents } from '../../../settings/utils/whatsappTemplates'
-import { approvedLanguages, pickLanguage } from '../../../settings/utils/templateLanguage'
+import { approvedLanguages, missingIn, pickLanguage } from '../../../settings/utils/templateLanguage'
 import { rulesFlow, rulesForm, templateProblems, withCurrent, wrongLanguage, type ConfirmationSettings } from '../../utils/rules'
 
 /**
@@ -46,19 +46,18 @@ function chooseTemplate(name: string) {
   const language = pickLanguage(approvedLanguages(templates.value, name), form.base.value?.template_language)
   if (language) draft.value.template_language = language
 }
+/** The number, the template and its language are as saved. */
+const asSaved = computed(() => (['number_id', 'template_name', 'template_language'] as const).every((k) => form.base.value?.[k] === draft.value?.[k]))
 /** Another number has its own templates: the same name may be approved there in another language. */
 watch(templates, () => {
-  if (known.value && draft.value && draft.value.number_id !== form.base.value?.number_id) chooseTemplate(draft.value.template_name ?? '')
+  const now = draft.value
+  if (known.value && now && !asSaved.value && missingIn(templates.value, now.template_name, now.template_language)) chooseTemplate(now.template_name ?? '')
 })
 const outOfLanguage = computed(() => (known.value && draft.value ? templateProblems(draft.value, templates.value) : []))
 const languageError = (field: 'reminder_template_name' | 'address_template_name') =>
   outOfLanguage.value.includes(field) ? t('rulesPage.language.missing', { language: languageName(draft.value?.template_language ?? 'ar') }) : errors.value[field]
 /** What is saved can't be sent. Said while the template, its language and the number are as saved: an edit already settles it. */
-const savedWrong = computed(() => {
-  const [base, now] = [form.base.value, draft.value]
-  if (!known.value || !base || !now || base.number_id !== now.number_id || base.template_name !== now.template_name || base.template_language !== now.template_language) return null
-  return wrongLanguage(now, templates.value)
-})
+const savedWrong = computed(() => (known.value && draft.value && asSaved.value ? wrongLanguage(draft.value, templates.value) : null))
 const fixLanguage = (language: string) => run('language', () => put({ template_language: language }), t('rulesPage.language.fixed', { language: languageName(language) }), explain)
 const minutes = (m: number) => (m < 60 || m % 60 ? t(`rules.minutes.${pluralForm(m, locale.value)}`, { n: m }) : t(`rules.hours.${pluralForm(m / 60, locale.value)}`, { n: m / 60 }))
 const minuteOptions = (current: number | undefined) => withCurrent([15, 30, 60, 120, 240, 720, 1440], current).map((m) => ({ value: String(m), label: minutes(m) }))
