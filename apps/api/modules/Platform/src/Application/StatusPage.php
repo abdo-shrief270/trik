@@ -123,8 +123,9 @@ final class StatusPage
         if ($maintenance && (empty($in['scheduled_start']) || empty($in['scheduled_end']))) {
             throw Problem::invalid(['scheduled_start' => ['Planned maintenance needs a start and an end.']]);
         }
-        $start = $maintenance ? Carbon::parse((string) $in['scheduled_start']) : now();
-        $end = $maintenance ? Carbon::parse((string) $in['scheduled_end']) : null;
+        // UTC: a bound date is written without its offset
+        $start = $maintenance ? Carbon::parse((string) $in['scheduled_start'])->utc() : now();
+        $end = $maintenance ? Carbon::parse((string) $in['scheduled_end'])->utc() : null;
         if ($end !== null && $end->lte($start)) {
             throw Problem::invalid(['scheduled_end' => ['The end must be after the start.']]);
         }
