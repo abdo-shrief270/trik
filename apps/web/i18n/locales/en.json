@@ -3302,7 +3302,7 @@
       "draft": "Draft",
       "scheduled": "Scheduled",
       "sending": "Sending",
-      "completed": "Completed",
+      "completed": "Sent",
       "cancelled": "Cancelled",
       "failed": "Didn't start"
     },
@@ -3353,9 +3353,10 @@
       "steps": "Steps",
       "done": "Done",
       "step": {
-        "template": "Template",
+        "template": "Message",
         "audience": "Audience",
-        "review": "Review and send"
+        "review": "Review and send",
+        "when": "When to send"
       },
       "name": "Campaign name",
       "nameHint": "Only your team sees it.",
@@ -3458,7 +3459,8 @@
         "laterTitle": "Schedule for {n} customers?",
         "nowBody": "Messages start going out within a minute. You can cancel while it's sending: messages already sent stay sent.",
         "laterBody": "It starts at {at}. You can cancel it any time before.",
-        "deferredBody": "It's quiet hours, so it starts at {at}. You can cancel it any time before."
+        "deferredBody": "It's quiet hours, so it starts at {at}. You can cancel it any time before.",
+        "cost": "Estimated cost: {cost}, billed by Meta."
       },
       "capSource": {
         "override": "Set for your account by the Trik team",
@@ -3538,7 +3540,8 @@
       "sub": "Out of every customer in the campaign.",
       "sent": "Sent",
       "delivered": "Delivered",
-      "read": "Read"
+      "read": "Read",
+      "replied": "Replied"
     },
     "failure": {
       "broadcast-daily-cap": "Your daily sending limit was 0 when it was due to go out. Ask support to set a limit.",
@@ -3591,7 +3594,12 @@
       "keep": "Keep sending",
       "cancelledBody": "You cancelled the remaining parts. Only the parts already sent went out.",
       "toastCancelled": "Remaining parts cancelled.",
-      "stoppedTitle": "The remaining parts stopped"
+      "stoppedTitle": "The remaining parts stopped",
+      "title": "Parts",
+      "why": "Your daily limit splits the list",
+      "sent": "Parts started",
+      "of": "{n} of {total}",
+      "next": "Next part"
     },
     "cost": {
       "title": "Estimated cost",
@@ -3614,6 +3622,141 @@
       "overTitle": "This goes over your budget",
       "overBody": "The campaign will still be sent: your budget only alerts you. To stop campaigns at 100%, turn that on in Settings › WhatsApp costs & budget.",
       "note": "Meta bills you directly in USD. The EGP amount is an estimate."
+    },
+    "side": {
+      "templates": "Templates",
+      "templatesMine": "Your templates",
+      "templatesLibrary": "Ready templates",
+      "segments": "Send to a segment",
+      "consentTitle": "Consent",
+      "consent": "Consent and import"
+    },
+    "who": {
+      "marketing": "Everyone who agreed",
+      "utility": "All your customers",
+      "segment": "A segment"
+    },
+    "menu": {
+      "label": "Actions",
+      "of": "Actions for {name}",
+      "open": "Open campaign"
+    },
+    "period": {
+      "label": "Period",
+      "month": "This month",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days"
+    },
+    "fees": {
+      "body": "Meta charges WhatsApp message fees directly to your own payment method in WhatsApp Manager.",
+      "month": "Estimated for this month:",
+      "how": "How pricing works"
+    },
+    "kpi": {
+      "delivered": "Messages delivered",
+      "read": "Read rate",
+      "readHint": "Of those delivered",
+      "started": "Campaigns started",
+      "cost": "Cost of campaigns",
+      "costHint": "Estimated, billed by Meta"
+    },
+    "failures": {
+      "title": "Failed to send",
+      "free": "You are not charged for these",
+      "error": "We couldn't load why they failed.",
+      "why": "Why",
+      "todo": "What to do",
+      "cause": {
+        "not_on_whatsapp": "The number isn't on WhatsApp",
+        "marketing_limit": "Meta's limit of marketing messages for this customer",
+        "opted_out": "The customer opted out",
+        "window_closed": "The 24-hour window was closed",
+        "rate_limit": "Too many messages in a short time",
+        "template": "A problem with the template",
+        "media": "A problem with the template's image or file",
+        "account": "A problem with your WhatsApp account or number",
+        "blocked": "You blocked this customer",
+        "not_sent": "Trik could not send it",
+        "other": "Another reason from WhatsApp"
+      },
+      "fix": {
+        "not_on_whatsapp": "Check the numbers with the customers",
+        "marketing_limit": "Nothing: try another day",
+        "opted_out": "They are opted out now",
+        "window_closed": "Send an approved template",
+        "rate_limit": "Send to fewer customers at a time",
+        "template": "Check the template",
+        "media": "Check the template",
+        "account": "Open WhatsApp settings",
+        "blocked": "Unblock them if you want to write to them",
+        "not_sent": "Try another campaign to them",
+        "other": "Contact support"
+      }
+    },
+    "results": {
+      "title": "Results",
+      "soFar": "Results so far",
+      "full": "Full results",
+      "orders": "Orders",
+      "within": "within {n} days of the message",
+      "revenue": "Order value",
+      "cost": "Cost",
+      "about": "about {amount}",
+      "perOrder": "Cost per order",
+      "optedOut": "Opted out of marketing",
+      "note": "Orders are linked by phone number, not by a click."
+    },
+    "audience": {
+      "title": "Audience",
+      "who": "Sent to",
+      "fixed": "Fixed at the start",
+      "skipped": "Left out of a later part"
+    },
+    "compose": {
+      "notes": {
+        "message": "Template and its values",
+        "audience": "Who will receive it",
+        "when": "Now, or on a day you pick",
+        "cost": "What Meta will charge"
+      },
+      "searchTemplates": "Search templates",
+      "noTemplateFound": "No template matches.",
+      "aSegment": "A segment",
+      "segment": "Segment",
+      "segmentPick": "Choose a segment",
+      "inSegment": "In the segment, at the last count",
+      "afterMessage": "Choose the message first, then Trik counts who can receive it.",
+      "when": {
+        "now": "Messages start going out within a minute.",
+        "later": "Pick the day and the time, up to 30 days ahead."
+      },
+      "quiet": "Quiet hours",
+      "short": {
+        "template": "Message",
+        "audience": "People",
+        "when": "Time",
+        "review": "Review"
+      },
+      "nextTo": "Next: {step}",
+      "preview": "Preview",
+      "previewEmpty": "Choose a template to see what customers will see.",
+      "before": "Before it goes",
+      "check": {
+        "template": "Template",
+        "customers": "Customers",
+        "starts": "Starts",
+        "limit": "Daily limit",
+        "cost": "Cost"
+      },
+      "approved": "Approved and filled in",
+      "missing": "Missing",
+      "oneDay": "Fits in one day",
+      "inParts": "Over {n} days",
+      "saving": "Saving…",
+      "savedAt": "Saved as a draft · {at}",
+      "asks": "You confirm the count and the cost before anything is sent.",
+      "change": "Change",
+      "now": "Now"
     }
   },
   "consent": {
@@ -3696,7 +3839,8 @@
         "kb": "{n} KB",
         "empty": "Choose a file with at least one phone number.",
         "too-large": "This file is bigger than 1 MB. Split it into smaller files.",
-        "type": "Use a .csv or .txt file."
+        "type": "Use a .csv or .txt file.",
+        "drop": "Drop the file here, or choose it"
       },
       "noPermission": {
         "title": "Only owners and admins import consent",
@@ -3734,6 +3878,19 @@
         "optedOut": "Customers who opted out stay opted out.",
         "repeat": "Uploading the same file twice changes nothing."
       }
+    },
+    "who": {
+      "title": "Who can receive marketing",
+      "granted": "Get your marketing campaigns",
+      "revoked": "Get no campaigns at all",
+      "none": "Utility messages only, until an opt-in is recorded"
+    },
+    "about": {
+      "title": "Good to know"
+    },
+    "recent": {
+      "title": "Latest changes",
+      "all": "Open customers to record or change one"
     }
   },
   "ops": {

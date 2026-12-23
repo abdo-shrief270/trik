@@ -453,7 +453,7 @@ const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'cou
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage', 'platform.plans.manage']
 
 /** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
-const SETTINGS_PERMS = ['workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
+const SETTINGS_PERMS = ['contacts.segments.view', 'workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
 /** Customers (#73…#78): what an owner holds. `contacts.pii.view` is left out in the `masked` state (#85). */
 const CONTACT_PERMS = ['contacts.contacts.update', 'contacts.contacts.block', 'contacts.contacts.import', 'contacts.contacts.export', 'contacts.attributes.manage']
 const ORGANISATION = uuid('org', 1)
@@ -605,7 +605,7 @@ function sellerHandlers(state, locale = 'ar') {
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
     '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, whatsapp_onboarding: state !== 'walegacy',
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
-      confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true } } }),
+      confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true, crm: true, automations: true, payment_links: true, couriers: true } } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -808,6 +808,44 @@ function featureStates(pathname, state, hand) {
   return null
 }
 
+// ---- growth: campaigns that tell one story (W30 to W33) ----
+const SEGMENTS = [['اشتروا في آخر 90 يوم', 4820], ['VIP · 3 أوردرات أو أكتر', 860], ['سألوا عن الكتان', 1310]].map(([name, count], i) => ({
+  id: uuid('segment', i), name, description: null, definition: { match: 'all', rules: [{ field: 'orders.count', op: 'gte', value: 1 }] }, count, counted_at: ago(5), created_by: null, created_at: ago(900), updated_at: ago(90),
+}))
+const CAMPAIGN = (i, name, status, category, count, stats, over = {}) => ({
+  id: i === 0 ? FIRST_ID : uuid('campaign', i), name, status, number_id: WA_NUMBER(0), template: { name: ['winter_offer_ar', 'shipping_delay_ar'][category === 'utility' ? 1 : 0], language: 'ar', category, components: category === 'utility' ? [{ type: 'body', parameters: [{ type: 'text', text: 'منى' }] }] : [] },
+  audience: { purpose: category, count, segment_id: i % 4 === 3 || category === 'utility' ? null : SEGMENTS[i % 3].id }, schedule_at: null, deferred_for_quiet_hours: false, deferred_for_daily_limit: false, parts: null, failure: null,
+  stats: stats && { total: count, queued: stats[0], sent: 20, delivered: 400, read: stats[3], failed: stats[4], cancelled: 0, reached: { sent: stats[1], delivered: stats[2], read: stats[3] }, updated_at: ago(0.02) },
+  scheduled_at: null, started_at: stats ? ago(30 + i * 40) : null, completed_at: status === 'completed' ? ago(29 + i * 40) : null, cancelled_at: null, failed_at: null, created_by: uuid('user_id', 0), created_at: ago(60 + i * 40), updated_at: ago(50 + i * 40), tracked_links: [], ...over,
+})
+const CAMPAIGNS = () => [
+  CAMPAIGN(0, 'رجع المخزون: فساتين الكتان', 'sending', 'marketing', 1310, [810, 500, 486, 301, 14], { parts: { current: 1, total: 3, remaining_recipients: 810, next_at: days(1), remaining_cancelled_at: null, skipped_recipients: 0 } }),
+  CAMPAIGN(1, 'كولكشن الشتا', 'completed', 'marketing', 4820, [0, 4806, 4790, 3540, 14]),
+  CAMPAIGN(2, 'عرض آخر السنة: دخول بدري لأحسن العملاء قبل ما العرض يفتح للكل', 'scheduled', 'marketing', null, null, { schedule_at: days(3), scheduled_at: ago(4) }),
+  CAMPAIGN(3, 'تأخير الشحن في إسكندرية', 'completed', 'utility', 2930, [0, 2925, 2921, 2570, 5]),
+  CAMPAIGN(4, 'عرض العيد', 'draft', 'marketing', null, null),
+  CAMPAIGN(5, 'عرض المدارس', 'failed', 'marketing', null, null, { failure: { code: 'template-not-approved', detail: '' }, failed_at: ago(200) }),
+]
+function growthPack(pathname, method, state, at) {
+  const blank = state === 'empty' || state === 'firstrun'
+  const ok = (data, meta, status = 200) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
+  if (pathname === '/crm/segments') return ok(blank ? [] : SEGMENTS)
+  if (pathname === '/contacts/consent/summary') {
+    return ok({
+      total_contacts: blank ? 0 : 9400, purposes: [{ purpose: 'marketing', granted: blank ? 0 : 4120, revoked: blank ? 0 : 212, unknown: blank ? 0 : 5068 }, { purpose: 'utility', granted: 0, revoked: blank ? 0 : 212, unknown: blank ? 0 : 9188 }],
+      recent: blank ? [] : [['منى عادل', 'revoked', 'stop_word', 2], ['عمر خالد', 'granted', 'manual', 26], ['سارة محمود', 'granted', 'csv_import', 110], ['طارق منصور', 'revoked', 'manual', 140]].map(([name, status, source, hours], i) => ({
+        id: uuid('consent', i), channel: 'whatsapp', purpose: 'marketing', status, source, attested: status === 'granted', actor_id: null, created_at: ago(hours), contact: { id: uuid('contact', i), name, phone: `2010555512${i}0` },
+      })),
+    })
+  }
+  if (pathname === '/contacts/consent/imports') return ok({ rows: 1240, accepted: 1198, granted: 1046, already_granted: 118, opted_out: 34, duplicates: 22, rejected: 20, errors: [{ line: 14, value: '0100-abc', reason: 'invalid-phone' }, { line: 88, value: '', reason: 'missing-phone' }] })
+  if (/^\/campaigns\/[^/]+\/failures$/.test(pathname)) return ok([['not_on_whatsapp', 8], ['marketing_limit', 4], ['template', 2]].map(([cause, count]) => ({ cause, count, codes: [{ code: '131026', count }] })), { failed: 14 })
+  if (pathname === '/campaigns' && method === 'GET' && state !== 'parts') return ok(blank ? [] : CAMPAIGNS(), { per_page: 25, next_cursor: null, prev_cursor: null })
+  // the wizard resumes a draft; the campaign's own page shows one that is going out in parts
+  if (/^\/campaigns(\/[^/]+)?$/.test(pathname) && state !== 'parts') return ok(method !== 'GET' || at.includes('/campaigns/new') ? CAMPAIGNS()[4] : CAMPAIGNS()[0], null, method === 'POST' ? 201 : 200)
+  return null
+}
+
 /** Billing answers that tell one story per state. Null: not a billing route (the contract's generated answer is used). */
 function sellerBilling(pathname, method, state) {
   const trial = state === 'trial' || state === 'empty' || state === 'firstrun'
@@ -902,6 +940,8 @@ function polish(pathname, body, state, url = '') {
   if (/^\/campaigns\/[^/]+\/preview$/.test(pathname) && body.data) {
     body.data.cost_estimate = COST_ESTIMATE(state)
     body.data.audience_count = 1250
+    // what goes today, tomorrow and how long it takes, saying the same thing as the count
+    if (state !== 'parts') Object.assign(body.data, { estimated_seconds: 840, purpose: 'marketing', deferred_for_quiet_hours: false, quiet_hours: { applies: true, start: '22:00', end: '08:00', timezone: 'Africa/Cairo' }, split: { parts: 1, first_part: 1250, per_day: 2000, last_part: 1250, first_part_at: ago(0), next_part_at: null, last_part_at: ago(0) }, daily_cap: { cap: 2000, used: 40, remaining: 1960, fits: true, source: 'meta_tier', plan: null, timezone: 'Africa/Cairo', resets_at: days(0.5) } })
     body.data.problems = state === 'budgetstop' ? ['message-budget-reached'] : []
   }
   if (pathname.startsWith('/analytics')) {
@@ -970,7 +1010,7 @@ function polish(pathname, body, state, url = '') {
   // phones as someone without `contacts.pii.view` gets them (#85)
   if (state === 'masked') walk(body, (o, k, v) => { if ((k === 'phone' || k === 'contact_phone' || k === 'customer_phone') && typeof v === 'string' && /^\+?\d{8,}$/.test(v)) o[k] = `+${v.replace(/\D/g, '').slice(0, 4)}••••${v.slice(-4)}` })
   body = orderOps(pathname, body, state)
-  if (/\/templates$/.test(pathname) && Array.isArray(body.data)) {
+  if (/\/templates$/.test(pathname) && !pathname.startsWith('/whatsapp/numbers/') && Array.isArray(body.data)) {
     body.data.forEach((t, i) => { t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i) })
   }
   return body
@@ -1017,6 +1057,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (wa) return json(wa.status, wa.body)
     const reports = app === 'web' ? reportsPack(pathname, req.method(), state, req.url()) : null
     if (reports) return json(reports.status, reports.body)
+    const growth = app === 'web' ? growthPack(pathname, req.method(), state, page.url()) : null
+    if (growth) return json(growth.status, growth.body)
     const customers = app === 'web' ? contactsPack(pathname, req.method(), state) : null
     if (customers) return json(customers.status, customers.body)
     const gen = fromSpec(pathname, req.method())
