@@ -17,7 +17,19 @@ const manage = computed(() => can('team.supervision.manage'))
 const name = computed(() => props.agent.name ?? t('reports.agents.unnamed'))
 const seeChats = () => can('inbox.conversations.view') && enabled('inbox')
 
-const chats = useReport<Conversation[]>('live-chats', () => useApi().GET('/inbox/conversations', { params: { ...inWorkspace(), query: { assignee: props.agent.user_id, status: 'open', per_page: 50 } } }) as never, [() => props.agent.user_id, () => props.tick])
+// The list comes newest first and the one who waits longest is last: read on until everyone who waits is here (200 chats at
+// most). Snoozed ones too: their customer still waits, and the table counts them.
+const chats = useReport<Conversation[]>('live-chats', async () => {
+  const { user_id: assignee, awaiting_reply } = props.agent
+  const all: Conversation[] = []
+  for (let cursor: string | undefined, page = 0; ; page++) {
+    const res = await useApi().GET('/inbox/conversations', { params: { ...inWorkspace(), query: { assignee, status: 'open', snoozed: 'include', per_page: 50, ...(cursor ? { cursor } : {}) } } })
+    if (!res.data) return res as never
+    all.push(...(res.data.data as Conversation[]))
+    cursor = res.data.meta?.next_cursor ?? undefined
+    if (!cursor || page >= 3 || waitingFor(all).length >= awaiting_reply) return { response: res.response, data: { data: all } }
+  }
+}, [() => props.agent.user_id, () => props.tick])
 const shownFor = ref(props.agent.user_id)
 watch(() => chats.pending.value, (p) => { if (!p) shownFor.value = props.agent.user_id })
 const waiting = computed(() => (shownFor.value === props.agent.user_id ? waitingFor(chats.data.value ?? []) : []))
@@ -48,7 +60,7 @@ const Panel = resolveComponent('UiEndPanel')
     <template v-if="!inline" #avatar><UiAvatar :id="agent.user_id" :name="name" /></template>
     <section v-if="seeChats()" class="rounded-card border border-line bg-surface px-3.5 py-3" :aria-label="t('reports.live.waitingFor')">
       <header class="flex items-center justify-between gap-2"><h3 class="font-semibold">{{ t('reports.live.waitingFor') }}</h3><UiButton v-if="manage && waiting.length > 1" size="sm" @click="reassign(waiting.map((c) => c.id!))">{{ t('reports.live.reassignAll', { n: num(waiting.length) }) }}</UiButton></header>
-      <UiSkeletonRows v-if="chats.pending.value && !chats.data.value" shape="list" :rows="2" class="mt-2" />
+      <UiSkeletonRows v-if="chats.pending.value && (!chats.data.value || shownFor !== agent.user_id)" shape="list" :rows="2" class="mt-2" />
       <p v-else-if="chats.failed.value" class="mt-1.5 text-danger">{{ t('errors.generic') }} <button type="button" class="relative text-indigo hit-44" @click="chats.refresh()">{{ t('inbox.retry') }}</button></p>
       <p v-else-if="!waiting.length" class="mt-1.5 text-muted">{{ t('reports.live.nobodyWaits') }}</p>
       <ul v-else class="divide-y divide-line-soft">

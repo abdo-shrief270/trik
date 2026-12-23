@@ -47,10 +47,15 @@ const lists = computed<Checklist[]>(() => checklists.data.value?.data ?? [])
 const scoreRows = computed(() => {
   const long = agentScores(trend.data.value ?? [])
   const now = agentScores(inMonth.data.value?.data ?? [])
+  // a count that could not be read is not zero reviews
+  const known = !!inMonth.data.value || month.value > today.value.slice(0, 7)
   const ids = [...new Set([...people.value.map((p) => p.user_id), ...long.keys(), ...now.keys()])].filter(inTeam)
-  return ids.map((id) => { const s = now.get(id); return { id, name: nameOf(id), reviews: s?.reviews ?? 0, score: s ? Math.round(s.average) : null, trend: long.get(id)?.trend.map((x) => x.value) ?? [] } }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.trend.length - a.trend.length)
+  return ids.map((id) => { const s = now.get(id); return { id, name: nameOf(id), reviews: known ? s?.reviews ?? 0 : null, score: s ? Math.round(s.average) : null, trend: long.get(id)?.trend.map((x) => x.value) ?? [] } }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.trend.length - a.trend.length)
 })
-const scoreAll = computed(() => { const n = scoreRows.value.reduce((x, r) => x + r.reviews, 0); return { n, score: n ? Math.round(scoreRows.value.reduce((x, r) => x + (r.score ?? 0) * r.reviews, 0) / n) : null } })
+const scoreAll = computed(() => {
+  const n = scoreRows.value.some((r) => r.reviews === null) ? null : scoreRows.value.reduce((x, r) => x + (r.reviews ?? 0), 0)
+  return { n, score: n ? Math.round(scoreRows.value.reduce((x, r) => x + (r.score ?? 0) * (r.reviews ?? 0), 0) / n) : null }
+})
 const scoreColumns = computed(() => [{ id: 'name', label: t('reports.agents.agent') }, { id: 'reviews', label: t('reports.quality.reviewsIn', { month: monthName(month.value) }), numeric: true }, { id: 'score', label: t('reports.quality.average') }, { id: 'trend', label: t(`reports.quality.last.${every.value}`), class: 'max-xl:hidden' }, ...(can('team.quality.review') ? [{ id: 'act', label: t('reports.quality.reviewChat'), hideLabel: true, align: 'end' as const }] : [])])
 const { shown: scoresShown, left: scoresLeft, more: moreScores } = useMore(() => scoreRows.value, 20, () => team.value)
 
@@ -112,8 +117,10 @@ const targetRows = computed(() => targets.value.map((r) => ({ id: r.user_id, nam
 const totals = computed(() => MEASURES.map((m) => {
   const got = targets.value.reduce((n, r) => n + (r.results?.[m] ?? 0), 0)
   const want = targets.value.reduce((n, r) => n + (r.targets[m] ?? 0), 0)
+  // "of 200" is only the team's target when everyone has one: else results without a target would count towards it
+  const whole = want > 0 && targets.value.every((r) => r.targets[m] !== null)
   const show = (n: number) => (m === 'delivered_value' ? amount(n)! : num(n))
-  return { id: m as string, label: t(`reports.targets.${LABEL[m]}`), value: want ? t('reports.live.of', { n: show(got), max: show(want) }) : show(got) }
+  return { id: m as string, label: t(`reports.targets.${LABEL[m]}`), value: whole ? t('reports.live.of', { n: show(got), max: show(want) }) : show(got) }
 }))
 const earned = computed(() => targets.value.reduce((n, r) => n + (r.commission.amount ?? 0), 0))
 const targetColumns = computed(() => [{ id: 'name', label: t('reports.agents.agent') }, ...MEASURES.map((m) => ({ id: m as string, label: t(`reports.targets.${LABEL[m]}`) + (m === 'delivered_value' ? ` (${currencyLabel(cur.value, locale.value)})` : ''), numeric: true })), { id: 'rule', label: t('reports.targets.rule') }, { id: 'earned', label: t('reports.targets.earned'), numeric: true }, ...(can('team.targets.manage') ? [{ id: 'act', label: t('reports.targets.set'), hideLabel: true }] : [])])

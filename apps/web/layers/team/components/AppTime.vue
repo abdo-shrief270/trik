@@ -18,7 +18,8 @@ const days = computed(() => Array.from({ length: 7 }, (_, i) => {
 }))
 const now = computed(() => days.value[6]!)
 const most = computed(() => Math.max(1, ...days.value.map((d) => d.minutes)))
-const worked = computed(() => days.value.filter((d) => d.minutes > 0))
+// today isn't over, and a day off is not a short day
+const worked = computed(() => days.value.slice(0, 6).filter((d) => d.minutes > 0))
 const average = computed(() => (worked.value.length ? worked.value.reduce((n, d) => n + d.minutes, 0) / worked.value.length : null))
 const length = (m: number | null) => formatDuration(m, locale.value, units.value)
 </script>

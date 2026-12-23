@@ -18,6 +18,12 @@ export function sortLive<T extends LiveAgentLike>(agents: readonly T[]): T[] {
 /** Whole minutes since an instant, never negative (a phone whose clock is behind). */
 export const minutesSince = (iso: string | null | undefined, now: number): number | null => (iso && !Number.isNaN(Date.parse(iso)) ? Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000)) : null)
 
+/** How far this computer's clock is behind (or, below zero, ahead of) the server's, from an answer that carries its time. Under a minute is the network, not the clock. */
+export function clockOffset(serverTime: string | null | undefined, now: number): number {
+  const at = Date.parse(serverTime ?? '')
+  return Number.isNaN(at) || Math.abs(at - now) < 60_000 ? 0 : at - now
+}
+
 /** How full someone is: amber from 90% of their limit. No limit, no tone. */
 export function loadTone(open: number, capacity: number | null): 'indigo' | 'warning' | 'danger' {
   if (!capacity) return 'indigo'
@@ -56,12 +62,12 @@ export function agentScores(rows: readonly { agent_id: string; period: string; r
   return out
 }
 
-/** How much of a month is gone (0 to 1) on the workspace's calendar: the mark on the target bars. A past month is over, a future one not begun. */
+/** How much of a month is gone (0 to 1) on the workspace's calendar: the mark on the target bars. Today isn't gone yet, so nobody is behind on the first morning. A past month is over, a future one not begun. */
 export function monthElapsed(month: string, today: string): { day: number; days: number; share: number } {
   const [y, m] = month.split('-').map(Number)
   const days = new Date(Date.UTC(y!, m!, 0)).getUTCDate()
   const now = today.slice(0, 7)
-  const day = month < now ? days : month > now ? 0 : Number(today.slice(8))
+  const day = month < now ? days : month > now ? 0 : Number(today.slice(8)) - 1
   return { day, days, share: day / days }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  agentScores, bpToPercent, itemKeys, loadTone, minutesSince, monthElapsed, monthRange, paceTone, percentToBp, reviewScore, scoreTone, shiftMonth, shiftUntil, sortLive, waitingFor,
+  agentScores, bpToPercent, clockOffset, itemKeys, loadTone, minutesSince, monthElapsed, monthRange, paceTone, percentToBp, reviewScore, scoreTone, shiftMonth, shiftUntil, sortLive, waitingFor,
 } from '../../layers/team/utils/team'
 
 const agent = (user_id: string, oldest_awaiting_since: string | null, awaiting_reply = 0, status = 'online') => ({ user_id, oldest_awaiting_since, awaiting_reply, status, on_shift: true, open_conversations: 1, effective_capacity: 10 })
@@ -17,6 +17,12 @@ describe('the live view', () => {
     expect(minutesSince('2026-12-23T11:00:00Z', now)).toBe(0)
     expect(minutesSince(null, now)).toBeNull()
     expect(minutesSince('soon', now)).toBeNull()
+  })
+  it('counts on the server clock when this computer is off, and ignores the network', () => {
+    const now = Date.parse('2026-12-23T10:00:00Z')
+    expect(clockOffset('2026-12-23T10:12:00Z', now)).toBe(720_000)
+    expect(clockOffset('2026-12-23T09:00:00Z', now)).toBe(-3_600_000)
+    expect([clockOffset('2026-12-23T10:00:20Z', now), clockOffset(undefined, now), clockOffset('soon', now)]).toEqual([0, 0, 0])
   })
   it('warns near the limit, and has none to pass without one', () => {
     expect([loadTone(7, 10), loadTone(9, 10), loadTone(11, 10), loadTone(50, null)]).toEqual(['indigo', 'warning', 'danger', 'indigo'])
@@ -54,11 +60,12 @@ describe('quality', () => {
 })
 
 describe('targets', () => {
-  it('marks today in this month, and nothing in another', () => {
-    expect(monthElapsed('2026-12', '2026-12-22')).toMatchObject({ day: 22, days: 31 })
+  it('marks the days that are over in this month, and nothing in another', () => {
+    expect(monthElapsed('2026-12', '2026-12-22')).toMatchObject({ day: 21, days: 31 })
+    expect(monthElapsed('2026-12', '2026-12-01').share).toBe(0) // nobody is behind on the first morning
     expect(monthElapsed('2026-11', '2026-12-22').share).toBe(1)
     expect(monthElapsed('2027-01', '2026-12-22').share).toBe(0)
-    expect(monthElapsed('2028-02', '2028-02-29')).toMatchObject({ day: 29, days: 29, share: 1 })
+    expect(monthElapsed('2028-02', '2028-02-29')).toMatchObject({ day: 28, days: 29, share: 28 / 29 })
   })
   it('judges pace against the month, not against the target alone', () => {
     expect([paceTone(0.78, 0.71), paceTone(0.66, 0.71), paceTone(0.4, 0.71), paceTone(null, 0.71), paceTone(0, 0)]).toEqual(['success', 'warning', 'danger', 'indigo', 'indigo'])

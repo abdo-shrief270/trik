@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
 import type { ReportKpi } from '../../../../analytics/components/ReportKpis.vue'
-import { loadTone, minutesSince, shiftUntil, sortLive } from '../../../utils/team'
+import { clockOffset, loadTone, minutesSince, shiftUntil, sortLive } from '../../../utils/team'
 
 /**
  * The live view (W28, #277): who is here, how loaded they are and which customers wait right now, asked again every ten
@@ -21,12 +21,16 @@ const session = useSessionStore()
 const tick = ref(0)
 const report = useReport<Live>('live', () => useApi().GET('/team/supervision/live', { params: inWorkspace() }))
 const { byId, roleOf } = useTeamPeople([tick])
-const rules = useReportExtra('team-rules', () => can('workspace.teams.view') && enabled('inbox'), () => useApi().GET('/team/rules', { params: inWorkspace() }))
+// who has a customer past the target: the API knows the opening hours and which target counts, the minutes on screen don't
+const overdueChats = useReportExtra('live-overdue', () => can('inbox.conversations.view') && enabled('inbox'), () => useApi().GET('/inbox/conversations', { params: { ...inWorkspace(), query: { overdue: true, status: 'open', snoozed: 'include', per_page: 100 } } }), [tick], true)
+const overdueFor = computed(() => new Set((overdueChats.data.value?.data ?? []).map((c) => c.assignee_id)))
 const inboxReports = () => can('analytics.reports.view') && enabled('inbox')
 const times = useReportExtra('live-times', inboxReports, () => useApi().GET('/team/response-times', { params: { ...inWorkspace(), query: {} } }), [tick], true)
 const performanceOn = () => enabled('reports') && can('analytics.reports.view')
 const today = computed(() => todayIn(timeZone.value))
-const performance = useReportExtra('live-today', performanceOn, () => useApi().GET('/analytics/agents', { params: { ...inWorkspace(), query: { from: today.value, to: today.value } } }), [today])
+// the busiest of these reads: every five minutes is enough for "today"
+const slow = ref(0)
+const performance = useReportExtra('live-today', performanceOn, () => useApi().GET('/analytics/agents', { params: { ...inWorkspace(), query: { from: today.value, to: today.value } } }), [today, slow], true)
 
 // the last answer stays on screen while the next one is asked for; `at` is when it came
 const last = shallowRef<Live | null>(null)
@@ -34,20 +38,35 @@ watch(() => session.workspaceId, () => (last.value = null))
 const data = computed(() => report.data.value ?? last.value)
 // a failed round is only a word in the top bar; the page's own error is for when there is nothing to show
 const shownReport = { ...report, data, failed: computed(() => report.failed.value && !data.value), pending: computed(() => report.pending.value && !data.value) }
-const at = ref(Date.now())
-const now = ref(Date.now())
+// waits are counted on the server's clock: a computer that is ten minutes off must not add ten minutes to every wait
+const offset = ref(0)
+watch(() => times.data.value?.data.to, (to) => (offset.value = clockOffset(to, Date.now())))
+const clock = () => Date.now() + offset.value
+const at = ref(clock())
+const now = ref(clock())
 let asking = false
+/** No permission, the feature turned off, a suspended workspace: asking again every ten seconds changes nothing. */
+const refused = computed(() => [403, 404, 423].includes(report.error.value?.status ?? 0))
 async function refresh() {
-  if (asking || document.visibilityState !== 'visible') return
+  if (asking || refused.value || document.visibilityState !== 'visible') return
   asking = true
   try { await report.refresh() } finally { asking = false }
 }
-watch(() => report.data.value, (d) => { if (d) { last.value = d; at.value = now.value = Date.now() } })
+watch(() => report.data.value, (d) => { if (d) { last.value = d; at.value = now.value = clock() } })
 // the extras (names, targets) move slower than the queue: every sixth round, and after a move
 let round = 0
 let poll: ReturnType<typeof setInterval> | undefined
-onMounted(() => (poll = setInterval(() => { now.value = Date.now(); if (document.visibilityState !== 'visible') return; if (++round % 6 === 0) tick.value++; void refresh() }, 10_000)))
-onBeforeUnmount(() => clearInterval(poll))
+onMounted(() => (poll = setInterval(() => {
+  now.value = clock()
+  if (refused.value || document.visibilityState !== 'visible') return
+  if (++round % 6 === 0) tick.value++
+  if (round % 30 === 0) slow.value++
+  void refresh()
+}, 10_000)))
+// back from another tab: what is on screen is as old as the time away
+const back = () => { if (document.visibilityState === 'visible') { now.value = clock(); void refresh() } }
+onMounted(() => document.addEventListener('visibilitychange', back))
+onBeforeUnmount(() => { clearInterval(poll); document.removeEventListener('visibilitychange', back) })
 const soon = settle(() => refresh(), 1500)
 onRealtime((e) => { if (e.type === 'agent.status_changed' || e.type === 'conversation.response_overdue' || e.type === 'resync') soon() })
 function moved() { tick.value++; void refresh() }
@@ -68,10 +87,8 @@ function pick(id: string | null) {
 }
 
 const nameOf = (a: Agent) => a.name ?? t('reports.agents.unnamed')
-const target = computed(() => rules.data.value?.data.response_targets?.next_response_minutes ?? null)
 const waitMinutes = (iso: string | null) => minutesSince(iso, now.value)
 const wait = (iso: string | null) => { const m = waitMinutes(iso); return m === null ? '—' : time(m * 60) }
-const late = (iso: string | null) => target.value !== null && (waitMinutes(iso) ?? 0) > target.value
 const kpis = computed<ReportKpi[]>(() => {
   const d = data.value
   if (!d) return []
@@ -82,7 +99,7 @@ const kpis = computed<ReportKpi[]>(() => {
   const overdue = times.data.value?.data.overdue_now
   return [
     { id: 'online', label: t('agentStatus.online'), value: t('reports.live.of', { n: num(online), max: num(d.agents.length) }), hint: away.length === 1 ? t('reports.live.oneAway', { name: nameOf(away[0]!) }) : away.length ? t('reports.live.away', { n: num(away.length) }) : undefined },
-    { id: 'waiting', label: t('reports.live.waiting'), value: waiting, hint: longest ? t('reports.live.longest', { v: wait(longest) }) : t('reports.live.nobodyWaits') },
+    { id: 'waiting', label: t('reports.live.waiting'), value: waiting, hint: longest ? t('reports.live.longest', { v: wait(longest) }) : d.queue.unassigned ? undefined : t('reports.live.nobodyWaits') },
     ...(overdue === undefined ? [] : [{ id: 'overdue', label: t('responseTimes.overdueNow'), value: overdue, tone: overdue ? 'danger' as const : 'default' as const, ...(overdue && can('inbox.conversations.view') ? { link: { to: { path: '/inbox', query: { od: '1' } }, label: t('reports.agents.seeWaiting') } } : {}) }]),
     { id: 'queue', label: t('reports.live.unassigned'), value: d.queue.unassigned, hint: d.queue.oldest_waiting_since ? t('reports.live.oldest', { v: wait(d.queue.oldest_waiting_since) }) : undefined },
   ]
@@ -95,7 +112,7 @@ const rows = computed(() => agents.value.map((a) => {
   const since = person?.status === a.status ? person.status_changed_at : null
   return {
     id: a.user_id, a, name: nameOf(a), role: roleOf(a.user_id, a.role), status: a.status, statusText: t(`agentStatus.${a.status}`, a.status), since: since ? t('reports.live.since', { at: todayIn(timeZone.value, new Date(since)) === today.value ? formatTime(since, locale.value, timeZone.value) : formatDate(since, locale.value, 'short', timeZone.value) }) : '',
-    shift: !a.on_shift ? t('reports.live.offShift') : until ? t('reports.live.until', { at: until }) : t('reports.live.onShift'), open: num(a.open_conversations), max: a.effective_capacity, waiting: num(a.awaiting_reply), longest: wait(a.oldest_awaiting_since), late: late(a.oldest_awaiting_since), first: time(first),
+    shift: !a.on_shift ? t('reports.live.offShift') : until ? t('reports.live.until', { at: until }) : t('reports.live.onShift'), open: num(a.open_conversations), max: a.effective_capacity, waiting: num(a.awaiting_reply), longest: wait(a.oldest_awaiting_since), late: a.awaiting_reply > 0 && overdueFor.value.has(a.user_id), first: time(first),
   }
 }))
 const { shown, left, more } = useMore(() => rows.value, 50, () => `${team.value}${onShift.value}`)
@@ -153,7 +170,7 @@ const queueLink = (id: string) => ({ path: '/inbox', query: { f: 'unassigned', t
         <UiCard flush class="overflow-hidden" :title="t('reports.live.queue')" :description="t('reports.live.queueSub')">
           <template v-if="can('workspace.teams.view')" #actions><NuxtLink :to="{ path: '/settings/team-hours', query: { tab: 'assignment' } }" class="relative text-caption text-indigo hit-44 hover:underline">{{ t('reports.live.rules') }}</NuxtLink></template>
           <p v-if="!data.queue.unassigned" class="px-4 py-3 text-muted">{{ t('reports.live.queueEmpty') }}</p>
-          <ul v-else class="divide-y divide-line-soft px-4"><li v-for="q in queue" :key="q.id" class="flex items-center justify-between gap-3 py-2.5"><bdi class="min-w-0 truncate" :class="{ 'text-muted': q.id === 'none' }">{{ q.team }}</bdi><span class="flex items-center gap-4"><span class="tabular-nums">{{ t('reports.live.waitingN', { n: num(q.n) }) }}</span><NuxtLink v-if="q.n && can('inbox.conversations.view')" :to="queueLink(q.id)" class="relative text-indigo hit-44 hover:underline">{{ t('inbox.mentions.open') }}</NuxtLink></span></li></ul>
+          <ul v-else class="divide-y divide-line-soft px-4"><li v-for="q in queue" :key="q.id" class="flex items-center justify-between gap-3 py-2.5"><bdi class="min-w-0 truncate" :class="{ 'text-muted': q.id === 'none' }">{{ q.team }}</bdi><span class="flex items-center gap-4"><span class="tabular-nums">{{ t('reports.live.chats', { v: num(q.n) }) }}</span><NuxtLink v-if="q.n && can('inbox.conversations.view')" :to="queueLink(q.id)" class="relative text-indigo hit-44 hover:underline">{{ t('inbox.mentions.open') }}</NuxtLink></span></li></ul>
         </UiCard>
         <p class="text-caption text-muted">{{ t('reports.live.note') }}</p>
       </div>
