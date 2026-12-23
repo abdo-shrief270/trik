@@ -1,10 +1,9 @@
 /**
  * What a feature looks like to a seller (M9): pure logic behind useFeatures(), tested in tests/unit/features.spec.ts.
  *
- * `GET /workspace/features` answers `{ features: { inbox: true, campaigns: false, … } }` today. Feature flags v2
- * (docs/design/ui-refresh/FLAGS.md) keeps that and adds, per feature: its view (`on`, `locked`, `coming_soon`,
- * `hidden`), the plan that includes it, since when it is new, and whether this person has seen it; a hidden
- * feature is simply absent from that list. Until those fields arrive a feature that is off is `hidden`.
+ * `GET /workspace/features` answers `{ features: { inbox: true, campaigns: false, … }, items: [ … ] }`. Each item has
+ * the feature's view (`on`, `locked`, `coming_soon`), the plan that includes it, since when it is new, and whether this
+ * person has seen it. A hidden feature is absent from the items: a feature that is off and has no item is `hidden`.
  */
 export type FeatureView = 'on' | 'locked' | 'coming_soon' | 'hidden'
 
@@ -18,21 +17,35 @@ export interface FeatureDetail {
   seen: boolean
   /** Announced date of a coming feature (ISO), when the API says. */
   expected: string | null
+  /** The label next to an early feature, when staff gave it one. */
+  badge: 'beta' | 'pilot' | null
+  /** On for this workspace until then (ISO). */
+  until: string | null
+  /** This person asked to be told when it is ready. */
+  notify: boolean
+  /** The owner was already asked to upgrade for it. */
+  upgradeRequested: boolean
+  /** An owner hid it from their team, and whether this person may do that. Display only. */
+  hiddenForTeam: boolean
+  canHide: boolean
 }
 
 const VIEWS: readonly FeatureView[] = ['on', 'locked', 'coming_soon', 'hidden']
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 
+/** The API names a plan by its key (`growth`); plans are written the same in both languages ("Growth"). */
+export const planTitle = (plan: string | null): string | null =>
+  plan && /^[a-z][a-z0-9_-]*$/.test(plan) ? plan.split(/[_-]+/).filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ') : plan
+
 /**
- * The new per-feature fields from the API's answer, whatever of them is there. Accepts the list as an array of
- * `{ key, view, plan, new_since, seen, expected_at }` or as an object keyed by feature, under `views` (the name the
- * contract is expected to use; `details`, `list` and `items` are read too, so a different name in the final
- * contract needs no change here). Anything malformed is skipped: the booleans still decide.
+ * The per-feature fields of `GET /workspace/features` (feature flags v2): `items`, a list of
+ * `{ feature, view, plan, new_since, seen, expected_at, badge, until, notify, … }`. An object keyed by feature, `key`
+ * for `feature` and `views` for `items` are read too. Anything malformed is skipped: the booleans still decide.
  */
 export function parseFeatureDetails(data: unknown): Record<string, FeatureDetail> {
   if (!data || typeof data !== 'object') return {}
   const d = data as Record<string, unknown>
-  const raw = d.views ?? d.details ?? d.list ?? d.items
+  const raw = d.items ?? d.views ?? d.details
   if (!raw || typeof raw !== 'object') return {}
   const entries: [string, unknown][] = Array.isArray(raw)
     ? raw.map((e): [string, unknown] => [str((e as Record<string, unknown> | null)?.key) ?? str((e as Record<string, unknown> | null)?.feature) ?? '', e])
@@ -44,7 +57,11 @@ export function parseFeatureDetails(data: unknown): Record<string, FeatureDetail
     const view = VIEWS.find((v) => v === e.view)
     if (!view) continue
     const plan = e.plan && typeof e.plan === 'object' ? str((e.plan as Record<string, unknown>).name) : str(e.plan)
-    out[key] = { view, plan, newSince: str(e.new_since), seen: e.seen !== false, expected: str(e.expected_at) }
+    out[key] = {
+      view, plan: planTitle(plan), newSince: str(e.new_since), seen: e.seen !== false, expected: str(e.expected_at),
+      badge: e.badge === 'beta' || e.badge === 'pilot' ? e.badge : null, until: str(e.until), notify: e.notify === true,
+      upgradeRequested: e.upgrade_requested === true, hiddenForTeam: e.hidden_for_team === true, canHide: e.can_hide === true,
+    }
   }
   return out
 }

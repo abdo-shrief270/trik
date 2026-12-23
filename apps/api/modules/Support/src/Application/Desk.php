@@ -8,6 +8,7 @@ use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -79,6 +80,9 @@ final class Desk
             'assignee' => $t->assignee_id !== null ? ['id' => (string) $t->assignee_id, 'name' => $t->assignee_name !== null ? (string) $t->assignee_name : null] : null,
             'reason' => $t->reason !== null ? (string) $t->reason : null,
             'waiting_since' => $t->first_response_at === null ? TicketPresenter::iso($t->created_at) : TicketPresenter::iso($t->last_seller_at),
+            // how long the seller waited for the first answer (ui-refresh H8, H9); null until someone answers
+            'first_reply_seconds' => $t->first_response_at !== null
+                ? max(0, (int) Carbon::parse((string) $t->created_at)->diffInSeconds(Carbon::parse((string) $t->first_response_at), true)) : null,
         ];
     }
 
@@ -162,6 +166,29 @@ final class Desk
         $this->audit->record('ticket.updated', (string) $this->staff->email(), ['support_ticket', $id], $t->workspace_id !== null ? (string) $t->workspace_id : null, null, null, $in);
 
         return $this->show($id);
+    }
+
+    /**
+     * Puts a support access link on the ticket (ui-refresh H9): asks the ticket's workspace for access exactly like
+     * the workspace page does (SupportAccess::ask: the seller's grant screen, 48 hours, once, audited on both sides),
+     * and notes it on the ticket as a staff-only `access` event (mode, duration, until when; never the link). The link
+     * comes back once, to copy into the reply. 409 `ticket-no-workspace` when the ticket names no workspace.
+     *
+     * @return array{link: string, expires_at: string, ticket: array<string, mixed>}
+     */
+    public function askAccess(string $id, string $mode, string $duration, ?string $message, ?string $reason): array
+    {
+        $t = $this->ticket($id);
+        if ($t->workspace_id === null) {
+            throw Problem::make(409, 'ticket-no-workspace', 'This ticket is not about a workspace.');
+        }
+        $asked = $this->supportAccess->ask((string) $t->workspace_id, $mode, $duration, $message, $reason ?? "Ticket #{$t->number}");
+        Catalog::transaction(function () use ($t, $mode, $duration, $asked): void {
+            $this->event((string) $t->id, 'access', null, ['mode' => $mode, 'duration' => $duration, 'expires_at' => $asked['expires_at']]);
+            Catalog::table('support_tickets')->where('id', $t->id)->update(['updated_at' => now()]);
+        });
+
+        return [...$asked, 'ticket' => $this->show($id)];
     }
 
     /** @return list<array{id: string, name: string|null}> who can be assigned */
