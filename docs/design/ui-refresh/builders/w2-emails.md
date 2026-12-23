@@ -15,6 +15,14 @@ E1 to E16, with the phone versions E4-M and E7-M showing how all of them fold.
 - Links only to Trik's own addresses from config; escape every value a seller or customer typed; no tracking pixels; unsubscribe headers where the kind of email needs them. Security emails never contain a code's or key's full value beyond what they need.
 - Same triggers, recipients and queues as today: only how the emails look and read changes.
 
+## From the foundation's review
+- `UiFrame` is the page's root element. Set `asideOpen = true` on every row pick; doing it before the data arrives is fine. Without `title` and `#topbar` the frame draws no buttons for the folded panels: draw your own.
+- Phone pages on `UiFrame` lose the old workspace bar, so mentions and Help live under More.
+- Always pass `keys` to `UiListMotion`. Put long lists in their own component, so typing elsewhere doesn't redraw them.
+- Never call `resolveComponent()` in a template. Import kit types by relative path. Any scroller you add needs `relative`. Search fields in filter rows take `class="w-full md:w-72"`.
+- New command bar actions need the same `can()` and `enabled()` checks as their button. All columns show from 1200 px (`desk:`), not `lg`.
+- Notifications, command bar search, account, payment page and the other `API-SELLER.md` endpoints are already in `next/ui`. The HQ endpoints and feature flags v2 follow soon: merge `origin/next/ui` again before you wire them.
+
 ## Rules
 - The owner approved these drawings one by one: match layout, density, copy and behaviour closely. SPEC.md's rules hold: real data only, lose no feature, Arabic first, light and dark, 1440 / 1024 / 390, tokens and the kit only, security headers unchanged.
 - Move your pages onto `UiFrame`. On a phone build the `Ph…` drawing, not a squeezed desktop.

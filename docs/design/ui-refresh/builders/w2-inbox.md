@@ -10,8 +10,16 @@ W1 (with W1-AR, W1B phone chat and both languages), W16 comments, W18 templates 
 
 ## Mind this
 - This is the screen the owner loves most and sellers live in: it must be the best one. Speed first: no animation may delay typing, sending or switching chats; long lists are virtual; realtime updates never move what is under the pointer.
-- The end panel (customer, order, risk, profit, delivery) stays open from 1200 px; each block needs its permission and its feature.
+- The end panel (customer, order, risk, profit, delivery) stays open from 1200 px; each block needs its permission and its feature. Keep a way to mentions on the phone.
 - Keep every shortcut, saved view, snooze, mention, note, quick reply, upload, voice note, interactive message and the 24-hour window logic.
+
+## From the foundation's review
+- `UiFrame` is the page's root element. Set `asideOpen = true` on every row pick; doing it before the data arrives is fine. Without `title` and `#topbar` the frame draws no buttons for the folded panels: draw your own.
+- Phone pages on `UiFrame` lose the old workspace bar, so mentions and Help live under More.
+- Always pass `keys` to `UiListMotion`. Put long lists in their own component, so typing elsewhere doesn't redraw them.
+- Never call `resolveComponent()` in a template. Import kit types by relative path. Any scroller you add needs `relative`. Search fields in filter rows take `class="w-full md:w-72"`.
+- New command bar actions need the same `can()` and `enabled()` checks as their button. All columns show from 1200 px (`desk:`), not `lg`.
+- Notifications, command bar search, account, payment page and the other `API-SELLER.md` endpoints are already in `next/ui`. The HQ endpoints and feature flags v2 follow soon: merge `origin/next/ui` again before you wire them.
 
 ## Rules
 - The owner approved these drawings one by one: match layout, density, copy and behaviour closely. SPEC.md's rules hold: real data only, lose no feature, Arabic first, light and dark, 1440 / 1024 / 390, tokens and the kit only, security headers unchanged.
