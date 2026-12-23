@@ -6,6 +6,7 @@ namespace Modules\MessageCosts\Application;
 
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\Catalog;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -13,6 +14,7 @@ use Modules\MessageCosts\Domain\BudgetLevels;
 use Modules\MessageCosts\Infrastructure\Models\Budget;
 use Modules\MessageCosts\Infrastructure\Models\BudgetAlert;
 use Modules\MessageCosts\Infrastructure\Notifications\BudgetAlertNotice;
+use Modules\Workspaces\Application\MailRecipients;
 use Throwable;
 
 /**
@@ -24,12 +26,13 @@ use Throwable;
  */
 final class BudgetAlerts
 {
-    public function __construct(private readonly MonthSpend $spend, private readonly Realtime $realtime) {}
+    public function __construct(private readonly MonthSpend $spend, private readonly Realtime $realtime, private readonly MailRecipients $recipients) {}
 
     /** @return list<array{scope: string, level: int, spent: int, limit: int}> the alerts raised */
     public function check(string $workspaceId): array
     {
-        $raised = DB::transaction(function () use ($workspaceId): array {
+        $state = null;
+        $raised = DB::transaction(function () use ($workspaceId, &$state): array {
             $budget = Budget::query()->lockForUpdate()->find($workspaceId);
             if ($budget === null) {
                 return [];
@@ -54,19 +57,23 @@ final class BudgetAlerts
             }
             $budget->alerted = ['month' => $spend['month'], ...$alerted];
             $budget->save();
+            $state = ['by_category' => $spend['by_category'], 'hard_stop' => $budget->hard_stop_marketing, 'start' => $spend['start']];
 
             return $raised;
         });
 
-        if ($raised !== []) {
-            $this->notify($workspaceId, $raised);
+        if ($raised !== [] && $state !== null) {
+            $this->notify($workspaceId, $raised, $state);
         }
 
         return $raised;
     }
 
-    /** @param list<array{scope: string, level: int, spent: int, limit: int}> $raised */
-    private function notify(string $workspaceId, array $raised): void
+    /**
+     * @param  list<array{scope: string, level: int, spent: int, limit: int}>  $raised
+     * @param  array{by_category: array<string, int>, hard_stop: bool, start: CarbonImmutable}  $state  the month, for the email
+     */
+    private function notify(string $workspaceId, array $raised, array $state): void
     {
         try {
             $this->realtime->publish(array_map(fn (array $c): array => ['channel' => 'inbox:'.$workspaceId,
@@ -79,9 +86,15 @@ final class BudgetAlerts
         $emails = Catalog::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.workspace_id', $workspaceId)->whereIn('m.role', ['owner', 'admin'])->pluck('u.email')->all();
         $url = rtrim((string) config('app.frontend_url'), '/').'/settings/message-costs';
-        foreach (array_unique(array_map(fn (mixed $e): string => mb_strtolower((string) $e), $emails)) as $email) {
+        $daysLeft = $state['start']->daysInMonth - (int) CarbonImmutable::now($state['start']->getTimezone())->day;
+        foreach ($this->recipients->of($workspaceId, $emails) as $to) {
             foreach ($raised as $c) {
-                Notification::route('mail', $email)->notify(new BudgetAlertNotice($name, $c['scope'], $c['level'], $c['spent'], $c['limit'], $url));
+                $notice = new BudgetAlertNotice($name, $c['scope'], $c['level'], $c['spent'], $c['limit'], $url);
+                $notice->byCategory = $state['by_category'];
+                $notice->hardStop = $state['hard_stop'];
+                $notice->month = $state['start']->toDateString();
+                $notice->daysLeft = $daysLeft;
+                Notification::route('mail', $to->email)->notify($notice->to($to->name, $to->locale));
             }
         }
     }

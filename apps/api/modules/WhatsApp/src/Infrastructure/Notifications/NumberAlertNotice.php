@@ -4,23 +4,38 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Notifications;
 
+use App\Support\Mail\MailLinks;
+use App\Support\Mail\MailText;
+use App\Support\Mail\ToPerson;
+use App\Support\Mail\TrikMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * A number health alert (#54) to the workspace's owners, in Arabic and English. From the queue, after the change
+ * A number health alert (#54) to the workspace's owners (E9), in the person's language. From the queue, after the change
  * commits. Names typed by people (workspace, number label) are reduced to plain words, never a link.
  */
 final class NumberAlertNotice extends Notification implements ShouldQueue
 {
     use Queueable;
+    use ToPerson;
 
     public int $tries = 5;
 
     /** @var list<int> */
     public array $backoff = [10, 60, 300];
+
+    /** Plain properties with defaults, so a notice queued by the previous release still reads. */
+    public string $phone = '';
+
+    /** Customers a day (WhatsApp's messaging tier); null when it has no limit or isn't known. */
+    public ?int $limit = null;
+
+    public string $at = '';
+
+    public string $timezone = 'Africa/Cairo';
 
     /** @param array<string, mixed> $data */
     public function __construct(
@@ -41,42 +56,48 @@ final class NumberAlertNotice extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        $ws = self::plain($this->workspace);
-        $n = self::plain($this->number);
-        $d = $this->data;
-        $mail = (new MailMessage)->greeting('أهلاً،');
-        $used = is_numeric($d['used'] ?? null) ? number_format((int) $d['used']) : '?';
-        $limit = is_numeric($d['limit'] ?? null) ? number_format((int) $d['limit']) : '?';
-
-        $mail = match ($this->kind) {
-            'tier_limit_near' => $mail->subject("{$ws} · رقم {$n} قرب من حد الرسايل / {$n} is close to its WhatsApp limit")
-                ->line("رقم {$n} بعت لـ {$used} عميل في آخر 24 ساعة من حده {$limit}. لما يوصل للحد واتساب هيوقف الرسايل الجديدة لحد ما اليوم يعدي.")
-                ->line('---')
-                ->line("{$n} has reached {$used} of its {$limit} customers in the last 24 hours. At the limit WhatsApp stops new conversations until the window rolls over."),
-            'quality_dropped' => $mail->subject("{$ws} · جودة رقم {$n} نزلت / {$n}'s WhatsApp quality dropped")
-                ->line("تقييم جودة رقم {$n} عند واتساب نزل. قلل الرسايل التسويقية وابعت بس للعملاء اللي وافقوا، علشان الرقم ما يتقيدش.")
-                ->line('---')
-                ->line("WhatsApp lowered {$n}'s quality rating. Send fewer marketing messages and only to customers who opted in, so the number isn't limited."),
-            'number_restricted', 'number_flagged' => $mail->subject("{$ws} · واتساب قيّد رقم {$n} / WhatsApp restricted {$n}")
-                ->line("واتساب حط قيد أو تحذير على رقم {$n}. افتح صفحة صحة الرقم في Trik علشان تعرف التفاصيل.")
-                ->line('---')
-                ->line("WhatsApp put a restriction or warning on {$n}. Open the number's health page in Trik for the details."),
-            default => $mail->subject("{$ws} · اسم رقم {$n} اترفض / {$n}'s display name was declined")
-                ->line("واتساب رفض اسم العرض لرقم {$n}. اختار اسم يطابق اسم نشاطك وابعته تاني.")
-                ->line('---')
-                ->line("WhatsApp declined {$n}'s display name. Choose a name that matches your business and submit it again."),
+        $ws = MailText::plain($this->workspace);
+        $label = MailText::plain($this->number);
+        $phone = MailText::plain($this->phone);
+        // a label is a name ("Main line"); without one the number itself is the label
+        $named = $phone !== '' && $label !== '' && $label !== $phone;
+        $isPhone = preg_match('/^[+\d\s()-]+$/', $label) === 1;
+        $name = $isPhone ? MailText::ltr($label) : $label;
+        $kind = match ($this->kind) {
+            'tier_limit_near', 'quality_dropped', 'number_restricted', 'number_flagged' => $this->kind,
+            default => 'name_declined',
         };
+        $used = is_numeric($this->data['used'] ?? null) ? number_format((int) $this->data['used']) : '?';
+        $limit = is_numeric($this->data['limit'] ?? null) ? (int) $this->data['limit'] : $this->limit;
+        $t = 'whatsapp::mail.number.';
+        $k = $t.$kind.'.';
+        $with = ['workspace' => $ws, 'number' => $name, 'used' => $used, 'limit' => $limit !== null ? number_format($limit) : '?'];
+        [$was, $quality, $tone] = [self::quality($this->data['from'] ?? null), self::quality($this->data['to'] ?? null), strtoupper((string) (is_scalar($this->data['to'] ?? null) ? $this->data['to'] : '')) === 'RED' ? 'bad' : 'warn'];
+        $declined = is_string($this->data['verified_name'] ?? null) ? MailText::plain($this->data['verified_name']) : '';
 
-        return $mail->action('صحة الرقم · Number health', $this->url);
+        return (new TrikMail(__($k.'title', $with), $ws))
+            ->subject(__($k.'subject', $with))
+            ->hello($this->recipientName)
+            ->say(__($k.'line', $with))
+            ->rows([
+                ['label' => __($t.'number'), 'value' => $named ? MailText::ltr($phone).' · '.$name : $name],
+                $kind === 'quality_dropped' && $quality !== null
+                    ? ['label' => __($t.'quality'), 'value' => $quality, 'tone' => $tone, ...($was !== null ? ['was' => (string) __($t.'was', ['quality' => $was])] : [])] : null,
+                $kind === 'tier_limit_near' ? ['label' => __($t.'used'), 'value' => $used, 'total' => true] : null,
+                $limit !== null && $kind !== 'name_declined' ? ['label' => __($t.'limit'), 'value' => __($t.'per_day', $with)] : null,
+                $kind === 'name_declined' && $declined !== '' ? ['label' => __($t.'name'), 'value' => $declined] : null,
+                $this->at !== '' ? ['label' => __($t.'changed'), 'value' => MailText::moment($this->at, $this->timezone)] : null,
+            ])
+            ->note(in_array($kind, ['number_restricted', 'number_flagged'], true) ? 'bad' : 'warn', __($k.'do'))
+            ->button(__($t.'action'), $this->url)
+            ->footer(__($t.'why', $with), [__($t.'settings') => MailLinks::app('/settings/whatsapp'), __('mail.help') => MailLinks::help('connect-whatsapp')]);
     }
 
-    /** Letters, digits, spaces and plain punctuation only: no Markdown, HTML or URLs. */
-    public static function plain(string $text): string
+    /** Meta's rating (GREEN, YELLOW, RED) in words; null when it isn't one of them. */
+    private static function quality(mixed $rating): ?string
     {
-        $text = (string) preg_replace('/[^\p{L}\p{N}\p{M} .,+\-&\'’]/u', ' ', $text);
-        $text = (string) preg_replace('/\s+/u', ' ', $text);
-        $text = (string) preg_replace('/(\p{L}|\p{N})\.(\p{L})/u', '$1 . $2', $text);
+        $key = is_string($rating) ? strtolower($rating) : '';
 
-        return trim(mb_substr($text, 0, 80));
+        return in_array($key, ['green', 'yellow', 'red'], true) ? (string) __('whatsapp::mail.number.ratings.'.$key) : null;
     }
 }

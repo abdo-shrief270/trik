@@ -67,7 +67,7 @@ final class AccountAdministration
             $old = $user->email;
             $user->forceFill(['email' => $newEmail, 'email_verified_at' => null, ...User::NO_PENDING_EMAIL])->save();
             $user->sendEmailVerificationNotification();
-            Notification::route('mail', $old)->notify(new AccountNotice('email_changed', $newEmail));
+            Notification::route('mail', $old)->notify((new AccountNotice('email_changed', $newEmail))->to($user->name, $user->preferredLocale()));
 
             return $old;
         });

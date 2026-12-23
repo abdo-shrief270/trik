@@ -84,10 +84,10 @@ it('writes the emails in the person\'s language', function (): void {
     $en = (new QueuedResetPassword('token'))->toMail($user);
 
     expect($ar->subject)->toBe('أكّد إيميلك على تريك')
-        ->and($arHtml)->toContain('أكّد الإيميل')->toContain('مع التحية،')
+        ->and($arHtml)->toContain('أكّد الإيميل')->toContain('dir="rtl"')->not->toContain('Confirm')
         ->and($arNotice->introLines[0])->toContain('new@example.com')->toContain('دعم تريك')
         ->and($en->subject)->toBe('Reset your Trik password')
-        ->and($en->introLines[0])->toBe('You asked to reset the password of your Trik account.');
+        ->and($en->introLines[0])->toBe('You asked to reset the password of your Trik account. The button opens a page where you choose a new one.');
 });
 
 describe('the browser\'s language for people who never set one (#89, decided 2026-12-14)', function (): void {

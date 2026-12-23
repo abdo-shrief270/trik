@@ -15,6 +15,7 @@ use Modules\Analytics\Infrastructure\Notifications\DailyDigestNotice;
 use Modules\Inbox\Application\ConversationRouting;
 use Modules\MessageCosts\Application\CostReport;
 use Modules\Orders\Application\OrderReports;
+use Modules\Workspaces\Application\MailRecipients;
 use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Application\WorkspaceMembers;
 
@@ -38,6 +39,7 @@ final class Digest
         private readonly OrderReports $orders,
         private readonly ConversationRouting $conversations,
         private readonly CostReport $costs,
+        private readonly MailRecipients $mail,
     ) {}
 
     /** @return array{enabled: bool, default: bool, frequency: string, hour: int, timezone: string} */
@@ -140,12 +142,17 @@ final class Digest
         return DB::transaction(function () use ($workspaceId, $day, $plan, $name): int {
             $sent = 0;
             foreach ($plan as [$numbers, $frequency, $recipients]) {
+                $people = [];
+                foreach ($this->mail->of($workspaceId, $recipients) as $person) {
+                    $people[$person->email] = $person;
+                }
                 foreach ($recipients as $userId => $email) {
                     $fresh = DB::table('analytics_digest_sends')->insertOrIgnore(['workspace_id' => $workspaceId, 'day' => $day, 'user_id' => $userId, 'created_at' => now()]);
                     if ($fresh > 0) {
                         $notice = new DailyDigestNotice($name, $numbers, self::unsubscribeQuery($workspaceId, (string) $userId), $this->dashboardUrl());
                         $notice->weekly = $frequency === 'weekly';
-                        Notification::route('mail', $email)->notify($notice);
+                        $person = $people[mb_strtolower(trim($email))];
+                        Notification::route('mail', $email)->notify($notice->to($person->name, $person->locale));
                         $sent++;
                     }
                 }

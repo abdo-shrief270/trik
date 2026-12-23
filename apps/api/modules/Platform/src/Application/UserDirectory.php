@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Http\Device;
 use App\Support\Sharding\Catalog;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Query\Builder;
@@ -171,23 +172,8 @@ final class UserDirectory
     /** "Chrome on Android" from a user agent: enough to recognise a device, nothing more. */
     public static function device(string $ua): string
     {
-        $browser = match (true) {
-            str_contains($ua, 'Edg/') => 'Edge',
-            str_contains($ua, 'OPR/') => 'Opera',
-            str_contains($ua, 'Chrome/') => 'Chrome',
-            str_contains($ua, 'Firefox/') => 'Firefox',
-            str_contains($ua, 'Safari/') => 'Safari',
-            $ua === '' => 'Unknown',
-            default => 'Other',
-        };
-        $os = match (true) {
-            str_contains($ua, 'Android') => 'Android',
-            str_contains($ua, 'iPhone') || str_contains($ua, 'iPad') => 'iOS',
-            str_contains($ua, 'Windows') => 'Windows',
-            str_contains($ua, 'Mac OS') => 'macOS',
-            str_contains($ua, 'Linux') => 'Linux',
-            default => null,
-        };
+        ['browser' => $browser, 'os' => $os] = Device::of($ua);
+        $browser ??= $ua === '' ? 'Unknown' : 'Other';
 
         return $os !== null ? "{$browser} on {$os}" : $browser;
     }

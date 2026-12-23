@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Infrastructure\Notifications;
 
+use App\Support\Mail\MailLinks;
+use App\Support\Mail\MailText;
+use App\Support\Mail\ToPerson;
+use App\Support\Mail\TrikMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -11,13 +15,14 @@ use Illuminate\Notifications\Notification;
 use Modules\Workspaces\Domain\FeatureNames;
 
 /**
- * The feature notices (feature flags v2), in Arabic and English: `ready` to the person who asked "tell me when it's
+ * The feature notices (feature flags v2), in the person's language: `ready` to the person who asked "tell me when it's
  * ready", once, when the feature turns on for their shop; `upgrade` to the workspace's owners when a teammate asks for
  * a plan that includes a feature. Queued after the change commits. Names typed by users are reduced to plain words.
  */
 final class FeatureNoticeMail extends Notification implements ShouldQueue
 {
     use Queueable;
+    use ToPerson;
 
     public int $tries = 5;
 
@@ -43,28 +48,35 @@ final class FeatureNoticeMail extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        $name = FeatureNames::of($this->feature);
-        $workspace = WorkspaceInvitationMail::plain($this->workspace);
-        $asker = WorkspaceInvitationMail::plain($this->asker);
-        $plan = $this->plan !== null ? WorkspaceInvitationMail::plain(ucfirst($this->plan)) : null;
+        $names = FeatureNames::of($this->feature);
+        $feature = MailText::rtl() ? $names['ar'] : $names['en'];
+        $workspace = MailText::plain($this->workspace);
+        $links = [__('mail.help') => MailLinks::help()];
 
         if ($this->kind === 'ready') {
-            return (new MailMessage)
-                ->subject("{$name['ar']} شغالة دلوقتي · {$name['en']} is ready")
-                ->greeting('أهلاً،')
-                ->line("{$name['ar']} اتفتحت لمتجر {$workspace} زي ما طلبت.")
-                ->action('افتح تريك · Open Trik', $this->url)
-                ->line('---')
-                ->line("{$name['en']} is now on for {$workspace}, as you asked.")
-                ->line('هنبعتلك الرسالة دي مرة واحدة بس. · We send this notice once.');
+            $with = ['feature' => $feature, 'workspace' => $workspace];
+
+            return (new TrikMail(__('workspaces::mail.feature_ready.title', $with), $workspace))
+                ->subject(__('workspaces::mail.feature_ready.subject', $with))
+                ->hello($this->recipientName)
+                ->say(__('workspaces::mail.feature_ready.line', $with))
+                ->button(__('workspaces::mail.feature_ready.action'), $this->url)
+                ->footer(__('workspaces::mail.feature_ready.why', $with), $links);
         }
 
-        return (new MailMessage)
-            ->subject("{$asker} طلب ترقية الباقة · {$asker} asked for an upgrade")
-            ->greeting('أهلاً،')
-            ->line(($asker !== '' ? $asker : 'حد من فريقك').' عايز يستخدم '.$name['ar'].' في '.$workspace.($plan !== null ? "، وهي موجودة في باقة {$plan}." : '.'))
-            ->action('شوف الباقات · See the plans', $this->url)
-            ->line('---')
-            ->line(($asker !== '' ? $asker : 'Someone on your team')." would like to use {$name['en']} in {$workspace}".($plan !== null ? ", which is in the {$plan} plan." : '.'));
+        $asker = MailText::plain($this->asker);
+        $with = ['feature' => $feature, 'workspace' => $workspace, 'asker' => $asker !== '' ? $asker : __('workspaces::mail.upgrade.someone')];
+        $plan = $this->plan !== null ? MailText::plain(ucfirst($this->plan)) : null;
+
+        return (new TrikMail(__('workspaces::mail.upgrade.title', $with), $workspace))
+            ->subject(__('workspaces::mail.upgrade.subject', $with))
+            ->hello($this->recipientName)
+            ->say(__('workspaces::mail.upgrade.line', $with))
+            ->rows([
+                ['label' => __('workspaces::mail.upgrade.feature'), 'value' => $feature],
+                $plan !== null ? ['label' => __('workspaces::mail.upgrade.plan'), 'value' => $plan] : null,
+            ])
+            ->button(__('workspaces::mail.upgrade.action'), $this->url)
+            ->footer(__('workspaces::mail.upgrade.why', $with), $links);
     }
 }

@@ -126,12 +126,13 @@ function acctConfirm(string $token): TestResponse
 
 it('never tells who has an account: a taken address answers alike, gets a note, and nobody gets a link', function (): void {
     $u = acctUser();
-    acctUser('taken@example.com');
+    acctUser('taken@example.com')['user']->forceFill(['locale' => 'en'])->save();
     $free = inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'free@example.com'])->assertStatus(202)->json();
     $taken = inboxAs($u['headers'])->postJson('/v1/auth/email/change', ['current_password' => AS_PASSWORD, 'email' => 'Taken@Example.com'])->assertStatus(202)->json();
     expect(array_replace_recursive($free, ['data' => ['pending_email' => 'taken@example.com']]))->toBe($taken);
 
-    Notification::assertSentOnDemand(AccountNotice::class, fn (AccountNotice $n, array $c, object $to): bool => $n->kind === 'email_in_use' && $n->newEmail === null && $to->routes['mail'] === 'taken@example.com');
+    Notification::assertSentOnDemand(AccountNotice::class, fn (AccountNotice $n, array $c, object $to): bool => $n->kind === 'email_in_use' && $n->newEmail === null && $to->routes['mail'] === 'taken@example.com'
+        && $n->locale === 'en' && $n->recipientName === ''); // in the language of the account it goes to, and no name
     Notification::assertSentOnDemandTimes(ConfirmNewEmail::class, 1); // the free one's
     expect($u['user']->fresh()?->email)->toBe('nadine@example.com');
 });

@@ -26,6 +26,7 @@ use Modules\Orders\Infrastructure\Models\OrderExport;
 use Modules\Orders\Infrastructure\Models\OrderItem;
 use Modules\Orders\Infrastructure\Notifications\OrderExportReady;
 use Modules\Workspaces\Application\AuditLog;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use RuntimeException;
 use Throwable;
 
@@ -319,13 +320,15 @@ final class OrderExports
 
     private function notify(OrderExport $export): void
     {
-        $email = Catalog::table('users')->where('id', $export->requested_by)->value('email');
-        if (! is_string($email) || $email === '') {
+        $user = Catalog::table('users')->where('id', $export->requested_by)->first(['email', 'name', 'locale']);
+        if ($user === null || (string) $user->email === '') {
             return;
         }
         $name = (string) Catalog::table('workspaces')->where('id', $export->workspace_id)->value('name');
         $url = rtrim((string) config('app.frontend_url'), '/').'/orders?export='.$export->id;
-        $expires = $export->expires_at !== null ? $export->expires_at->utc()->toDayDateTimeString().' UTC' : '';
-        Notification::route('mail', $email)->notify(new OrderExportReady($name, $url, $expires, (int) $export->rows));
+        $notice = new OrderExportReady($name, $url, (string) $export->expires_at?->utc()->toIso8601String(), (int) $export->rows);
+        $notice->askedAt = (string) $export->created_at?->utc()->toIso8601String();
+        $notice->timezone = app(WorkspaceLocale::class)->timezone($export->workspace_id);
+        Notification::route('mail', (string) $user->email)->notify($notice->to((string) $user->name, (string) $user->locale));
     }
 }

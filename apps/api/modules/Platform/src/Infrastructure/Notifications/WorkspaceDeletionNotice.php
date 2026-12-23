@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Infrastructure\Notifications;
 
+use App\Support\Mail\MailLinks;
+use App\Support\Mail\MailText;
+use App\Support\Mail\ToPerson;
+use App\Support\Mail\TrikMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
-use Illuminate\Support\Carbon;
 
 /**
- * Workspace deletion (#427), by email from the queue after the change commits.
+ * Workspace deletion (#427, E16 and the staff copies of E15), each in the person's language, by email from the queue after the change commits.
  *
  * - To the workspace's owners: `scheduled` (when, and how to stop it), `cancelled`, `deleted`.
  * - To Trik's owner staff (ADR 0013 §8 alerts): `requested` (waiting for your approval), `scheduled`, `cancelled`, `deleted`.
@@ -21,6 +24,7 @@ use Illuminate\Support\Carbon;
 final class WorkspaceDeletionNotice extends Notification implements ShouldQueue
 {
     use Queueable;
+    use ToPerson;
 
     public int $tries = 5;
 
@@ -55,51 +59,58 @@ final class WorkspaceDeletionNotice extends Notification implements ShouldQueue
 
     private function forSeller(): MailMessage
     {
-        $mail = (new MailMessage)->greeting('Hello,');
-        $name = $this->workspaceName;
+        $name = MailText::plain($this->workspaceName);
+        $kind = in_array($this->kind, ['scheduled', 'cancelled'], true) ? $this->kind : 'deleted';
+        $t = "platform::mail.deletion.{$kind}.";
+        $date = $this->runAfter !== null ? MailText::dayMonth($this->runAfter) : '';
+        $with = ['workspace' => $name, 'date' => $date, 'when' => $this->when()];
 
-        return match ($this->kind) {
-            'scheduled' => $mail
-                ->subject("Your Trik workspace \"{$name}\" will be deleted")
-                ->line("Trik will delete the workspace \"{$name}\" and everything in it on {$this->when()} (UTC): conversations, orders, contacts, connected numbers and stores.")
-                ->line('Until then the workspace is paused: nothing is sent from it.')
-                ->line('If this is a mistake, reply on WhatsApp to Trik support before then and we will stop it.'),
-            'cancelled' => $mail
-                ->subject("The deletion of \"{$name}\" was cancelled")
-                ->line("Trik will not delete the workspace \"{$name}\".")
-                ->line('If it was paused for the deletion, it works again now.'),
-            default => $mail
-                ->subject("Your Trik workspace \"{$name}\" was deleted")
-                ->line("The workspace \"{$name}\" and its data were deleted from Trik's systems.")
-                ->line('Encrypted backups age out within about 5 weeks, as our privacy policy says. Your Trik account itself stays.'),
-        };
+        $mail = (new TrikMail(__($t.'title', $with), $name))
+            ->subject(__($t.'subject', $with))
+            ->hello($this->recipientName)
+            ->say(__($t.'line', $with));
+        if ($kind === 'scheduled') {
+            $mail->rows([
+                ['label' => __($t.'what'), 'value' => __($t.'what_value')],
+                ['label' => __($t.'until'), 'value' => __($t.'until_value')],
+                ['label' => __($t.'account'), 'value' => __($t.'account_value')],
+                ['label' => __($t.'backups'), 'value' => __($t.'backups_value')],
+            ])->note('bad', __($t.'mistake', $with))->button(__($t.'action'), MailLinks::app('/support'));
+        } elseif ($kind === 'deleted') {
+            $mail->rows([
+                ['label' => __('platform::mail.deletion.scheduled.account'), 'value' => __('platform::mail.deletion.scheduled.account_value')],
+                ['label' => __('platform::mail.deletion.scheduled.backups'), 'value' => __('platform::mail.deletion.scheduled.backups_value')],
+            ]);
+        } else {
+            $mail->button(__($t.'action'), MailLinks::app());
+        }
+
+        return $mail->footer(__($kind === 'deleted' ? 'platform::mail.deletion.why_was' : 'platform::mail.deletion.why', $with),
+            [__('platform::mail.deletion.privacy') => MailLinks::privacy(), __('mail.help') => MailLinks::help()]);
     }
 
     private function forStaff(): MailMessage
     {
-        $mail = (new MailMessage)->greeting('Trik HQ');
-        $name = $this->workspaceName;
-        $by = $this->actor !== null ? " by {$this->actor}" : '';
+        $name = MailText::plain($this->workspaceName);
+        $kind = in_array($this->kind, ['requested', 'scheduled', 'cancelled'], true) ? $this->kind : 'deleted';
+        $t = 'platform::mail.staff_deletion.';
+        $with = ['workspace' => $name, 'when' => $this->when()];
 
-        return match ($this->kind) {
-            'requested' => $mail
-                ->subject("[Trik HQ] Deleting \"{$name}\" needs your approval")
-                ->line("Deleting the workspace \"{$name}\" was requested{$by}: \"{$this->reason}\".")
-                ->line('Approve or cancel it in Trik HQ → Deletions.'),
-            'scheduled' => $mail
-                ->subject("[Trik HQ] \"{$name}\" will be deleted on {$this->when()}")
-                ->line("Approved{$by}. The workspace is suspended and will be deleted on {$this->when()} (UTC) unless cancelled."),
-            'cancelled' => $mail
-                ->subject("[Trik HQ] Deleting \"{$name}\" was cancelled")
-                ->line("Cancelled{$by}: \"{$this->reason}\"."),
-            default => $mail
-                ->subject("[Trik HQ] \"{$name}\" was deleted")
-                ->line("The workspace \"{$name}\" was deleted."),
-        };
+        return TrikMail::forStaff(__("{$t}{$kind}.title", $with))
+            ->subject('[Trik HQ] '.__("{$t}{$kind}.subject", $with))
+            ->say(__("{$t}{$kind}.line", $with))
+            ->rows([
+                ['label' => __($t.'workspace'), 'value' => $name],
+                $this->actor !== null ? ['label' => __("{$t}{$kind}.by"), 'value' => MailText::ltr(MailText::line($this->actor))] : null,
+                $this->reason !== null && $kind !== 'deleted' ? ['label' => __($t.'reason'), 'value' => MailText::line($this->reason, 500)] : null,
+                $kind === 'scheduled' ? ['label' => __($t.'when'), 'value' => $this->when()] : null,
+            ])
+            ->button(__($t.'action'), MailLinks::hq('/deletions'))
+            ->footer(__('platform::mail.staff_why'), [__('platform::mail.hq') => MailLinks::hq()]);
     }
 
     private function when(): string
     {
-        return $this->runAfter !== null ? Carbon::parse($this->runAfter)->utc()->format('Y-m-d H:i') : '';
+        return $this->runAfter !== null ? MailText::moment($this->runAfter) : '';
     }
 }

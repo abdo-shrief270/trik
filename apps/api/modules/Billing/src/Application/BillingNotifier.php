@@ -7,6 +7,8 @@ namespace Modules\Billing\Application;
 use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Notification;
 use Modules\Billing\Infrastructure\Notifications\BillingNotice;
+use Modules\Workspaces\Application\MailRecipients;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * Who hears about billing: the workspace's owners, one email each (owners never see each other's address), plus the
@@ -14,7 +16,11 @@ use Modules\Billing\Infrastructure\Notifications\BillingNotice;
  */
 final class BillingNotifier
 {
-    public function __construct(private readonly BillingContacts $contacts) {}
+    public function __construct(
+        private readonly BillingContacts $contacts,
+        private readonly MailRecipients $recipients,
+        private readonly WorkspaceLocale $locale,
+    ) {}
 
     /**
      * @param  'trial_ending'|'trial_ended'|'payment_failed'|'payment_received'|'invoice_due'|'export_ready'|'plan_change_kept'  $kind
@@ -35,8 +41,9 @@ final class BillingNotifier
         }
         $url = rtrim((string) config('app.frontend_url'), '/').'/settings/billing'.($kind === 'export_ready' && isset($data['export']) ? '?export='.$data['export'] : '');
 
-        foreach (array_unique(array_map(fn (mixed $e): string => mb_strtolower((string) $e), $emails)) as $email) {
-            Notification::route('mail', $email)->notify(new BillingNotice($kind, $name, $url, $data));
+        $data['timezone'] = $this->locale->timezone($workspaceId);
+        foreach ($this->recipients->of($workspaceId, $emails) as $to) {
+            Notification::route('mail', $to->email)->notify((new BillingNotice($kind, $name, $url, $data))->to($to->name, $to->locale));
         }
     }
 }

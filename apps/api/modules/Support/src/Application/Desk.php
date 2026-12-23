@@ -18,6 +18,8 @@ use Modules\Platform\Application\StaffDirectory;
 use Modules\Platform\Application\SupportAccess;
 use Modules\Support\Domain\TicketStatus;
 use Modules\Support\Infrastructure\Notifications\TicketReplied;
+use Modules\Workspaces\Application\WorkspaceDirectory;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use stdClass;
 
 /**
@@ -118,9 +120,17 @@ final class Desk
                     'updated_at' => now(),
                 ]);
                 // in the seller's language (#89)
-                $requester = Catalog::table('users')->where('id', $t->requester_id)->first(['email', 'locale']);
+                $requester = Catalog::table('users')->where('id', $t->requester_id)->first(['email', 'name', 'locale']);
+                $mail = new TicketReplied((string) $t->id, (int) $t->number, (string) $t->subject);
+                $mail->staffName = (string) Catalog::table('users')->where('id', $this->staff->userId())->value('name');
+                $mail->repliedAt = now()->toIso8601String();
+                $mail->solved = $t->status === TicketStatus::Solved->value;
+                if ($t->workspace_id !== null) {
+                    $mail->workspace = (string) app(WorkspaceDirectory::class)->name((string) $t->workspace_id);
+                    $mail->timezone = app(WorkspaceLocale::class)->timezone((string) $t->workspace_id);
+                }
                 Notification::route('mail', (string) $requester?->email)
-                    ->notify((new TicketReplied((string) $t->id, (int) $t->number, (string) $t->subject))->locale((string) ($requester->locale ?? 'ar')));
+                    ->notify($mail->to((string) ($requester->name ?? ''), (string) ($requester->locale ?? 'ar')));
             }
         });
 
