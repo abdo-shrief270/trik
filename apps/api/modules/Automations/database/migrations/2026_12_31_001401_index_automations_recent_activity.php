@@ -13,6 +13,8 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // the wait for the table's lock is capped: behind a long transaction this fails (run it again) instead of queueing every query
+        DB::statement("set local lock_timeout = '5s'");
         DB::statement('create index if not exists automations_runs_recent_idx on automations_runs (workspace_id, created_at)');
         DB::statement('create index if not exists automations_run_steps_recent_idx on automations_run_steps (workspace_id, created_at)');
     }

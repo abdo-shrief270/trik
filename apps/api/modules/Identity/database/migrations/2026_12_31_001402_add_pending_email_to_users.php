@@ -15,6 +15,8 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // the wait for the table's lock is capped: behind a long transaction this fails (run it again) instead of queueing every query
+        DB::statement("set local lock_timeout = '5s'");
         DB::statement('alter table users add column if not exists pending_email varchar(255)');
         DB::statement('alter table users add column if not exists pending_email_token char(64)');
         DB::statement('alter table users add column if not exists pending_email_expires_at timestamptz(0)');
