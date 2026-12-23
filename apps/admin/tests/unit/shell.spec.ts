@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { NAV, chartScale, navGroups, navKeyFor, permissionGroups } from '../../app/utils/shell'
+import { NAV, chartScale, navGroups, navKeyFor, pagePermission, permissionGroups } from '../../app/utils/shell'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 
@@ -24,6 +24,15 @@ describe('navigation', () => {
     const paths = all.flatMap((g) => g.items.map((i) => i.to))
     expect(paths.length).toBe(16)
     expect(new Set(paths).size).toBe(16)
+  })
+
+  it('knows what a page needs before it is drawn, a detail page and Plans and features included', () => {
+    for (const item of NAV.flatMap((g) => g.items)) expect(pagePermission(item.to)).toBe(item.permission)
+    expect(pagePermission('/workspaces/1')).toBe('platform.workspaces.view')
+    expect(pagePermission('/desk/1')).toBe('platform.desk.view')
+    expect(pagePermission('/plans/features')).toBe('platform.workspaces.view')
+    expect(pagePermission('/plans')).toBe('platform.plans.manage')
+    expect(read('layouts/default.vue')).toMatch(/v-if="barred"[\s\S]*<slot v-else/)
   })
 
   it('gates every item but the overview behind a platform permission', () => {

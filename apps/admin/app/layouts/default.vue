@@ -12,6 +12,8 @@ const session = useAdminSession()
 const drawer = ref(false)
 const { dialog, onClose, onCancel, onBackdrop } = useDialog(drawer)
 const rail = computed(() => railItems(session.can))
+// a page this role may not open is not drawn at all: it asks the API for nothing
+const barred = computed(() => { const needed = pagePermission(route.path); return needed !== null && !session.can(needed) })
 const command = useHqCommand()
 const { counts, load } = useHqCounts()
 onMounted(load)
@@ -66,7 +68,8 @@ usePageMotion(main, () => route.path)
         <HqAccountMenu phone class="text-ink" />
       </header>
       <main id="main" ref="main" tabindex="-1" class="flex min-w-0 flex-1 flex-col outline-none" :class="frames ? 'min-h-0' : ''">
-        <slot />
+        <UiFrame v-if="barred" :title="t(`nav.${navKeyFor(route.path)}`)"><div class="px-gutter py-5"><UiProblemState kind="permission" :title="t('shell.noAccessTitle')" :body="t('shell.noAccessBody')"><UiButton to="/" variant="secondary">{{ t('nav.overview') }}</UiButton></UiProblemState></div></UiFrame>
+        <slot v-else />
       </main>
     </div>
 

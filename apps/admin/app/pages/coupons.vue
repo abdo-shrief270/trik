@@ -33,12 +33,13 @@ async function loadUses() {
   usesFailed.value = false
   try { uses.value = (await adminCall(() => api.GET('/admin/billing/coupons/uses', { params: { query: { limit: 20 } } }))).data as Use[] } catch { usesFailed.value = true }
 }
-// the plans a code can be limited to (the public catalogue)
-const plans = ref<{ key: string; name: string; names?: { ar: string; en: string } }[]>([])
+// the plans a code can be limited to. From the admin API: HQ's host serves nothing else, and its 404 for the public
+// catalogue read as "your session is over" and signed staff out of this page
+const w = useFeatureWords()
 onMounted(() => {
   void load()
   void loadUses()
-  adminCall(() => api.GET('/billing/plans')).then((res) => { plans.value = res.data.map((p) => ({ key: p.key, name: p.name, names: p.names })) }).catch(() => {})
+  void w.loadPlans()
 })
 
 const { when, num: n } = useWhen()
@@ -57,10 +58,11 @@ const stateTone = { active: 'ok', stopped: 'bad', expired: 'mute', usedUp: 'mute
 const explain = (p: ApiProblem) => { const key = hqBillingErrorKey(p); return key ? t(key) : null }
 
 // stopping one
-const dialog = ref<{ title: string; description: string; danger: boolean; run: (input: ActionInput) => Promise<void> } | null>(null)
+const dialog = ref<{ title: string; target: string; description: string; danger: boolean; run: (input: ActionInput) => Promise<void> } | null>(null)
 function stop(c: BillingCoupon) {
   dialog.value = {
     title: t('billing.coupons.stop'),
+    target: c.code,
     description: t('billing.coupons.stopHint', { code: c.code }),
     danger: true,
     run: async ({ reason }) => {
@@ -70,8 +72,8 @@ function stop(c: BillingCoupon) {
     },
   }
 }
-const shownPlans = computed(() => plans.value.map((p) => ({ key: p.key, name: (locale.value === 'ar' ? p.names?.ar : p.names?.en) ?? p.name })))
-const planName = (key: string) => shownPlans.value.find((p) => p.key === key)?.name ?? key
+const shownPlans = computed(() => w.plans.value.filter((p) => p.key !== 'trial').map((p) => ({ key: p.key, name: w.plan(p.key) })))
+const planName = w.plan
 const duration = (c: BillingCoupon) => (c.duration === 'repeating' ? t('billing.coupons.repeatingN', { n: n(c.duration_months ?? 0) }) : te(`billing.coupons.durations.${c.duration}`) ? t(`billing.coupons.durations.${c.duration}`) : c.duration)
 const filters = reactive({ q: '', state: '', plan: '' })
 const states = computed(() => (['active', 'stopped', 'expired', 'usedUp'] as const).map((s) => ({ value: s, label: t(`billing.coupons.state.${s}`) })))
@@ -141,6 +143,6 @@ function created(c: BillingCoupon) {
     <UiBottomBar v-if="!desk" :label="t('billing.coupons.new')"><UiButton data-new-code @click="writing = true"><UiIcon name="plus" :size="16" />{{ t('billing.coupons.new') }}</UiButton></UiBottomBar>
     <template v-if="desk" #aside><div class="p-3.5"><HqCard :title="t('billing.coupons.form.title')"><CouponForm :plans="shownPlans" @created="created" /></HqCard></div></template>
     <UiSheet v-model="writing" :title="t('billing.coupons.form.title')"><CouponForm v-if="writing" :plans="shownPlans" @created="created" /></UiSheet>
-    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
+    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" @stale="load()" />
   </UiFrame>
 </template>

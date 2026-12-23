@@ -25,6 +25,10 @@ export function useAdminSession() {
     staff.value = null
     useStepUp().mark(new Date(0).toISOString()) // the next session starts with its own code
     sessionStorage.removeItem(TOKEN_KEY)
+    // what was looked at stays with whoever looked: the next person in this tab starts clean
+    useHqCounts().clear()
+    useHqCommand().forget()
+    useState('desk-q').value = ''
   }
 
   const can = (permission: string) => hasPermission(staff.value?.permissions, permission)
@@ -50,6 +54,7 @@ export function useStepUp() {
   }
 
   function ask(): Promise<string | null> {
+    pending.value?.(null) // one box, one question: an older one is answered "no", never left waiting
     return new Promise((resolve) => (pending.value = resolve))
   }
 

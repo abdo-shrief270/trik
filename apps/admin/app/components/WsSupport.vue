@@ -37,6 +37,11 @@ async function loadTickets() {
   }
 }
 onMounted(() => { loadHistory(); loadTickets() })
+/** The desk opens on this workspace's tickets: its search is kept in the tab, not in the address (a name is not for the history). */
+function deskFor() {
+  useState('desk-view').value = 'all'
+  useState('desk-q').value = props.ws.name
+}
 const openTickets = computed(() => (tickets.value ?? []).filter((x) => ['new', 'open', 'waiting'].includes(x.status)).length)
 const access = computed(() => props.ws.support_access)
 const lines = computed(() => [
@@ -70,7 +75,7 @@ function asked() {
       </div>
     </HqCard>
     <HqCard v-if="mayDesk" :title="t('desk.tickets')" :sub="tickets ? t('desk.ticketsLine', { n: num(tickets.length), open: num(openTickets) }) : undefined" flush>
-      <template #end><NuxtLink :to="{ path: '/desk', query: { view: 'all', q: ws.name } }" class="text-caption font-medium text-indigo hover:underline">{{ t('desk.openDesk') }}</NuxtLink></template>
+      <template #end><NuxtLink to="/desk" class="text-caption font-medium text-indigo hover:underline" @click="deskFor">{{ t('desk.openDesk') }}</NuxtLink></template>
       <UiErrorState v-if="ticketsFailed" compact :message="t('states.error.list')" @retry="loadTickets" />
       <UiSkeletonRows v-else-if="!tickets" shape="table" :rows="3" />
       <UiEmptyState v-else-if="!tickets.length" compact icon="chat" :title="t('desk.noTickets')" />

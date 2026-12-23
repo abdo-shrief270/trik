@@ -76,6 +76,16 @@ export function railItems(can: (permission: string) => boolean): NavItem[] {
   return navGroups(can).flatMap((g) => g.items).filter((i) => i.rail)
 }
 
+/**
+ * The permission a page needs, or null when every staff member may open it. A detail page belongs to its list; Plans and
+ * features sits under Plans but is open to whoever may see workspaces (only an owner changes it), as the API has it.
+ */
+export function pagePermission(path: string): string | null {
+  if (path === '/plans/features') return 'platform.workspaces.view'
+  const key = navKeyFor(path)
+  return NAV.flatMap((g) => g.items).find((i) => i.key === key)?.permission ?? null
+}
+
 /** The `nav.*` key of the page a path belongs to (a detail page belongs to its list). */
 export function navKeyFor(path: string): string | null {
   const items = NAV.flatMap((g) => g.items)

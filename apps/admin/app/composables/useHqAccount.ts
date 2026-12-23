@@ -14,8 +14,6 @@ export function useHqAccount() {
       // signed out either way
     } finally {
       session.clear()
-      useHqCounts().clear()
-      useHqCommand().forget()
       signingOut.value = false
       await navigateTo('/sign-in')
     }
