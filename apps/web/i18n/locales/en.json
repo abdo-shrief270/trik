@@ -5821,6 +5821,176 @@
       "copyFailed": "Could not copy. Select the text and copy it yourself.",
       "done": "I have saved it"
     },
-    "seePlans": "See plans"
+    "seePlans": "See plans",
+    "guide": "Read the guide",
+    "done": "Done",
+    "now": "Now",
+    "changed": "Changed",
+    "profile": {
+      "sub": "Your name, language, status and what Trik tells you",
+      "you": "You",
+      "nameHint": "Customers never see it. Your team does.",
+      "emailHint": "You sign in with it.",
+      "changeEmail": "Change email",
+      "changeEmailIntro": "We send a link to the new address. Until you open it, you sign in with the current one.",
+      "newEmail": "New email",
+      "sendLink": "Send the link",
+      "emailSame": "This is already your email.",
+      "emailRefused": "This address can't be used. Try another one.",
+      "emailSent": "Check the new address for the link. Nothing there? Use another address.",
+      "emailPending": "Waiting for you to open the link we sent to {email}. It works for an hour.",
+      "emailCancel": "Cancel the change",
+      "emailCancelled": "Your email stays as it is.",
+      "role": "Workspace and role",
+      "roleHint": "Only an owner or admin can change your role.",
+      "look": "Language and look",
+      "theme": "Theme",
+      "themeHint": "Kept on this device.",
+      "statusSub": "Only online agents get conversations automatically. You can also change it from your photo in the rail.",
+      "notifications": "Notifications",
+      "notificationsSub": "Pick how each thing reaches you.",
+      "tellMe": "Tell me when",
+      "dailySummary": "Yesterday's orders and results by email: choose it in",
+      "noChannel": "Not at all",
+      "channelSoon": "Not available yet",
+      "seen": "How the team sees you",
+      "open": "Open conversations",
+      "teams": "Teams",
+      "shift": "Shift",
+      "onShift": "On shift",
+      "offShift": "Off shift",
+      "capacity": "Capacity",
+      "noLimit": "No limit",
+      "channels": {
+        "in_app": "In Trik",
+        "sound": "Sound",
+        "email": "Email",
+        "push": "Phone"
+      },
+      "channelHint": {
+        "in_app": "Under the bell",
+        "sound": "While Trik is open",
+        "email": "To your sign-in email",
+        "push": "From the Trik app"
+      },
+      "events": {
+        "assigned": {
+          "title": "A conversation is assigned to me",
+          "hint": "Also when a teammate hands one over"
+        },
+        "mentioned": {
+          "title": "Someone mentions me",
+          "hint": "In an internal note"
+        },
+        "customer_replied": {
+          "title": "A customer replies",
+          "hint": "In a conversation that is mine"
+        },
+        "order_needs_call": {
+          "title": "An order needs a call",
+          "hint": "No reply after the reminders"
+        },
+        "delivery_failed": {
+          "title": "A delivery fails",
+          "hint": "The courier could not hand it over"
+        },
+        "campaign_finished": {
+          "title": "My campaign finishes",
+          "hint": "Every message went out"
+        }
+      }
+    },
+    "security": {
+      "sub": "Your password, two-step sign-in and where you are signed in",
+      "password": "Password",
+      "passwordSub": "Changing it signs out every other device.",
+      "current": "Current password",
+      "next": "New password",
+      "repeat": "Repeat the new password",
+      "change": "Change password",
+      "samePassword": "Pick a password you aren't using now.",
+      "passwordChanged": "Password changed. Your other devices were signed out.",
+      "forgot": "Forgot it? Email me a reset link",
+      "resetSent": "We sent a reset link to {email}.",
+      "app": "Authenticator app",
+      "appOn": "Turning it off asks for your password and a code.",
+      "appOff": "Google Authenticator, Microsoft Authenticator, 1Password…",
+      "codes": "Recovery codes",
+      "codesLeft": "{n} of 10 left.",
+      "codesHint": "New codes make the old ones stop working.",
+      "codesNew": "Made just now. The old ones stopped working.",
+      "codesKeep": "Save these somewhere safe",
+      "codesOnce": "Each one works once. You won't see them again.",
+      "device": "Device",
+      "ip": "IP address",
+      "lastActive": "Last active",
+      "unknown": "Don't recognise one? Sign it out, then change your password.",
+      "others": "Sign out of all other devices",
+      "othersTitle": "Sign out everywhere else?",
+      "othersBody": "Your other browsers and phones need your password to come back. This device stays signed in.",
+      "othersDone": "Your other devices were signed out.",
+      "here": "Sign out of Trik here",
+      "hereHint": "You stay signed in on your other devices.",
+      "twoFactorNote1": "After your password, Trik asks for a 6-digit code from an authenticator app on your phone.",
+      "twoFactorNote2": "Someone with your password alone can't get in.",
+      "twoFactorNote3": "Lost the phone? A recovery code signs you in once."
+    },
+    "twoFactor": {
+      "step1": "Confirm your password",
+      "step1Done": "Confirmed",
+      "step2": "Add Trik to your authenticator app",
+      "step2Done": "Added",
+      "step3": "Save your recovery codes",
+      "step3Now": "Keep them where you keep passwords, not on the same phone.",
+      "step3Later": "Ten codes, in case you lose your phone. You get them after the code is right.",
+      "scan": "1. Scan this code",
+      "add": "1. Add the account in the app",
+      "addHint": "You can't scan a code on this same phone: open the app from here, or copy the key.",
+      "openApp": "Open the authenticator app",
+      "otherDevice": "The app is on another device? Show the QR code",
+      "cantScan": "Can't scan it? Type this key in the app",
+      "orType": "Or type this key yourself",
+      "copyKey": "Copy the key",
+      "account": "Account:",
+      "enter": "2. Enter the 6-digit code the app shows",
+      "enterHint": "A new one every 30 seconds. Trik checks it as soon as the sixth digit is in.",
+      "nothingYet": "Nothing changes until the code is right.",
+      "savedThem": "I saved these codes somewhere safe",
+      "finish": "Finish",
+      "finishHint": "Two-step sign-in is already on.",
+      "refused": "If the code is refused",
+      "refusal": {
+        "wrong": {
+          "title": "That code isn't right.",
+          "body": "Try the newest code from your app."
+        },
+        "locked": {
+          "title": "Too many wrong codes.",
+          "body": "Wait 15 minutes and try again. Nothing was turned on."
+        }
+      },
+      "after": "After you finish",
+      "otherDevices": "Other devices",
+      "staySignedIn": "Stay signed in",
+      "nextSignIn": "Next sign-in",
+      "passwordThenCode": "Password, then a code"
+    },
+    "goodToKnow": "Good to know",
+    "workspace": {
+      "askSupport": "Ask support",
+      "id": "Workspace ID",
+      "idHint": "Support may ask for it.",
+      "copyId": "Copy the workspace ID",
+      "formats": "Time and money",
+      "exampleDate": "A date and time",
+      "exampleAmount": "An amount typed in Trik",
+      "examples": "Where this shows",
+      "examplesSub": "With the settings on this page:",
+      "note1": "Trik uses the time zone for the dates it shows, working hours, reports and budgets.",
+      "note2": "The currency is for amounts typed in Trik. An order keeps the currency its store sent.",
+      "danger": "Danger zone",
+      "delete": "Delete this workspace",
+      "deleteHint": "Conversations, orders, customers and settings are erased. This can't be undone, so Trik support does it with you."
+    }
   }
 }

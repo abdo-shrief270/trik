@@ -44,6 +44,8 @@ export const WEB = [
   ['reports', '/reports'], ['reports-funnel', '/reports/funnel'], ['reports-agents', '/reports/agents'], ['reports-campaigns', '/reports/campaigns'], ['reports-campaign', `/reports/campaigns/${ORDER}`],
   ['reports-costs', '/reports/costs'], ['reports-costs-custom', '/reports/costs'], ['settings-message-costs', '/settings/message-costs'], ['settings-report-emails', '/settings/report-emails'], ['settings-report-emails-new', '/settings/report-emails'],
   ['campaign-review', `/campaigns/new?id=${ORDER}`],
+  // settings and billing (S1 to S33): your profile, security, turning on two-step sign-in (its three steps)
+  ['settings-profile', '/settings/profile'], ['settings-security', '/settings/security'], ['settings-two-factor', '/settings/security/two-factor'], ['settings-two-factor-code', '/settings/security/two-factor'], ['settings-two-factor-codes', '/settings/security/two-factor'],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
 
@@ -125,7 +127,7 @@ export const WEB_KIT = [['kit', '/dev/kit'], ['kit-frame', '/dev/frame'], ['kit-
  * and end panels fold): the shell and one screen of each kind, not every page. Add a page here when it is redrawn.
  */
 export const ALSO = {
-  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
+  web: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'order', 'contacts', 'more', 'settings', 'settings-team', 'reports', 'campaigns', 'shell-status', 'settings-profile', 'settings-security', 'settings-two-factor-code', 'settings-workspace', 'kit', 'kit-frame', 'kit-motion', 'sign-in'],
   admin: ['overview', 'workspaces', 'workspace', 'desk', 'health', 'staff', 'sign-in'],
 }
 export const TABLET = { width: 1024, height: 768, phone: false }

@@ -210,7 +210,7 @@ defineExpose({ start })
 
         <UiAlert v-if="!emailVerified" class="mt-4" tone="warning" :title="t('whatsapp.onboard.email.title')">
           {{ t('whatsapp.onboard.email.body') }}
-          <template #action><UiButton to="/settings" variant="secondary" size="sm">{{ t('whatsapp.onboard.email.action') }}</UiButton></template>
+          <template #action><UiButton to="/settings/profile" variant="secondary" size="sm">{{ t('whatsapp.onboard.email.action') }}</UiButton></template>
         </UiAlert>
         <UiAlert v-else-if="full" class="mt-4" tone="warning" :title="t(limit?.plan ? 'whatsapp.list.limitPlan' : 'whatsapp.list.limit', { used: formatNumber(limit?.used ?? 0, locale), limit: formatNumber(limit?.limit ?? 0, locale), plan: limit?.plan ?? '' })" data-limit-full>
           {{ t(limit?.source === 'plan' ? 'whatsapp.list.limitFullPlan' : 'whatsapp.list.limitFull') }}

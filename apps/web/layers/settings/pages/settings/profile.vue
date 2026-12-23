@@ -1,86 +1,146 @@
 <script setup lang="ts">
+import type { components } from '~/types/api'
+import { AGENT_DOT, AGENT_STATUSES, type AgentStatus } from '~/utils/agentStatus'
+import { prefsDraft, type ChannelChoice, type NotificationPreferences } from '../../utils/notificationPrefs'
+
+/** S1: your name, email, language, theme, status and what Trik tells you. */
 const { t, locale } = useI18n()
 const { languages, set: setLanguage } = useLanguage()
 const session = useSessionStore()
 const toast = useToast()
-useHead({ title: () => `${t('nav.settings')} · ${t('brand.name')}` })
+const { can } = usePermissions()
+const agent = useAgentStatus()
+const { busy, run } = useSettingsAction()
+useHead({ title: () => `${t('settingsNav.profile')} · ${t('brand.name')}` })
 
-// Saved to the account (#89): the app on every device and the emails Trik sends follow it.
-const language = computed({
-  get: () => locale.value as string,
-  set: (v: string) => void setLanguage(v),
-})
+const you = useSettingsDraft(() => (session.user ? { name: session.user.name ?? '', locale: locale.value as string } : null))
+const nameError = ref<string>()
+watch(() => you.draft.value?.name, () => { nameError.value = undefined })
 
-const { data: sessions, refresh, status } = useAsyncData('sessions', async () => (await call(useApi().GET('/auth/sessions'))).data ?? [])
-const revoking = ref<string | null>(null)
+// what reaches me; 404 where notifications are not rolled out: the card is not there
+const { data: prefs } = useAsyncData(() => `notification-prefs:${session.workspaceId}`, async (): Promise<NotificationPreferences | null> => {
+  try { return (await call(useApi().GET('/notifications/preferences', { params: inWorkspace() }))).data } catch { return null }
+}, { watch: [() => session.workspaceId] })
+const notify = useSettingsDraft<Record<string, ChannelChoice>>(() => (prefs.value ? prefsDraft(prefs.value) : null))
 
-async function revoke(type: 'token' | 'browser', id: string) {
-  revoking.value = id
-  try {
-    await call(useApi().DELETE('/auth/sessions/{type}/{id}', { params: { path: { type, id } } }))
-    toast.success(t('settings.sessionEnded'))
-    await refresh()
-  } catch (e) {
-    toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
-  } finally {
-    revoking.value = null
+const dirty = computed(() => you.changes.value + notify.changes.value)
+function discard() { you.reset(); notify.reset(); nameError.value = undefined }
+async function save() {
+  const d = you.draft.value
+  if (!d) return
+  const bad = checkName(d.name)
+  if (bad) {
+    nameError.value = t(`forms.${bad}`)
+    await nextTick()
+    focusFirstInvalid()
+    return
   }
+  await run('save', async () => {
+    if (you.changed.value.includes('name')) {
+      const res = await call(useApi().PATCH('/auth/me', { body: { name: d.name.trim() } }))
+      if (session.user) session.user.name = res.user?.name ?? d.name.trim()
+      d.name = session.user?.name ?? d.name
+    }
+    if (notify.dirty.value) {
+      prefs.value = (await call(useApi().PUT('/notifications/preferences', { params: inWorkspace(), body: { events: notify.patch() } }))).data
+      notify.commit(prefsDraft(prefs.value))
+    }
+    // last: the whole page changes language with it
+    if (d.locale !== locale.value) await setLanguage(d.locale)
+  }, undefined)
+  if (!dirty.value) toast.success(t('settingsUi.saved'))
 }
 
-const fmt = (iso: string | null | undefined) =>
-  formatDateTime(iso, locale.value) || '—'
+// ---- email
+const changing = ref(false)
+const cancelEmail = () => run('cancel-email', async () => {
+  await call(useApi().DELETE('/auth/email/change'))
+  if (session.user) session.user.pending_email = null
+}, t('settingsUi.profile.emailCancelled'))
+const verify = () => run('verify', () => session.resendVerification(), t('verify.sent', { email: session.user?.email ?? '' }))
+
+// ---- your status (saved at once) and how the team sees you
+const statuses = computed(() => AGENT_STATUSES.map((s) => ({ value: s, label: t(`agentStatus.${s}`), hint: t(`agentStatus.hint.${s}`) })))
+const status = computed({
+  get: () => agent.status.value ?? 'offline',
+  set: (next: AgentStatus) => void run('status', () => agent.set(next), t(`agentStatus.set.${next}`)),
+})
+const { nameOf } = useTeams()
+const { data: me } = useAsyncData(() => `agent-me:${session.workspaceId}`, async (): Promise<components['schemas']['Agent'] | null> => {
+  try { return (await call(useApi().GET('/team/agents/me', { params: inWorkspace() }))).data } catch { return null }
+}, { watch: [() => session.workspaceId] })
+const role = computed(() => t(`roles.${session.workspace?.role ?? 'agent'}`))
+const facts = computed(() => {
+  if (!me.value) return []
+  const teams = me.value.team_ids.map((id) => nameOf(id)).filter(Boolean)
+  return [
+    { label: t('settingsUi.profile.open'), value: formatNumber(me.value.open_conversations, locale.value) },
+    { label: t('settingsUi.profile.teams'), value: teams.join(' · ') },
+    { label: t('settingsUi.profile.shift'), value: t(me.value.on_shift ? 'settingsUi.profile.onShift' : 'settingsUi.profile.offShift') },
+    { label: t('settingsUi.profile.capacity'), value: me.value.effective_capacity == null ? t('settingsUi.profile.noLimit') : formatNumber(me.value.effective_capacity, locale.value) },
+  ]
+})
 </script>
 
 <template>
-  <SettingsFrame>
-    <section class="rounded-2xl border border-line bg-white p-6" aria-labelledby="account">
-      <h2 id="account" class="text-lg font-bold">{{ t('settings.account') }}</h2>
-      <dl class="mt-5 grid gap-4 sm:grid-cols-2">
-        <div><dt class="text-sm text-muted">{{ t('auth.name') }}</dt><dd class="mt-1 font-semibold">{{ session.user?.name }}</dd></div>
-        <div>
-          <dt class="text-sm text-muted">{{ t('auth.email') }}</dt>
-          <dd class="mt-1 flex flex-wrap items-center gap-2 font-semibold">
-            <span dir="ltr">{{ session.user?.email }}</span>
-            <UiBadge :tone="session.user?.email_verified ? 'success' : 'warning'">{{ session.user?.email_verified ? t('settings.verified') : t('settings.notVerified') }}</UiBadge>
-          </dd>
-        </div>
-        <div><dt class="text-sm text-muted">{{ t('settings.workspace') }}</dt><dd class="mt-1 font-semibold">{{ session.workspace?.name }}</dd></div>
-        <div><dt class="text-sm text-muted">{{ t('settings.role') }}</dt><dd class="mt-1 font-semibold">{{ t(`roles.${session.workspace?.role ?? 'agent'}`) }}</dd></div>
-      </dl>
-    </section>
-
-    <TwoFactorSection />
-
-    <section class="mt-6 rounded-2xl border border-line bg-white p-6" aria-labelledby="lang">
-      <h2 id="lang" class="text-lg font-bold">{{ t('settings.language') }}</h2>
-      <div class="mt-5 max-w-xs"><UiSelect v-model="language" :label="t('settings.languageLabel')" :hint="t('language.hint')" :options="languages" /></div>
-    </section>
-
-    <section class="mt-6 rounded-2xl border border-line bg-white" aria-labelledby="devices">
-      <header class="px-6 pt-6">
-        <h2 id="devices" class="text-lg font-bold">{{ t('settings.sessions') }}</h2>
-        <p class="mt-1 text-muted">{{ t('settings.sessionsSub') }}</p>
-      </header>
-      <ul class="mt-4 divide-y divide-line border-t border-line">
-        <template v-if="status === 'pending'">
-          <li v-for="i in 2" :key="i" class="px-6 py-4"><UiSkeleton class="h-5 w-48" /></li>
+  <SettingsFrame :subtitle="t('settingsUi.profile.sub')" :dirty="dirty" :saving="busy === 'save'" @save="save" @discard="discard">
+    <SettingsCard v-if="you.draft.value" :title="t('settingsUi.profile.you')">
+      <SettingsRow :label="t('auth.name')" :hint="t('settingsUi.profile.nameHint')">
+        <UiInput v-model="you.draft.value.name" :label="t('auth.name')" hide-label autocomplete="name" :maxlength="120" :error="nameError" />
+      </SettingsRow>
+      <SettingsRow :label="t('auth.email')">
+        <template #hint>
+          {{ t('settingsUi.profile.emailHint') }}
+          <button type="button" class="relative text-indigo hit-44 hover:underline" @click="changing = true">{{ t('settingsUi.profile.changeEmail') }}</button>
         </template>
-        <li v-for="s in sessions" v-else :key="`${s.type}-${s.id}`" class="flex flex-wrap items-center gap-4 px-6 py-4">
-          <UiIcon :name="s.type === 'token' ? 'phone' : 'devices'" :size="22" class="text-muted" />
-          <div class="min-w-0 flex-1">
-            <p class="flex items-center gap-2 font-semibold">
-              {{ s.type === 'token' ? s.name : t('settings.browser') }}
-              <UiBadge v-if="s.current" tone="indigo">{{ t('settings.thisDevice') }}</UiBadge>
-            </p>
-            <p class="text-sm text-muted"><span dir="ltr">{{ s.ip_address ?? '—' }}</span> · {{ fmt(s.last_active_at) }}</p>
-          </div>
-          <UiButton v-if="!s.current" size="sm" variant="secondary" :loading="revoking === s.id" @click="revoke(s.type!, s.id!)">{{ t('settings.signOutDevice') }}</UiButton>
-        </li>
-      </ul>
-    </section>
+        <span class="flex min-w-0 flex-wrap items-center gap-2 md:justify-end">
+          <bdi class="min-w-0 font-medium break-all" dir="ltr">{{ session.user?.email }}</bdi>
+          <UiChip :tone="session.user?.email_verified ? 'ok' : 'warn'">{{ t(session.user?.email_verified ? 'settings.verified' : 'settings.notVerified') }}</UiChip>
+          <UiButton v-if="!session.user?.email_verified" size="sm" variant="secondary" :loading="busy === 'verify'" @click="verify">{{ t('verify.resend') }}</UiButton>
+        </span>
+      </SettingsRow>
+      <div v-if="session.user?.pending_email" class="px-4 py-3">
+        <UiAlert tone="info">
+          <i18n-t keypath="settingsUi.profile.emailPending" scope="global"><template #email><bdi class="font-medium break-all" dir="ltr">{{ session.user.pending_email }}</bdi></template></i18n-t>
+          <template #action><UiButton size="sm" variant="secondary" :loading="busy === 'cancel-email'" @click="cancelEmail">{{ t('settingsUi.profile.emailCancel') }}</UiButton></template>
+        </UiAlert>
+      </div>
+      <SettingsRow :label="t('settingsUi.profile.role')" :hint="t('settingsUi.profile.roleHint')">
+        <span class="flex min-w-0 items-center gap-2 md:justify-end"><bdi class="truncate">{{ session.workspace?.name }}</bdi><UiChip>{{ role }}</UiChip></span>
+      </SettingsRow>
+    </SettingsCard>
 
-    <div class="mt-8">
-      <UiButton variant="danger" @click="session.signOut()"><UiIcon name="logout" :size="18" />{{ t('auth.signOut') }}</UiButton>
-    </div>
+    <SettingsCard v-if="you.draft.value" :title="t('settingsUi.profile.look')" :description="t('language.hint')">
+      <SettingsRow :label="t('settings.languageLabel')">
+        <template v-if="you.changed.value.includes('locale')" #label-end><UiChip tone="info">{{ t('settingsUi.changed') }}</UiChip></template>
+        <UiSegmented v-model="you.draft.value.locale" :label="t('settings.languageLabel')" :options="languages" class="max-md:[&>*]:flex-1" />
+      </SettingsRow>
+      <SettingsRow :label="t('settingsUi.profile.theme')" :hint="t('settingsUi.profile.themeHint')" auto><UiThemePicker /></SettingsRow>
+    </SettingsCard>
+
+    <SettingsCard v-if="agent.available.value" :title="t('agentStatus.label')" :description="t('settingsUi.profile.statusSub')" padded>
+      <template #actions>{{ t('settingsUi.savedAtOnce') }}</template>
+      <SettingsChoice v-model="status" :label="t('agentStatus.label')" :options="statuses" columns :disabled="agent.saving.value">
+        <template #option="{ option }"><span class="size-2 shrink-0 rounded-pill" :class="AGENT_DOT[option.value]" aria-hidden="true" /></template>
+      </SettingsChoice>
+    </SettingsCard>
+
+    <NotificationPrefs v-if="prefs && notify.draft.value" v-model="notify.draft.value" :prefs="prefs" />
+
+    <EmailChangeModal v-model="changing" />
+
+    <template v-if="me" #aside>
+      <SettingsCard :title="t('settingsUi.profile.seen')" padded>
+        <div class="mb-3 flex items-center gap-2.5">
+          <UiAvatar :id="session.user?.id" :name="session.user?.name ?? ''" />
+          <div class="min-w-0">
+            <p class="truncate font-medium"><bdi>{{ session.user?.name }}</bdi></p>
+            <p class="text-caption text-muted">{{ role }}<template v-if="agent.available.value"> · {{ t(`agentStatus.${status}`) }}</template></p>
+          </div>
+        </div>
+        <SettingsFacts :facts="facts" />
+      </SettingsCard>
+      <SettingsNotes v-if="can('inbox.conversations.reply')" :title="t('agentStatus.label')" :items="AGENT_STATUSES.map((s) => `${t(`agentStatus.${s}`)}: ${t(`agentStatus.hint.${s}`)}`)" :href="helpUrl('agent-status', locale)" />
+    </template>
   </SettingsFrame>
 </template>

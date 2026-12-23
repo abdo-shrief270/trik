@@ -17,6 +17,7 @@
  *   picked row). With `panel` it is a real end panel instead (an invoice's lines): it folds into a drawer or sheet,
  *   opened through `v-model:aside-open`.
  * - `back`: where the phone's back arrow leads (default: the settings menu; a page below a section names its parent).
+ *   With `back-label` the parent's name also shows before the title on wider screens.
  * - `wide`: tables that need the full width.
  * - `feature` (one, or several where any is enough) and `permission`: the page of a section that is not on in this
  *   workspace, or that this role may not open, explains itself instead of drawing the slot (hidden, locked with
@@ -34,10 +35,12 @@ const props = withDefaults(defineProps<{
   panel?: boolean
   asideLabel?: string
   back?: string
+  /** The page above this one (a sub-page): its name before the title, linking to `back`. */
+  backLabel?: string
   wide?: boolean
   feature?: ShellFeature | readonly ShellFeature[]
   permission?: string
-}>(), { feature: undefined, permission: undefined, title: undefined, subtitle: undefined, dirty: undefined, saving: false, invalid: false, saveLabel: undefined, panel: false, asideLabel: undefined, back: '/settings', wide: false })
+}>(), { feature: undefined, permission: undefined, title: undefined, subtitle: undefined, dirty: undefined, saving: false, invalid: false, saveLabel: undefined, panel: false, asideLabel: undefined, back: '/settings', backLabel: undefined, wide: false })
 const emit = defineEmits<{ save: []; discard: [] }>()
 const asideOpen = defineModel<boolean>('asideOpen', { default: false })
 const { t } = useI18n()
@@ -72,6 +75,7 @@ useUnsavedGuard(() => (props.dirty ?? 0) > 0 && !props.saving)
       <NuxtLink v-if="!tablet" :to="back" class="relative -ms-1.5 grid size-8 shrink-0 place-items-center rounded-control text-indigo hit-44 hover:bg-surface-hover" :aria-label="t('settingsUi.back')">
         <UiIcon name="arrowStart" :size="18" />
       </NuxtLink>
+      <NuxtLink v-if="backLabel" :to="back" class="flex shrink-0 items-center gap-1 text-muted hover:text-ink max-md:hidden"><UiIcon name="arrowStart" :size="14" />{{ backLabel }}<span aria-hidden="true" class="ms-1">/</span></NuxtLink>
       <div class="min-w-0 flex-1 md:flex md:items-baseline md:gap-2.5">
         <h1 class="truncate font-display text-h1 font-bold tracking-[-0.01em] max-md:text-h2">{{ heading }}</h1>
         <p class="truncate text-caption text-muted"><span class="max-md:hidden">{{ subtitle }}</span><span class="md:hidden">{{ context }}</span></p>
