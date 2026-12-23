@@ -37,6 +37,37 @@ final class ScoreOrder
         private readonly WorkspaceLocale $locale,
     ) {}
 
+    /**
+     * A refusal risk estimate before the order exists (W7, the new-order form): the same rules and the seller's own
+     * weights, from the customer's history with this seller, the amount, how it is paid and the address typed so far.
+     * Nothing is stored. Without an address the address rules stay out (the form fills it later).
+     *
+     * @return array{score: RiskScore, input: RiskInput, threshold: int}
+     */
+    public function estimate(string $phoneDigits, int $total, bool $prepaid, ?Address $address): array
+    {
+        $past = $this->history->customer($phoneDigits, '00000000-0000-0000-0000-000000000000');
+        $usual = $this->history->codMedian($this->tenant->require());
+        $settings = RiskSettings::current();
+        $input = new RiskInput(
+            previousOrders: $past->orders,
+            delivered: $past->delivered,
+            refused: $past->refused,
+            cancelled: $past->cancelled,
+            unreachable: $past->unreachable,
+            codAmount: $prepaid ? 0 : $total,
+            prepaid: $prepaid,
+            usualCodAmount: $usual['median'],
+            usualSample: $usual['sample'],
+            governorateKnown: $address === null || $address->regionCode() !== null,
+            addressDeliverable: $address === null || $address->isDeliverable(),
+            addressFlagged: false,
+            hour: (int) now()->setTimezone($this->locale->timezone($this->tenant->require()))->format('G'),
+        );
+
+        return ['score' => $this->scorer->score($input, $settings->riskWeights()), 'input' => $input, 'threshold' => $settings->threshold];
+    }
+
     public function handle(string $orderId): ?RiskScore
     {
         $order = $this->orders->find($orderId);
