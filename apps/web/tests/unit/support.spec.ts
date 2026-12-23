@@ -34,6 +34,7 @@ describe('requests to support', () => {
     const link = (origin: string, path = '/settings/team') => `${origin}${path}?workspace=${workspace}&support_request=${token}`
     expect(accessRequestIn(`Please open ${link(app)}.`, app)).toEqual({ workspace, token, url: `${link(app)}.` })
     expect(accessRequestIn(link('https://app.trik.example.evil.test'), app)).toBeNull()
+    expect(accessRequestIn(link(app, '/settings/privacy'), app)?.token).toBe(token) // where support access lives now
     expect(accessRequestIn(link(app, '/settings/billing'), app)).toBeNull()
     expect(accessRequestIn(`${app}/settings/team?workspace=x&support_request=${token}`, app)).toBeNull()
     expect(accessRequestIn(`${app}/settings/team?workspace=${workspace}&support_request=short`, app)).toBeNull()

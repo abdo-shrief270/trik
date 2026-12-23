@@ -166,7 +166,7 @@ const fact = 'flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0'
             <div :class="fact"><dt class="text-muted">{{ t('support.access.now') }}</dt><dd><UiChip :tone="access.active ? 'warn' : 'mute'">{{ access.active ? t(`supportAccess.modes.${access.active.mode}`) : t('supportAccess.off') }}</UiChip></dd></div>
             <div v-if="access.active" :class="fact"><dt class="text-muted">{{ t('support.access.until') }}</dt><dd class="font-medium"><bdi>{{ when(access.active.expires_at) }}</bdi></dd></div>
           </dl>
-          <NuxtLink :to="{ path: '/settings/team', query: { workspace: ticket.workspace_id } }" class="relative mt-2 inline-block text-caption text-indigo hit-44 hover:underline">{{ t('support.access.history') }}</NuxtLink>
+          <NuxtLink :to="{ path: '/settings/privacy', query: { workspace: ticket.workspace_id }, hash: '#support' }" class="relative mt-2 inline-block text-caption text-indigo hit-44 hover:underline">{{ t('support.access.history') }}</NuxtLink>
         </UiEndPanelSection>
       </UiEndPanel>
     </template>

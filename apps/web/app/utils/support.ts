@@ -45,13 +45,13 @@ export function ticketFacts(ticket: Pick<TicketDetail, 'created_at' | 'events'>)
 
 /**
  * The access request a staff message carries: the link HQ gives them (`…/settings/team?workspace=…&support_request=…`).
- * `url` is the link as written: the card replaces it in the message. Only a link to this very app counts, so a message cannot dress another address up as one.
+ * It opens under Settings, Privacy now, and the older address leads there: both count. `url` is the link as written: the card replaces it in the message. Only a link to this very app counts, so a message cannot dress another address up as one.
  */
 export function accessRequestIn(body: string | null | undefined, origin: string): { workspace: string; token: string; url: string } | null {
   for (const text of (body ?? '').match(/https?:\/\/[^\s<>"']+/g) ?? []) {
     try {
       const url = new URL(text)
-      if (url.origin !== origin || url.pathname !== '/settings/team') continue
+      if (url.origin !== origin || !['/settings/team', '/settings/privacy'].includes(url.pathname)) continue
       const workspace = url.searchParams.get('workspace') ?? ''
       const token = /^[A-Za-z0-9]{48}/.exec(url.searchParams.get('support_request') ?? '')?.[0] ?? ''
       if (token && /^[0-9a-f-]{36}$/i.test(workspace)) return { workspace, token, url: text }
