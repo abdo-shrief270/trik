@@ -326,6 +326,12 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   there at once, also where `confirmation_ladder` is off. When the shop's own number, account or template is the trouble,
   the reminder stays the next try, and an order no message reached says `send_failed`, not "no reply" (which also counted
   against the customer's refusal risk). A reminder waits for a message that is still being sent.
+- **Found in review:** a second tap on Confirm no longer gets an order past the call its risk asked for; a customer who
+  taps Confirm after an agent asked for their address is confirmed when it arrives (the order waited for ever); a call
+  that asks for the deposit stops the reminders to confirm; a first message that waited for a number keeps to the quiet
+  hours; a message lost in the queue counts as "not sent", not as "no reply"; tapping twice on an order the team
+  confirmed is thanked once; "No WhatsApp: call" says it is the shop's number that is off; HQ's timeline still counts
+  these orders; the System Lab's "no answer" journey works with a real queue.
 - Home's setup checklist leaves out a step whose feature is off (the stores in production), so it can be finished; the
   older WhatsApp page asks before it deletes a template; "Ask the owner" comes back after its week; the assignment
   history has words for `backlog` and `branch`; a template customers reported is no longer offered for editing; texts
