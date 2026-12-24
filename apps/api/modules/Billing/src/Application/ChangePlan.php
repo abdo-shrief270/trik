@@ -250,8 +250,8 @@ final class ChangePlan
     /** Puts a redeemed code's terms on the subscription (a new code replaces the old one, which is free again if no bill used it). */
     public function takeDiscount(Subscription $sub, string $code, Discount $discount): void
     {
-        if ($sub->coupon_code !== null && $sub->coupon_code !== $code) {
-            $this->invoices->releaseUnusedCode($sub->coupon_code);
+        if ($sub->coupon_code !== null && $sub->coupon_code !== $code && ! $this->invoices->codeBilled($sub->coupon_code)) {
+            $this->invoices->releaseUnusedCode($sub->coupon_code); // on an open invoice it waits: voiding that gives it back (once)
         }
         $sub->forceFill(['coupon_code' => $code, 'coupon_kind' => $discount->kind, 'coupon_value' => $discount->value, 'coupon_cycles_left' => $discount->cyclesLeft,
             'coupon_currency' => $discount->kind === 'fixed' ? $discount->currency : null]);

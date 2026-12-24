@@ -93,6 +93,18 @@ it('gives a code back when another one takes its place before it was used', func
     expect([lcUses('FIRST'), lcUses('SECOND')])->toBe([0, 1]);
 });
 
+it('gives a replaced code back once: a second time could undo a use somebody took in between', function (): void {
+    lcCode('MONTHS', ['duration' => 'repeating', 'duration_months' => 3]);
+    lcCode('SECOND', ['value' => 20]);
+    lcStart($this->h, 'starter', ['coupon' => 'MONTHS'])->assertOk(); // on the invoice and, for the months left, on the subscription
+    $given = 0;
+    DB::listen(function ($q) use (&$given): void {
+        $given += str_starts_with($q->sql, 'delete from "billing_coupon_redemptions"') ? 1 : 0;
+    });
+    lcStart($this->h, 'starter', ['coupon' => 'SECOND'])->assertOk();
+    expect($given)->toBe(1)->and([lcUses('MONTHS'), lcUses('SECOND')])->toBe([0, 1]);
+});
+
 it('never gives back a code a paid invoice used', function (): void {
     lcCode('MONTHS', ['duration' => 'repeating', 'duration_months' => 3, 'plans' => ['starter']]);
     lcPay($this->h, lcStart($this->h, 'starter', ['coupon' => 'MONTHS'])->assertOk()->json('data.checkout.payment_id'));

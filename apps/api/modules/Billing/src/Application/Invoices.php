@@ -244,7 +244,7 @@ final class Invoices
     }
 
     /** Does an invoice that counts (open or paid) carry the code? */
-    private function codeBilled(string $code): bool
+    public function codeBilled(string $code): bool
     {
         return Invoice::query()->where('status', '!=', InvoiceStatus::Void)->where('discount', '>', 0)->get(['id', 'lines'])
             ->contains(fn (Invoice $i): bool => self::codeOf($i) === $code);
