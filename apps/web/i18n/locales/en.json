@@ -12387,6 +12387,11 @@
       "how": "Read",
       "hint": "Only from shoppers who typed a phone number"
     },
+    "settings": {
+      "what": "Confirmation settings",
+      "how": "Read and update",
+      "hint": "Turn automatic confirmation on or off, and send a confirmation again"
+    },
     "workspace": "Connect it to",
     "to": "It connects to {workspace}.",
     "button": "Connect to Trik",

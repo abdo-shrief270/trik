@@ -110,7 +110,7 @@ msgstr ""
 #: includes/orders.php:274
 #: includes/page.php:41
 #: includes/page.php:111
-#: includes/page.php:435
+#: includes/page.php:436
 msgid "Trik can't be reached right now"
 msgstr ""
 
@@ -170,7 +170,7 @@ msgstr ""
 
 #: includes/page.php:92
 #: includes/page.php:130
-#: includes/page.php:210
+#: includes/page.php:211
 msgid "Open Trik"
 msgstr ""
 
@@ -219,6 +219,7 @@ msgid "Orders"
 msgstr ""
 
 #: includes/page.php:153
+#: includes/page.php:156
 msgid "Read and update"
 msgstr ""
 
@@ -232,7 +233,7 @@ msgid "Read"
 msgstr ""
 
 #: includes/page.php:155
-#: includes/page.php:278
+#: includes/page.php:279
 msgid "Carts left behind"
 msgstr ""
 
@@ -240,250 +241,258 @@ msgstr ""
 msgid "Only from shoppers who typed a phone number"
 msgstr ""
 
-#: includes/page.php:161
+#: includes/page.php:156
+msgid "Confirmation settings"
+msgstr ""
+
+#: includes/page.php:156
+msgid "Turn automatic confirmation on or off, and send a confirmation again"
+msgstr ""
+
+#: includes/page.php:162
 msgid "Connect to Trik"
 msgstr ""
 
-#: includes/page.php:163
+#: includes/page.php:164
 msgid "I have a key"
 msgstr ""
 
-#: includes/page.php:168
+#: includes/page.php:169
 msgid "Store API key"
 msgstr ""
 
-#: includes/page.php:170
+#: includes/page.php:171
 msgid "From Trik › Settings › Stores › your store › API keys, with carts:write, pages:read and pages:write. Leave empty to keep the saved key."
 msgstr ""
 
-#: includes/page.php:171
+#: includes/page.php:172
 msgid "Trik API address"
 msgstr ""
 
-#: includes/page.php:173
+#: includes/page.php:174
 msgid "Save"
 msgstr ""
 
 #. translators: %s: the day, e.g. "Thursday 24 December".
-#: includes/page.php:209
+#: includes/page.php:210
 #, php-format
 msgid "Today, %s"
 msgstr ""
 
-#: includes/page.php:217
+#: includes/page.php:218
 msgid "Orders today"
 msgstr ""
 
-#: includes/page.php:217
+#: includes/page.php:218
 msgid "cash on delivery"
 msgstr ""
 
 #. translators: %s: a number of orders the customers confirmed themselves.
-#: includes/page.php:219
+#: includes/page.php:220
 #, php-format
 msgid "%s without a person"
 msgstr ""
 
-#: includes/page.php:220
+#: includes/page.php:221
 msgid "Confirmed"
 msgstr ""
 
 #. translators: %s: how long the oldest order has waited, e.g. "2 h".
-#: includes/page.php:222
+#: includes/page.php:223
 #, php-format
 msgid "oldest: %s"
 msgstr ""
 
-#: includes/page.php:223
-#: includes/page.php:228
+#: includes/page.php:224
+#: includes/page.php:229
 msgid "Needs a call"
 msgstr ""
 
-#: includes/page.php:224
+#: includes/page.php:225
 msgid "Cancelled before shipping"
 msgstr ""
 
-#: includes/page.php:229
+#: includes/page.php:230
 msgid "Open all in Trik"
 msgstr ""
 
-#: includes/page.php:232
+#: includes/page.php:233
 msgid "Nobody to call now."
 msgstr ""
 
-#: includes/page.php:250
-#: includes/page.php:363
+#: includes/page.php:251
+#: includes/page.php:364
 msgid "Connection"
 msgstr ""
 
-#: includes/page.php:252
+#: includes/page.php:253
 msgid "No orders yet"
 msgstr ""
 
 #. translators: %s: how long ago, e.g. "4 minutes".
-#: includes/page.php:255
+#: includes/page.php:256
 #, php-format
 msgid "Last order %s ago"
 msgstr ""
 
-#: includes/page.php:257
-#: includes/page.php:364
+#: includes/page.php:258
+#: includes/page.php:365
 msgid "Store"
 msgstr ""
 
-#: includes/page.php:257
-#: includes/page.php:324
-#: includes/page.php:364
+#: includes/page.php:258
+#: includes/page.php:325
+#: includes/page.php:365
 msgid "Connected"
 msgstr ""
 
-#: includes/page.php:263
-#: includes/page.php:269
-#: includes/page.php:367
+#: includes/page.php:264
+#: includes/page.php:270
+#: includes/page.php:368
 msgid "Automatic confirmation"
 msgstr ""
 
-#: includes/page.php:267
+#: includes/page.php:268
 msgid "Choose the message"
 msgstr ""
 
-#: includes/page.php:280
+#: includes/page.php:281
 msgid "This week"
 msgstr ""
 
 #. translators: %s: a number of shoppers.
-#: includes/page.php:282
+#: includes/page.php:283
 #, php-format
 msgid "%s came back and ordered"
 msgid_plural "%s came back and ordered"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/page.php:311
+#: includes/page.php:312
 msgid "good quality"
 msgstr ""
 
-#: includes/page.php:312
+#: includes/page.php:313
 msgid "medium quality"
 msgstr ""
 
-#: includes/page.php:313
+#: includes/page.php:314
 msgid "low quality"
 msgstr ""
 
-#: includes/page.php:326
+#: includes/page.php:327
 msgid "Disconnected"
 msgstr ""
 
-#: includes/page.php:328
+#: includes/page.php:329
 msgid "Connect"
 msgstr ""
 
-#: includes/page.php:348
+#: includes/page.php:349
 msgid "Your WhatsApp number is disconnected."
 msgstr ""
 
 #. translators: %s: a time today, e.g. "10:42".
-#: includes/page.php:351
+#: includes/page.php:352
 #, php-format
 msgid "Your WhatsApp number was disconnected at %s."
 msgstr ""
 
 #. translators: %s: a day and a time, e.g. "23 December, 10:42".
-#: includes/page.php:354
+#: includes/page.php:355
 #, php-format
 msgid "Your WhatsApp number was disconnected on %s."
 msgstr ""
 
 #. translators: %s: a number of orders.
-#: includes/page.php:359
+#: includes/page.php:360
 #, php-format
 msgid "%s order is waiting. It goes out by itself when the number is back."
 msgid_plural "%s orders are waiting. They go out by themselves when it is back."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/page.php:361
+#: includes/page.php:362
 msgid "New orders are not being confirmed"
 msgstr ""
 
-#: includes/page.php:362
+#: includes/page.php:363
 msgid "Connect again"
 msgstr ""
 
-#: includes/page.php:367
+#: includes/page.php:368
 msgid "Waiting"
 msgstr ""
 
-#: includes/page.php:367
+#: includes/page.php:368
 msgid "Off"
 msgstr ""
 
-#: includes/page.php:368
+#: includes/page.php:369
 msgid "Meanwhile"
 msgstr ""
 
 #. translators: %s: how long, e.g. "4 hours".
-#: includes/page.php:371
+#: includes/page.php:372
 #, php-format
 msgid "Orders that wait more than %s move to \"Needs a call\", so your team can phone."
 msgstr ""
 
 #. translators: %s: a number of orders.
-#: includes/page.php:375
+#: includes/page.php:376
 #, php-format
 msgid "See the %s order"
 msgid_plural "See the %s orders"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/page.php:384
+#: includes/page.php:385
 msgid "In your shop"
 msgstr ""
 
-#: includes/page.php:385
+#: includes/page.php:386
 msgid "\"Confirm on WhatsApp\" after checkout"
 msgstr ""
 
-#: includes/page.php:385
+#: includes/page.php:386
 msgid "On the thank-you page of cash on delivery orders"
 msgstr ""
 
-#: includes/page.php:386
+#: includes/page.php:387
 msgid "WhatsApp button"
 msgstr ""
 
-#: includes/page.php:386
+#: includes/page.php:387
 msgid "\"Ask us on WhatsApp\" at the corner of every page"
 msgstr ""
 
-#: includes/page.php:416
+#: includes/page.php:417
 msgid "That didn't work. Try again."
 msgstr ""
 
-#: includes/page.php:432
+#: includes/page.php:433
 msgid "Someone changed these settings a moment ago. Look again."
 msgstr ""
 
-#: includes/page.php:433
+#: includes/page.php:434
 msgid "Choose the message in Trik first, then turn it on."
 msgstr ""
 
-#: includes/page.php:434
+#: includes/page.php:435
 msgid "This key can't change settings. Connect again."
 msgstr ""
 
-#: includes/page.php:446
+#: includes/page.php:447
 msgid "Disconnect this shop from Trik? New orders are no longer confirmed on WhatsApp."
 msgstr ""
 
 #. translators: %s: the name of the workspace in Trik.
-#: includes/page.php:452
+#: includes/page.php:453
 #, php-format
 msgid "Connected to %s"
 msgstr ""
 
-#: includes/page.php:455
+#: includes/page.php:456
 msgid "Disconnect"
 msgstr ""
 
@@ -524,7 +533,7 @@ msgid "Ask us on WhatsApp"
 msgstr ""
 
 #. translators: %s: a number of days (brief).
-#: includes/words.php:38
+#: includesords.php:38
 #, php-format
 msgid "%s d"
 msgid_plural "%s d"
@@ -532,7 +541,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a number of days.
-#: includes/words.php:40
+#: includesords.php:40
 #, php-format
 msgid "%s day"
 msgid_plural "%s days"
@@ -540,7 +549,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a number of hours (brief).
-#: includes/words.php:45
+#: includesords.php:45
 #, php-format
 msgid "%s h"
 msgid_plural "%s h"
@@ -548,7 +557,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a number of hours.
-#: includes/words.php:47
+#: includesords.php:47
 #, php-format
 msgid "%s hour"
 msgid_plural "%s hours"
@@ -556,7 +565,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a number of minutes (brief).
-#: includes/words.php:51
+#: includesords.php:51
 #, php-format
 msgid "%s min"
 msgid_plural "%s min"
@@ -564,41 +573,41 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a number of minutes.
-#: includes/words.php:53
+#: includesords.php:53
 #, php-format
 msgid "%s minute"
 msgid_plural "%s minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/words.php:148
+#: includesords.php:148
 msgid "What your customer sees"
 msgstr ""
 
-#: includes/words.php:152
+#: includesords.php:152
 msgid "Hi Mona 👋 we got your order #1041:"
 msgstr ""
 
-#: includes/words.php:153
+#: includesords.php:153
 msgid "Cotton sheet set × 2"
 msgstr ""
 
-#: includes/words.php:156
+#: includesords.php:156
 msgid "<b>Total EGP 480</b>, cash on delivery."
 msgstr ""
 
-#: includes/words.php:161
+#: includesords.php:161
 msgid "Shall we ship it?"
 msgstr ""
 
-#: includes/words.php:163
+#: includesords.php:163
 msgid "Confirm"
 msgstr ""
 
-#: includes/words.php:164
+#: includesords.php:164
 msgid "Change something"
 msgstr ""
 
-#: includes/words.php:165
+#: includesords.php:165
 msgid "Cancel"
 msgstr ""
