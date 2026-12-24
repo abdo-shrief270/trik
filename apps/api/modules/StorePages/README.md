@@ -62,5 +62,5 @@ the message: `HandleOrderCode` tries again for about 25 minutes.
   an order's own customer, and 5 test messages an hour to any phone (the text is fixed). It can't read phones, addresses, chats or
   another store. It can turn confirmations off: that is in the audit log, and the summary shows it.
 - **Revoking:** Settings › Stores › the store › API keys, or disconnecting the store (both at once: every request looks the key up).
-- **In the workspace's audit log** (no phone, no key): `store_pages.settings_changed` (which fields), `store_pages.sent_again`,
-  `store_pages.test_sent`, each with the store, the channel and the actor (the key's prefix, or the platform's user id).
+- **In the workspace's audit log** (no phone, no key): `commerce.page_settings_changed` (which fields), `commerce.page_sent_again`,
+  `commerce.page_test_sent`, each with the store, the channel and the actor (the key's prefix, or the platform's user id).

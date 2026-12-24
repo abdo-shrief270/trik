@@ -43,7 +43,7 @@ final class StoreWrites
         StoreLimits::hit("send-again:store:{$store->id}", (int) config('store_pages.send_again_per_store_hour', 120), 3600);
 
         $result = $this->engine->remindNow($order->id);
-        $this->audit->workspace($caller->workspaceId, 'store_pages.sent_again', null, null, [...self::who($caller), 'order_id' => $order->id, 'result' => $result]);
+        $this->audit->workspace($caller->workspaceId, 'commerce.page_sent_again', null, null, [...self::who($caller), 'order_id' => $order->id, 'result' => $result]);
 
         return ['result' => $result];
     }
@@ -60,7 +60,7 @@ final class StoreWrites
 
         $sent = $this->test->handle($number['id'], $phone, $request, null, 'phone');
         $this->stores->markTested($store->id);
-        $this->audit->workspace($caller->workspaceId, 'store_pages.test_sent', null, null, [...self::who($caller), 'message_id' => $sent['message_id']]);
+        $this->audit->workspace($caller->workspaceId, 'commerce.page_test_sent', null, null, [...self::who($caller), 'message_id' => $sent['message_id']]);
 
         return $sent;
     }

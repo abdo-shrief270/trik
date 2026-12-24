@@ -271,7 +271,7 @@ describe('orders', function (): void {
         storePages($this->key, 'POST', 'orders/1041/send-again', [], $once)->assertStatus(202)->assertJsonPath('data.result', 'sent');
         storePages($this->key, 'POST', 'orders/1041/send-again', [], $once)->assertStatus(202)->assertHeader('Idempotent-Replayed', 'true');
         expect($sent())->toBe(2);
-        $audit = json_decode((string) auditRow($this->ws, 'store_pages.sent_again')->data, true);
+        $audit = json_decode((string) auditRow($this->ws, 'commerce.page_sent_again')->data, true);
         expect($audit)->toMatchArray(['store_id' => $this->store->id, 'channel' => 'woocommerce', 'order_id' => $order, 'result' => 'sent'])
             ->and($audit['actor']['type'])->toBe('store_key')->and($audit['actor']['label'])->toBe(substr($this->key, 0, 17))
             ->and(json_encode($audit))->not->toContain($this->key);
@@ -320,7 +320,7 @@ describe('settings', function (): void {
             ->assertJsonPath('data.ladder', ['quiet_hours' => '22:00-09:00', 'stop_on_reply' => true]);
         expect(inWs($this->ws, fn () => Store::query()->findOrFail($this->store->id)->setting('write_status')))->toBeFalse()
             ->and(inWs($this->ws, fn () => Store::query()->findOrFail($this->store->id)->setting('write_address')))->toBeTrue();
-        $audit = json_decode((string) auditRow($this->ws, 'store_pages.settings_changed')->data, true);
+        $audit = json_decode((string) auditRow($this->ws, 'commerce.page_settings_changed')->data, true);
         expect($audit['changed'])->toBe(['remind_after', 'quiet_hours', 'tag_when_confirmed'])->and($audit['channel'])->toBe('woocommerce');
 
         // no reminder at all, and back
@@ -371,7 +371,7 @@ describe('a test message', function (): void {
         storePages($this->key, 'POST', 'test-message', ['phone' => 'nope'], sendAgainKey())->assertUnprocessable()->assertJsonStructure(['errors' => ['phone']]);
         storePages($this->key, 'POST', 'test-message', ['phone' => '01099999999'], sendAgainKey())->assertStatus(202)->assertJsonPath('data.test', false);
         expect(inWs($this->ws, fn () => Message::query()->sole()->contact_phone))->toBe('201099999999')
-            ->and((string) auditRow($this->ws, 'store_pages.test_sent')->data)->not->toContain('1099999999');
+            ->and((string) auditRow($this->ws, 'commerce.page_test_sent')->data)->not->toContain('1099999999');
         storePages($this->key, 'GET', 'summary')->assertOk()->assertJsonPath('data.setup.test', true);
 
         foreach (range(1, 3) as $i) {

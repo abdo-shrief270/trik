@@ -122,7 +122,7 @@ final class PageSettings
             throw Problem::make(409, 'settings-changed', 'Someone changed these settings after you opened them. Look at them again before you save.', ['current' => $this->show($now)]);
         }
         if ($changed !== []) {
-            $this->audit->workspace($caller->workspaceId, 'store_pages.settings_changed', null, null, [...StoreWrites::who($caller), 'changed' => $changed]);
+            $this->audit->workspace($caller->workspaceId, 'commerce.page_settings_changed', null, null, [...StoreWrites::who($caller), 'changed' => $changed]);
         }
 
         return $this->show($now);

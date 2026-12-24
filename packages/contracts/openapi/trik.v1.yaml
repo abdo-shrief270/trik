@@ -19184,7 +19184,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
-      description: 'Only the fields sent change; the rules are the app''s own (`PUT /confirmation/settings`). 409 `settings-changed` with the settings now (`current`) when somebody changed them since `expected_revision`. 422 with the errors by field; `template-language-not-approved`. 503 `templates-unavailable` when a new template can''t be checked. In the workspace''s audit log with the channel and who inside the store (`store_pages.settings_changed`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      description: 'Only the fields sent change; the rules are the app''s own (`PUT /confirmation/settings`). 409 `settings-changed` with the settings now (`current`) when somebody changed them since `expected_revision`. 422 with the errors by field; `template-language-not-approved`. 503 `templates-unavailable` when a new template can''t be checked. In the workspace''s audit log with the channel and who inside the store (`commerce.page_settings_changed`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
       requestBody:
         required: true
         content:
@@ -19271,7 +19271,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
-      description: 'By the rules of the board''s reminder. `skipped`: it no longer waits for the customer, was paid online, confirmations are off, or there is no number to send from. At most 3 an hour per order and 120 per store. In the audit log (`store_pages.sent_again`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      description: 'By the rules of the board''s reminder. `skipped`: it no longer waits for the customer, was paid online, confirmations are off, or there is no number to send from. At most 3 an hour per order and 120 per store. In the audit log (`commerce.page_sent_again`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
       parameters:
       - in: path
         name: external_id
@@ -19321,7 +19321,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
-      description: 'The app''s own test message, to the phone given, from the number confirmations go out from. At most 5 an hour per store. 409 `whatsapp-not-connected`. Finishes the last step of `setup`. In the audit log without the phone (`store_pages.test_sent`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      description: 'The app''s own test message, to the phone given, from the number confirmations go out from. At most 5 an hour per store. 409 `whatsapp-not-connected`. Finishes the last step of `setup`. In the audit log without the phone (`commerce.page_test_sent`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
       parameters:
       - $ref: '#/components/parameters/IdempotencyKeyRequired'
       requestBody:

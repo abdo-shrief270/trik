@@ -29,8 +29,8 @@ const keyOpen = ref(false)
 const keyName = ref('')
 const keyScopes = ref<Record<string, boolean>>(Object.fromEntries(KEY_SCOPES.map((s) => [s, s.startsWith('orders')])))
 /** What a key can do, where Trik's pages inside the store are on for this workspace; without them the two scopes open nothing. */
-const { enabled: featureOn } = useFeatures()
-const scopeChoices = computed(() => KEY_SCOPES.filter((s) => !s.startsWith('pages:') || featureOn('store_pages')))
+const { optIn } = useFeatures()
+const scopeChoices = computed(() => KEY_SCOPES.filter((s) => !s.startsWith('pages:') || optIn('store_pages')))
 const busy = ref<string | null>(null)
 async function createKey() {
   const scopes = scopeChoices.value.filter((s) => keyScopes.value[s])

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /* Helpers shared by the store pages tests (required, not a test file). */
 
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Addresses\Domain\Address;
@@ -59,5 +59,5 @@ function sendAgainKey(): array
 /** @return object|null the newest row of the workspace's audit log for this action */
 function auditRow(string $ws, string $action): ?object
 {
-    return inWs($ws, fn () => DB::connection(config('database.default'))->table('workspaces_audit_events')->where('action', $action)->orderByDesc('created_at')->first());
+    return inWs($ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $ws)->where('action', $action)->orderByDesc('created_at')->first());
 }
