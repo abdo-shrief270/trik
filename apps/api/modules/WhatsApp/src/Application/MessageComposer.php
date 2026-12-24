@@ -138,7 +138,7 @@ final class MessageComposer
             return StockReplies::productCard($product, null, $language, $body);
         }
         if ($product['url'] === null || ! str_starts_with($product['url'], 'https://')) {
-            throw Problem::unprocessable('product-has-no-link', 'This product has no https page to link to. Link a Meta catalogue to the number to send it as a catalogue card.');
+            throw Problem::unprocessable('product-has-no-link', 'This product has no price and no web page (https) to send. Add one of them on the Products page, or in your store if the product comes from there.');
         }
         $price = $product['price'] === null ? null : WorkspaceLocale::money($product['price'], $product['currency'] ?? 'EGP', $language);
         $text = $body ?? trim(mb_substr($product['title'], 0, 900).($price !== null ? "\n".$price : ''));
