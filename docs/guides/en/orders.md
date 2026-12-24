@@ -2,7 +2,7 @@
 title: Orders
 description: Find any order, add an order taken by phone or chat, fix its address, set its owner and note, and follow it until delivery.
 order: 10
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Orders
@@ -19,7 +19,8 @@ confirmation agents edit them; marketers and read-only members only look.
 ## Find an order
 
 1. Open **Orders**. The newest orders come first, with **Order**, **Date**, **Customer** (and the items), **City**,
-   **Total**, **Payment**, **Status** and **Courier**.
+   **Total**, **Payment**, **Status** and **Courier**. On a smaller screen the payment is under the total and the courier
+   under the status.
 2. To find one order, type in the search box at the top: an order number, a name, a phone or a tracking number, at least
    2 characters. If your role sees phone numbers hidden, a phone finds nothing: use the others.
 3. To narrow the list, use the side panel (on a phone or tablet, the button at the start of the top bar). Each choice
@@ -147,6 +148,10 @@ Shipping, delivery and refusal come from your store when your courier updates it
 
 Connect your store and new orders arrive by themselves (**Connect a store**), or add an order you took by
 chat or phone (**New order**).
+
+### "We couldn't read your shop's currency, so you can't type amounts yet."
+
+Trik waits instead of guessing the decimals. Choose **Try again**. The same message can show wherever you type an amount.
 
 ### "A delivery address needs the governorate, the area and the street."
 

@@ -2,7 +2,7 @@
 title: The call queue
 description: Take the next customer to call, dial with one tap, and record how the call went, without two people calling the same customer.
 order: 6.5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # The call queue
@@ -56,7 +56,7 @@ Under **How did it go?**, choose one result. On a computer, keys **1** to **6** 
 |---|---|
 | **Confirmed** | The order is confirmed (or, if it waits for a deposit, it stays until the deposit arrives). |
 | **No answer** | The call goes back to the queue and comes back after the time set in **Try again after**. After the last try it closes as **Unreachable**; the order stays in **Needs a call** for you to decide. |
-| **Call back later** | Fill in **Call back at** first (within 14 days). The call comes back then, at the top of the queue. |
+| **Call back later** | Fill in **Call back at** first (within 14 days, in your shop's time). The call comes back then, at the top of the queue. |
 | **Wrong number** | The call closes. Fix the number on the order or cancel it. |
 | **Cancelled** | The order is cancelled. |
 | **Never ordered** | The order is cancelled as a fake order. |

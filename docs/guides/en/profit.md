@@ -55,7 +55,7 @@ If you pay for something in another currency, choose **Add a rate** under **Exch
 - An order's page, the order in a chat, and the **Net profit** column of the orders list.
 
 Until you enter a product cost, all of them show "–" instead of a number: sales without costs are not a profit. Choose the
-"–" or **Add product costs** to enter them.
+"–" or **Add product costs** to enter them. A report doesn't compare with an earlier period that had no costs either.
 
 | The order | What counts |
 |---|---|

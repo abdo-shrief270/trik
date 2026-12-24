@@ -2,7 +2,7 @@
 title: Billing and codes
 description: Read a workspace's subscription, usage, invoices, credit and currency, extend a trial, grant credit, apply a code, and create or stop partner and promotion codes.
 order: 13
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Billing and codes
@@ -33,7 +33,7 @@ Amounts are in the currency the workspace is billed in. Lab workspaces are never
 |---|---|
 | **Subscription** | The status (**Trial**, **Active**, **Past due**, **Cancelled**, **Trial ended**), the plan and whether it is monthly or annual, when the trial or the term ends, a change that is waiting, the code in use, the open invoice, and the orders counted this period against the plan's bundle. **Full access** or **Limited** says what the seller can do: **Limited** means they cannot start new campaigns; orders still arrive and are confirmed. |
 | **Invoices** | The newest 24, with what each is for, its total (and what was paid from credit) and the amount still due. |
-| **Credit** | The balance, every grant (with its reason and who gave it) and every use on an invoice. Credit pays open invoices first, then the next ones. |
+| **Credit** | The balance, every grant (with its reason and who gave it) and every use on an invoice. A late payment on a replaced invoice, or more than was left on one, lands here by itself. Credit pays open invoices first, then the next ones. |
 | **Payments** | The newest 20 attempts: a checkout or the saved method, and the gateway's failure code when one failed. |
 | **Currency** | What the workspace is billed in and why, its country, and the countries of its WhatsApp numbers. |
 | **Code** and **Saved payment methods** | The code in use, and the brand and last 4 digits of the saved card. |
@@ -53,7 +53,8 @@ Use it when a seller needs more time to connect their number or store before pay
 2. Enter **Days** (1 to 90) and the **Reason**, then confirm with your authenticator code.
 
 On a running trial the days are added to its end. On a trial that ended without a plan, the trial reopens for that many
-days from now and the workspace gets full access back. A workspace that already paid for a plan cannot go back to a
+days from now and the workspace gets full access back. If the seller had picked a plan at a checkout they left, that plan is
+billed when it ends. A workspace that already paid for a plan cannot go back to a
 trial: grant credit instead.
 
 ## Grant credit
@@ -74,7 +75,7 @@ in the reason.
 2. Enter the **Code** exactly as on the **Coupons** page, and the **Reason**, then confirm.
 
 The code's own rules apply (its plans, expiry and maximum uses), and it replaces the code the workspace had. A code
-works once per workspace.
+works once per workspace; one that no invoice used is free again.
 
 ## Change the billing currency (owner)
 

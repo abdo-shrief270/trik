@@ -28,7 +28,8 @@ card **Your plan** shows how many days are left and the day the trial ends.
 - Choose a plan during the trial and nothing is charged that day: the plan starts when the trial ends, and the first
   invoice comes then. To pay at once instead, tick **Start now and end the trial** when you confirm.
 - If you leave the payment page without paying, the trial goes on. The plan you chose last starts when the trial ends, and
-  a discount code you typed is used on that first invoice.
+  a discount code you typed is used on that first invoice. If the code isn't for that plan it comes off, and you can type it
+  again for another one.
 - Trik emails the owners 3 days and 1 day before the trial ends, and when it ends.
 
 ### What happens when the trial ends without a plan
@@ -132,7 +133,8 @@ overdue you cannot change the plan: pay first.
 3. On an invoice that is **To pay**, owners choose **Pay now** to go to the payment page.
 
 Invoices are due 7 days after they are issued. If Trik support gave your workspace credit, it pays your next invoices
-first and shows as **Paid from credit**.
+first and shows as **Paid from credit**. So does money you paid on an invoice that was replaced meanwhile, or over what was left
+on it: it is never lost.
 
 <a id="organisation-invoices"></a>
 
@@ -170,8 +172,8 @@ Changed your mind before that day? Choose **Resume plan** under **Your plan**. A
 ### "We do not know this code. Check the spelling."
 
 Type the code exactly as you received it. Other messages say what is wrong: the code expired, was used as many times
-as it allows, does not work with the plan you chose, or was already used by this workspace (a code works once per
-workspace).
+as it allows, does not work with the plan you chose, is in another currency than your bills, or was already used by this
+workspace. A code works once per workspace, but one that no invoice used can be typed again.
 
 ### "Pay the open invoice first, then change the plan."
 

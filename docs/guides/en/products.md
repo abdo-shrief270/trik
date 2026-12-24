@@ -52,8 +52,9 @@ filled in.
 3. Tick what you want to send, up to 10 products, then choose **Send**. To send a whole collection, choose **Send** next to
    its name.
 
-One product goes as a card. Several, or a collection, go as a list the customer picks from. Only active products in stock
-are offered. The button shows if your plan has selling in chat and lists in messages.
+One product goes as a card. Several, or a collection, go as a list the customer picks from. A list leaves out products
+without a price or out of stock, and holds the first 10 of a bigger collection: Trik says so before you send, and how many
+went after. Only active products in stock are offered. The button shows if your plan has selling in chat and lists in messages.
 
 <a id="stock-alerts"></a>
 
@@ -95,9 +96,10 @@ Delivery fees for these orders are in **Settings** › **Shipping**, under **Shi
 
 Products synced from a store are read-only in Trik.
 
-### "This product has no price or web page to send. Add one on the Products page."
+### "This product has no price and no web page, so it can't be sent."
 
-A card needs a price, or a link to the product's page. Add one, then send it again.
+A card needs a price, or a link to the product's page. Add one in **Products**, or in your store if the product comes from
+there, then send it again.
 
 ### "back in stock, waiting for them to write"
 

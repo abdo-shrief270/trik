@@ -161,6 +161,7 @@ The order is flagged on the board and its page. For a repeated order, **When one
 If your plan has it, under **Add-on offer**:
 
 1. Choose **Add an offer** and fill in **Item**, **SKU** and **Price (EGP)**. You can add up to 3.
+   The price can't have more decimals than your currency has.
 2. Turn on **Offer an add-on**, then **Save the rules**.
 
 Right after a customer confirms on WhatsApp, Trik offers the first item the order doesn't already have, with two
