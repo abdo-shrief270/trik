@@ -265,6 +265,17 @@ the cache moves, and it moves in a separate, reversible step.
    (the old cache) can go: check it holds only cache keys
    (`redis-cli --user admin --askpass -n 1 --scan | grep -v -- '-cache-' | wc -l` prints 0), then `-n 1 FLUSHDB` as admin.
 
+**If step 5 goes wrong** (redis-queue doesn't become healthy, or the counts are lower), go back to the single Redis before step 6.
+Plain `docker start` on purpose: `docker compose up` or `start` would bring redis-queue back on the same volume.
+
+```bash
+docker compose stop -t 60 redis-queue redis-cache     # first: never two servers on the volume
+docker start trik-redis-1
+docker start trik-worker-1 trik-worker-2 trik-lab-worker-1 trik-scheduler-1     # the names in `docker ps -a`
+```
+
+The app then runs as before step 3, but the new files are on the disk: the box above still applies until the cutover is done.
+
 **Rolling back.** After step 7: `redis_cache_split: false`, flush database 1 of the queue instance first if it still holds
 the old cache (stale values otherwise), Ansible `--tags app`, `docker compose up -d`. After step 6, back to the single
 Redis: stop the consumers, `docker compose stop -t 60 redis-queue`, run Ansible from the commit before #361 (`--tags app`),
