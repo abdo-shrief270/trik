@@ -15,15 +15,15 @@
     "vue": "^3.5.47"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261214.1",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@fontsource-variable/cairo": "^5.3.1",
     "@fontsource-variable/geist": "^5.3.1",
     "@types/node": "^26.6.12",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "typescript": "^6.0.3",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.2",
-    "wrangler": "^4.175.0"
+    "vue-tsc": "^3.4.4",
+    "wrangler": "^4.176.1"
   }
 }
