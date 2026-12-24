@@ -68,6 +68,9 @@ meta_webhook_verify_token: ""
 meta_messaging_verify_token: ""
 # Google Ads API access (only with profit_ad_spend_driver: live in vars.yml)
 profit_google_ads_developer_token: ""
+# "Connect WhatsApp" in the app (feature whatsapp_onboarding): the 360dialog partner account's id and Partner API key
+d360_partner_id: ""
+d360_partner_api_key: ""
 # The AI assistant (only with ai_provider: anthropic in vars.yml); empty until it is turned on
 anthropic_api_key: ""
 
@@ -83,6 +86,9 @@ mail_from_address: no-reply@trik.chat
 shopify_client_id: ""
 shopify_client_secret: ""
 shopify_previous_client_secret: ""
+# Google Sheets (feature commerce_sheets): Trik's OAuth client in Google Cloud. Empty until it exists.
+google_sheets_client_id: ""
+google_sheets_client_secret: ""
 
 # System Lab (ADR 0014): the secret that signs synthetic Shopify webhooks for lab shops. Set it before rotating APP_KEY
 # (otherwise it is derived from it and changes with it). Generate with the openssl line at the top. Lab numbers' webhook

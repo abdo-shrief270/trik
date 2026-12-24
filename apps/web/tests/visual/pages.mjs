@@ -39,7 +39,7 @@ export const WEB = [
   ['settings-whatsapp-connect', '/settings/whatsapp?connect=1'], ['settings-whatsapp-edit', '/settings/whatsapp'], ['settings-whatsapp-test-message', '/settings/whatsapp'],
   ['settings-whatsapp-templates', '/settings/whatsapp?tab=templates'], ['settings-whatsapp-template-new', '/settings/whatsapp?tab=templates&template=new'], ['settings-whatsapp-template-invalid', '/settings/whatsapp?tab=templates&template=new'],
   ['settings-whatsapp-template-rejected', `/settings/whatsapp?tab=templates&template=${waTemplateId('winter_offer_ar')}`],
-  ['settings-whatsapp-library', '/settings/whatsapp?tab=library'], ['settings-whatsapp-library-use', '/settings/whatsapp?tab=library'],
+  ['settings-whatsapp-delete', '/settings/whatsapp?tab=templates'], ['settings-whatsapp-library', '/settings/whatsapp?tab=library'], ['settings-whatsapp-library-use', '/settings/whatsapp?tab=library'],
   // click-to-chat (#139, #243): the links with their numbers, a new link, a QR code, the website button
   ['settings-chat-links', '/settings/chat-links'], ['settings-chat-links-new', '/settings/chat-links'], ['settings-chat-links-qr', '/settings/chat-links'], ['settings-chat-links-button', '/settings/website-chat'],
   // reports and costs (#140–#145, #133–#136, #125, #226, #227): the dashboard, the funnel, the team, campaign results and
@@ -127,7 +127,9 @@ export const WEB_STATES = {
   parts: ['campaign', 'campaigns'],
   // WhatsApp: the screen as it was (Connect WhatsApp not turned on), one number, and the provider return while it
   // connects, refused (the number is on WhatsApp elsewhere), over the plan, and connected (the test-message step)
-  walegacy: ['settings-whatsapp', 'whatsapp-problems'],
+  walegacy: ['settings-whatsapp', 'whatsapp-problems', 'settings-whatsapp-delete'],
+  // the stores feature is off (production's default): Home's setup checklist has no store step, nor the guided setup
+  nostores: ['home', 'setup'],
   wasingle: ['settings-whatsapp', 'inbox', 'settings-whatsapp-connect'],
   waconnecting: ['settings-whatsapp-return'],
   wafailed: ['settings-whatsapp-return'],

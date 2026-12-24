@@ -83,8 +83,8 @@ When a message can't be sent, no order is forgotten:
   **Needs a call** at the usual time, with **Message failed: call**, and it doesn't count against the customer in the refusal
   risk.
 - No WhatsApp number is connected: Trik tries every 30 minutes, and sends the message by itself once a number is back
-  (after your quiet hours, if you set them). At the time an unanswered order would move, it goes to **Needs a call** with
-  **Your number is off: call**.
+  (after your quiet hours, if you set them). If none is back by the time an unanswered order would move (4 hours with the rules
+  Trik starts with), it goes to **Needs a call** with **Your number is off: call**.
 
 A customer can still tap **Confirm** after the order moved to **Needs a call**: it counts. Only an order
 your [risk line](./confirmation-rules.md#risk-actions) sent to a call stays there until your team calls, or sends a reminder. Every message and call is
@@ -190,7 +190,7 @@ The order page and the order panel on the board show the confirmation under **Wh
 |---|---|
 | **Waiting to send** | The message is queued and goes out in seconds, or Trik waits for a connected number and tries every 30 minutes. |
 | **Sent, waiting for the customer** | The message (or a reminder) was sent. |
-| **Needs a call** | No answer after the reminders, or the customer asked for a change: a person takes over. |
+| **Needs a call** | No answer after the reminders, the message couldn't be sent, the customer asked for a change, or a check wants a person: a person takes over. |
 | **Done** | Settled: see **Outcome**. |
 | **Waiting for the customer's address** | Trik asked for the address in the chat. |
 | **Waiting for what the customer wants to change** | The customer tapped Change, and Trik asked what to change. |
@@ -198,7 +198,7 @@ The order page and the order panel on the board show the confirmation under **Wh
 | **Skipped** | No message was sent for this order. |
 
 **Outcome**: **Customer confirmed**, **Customer cancelled**, **Customer asked for a change**, **No reply**,
-**Settled by the team**, **Address needs fixing**, **No WhatsApp number**, **Message could not be sent**,
+**Settled by the team**, **Address needs fixing**, **Your shop had no connected number**, **Message could not be sent**,
 **Customer was asked for the address**, **The address the customer sent wasn't clear**,
 **The customer didn't send the address**, **A deposit was asked for**, **Customer wrote instead of tapping**,
 **Number not on WhatsApp**, **Invalid number**, **Possible duplicate**, **Held for risk**,

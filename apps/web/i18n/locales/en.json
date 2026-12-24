@@ -535,7 +535,6 @@
       "done": "Done",
       "todo": "To do",
       "noAccess": "Ask an admin",
-      "soon": "Coming soon",
       "needsEmail": "Confirm your email first",
       "pending": "Waiting for Meta"
     },
@@ -1274,7 +1273,9 @@
         "new": "New conversation",
         "reopened": "The customer wrote again",
         "team": "Moved to a team",
-        "agent_offline": "The agent went offline"
+        "agent_offline": "The agent went offline",
+        "backlog": "It was waiting and someone had room",
+        "branch": "The order's branch"
       }
     },
     "number": {
@@ -1704,7 +1705,7 @@
       "no_reply": "No reply: call",
       "change_requested": "Wants a change",
       "send_failed": "Message failed: call",
-      "no_number": "No WhatsApp: call",
+      "no_number": "Your number is off: call",
       "address_unclear": "Address unclear: call",
       "address_no_reply": "No address sent: call",
       "risk_hold": "Held: high risk",
@@ -1773,7 +1774,7 @@
         "no_reply": "No reply",
         "settled_elsewhere": "Settled by the team",
         "address-needs-fix": "Address needs fixing",
-        "no_number": "No WhatsApp number",
+        "no_number": "Your shop had no connected number",
         "send_failed": "Message could not be sent",
         "address_requested": "Customer was asked for the address",
         "address_unclear": "The address the customer sent wasn't clear",
@@ -2391,7 +2392,7 @@
     "disconnectBody": "New orders stop arriving and Trik stops updating the store. Orders already in Trik stay. You can remove Trik's app from the store's admin too.",
     "disconnected": "{name} disconnected.",
     "connect": "Connect a store",
-    "shopifyHint": "Shopify asks you to approve Trik, then your last 90 days of orders are imported.",
+    "shopifyHint": "Shopify asks you to approve Trik, then your recent orders are imported: the last 60 days, or 90 when Shopify allows it.",
     "shopLabel": "Store address",
     "shopHint": "Your myshopify.com address, e.g. laila.myshopify.com",
     "shopInvalid": "Enter your myshopify.com address, e.g. laila.myshopify.com.",
@@ -3339,7 +3340,7 @@
         "manage": "Change the plan and pay"
       },
       "exports": {
-        "create": "Export all the workspace's data"
+        "create": "Export the workspace's data"
       }
     },
     "selling": {
@@ -3886,7 +3887,7 @@
       "statusNote": {
         "paused": "Customers reported or blocked this template too often, so WhatsApp paused it for a few hours. Improve the wording and send it again.",
         "disabled": "WhatsApp turned this template off after repeated pauses. Create a new one with different wording.",
-        "flagged": "Customers are reporting this template. Improve the wording before WhatsApp pauses it."
+        "flagged": "Customers are reporting this template, and WhatsApp doesn't let it be changed now. Make a new one with better wording under another name, before this one is paused."
       },
       "rejected": {
         "title": "WhatsApp rejected this template",
@@ -3993,7 +3994,7 @@
         "draft": "Fix these to save the draft:",
         "fix": "Fix these before sending for approval:",
         "template-exists": "This number already has a template with this name and language. Use another name.",
-        "template-not-editable": "WhatsApp is reviewing this template. Wait for its decision before you change it.",
+        "template-not-editable": "WhatsApp doesn't let this template be changed now. If it is under review, wait for the decision; if customers reported it, make a new one.",
         "template-edit-unsupported": "This number's provider can't change a template after it was sent. Save it under a new name and send that one.",
         "template-refused": "WhatsApp refused the template. Check the text and the examples, then send it again.",
         "templates-unavailable": "We couldn't reach WhatsApp for this number's templates. Try again in a minute.",
@@ -4359,7 +4360,7 @@
     },
     "billingExport": {
       "title": "Your data is yours",
-      "body": "Owners can download everything in the workspace at any time, also after cancelling. The link in the email works for 72 hours, signed in."
+      "body": "Owners can download the main data at any time, also after cancelling: orders and their items, contacts, conversations, message details without the text, and campaigns. The link in the email works for 72 hours, signed in."
     },
     "notes": {
       "title": "Internal notes",
@@ -4383,7 +4384,7 @@
     },
     "autoMessages": {
       "title": "Automatic messages",
-      "body": "A welcome message greets a customer who starts (or reopens) a conversation. An away message answers outside working hours. Each customer gets at most one of each kind in the period you choose, and customers who opted out get none."
+      "body": "A welcome message greets a customer who starts (or reopens) a conversation. An away message answers outside working hours. Each customer gets at most one automatic message, a welcome or an away one, in the period you choose, and customers who opted out get none."
     },
     "responseTargets": {
       "title": "Response targets",
@@ -5752,7 +5753,7 @@
       "ar": "Text in Arabic",
       "en": "Text in English",
       "cooldown": "Don't repeat within",
-      "cooldownHint": "Each customer gets at most one welcome and one away message in this period (1–168 hours).",
+      "cooldownHint": "Each customer gets at most one automatic message, a welcome or an away one, in this period (1–168 hours).",
       "note": "Write at least one language: Trik uses the customer's language and falls back to the other. Customers who opted out never get these messages, and they don't stop the response clock.",
       "errors": {
         "empty": "Write the message in Arabic or English (or both) to turn it on.",
@@ -10225,7 +10226,7 @@
       "store": {
         "title": "Connect your store",
         "sub": "Orders flow in automatically",
-        "body": "We import the last 90 days of orders where the store allows it, then new orders arrive as they are placed."
+        "body": "We import your recent orders (up to 90 days, as far as the store allows), then new orders arrive as they are placed."
       },
       "payments": {
         "title": "Connect a payment gateway",

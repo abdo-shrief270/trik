@@ -44,14 +44,8 @@ final class ManageOrder
             throw Problem::conflict('invalid-transition', "An order that is {$from->value} cannot become {$to->value}.");
         }
 
-        if ($to === OrderStatus::Confirmed && $order->address_needs_fix) {
-            throw Problem::conflict('address-needs-fix', 'Fix the delivery address before confirming this order.');
-        }
-        if ($to === OrderStatus::Confirmed && $order->held_at !== null) {
-            throw Problem::conflict('order-on-hold', 'This order is on hold. Release it before confirming.');
-        }
-        if ($to === OrderStatus::Confirmed && $order->depositOutstanding()) {
-            throw Problem::conflict('deposit-required', 'This order needs its deposit first: mark it received or waive it.');
+        if ($to === OrderStatus::Confirmed) {
+            self::assertConfirmable($order);
         }
 
         // the contract event (order.confirmed.v1) is written to the outbox in the change's transaction (#29), and the
@@ -63,12 +57,9 @@ final class ManageOrder
             if ($locked->status !== $from) {
                 throw Problem::conflict('order-changed', 'The order changed meanwhile. Reload it and try again.');
             }
-            // a hold or a deposit request that landed between the checks above and this lock still blocks (#190, #191)
-            if ($to === OrderStatus::Confirmed && $locked->held_at !== null) {
-                throw Problem::conflict('order-on-hold', 'This order is on hold. Release it before confirming.');
-            }
-            if ($to === OrderStatus::Confirmed && $locked->depositOutstanding()) {
-                throw Problem::conflict('deposit-required', 'This order needs its deposit first: mark it received or waive it.');
+            // a flag, a hold or a deposit request that landed between the check above and this lock still blocks (#190, #191)
+            if ($to === OrderStatus::Confirmed) {
+                self::assertConfirmable($locked);
             }
 
             $order->status = $to;
@@ -117,7 +108,25 @@ final class ManageOrder
     }
 
     /**
-     * The same, for other modules that hold only the order id (the confirmation engine).
+     * What stops any confirmation, whoever asks, in this order: the address, a hold, an unpaid deposit. A customer's yes
+     * passes more checks first (Confirmation's ConfirmOrder).
+     */
+    private static function assertConfirmable(Order $order): void
+    {
+        if ($order->address_needs_fix) {
+            throw Problem::conflict('address-needs-fix', 'Fix the delivery address before confirming this order.');
+        }
+        if ($order->held_at !== null) {
+            throw Problem::conflict('order-on-hold', 'This order is on hold. Release it before confirming.');
+        }
+        if ($order->depositOutstanding()) {
+            throw Problem::conflict('deposit-required', 'This order needs its deposit first: mark it received or waive it.');
+        }
+    }
+
+    /**
+     * The same, for other modules that hold only the order id. A customer's yes doesn't come here by itself: it goes
+     * through Confirmation's ConfirmOrder (an architecture test keeps it so).
      *
      * @param  'whatsapp'|'call'|'sms'|'agent'  $channel
      */
@@ -192,12 +201,10 @@ final class ManageOrder
     }
 
     /**
-     * The deposit arrived (a gateway, or an agent with its proof, #192): the cash-on-delivery amount goes down by it, and the
-     * order is confirmed when the deposit was all it waited for (not held, address fine). True when it was confirmed.
-     *
-     * @param  'whatsapp'|'call'|'sms'|'agent'  $channel
+     * The deposit arrived (a gateway, or an agent with its proof, #192): the cash-on-delivery amount goes down by it.
+     * Whether that confirms the order is ConfirmOrder::afterDeposit's to say (Confirmation).
      */
-    public function depositPaid(string $orderId, int $paid, ?string $actorId, string $channel = 'agent'): bool
+    public function depositPaid(string $orderId, int $paid, ?string $actorId): void
     {
         $order = Order::query()->findOrFail($orderId);
         $cod = $order->payment_method === 'cod' ? max(0, $order->total - $paid) : $order->cod_amount;
@@ -205,16 +212,6 @@ final class ManageOrder
             ['amount' => $paid, 'cod_amount' => $cod, 'store_synced' => false]); // the store keeps its own amount until write-back
         $event = new OrderDepositPaid($order->workspace_id, $order->id, $paid, $order->currency, $actorId);
         DB::afterCommit(fn () => $this->events->publish($event));
-        if ($order->status !== OrderStatus::AwaitingDeposit || $order->held_at !== null || $order->address_needs_fix) {
-            return false;
-        }
-        try {
-            $this->moveTo($order, OrderStatus::Confirmed, $actorId, $channel);
-        } catch (Problem) {
-            return false; // moved meanwhile: a person takes it from here
-        }
-
-        return true;
     }
 
     /**

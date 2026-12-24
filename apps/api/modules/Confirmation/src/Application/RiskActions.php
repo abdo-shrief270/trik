@@ -25,11 +25,12 @@ final class RiskActions
 
     /**
      * Applies the action the order's score calls for, if stronger than the one it has. With `$scoreNow`, an order not
-     * scored yet (the score's job may not have run) is scored first.
+     * scored yet (the score's job may not have run) is scored first; with `$again`, it is scored again (its address has
+     * just changed, and the score's job hasn't run).
      *
      * @return 'deposit'|'call'|'hold'|null the action newly applied
      */
-    public function apply(OrderSnapshot $order, bool $scoreNow): ?string
+    public function apply(OrderSnapshot $order, bool $scoreNow, bool $again = false): ?string
     {
         $ws = $this->tenant->require();
         if (! $order->isCod() || ! EnsureFeatureEnabled::enabled('risk_actions', $ws) || ! EnsureFeatureEnabled::enabled('risk', $ws)) {
@@ -41,8 +42,8 @@ final class RiskActions
             return null;
         }
         $score = $order->riskScore;
-        if ($score === null && $scoreNow) {
-            $score = app(ScoreOrder::class)->handle($order->id)?->score;
+        if ($again || ($score === null && $scoreNow)) {
+            $score = app(ScoreOrder::class)->handle($order->id)->score ?? $score;
         }
         $decision = RiskActionRule::decide($score, $deposit, $call, $hold);
         if ($decision === null || ! RiskActionRule::stronger($decision[0], $order->riskAction)) {

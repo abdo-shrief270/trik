@@ -23,7 +23,7 @@ cancel here; marketers and read-only members can only look.
 
 | Tab | What is in it |
 |---|---|
-| **New** | Orders that just arrived and haven't had a message yet, or that confirmation doesn't handle (confirmation off, prepaid, old orders). |
+| **New** | Orders that just arrived and haven't had a message yet, that wait for a connected WhatsApp number, or that confirmation doesn't handle (confirmation off, prepaid, old orders). |
 | **Awaiting customer** | Trik sent the confirmation message and waits for the customer's tap. |
 | **Needs a call** | No answer after the reminders, the customer wants a change, the message couldn't be sent, or your risk line asks for a person. Work this tab every day. |
 | **Trik'd** | Confirmed orders, ready to ship (and later: shipped, delivered, refused). |

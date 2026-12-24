@@ -144,6 +144,7 @@ it('ignores a button pressed from another number', function (): void {
 it('reminds after the delay, then escalates to a person', function (): void {
     $order = inWs($this->ws, fn () => app(RecordOrder::class)->handle(codOrder()));
     $run = inWs($this->ws, fn () => ConfirmationRun::query()->sole());
+    inWs($this->ws, fn () => Message::query()->update(['status' => 'sent', 'sent_at' => now()])); // it reached WhatsApp
     $engine = app(ConfirmationEngine::class);
 
     Carbon::setTestNow(now()->addMinutes(60));

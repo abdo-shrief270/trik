@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Application;
 
-use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Tenancy\TenantContext;
 use Modules\Confirmation\Application\Jobs\HandleReply;
 use Modules\Confirmation\Domain\ReplyAction;
@@ -64,11 +63,12 @@ final class Listeners
 
     /**
      * A message failed (#194, #198). Only failures are looked at (rare), and only a run's last message counts: one
-     * indexed query, then a job after commit, inside the message's workspace.
+     * indexed query, then a job after commit, inside the message's workspace. Whatever the ladder's flag says: an order
+     * whose customer can't be reached on WhatsApp never waits for reminders that would fail too.
      */
     public function messageStatusChanged(MessageStatusChanged $event): void
     {
-        if ($event->status !== MessageStatus::Failed || ! EnsureFeatureEnabled::enabled('confirmation_ladder', $event->workspaceId)) {
+        if ($event->status !== MessageStatus::Failed) {
             return;
         }
         app(TenantContext::class)->run($event->workspaceId, function () use ($event): void {

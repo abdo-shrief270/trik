@@ -40,6 +40,8 @@ No number ready? Where it is offered, **Create a test number** lets you try ever
 
 ## Connect your store
 
+This step shows only if stores are on for your workspace.
+
 1. Pick your store.
 2. For Shopify, type **Your Shopify store address** and choose **Connect Shopify**. For the others, choose the connect
    button; some continue in **Settings** › **Stores**.

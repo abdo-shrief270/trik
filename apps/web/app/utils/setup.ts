@@ -28,9 +28,16 @@ export const STEP_ORDER: Omit<SetupStep, 'state'>[] = [
   { id: 'twoFactor', icon: 'devices', to: '/settings/security', optional: true },
 ]
 
+/**
+ * This shop's steps. One whose feature is off here (`soon`: its API answers 404, as the stores do where they are not
+ * rolled out) is left out, as in the guided setup: nobody can finish it, and the checklist would never go away.
+ */
 export function setupSteps(states: Partial<Record<StepId, StepState>>): SetupStep[] {
-  return STEP_ORDER.map((s) => ({ ...s, state: states[s.id] ?? 'unknown' }))
+  return STEP_ORDER.map((s) => ({ ...s, state: states[s.id] ?? 'unknown' })).filter((s) => s.state !== 'soon')
 }
+
+/** One step's state in that list; `soon` for a step that was left out of it. */
+export const stepState = (steps: readonly SetupStep[], id: StepId): StepState => steps.find((s) => s.id === id)?.state ?? 'soon'
 
 /** The first step someone can act on now ('todo'); waiting for Meta or for an admin isn't actionable. */
 export function nextStep(steps: SetupStep[]): SetupStep | null {

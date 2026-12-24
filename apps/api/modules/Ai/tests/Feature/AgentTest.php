@@ -188,6 +188,23 @@ it('acts on the customer\'s own orders only, within what the seller allowed and 
         ->and(sentTexts())->toContain('تم تأكيد طلبك، شكراً!');
 });
 
+it('confirms through the same checks as a Confirm tap: a deposit first, or a person for a risky order', function (string $line, array $expected, string $status): void {
+    config(['trik.features.risk' => 'all', 'trik.features.risk_actions' => 'all', 'trik.features.deposits' => 'all']);
+    $a = agentWorkspace(['allowed_actions' => ['confirm_order']]);
+    $order = inWs($a['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('AI-3', '01012345678')));
+    inWs($a['ws'], fn () => DB::table('orders_orders')->where('id', $order->id)->update(['risk_score' => 80]));
+    inboxAs($a['owner']['headers'])->putJson('/v1/confirmation/settings', ['risk_actions' => [$line => 60]])->assertOk();
+
+    $this->llm->queue(FakeLlmProvider::toolUse('confirm_order', ['order_number' => $order->number]), FakeLlmProvider::reply('تمام'));
+    deliver($a['number'], customerWrites(text: 'أكد طلبي لو سمحت', id: 'wamid.O3', pnid: $a['number']->external_id));
+
+    expect(inWs($a['ws'], fn () => DB::table('ai_actions')->where('action', 'confirm_order')->sole(['status', 'code'])))->toEqual((object) $expected)
+        ->and(inWs($a['ws'], fn () => DB::table('orders_orders')->where('id', $order->id)->value('status')))->toBe($status);
+})->with([
+    'deposit' => ['deposit_at', ['status' => 'ok', 'code' => null], 'awaiting_deposit'],
+    'hold' => ['hold_at', ['status' => 'refused', 'code' => 'needs-person'], 'new'],
+]);
+
 it('creates an order with catalogue prices only, and counts it in the results', function (): void {
     $a = agentWorkspace(['allowed_actions' => ['products', 'create_order', 'order_status']]);
     $product = inWs($a['ws'], function () use ($a): string {
