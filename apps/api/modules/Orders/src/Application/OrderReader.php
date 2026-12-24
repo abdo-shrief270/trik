@@ -135,7 +135,7 @@ final class OrderReader
             $o->address_confidence, $o->nextAction()?->value,
             $o->courier, $o->tracking_number, $o->tracking_url, $o->delivery_status,
             $o->risk_score, $o->held_at !== null, $o->deposit_status, $o->cod_amount, array_values($o->checks ?? []), $o->risk_action,
-            $o->owner_id, $o->deliveryAddress()->regionCode(), $o->delivered_at,
+            $o->owner_id, $o->deliveryAddress()->regionCode(), $o->delivered_at, $o->needs_call_at === null ? null : $o->needs_call_reason,
         );
     }
 

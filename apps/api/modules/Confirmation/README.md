@@ -46,7 +46,8 @@ Confirmation engine, ladder (WhatsApp, reminder, call, SMS), call queue, auto-ca
 `ConfirmOrder` takes every yes of a customer: a button, the address sent after Confirm, the AI agent, a call
 (`byCall`), a paid deposit (`afterDeposit`). On the locked run and order, in this order: the address and a hold (409, a
 person; nothing is asked of the customer), the risk line (hold or call: a person), the deposit (asked for), then
-confirmed. Two answers at once wait for each other; the second changes nothing. After an address, the order is scored
+confirmed. Two answers at once wait for each other; the second changes nothing. An order the risk line sent to a call stays
+with a person until the call, or until the team sends a reminder instead. After an address, the order is scored
 again first, so the old address no longer counts.
 
 A person confirming on purpose (the order page, the bulk action, the status in their Google Sheet) goes straight to

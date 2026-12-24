@@ -136,13 +136,29 @@ final class AddressCapture
     {
         $this->lockOrder($order->id);
         if (($open = $this->open($order->id)) !== null) {
-            return $open;
+            return $this->joinRun($open, $run, $trigger);
         }
         $settings = ConfirmationSettings::current();
         $numberId = $this->activeNumber($run->number_id, null, $settings->number_id)
             ?? throw Problem::conflict('no-number', 'Connect a WhatsApp number first.');
 
         return $this->createOnce($order, $numberId, 'session', new TextMessage($this->askText($order, $settings)), $trigger, null, $run->id, $settings)[0];
+    }
+
+    /**
+     * An agent had asked for the address already: nothing is sent again, and the reply now goes on with the run (the order
+     * is confirmed, or the customer asked again), which would otherwise wait for ever. Never waits for a reply that is
+     * being read right now (it holds the request and then wants the run): busy, a person.
+     */
+    private function joinRun(AddressRequest $open, ConfirmationRun $run, string $trigger): AddressRequest
+    {
+        $request = AddressRequest::query()->lock('for update skip locked')->find($open->id);
+        if ($request === null || $request->status !== AddressRequestStatus::Awaiting) {
+            throw self::busy();
+        }
+        $request->fill(['run_id' => $run->id, 'trigger' => $trigger])->save();
+
+        return $request;
     }
 
     /**

@@ -46,9 +46,22 @@ final class ConfirmOrder
         return DB::transaction(function () use ($orderId, $note, $addressChanged): string {
             [$run, $order] = $this->lock($orderId);
             if ($order === null || ! $order->status->isPendingConfirmation()) {
-                return $order?->status === OrderStatus::Confirmed ? 'confirmed' : 'settled';
+                $confirmed = $order?->status === OrderStatus::Confirmed;
+                if ($run !== null && $run->status !== RunStatus::Resolved) {
+                    $this->closeRun($run, $confirmed ? 'confirmed' : 'settled_elsewhere'); // so another tap isn't answered again
+                }
+
+                return $confirmed ? 'confirmed' : 'settled';
             }
             $this->assertReady($order);
+            if ($order->riskAction === 'call' && ($order->needsCallReason === 'risk_call' || $run?->outcome === 'risk_call')) {
+                // the risk line sent it to a call nobody made yet: a second yes doesn't get round it
+                if ($run !== null && $run->status !== RunStatus::Escalated) {
+                    app(ConfirmationEngine::class)->handOver($run, $order, 'risk_call');
+                }
+
+                return 'call';
+            }
             $stopped = $this->riskStops($run, $order, $addressChanged);
             if ($stopped !== null) {
                 return $stopped;
@@ -82,10 +95,14 @@ final class ConfirmOrder
     public function byCall(OrderSnapshot $order, string $actorId): string
     {
         return DB::transaction(function () use ($order, $actorId): string {
-            $order = $this->lock($order->id)[1] ?? $order;
+            [$run, $locked] = $this->lock($order->id);
+            $order = $locked ?? $order;
             if ($order->status->isPendingConfirmation()) {
                 $this->assertReady($order);
                 if ($this->deposits->needed($order)) {
+                    if ($run?->status->isOpen() === true) {
+                        $this->closeRun($run, 'deposit_requested'); // no reminder to confirm while they are asked to pay
+                    }
                     $this->deposits->request($order, 'call', $actorId);
 
                     return 'deposit';
@@ -144,7 +161,7 @@ final class ConfirmOrder
     /** @return 'hold'|'call'|null the risk action that stopped the order (a person has it now) */
     private function riskStops(?ConfirmationRun $run, OrderSnapshot $order, bool $again): ?string
     {
-        $action = $this->risk->apply($order, scoreNow: false, again: $again);
+        $action = $this->risk->apply($order, scoreNow: true, again: $again); // the score's job may not have run yet
         if ($action !== 'hold' && $action !== 'call') {
             return null;
         }

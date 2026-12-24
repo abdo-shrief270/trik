@@ -13,6 +13,7 @@ use Modules\Confirmation\Infrastructure\Models\Call;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Infrastructure\Models\Order;
@@ -160,4 +161,62 @@ it('lets the team confirm on purpose, one order or many, past the risk line', fu
     $id = gateRow($s)->id;
     inboxAs([...$s['owner']['headers'], 'Idempotency-Key' => 'b-1'])->postJson('/v1/confirmation/bulk', ['action' => 'confirm', 'order_ids' => [$id]])->assertOk()->assertJsonPath('data.0.result', 'ok');
     expect(gateRow($s))->status->value->toBe('confirmed')->deposit_status->toBeNull();
+});
+
+it('keeps an order that needs a call with a person when the customer taps Confirm again', function (): void {
+    $s = gateShop([]);
+    $run = gateOrder($s, '12 شارع التحرير، الدقي، الجيزة');
+    gateLines($s, ['call_at' => 30]); // the same as a score that rose meanwhile
+    tapButton($s['number'], "trik:c1:confirm:{$run->id}");
+    tapButton($s['number'], "trik:c1:confirm:{$run->id}");
+
+    expect(gateRow($s))->status->value->toBe('confirming')->needs_call_reason->toBe('risk_call')
+        ->and(inWs($s['ws'], fn () => DB::table('orders_events')->where('type', 'confirmation_escalated')->count()))->toBe(1);
+
+    // the team chose WhatsApp instead of the call: their yes counts now
+    inboxAs([...$s['owner']['headers'], 'Idempotency-Key' => 'r-1'])->postJson('/v1/confirmation/bulk', ['action' => 'remind', 'order_ids' => [gateRow($s)->id]])->assertOk()->assertJsonPath('data.0.result', 'sent');
+    tapButton($s['number'], "trik:c1:confirm:{$run->id}");
+    expect(gateRow($s)->status->value)->toBe('confirmed');
+});
+
+it('thanks the customer once when they tap Confirm twice on an order the team confirmed', function (): void {
+    $s = gateShop([]);
+    $run = gateOrder($s, '12 شارع التحرير، الدقي، الجيزة');
+    $id = gateRow($s)->id;
+    inboxAs([...$s['owner']['headers'], 'Idempotency-Key' => 'c-1'])->postJson('/v1/confirmation/bulk', ['action' => 'call', 'order_ids' => [$id]])->assertOk();
+    inboxAs($s['owner']['headers'])->postJson("/v1/orders/{$id}/confirm")->assertOk();
+
+    tapButton($s['number'], "trik:c1:confirm:{$run->id}");
+    tapButton($s['number'], "trik:c1:confirm:{$run->id}");
+    expect(gateTexts($s))->toHaveCount(1)->and(inWs($s['ws'], fn () => $run->refresh()->status->value))->toBe('resolved');
+});
+
+it('confirms after the address when an agent had asked for it before the customer tapped Confirm', function (): void {
+    $s = gateShop([]);
+    $run = gateOrder($s);
+    deliver($s['number'], customerWrites(text: 'السلام عليكم', id: 'wamid.G8'));
+    inboxAs([...$s['owner']['headers'], 'Idempotency-Key' => 'a-1'])->postJson('/v1/orders/'.gateRow($s)->id.'/address-request')->assertCreated();
+    tapButton($s['number'], "trik:c1:confirm:{$run->id}");
+    expect(gateTexts($s))->toHaveCount(1); // asked once
+
+    deliver($s['number'], customerWrites(text: GOOD_ADDRESS, id: 'wamid.G9'));
+    expect(gateRow($s)->status->value)->toBe('confirmed')->and(inWs($s['ws'], fn () => $run->refresh()->status->value))->toBe('resolved');
+});
+
+it('stops asking to confirm once a call asked for the deposit', function (): void {
+    $s = gateShop(['deposit_at' => 30]);
+    $run = gateOrder($s, '12 شارع التحرير، الدقي، الجيزة');
+    $id = gateRow($s)->id;
+    $result = inWs($s['ws'], fn (): string => app(ConfirmOrder::class)->byCall(app(OrderReader::class)->find($id), $s['owner']['user']->id));
+
+    expect($result)->toBe('deposit')->and(inWs($s['ws'], fn () => $run->refresh()))->status->value->toBe('resolved')->outcome->toBe('deposit_requested');
+});
+
+it('scores an order nobody scored yet before a yes confirms it', function (): void {
+    $s = gateShop(['deposit_at' => 30]);
+    gateOrder($s, '12 شارع التحرير، الدقي، الجيزة');
+    inWs($s['ws'], fn () => DB::table('orders_orders')->update(['risk_score' => null, 'risk_action' => null])); // the score's job hasn't run
+    $id = gateRow($s)->id;
+
+    expect(inWs($s['ws'], fn (): string => app(ConfirmOrder::class)->byCustomer($id, 'ai_agent')))->toBe('deposit');
 });
