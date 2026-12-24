@@ -236,15 +236,17 @@ watch(loading, (now) => { if (!now && pickReady.value && status.value === 'confi
 const labelsTo = computed(() => ({ path: '/orders/labels', query: { ids: printable.value.map((o) => o.id).join(',') } }))
 
 const tablet = useMediaQuery(FRAME_QUERY.tablet)
+/** Room for every column (as drawn, 1440 px). Under it the payment sits below the total and the courier below the status, so nothing scrolls sideways. */
+const roomy = useMediaQuery('(min-width: 90rem)')
 const columns = computed<TableColumn[]>(() => [
   { id: 'order', label: t('board.col.order'), primary: true },
   { id: 'placed', label: t('orders.date'), class: 'whitespace-nowrap' },
   { id: 'customer', label: t('board.col.customer') },
   { id: 'city', label: t('orders.city') },
   { id: 'amount', label: t('orders.total'), numeric: true },
-  { id: 'payment', label: t('create.payment') },
+  ...(roomy.value ? [{ id: 'payment', label: t('create.payment') }] : []),
   { id: 'status', label: t('orders.statusCol') },
-  { id: 'courier', label: t('orders.courier') },
+  ...(roomy.value ? [{ id: 'courier', label: t('orders.courier') }] : []),
   ...(seesProfit.value ? [{ id: 'profit', label: t('orders.netProfit'), numeric: true }] : []),
 ])
 const summary = (o: Order) => itemsSummary(o.items)
@@ -350,7 +352,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
           </span>
         </template>
         <template #cell-city="{ row: o }"><bdi class="text-soft">{{ city(o) || '—' }}</bdi></template>
-        <template #cell-amount="{ row: o }"><bdi class="whitespace-nowrap font-medium">{{ formatMoney(o.total, locale) }}</bdi></template>
+        <template #cell-amount="{ row: o }"><bdi class="whitespace-nowrap font-medium">{{ formatMoney(o.total, locale) }}</bdi><span v-if="!roomy" class="block text-caption text-muted">{{ t(`orders.pay.${paymentKind(o)}`) }}</span></template>
         <template #cell-payment="{ row: o }">{{ t(`orders.pay.${paymentKind(o)}`) }}</template>
         <template #cell-status="{ row: o }">
           <span class="inline-flex flex-wrap items-center gap-1 stacked:justify-end">
@@ -359,6 +361,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
             <UiChip v-if="o.change_request?.status === 'pending'" tone="info">{{ t('ops.change.badge') }}</UiChip>
             <DeliveryChip :status="o.delivery?.status" :order-status="o.status" />
           </span>
+          <span v-if="!roomy && o.delivery?.courier" class="mt-0.5 block text-caption text-muted"><span class="sr-only">{{ t('orders.courier') }}: </span><bdi>{{ o.delivery.courier }}</bdi></span>
         </template>
         <template #cell-courier="{ row: o }"><bdi :class="o.delivery?.courier ? '' : 'text-muted'">{{ o.delivery?.courier || '—' }}</bdi></template>
         <template #cell-profit="{ row: o }"><NetProfit :profit="o.net_profit" below /></template>
