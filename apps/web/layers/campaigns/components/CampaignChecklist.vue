@@ -11,7 +11,7 @@ const rows = computed(() => {
     { id: 'template', ok: messageReady.value, value: t(messageReady.value ? 'campaigns.compose.approved' : 'campaigns.compose.missing') },
     { id: 'customers', ok: !!p && p.audience_count > 0, value: p ? formatNumber(p.audience_count, locale.value) : '—' },
     { id: 'starts', ok: !!startsAt.value, value: startsAt.value || t('campaigns.compose.missing') },
-    { id: 'limit', ok: !!p && !blockers.value.includes('broadcast-daily-cap'), value: p ? (p.split && p.split.parts > 1 ? t('campaigns.compose.inParts', { n: formatNumber(p.split.parts, locale.value) }) : t('campaigns.compose.oneDay')) : '—' },
+    { id: 'limit', ok: !!p && !blockers.value.includes('broadcast-daily-cap'), value: p ? (p.split && p.split.parts > 1 ? t('campaigns.compose.inParts', { n: formatNumber(p.split.parts, locale.value) }, p.split.parts) : t('campaigns.compose.oneDay')) : '—' },
     ...(p?.cost_estimate ? [{ id: 'cost', ok: !blockers.value.includes('message-budget-reached'), value: formatUsd(p.cost_estimate.cost_micros, locale.value) }] : []),
   ]
 })

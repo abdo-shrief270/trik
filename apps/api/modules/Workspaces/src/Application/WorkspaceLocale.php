@@ -55,15 +55,35 @@ final class WorkspaceLocale
 
     /**
      * The settings with what the apps derive from them (#296): the country's calling code and the currency's minor-unit
-     * digits (amounts are integers in minor units: 2 for EGP, SAR and AED, 3 for KWD, BHD, OMR and JOD).
+     * digits (amounts are integers in minor units: 2 for EGP, SAR and AED, 3 for KWD, BHD, OMR and JOD). `without_store`:
+     * the shop said it has no store to connect.
      *
-     * @return array{timezone: string, currency: string, country: string, calendar: string, calling_code: string, currency_minor_digits: int}
+     * @return array{timezone: string, currency: string, country: string, calendar: string, calling_code: string, currency_minor_digits: int, without_store: bool}
      */
     public function present(string $workspaceId): array
     {
         $settings = $this->get($workspaceId);
 
-        return [...$settings, 'calling_code' => self::codeFor($settings['country']), 'currency_minor_digits' => Currency::minorDigits($settings['currency'])];
+        return [...$settings, 'calling_code' => self::codeFor($settings['country']), 'currency_minor_digits' => Currency::minorDigits($settings['currency']), 'without_store' => $this->withoutStore($workspaceId)];
+    }
+
+    /** The shop sells without a store: the setup's store step is done. */
+    public function withoutStore(string $workspaceId): bool
+    {
+        return (bool) Workspace::query()->whereKey($workspaceId)->value('without_store');
+    }
+
+    public function setWithoutStore(string $workspaceId, bool $without, ?string $actorId): void
+    {
+        $before = $this->withoutStore($workspaceId);
+        if ($before === $without) {
+            return;
+        }
+        $this->shards->catalogTransaction(function () use ($workspaceId, $before, $without, $actorId): void {
+            Workspace::query()->whereKey($workspaceId)->update(['without_store' => $without]);
+            $this->mirror->workspace($workspaceId);
+            $this->audit->workspace($workspaceId, 'workspace.settings_changed', $actorId, data: ['from' => ['without_store' => $before], 'to' => ['without_store' => $without]]);
+        });
     }
 
     /**

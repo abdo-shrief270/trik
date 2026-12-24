@@ -108,6 +108,7 @@ async function submit() {
 const setQuantity = (n: number, to: number) => { quantities.value = quantities.value.map((q, i) => (i === n ? to : q)) }
 const kinds = computed(() => (['return', 'exchange'] as const).map((k) => ({ value: k, label: t(`returns.kind.${k}`) })))
 const reasons = computed(() => RETURN_REASONS.map((r) => ({ value: r, label: t(`returns.reason.${r}`) })))
+const formId = useId() // more than one of these can be in the document
 </script>
 
 <template>
@@ -129,7 +130,7 @@ const reasons = computed(() => RETURN_REASONS.map((r) => ({ value: r, label: t(`
       </ul>
     </template>
 
-    <form v-else id="record-return" class="space-y-4" novalidate @submit.prevent="submit">
+    <form v-else :id="formId" class="space-y-4" novalidate @submit.prevent="submit">
       <UiSegmented v-model="kind" :label="t('returns.record.kind')" :options="kinds" />
       <UiSelect v-model="reasonCode" :label="t('returns.record.reason')" :options="reasons" />
       <fieldset v-if="order.items?.length">
@@ -154,7 +155,7 @@ const reasons = computed(() => RETURN_REASONS.map((r) => ({ value: r, label: t(`
     <template v-if="order" #footer>
       <UiButton v-if="!props.order" variant="ghost" :disabled="record.busy.value" @click="chosen = null">{{ t('returns.record.another') }}</UiButton>
       <UiButton v-else variant="secondary" :disabled="record.busy.value" @click="open = false">{{ t('ui.cancel') }}</UiButton>
-      <UiButton type="submit" form="record-return" :loading="record.busy.value">{{ t('returns.record.save') }}</UiButton>
+      <UiButton type="submit" :form="formId" :loading="record.busy.value">{{ t('returns.record.save') }}</UiButton>
     </template>
   </UiModal>
 </template>

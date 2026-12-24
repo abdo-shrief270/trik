@@ -150,6 +150,8 @@ const templateValues = computed(() => [props.conversation.contact?.name ?? '', o
 const { optIn } = useFeatures()
 const paying = ref(false)
 const payable = computed(() => (openOrder.value && ['new', 'confirming', 'awaiting_deposit', 'confirmed', 'ready_to_ship'].includes(openOrder.value.status) ? openOrder.value : null))
+const showingProducts = ref(false)
+const canProducts = computed(() => canReply.value && channel.value === 'whatsapp' && optIn('chat_commerce') && optIn('interactive_messages') && props.can('commerce.catalog.view'))
 const canPay = computed(() => canReply.value && channel.value === 'whatsapp' && optIn('payment_links') && props.can('payments.links.create') && !!payable.value)
 const canAssignOthers = computed(() => props.can('inbox.conversations.assign') && props.members.length > 0)
 // The order the bar is about: the open one, else one whose change request waits for a decision.
@@ -401,6 +403,7 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
       :can-create-order="canCreateOrder"
       :can-assist="can('ai.assist.use')"
       :can-payment-link="canPay"
+      :can-products="canProducts"
       :mine="!!session.user?.id && conversation.assignee_id === session.user.id"
       :template-values="templateValues"
       :language="language"
@@ -412,9 +415,11 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
       @window-closed="emit('windowClosed')"
       @send="(text, file) => emit('send', text, file)"
       @payment-link="paying = true"
+      @products="showingProducts = true"
       @create-order="emit('createOrder')"
       @take-over="emit('assign', session.user?.id ?? null)"
     />
+    <ChatProducts v-if="canProducts && conversation.id" v-model="showingProducts" :conversation-id="conversation.id" :language="language" @window-closed="emit('windowClosed')" />
     <PaymentLinkDialog v-if="canPay" v-model="paying" :order="payable" />
   </section>
 </template>

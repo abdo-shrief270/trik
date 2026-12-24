@@ -7,6 +7,7 @@ namespace Modules\Platform\Http\Controllers;
 use App\Support\Csv\CsvWriter;
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use App\Support\Http\QueryFlag;
 use App\Support\Sharding\Catalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -105,8 +106,8 @@ final class AuditController
             'target_type' => ['sometimes', 'string', 'max:40'],
             'target_id' => ['sometimes', 'string', 'max:64'],
             // ui-refresh H19: only events on routes that needed a fresh code; actions only (no request rows); a window
-            'step_up' => ['sometimes', 'boolean'],
-            'actions_only' => ['sometimes', 'boolean'],
+            'step_up' => QueryFlag::rules(),
+            'actions_only' => QueryFlag::rules(),
             'from' => ['sometimes', 'date'],
             'to' => ['sometimes', 'date', 'after:from'],
         ]);

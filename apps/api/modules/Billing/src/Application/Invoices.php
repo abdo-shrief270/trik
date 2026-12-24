@@ -13,6 +13,7 @@ use Modules\Billing\Domain\InvoiceKind;
 use Modules\Billing\Domain\InvoiceStatus;
 use Modules\Billing\Domain\Money;
 use Modules\Billing\Domain\Plan;
+use Modules\Billing\Infrastructure\Models\Coupon;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\Subscription;
 
@@ -33,6 +34,8 @@ use Modules\Billing\Infrastructure\Models\Subscription;
  */
 final class Invoices
 {
+    private const string CODE = 'Code ';
+
     public function __construct(
         private readonly TenantContext $tenant,
         private readonly Credits $credits,
@@ -62,7 +65,7 @@ final class Invoices
         if ($coupon !== null && $planAmount > 0 && $coupon->applies()) {
             $discount = $coupon->off($planAmount);
             if ($discount > 0) {
-                $lines[] = ['type' => 'discount', 'description' => "Code {$sub->coupon_code}", 'quantity' => 1, 'unit_amount' => -$discount, 'amount' => -$discount];
+                $lines[] = ['type' => 'discount', 'description' => self::CODE.$sub->coupon_code, 'quantity' => 1, 'unit_amount' => -$discount, 'amount' => -$discount];
             }
             if ($sub->coupon_cycles_left !== null) {
                 $left = $sub->coupon_cycles_left - 1;
@@ -186,17 +189,53 @@ final class Invoices
 
     /**
      * Voids the workspace's open invoices of a kind (a new plan choice replaces an unpaid one). Credit already applied
-     * to a voided invoice goes back to the balance (the next invoice uses it again). Under the subscription's lock.
+     * to a voided invoice goes back to the balance (the next invoice uses it again), and so does a code's use to the
+     * subscription, for $planKey: a checkout that was left must not eat a "once" code. Under the subscription's lock (the
+     * caller saves it).
      */
-    public function voidOpen(InvoiceKind $kind): void
+    public function voidOpen(InvoiceKind $kind, Subscription $sub, string $planKey): void
     {
         Invoice::query()->where('status', InvoiceStatus::Open)->where('kind', $kind)->lockForUpdate()->get()
-            ->each(function (Invoice $i): void {
+            ->each(function (Invoice $i) use ($sub, $planKey): void {
+                $this->giveCodeBack($i, $sub, $planKey);
                 $i->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
                 if ($i->credit_applied > 0) {
                     $this->credits->grant($i->credit_applied, $i->currency, "Returned from void invoice {$i->number}", null, $i->id);
                 }
             });
+    }
+
+    /** The code an invoice was issued with, from its discount line. */
+    public static function codeOf(Invoice $invoice): ?string
+    {
+        foreach ($invoice->lines as $line) {
+            if ($line['type'] === 'discount' && str_starts_with($line['description'], self::CODE)) {
+                return substr($line['description'], strlen(self::CODE));
+            }
+        }
+
+        return null;
+    }
+
+    /** The voided invoice's use of a code counts again, unless another code took its place or it isn't for this plan. */
+    private function giveCodeBack(Invoice $invoice, Subscription $sub, string $planKey): void
+    {
+        $code = self::codeOf($invoice);
+        if ($code === null) {
+            return;
+        }
+        if ($sub->coupon_code === $code) {
+            if ($sub->coupon_cycles_left !== null) {
+                $sub->forceFill(['coupon_cycles_left' => $sub->coupon_cycles_left + 1]);
+            }
+
+            return;
+        }
+        $coupon = $sub->coupon_code === null ? Coupon::query()->where('code', $code)->first() : null;
+        if ($coupon !== null && ($coupon->plans === null || $coupon->plans === [] || in_array($planKey, $coupon->plans, true))) {
+            $sub->forceFill(['coupon_code' => $code, 'coupon_kind' => $coupon->kind, 'coupon_value' => $coupon->value, 'coupon_cycles_left' => 1,
+                'coupon_currency' => $coupon->kind === 'fixed' ? ($coupon->currency ?? 'EGP') : null]);
+        }
     }
 
     /**

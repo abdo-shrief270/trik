@@ -216,3 +216,11 @@ export function unsubscribeQuery(query: Record<string, unknown>): { u: string; w
 export function numberLabel(n: { label?: string | null; verified_name?: string | null; display_phone_number?: string | null } | null | undefined): string | null {
   return n?.label || n?.verified_name || n?.display_phone_number || null
 }
+
+/**
+ * Is the period's (or a product's) profit a profit? Without the cost of a single product it is only the sales less the
+ * other costs: "–" and a way to enter the costs, as for one order (NetProfit). A cost of 0 that was entered is a cost.
+ */
+export function profitKnown(n: { revenue: number; product_cost: number; estimated_orders: number }): boolean {
+  return n.product_cost !== 0 || n.revenue <= 0 || n.estimated_orders === 0
+}

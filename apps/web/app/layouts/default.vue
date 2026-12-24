@@ -101,10 +101,14 @@ const unhappy = useUnhappyReviews()
 const { can, loaded: permsLoaded } = usePermissions()
 // The bell's counts (W64) stay fresh here, for the rail, the More page and the panel; the panel itself is mounted once below.
 useNotificationLive()
+useNotificationSound()
 const news = useNotificationsPanel()
 onRealtime((e) => {
   if (e.type === 'mention.created' && e.workspace_id === session.workspaceId) {
     toast.info(t('inbox.mentions.toast'), { action: { label: t('inbox.mentions.open'), onClick: () => void navigateTo({ path: '/inbox', query: { c: e.conversation_id } }) } })
+  }
+  if (e.type === 'task.reminder' && e.workspace_id === session.workspaceId) {
+    toast.info(t('notify.event.taskDueNamed', { title: isolate(e.title) }), { action: { label: t('inbox.mentions.open'), onClick: () => void navigateTo({ path: '/contacts/tasks', query: { task: e.task_id } }) } })
   }
   if (e.type === 'conversation.snooze_ended' && e.workspace_id === session.workspaceId) {
     toast.info(t('inbox.snooze.endedToast'), { action: { label: t('inbox.mentions.open'), onClick: () => void navigateTo({ path: '/inbox', query: { c: e.conversation_id } }) } })
@@ -112,7 +116,7 @@ onRealtime((e) => {
 })
 // The person's own status (#86): a heartbeat about once a minute while the app is visible keeps an online agent
 // online. Only for someone who answers conversations, where the inbox is on.
-const presenceOn = computed(() => permsLoaded.value && can('inbox.conversations.reply') && enabled('inbox') && !session.suspended)
+const presenceOn = computed(() => session.user?.email_verified !== false && permsLoaded.value && can('inbox.conversations.reply') && enabled('inbox') && !session.suspended)
 const agentStatus = useAgentStatus()
 useAgentPresence(presenceOn, () => {
   toast.info(t('agentStatus.autoOffline'), { action: { label: t('agentStatus.goOnline'), onClick: () => void agentStatus.set('online').catch(() => {}) } })

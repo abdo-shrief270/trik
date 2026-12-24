@@ -17,6 +17,7 @@ const props = defineProps<{ contact: SafetyContact | null }>()
 const emit = defineEmits<{ done: [profile: ContactProfile] }>()
 const open = defineModel<boolean>({ default: false })
 const { t, locale } = useI18n()
+const formId = useId() // more than one of these can be in the document: the button must send its own form
 const toast = useToast()
 const { can } = usePermissions()
 const actions = useCustomerSafety(() => props.contact?.id)
@@ -46,7 +47,7 @@ const reasonProblem = computed(() => {
 const num = (n: number) => formatNumber(n, locale.value)
 function facts(flag: ContactFlag): string {
   const f = refusalFacts(flag)
-  return f ? t('customerSafety.flag.refusedOf', { refused: num(f.refused), finished: num(f.finished) }) : ''
+  return f ? t('customerSafety.flag.refusedOf', { refused: num(f.refused), finished: num(f.finished) }, f.finished) : ''
 }
 
 async function submit() {
@@ -84,7 +85,7 @@ async function remove() {
     </div>
 
     <!-- add a flag -->
-    <form v-else id="customer-flag-form" class="space-y-3.5" novalidate @submit.prevent="submit">
+    <form v-else :id="formId" class="space-y-3.5" novalidate @submit.prevent="submit">
       <p class="text-muted">{{ t('customers.flag.body') }}</p>
       <div v-if="others.length" class="rounded-card border border-line px-3 py-2.5">
         <p class="text-caption text-muted">{{ t('customerSafety.flag.already') }}</p>
@@ -106,7 +107,7 @@ async function remove() {
     <template #footer>
       <UiButton variant="ghost" :disabled="actions.busy.value" @click="open = false">{{ t('ui.cancel') }}</UiButton>
       <UiButton v-if="removing" class="max-md:flex-1" variant="danger" :loading="actions.busy.value" data-confirm @click="remove">{{ t('customers.flag.remove') }}</UiButton>
-      <UiButton v-else class="max-md:flex-1" type="submit" form="customer-flag-form" :loading="actions.busy.value" data-confirm>{{ t('customers.flag.confirm') }}</UiButton>
+      <UiButton v-else class="max-md:flex-1" type="submit" :form="formId" :loading="actions.busy.value" data-confirm>{{ t('customers.flag.confirm') }}</UiButton>
     </template>
   </CustomerToolDialog>
 </template>

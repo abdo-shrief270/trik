@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { riskBands, riskLevel } from '../../inbox/utils/inbox'
 import type { components } from '~/types/api'
 import { addressBody, phoneBody, phoneComplete, type AddressForm } from '../utils/orders'
 
@@ -36,7 +37,7 @@ watch(() => JSON.stringify(body.value), () => {
   }, 900)
 }, { immediate: true })
 onBeforeUnmount(() => { clearTimeout(timer); turn++ })
-const band = computed(() => (!data.value ? 'low' : data.value.flagged ? 'high' : data.value.score >= 40 ? 'medium' : 'low'))
+const band = computed(() => (data.value ? riskLevel(data.value.score, riskBands(data.value.threshold)) : 'low'))
 const reasons = computed(() => (data.value?.reasons ?? []).filter((r) => r.points !== 0))
 </script>
 

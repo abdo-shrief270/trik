@@ -9,6 +9,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Modules\Campaigns\Application\CampaignDirectory;
 use Modules\Contacts\Application\ContactDirectory;
+use Modules\Contacts\Application\Tasks;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Notifications\Infrastructure\Models\Notification;
 use Modules\Orders\Application\OrderReader;
@@ -18,7 +19,7 @@ use Modules\Orders\Application\OrderReader;
  * (who did it, the customer, the order number, the campaign) are looked up for the whole page at once when it is read,
  * never stored; something deleted since, or that the person may no longer see (their role changed: TARGET_PERMISSIONS),
  * shows without its name. `target` is where the item leads (the client builds
- * the route): a conversation, an order or a campaign.
+ * the route): a conversation, an order, a campaign, a template or a task.
  */
 final class NotificationFeed
 {
@@ -28,6 +29,7 @@ final class NotificationFeed
         'order' => 'orders.orders.view',
         'campaign' => 'campaigns.campaigns.view',
         'template' => 'whatsapp.templates.view',
+        'task' => 'contacts.tasks.view',
     ];
 
     public function __construct(
@@ -36,6 +38,7 @@ final class NotificationFeed
         private readonly ContactDirectory $contacts,
         private readonly OrderReader $orders,
         private readonly CampaignDirectory $campaigns,
+        private readonly Tasks $tasks,
     ) {}
 
     /** @return array{unread: int, by_kind: array<string, int>} on notifications_items_unread_idx */
@@ -68,7 +71,7 @@ final class NotificationFeed
      */
     public function present(array $items, callable $allows): array
     {
-        $byType = ['conversation' => [], 'order' => [], 'campaign' => [], 'template' => []];
+        $byType = ['conversation' => [], 'order' => [], 'campaign' => [], 'template' => [], 'task' => []];
         $actors = [];
         $visible = array_map($allows, self::TARGET_PERMISSIONS);
         foreach ($items as $n) {
@@ -84,6 +87,7 @@ final class NotificationFeed
         $names = $this->contacts->find(array_values(array_unique($contactOf)));
         $orders = $this->orders->many($byType['order']);
         $campaigns = $this->campaigns->names($byType['campaign']);
+        $tasks = $this->tasks->titles($byType['task']);
 
         $out = [];
         foreach ($items as $n) {
@@ -91,6 +95,7 @@ final class NotificationFeed
                 'conversation' => isset($contactOf[(string) $n->target_id]) ? ['customer_name' => $names[$contactOf[(string) $n->target_id]]['name'] ?? null] : [],
                 'order' => isset($orders[(string) $n->target_id]) ? ['order_number' => $orders[(string) $n->target_id]->number, 'customer_name' => $orders[(string) $n->target_id]->customerName] : [],
                 'campaign' => isset($campaigns[(string) $n->target_id]) ? ['campaign_name' => $campaigns[(string) $n->target_id]['name']] : [],
+                'task' => isset($tasks[(string) $n->target_id]) ? ['task_title' => $tasks[(string) $n->target_id]] : [],
                 default => [],
             };
             $out[$n->id] = [

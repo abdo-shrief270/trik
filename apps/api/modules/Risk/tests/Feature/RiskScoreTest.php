@@ -13,6 +13,7 @@ use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 /** A store order placed at 14:00 Cairo time; $status set as the store reports it. */
@@ -91,6 +92,25 @@ it('flags incomplete addresses and unusually large orders', function (): void {
     $codes = array_column(inboxAs($this->owner['headers'])->getJson("/v1/orders/{$order->id}/risk")->json('data.reasons'), 'points', 'code');
     expect($codes)->toMatchArray(['first_order' => 15, 'high_value' => 15, 'address_incomplete' => 15])
         ->and(riskOf($this->ws, $order))->toBe(65);
+});
+
+it('says the amounts of a reason in the order\'s currency, with its digits', function (string $currency, string $en, string $ar): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => $currency], null);
+    $order = riskOrder($this->ws, 'V-1', price: 400000);
+    inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $order->id)->update(['currency' => $currency]));
+    $said = fn (array $reasons): array => collect($reasons)->firstWhere('code', 'high_value')['text'];
+    $h = $this->owner['headers'];
+    expect($said(inboxAs($h)->getJson("/v1/orders/{$order->id}/risk")->assertOk()->json('data.reasons')))->toEqual(['en' => $en, 'ar' => $ar])
+        ->and($said(inboxAs($h)->postJson('/v1/risk/estimate', ['phone' => '201012345678', 'total' => 400000])->assertOk()->json('data.reasons')))->toEqual(['en' => $en, 'ar' => $ar]);
+})->with([
+    'pounds' => ['EGP', '4,000 EGP, above your usual 3,000 EGP', 'المبلغ 4,000 ج.م أعلى من المعتاد (3,000 ج.م)'],
+    'dinars, three digits' => ['KWD', '400 KWD, above your usual 300 KWD', 'المبلغ 400 د.ك أعلى من المعتاد (300 د.ك)'],
+]);
+
+it('gives every reason its params as an object, also when there are none', function (): void {
+    $order = riskOrder($this->ws, 'P-1');
+    $body = (string) inboxAs($this->owner['headers'])->getJson("/v1/orders/{$order->id}/risk")->assertOk()->getContent();
+    expect($body)->toContain('"code":"first_order"')->not->toContain('"params":[]');
 });
 
 it('does nothing where the feature is off', function (): void {

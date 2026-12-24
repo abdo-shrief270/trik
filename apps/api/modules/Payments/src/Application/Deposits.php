@@ -26,6 +26,7 @@ use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
 use Modules\Payments\Application\Contracts\DepositEvent;
+use Modules\Payments\Application\Events\DepositConfirmedOrder;
 use Modules\Payments\Application\Events\DepositExpired;
 use Modules\Payments\Application\Events\DepositPaid;
 use Modules\Payments\Domain\DepositStatus;
@@ -194,6 +195,9 @@ final class Deposits
         }
 
         $confirmed = $this->manage->depositPaid($orderId, (int) $deposit->received_amount, $actorId, 'agent');
+        if ($confirmed) {
+            $this->events->publish(new DepositConfirmedOrder($deposit->workspace_id, $orderId, $deposit->id));
+        }
         $this->audit->workspace($deposit->workspace_id, 'orders.deposit_received', $actorId, null, [
             'order_id' => $orderId, 'deposit_id' => $deposit->id, 'via' => $via, 'amount' => $deposit->received_amount,
         ]);
@@ -265,7 +269,9 @@ final class Deposits
             if ($paid !== null) {
                 $this->events->publish($paid);
             }
-            $this->manage->depositPaid($deposit->order_id, $deposit->amount, null, 'whatsapp');
+            if ($this->manage->depositPaid($deposit->order_id, $deposit->amount, null, 'whatsapp')) {
+                $this->events->publish(new DepositConfirmedOrder($deposit->workspace_id, $deposit->order_id, $deposit->id));
+            }
 
             return true;
         });

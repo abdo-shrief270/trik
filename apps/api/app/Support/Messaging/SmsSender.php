@@ -15,4 +15,7 @@ interface SmsSender
     public function send(string $phoneDigits, string $text): string;
 
     public function name(): string;
+
+    /** Do messages reach anyone here? Without it nobody is told a message was sent, and nothing waits for one. */
+    public function usable(): bool;
 }

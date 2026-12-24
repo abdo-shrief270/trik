@@ -24,7 +24,7 @@ const n = (v: number) => formatNumber(v, locale.value)
         <ul v-if="limits.length" class="mt-3 flex flex-col gap-2.5" :aria-label="t('featurePage.locked.limits.label')">
           <li v-for="l in limits" :key="l.id" class="flex items-start gap-2.5">
             <UiIcon name="check" :size="14" class="mt-1 shrink-0 text-success" />
-            <span class="min-w-0">{{ t(`featurePage.locked.limits.${l.id}`, { n: n(l.value) }) }} <span v-if="l.today !== null" class="text-caption text-muted">{{ t('featurePage.locked.limits.today', { n: n(l.today) }) }}</span></span>
+            <span class="min-w-0">{{ t(`featurePage.locked.limits.${l.id}`, { n: n(l.value) }, l.value) }} <span v-if="l.today !== null" class="text-caption text-muted">{{ t('featurePage.locked.limits.today', { n: n(l.today) }) }}</span></span>
           </li>
         </ul>
       </template>

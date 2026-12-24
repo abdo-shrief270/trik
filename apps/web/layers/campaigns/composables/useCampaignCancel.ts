@@ -30,13 +30,13 @@ export function useCampaignCancel(done: (c: Campaign) => void, stale: () => void
 
   const cancel = (c: Campaign) => run('all', () => confirm({
     title: t('campaigns.cancel.title'),
-    body: t(`campaigns.cancel.body.${c.status === 'sending' ? 'sending' : c.status === 'scheduled' ? 'scheduled' : 'draft'}`, { n: num(c.stats?.queued ?? 0) }),
+    body: t(`campaigns.cancel.body.${c.status === 'sending' ? 'sending' : c.status === 'scheduled' ? 'scheduled' : 'draft'}`, { n: num(c.stats?.queued ?? 0) }, c.stats?.queued ?? 0),
     confirmLabel: t('campaigns.cancel.action'), cancelLabel: t('campaigns.cancel.keep'), tone: 'danger',
   }), () => call(useApi().POST('/campaigns/{campaign}/cancel', at(c))), t('campaigns.toast.cancelled'))
 
   const cancelRest = (c: Campaign) => run('rest', () => confirm({
     title: t('campaigns.parts.cancelTitle'),
-    body: t('campaigns.parts.cancelBody', { n: num(c.parts?.remaining_recipients ?? 0) }),
+    body: t('campaigns.parts.cancelBody', { n: num(c.parts?.remaining_recipients ?? 0) }, c.parts?.remaining_recipients ?? 0),
     confirmLabel: t('campaigns.parts.cancelAction'), cancelLabel: t('campaigns.parts.keep'), tone: 'danger',
   }), () => call(useApi().POST('/campaigns/{campaign}/cancel-remaining', at(c))), t('campaigns.parts.toastCancelled'))
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Cache\BriefAnswer;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 it('computes once and keeps the answer, zero included', function (): void {
     $runs = 0;
@@ -33,4 +34,11 @@ it('lets one request compute while the others wait for its answer', function ():
 it('answers anyway when the one computing takes too long', function (): void {
     Cache::lock('brief:slow:computing', 60)->get();
     expect(BriefAnswer::remember('brief:slow', 5, fn (): string => 'mine'))->toBe('mine');
+});
+
+it('gives a number back as a number from Redis, on the first and on the kept answer', function (): void {
+    config(['cache.default' => 'redis']);
+    $key = 'brief:number:'.Str::random(8);
+    $ask = fn (): int|string => BriefAnswer::remember($key, 5, fn (): int => 7);
+    expect($ask())->toBe(7)->and($ask())->toBe(7);
 });

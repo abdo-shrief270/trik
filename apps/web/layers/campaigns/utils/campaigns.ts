@@ -29,11 +29,9 @@ export function campaignChip(status: CampaignStatus): 'mute' | 'info' | 'ok' | '
 }
 
 export interface CampaignTotals { campaigns: number; delivered: number; readRate: number | null; costMicros: number }
-/** The period's numbers above the list, from the campaign report (GET /analytics/campaigns: campaigns started in it). */
-export function campaignTotals(rows: readonly { delivered: number; read: number; cost_micros: number }[]): CampaignTotals {
-  const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + f(r), 0)
-  const delivered = sum((r) => r.delivered)
-  return { campaigns: rows.length, delivered, readRate: delivered > 0 ? Math.min(1, sum((r) => r.read) / delivered) : null, costMicros: sum((r) => r.cost_micros) }
+/** The period's numbers above the list, from the campaign report (`meta.totals`: every campaign started in it, not the first page). */
+export function campaignTotals(all: { campaigns: number; delivered: number; read: number; cost_micros: number } | undefined): CampaignTotals | null {
+  return all ? { campaigns: all.campaigns, delivered: all.delivered, readRate: all.delivered > 0 ? Math.min(1, all.read / all.delivered) : null, costMicros: all.cost_micros } : null
 }
 
 /** A draft, a scheduled and a sending campaign can be cancelled; one that ended cannot (409 `campaign-state`). */

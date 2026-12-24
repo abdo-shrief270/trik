@@ -16,7 +16,7 @@ const { t } = useI18n()
           <p class="truncate text-caption text-muted">{{ t('auth.scene.channel') }}</p>
         </div>
         <UiChip tone="out"><span dir="ltr">#1052</span></UiChip>
-        <UiChip tone="trik" icon="check">{{ t('order.trikd') }}</UiChip>
+        <UiChip tone="trik" icon="check">{{ t('ui.trikd') }}</UiChip>
       </div>
       <div class="flex flex-col gap-3 p-3.5">
         <div>

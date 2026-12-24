@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Payments\Application;
 
-use Modules\Addresses\Domain\Currency;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Payments\Infrastructure\Models\Deposit;
@@ -13,6 +12,7 @@ use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
@@ -54,8 +54,8 @@ final class DepositMessages
         $language = $deposit->language;
         $vars = [
             'number' => $order->number,
-            'amount' => self::money($deposit->amount, $deposit->currency),
-            'rest' => self::money(max(0, $order->codAmount - $deposit->amount), $deposit->currency),
+            'amount' => WorkspaceLocale::money($deposit->amount, $deposit->currency, $language),
+            'rest' => WorkspaceLocale::money(max(0, $order->codAmount - $deposit->amount), $deposit->currency, $language),
             'url' => self::pageUrl($deposit) ?? (string) $deposit->link_url,
             'instructions' => trim((string) $deposit->instructions),
         ];
@@ -70,10 +70,5 @@ final class DepositMessages
         $link = $deposit->link_id === null ? null : PaymentLink::query()->find($deposit->link_id);
 
         return $link === null ? null : PaymentPage::url($link);
-    }
-
-    private static function money(int $minor, string $currency): string
-    {
-        return Currency::major($minor, $currency).' '.($currency === 'EGP' ? 'ج.م' : $currency);
     }
 }

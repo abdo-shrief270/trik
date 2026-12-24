@@ -204,7 +204,9 @@ it('test-runs a draft against a customer without sending anything, and shows the
     $detail = inboxAs($this->a['headers'])->getJson("/v1/automations/{$id}/runs/{$run->id}")->assertOk()->json('data');
     expect(array_column($detail['steps'], 'step_id'))->toBe(['hi', 'w'])
         ->and(array_column($detail['steps'], 'status'))->toBe(['done', 'waiting']);
-    $stats = inboxAs($this->a['headers'])->getJson("/v1/automations/{$id}/stats")->assertOk()->json('data');
+    $answer = inboxAs($this->a['headers'])->getJson("/v1/automations/{$id}/stats")->assertOk();
+    expect($answer->getContent())->toContain('"exits":{}')->toContain('"codes":{}'); // empty maps, not lists
+    $stats = $answer->json('data');
     expect($stats['runs'])->toBe(['waiting' => 1])
         ->and(collect($stats['steps'])->firstWhere('step_id', 'hi'))->toMatchArray(['reached' => 1, 'done' => 1]);
 });

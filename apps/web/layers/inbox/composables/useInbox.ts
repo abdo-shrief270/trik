@@ -350,6 +350,8 @@ export function useConversation(id: Ref<string | null>) {
   }
 
   async function loadOrders(cid: string) {
+    // someone of the website chat, Messenger or Instagram who is no customer yet has no orders to ask for (409)
+    if (conversation.value && !conversation.value.contact?.id) return void (orders.value = [])
     try {
       const res = await call(useApi().GET('/inbox/conversations/{conversation}/orders', { params: path(cid) }))
       if (id.value === cid) {

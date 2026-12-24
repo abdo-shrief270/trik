@@ -6,6 +6,7 @@ namespace Modules\Commerce\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use App\Support\Http\QueryFlag;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -24,7 +25,7 @@ final class CatalogController
             'q' => ['sometimes', 'nullable', 'string', 'max:100'],
             'source' => ['sometimes', 'in:builtin,store'],
             'status' => ['sometimes', 'in:active,draft,archived'],
-            'in_stock' => ['sometimes', 'boolean'],
+            'in_stock' => QueryFlag::rules(),
             'collection_id' => ['sometimes', 'uuid'],
         ]);
         $q = Product::query()->where('status', '<>', 'deleted')->orderByDesc('created_at')->orderByDesc('id');

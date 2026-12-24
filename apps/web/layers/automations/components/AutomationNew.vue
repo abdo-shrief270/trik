@@ -24,17 +24,18 @@ async function create() {
     busy.value = false
   }
 }
+const formId = useId() // more than one of these can be in the document
 </script>
 
 <template>
   <UiModal v-model="open" size="sm" :title="t('automations.new.action')" :dismissible="!busy">
-    <form id="automation-new" novalidate @submit.prevent="create">
+    <form :id="formId" novalidate @submit.prevent="create">
       <UiInput v-model="name" :label="t('automations.new.name')" :hint="t('automations.new.hint')" :error="error" :maxlength="120" dir="auto" autocomplete="off" required />
     </form>
     <p class="mt-3 text-caption text-muted">{{ t('automations.new.orRecipe') }} <NuxtLink to="/automations?recipes=all" class="text-indigo hover:underline" @click="open = false">{{ t('automations.new.seeRecipes') }}</NuxtLink></p>
     <template #footer>
       <UiButton variant="secondary" :disabled="busy" @click="open = false">{{ t('ui.cancel') }}</UiButton>
-      <UiButton type="submit" form="automation-new" :loading="busy">{{ t('automations.new.create') }}</UiButton>
+      <UiButton type="submit" :form="formId" :loading="busy">{{ t('automations.new.create') }}</UiButton>
     </template>
   </UiModal>
 </template>

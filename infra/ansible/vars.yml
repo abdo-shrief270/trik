@@ -54,6 +54,16 @@ feature_interactive_messages: none
 media_disk: media
 media_scanner: clamav
 
+# Safe defaults of the release: no "new sign-in" emails yet, no ad platform calls, no AI (`anthropic` also needs
+# anthropic_api_key in the vault), 600 requests a minute per signed-in person.
+sign_in_notices: false
+profit_ad_spend_driver: none
+ai_provider: none
+api_rate_per_minute: 600
+# Facebook and Instagram connect: the Meta app's id and its Facebook Login for Business configuration (not secrets)
+meta_app_id: ""
+meta_login_config_id: ""
+
 # Logs and sessions (#31, #23): JSON log lines for a log shipper; sessions encrypted in Redis (signs web users out once).
 app_log_format: json
 session_encrypt: true

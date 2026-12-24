@@ -10,8 +10,10 @@ const session = useSessionStore()
 const confirm = useConfirm()
 const { can } = usePermissions()
 const canManage = computed(() => can('profit.ad_spend.manage'))
-const { data, status, error, refresh } = useAsyncData(() => `ad-accounts:${session.workspaceId}`, async () => (await call(useApi().GET('/profit/ad-accounts', { params: inWorkspace() }))).data, { watch: [() => session.workspaceId] })
-const rows = computed(() => data.value ?? [])
+const { data, status, error, refresh } = useAsyncData(() => `ad-accounts:${session.workspaceId}`, async () => call(useApi().GET('/profit/ad-accounts', { params: inWorkspace() })), { watch: [() => session.workspaceId] })
+const rows = computed(() => data.value?.data ?? [])
+// where Trik cannot read the ad platforms yet, a CSV is the only way in: no button that ends in a refusal
+const connectable = computed(() => data.value?.meta?.can_connect !== false)
 const columns = computed<SettingsColumn[]>(() => [{ id: 'account', label: t('profitCosts.ads.account'), primary: true }, { id: 'platform', label: t('profitCosts.ads.platform') }, { id: 'status', phone: 'chip', label: t('settingsUi.status') }, { id: 'synced', phoneLabel: true, label: t('profitCosts.ads.synced') }, { id: 'actions', phone: 'foot', label: t('rates.actions'), hideLabel: true, align: 'end', class: 'w-px whitespace-nowrap' }])
 const PLATFORMS = ['meta', 'tiktok', 'google', 'snapchat'] as const
 const { busy, run, message } = useSettingsAction()
@@ -20,7 +22,7 @@ async function remove(a: Account) {
   if (!(await confirm({ title: t('connect.disconnectTitle', { name: a.name }), body: t('profitCosts.ads.disconnectBody'), confirmLabel: t('connect.disconnect'), tone: 'danger' }))) return
   await run(`remove:${a.id}`, async () => {
     await call(useApi().DELETE('/profit/ad-accounts/{account}', { params: { ...inWorkspace(), path: { account: a.id } } }))
-    data.value = rows.value.filter((x) => x.id !== a.id)
+    if (data.value) data.value = { ...data.value, data: rows.value.filter((x) => x.id !== a.id) }
   }, t('connect.disconnected', { name: a.name }))
 }
 
@@ -60,7 +62,7 @@ async function send(file: File, key: string) {
 
 <template>
   <SettingsCard id="ads" :title="t('profitCosts.ads.title')" :description="t('profitCosts.ads.sub')">
-    <template v-if="canManage" #actions><UiButton size="sm" variant="secondary" data-new-ads @click="start(null)"><UiIcon name="plus" :size="14" />{{ t('profitCosts.ads.connect') }}</UiButton></template>
+    <template v-if="canManage && connectable" #actions><UiButton size="sm" variant="secondary" data-new-ads @click="start(null)"><UiIcon name="plus" :size="14" />{{ t('profitCosts.ads.connect') }}</UiButton></template>
     <SettingsTable :caption="t('profitCosts.ads.title')" :columns="columns" :rows="rows" :stack-below="600" :loading="status === 'pending' && !data" :error="!!error" :skeleton-rows="2">
       <template #cell-account="{ row }"><bdi class="font-medium">{{ row.name }}</bdi><span class="block text-caption font-normal text-muted" dir="ltr">{{ row.external_id }}</span></template>
       <template #cell-platform="{ row }">{{ t(`profitCosts.ads.platforms.${row.platform}`) }}</template>
@@ -68,13 +70,13 @@ async function send(file: File, key: string) {
       <template #cell-synced="{ row }">{{ when(row.last_synced_at) || t('stores.notYet') }}</template>
       <template #cell-actions="{ row }">
         <template v-if="canManage">
-          <UiButton v-if="row.status === 'active'" size="sm" variant="secondary" :loading="busy === `sync:${row.id}`" @click="sync(row)">{{ t('stores.syncNow') }}</UiButton>
-          <UiButton v-else size="sm" @click="start(row)">{{ t('profitCosts.ads.again') }}</UiButton>
+          <UiButton v-if="connectable && row.status === 'active'" size="sm" variant="secondary" :loading="busy === `sync:${row.id}`" @click="sync(row)">{{ t('stores.syncNow') }}</UiButton>
+          <UiButton v-else-if="connectable" size="sm" @click="start(row)">{{ t('profitCosts.ads.again') }}</UiButton>
           <UiButton icon="x" size="sm" variant="ghost" :label="`${t('connect.disconnect')}: ${row.name}`" :loading="busy === `remove:${row.id}`" @click="remove(row)" />
         </template>
         <span v-else />
       </template>
-      <template #empty><UiEmptyState compact :title="t('profitCosts.ads.empty')" :body="t('profitCosts.ads.emptyBody')" /></template>
+      <template #empty><UiEmptyState compact :title="t('profitCosts.ads.empty')" :body="t(connectable ? 'profitCosts.ads.emptyBody' : 'profitCosts.ads.unavailable')" /></template>
       <template #error><UiErrorState compact :message="t('errors.generic')" @retry="refresh()" /></template>
     </SettingsTable>
     <template #footer><span class="flex flex-wrap items-center justify-between gap-2"><span>{{ t('profitCosts.ads.note') }}</span><UiButton v-if="canManage" size="sm" variant="secondary" @click="importing = true"><UiIcon name="upload" :size="14" />{{ t('profitCosts.ads.csv') }}</UiButton></span></template>

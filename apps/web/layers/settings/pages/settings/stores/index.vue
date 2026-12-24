@@ -236,7 +236,7 @@ const brandOf = (s: Store) => storeBrand(s.platform) ?? t('stores.custom.platfor
 const nameOf = (s: Store) => s.name || (s.platform === 'shopify' ? s.shop_domain : t('stores.unnamed', { platform: brandOf(s) }))
 const detailOf = (s: Store) => (s.platform === 'shopify' || s.platform === 'woocommerce' || (!s.name && s.platform === 'easyorders') ? s.shop_domain : s.platform === 'sheets' ? s.account ?? '' : '')
 const num = (n: number) => formatNumber(n, locale.value)
-const counts = (s: Store) => [s.counts.products ? t('settingsUi.stores.products', { n: num(s.counts.products) }) : '', s.counts.customers ? t('settingsUi.stores.customers', { n: num(s.counts.customers) }) : ''].filter(Boolean).join(' · ')
+const counts = (s: Store) => [s.counts.products ? t('settingsUi.stores.products', { n: num(s.counts.products) }, s.counts.products) : '', s.counts.customers ? t('settingsUi.stores.customers', { n: num(s.counts.customers) }, s.counts.customers) : ''].filter(Boolean).join(' · ')
 const broken = computed(() => stores.value.filter((s) => s.status === 'active' && healthKey(s.health)))
 const columns = computed<SettingsColumn[]>(() => [
   { id: 'store', label: t('settingsUi.stores.store'), primary: true },
@@ -292,7 +292,7 @@ function reconnect(s: Store) {
           </template>
           <template #cell-import="{ row }">
             <span v-if="row.platform === 'sheets' || row.platform === 'custom'" class="text-muted">{{ t('settingsUi.stores.notNeeded') }}</span>
-            <span v-else class="inline-flex items-center gap-1.5" :class="backfillView(row.backfill).tone === 'danger' ? 'text-danger' : ''"><UiSpinner v-if="backfillView(row.backfill).busy" :size="14" />{{ row.backfill.status === 'done' ? t('settingsUi.stores.orders', { n: num(row.backfill.imported) }) : t(`stores.backfill.${backfillView(row.backfill).key}`, { ...backfillView(row.backfill).params, since: formatDate(row.backfill.since, locale) }) }}</span>
+            <span v-else class="inline-flex items-center gap-1.5" :class="backfillView(row.backfill).tone === 'danger' ? 'text-danger' : ''"><UiSpinner v-if="backfillView(row.backfill).busy" :size="14" />{{ row.backfill.status === 'done' ? t('settingsUi.stores.orders', { n: num(row.backfill.imported) }, row.backfill.imported) : t(`stores.backfill.${backfillView(row.backfill).key}`, { ...backfillView(row.backfill).params, since: formatDate(row.backfill.since, locale) }) }}</span>
           </template>
           <template #cell-heard="{ row }">{{ (row.platform === 'sheets' ? row.health.last_sync_at : row.last_webhook_at) ? relativeTime((row.platform === 'sheets' ? row.health.last_sync_at : row.last_webhook_at)!, locale) : t('stores.notYet') }}</template>
           <template #cell-counts="{ row }">{{ counts(row) || '—' }}</template>

@@ -212,7 +212,7 @@ defineExpose({ start })
           {{ t('whatsapp.onboard.email.body') }}
           <template #action><UiButton to="/settings/profile" variant="secondary" size="sm">{{ t('whatsapp.onboard.email.action') }}</UiButton></template>
         </UiAlert>
-        <UiAlert v-else-if="full" class="mt-4" tone="warning" :title="t(limit?.plan ? 'whatsapp.list.limitPlan' : 'whatsapp.list.limit', { used: formatNumber(limit?.used ?? 0, locale), limit: formatNumber(limit?.limit ?? 0, locale), plan: limit?.plan ?? '' })" data-limit-full>
+        <UiAlert v-else-if="full" class="mt-4" tone="warning" :title="t(limit?.plan ? 'whatsapp.list.limitPlan' : 'whatsapp.list.limit', { used: formatNumber(limit?.used ?? 0, locale), limit: formatNumber(limit?.limit ?? 0, locale), plan: limit?.plan ?? '' }, limit?.limit ?? 0)" data-limit-full>
           {{ t(limit?.source === 'plan' ? 'whatsapp.list.limitFullPlan' : 'whatsapp.list.limitFull') }}
           <template #action>
             <UiButton v-if="limit?.source === 'plan'" to="/settings/billing" variant="secondary" size="sm">{{ t('whatsapp.onboard.actions.billing') }}</UiButton>

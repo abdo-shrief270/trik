@@ -42,7 +42,7 @@ function drop(i: number) {
           <UiChip v-if="a.published_version && a.draft_changed" tone="warn">{{ t('automations.unpublished') }}</UiChip>
         </span>
         <span v-if="ran(a)" class="mt-1.5 block text-caption text-soft">{{ t('automations.col.live') }} <strong class="font-semibold text-ink">{{ num(a.live_runs) }}</strong> · {{ t('automations.col.runs') }} <strong class="font-semibold text-ink">{{ num(of(a)?.runs) }}</strong> · {{ t('automations.col.finished') }} <strong class="font-semibold text-ink">{{ num(of(a)?.completed) }}</strong> {{ share(a) }}</span>
-        <span v-if="ran(a)" class="block text-caption text-muted">{{ t('automations.messages', { n: num(of(a)?.messages) }) }} · <bdi>{{ formatUsd(of(a)?.cost_micros ?? 0, locale) }}</bdi></span>
+        <span v-if="ran(a)" class="block text-caption text-muted">{{ t('automations.messages', { n: num(of(a)?.messages) }, of(a)?.messages ?? 0) }} · <bdi>{{ formatUsd(of(a)?.cost_micros ?? 0, locale) }}</bdi></span>
         <span v-if="errorCode(a)" class="mt-0.5 block text-caption text-danger">{{ errorCode(a) }}</span>
       </NuxtLink>
       <AutomationRowMenu :automation="a" :index="i" :count="rows.length" :movable="movable" @archive="emit('archive', a)" @move="(to) => emit('move', i, to)" />

@@ -30,7 +30,7 @@ const now = computed(() => (budget.value && limit.value ? Math.min(100, Math.rou
       <UiHelp :title="t('campaigns.cost.title')" :text="t('campaigns.cost.help')" :href="helpUrl('cost-estimate', locale)" />
     </div>
     <p class="mt-1 text-body text-muted">
-      {{ t('campaigns.cost.for', { n: num(estimate.recipients), category: t(`costs.category.${estimate.category}`) }) }}
+      {{ t('campaigns.cost.for', { n: num(estimate.recipients), category: t(`costs.category.${estimate.category}`) }, estimate.recipients) }}
       <template v-if="estimate.free > 0">{{ t('campaigns.cost.free', { n: num(estimate.free) }) }}</template>
     </p>
 

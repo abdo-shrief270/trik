@@ -7,6 +7,7 @@ namespace Modules\Developer\Application;
 use App\Support\Contacts\BlockedNumbers;
 use App\Support\Developer\ApiCaller;
 use App\Support\Http\Problem;
+use App\Support\Messaging\SmsSender;
 use App\Support\Privacy\PersonalDataMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -44,6 +45,7 @@ final class OneTimeCodes
         private readonly NumberTemplates $templates,
         private readonly NumberDirectory $numbers,
         private readonly BlockedNumbers $blocked,
+        private readonly SmsSender $sms,
     ) {}
 
     /**
@@ -60,6 +62,11 @@ final class OneTimeCodes
         $channel = ($data['channel'] ?? 'whatsapp') === 'sms' ? 'sms' : 'whatsapp';
         if ($channel === 'whatsapp' && ! isset($data['template'])) {
             throw Problem::unprocessable('template-required', 'Name the approved authentication template to send the code with.');
+        }
+        // without an SMS provider nobody waits for a code that never comes (a test key's code is never sent anyway)
+        $bySms = $caller->sandbox || $this->sms->usable();
+        if ($channel === 'sms' && ! $bySms) {
+            throw Problem::conflict('sms-unavailable', 'Codes can\'t be sent by SMS yet. Send this one on WhatsApp.');
         }
         $this->limit('developer-otp:key:'.$caller->keyId, (int) config('developer.otp.per_key_per_minute', 30), 60);
         $this->perIp('send', $ip, (int) config('developer.otp.per_ip_per_minute', 30));
@@ -81,7 +88,7 @@ final class OneTimeCodes
             $message = self::message($t['name'], $t['language'], $code, $components);
         }
 
-        $row = DB::transaction(function () use ($id, $phone, $code, $channel, $data, $caller): OtpCode {
+        $row = DB::transaction(function () use ($id, $phone, $code, $channel, $data, $caller, $bySms): OtpCode {
             // one sender at a time per phone, so the limits hold under concurrent requests
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['developer-otp:'.$phone->digits]);
             $recent = OtpCode::query()->where('phone', $phone->digits)->where('created_at', '>', now()->subHour())
@@ -96,7 +103,7 @@ final class OneTimeCodes
 
             return OtpCode::query()->create([
                 'id' => $id, 'key_id' => $caller->keyId, 'phone' => $phone->digits, 'code_hash' => OneTimeCode::hash(self::pepper(), $id, $code),
-                'channel' => $channel, 'language' => ($data['language'] ?? 'ar') === 'en' ? 'en' : 'ar', 'sms_fallback' => $channel === 'whatsapp' && (bool) ($data['sms_fallback'] ?? false), 'sandbox' => $caller->sandbox,
+                'channel' => $channel, 'language' => ($data['language'] ?? 'ar') === 'en' ? 'en' : 'ar', 'sms_fallback' => $channel === 'whatsapp' && $bySms && (bool) ($data['sms_fallback'] ?? false), 'sandbox' => $caller->sandbox,
                 'status' => 'pending', 'attempts' => 0, 'max_attempts' => (int) config('developer.otp.max_attempts', 5),
                 'expires_at' => now()->addSeconds((int) config('developer.otp.ttl_seconds', 600)),
             ]);
@@ -157,6 +164,9 @@ final class OneTimeCodes
      */
     public function fallBack(string $messageId): void
     {
+        if (! $this->sms->usable()) {
+            return; // the first code stays valid: its message may still arrive
+        }
         $sms = DB::transaction(function () use ($messageId): ?array {
             $row = OtpCode::query()->where('message_id', $messageId)->where('status', 'pending')->lockForUpdate()->first();
             if ($row === null || ! $row->sms_fallback || $row->fell_back_at !== null || $row->expires_at->isPast()) {

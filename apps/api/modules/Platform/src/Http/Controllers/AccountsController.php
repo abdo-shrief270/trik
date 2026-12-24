@@ -7,6 +7,7 @@ namespace Modules\Platform\Http\Controllers;
 use App\Support\Features\Features;
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use App\Support\Http\QueryFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,14 +36,14 @@ final class AccountsController
     {
         $data = $request->validate([
             'q' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'include_lab' => ['sometimes', 'boolean'],
+            'include_lab' => QueryFlag::rules(),
             'plan' => ['sometimes', 'nullable', 'string', 'regex:/^([a-z][a-z0-9_-]{1,31}|none)$/'],
             'state' => ['sometimes', 'nullable', Rule::in(WorkspaceDirectory::STATES)],
-            'needs_look' => ['sometimes', 'boolean'],
+            'needs_look' => QueryFlag::rules(),
         ]);
 
-        $page = $directory->search($data['q'] ?? null, (bool) ($data['include_lab'] ?? false), CursorPage::perPage($request),
-            CursorPage::cursor($request, ['w.created_at' => 'datetime', 'w.id' => 'uuid']), $data['plan'] ?? null, $data['state'] ?? null, (bool) ($data['needs_look'] ?? false));
+        $page = $directory->search($data['q'] ?? null, $request->boolean('include_lab'), CursorPage::perPage($request),
+            CursorPage::cursor($request, ['w.created_at' => 'datetime', 'w.id' => 'uuid']), $data['plan'] ?? null, $data['state'] ?? null, $request->boolean('needs_look'));
         $rows = array_values($page->items());
         $metrics = $directory->metrics($rows);
         $signals = $directory->signals($rows);

@@ -17,5 +17,10 @@ export function usePermissions() {
   /** `can('inbox.conversations.reply')`. Wildcards like `orders.*` are expanded by the API. */
   const can = (permission: string) => data.value.has(permission)
 
-  return { can, loaded: computed(() => status.value === 'success') }
+  return {
+    can,
+    loaded: computed(() => status.value === 'success'),
+    /** Answered, or could not be read: then `can()` says no to everything, and only the API knows. */
+    settled: computed(() => status.value === 'success' || status.value === 'error'),
+  }
 }

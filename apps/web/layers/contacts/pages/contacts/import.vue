@@ -127,7 +127,7 @@ async function run() {
   if (!report) return
   result.value = report
   keys.reset()
-  toast.success(t(importActive(report.status) ? 'customers.import.toast.queued' : 'customers.import.toast.done', { n: num(report.created + report.updated) }))
+  toast.success(t(importActive(report.status) ? 'customers.import.toast.queued' : 'customers.import.toast.done', { n: num(report.created + report.updated) }, report.created + report.updated))
   void loadHistory()
   await go('done')
 }
@@ -340,7 +340,7 @@ const stepIndex = computed(() => STEPS.indexOf(step.value))
           <section v-if="checked.errors.length" class="overflow-hidden rounded-card border border-line">
             <div class="flex flex-wrap items-center gap-2 px-4 py-3">
               <h3 class="font-semibold">{{ t('customers.import.errorsTitle') }}</h3><UiChip v-if="checked.rejected" tone="bad">{{ num(checked.rejected) }}</UiChip>
-              <button type="button" class="relative ms-auto text-caption font-medium text-indigo hit-44 hover:underline" @click="downloadRefused">{{ t('customers.import.downloadRows', { n: num(checked.errors.length) }) }}</button>
+              <button type="button" class="relative ms-auto text-caption font-medium text-indigo hit-44 hover:underline" @click="downloadRefused">{{ t('customers.import.downloadRows', { n: num(checked.errors.length) }, checked.errors.length) }}</button>
             </div>
             <UiTable class="!rounded-none !border-x-0 !border-b-0 max-md:px-3" :caption="t('customers.import.errorsTitle')" :columns="errorColumns" :rows="shownErrors" :row-key="(r) => `${r.line}:${r.column ?? ''}:${r.reason}`" stack>
               <template #cell-line="{ row }">{{ num(row.line) }}</template>
@@ -388,7 +388,7 @@ const stepIndex = computed(() => STEPS.indexOf(step.value))
             </div>
           </div>
           <UiAlert v-if="failure" tone="danger" class="mt-3" live="assertive">{{ failure }}</UiAlert>
-          <UiButton class="mt-4" block :loading="busy === 'run'" :disabled="session.suspended" data-run-import @click="run">{{ t('customers.import.run', { n: num(checked.valid) }) }}</UiButton>
+          <UiButton class="mt-4" block :loading="busy === 'run'" :disabled="session.suspended" data-run-import @click="run">{{ t('customers.import.run', { n: num(checked.valid) }, checked.valid) }}</UiButton>
           <p class="mt-2 text-center text-caption text-muted">{{ t(checked.valid > 2000 ? 'customers.import.inBackground' : 'customers.import.inSeconds') }}</p>
         </section>
 
@@ -402,7 +402,7 @@ const stepIndex = computed(() => STEPS.indexOf(step.value))
               <div class="min-w-0 flex-1">
                 <p><bdi>{{ h.created_at ? when(h.created_at, true) : t('customers.import.history.item') }}</bdi></p>
                 <p class="text-caption text-muted">
-                  <template v-if="importActive(h.status)">{{ h.progress?.total ? t('customers.import.history.progress', { done: num(h.progress.processed), total: num(h.progress.total) }) : t('customers.import.history.working', { n: num(h.rows) }) }}</template>
+                  <template v-if="importActive(h.status)">{{ h.progress?.total ? t('customers.import.history.progress', { done: num(h.progress.processed), total: num(h.progress.total) }, h.progress.total) : t('customers.import.history.working', { n: num(h.rows) }, h.rows) }}</template>
                   <template v-else-if="h.status === 'failed'">{{ t(h.error === 'import-too-large' ? 'customers.import.errors.tooManyRows' : 'customers.import.failedBody') }}</template>
                   <template v-else>{{ t('customers.import.history.summary', { created: num(h.created), updated: num(h.updated), rejected: num(h.rejected) }) }}</template>
                   <template v-if="h.finished_at && !importActive(h.status)"> · {{ t('customers.import.history.finished', { when: when(h.finished_at) }) }}</template>

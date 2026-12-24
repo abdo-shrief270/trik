@@ -81,7 +81,7 @@ const Panel = resolveComponent('UiEndPanel')
               <UiChip v-else class="mt-1" :tone="valueOf(i.key) === 'met' ? 'ok' : valueOf(i.key) === 'notMet' ? 'bad' : 'mute'">{{ t(`reports.quality.${valueOf(i.key) || 'na'}`) }}</UiChip>
             </li>
           </ul>
-          <p class="flex items-center justify-between gap-3 border-t border-line-soft py-2.5"><span class="text-muted">{{ review ? t('reports.quality.score') : t('reports.quality.points', { n: num(score.met), of: num(score.of) }) }}</span><UiChip v-if="total !== null" :tone="scoreTone(total)">{{ num(total) }}</UiChip><span v-else class="text-muted">–</span></p>
+          <p class="flex items-center justify-between gap-3 border-t border-line-soft py-2.5"><span class="text-muted">{{ review ? t('reports.quality.score') : t('reports.quality.points', { n: num(score.met), of: num(score.of) }, score.of) }}</span><UiChip v-if="total !== null" :tone="scoreTone(total)">{{ num(total) }}</UiChip><span v-else class="text-muted">–</span></p>
         </div>
         <UiTextarea v-if="!review" v-model="comment" :label="t('reports.quality.comment', { name: agent.name })" :hint="t('reports.quality.commentHint', { name: agent.name })" :maxlength="2000" :rows="3" />
         <p v-else-if="review.comment" class="break-words whitespace-pre-wrap" dir="auto">{{ review.comment }}</p>

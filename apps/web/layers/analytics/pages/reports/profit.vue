@@ -3,7 +3,7 @@ import type { components } from '~/types/api'
 import type { ReportFact } from '../../components/ReportFacts.vue'
 import type { ReportKpi } from '../../components/ReportKpis.vue'
 import { courierPlaces, everyDay, heatStep, MIN_FINISHED, MIN_SAMPLE, pointsDelta, relativeDelta, type CourierRow } from '../../utils/charts'
-import { barWidth, shareOf } from '../../utils/reports'
+import { barWidth, profitKnown, shareOf } from '../../utils/reports'
 import { courierName } from '../../utils/couriers'
 
 /**
@@ -30,6 +30,8 @@ const couriersOn = () => view('couriers') === 'on' && can('couriers.scorecard.vi
 const scorecard = useReportExtra('profit-couriers', couriersOn, () => useApi().GET('/couriers/scorecard', { params: { ...inWorkspace(), query: { ...range.value, group: 'governorate' } } }), [key])
 
 const cur = computed(() => data.value?.currency ?? 'EGP')
+/** Without any product cost the sales are not a profit (profitKnown): a dash, and where to enter the costs. */
+const known = computed(() => !data.value || profitKnown(data.value.totals))
 const deliveryRate = (n?: { delivered: number; refused: number } | null) => (n ? shareOf(n.delivered, n.delivered + n.refused) : null)
 const kpis = computed<ReportKpi[]>(() => {
   const n = data.value?.totals
@@ -43,7 +45,7 @@ const kpis = computed<ReportKpi[]>(() => {
   const decided = (s?: { confirmed: number; cancelled: number } | null) => (s ? s.confirmed + s.cancelled : 0)
   const reached = (s?: { delivered: number; refused: number } | null) => (s ? s.delivered + s.refused : 0)
   return [
-    { id: 'profit', label: t('reports.profit.net'), value: round(n.profit, cur.value), tone: n.profit < 0 ? 'danger' : 'default', delta: share(relativeDelta(over((g) => g.profit), was?.profit)), hint: n.margin == null ? undefined : t('reports.line.margin', { p: pct(n.margin) }) },
+    known.value ? { id: 'profit', label: t('reports.profit.net'), value: round(n.profit, cur.value), tone: n.profit < 0 ? 'danger' : 'default', delta: share(relativeDelta(over((g) => g.profit), was?.profit)), hint: n.margin == null ? undefined : t('reports.line.margin', { p: pct(n.margin) }) } : { id: 'profit', label: t('reports.profit.net'), value: '–', hint: t('orders.noCosts') },
     { id: 'orders', label: t('reports.dash.orders'), value: n.orders, delta: share(relativeDelta(over((g) => g.orders), was?.orders, false, MIN_SAMPLE)) },
     ...(funnelOn() ? [{ id: 'conf', label: t('confirmationReport.rate'), value: pct(conf), delta: points(pointsDelta(conf, old ? null : funnelWas.data.value?.data.rates.confirmed, false, [decided(stages), decided(stagesWas)])) }] : []),
     { id: 'delivery', label: t('reports.profit.deliveryRate'), value: pct(deliveryRate(n)), delta: points(pointsDelta(deliveryRate(n), deliveryRate(was), false, [reached(n), reached(was)])) },
@@ -64,12 +66,12 @@ const costs = computed<ReportFact[]>(() => {
   const n = data.value?.totals
   if (!n) return []
   const parts = [['product', n.product_cost], ['shipping', n.shipping_cost], ['return', n.return_cost], ['ads', n.ad_cost], ['messages', n.message_cost], ['fees', n.cod_fee + n.payment_fee], ['idle', n.unallocated_cost]] as const
-  return [{ id: 'revenue', label: t(n.open ? 'reports.profit.revenueOpen' : 'reports.profit.revenue'), value: money(n.revenue, cur.value) }, ...parts.filter(([, v]) => v !== 0).map(([id, v]) => ({ id, label: t(`reports.profit.cost.${id}`), value: money(-v, cur.value) })), { id: 'net', label: t('reports.profit.net'), value: money(n.profit, cur.value), tone: n.profit < 0 ? 'danger' as const : 'success' as const }]
+  return [{ id: 'revenue', label: t(n.open ? 'reports.profit.revenueOpen' : 'reports.profit.revenue'), value: money(n.revenue, cur.value) }, ...parts.filter(([, v]) => v !== 0).map(([id, v]) => ({ id, label: t(`reports.profit.cost.${id}`), value: money(-v, cur.value) })), { id: 'net', label: t('reports.profit.net'), ...(known.value ? { value: money(n.profit, cur.value), tone: n.profit < 0 ? 'danger' as const : 'success' as const } : { value: '–' }) }]
 })
 
-const products = computed(() => [...(byProduct.data.value?.data.groups ?? [])].sort((a, b) => b.profit - a.profit).map((g) => ({ id: g.key, name: g.label ?? (g.key === '-' ? t('reports.profit.noSku') : g.key), delivered: num(g.delivered), net: g.profit, ads: g.ad_cost })))
+const products = computed(() => [...(byProduct.data.value?.data.groups ?? [])].sort((a, b) => b.profit - a.profit).map((g) => ({ id: g.key, name: g.label ?? (g.key === '-' ? t('reports.profit.noSku') : g.key), delivered: num(g.delivered), net: g.profit, known: profitKnown(g), ads: g.ad_cost })))
 const { shown: topProducts, left, more } = useMore(() => products.value, 5, () => key.value)
-const loser = computed(() => products.value.filter((p) => p.net < 0).sort((a, b) => a.net - b.net)[0] ?? null)
+const loser = computed(() => products.value.filter((p) => p.known && p.net < 0).sort((a, b) => a.net - b.net)[0] ?? null)
 
 const places = computed(() => courierPlaces((scorecard.data.value?.data ?? []) as CourierRow[]).filter((p) => p.governorate))
 const { shown: zones, left: zonesLeft, more: moreZones } = useMore(() => places.value, 6, () => key.value)
@@ -95,12 +97,13 @@ const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
           <ReportKpis :items="kpis" :label="t('reports.tabs.profit')">
             <template #help-returns><UiHelp :title="t('reports.profit.returns')" :text="t('reports.profit.returnsHelp')" /></template>
           </ReportKpis>
-          <UiAlert v-if="data.totals.estimated_orders" tone="info">{{ t(`reports.profit.estimated.${pluralForm(data.totals.estimated_orders, locale)}`, { n: num(data.totals.estimated_orders) }) }}</UiAlert>
+          <UiAlert v-if="!known" tone="info">{{ t('orders.noCosts') }}<template v-if="can('profit.costs.manage')" #action><UiButton size="sm" variant="secondary" to="/settings/message-costs/products">{{ t('orders.addCosts') }}</UiButton></template></UiAlert>
+          <UiAlert v-else-if="data.totals.estimated_orders" tone="info">{{ t(`reports.profit.estimated.${pluralForm(data.totals.estimated_orders, locale)}`, { n: num(data.totals.estimated_orders) }) }}</UiAlert>
 
           <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,2.15fr)_minmax(0,1fr)]">
             <div class="min-w-0 space-y-4">
-              <ReportChart :title="t('reports.profit.perDay')" :sub="t('reports.profit.perDaySub', { currency: currencyLabel(cur, locale) })" :label="t('reports.profit.chartLabel', { total: money(data.totals.profit, cur) })" :days="chart" :series="[{ id: 'profit', label: t('reports.profit.net'), fill: 'indigo' }]" :format="(v) => money(v, cur)" :axis="compact" peak />
-              <p v-if="phone && best && best.profit > 0" class="!mt-2 text-caption text-muted">{{ t('reports.profit.best', { day: day(best.key) }) }} <bdi class="font-semibold text-ink">{{ money(best.profit, cur) }}</bdi></p>
+              <ReportChart v-if="known" :title="t('reports.profit.perDay')" :sub="t('reports.profit.perDaySub', { currency: currencyLabel(cur, locale) })" :label="t('reports.profit.chartLabel', { total: money(data.totals.profit, cur) })" :days="chart" :series="[{ id: 'profit', label: t('reports.profit.net'), fill: 'indigo' }]" :format="(v) => money(v, cur)" :axis="compact" peak />
+              <p v-if="known && phone && best && best.profit > 0" class="!mt-2 text-caption text-muted">{{ t('reports.profit.best', { day: day(best.key) }) }} <bdi class="font-semibold text-ink">{{ money(best.profit, cur) }}</bdi></p>
 
               <UiCard v-if="zones.length" flush class="overflow-hidden" :title="t('reports.profit.heat')">
                 <template #actions><ul class="flex flex-wrap gap-x-2.5 text-caption text-muted max-md:hidden" dir="ltr" :aria-label="t('reports.profit.heatKey')"><li v-for="(l, i) in legend" :key="l" class="inline-flex items-center gap-1"><span class="h-2.5 w-3.5 rounded-[2px]" :class="HEAT[i]" aria-hidden="true" />{{ l }}%</li></ul></template>
@@ -146,7 +149,7 @@ const legend = ['<70', '70–74', '75–79', '80–84', '≥85']
                   :rows="topProducts"
                 >
                   <template #cell-name="{ row }"><span class="line-clamp-2 break-words" :title="row.name"><bdi>{{ row.name }}</bdi></span></template>
-                  <template #cell-net="{ row }"><bdi dir="ltr" class="font-semibold whitespace-nowrap" :class="row.net < 0 ? 'text-danger' : 'text-success'">{{ row.net < 0 ? '−' : '' }}{{ num(minorToMajor(Math.abs(row.net), cur)) }}</bdi></template>
+                  <template #cell-net="{ row }"><span v-if="!row.known" class="text-muted" :title="t('orders.noCosts')">–<span class="sr-only"> ({{ t('orders.noCosts') }})</span></span><bdi v-else dir="ltr" class="font-semibold whitespace-nowrap" :class="row.net < 0 ? 'text-danger' : 'text-success'">{{ row.net < 0 ? '−' : '' }}{{ num(minorToMajor(Math.abs(row.net), cur)) }}</bdi></template>
                 </UiTable>
                 <p v-if="loser" class="flex items-start gap-1.5 border-t border-line px-4 py-2.5 text-caption text-danger"><UiIcon name="alert" :size="14" class="mt-0.5 shrink-0" /><span>{{ t(loser.ads && loser.net + loser.ads >= 0 ? 'reports.profit.losesAfterAds' : 'reports.profit.loses', { name: loser.name }) }}</span></p>
                 <ReportMore :left="left" @more="more" />

@@ -55,7 +55,7 @@ const facts = computed(() => (props.apiKey ? [
       <form id="key-form" novalidate @submit.prevent="save">
         <fieldset :disabled="over" class="flex flex-col gap-3">
           <UiAlert v-if="problem" tone="danger" live="assertive">{{ problem }}</UiAlert>
-          <UiInput v-model="form.name" :label="t('developers.name')" :hint="t('developers.nameHint')" maxlength="80" dir="auto" required :error="errors.name ? t('errors.fields.required') : undefined" />
+          <UiInput v-model="form.name" :label="t('developers.name')" :hint="t('developers.nameHint')" maxlength="80" dir="auto" required :error="errors.name ? t('forms.required') : undefined" />
           <div v-if="!apiKey"><p class="mb-1.5 text-caption font-medium">{{ t('developers.mode') }}</p><UiSegmented v-model="form.mode" :label="t('developers.mode')" :options="(['live', 'test'] as const).map((m) => ({ value: m, label: t(`developers.modes.${m}`) }))" /><p class="mt-1.5 text-caption text-muted">{{ t(`developers.modeHint.${form.mode}`) }}</p></div>
           <UiDateField v-if="!apiKey" v-model="form.expires" :label="t('developers.ends')" :hint="t('discounts.endsHint')" :min="todayIn(timeZone)" />
         </fieldset>

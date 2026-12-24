@@ -32,6 +32,13 @@ describe('withRetry', () => {
     }
   })
 
+  it('hands over at once when the caller has less patience than the server asks for', async () => {
+    let calls = 0
+    const limited = new ApiError({ ...toProblem(429, { code: 'rate-limited', retry_after: 5 }) })
+    await expect(withRetry(async () => { calls++; throw limited }, [1, 1], noWait, 2000)).rejects.toBe(limited)
+    expect(calls).toBe(1)
+  })
+
   it('waits as long as the server says (Retry-After) when that is soon, and gives up at once when it is not', async () => {
     const limited = (retryAfter: number) => new ApiError({ ...toProblem(429, { code: 'rate-limited', retry_after: retryAfter }) })
     const seen: number[] = []

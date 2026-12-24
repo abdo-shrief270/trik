@@ -257,7 +257,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change the time zone or the currency (send only the fields to change)
+         * Change the time zone, the currency or `without_store` (send only the fields to change)
          * @description Requires the `workspace.workspace.update` permission in the workspace. Written to the workspace audit log (`workspace.settings_changed`). The currency applies to amounts Trik formats; orders keep the currency their store sent.
          */
         patch: operations["updateWorkspaceSettings"];
@@ -5348,7 +5348,7 @@ export interface paths {
         };
         /**
          * Campaign results
-         * @description Campaigns started in the period, newest first, a page at a time (100 unless `per_page` says less; `meta.next_cursor` for the rest): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.
+         * @description Campaigns started in the period, newest first, a page at a time (100 unless `per_page` says less; `meta.next_cursor` for the rest; `meta.totals`, on the first page, is the whole period): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.
          */
         get: operations["analyticsCampaigns"];
         put?: never;
@@ -7490,7 +7490,7 @@ export interface paths {
         put?: never;
         /**
          * Send a one-time code
-         * @description A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key and 30 a minute per caller IP across every key and workspace (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).
+         * @description A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key and 30 a minute per caller IP across every key and workspace (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected; in production, until then, `channel: sms` is a 409 `sms-unavailable` and `sms_fallback` stays off). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).
          */
         post: operations["publicSendCode"];
         delete?: never;
@@ -8967,7 +8967,7 @@ export interface paths {
         put?: never;
         /**
          * Connect an ad account
-         * @description Connects (or reconnects: 200) an account with a token from the platform, encrypted at rest, and queues its first sync. Meta `act_<digits>` or digits, TikTok advertiser id, Google customer id (with or without dashes), Snapchat account uuid. 20 accounts per workspace (422 `ad-account-limit`). Lab workspaces, and installations without `PROFIT_AD_SPEND_DRIVER=live`, read deterministic fake spend. Behind the `profit` and `ad_spend` features.
+         * @description Connects (or reconnects: 200) an account with a token from the platform, encrypted at rest, and queues its first sync. Meta `act_<digits>` or digits, TikTok advertiser id, Google customer id (with or without dashes), Snapchat account uuid. 20 accounts per workspace (422 `ad-account-limit`). 409 `ad-platforms-unavailable` where no ad platform can be read (production without `PROFIT_AD_SPEND_DRIVER=live`). Lab workspaces, and installations outside production without it, read deterministic fake spend. Behind the `profit` and `ad_spend` features.
          */
         post: operations["connectAdAccount"];
         delete?: never;
@@ -11912,6 +11912,8 @@ export interface components {
                 currency: string;
                 /** @description The order is still open, or a cost is missing */
                 estimated: boolean;
+                /** @description False: no product in the order has a cost, so the amount is not a profit. Show "–" and ask for the product costs; the order counts neither as `profitable` nor as `loss`. */
+                costed: boolean;
             } | null;
         };
         /**
@@ -14718,6 +14720,8 @@ export interface components {
             readonly calling_code?: string;
             /** @description Minor units in the currency: amounts are integers in them (2 for EGP, SAR, AED; 3 for KWD, BHD, OMR, JOD). */
             readonly currency_minor_digits?: number;
+            /** @description The shop has no online store to connect (setup, "I don't have a store"): its orders come from chats and from the team. Default false. */
+            without_store?: boolean;
         };
         /** @description One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL. */
         AdminOpsAlert: {
@@ -17023,6 +17027,18 @@ export interface components {
             scope: "all" | "own";
             agents: components["schemas"]["AgentPerformance"][];
         };
+        /** @description Every campaign started in the period together, whatever the page shows. Only with the first page (no `cursor`). */
+        CampaignResultTotals: {
+            campaigns: number;
+            sent: number;
+            delivered: number;
+            read: number;
+            failed: number;
+            /** @description Millionths of a USD */
+            cost_micros: number;
+            billable: number;
+            free: number;
+        };
         CampaignResultSummary: {
             /** Format: uuid */
             campaign_id: string;
@@ -19233,6 +19249,8 @@ export interface components {
             profit: number;
             /** @description Still open, or a cost is missing. */
             estimated: boolean;
+            /** @description False: no product in the order has a cost, so `profit` is not a profit yet. Show "–" and ask for the product costs. */
+            costed: boolean;
             missing: ("product_cost" | "shipping_cost" | "cod_fee" | "payment_fee" | "fx_rate")[];
             /** @description `ad:<id>`, `chat_link:<id>` or `campaign:<id>` (last touch), or null. */
             attribution: string | null;
@@ -20315,10 +20333,10 @@ export interface components {
             /** @enum {string} */
             kind: "mention" | "assignment" | "order" | "system";
             /** @enum {string} */
-            event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "daily_summary";
+            event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "task_due" | "daily_summary";
             target: {
                 /** @enum {string} */
-                type: "conversation" | "order" | "campaign" | "template";
+                type: "conversation" | "order" | "campaign" | "template" | "task";
                 /** Format: uuid */
                 id: string;
             } | null;
@@ -20328,7 +20346,7 @@ export interface components {
                 id: string;
                 name: string | null;
             } | null;
-            /** @description Details for the text: `customer_name` (conversation and order targets), `order_number`, `campaign_name`, `note_id` (mentions), `source` and `reason` (assignments: `person` or `auto`), `status` (`failed_attempt`; a campaign's `completed` or `failed`). */
+            /** @description Details for the text: `customer_name` (conversation and order targets), `order_number`, `campaign_name`, `task_title`, `note_id` (mentions), `source` and `reason` (assignments: `person` or `auto`), `status` (`failed_attempt`; a campaign's `completed` or `failed`). */
             data: {
                 [key: string]: unknown;
             };
@@ -20350,12 +20368,12 @@ export interface components {
         };
         /**
          * NotificationPreferences
-         * @description Your choices in this workspace, every event and channel (the defaults filled in: in the app for everything but the daily summary; a sound for assignments and mentions; email and phone off). Only `delivered_channels` (`in_app`, `sound`) are delivered today: email and the phone app are kept for when they ship. Events produced today: `assigned`, `mentioned`, `delivery_failed` (to the order's owner), `campaign_finished` (to whoever made it); the others are choices for producers still to come.
+         * @description Your choices in this workspace, every event and channel (the defaults filled in: in the app for everything but the daily summary; a sound for assignments, mentions and task reminders; email and phone off). Only `delivered_channels` (`in_app`, `sound`) are delivered today: email and the phone app are kept for when they ship. Events produced today: `assigned`, `mentioned`, `delivery_failed` (to the order's owner), `campaign_finished` (to whoever made it); the others are choices for producers still to come.
          */
         NotificationPreferences: {
             events: {
                 /** @enum {string} */
-                event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "daily_summary";
+                event: "assigned" | "mentioned" | "customer_replied" | "order_needs_call" | "delivery_failed" | "deposit_paid" | "order_refused" | "campaign_finished" | "template_approved" | "task_due" | "daily_summary";
                 /** @enum {string} */
                 kind: "mention" | "assignment" | "order" | "system";
                 in_app: boolean;
@@ -34541,7 +34559,9 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["CampaignResultSummary"][];
-                        meta: components["schemas"]["CursorMeta"];
+                        meta: components["schemas"]["CursorMeta"] & {
+                            totals?: components["schemas"]["CampaignResultTotals"];
+                        };
                     };
                 };
             };
@@ -42550,6 +42570,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AdAccount"][];
+                        meta: {
+                            /** @description False: no ad platform can be read on this installation yet. Connecting and syncing answer 409 `ad-platforms-unavailable`; the CSV import works. */
+                            can_connect: boolean;
+                        };
                     };
                 };
             };
@@ -42686,6 +42710,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -47668,6 +47693,12 @@ export interface operations {
                             push?: boolean;
                         };
                         template_approved?: {
+                            in_app?: boolean;
+                            sound?: boolean;
+                            email?: boolean;
+                            push?: boolean;
+                        };
+                        task_due?: {
                             in_app?: boolean;
                             sound?: boolean;
                             email?: boolean;

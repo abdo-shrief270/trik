@@ -113,6 +113,7 @@ function emEmails(): array
         'E10 cap' => $budget('marketing', 80, 41_000_000, false),
         'E11 support' => fn (string $ws): Notice => emWith(new TicketReplied('0199-t', 2381, 'Bosta labels print blank'), ['staffName' => 'Tamer Ali', 'workspace' => $ws, 'repliedAt' => '2026-12-22T08:20:00+00:00']),
         'E12 password' => $account('password_changed'),
+        'E12 password reset' => $account('password_reset'),
         'E12 new sign-in' => $account('new_sign_in'),
         'E12 two-step on' => $account('two_factor_on'),
         'E12 two-step off' => $account('two_factor_off'),

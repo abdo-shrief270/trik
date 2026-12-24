@@ -63,7 +63,7 @@ Every range is in **the workspace's time zone**: `from`/`to` are days (the last 
 | `GET /v1/analytics/dashboard?source=` | `analytics.reports.view` | Today, 7 and 30 days: orders, rates, revenue (confirmed and delivered, minor units), message costs; open, unread and overdue conversations now |
 | `GET /v1/analytics/funnel?by=source\|governorate\|courier\|agent` | `analytics.reports.view` | placed → contacted (WhatsApp confirmation sent) → confirmed → shipped → delivered / refused, cancelled |
 | `GET /v1/analytics/agents` | `analytics.performance.view` | Per agent: conversations, first response median, overdue, messages, confirmations, confirmed revenue |
-| `GET /v1/analytics/campaigns`, `/campaigns/{id}/results?days=` | `analytics.reports.view` | Newest first, 100 a page (`cursor`; the CSV and the scheduled report have every campaign). Sent, delivered, read, failed, replies, opt-outs, orders within `days` (default 7) of delivery, revenue, cost, cost per order |
+| `GET /v1/analytics/campaigns`, `/campaigns/{id}/results?days=` | `analytics.reports.view` | Newest first, 100 a page (`cursor`; `meta.totals` of the first page is the whole period; the CSV and the scheduled report have every campaign). Sent, delivered, read, failed, replies, opt-outs, orders within `days` (default 7) of delivery, revenue, cost, cost per order |
 | `GET /v1/analytics/costs` | `analytics.reports.view` | Message costs by category, number, source, market and day |
 | `GET /v1/analytics/exports/{report}` | `analytics.reports.view` | CSV of dashboard, funnel, agents, campaigns or costs (UTF-8 BOM, formula-looking text neutralised; 20 a minute) |
 

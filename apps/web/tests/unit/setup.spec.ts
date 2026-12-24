@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { missingStep, STEP_ORDER, nextStep, setupComplete, setupSteps, templateState } from '../../app/utils/setup'
+import { missingStep, STEP_ORDER, nextStep, setupComplete, setupSteps, storeState, templateState } from '../../app/utils/setup'
 
 describe('setup checklist', () => {
   it('lists the steps in the order a seller does them, each with where to do it', () => {
@@ -25,6 +25,16 @@ describe('setup checklist', () => {
     expect(nextStep(setupSteps({ ...all, firstOrder: 'todo', team: 'todo' }))?.id).toBe('firstOrder')
     expect(nextStep(setupSteps({ ...all, team: 'done', twoFactor: 'todo' }))?.id).toBe('twoFactor')
     expect(setupComplete(setupSteps({ ...all, template: 'pending' }))).toBe(false)
+  })
+
+  it('counts the store step as done for a shop that has no store', () => {
+    expect(storeState('todo', true)).toBe('done')
+    expect(storeState('todo', false)).toBe('todo')
+    expect(storeState('done', false)).toBe('done')
+    expect(storeState('noAccess', true)).toBe('noAccess')
+    expect(storeState(undefined, true)).toBe('unknown')
+    const others = { email: 'done', whatsapp: 'done', template: 'done', confirmation: 'done', firstOrder: 'done' } as const
+    expect(setupComplete(setupSteps({ ...others, store: storeState('todo', true) }))).toBe(true)
   })
 
   it('reads the template step from the templates\' statuses', () => {

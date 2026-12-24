@@ -15,6 +15,7 @@ use Modules\Contacts\Infrastructure\Models\LostReason;
 use Modules\Contacts\Infrastructure\Models\PipelineStage;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\OrderReader;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The sales pipeline (#270) and lost reasons (#271). Stages are the workspace's own (each `open`, `won` or `lost`);
@@ -44,6 +45,7 @@ final class Pipeline
         private readonly ConversationReader $conversations,
         private readonly OrderReader $orders,
         private readonly TeamMembers $members,
+        private readonly WorkspaceLocale $locale,
     ) {}
 
     /**
@@ -182,12 +184,16 @@ final class Pipeline
             $this->members->assertOwner((string) $data['owner_id']);
         }
 
-        return DB::transaction(function () use ($data, $stage, $actorId): Deal {
+        $currency = $this->locale->get($this->tenant->require())['currency'];
+
+        return DB::transaction(function () use ($data, $stage, $currency, $actorId): Deal {
             $deal = Deal::query()->create([
                 'contact_id' => $data['contact_id'],
                 'stage_id' => $stage->id,
                 'title' => trim($data['title']),
                 'value' => (int) ($data['value'] ?? 0),
+                // typed in the workspace's own minor units (1.250 KWD is 1250)
+                'currency' => $currency,
                 'owner_id' => $data['owner_id'] ?? $actorId,
                 'conversation_id' => $data['conversation_id'] ?? null,
                 'order_id' => $data['order_id'] ?? null,

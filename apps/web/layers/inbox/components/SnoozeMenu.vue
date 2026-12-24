@@ -8,6 +8,7 @@ import { MENU_ITEM, customUntil, laterToday, snoozeBounds, type SnoozeChoice } f
 const props = withDefaults(defineProps<{ timeZone: string; disabled?: boolean; placement?: 'start' | 'end'; /** Only the clock (the chat header). */ compact?: boolean }>(), { disabled: false, placement: 'start', compact: false })
 const emit = defineEmits<{ pick: [SnoozeChoice] }>()
 const { t, locale } = useI18n()
+const formId = useId() // more than one of these can be in the document: the button must send its own form
 
 // Worked out when the menu opens, so "later today" is never stale.
 const later = ref<string | null>(null)
@@ -65,13 +66,13 @@ function saveCustom() {
     </template>
   </UiMenu>
   <UiModal v-model="custom" :title="t('inbox.snooze.customTitle')" size="sm">
-    <form id="snooze-custom" class="space-y-4" @submit.prevent="saveCustom">
+    <form :id="formId" class="space-y-4" @submit.prevent="saveCustom">
       <UiDateField v-model="day" :label="t('inbox.snooze.day')" :min="bounds.min.slice(0, 10)" :max="bounds.max.slice(0, 10)" required />
       <UiSelect v-model="time" :label="t('inbox.snooze.time')" :options="TIMES.map((v) => ({ value: v, label: v }))" :hint="t('inbox.snooze.zone', { zone: timeZone, offset: zoneOffsetLabel(timeZone) })" :error="tried && !until ? t('inbox.snooze.invalid') : undefined" />
     </form>
     <template #footer>
       <UiButton variant="secondary" @click="custom = false">{{ t('ui.cancel') }}</UiButton>
-      <UiButton type="submit" form="snooze-custom">{{ t('inbox.snooze.action') }}</UiButton>
+      <UiButton type="submit" :form="formId">{{ t('inbox.snooze.action') }}</UiButton>
     </template>
   </UiModal>
 </template>

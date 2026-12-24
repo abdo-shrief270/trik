@@ -37,6 +37,7 @@ describe('problemMessageKey', () => {
     [{ status: 429, code: 'whatever' }, 'errors.rate-limited'],
     [{ status: 500, code: 'boom' }, 'errors.server-error'],
     [{ status: 409, code: 'window-closed' }, 'errors.generic'],
+    [{ status: 423, code: 'workspace-suspended' }, 'ui.problem.suspended.body'],
   ])('%j → %s', (p, key) => expect(problemMessageKey(p)).toBe(key))
 })
 

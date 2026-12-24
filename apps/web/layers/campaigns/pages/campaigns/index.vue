@@ -91,7 +91,7 @@ const { data: totals, status: totalsStatus } = useAsyncData(
   () => `campaign-totals:${session.workspaceId}:${period.value}`,
   async () => {
     if (!session.workspaceId || !mayReport.value) return null
-    return campaignTotals((await call(useApi().GET('/analytics/campaigns', { params: { ...inWorkspace(), query: presetRange(period.value, timeZone.value) } }))).data ?? [])
+    return campaignTotals((await call(useApi().GET('/analytics/campaigns', { params: { ...inWorkspace(), query: { ...presetRange(period.value, timeZone.value), per_page: 1 } } }))).meta.totals)
   },
   { watch: [() => session.workspaceId, mayReport, period, timeZone], default: () => null },
 )

@@ -64,6 +64,8 @@ tombstone_previous_keys: []
 # tombstone_legacy_app_key: true
 meta_app_secret: ""
 meta_webhook_verify_token: ""
+# The AI assistant (only with ai_provider: anthropic in vars.yml); empty until it is turned on
+anthropic_api_key: ""
 
 # Email, sending only (no mailbox needed): a transactional provider's SMTP, e.g. Resend (smtp.resend.com, user
 # "resend", the API key as password) or Brevo. Leave mail_smtp_host empty to keep MAIL_MAILER=log.

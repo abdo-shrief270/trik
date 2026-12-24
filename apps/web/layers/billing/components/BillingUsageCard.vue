@@ -47,7 +47,7 @@ const table = ref(false)
       </dl>
       <p class="mt-3 text-caption text-muted">
         <template v-if="usage.trial">{{ t('billing.usage.trialNote', { n: n(usage.included) }) }}</template>
-        <template v-else-if="usage.overage_orders > 0">{{ t('billing.usage.overNote', { n: n(usage.overage_orders), price: money(usage.overage_price, locale, usage.currency) }) }}</template>
+        <template v-else-if="usage.overage_orders > 0">{{ t('billing.usage.overNote', { n: n(usage.overage_orders), price: money(usage.overage_price, locale, usage.currency) }, usage.overage_orders) }}</template>
         <template v-else>{{ t('billing.usage.priceNote', { price: money(usage.overage_price, locale, usage.currency) }) }}</template>
       </p>
 
@@ -75,7 +75,7 @@ const table = ref(false)
             <tbody class="divide-y divide-line"><tr v-for="b in chart.bars" :key="b.date"><td class="px-3 py-1.5">{{ day(b.date, 'medium') }}</td><td class="px-3 py-1.5 text-end tabular-nums"><bdi>{{ n(b.orders) }}</bdi></td></tr></tbody>
           </table>
         </div>
-        <p class="sr-only">{{ t('billing.usage.chartSummary', { n: n(usage.used), days: n(chart.bars.length) }) }}</p>
+        <p class="sr-only">{{ t('billing.usage.chartSummary', { n: n(usage.used), days: n(chart.bars.length) }, usage.used) }}</p>
       </div>
     </template>
   </SettingsCard>

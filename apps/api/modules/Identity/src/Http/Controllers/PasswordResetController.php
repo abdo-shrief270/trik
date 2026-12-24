@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 use Modules\Identity\Infrastructure\Models\User;
+use Modules\Identity\Infrastructure\Notifications\AccountNotice;
 
 final class PasswordResetController
 {
@@ -49,6 +50,8 @@ final class PasswordResetController
                 $user->tokens()->delete(); // sign out every device…
                 DB::table((string) config('session.table', 'sessions'))->where('user_id', $user->id)->delete(); // …and every browser
                 event(new PasswordReset($user));
+                // the owner hears of it, whoever had the link: sent after the commit, to the account's own address
+                $user->notify(new AccountNotice('password_reset'));
             }),
         );
 

@@ -53,7 +53,7 @@ const resultRows = computed<Fact[]>(() => {
   const r = result.value
   if (!r) return []
   return [
-    { key: 'orders', label: t('campaigns.results.orders'), value: num(r.orders), note: t('campaigns.results.within', { n: num(r.attribution_days) }) },
+    { key: 'orders', label: t('campaigns.results.orders'), value: num(r.orders), note: t('campaigns.results.within', { n: num(r.attribution_days) }, r.attribution_days) },
     { key: 'revenue', label: t('campaigns.results.revenue'), value: formatMoney({ amount: r.revenue_minor, currency: r.currency }, locale.value) },
     { key: 'cost', label: t('campaigns.results.cost'), value: formatUsd(r.cost_micros, locale.value), note: t('campaigns.results.about', { amount: formatLocalEstimate(r.local_estimate, locale.value) }) },
     ...(r.cost_per_order_micros === null ? [] : [{ key: 'per', label: t('campaigns.results.perOrder'), value: formatUsd(r.cost_per_order_micros, locale.value) }]),
@@ -97,7 +97,7 @@ const audience = computed<Fact[]>(() => {
   if (!c) return []
   return [
     { key: 'who', label: t('campaigns.audience.who'), value: who.value },
-    { key: 'count', label: t('campaigns.audience.fixed'), value: c.audience.count === null ? t('campaigns.detail.audienceLater') : t('campaigns.customers', { n: num(c.audience.count) }) },
+    { key: 'count', label: t('campaigns.audience.fixed'), value: c.audience.count === null ? t('campaigns.detail.audienceLater') : t('campaigns.customers', { n: num(c.audience.count) }, c.audience.count) },
     ...(c.parts?.skipped_recipients ? [{ key: 'skipped', label: t('campaigns.audience.skipped'), value: num(c.parts.skipped_recipients) }] : []),
   ]
 })
@@ -106,7 +106,7 @@ const partRows = computed<Fact[]>(() => {
   if (!p) return []
   return [
     { key: 'sent', label: t('campaigns.parts.sent'), value: t('campaigns.parts.of', { n: num(p.current), total: num(p.total) }) },
-    { key: 'waiting', label: t('campaigns.stat.queuedHint'), value: t('campaigns.customers', { n: num(p.waiting) }) },
+    { key: 'waiting', label: t('campaigns.stat.queuedHint'), value: t('campaigns.customers', { n: num(p.waiting) }, p.waiting) },
     ...(p.nextAt ? [{ key: 'next', label: t('campaigns.parts.next'), value: at(p.nextAt) }] : []),
   ]
 })
@@ -160,12 +160,12 @@ const partRows = computed<Fact[]>(() => {
         {{ t(campaign.deferred_for_daily_limit ? 'campaigns.detail.deferredLimit' : campaign.deferred_for_quiet_hours ? 'campaigns.detail.deferred' : 'campaigns.detail.scheduledBody') }}
       </UiAlert>
       <UiAlert v-else-if="parts?.nextAt" tone="info" :title="t('campaigns.parts.waitingTitle', { current: num(parts.current), total: num(parts.total), at: at(parts.nextAt) })">
-        {{ t('campaigns.parts.waitingBody', { n: num(parts.waiting) }) }}
+        {{ t('campaigns.parts.waitingBody', { n: num(parts.waiting) }, parts.waiting) }}
       </UiAlert>
       <UiAlert v-else-if="parts?.cancelled" tone="warning">{{ t('campaigns.parts.cancelledBody') }}</UiAlert>
       <UiAlert v-else-if="campaign.status === 'completed' && campaign.failure" tone="warning" :title="t('campaigns.parts.stoppedTitle')">{{ t(failureKey(campaign.failure.code)) }}</UiAlert>
       <UiAlert v-else-if="campaign.status === 'draft'" tone="info">{{ t('campaigns.detail.draftBody') }}</UiAlert>
-      <UiAlert v-else-if="campaign.status === 'cancelled'" tone="warning">{{ t(stats ? 'campaigns.detail.cancelledSending' : 'campaigns.detail.cancelledBefore', { n: num(stats?.cancelled ?? 0) }) }}</UiAlert>
+      <UiAlert v-else-if="campaign.status === 'cancelled'" tone="warning">{{ t(stats ? 'campaigns.detail.cancelledSending' : 'campaigns.detail.cancelledBefore', { n: num(stats?.cancelled ?? 0) }, stats?.cancelled ?? 0) }}</UiAlert>
 
       <UiAlert v-if="stalled" tone="warning" :title="t('campaigns.detail.stalledTitle')">
         {{ t('campaigns.detail.stalledBody') }}

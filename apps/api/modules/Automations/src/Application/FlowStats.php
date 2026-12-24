@@ -14,7 +14,7 @@ use Modules\MessageCosts\Application\LocalEstimate;
  */
 final class FlowStats
 {
-    /** @return array{runs: array<string, int>, exits: array<string, int>, steps: list<array<string, mixed>>, cost_micros: int, cost_egp: array<string, mixed>} */
+    /** @return array{runs: object, exits: object, steps: list<array<string, mixed>>, cost_micros: int, cost_egp: array<string, mixed>} */
     public function forAutomation(string $automationId): array
     {
         $runs = [];
@@ -48,6 +48,7 @@ final class FlowStats
             $cost += (int) $r->cost;
         }
 
-        return ['runs' => $runs, 'exits' => $exits, 'steps' => array_values($steps), 'cost_micros' => $cost, 'cost_egp' => LocalEstimate::egp($cost)];
+        // maps by name: objects also when they are empty, as the contract says (an empty PHP array is a JSON list)
+        return ['runs' => (object) $runs, 'exits' => (object) $exits, 'steps' => array_map(fn (array $s): array => [...$s, 'codes' => (object) $s['codes']], array_values($steps)), 'cost_micros' => $cost, 'cost_egp' => LocalEstimate::egp($cost)];
     }
 }

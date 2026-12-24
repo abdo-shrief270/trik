@@ -190,7 +190,7 @@ const loadError = computed(() => work.data.value?.failed ?? null)
         </template>
         <UiKpi v-if="work.seesInbox.value" :label="t('home.kpi.mine')" :value="badges?.assigned_to_me ?? 0" :hint="t('home.kpi.mineHint', { n: num(badges?.unread) })" :to="{ path: '/inbox', query: { f: 'mine' } }" />
         <template v-if="work.seesOrders.value">
-          <UiKpi v-if="canReport" :label="t(`home.kpi.confirmed.${period}`)" :value="report?.totals.confirmed ?? null" :loading="reportStatus === 'pending' && !report" tone="success" :hint="report ? t('home.kpi.confirmedHint', { placed: num(report.totals.placed) }) : undefined" to="/reports/confirmation" />
+          <UiKpi v-if="canReport" :label="t(`home.kpi.confirmed.${period}`)" :value="report?.totals.confirmed ?? null" :loading="reportStatus === 'pending' && !report" tone="success" :hint="report ? t('home.kpi.confirmedHint', { placed: num(report.totals.placed) }, report.totals.placed) : undefined" to="/reports/confirmation" />
           <UiKpi v-else :label="t('home.kpi.confirmedBoard')" :value="counts ? counts.confirmed ?? 0 : null" :loading="work.loading.value" tone="success" :to="board('confirmed')" />
         </template>
       </div>

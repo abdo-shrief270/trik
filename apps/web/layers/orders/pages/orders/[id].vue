@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { riskLevel } from '../../../inbox/utils/inbox'
 import type { CancelReasonCode } from '../../utils/orders'
 import type { components } from '~/types/api'
 import { hasLabel, paymentKind } from '../../utils/orders'
@@ -13,6 +14,7 @@ type Order = components['schemas']['Order']
  * From 1024 px two columns; on a phone one column in the order of the phone drawing, the main action pinned below.
  */
 const { t, locale } = useI18n()
+const riskLine = useRiskBands()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
@@ -219,7 +221,7 @@ const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
           <UiTrikChip v-if="playing" playing /><OrderStatusChip v-else :status="order.status" />
           <UiChip>{{ t(`orders.pay.${paymentKind(order)}`) }}</UiChip>
           <OrderFlags :order="order" />
-          <UiChip v-if="risk !== null" :tone="risk >= 60 ? 'bad' : risk >= 40 ? 'warn' : 'mute'">{{ t('order.page.riskChip', { n: risk }) }}</UiChip>
+          <UiChip v-if="risk !== null" :tone="({ high: 'bad', medium: 'warn', low: 'mute' } as const)[riskLevel(risk, riskLine)]">{{ t('order.page.riskChip', { n: risk }) }}</UiChip>
         </span>
         <div class="ms-auto flex items-center gap-2">
           <UiButton v-if="chat" :to="chat" size="sm" variant="secondary" class="max-desk:hidden"><UiIcon name="chat" :size="14" />{{ t('board.openChat') }}</UiButton>
@@ -261,7 +263,7 @@ const columns = computed(() => (wide.value ? COLUMNS.wide : COLUMNS.narrow))
           <UiTrikChip v-if="playing" playing /><OrderStatusChip v-else :status="order.status" />
           <UiChip>{{ t(`orders.pay.${paymentKind(order)}`) }}</UiChip>
           <OrderFlags :order="order" />
-          <UiChip v-if="risk !== null" :tone="risk >= 60 ? 'bad' : risk >= 40 ? 'warn' : 'mute'">{{ t('order.page.riskChip', { n: risk }) }}</UiChip>
+          <UiChip v-if="risk !== null" :tone="({ high: 'bad', medium: 'warn', low: 'mute' } as const)[riskLevel(risk, riskLine)]">{{ t('order.page.riskChip', { n: risk }) }}</UiChip>
         </div>
 
         <UiAlert v-if="needsFix" tone="warning">
