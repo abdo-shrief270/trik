@@ -18,6 +18,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement("set local lock_timeout = '5s'"); // the foreign keys lock their tables briefly: never queue the live release behind them
         DB::statement(<<<'SQL'
             create table notifications_items (
                 id uuid primary key,

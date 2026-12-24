@@ -9,6 +9,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
@@ -106,6 +107,30 @@ describe('viewing (#419, #420)', function (): void {
         Cache::forget('platform:overview:14'); // the overview is cached for 5 minutes
         $after = paAs($this->admin)->getJson('/v1/admin/overview')->assertOk()->json('data');
         expect($after['numbers_active'])->toBe(1)->and($after['workspaces'])->toBe($before['workspaces']);
+    });
+
+    // production's API and workers have no owner credentials: the overview answered 500 there, never here
+    it('gives the overview and the real webhook backlog without the owner connection', function (): void {
+        $store = fn (string $ws, int $attempts = 0, bool $done = false): bool => app(TenantContext::class)->run($ws, fn (): bool => DB::table('whatsapp_webhook_events')->insert([
+            'id' => (string) Str::uuid7(), 'workspace_id' => $ws, 'number_id' => WhatsAppNumber::query()->value('id'), 'provider' => 'fake', 'payload' => '{}',
+            'attempts' => $attempts, 'processed_at' => $done ? now() : null, 'created_at' => now(),
+        ]));
+        paAs($this->admin)->postJson('/v1/admin/lab/environments', ['name' => 'Lab'])->assertCreated();
+        $store($this->seller['workspace']);
+        $store($this->seller['workspace'], attempts: 5); // parked: still not processed
+        $store($this->seller['workspace'], done: true);
+        $store((string) Catalog::table('workspaces')->where('sandbox', true)->value('id')); // a lab workspace's are never real
+
+        $owner = config('database.connections.owner');
+        config(['database.connections.owner' => [...$owner, 'username' => 'nobody_here', 'password' => 'x']]);
+        DB::purge('owner');
+        try {
+            Cache::forget('platform:overview:14');
+            expect(paAs($this->admin)->getJson('/v1/admin/overview')->assertOk()->json('data.webhook_backlog'))->toBe(2);
+        } finally {
+            config(['database.connections.owner' => $owner]);
+            DB::purge('owner');
+        }
     });
 
     it('finds workspaces by name, member email, number digits or id, and leaves lab ones out', function (): void {
