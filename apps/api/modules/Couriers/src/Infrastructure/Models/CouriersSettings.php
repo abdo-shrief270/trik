@@ -14,6 +14,7 @@ use Modules\Orders\Domain\DeliveryStatus;
  * @property array<string, string|null> $templates delivery status => template outside the 24-hour window
  * @property string $language
  * @property string|null $number_id
+ * @property 'courier'|'trik' $tracking_link which page the updates link to
  * @property bool $review_enabled
  * @property int $review_delay_hours
  * @property string|null $review_template_name
@@ -45,6 +46,7 @@ final class CouriersSettings extends Model
         'updates' => '{"out_for_delivery": true, "delivered": true}',
         'templates' => '{}',
         'language' => 'ar',
+        'tracking_link' => 'courier',
         'review_enabled' => false,
         'review_delay_hours' => 24,
         'rescue_enabled' => false,
@@ -94,6 +96,7 @@ final class CouriersSettings extends Model
             'updates' => $updates,
             'language' => $this->language,
             'number_id' => $this->number_id,
+            'tracking_link' => $this->tracking_link,
             'review' => [
                 'enabled' => $this->review_enabled,
                 'delay_hours' => $this->review_delay_hours,

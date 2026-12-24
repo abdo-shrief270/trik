@@ -6,6 +6,7 @@ namespace Modules\Developer\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use App\Support\Http\QueryFlag;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,9 +40,9 @@ final class SettingsController
 
     public function keys(Request $request, KeyUsage $usage): JsonResponse
     {
-        $data = $request->validate(['include_revoked' => ['sometimes', 'boolean']]);
+        $request->validate(['include_revoked' => QueryFlag::rules()]);
 
-        return response()->json(['data' => ApiKey::query()->when(! ($data['include_revoked'] ?? false), fn ($q) => $q->whereNull('revoked_at'))
+        return response()->json(['data' => ApiKey::query()->when(! $request->boolean('include_revoked'), fn ($q) => $q->whereNull('revoked_at'))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(100)->get()->map(fn (ApiKey $k): array => ApiKeys::present($k, $usage))->values()]);
     }
 

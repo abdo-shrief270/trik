@@ -1,3 +1,11 @@
 /* The seller app's design system (tokens, theme, UI layer classes), plus this app's own files. */
 @import "../../../../web/app/assets/css/main.css";
 @source "../..";
+
+/* HqTable on a phone: the kit's stacked cards become one hairline list, as the HQ drawings have it (the row's own
+   padding is HqRow's). Outside the layers on purpose: it wins over the kit table's utilities. */
+.hq-rows[data-stacked] tbody tr { margin: 0; padding: 0; border-width: 0 0 1px; border-radius: 0; }
+.hq-rows[data-stacked] tbody td { padding: 0; }
+.hq-rows[data-stacked] tbody td.float-end,
+.hq-rows[data-stacked] table[aria-busy] tbody td { padding: 0.75rem 1rem; }
+.hq-rows[data-stacked] > div + div { padding-inline: 1rem; }

@@ -4,7 +4,6 @@ import {
   ONBOARDING_FAILURES,
   accountTone,
   clearPending,
-  dismissAlert,
   firstChannel,
   healthLevel,
   limitReached,
@@ -14,7 +13,7 @@ import {
   onboardingFailure,
   parseMetaMessage,
   qualityTone,
-  readDismissed,
+  openAlerts,
   readOnboardingReturn,
   readPending,
   runMetaSignup,
@@ -22,7 +21,6 @@ import {
   sortNumbers,
   tierLimit,
   tierUsage,
-  visibleAlerts,
   type FacebookSdk,
   type PendingOnboarding,
 } from '../../layers/settings/utils/whatsappSetup'
@@ -258,13 +256,10 @@ describe('number health', () => {
     expect(healthLevel(null)).toBe('unknown')
   })
 
-  it('remembers dismissed alerts per workspace', () => {
-    const store = memory()
-    const alerts = [{ id: 'a1', number_id: 'n', kind: 'quality_dropped' as const }, { id: 'a2', number_id: 'n', kind: 'tier_limit_near' as const }]
-    expect(visibleAlerts(alerts, readDismissed(store, 'ws-1'))).toHaveLength(2)
-    dismissAlert(store, 'ws-1', 'a1')
-    expect(visibleAlerts(alerts, readDismissed(store, 'ws-1')).map((a) => a.id)).toEqual(['a2'])
-    expect(readDismissed(store, 'ws-2')).toEqual([])
-    expect(visibleAlerts(null, [])).toEqual([])
+  it('lists the alerts of every number that this person has not dismissed, newest first (#556)', () => {
+    const alert = (id: string, at: string, dismissed = false) => ({ id, number_id: 'n', kind: 'quality_dropped' as const, created_at: at, dismissed })
+    const health = { n1: { alerts: [alert('a1', '2026-12-20T10:00:00Z'), alert('a2', '2026-12-21T10:00:00Z', true)] }, n2: { alerts: [alert('b1', '2026-12-22T10:00:00Z')] } }
+    expect(openAlerts([{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }], health).map((x) => [x.number.id, x.alert.id])).toEqual([['n2', 'b1'], ['n1', 'a1']])
+    expect(openAlerts([{ id: 'n1' }], {})).toEqual([])
   })
 })

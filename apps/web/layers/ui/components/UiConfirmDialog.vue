@@ -19,9 +19,9 @@ const danger = computed(() => shown.value?.tone === 'danger')
 
 <template>
   <UiModal v-model="open" :title="shown?.title ?? ''" size="sm">
-    <p v-if="shown?.body" class="leading-relaxed text-muted">{{ shown.body }}</p>
+    <p v-if="shown?.body" class="text-muted">{{ shown.body }}</p>
     <template #footer>
-      <UiButton variant="ghost" :autofocus="danger || undefined" @click="settle(false)">{{ shown?.cancelLabel ?? t('ui.cancel') }}</UiButton>
+      <UiButton variant="secondary" :autofocus="danger || undefined" @click="settle(false)">{{ shown?.cancelLabel ?? t('ui.cancel') }}</UiButton>
       <UiButton :variant="danger ? 'danger' : 'primary'" :autofocus="!danger || undefined" @click="settle(true)">
         {{ shown?.confirmLabel ?? t('ui.confirm.ok') }}
       </UiButton>

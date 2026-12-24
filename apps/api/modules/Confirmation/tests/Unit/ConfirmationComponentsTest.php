@@ -29,6 +29,16 @@ it('greets a customer without a usable name generically', function (?string $nam
     expect(ConfirmationEngine::components('run', confirmationSnapshot($name))[0]['parameters'][0]['text'])->toBe('عميلنا');
 })->with(['no name' => [null], 'only white space' => ["  \n\t  "]]);
 
+it('writes the amount in the template\'s language and with the currency\'s digits', function (string $language, string $currency, string $amount): void {
+    $order = confirmationSnapshot(null, currency: $currency); // 95000 minor units
+    $texts = array_column(ConfirmationEngine::components('run', $order, $language)[0]['parameters'], 'text');
+    expect($texts)->toBe([$language === 'ar' ? 'عميلنا' : 'there', '#1048', $amount]);
+})->with([
+    'Arabic, pounds' => ['ar', 'EGP', '950 ج.م'],
+    'English, pounds' => ['en', 'EGP', '950 EGP'],
+    'Arabic, Kuwaiti dinars (three digits)' => ['ar', 'KWD', '95 د.ك'],
+]);
+
 it('cleans template values with one rule', function (string $raw, string $clean): void {
     expect(OutgoingMessages::cleanTemplateText($raw))->toBe($clean)
         ->and(preg_match(OutgoingMessages::TEMPLATE_TEXT, $clean))->toBe(0);

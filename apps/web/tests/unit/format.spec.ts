@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
-  formatDate, formatDateTime, formatDuration, formatMoney, formatNumber, formatPercent, formatPhone, formatTime,
-  hasEasternDigits, intlLocale, orderNo, pluralForm, relativeTime, toWesternDigits,
+  calendarDay, clockZone, currencyLabel, formatDate, formatDateTime, formatDuration, formatMoney, formatNumber, formatPercent, formatPhone, formatTime,
+  hasEasternDigits, intlLocale, orderNo, pluralForm, relativeTime, setClock, toWesternDigits,
 } from '../../layers/ui/utils/format'
 import { clockTime, dayLabel, shortTime } from '../../app/utils/format'
+import { groupByDay } from '../../layers/inbox/utils/inbox'
+import { sinceDay } from '../../layers/onboarding/utils/featurePages'
 
 describe('orderNo', () => {
   it('drops the "#" stores send, so screens show "#1001" once', () => {
@@ -38,7 +40,13 @@ describe('the shared formatters', () => {
     expect(formatPercent(null, 'ar')).toBe('—')
     expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'en')).toMatch(/^EGP\s1,250$/) // a no-break space
     expect(formatMoney({ amount: 125050, currency: 'EGP' }, 'en')).toMatch(/^EGP\s1,250\.50$/)
-    expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'ar')).toContain('1,250')
+    // Arabic: the number, then the currency as people write it, isolated so it reads right inside any direction
+    expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'ar')).toBe('\u20671,250 ج.م\u2069')
+    expect(formatMoney({ amount: 125050, currency: 'EGP' }, 'ar')).toBe('\u20671,250.50 ج.م\u2069')
+    expect(formatMoney({ amount: -20500, currency: 'EGP' }, 'ar')).toBe('\u2067\u2066-205\u2069 ج.م\u2069')
+    expect(formatMoney({ amount: 125000, currency: 'SAR' }, 'ar')).toContain('1,250 ر.س')
+    expect(formatMoney({ amount: 4100, currency: 'USD' }, 'ar')).toMatch(/USD/)
+    expect([currencyLabel('EGP', 'ar'), currencyLabel('EGP', 'en'), currencyLabel('USD', 'ar')]).toEqual(['ج.م', 'EGP', 'USD'])
     expect(formatMoney(null, 'ar')).toBe('—')
   })
 
@@ -117,5 +125,39 @@ describe('pluralForm', () => {
     expect([11, 30, 90].map((n) => pluralForm(n, 'ar'))).toEqual(['many', 'many', 'many'])
     expect(pluralForm(0, 'ar')).toBe('other')
     expect(pluralForm(100, 'ar')).toBe('other')
+  })
+})
+
+describe("the shop's clock", () => {
+  let off = () => {}
+  afterEach(() => off())
+  const late = '2026-12-14T22:30:00Z' // the 15th in Cairo and Tokyo, still the 14th in New York
+
+  it('is what every time is shown on, wherever the person is', () => {
+    for (const [zone, day, time, label] of [['Africa/Cairo', '2026-12-15', '00:30', 'Today'], ['Asia/Tokyo', '2026-12-15', '07:30', 'Today'], ['America/New_York', '2026-12-14', '17:30', 'Yesterday']] as const) {
+      off = setClock(() => zone)
+      expect([clockZone(), calendarDay(late), clockTime(late, 'en'), formatTime(late, 'en')], zone).toEqual([zone, day, time, time])
+      const now = new Date('2026-12-15T21:00:00Z') // the 15th in Cairo (23:00) and New York; the 16th in Tokyo
+      expect(dayLabel(calendarDay(late), 'en', { today: 'Today', yesterday: 'Yesterday' }, now), zone).toBe(zone === 'Asia/Tokyo' ? 'Yesterday' : label)
+      expect(sinceDay(late, now), zone).toBe(zone === 'Africa/Cairo' ? 'today' : 'yesterday')
+    }
+  })
+
+  it("separates a chat's messages where the shop's day ends", () => {
+    off = setClock(() => 'Africa/Cairo')
+    const at = (id: string, created_at: string) => ({ id, created_at })
+    expect(groupByDay([at('b', late), at('a', '2026-12-14T21:30:00Z')]).map((g) => g.day)).toEqual(['2026-12-14', '2026-12-15'])
+    expect(shortTime('2026-12-14T21:30:00Z', 'en', new Date(late))).toBe('Mon') // 23:30 yesterday there
+  })
+
+  it('a zone that is given wins, and a clock that was taken off is gone', () => {
+    const device = clockZone()
+    const first = setClock(() => 'Asia/Tokyo')
+    expect(formatTime(late, 'en', 'Africa/Cairo')).toBe('00:30')
+    off = setClock(() => 'Africa/Cairo')
+    first() // the page before this one left: not its clock any more
+    expect(clockZone()).toBe('Africa/Cairo')
+    off()
+    expect(clockZone()).toBe(device)
   })
 })

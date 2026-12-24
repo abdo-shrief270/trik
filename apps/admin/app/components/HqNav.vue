@@ -1,75 +1,73 @@
 <script setup lang="ts">
 /**
- * The HQ navigation, shared by the desktop sidebar and the phone drawer: the brand row with the red Staff tag, the
- * three groups (only what the staff member's `platform.*` permissions allow: the API checks again anyway), and who is
- * signed in, the language switch and sign-out at the bottom. `navigate` fires when a link is followed (the drawer
- * closes on it). The navigation is named with `aria-label` and its groups are labelled lists, not headings: the
- * sidebar comes first in the page, and no heading may come before the page's `h1`.
+ * The HQ side panel, shared by the desktop column and the drawer (tablet and phone): the name with the red Staff tag,
+ * the search (it opens the command bar), and the four groups with their counts (only what the staff member's
+ * `platform.*` permissions allow: the API checks again anyway). In the drawer the person and signing out sit at the
+ * bottom (`foot`); on a computer they are in the rail. The navigation is named with `aria-label` and its groups are
+ * labelled lists, not headings: the panel comes first in the page, and no heading may come before the page's `h1`.
  */
-defineProps<{ labelId: string }>()
+defineProps<{ labelId: string; foot?: boolean }>()
 const emit = defineEmits<{ navigate: [] }>()
-const { t, locale, setLocale } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const session = useAdminSession()
+const command = useHqCommand()
+const { counts } = useHqCounts()
+const { signOut, signingOut } = useHqAccount()
 const groups = computed(() => navGroups(session.can))
-
-const signingOut = ref(false)
-async function signOut() {
-  signingOut.value = true
-  try {
-    await adminCall(() => useAdminApi().DELETE('/admin/session'))
-  } catch {
-    // signed out either way
-  } finally {
-    session.clear()
-    signingOut.value = false
-    emit('navigate')
-    await navigateTo('/sign-in')
-  }
+const closed = useState<string[]>('hq-nav-closed', () => [])
+const toggle = (id: string) => (closed.value = closed.value.includes(id) ? closed.value.filter((x) => x !== id) : [...closed.value, id])
+const active = (to: string) => navActive(route.path, to)
+function find() {
+  emit('navigate')
+  command.open.value = true
 }
 </script>
 
 <template>
-  <div class="on-dark flex h-full flex-col bg-ink-3 text-white">
-    <div class="flex h-16 shrink-0 items-center gap-2 px-5" dir="ltr">
-      <BrandMark tone="ink" :size="28" />
-      <span class="font-display text-xl font-bold" lang="en">trik</span>
-      <span class="ms-auto rounded-md bg-danger px-2 py-0.5 text-xs font-bold tracking-wide uppercase">{{ t('shell.staff') }}</span>
+  <div class="flex h-full flex-col border-e border-line bg-surface-page text-ink">
+    <div class="flex h-topbar shrink-0 items-center gap-2 px-4">
+      <span class="font-display text-title font-semibold">{{ t('shell.name') }}</span>
+      <span class="ms-auto rounded-chip bg-danger px-1.5 text-micro leading-5 font-bold text-white">{{ t('shell.staff') }}</span>
       <slot name="close" />
     </div>
-    <nav class="min-h-0 flex-1 overflow-y-auto px-3 pb-4" :aria-label="t('nav.main')">
-      <div v-for="g in groups" :key="g.id" class="mt-5 first:mt-2">
-        <p :id="`${labelId}-${g.id}`" class="px-3 pb-1.5 text-xs font-semibold tracking-wide text-dusk uppercase">{{ t(`nav.groups.${g.id}`) }}</p>
-        <ul class="flex flex-col gap-0.5" :aria-labelledby="`${labelId}-${g.id}`">
+    <div class="shrink-0 px-2.5 pb-1">
+      <button type="button" class="flex h-9 w-full items-center gap-2 rounded-control border border-line-strong bg-surface px-2.5 text-start text-muted hover:bg-surface-hover max-md:h-11" data-test="hq-search" @click="find">
+        <UiIcon name="search" :size="16" class="shrink-0" /><span class="min-w-0 flex-1 truncate">{{ t('shell.searchHint') }}</span><UiKbd class="max-desk:hidden">Ctrl K</UiKbd>
+      </button>
+    </div>
+    <nav class="relative min-h-0 flex-1 overflow-y-auto px-2.5 pb-4" :aria-label="t('nav.main')">
+      <div v-for="g in groups" :key="g.id" class="mt-3">
+        <button :id="`${labelId}-${g.id}`" type="button" class="flex w-full items-center gap-1 rounded-control px-2 py-1 text-xs font-semibold text-muted hover:text-ink" :aria-expanded="!closed.includes(g.id)" @click="toggle(g.id)">
+          <UiIcon name="chevronDown" :size="12" class="transition-transform duration-fast" :class="closed.includes(g.id) ? '-rotate-90 rtl:rotate-90' : ''" />{{ t(`nav.groups.${g.id}`) }}
+        </button>
+        <ul v-show="!closed.includes(g.id)" class="flex flex-col gap-px" :aria-labelledby="`${labelId}-${g.id}`">
           <li v-for="item in g.items" :key="item.to">
             <NuxtLink
               :to="item.to"
               :aria-current="navActive(route.path, item.to) ? 'page' : undefined"
-              class="flex min-h-11 items-center gap-3 rounded-control px-3 text-body font-semibold transition-colors duration-fast lg:min-h-10"
-              :class="navActive(route.path, item.to) ? 'bg-white/10 text-white' : 'text-mist hover:bg-white/5 hover:text-white'"
+              class="flex min-h-[31px] items-center gap-2 rounded-control px-2 py-[5px] transition-colors duration-fast max-md:min-h-11"
+              :class="active(item.to) ? 'bg-indigo-soft font-semibold text-indigo-strong' : 'text-ink hover:bg-surface-hover'"
               @click="emit('navigate')"
             >
-              <UiIcon :name="item.icon" :size="18" class="shrink-0" />
+              <UiIcon :name="item.icon" :size="15" class="shrink-0" />
               <span class="min-w-0 truncate">{{ t(`nav.${item.key}`) }}</span>
+              <template v-if="item.count && counts[item.count] !== undefined">
+                <span v-if="item.count !== 'alerts'" class="ms-auto text-caption tabular-nums" :class="active(item.to) ? '' : 'text-muted'">{{ formatNumber(counts[item.count], locale) }}</span>
+                <UiChip v-else-if="counts.alerts" tone="bad" class="ms-auto">{{ formatNumber(counts.alerts, locale) }}</UiChip>
+              </template>
             </NuxtLink>
           </li>
         </ul>
       </div>
     </nav>
-    <div class="shrink-0 space-y-3 border-t border-white/10 px-5 py-4 text-sm">
-      <p class="min-w-0">
-        <span class="block truncate font-semibold text-white">{{ session.staff.value?.name }}</span>
-        <span class="block truncate text-mist">{{ session.staff.value?.role ? t(`roles.${session.staff.value.role}`) : '' }}</span>
+    <div v-if="foot" class="flex shrink-0 items-center gap-2.5 border-t border-line px-4 py-3">
+      <UiAvatar :id="session.staff.value?.id" :name="session.staff.value?.name ?? '–'" size="md" />
+      <p class="min-w-0 flex-1">
+        <span class="block truncate font-semibold">{{ session.staff.value?.name }}</span>
+        <span class="block truncate text-caption text-muted">{{ session.staff.value?.role ? t('shell.staffRole', { role: t(`roles.${session.staff.value.role}`) }) : '' }}</span>
       </p>
-      <div class="flex items-center justify-between gap-2">
-        <button
-          type="button" class="relative inline-flex items-center gap-1.5 rounded-control font-semibold text-mist hit-44 hover:text-white"
-          :lang="locale === 'ar' ? 'en' : 'ar'" @click="setLocale(locale === 'ar' ? 'en' : 'ar')"
-        >
-          <UiIcon name="globe" :size="16" />{{ locale === 'ar' ? 'English' : 'العربية' }}
-        </button>
-        <UiButton variant="light" size="sm" :loading="signingOut" @click="signOut">{{ t('shell.signOut') }}</UiButton>
-      </div>
+      <UiButton icon="logout" :label="t('shell.signOut')" variant="ghost" :loading="signingOut" @click="emit('navigate'); signOut()" />
     </div>
   </div>
 </template>

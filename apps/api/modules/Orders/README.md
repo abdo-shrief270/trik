@@ -210,8 +210,8 @@ Events: `OrderNeedsCall` and `OrderDepositPaid` (after commit; Notifications lis
 
 ## Not yet
 
-- Writing statuses, fixed addresses and changed items back to the store (with the connectors, #332 #117).
-- Picking items from the store's catalogue and shipping fees by zone when creating an order from chat (#112).
+- Writing changed items back to the store (what a connector writes back is in the Commerce README).
+- Shipping fees by zone when creating an order from chat (#112).
 - Agents proposing a change on the customer's behalf (today the customer starts it; the agent can edit through approve).
 
 **Phone search (#91):** `?phone=` on the orders list takes a number or its start as typed (local, `+20`, `0020`,
@@ -226,3 +226,12 @@ Arabic-Indic or Persian digits) and matches the start of `customer_phone` (`orde
   connected number, never a test number, the order number as the message).
 - `Application\OrderSearch` finds orders for the command bar: number (exact, `orders_orders_number_idx`, built
   concurrently), phone prefix for people who see phones, or the customers found.
+
+Tracking answers where `couriers` or `developer_api` is on (`OrderTracking::available`), and says `remaining_on_delivery`:
+what is left to pay the courier (0 once delivered, returned or cancelled). `OrderTracking::pageUrl($orderId)` is the page's
+address for a message (`FRONTEND_URL/track/<token>`), null while `customer_pages` is off: Couriers (`tracking_link`) and
+Automations (`{{order.tracking_page}}`) then use the courier's.
+
+`GET /v1/orders/by-ids?ids=a,b` (`orders.orders.view`): up to 100 orders in one request (courier labels), in the order asked
+for; ids that aren't this workspace's are in `meta.missing`. The board's bare `placed_from` / `placed_to` dates are whole
+days of the shop's time zone, as in the list; a date with a time is that moment (`BoardFilters`, also in its export).

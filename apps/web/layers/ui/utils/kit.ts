@@ -5,13 +5,56 @@
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
-/** Text + background classes for a tone on a light surface (alerts, stat deltas, chips). Lime is never here. */
+/** Text + background classes for a tone (stat deltas, chips, the notices above the page). Lime is never here. */
 export const TONE_SOFT: Record<Tone, string> = {
-  neutral: 'bg-surface-sunken text-ink',
+  neutral: 'bg-surface-sunken text-soft',
   info: 'bg-info-bg text-info',
   success: 'bg-success-bg text-success',
   warning: 'bg-warning-bg text-warning',
   danger: 'bg-danger-bg text-danger',
+}
+
+/** A tinted panel with its border (UiAlert, tips): the tone's background, a line of the same family, body text in ink. */
+export const TONE_PANEL: Record<Tone, string> = {
+  neutral: 'border-line bg-surface-page text-ink',
+  info: 'border-indigo-soft bg-surface-selected text-ink [&>svg]:text-indigo',
+  success: 'border-success/25 bg-success-bg text-success',
+  warning: 'border-warning bg-warning-bg text-warning',
+  danger: 'border-danger/25 bg-danger-bg text-danger',
+}
+
+/** The tones of UiChip: what the chip says, not a colour. `trik` is the lime "Trik'd" chip (ink text, both themes). */
+export type ChipTone = 'ok' | 'warn' | 'bad' | 'info' | 'mute' | 'out' | 'trik'
+export const CHIP_TONE: Record<ChipTone, string> = {
+  ok: 'bg-success-bg text-success',
+  warn: 'bg-warning-bg text-warning',
+  bad: 'bg-danger-bg text-danger',
+  info: 'bg-info-bg text-info',
+  mute: 'bg-surface-sunken text-soft',
+  out: 'border border-outline text-ink',
+  trik: 'bg-lime text-on-lime',
+}
+
+export type MenuPlacement = 'start' | 'end' | 'side' | 'side-up' | 'up-start' | 'up-end'
+interface Box { top: number; left: number; width: number; height: number }
+
+/**
+ * Where a menu goes when it is lifted out of a box that would clip it (a table that scrolls): fixed coordinates beside its
+ * trigger, on the side `placement` names, the other way up when there is no room, and always inside the window.
+ */
+export function placeMenu(trigger: Box, panel: { width: number; height: number }, window: { width: number; height: number }, placement: MenuPlacement, rtl: boolean, gap = 6, margin = 8): { top: number; left: number } {
+  const clamp = (v: number, size: number, max: number) => Math.max(margin, Math.min(v, max - size - margin))
+  const [right, bottom] = [trigger.left + trigger.width, trigger.top + trigger.height]
+  if (placement.startsWith('side')) {
+    const left = rtl ? trigger.left - gap - panel.width : right + gap
+    return { left: clamp(left, panel.width, window.width), top: clamp(placement === 'side' ? trigger.top : bottom - panel.height, panel.height, window.height) }
+  }
+  const toStart = !placement.endsWith('end')
+  const left = toStart !== rtl ? trigger.left : right - panel.width
+  const [below, above] = [bottom + gap, trigger.top - gap - panel.height]
+  const fitsBelow = below + panel.height <= window.height - margin
+  const top = placement.startsWith('up') ? (above >= margin || !fitsBelow ? above : below) : fitsBelow || above < margin ? below : above
+  return { left: clamp(left, panel.width, window.width), top: clamp(top, panel.height, window.height) }
 }
 
 /** Text-only tone classes. */
@@ -77,20 +120,31 @@ export function isStacked(stackBelow: number | undefined, width: number | null, 
 }
 
 export interface Rect { top: number; left: number; width: number; height: number }
-export interface Placed { top: number; left: number; side: 'top' | 'bottom' }
+export type PopoverSide = 'top' | 'bottom' | 'left' | 'right'
+export interface Placed { top: number; left: number; side: PopoverSide }
 
 /**
  * Where a tooltip or help popover goes (fixed coordinates): centred on its trigger, on the wanted side unless it
- * would leave the viewport, then nudged sideways to stay `margin` px inside. Works the same in RTL and LTR.
+ * would leave the viewport (then the opposite side), then nudged to stay `margin` px inside. `left` / `right` are
+ * physical: the caller turns "the reading end" into one of them.
  */
 export function placePopover(
   trigger: Rect,
   size: { width: number; height: number },
   viewport: { width: number; height: number },
-  side: 'top' | 'bottom' = 'top',
+  side: PopoverSide = 'top',
   gap = 8,
   margin = 8,
 ): Placed {
+  if (side === 'left' || side === 'right') {
+    const fitsLeft = trigger.left - gap - size.width >= margin
+    const fitsRight = trigger.left + trigger.width + gap + size.width <= viewport.width - margin
+    const chosen = side === 'left' ? (fitsLeft || !fitsRight ? 'left' : 'right') : fitsRight || !fitsLeft ? 'right' : 'left'
+    const left = chosen === 'left' ? trigger.left - gap - size.width : trigger.left + trigger.width + gap
+    const centred = trigger.top + trigger.height / 2 - size.height / 2
+    const top = Math.max(margin, Math.min(centred, viewport.height - margin - size.height))
+    return { top: Math.round(top), left: Math.round(Math.max(margin, left)), side: chosen }
+  }
   const fitsTop = trigger.top - gap - size.height >= margin
   const fitsBottom = trigger.top + trigger.height + gap + size.height <= viewport.height - margin
   const chosen = side === 'top' ? (fitsTop || !fitsBottom ? 'top' : 'bottom') : fitsBottom || !fitsTop ? 'bottom' : 'top'

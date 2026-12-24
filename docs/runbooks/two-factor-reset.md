@@ -1,7 +1,7 @@
 # Runbook: resetting someone's two-step sign-in
 
 A seller lost their phone (or the authenticator app) and has no recovery codes left. Trik HQ can turn two-step sign-in
-off for them: **Accounts → the user → Reset two-step sign-in** (`POST /v1/admin/users/{user}/reset-two-factor`, #423,
+off for them: **Users → the user → Reset two-step sign-in** (`POST /v1/admin/users/{user}/reset-two-factor`, #423,
 #424). Done wrong, this is how an attacker takes over an account, so the identity checks below are not optional.
 
 ## How you notice
@@ -124,6 +124,6 @@ checks each step.
 
 ## If it was not them
 
-Someone reports "I didn't ask for this" after a reset: suspend the user at once (Accounts → Suspend), revoke their
+Someone reports "I didn't ask for this" after a reset: suspend the user at once (Users → Suspend), revoke their
 sessions, and handle it as an incident (`incident-template.md`). If staff did the reset, the owner reviews that
 staff member's audit log (`admin.md` §4).

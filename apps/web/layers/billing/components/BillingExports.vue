@@ -69,29 +69,29 @@ watch([marked, loading], async ([id, busy]) => {
   await nextTick()
   document.getElementById(`export-${id}`)?.scrollIntoView({ block: 'center' })
 }, { immediate: true })
-const when = (iso?: string | null) => formatDateTime(iso, locale.value)
-const counts = (e: DataExport) => Object.entries((e.counts ?? {}) as Record<string, number>).filter(([k, n]) => typeof n === 'number' && ['orders', 'contacts', 'conversations', 'campaigns'].includes(k)).map(([k, n]) => t(`billing.export.count.${k}`, { n: formatNumber(n, locale.value) }))
+const whenOf = useWhen()
+const when = (iso?: string | null) => whenOf(iso, true)
+const counts = (e: DataExport) => Object.entries((e.counts ?? {}) as Record<string, number>).filter(([k, n]) => typeof n === 'number' && ['orders', 'contacts', 'conversations', 'campaigns'].includes(k)).map(([k, n]) => t(`billing.export.count.${k}`, { n: formatNumber(n, locale.value) }, n))
 </script>
 
 <template>
-  <UiCard id="export" :title="t('billing.export.title')" :description="t('billing.export.sub')">
-    <template #help><UiHelp :title="t('help.billingExport.title')" :text="t('help.billingExport.body')" :href="helpUrl('billing-export', locale)" /></template>
-    <template #actions><UiButton size="sm" variant="secondary" :loading="request.busy.value" :disabled="limited" @click="ask">{{ t('billing.export.request') }}</UiButton></template>
+  <SettingsCard id="export" :title="t('billing.export.title')" :description="t('billing.export.sub')">
+    <template #actions><UiHelp :title="t('help.billingExport.title')" :text="t('help.billingExport.body')" :href="helpUrl('billing-export', locale)" /><UiButton size="sm" variant="secondary" :loading="request.busy.value" :disabled="limited" @click="ask">{{ t('billing.export.request') }}</UiButton></template>
 
-    <UiAlert v-if="limited" tone="warning" class="mb-4">{{ t('billing.errors.export-limit') }}</UiAlert>
-    <UiSkeleton v-if="loading && !list.length" class="h-16 w-full" />
+    <UiAlert v-if="limited" tone="warning" class="m-4">{{ t('billing.errors.export-limit') }}</UiAlert>
+    <UiSkeleton v-if="loading && !list.length" class="m-4 h-16" />
     <UiErrorState v-else-if="failed" compact :message="t('billing.export.failed')" @retry="load()" />
-    <p v-else-if="!list.length" class="text-body text-muted">{{ t('billing.export.empty') }}</p>
-    <ul v-else class="flex flex-col gap-2">
+    <p v-else-if="!list.length" class="px-4 py-3 text-caption text-muted">{{ t('billing.export.empty') }}</p>
+    <ul v-else class="divide-y divide-line-soft">
       <li
         v-for="e in list" :id="`export-${e.id}`" :key="e.id"
-        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-control border px-3 py-2.5"
-        :class="marked === e.id ? 'border-indigo bg-indigo-soft/40' : 'border-line'"
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5"
+        :class="marked === e.id ? 'bg-surface-selected' : ''"
       >
         <div class="min-w-0">
-          <p class="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <p class="flex flex-wrap items-center gap-2 font-medium">
             {{ when(e.created_at) }}
-            <UiBadge :tone="exportTone(exportStatus(e))">{{ t(`billing.export.status.${exportStatus(e)}`) }}</UiBadge>
+            <UiChip :tone="CHIP[exportTone(exportStatus(e))] ?? 'mute'">{{ t(`billing.export.status.${exportStatus(e)}`) }}</UiChip>
             <span v-if="marked === e.id" class="text-caption font-normal text-indigo-strong">{{ t('billing.export.fromEmail') }}</span>
           </p>
           <p class="text-caption text-muted">
@@ -99,8 +99,8 @@ const counts = (e: DataExport) => Object.entries((e.counts ?? {}) as Record<stri
             <template v-else>{{ t(`billing.export.note.${exportStatus(e)}`) }}</template>
           </p>
         </div>
-        <UiButton v-if="exportStatus(e) === 'ready'" size="sm" :loading="downloading === e.id" @click="download(e)">{{ t('billing.export.download') }}</UiButton>
+        <UiButton v-if="exportStatus(e) === 'ready'" size="sm" variant="secondary" :loading="downloading === e.id" @click="download(e)"><UiIcon name="download" :size="14" />{{ t('billing.export.download') }}</UiButton>
       </li>
     </ul>
-  </UiCard>
+  </SettingsCard>
 </template>

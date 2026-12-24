@@ -17,6 +17,14 @@ final class Currency
         return in_array(strtoupper(trim($currency)), self::THREE_DIGITS, true) ? 3 : 2;
     }
 
+    /** The amount in major units with all its decimals and no separators, for files and sheets: (95000, EGP) → "950.00", (12345, KWD) → "12.345". */
+    public static function plain(int $minor, string $currency): string
+    {
+        $digits = self::minorDigits($currency);
+
+        return number_format($minor / 10 ** $digits, $digits, '.', '');
+    }
+
     /** The amount in major units, as text with Western digits: (4950, SAR) → "49.50"; whole amounts without decimals. */
     public static function major(int $minor, string $currency): string
     {

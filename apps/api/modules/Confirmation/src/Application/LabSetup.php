@@ -65,7 +65,7 @@ final class LabSetup
         }
         if ($run->status->isOpen()) {
             $run->forceFill(['next_action_at' => now()->subSecond()])->save();
-            $this->engine->advance($run->id);
+            $this->engine->advance($run->id, waitForSending: false);
         }
 
         return $this->run($orderId);

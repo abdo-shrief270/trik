@@ -1,7 +1,9 @@
 # The Trik UI kit
 
 The shared design system of the seller app (`apps/web`) and Trik HQ (`apps/admin`): tokens, formatters and the
-`Ui*` components. Read this before building a screen. The landing site (`apps/landing`) shares the tokens and the
+`Ui*` components. Read this before building a screen, with [ui-foundation.md](ui-foundation.md): the UI refresh
+(light and dark themes, Geist and Cairo, the new shell, motion, 3D, feature states, the command bar and every
+component added for it) is described there, and where the two differ that file is the newer one. The landing site (`apps/landing`) shares the tokens and the
 Tailwind theme (the same class names), not the components: its own `UiButton` and `BrandMark` are drawn from the
 same tokens, with what only a marketing page needs (the arrow, the magnetic hover, the tick animation).
 
@@ -13,8 +15,8 @@ same tokens, with what only a marketing page needs (the arrow, the magnetic hove
 | Components (auto-imported) | `apps/web/layers/ui/components/Ui*.vue` |
 | Composables | `apps/web/layers/ui/composables/` (`useToast`, `useConfirm`, `useDialog`, `usePopover`, `useOverflowFade`) |
 | Formatters and pure logic | `apps/web/layers/ui/utils/` (`format.ts`, `money.ts`, `kit.ts`, `icons.ts`, `avatar.ts`) |
-| Live preview of everything | `/dev/kit` in `pnpm dev` (`apps/web/app/pages/dev/kit.vue`; not in production builds, `TRIK_KIT_PREVIEW=1 pnpm generate` builds it in) |
-| Tests | `apps/web/tests/unit/{kit,format,digits}.spec.ts`, `digits.spec.ts` in admin and landing |
+| Live preview of everything | `/dev/kit`, `/dev/frame` (the shell) and `/dev/motion` in `pnpm dev` (`apps/web/app/pages/dev/`; not in production builds, `TRIK_KIT_PREVIEW=1 pnpm generate` builds them in) |
+| Tests | `apps/web/tests/unit/{kit,foundation,format,digits}.spec.ts`, `digits.spec.ts` in admin and landing |
 
 `apps/admin` extends the layer (`extends: ['../web/layers/ui']`), so every component, composable and util here is
 available in HQ with no import. Both apps need the `ui.*` keys in their locale files (they have them).
@@ -25,9 +27,10 @@ available in HQ with no import. Both apps need the `ui.*` keys in their locale f
    below. A plain `'ar-EG'` prints ٠-٩; the allowed locale is `ar-EG-u-nu-latn`, and only `intlLocale()` names it.
    ESLint (`no-restricted-syntax` in each app's `eslint.config.mjs`) rejects the plain literal, and
    `tests/unit/digits.spec.ts` fails on it and on any Arabic-Indic digit in a locale file. Write "24 ساعة" in copy.
-2. **Lime means "confirmed", and never on a light background.** In the kit it appears only in `BrandMark`
-   (`tone="ink" | "indigo"`). Success on light is green (`success`), a success toast (on ink) has a white tick, "on"
-   is indigo. There is no lime badge, button or switch: don't add one.
+2. **Lime means "confirmed".** It appears in two places only: the third tick of the mark (`BrandMark`, `UiTrik3D`)
+   and the "Trik'd" chip (`<UiChip tone="trik">`, `UiTrikChip`), always with ink text (`text-on-lime`), in both
+   themes. Success is green (`success`), a success toast has a white tick, "on" is indigo. There is no lime button,
+   switch or text: don't add one.
 3. **Arabic RTL is the default, English LTR second.** Use logical classes only (`ps-*`, `pe-*`, `ms-*`, `me-*`,
    `start-*`, `end-*`, `text-start`, `text-end`, `border-s`, `rounded-s-*`), never `left`/`right`. Arrows that point
    along the reading direction use `UiIcon name="arrowStart"` (it flips by itself). Wrap LTR data in an RTL
@@ -43,82 +46,24 @@ available in HQ with no import. Both apps need the `ui.*` keys in their locale f
 ## Tokens
 
 Classes come from the `@theme` block in `packages/design-tokens/theme.css`; CSS variables are `--trik-<group>-<name>`.
+The tables (colour roles in light and dark, type, radius, layout, motion) are in
+[ui-foundation.md](ui-foundation.md#themes). In short: `bg-surface` for the work area and cards, `bg-surface-page`
+for the rail and panels, `border-line` for hairlines, `border-line-strong` for form controls (3:1), `text-ink`,
+`text-muted`, `text-indigo`; `text-body` 14 px, `text-caption` 12.5 px; `rounded-control` 6 px, `rounded-card` 8 px,
+`rounded-chip` 4 px, `rounded-pill` for dots, switches and count badges. Status pairs are `bg-success-bg text-success`
+(and `warning`, `danger`, `info`); inbox tags use `text-tag-teal`, `-blue`, `-purple`, `-pink`; avatar tints
+`clay` and `haze`. Every class has a dark value: never write a `dark:` class to recolour.
 
-### Colour
+Fonts: Geist (Latin) and Cairo (Arabic), weights 400 / 500 / 600 / 700, upright only, self-hosted at build time
+(`fonts` in each app's `nuxt.config.ts`). A new weight costs every seller a download, so add one only with a use
+for it. `<html lang dir>` and `<html data-theme>` are set before the first paint
+(`layers/ui/plugins/html-dir.client.ts`, `layers/ui/public/theme.js`).
 
-| Class (`bg-*`, `text-*`, `border-*`) | Value | Use |
-|---|---|---|
-| `ink`, `ink-2`, `ink-3` | #14121F, #1E1B2E, #2A2740 | Text; the rail; raised surfaces on ink; the HQ sidebar |
-| `indigo`, `indigo-strong`, `indigo-soft` | #4F3BF0, #3B2BC4, #EFEDFE | Actions and links; hover / text on soft; selected rows, info chips |
-| `lime` | #B8F25B | Confirmed only, on ink only (rule 2) |
-| `paper` | #F7F6F2 | Page background, hover on white |
-| `muted` | #5F6673 | Secondary text (5.3:1 on paper) |
-| `mist`, `dusk` | #C9C6D6, #8C88A8 | Secondary / tertiary text on ink |
-| `success` + `success-bg` | #146C3F on #E6F4EC | Good news |
-| `warning` + `warning-bg` | #7A4F00 on #FFF4DB | Needs attention, waiting |
-| `danger` + `danger-bg`, `danger-strong`, `danger-on-dark` | #B42318 on #FDECEA, #931B13, #FF8A80 | Problems; danger hover; error icon on ink |
-| `info` + `info-bg` | #3B2BC4 on #EFEDFE | Neutral information |
-| `risk-medium` | #B45309 | Medium refusal risk (5.0:1 on white) |
-| `clay` + `clay-bg`, `haze` + `haze-bg` | | Avatar tints |
-| `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | #0F6E6E, #1D5FBF, #7A2FB8, #B0246E | Inbox tag colours the tokens above don't cover (the other six tags reuse `muted`, `danger`, `risk-medium`, `warning`, `success`, `indigo`); each is 4.5:1 or more on white. A tag is a dot plus its name, never colour alone (`InboxTagChip`) |
-
-### Surfaces (the slots a dark theme will fill)
-
-| Class | Token | Light value |
-|---|---|---|
-| `bg-surface` | `surface.card` | #FFFFFF: cards, tables, fields, dialogs |
-| `bg-surface-page` | `surface.page` | #F7F6F2: the page |
-| `bg-surface-sunken` | `surface.sunken` | ink at 4%: wells, segmented track, code |
-| `bg-surface-inverse` | `surface.inverse` | #14121F: toasts, tooltips |
-| `border-line` | `surface.border` | #E5E7EB: hairlines between and around surfaces |
-| `border-line-strong` | `surface.border-control` | #7F8696: **form-control borders** (3.6:1 on white, 3.4:1 on paper; WCAG 1.4.11) |
-
-There is no dark theme yet. Each surface token carries a `dark` value in `tokens.json` that the generator does not
-emit; when dark mode is built it becomes a `[data-theme="dark"]` block and components that use the classes above
-follow without edits. So: prefer `bg-surface` over `bg-white` in new code.
-
-### Type
-
-| Class | Size / line | Use |
-|---|---|---|
-| `text-micro` | 11 / 16 | Count badges |
-| `text-caption` | 13 / 18 | Hints, errors, table headers, meta (was `text-[13px]`) |
-| `text-sm` | 14 / 20 | Labels, small buttons |
-| `text-body` | 15 / 22 | Default UI text (was `text-[15px]`) |
-| `text-body-lg` | 17 / 26 | Lead paragraphs |
-| `text-title` | 18 / 26 | Card and dialog titles |
-| `text-h2` | 22 / 28 | Section headings |
-| `text-h1`, `lg:text-h1-lg` | 28 / 34, 32 / 38 | The page title (`UiPageHeader` does it) |
-| `text-display` | 40 / 44 | Hero numbers |
-
-Fonts: `font-display` (Space Grotesk) for titles and big numbers, `font-sans` (Inter) for the rest; in Arabic
-everything is IBM Plex Sans Arabic. Numbers that line up use `tabular-nums`.
-
-Only these are loaded (`fonts` in each app's `nuxt.config.ts`): upright styles, the Latin and Arabic subsets, weights
-400 / 500 / 600 / 700 (`font-normal`, `font-medium`, `font-semibold`, `font-bold`), and the display face in bold
-only: always write `font-display font-bold`. There is no italic and no light weight; a new weight costs every
-seller a download, so add it to the config only with a use for it. `<html lang dir>` is set before the first paint
-(`layers/ui/plugins/html-dir.client.ts`), so an Arabic page never starts left-to-right in the Latin fonts.
-
-### Radius, elevation, layout, motion
-
-| Class | Value | Use |
-|---|---|---|
-| `rounded-control` | 8 px | Buttons, fields, menu items |
-| `rounded-card` | 16 px | Cards, tables, dialogs |
-| `rounded-sheet` | 20 px | Bottom sheets (top corners) |
-| `rounded-chip` | 999 px | Badges, chips, switches |
-| `shadow-1` / `shadow-2` / `shadow-3` | | Hover and sticky headers / menus, popovers, toasts / dialogs and sheets |
-| `shadow-focus` | 4 px indigo halo | Focused form controls (with `border-indigo`) |
-| `max-w-form` / `max-w-page` / `max-w-wide` | 720 / 1120 / 1360 px | Page frames (`UiPage width=…`) |
-| `px-gutter` | 16 / 24 / 32 px | Page gutters: phone / ≥ 640 / ≥ 1024 |
-| `duration-fast` / `duration-base` | 120 / 200 ms | Hover and press / menus, dialogs |
-| `z-sticky` `z-nav` `z-menu` `z-dialog` `z-toast` | 20 40 50 60 100 | Stacking order |
-| `hit-44` | | A 44 px touch target for a control drawn smaller (needs `relative`) |
-| `fade-edges` | | Faded edges of a scrolling strip (with `useOverflowFade`) |
-
-Focus: every focusable element gets a 3 px indigo outline on keyboard focus (lime inside `.on-dark`). Form
-controls show `border-indigo` + `shadow-focus` instead. Don't remove outlines.
+Still as before: `shadow-1` / `shadow-2` / `shadow-3` (only on things that float), `shadow-focus`,
+`max-w-form` / `max-w-page` / `max-w-wide`, `px-gutter` (16 px, 20 px from 640), `z-sticky` `z-nav` `z-menu`
+`z-dialog` `z-toast`, `hit-44` (a 44 px touch target for a control drawn smaller; needs `relative`), `fade-edges`.
+Focus: every focusable element gets a 2 px indigo outline on keyboard focus (lime inside `.on-dark`); form controls
+show `border-indigo` + `shadow-focus` instead. Don't remove outlines.
 
 ## Formatting (`layers/ui/utils/format.ts`, auto-imported)
 
@@ -129,7 +74,9 @@ All take the UI language: `const { locale } = useI18n()` → `locale.value`.
 | `intlLocale(locale)` | `'ar-EG-u-nu-latn'` / `'en-GB'`: only for a formatter the kit lacks |
 | `formatNumber(n, locale, options?)` | `1,234,567.5` |
 | `formatPercent(ratio, locale, digits = 1)` | `0.3333` → `33.3%`; `null` → `—` |
-| `formatMoney({ amount, currency }, locale)` | minor units: `125050` → `EGP 1,250.50` |
+| `formatMoney({ amount, currency }, locale)` | minor units: `125050` → `EGP 1,250.50`, in Arabic `1,250.50 ج.م` (it carries its own direction) |
+| `currencyDigits(currency)` / `minorPerUnit(currency)` / `minorToMajor(amount, currency)` | Decimals of a currency: 3 for KWD, BHD, OMR and JOD, else 2. Never divide by 100 yourself |
+| `currencyLabel(currency, locale)` | the currency beside a field or in a title: `EGP`, in Arabic `ج.م` |
 | `formatDate(value, locale, 'short' \| 'medium' \| 'long', timeZone?)` | `14 Dec` / `14 Dec 2026` / `14 December 2026` |
 | `formatDateTime(value, locale, timeZone?)` | `14 Dec 2026, 15:04` |
 | `formatTime(value, locale, timeZone?)` | `15:04` |
@@ -143,8 +90,9 @@ All take the UI language: `const { locale } = useI18n()` → `locale.value`.
 Dates return `''` for a missing or invalid value. The seller app's chat times (`shortTime`, `clockTime`,
 `dayLabel`) stay in `apps/web/app/utils/format.ts`; HQ's Cairo-time helpers stay in `apps/admin/app/utils`.
 
-Money typed by a person (`layers/ui/utils/money.ts`): `parseMinorUnits(text, max)` turns "250.50" (Arabic digits and
-separators too) into whole piastres with string arithmetic, never a float; `minorUnitsToInput()` goes back. Amounts
+Money typed by a person (`layers/ui/utils/money.ts`): `parseMinorUnits(text, max, currency)` turns "250.50" (Arabic digits and
+separators too) into whole piastres with string arithmetic, never a float; `minorUnitsToInput(minor, currency)` goes back. Pass the currency (it is `EGP` when left out) and, for the
+workspace's own, wait for `useWorkspaceSettings().loaded` before writing amounts into a form. Amounts
 from the API are integer piastres: show them with `formatMoney`, and never multiply or divide them as decimals.
 
 ## Components
@@ -167,7 +115,7 @@ Each file starts with a usage comment; this is the map. All are RTL-correct, key
 | `UiTable` | The data table: `#cell-<id>` slots, numeric columns, row link, selection, `stack` cards on phones (or by its own width with `stack-below`), skeleton / empty / error states, count + "Load more" | see below |
 | `UiPagination` | "Showing 50 of 1,284" + Load more for cursor lists | `<UiPagination :loaded="rows.length" :has-more="!!cursor" :loading="more" @load-more="next" />` |
 | `UiStat` | Stat tile: label, value, delta with tone and arrow, hint, `#help`, `loading`, `to` | `<UiStat :label="…" :value="formatPercent(r, locale)" delta="+4.2" delta-tone="success" delta-direction="up" />` |
-| `UiBadge` | Status chip or count (`tone`: neutral, indigo, info, success, warning, danger, ink) | `<UiBadge tone="warning">…</UiBadge>` `<UiBadge :count="3" />` |
+| `UiBadge` | A count (`<UiBadge :count="3" tone="alert" />`), and the older status chip (`tone`: neutral, indigo, info, success, warning, danger, ink): new code uses `UiChip` for a status | `<UiChip tone="warn">…</UiChip>` `<UiBadge :count="3" />` |
 | `UiAvatar` | Initials on a stable tint | `<UiAvatar :id="u.id" :name="u.name" size="sm" />` |
 | `UiFilterChips` | Quick-filter chips (`v-model`, `multiple`) or applied filters (`removable`, `clearable`) | `<UiFilterChips v-model="status" :label="…" :chips="[{ id, label, count }]" />` |
 | `UiChecklist` | Setup steps with progress; the next step opens with its action | `<UiChecklist :steps="steps" @action="go" />` |
@@ -185,7 +133,7 @@ Each file starts with a usage comment; this is the map. All are RTL-correct, key
 </UiTable>
 ```
 
-`TableColumn` is exported from `UiTable.vue` (`import type { TableColumn } from '~/layers/ui/components/UiTable.vue'`). HQ-only
+`TableColumn` is exported from `UiTable.vue` (`import type { TableColumn } from '../../../ui/components/UiTable.vue'` from `layers/<area>/pages/<area>/`). HQ-only
 components (`HqAnnounce`, `HqDateTimeField`, `HqBarChart`) stay in `apps/admin` until the seller app needs one: then it
 moves to `layers/ui` and the HQ name re-exports it. Component tests (a screen that crashed on mount) live in
 `apps/web/tests/nuxt/` and run in the Nuxt environment; the pure logic stays in `tests/unit/`.
@@ -244,7 +192,7 @@ The content could not load: `UiErrorState` in its place. Nothing there: `UiEmpty
 | `UiTooltip` | Hint on hover, focus and long press; merged into `aria-describedby`; makes a non-focusable target focusable | `<UiTooltip :text="…"><UiBadge>82</UiBadge></UiTooltip>` |
 | `UiHelp` | "?" button with a short explanation and a "Learn more" link | `<UiHelp :title="…" :href="guideUrl">{{ t('help.x') }}</UiHelp>` |
 | `UiIcon` | Stroke icons (`layers/ui/utils/icons.ts`); `label` when it carries meaning | `<UiIcon name="filter" :size="16" />` |
-| `BrandMark` | The three-tick mark (`tone`: light, ink, indigo) | `<BrandMark tone="ink" :size="18" />` |
+| `BrandMark` | The flat three-tick mark (`tone`: light, ink, indigo, tile, current) | `<BrandMark tone="tile" :size="32" />` |
 
 `UiToaster` and `UiConfirmDialog` are mounted once per app (`app.vue` / the layouts); don't mount them in pages.
 A layout with a bottom bar sets `--ui-toast-offset` (the bar's height) so toasts sit above it.
@@ -260,41 +208,41 @@ A tooltip is a hint, never the only place a fact lives (touch users may not see 
 - Colour is never the only signal: pair it with text or an icon (`UiStat` deltas have an arrow, risk has a word).
 - At 390 px nothing scrolls sideways: tables use `stack`, tab and chip strips scroll inside themselves.
 - Run `pnpm visual` ([visual-checks.md](visual-checks.md)): it fails on sideways scrolling, cut-off content,
-  unnamed controls and unlabelled fields, in both languages at 1440 and 390 px. CI does not run it yet.
+  unnamed controls and unlabelled fields, in both languages at 1440 and 390 px (and, for the pages in `ALSO`, in the
+  dark theme and at 1024 px). CI does not run it yet.
 
 ## Adding to the kit
 
 1. Token first (`tokens.json` → `node packages/design-tokens/build.mjs` → map in `theme.css` → table above).
 2. Component in `layers/ui/components/Ui<Name>.vue` with a usage comment; logic in `layers/ui/utils/kit.ts` with a
    test in `tests/unit/kit.spec.ts`; strings under `ui.*` in **both** apps' locale files.
-3. Add it to `/dev/kit` and to this file. Check Arabic and English at 1440 and 390 px (`pnpm visual`).
+3. Add it to `/dev/kit` (a test fails when a kit component is on no preview page) and to this file. Check Arabic
+   and English, light and dark, at 1440, 1024 and 390 px (`pnpm visual`).
 4. Run lint, typecheck, tests and build in `apps/web` **and** `apps/admin` (HQ type-checks the shared layer).
 
 ## The seller app shell (`apps/web/app/layouts/default.vue`)
 
+The rail, `UiFrame`, the phone tabs, the More page, the account and workspace menus and the command bar are
+described in [ui-foundation.md](ui-foundation.md#the-shell). What stays from before:
+
 | Part | File | Notes |
 |---|---|---|
-| Rail (from `md`) | `app/components/AppRail.vue`, `AppRailItem.vue` | Labels always visible: under the icon when compact (84 px), beside it when wide (from `lg`; the user's choice, kept in `localStorage` `trik.rail`) |
-| Phone top bar (below `md`) | `AppTopBar.vue` | Workspace switcher and Help |
-| Phone tab bar | `AppTabBar.vue` | Home, Inbox, Confirm, Orders, More; white with an indigo current tab (never lime on light) |
-| "More" sheet | `AppMoreSheet.vue` | Results, Settings, Help, workspaces, language, sign out |
 | Help | `HelpMenu.vue` + `app/utils/help.ts` | Guide links only through `helpUrl(topic, locale)`; topics are listed in `HELP_TOPICS` |
-| Notices | `AppBanners.vue` | One region: suspension, maintenance and incidents always show; otherwise the most urgent notice, the rest behind "+N". A new kind of notice goes here, not in the layout |
-| Settings | `layers/settings/components/SettingsFrame.vue`, `SettingsNav.vue` | Side navigation from `md`; on a phone `/settings` is the list and each section a page |
+| Notices | `AppBanners.vue` | One region: suspension, offline, maintenance, incidents and billing always show; otherwise the most urgent notice, the rest behind "+N". A new kind of notice goes here, not in the layout |
+| Settings | `layers/settings/components/SettingsFrame.vue`, `SettingsCard.vue`, `SettingsRow.vue`, `SettingsSide.vue` | Every settings page is a `SettingsFrame` (on `UiFrame`): the sections in the side panel, the save bar (`dirty`, `@save`, `@discard`; leaving with changes asks first), `feature` and `permission` states, and cards of rows. A list is a `SettingsTable`: a `UiTable` where there is room, the drawings' compact row on a phone (a column's `phone` says where its cell goes, `#phone-<id>` replaces it). A form's draft is `useSettingsDraft()` (`commit()` after a save), one write is `useSettingsAction()`, a list whose end panel is a form is `useDirtyPanel()`, a value shown once is `SettingsSecret`. On a phone `/settings` is the list (`SettingsMenu`) |
 | Language | `app/composables/useLanguage.ts`, `app/utils/language.ts` | Every language switch goes through `useLanguage().set()`: the page changes at once and, signed in, the choice is saved to the account (`PATCH /auth/me`). After sign-in the app follows `user.locale` (`resolveLocale()`) |
 | Roles | `layers/settings/components/RolePicker.vue`, `RoleHelp.vue` | Pick a role from the ones `roleChoices()` allows, each with its description and a "what can this role do?" summary by area (`permissionSummary()`) |
-| Work lists (board, orders) | `AppFilterPanel.vue`, `AppFilterButton.vue`, `AppListHeader.vue` | The filter column shows from `lg` (or `from="2xl"` on pages with a wide table); below that the page shows quick-filter chips and an `AppFilterButton` with the number of filters on, which opens the same filters in a `UiSheet`. `AppListHeader` is the title row: the column's title is the `h1` when it shows, otherwise the header's |
-| Inbox | `layers/inbox/pages/inbox/index.vue` | List, chat and customer panel side by side only when each has room (`md`, `2xl`); on narrower screens one view at a time, kept in the URL (`?c=`, `?p=customer`) with back buttons. With the 24 h window closed a phone opens the template picker in a sheet |
+| Inbox | `layers/inbox/pages/inbox/index.vue`, `comments.vue` | On `UiFrame`: views, list, chat and the customer from 1200 px; below it the views and the customer fold into drawers, and a phone shows one at a time. The view is in the URL (`viewQuery()` in `utils/tools.ts`; `?c=` the chat, `?p=customer` or `order`, `?v=` a saved view); what is searched for never is (`useInboxSearch()`) |
+| Customer dialogs | `layers/inbox/components/CustomerBlockDialog.vue`, `CustomerFlagDialog.vue`, `CustomerMergeDialog.vue` | Each takes a `ContactProfile`, sends its own request and answers the new profile; use them from any screen that shows a customer. Duplicates page: `/contacts/duplicates` |
+| Customers | `layers/contacts`, `layers/crm`, `layers/products` | `CustomersSide.vue` is the side panel of every customers screen; `SideChoices.vue` one filter in a side panel; `useCursorPages()` a keyset list with load more and a quiet refresh; `useNamed()` names for ids an answer carries alone; `useCustomerSearch()` and `useOrderSearch()` what those lists search for, in memory and never in the address; `CustomerPick.vue` and `WallClockField.vue` (workspace clock) for forms. Segments, deals and tasks live under `/contacts/…` (feature `crm`), the catalogue at `/products` (feature `chat_commerce`) |
+| Notifications | `useNotificationsPanel()`, `NotificationsDrawer.vue` | One panel, mounted by the layout, opened by the rail's bell; `/notifications` on a phone. Where the feature is off it is the mentions list |
 
 Destinations, their order and what is current live in `app/utils/shell.ts` (`SHELL_NAV`, `SETTINGS_NAV`,
 `shellSection()`): add a destination there, with `nav.<id>` and `nav.short.<id>` in both locale files. A destination
-that belongs to a feature sets `feature` (Inbox, Orders, Campaigns; in settings: Stores, Refusal risk): it shows only
-with the permission and where the feature is on. `useFeatures()` (`app/composables`) is the one place that asks: it
-loads `GET /workspace/features` next to the permissions when a workspace is entered (`enabled('campaigns')`,
-`loaded`). Until the list arrives only the core features (inbox, orders) count as on, and the layout replaces a work
-page whose feature is off with one "not turned on for this workspace" panel (`featureForPath()`). Pages render
-inside `<main>` and are never wider than it (wide content scrolls inside the page); the layout moves focus to
-`<main>` when the path changes.
+that belongs to a feature sets `feature`: `useFeatures()` decides how it shows (on, locked, coming soon, hidden;
+see ui-foundation.md, "Feature states"), and the layout replaces a work page whose feature is not on with a panel
+that explains itself (`featureForPath()`). Pages render inside `<main>` and are never wider than it (wide content
+scrolls inside the page); the layout moves focus to `<main>` when the path changes.
 
 ### Work screens: rules of thumb
 
@@ -311,7 +259,11 @@ inside `<main>` and are never wider than it (wide content scrolls inside the pag
   `useOpsError()` (`opsErrorKeys()` → `ops.errors.<code>`), never the server's English text.
 - A term a new seller may not know gets a `UiHelp` right after it, with the matching guide through `helpUrl()`.
 - Counted words ("2 hours", "ساعتين", "7 أيام") use one message per form and `pluralForm(n, locale)`.
-- Before adding a side column, add up the fixed widths (rail 240, filters 256, a list 340): what is left for the
+- Dates people read ("today 14:05") come from `useWhen()` in `layers/ui`; `when.cell()` starts with a capital, for a cell.
+- Counts beside filters come from `useLiveCounts()`: one request at a time, asked again after the API's `refresh_after`.
+- A setting that names a WhatsApp template also has a language: use `pickLanguage()` and `missingIn()`
+  (`layers/settings/utils/templateLanguage.ts`). WhatsApp refuses a template in a language it isn't approved in.
+- Before adding a side column, add up the fixed widths (rail 60, side panel 232, a list 340, end panel 320): what is left for the
   content must fit it at 1280 and 1366 px. `useBreakpoint('md' | 'lg' | 'xl' | '2xl')` (`app/composables`) is for the
   few cases where a breakpoint changes *which element* renders (a column or a sheet, which heading is the `h1`);
   everything else is `md:` / `lg:` classes.

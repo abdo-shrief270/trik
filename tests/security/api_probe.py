@@ -10,6 +10,8 @@ defended itself) or FAIL (a finding), with the evidence. Exit code = number of F
 """
 import argparse
 import json
+import os
+import socket
 import subprocess
 import sys
 import time
@@ -40,6 +42,64 @@ def sql(q, db=None):
 
 
 
+def redis_delete(pattern, suffix=""):
+    """Deletes the keys that match (and, with a suffix, the same keys without it) on the app's queue instance, in every database (REDIS_DURABLE_DB and prefixes vary): a
+    tiny RESP client, no extra package. Authenticates as the app (REDIS_PASSWORD) and uses SCAN: production's ACL (CI's
+    Redis pair) refuses KEYS to the app."""
+    host, port = args.redis.split(":")
+    password = args.redis_password if args.redis_password is not None else os.environ.get("REDIS_PASSWORD")
+
+    def read(f):
+        line = f.readline().decode(errors="replace").rstrip("\r\n")
+        kind, rest = line[:1], line[1:]
+        if kind == "*":
+            return [read(f) for _ in range(int(rest))] if int(rest) >= 0 else None
+        if kind == "$":
+            return None if int(rest) < 0 else f.read(int(rest) + 2)[:-2].decode(errors="replace")
+        return line  # +OK, -ERR …, :1
+
+    def cmd(sock, f, *parts):
+        sock.sendall(("*%d\r\n" % len(parts) + "".join("$%d\r\n%s\r\n" % (len(p.encode()), p) for p in parts)).encode())
+        return read(f)
+
+    removed = 0
+    with socket.create_connection((host, int(port)), timeout=5) as sock, sock.makefile("rb") as f:
+        if password and password != "null":
+            reply = cmd(sock, f, "AUTH", password)
+            assert reply == "+OK", f"redis AUTH: {reply}"
+        for db in range(16):  # the durable store's database (REDIS_DURABLE_DB, 2 by default) and prefixes vary: look in each
+            if cmd(sock, f, "SELECT", str(db)) != "+OK":
+                break
+            cursor = "0"
+            while True:
+                reply = cmd(sock, f, "SCAN", cursor, "MATCH", pattern, "COUNT", "1000")
+                assert isinstance(reply, list), f"redis SCAN: {reply}"
+                cursor, keys = reply
+                for key in keys:
+                    removed += cmd(sock, f, "DEL", key) == ":1"
+                    if suffix:
+                        cmd(sock, f, "DEL", key.removesuffix(suffix))
+                if cursor == "0":
+                    break
+    return removed
+
+
+def fresh_limits(seconds=61):
+    """Starts the rate limits' windows again, so the calls that follow are not refused for the ones before. With --redis
+    their timers and counts are deleted (`<key>:timer`, `<key>`: only Laravel's rate limiter names keys so; a count left
+    behind goes on from where it was); without it, waits them out.
+    Never used by a check of a limit itself."""
+    if args.redis:
+        redis_delete("*:timer", suffix=":timer")
+    else:
+        time.sleep(seconds)
+
+
+def wait_out(r):
+    """After a 429 of a call that isn't about the limit: the probe makes more calls per minute than a person may."""
+    fresh_limits(int(r.headers.get("Retry-After") or r.json().get("retry_after", 10)) + 1)
+
+
 def data_sql(q):
     """Statements on the workspaces' own data: their shard's database (the catalog's with one database)."""
     return sql(q, args.shard_db)
@@ -64,7 +124,7 @@ def patient(m, path, token=None, ws=None, body=None, headers=None):
         r = call(m, path, token, ws, body, headers)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -79,7 +139,7 @@ def signup(tag, verify=True):
         })
         if r.status_code != 429:
             break
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     assert r.status_code == 201, r.text
     j = r.json()
     if verify:  # as if the emailed link was opened
@@ -730,7 +790,7 @@ def pcall(m, path, token=None, ws=None, body=None, headers=None, raw=None):
         r = call(m, path, token, ws, body, headers=headers, raw=raw)
         if r.status_code != 429 or path.startswith("/v1/store-api"):
             return r
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -1193,7 +1253,7 @@ r = patient("POST", f"/v1/analytics/digest/unsubscribe?u={A['id']}&w={A['ws']}",
 check("\"send it weekly instead\" needs the signature too", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 # this section spends a good part of alice's and the outsider's per-user API budget (120/min) and one more sign-up of
 # the per-IP auth budget (20/min): let both windows pass so the sections below start fresh (no 429s, no checks relaxed)
-time.sleep(61)
+fresh_limits()
 
 
 # ---------------- privacy requests (Shopify's mandatory webhooks)
@@ -1282,6 +1342,7 @@ def totp(secret, at=None):
     return f"{(int.from_bytes(h[o:o + 4], 'big') & 0x7FFFFFFF) % 1000000:06d}"
 
 
+fresh_limits()  # sign-in takes 20 a minute per address, and the sections above spent most of them
 T = signup("twofactor")
 r = call("POST", "/v1/auth/two-factor/setup", T["token"], body={"password": "Probe-pass-123", "two_factor_confirmed_at": "2020-01-01"})
 TSECRET = r.json()["data"]["secret"] if r.status_code == 200 else ""
@@ -1510,46 +1571,8 @@ def staff_session(u):
 
 
 def redis_del_step_up(token):
-    """Expires a staff session's step-up (the app keeps it on its durable store, the queue instance): a tiny RESP
-    client, no extra package. Authenticates as the app (REDIS_PASSWORD) and uses SCAN: production's ACL (CI's Redis
-    pair) refuses KEYS to the app."""
-    import os
-    import socket
-    host, port = args.redis.split(":")
-    password = args.redis_password if args.redis_password is not None else os.environ.get("REDIS_PASSWORD")
-    token_id = token.split("|")[0]
-
-    def read(f):
-        line = f.readline().decode(errors="replace").rstrip("\r\n")
-        kind, rest = line[:1], line[1:]
-        if kind == "*":
-            return [read(f) for _ in range(int(rest))] if int(rest) >= 0 else None
-        if kind == "$":
-            return None if int(rest) < 0 else f.read(int(rest) + 2)[:-2].decode(errors="replace")
-        return line  # +OK, -ERR …, :1
-
-    def cmd(sock, f, *parts):
-        sock.sendall(("*%d\r\n" % len(parts) + "".join("$%d\r\n%s\r\n" % (len(p.encode()), p) for p in parts)).encode())
-        return read(f)
-
-    removed = 0
-    with socket.create_connection((host, int(port)), timeout=5) as sock, sock.makefile("rb") as f:
-        if password and password != "null":
-            reply = cmd(sock, f, "AUTH", password)
-            assert reply == "+OK", f"redis AUTH: {reply}"
-        for db in range(16):  # the durable store's database (REDIS_DURABLE_DB, 2 by default) and prefixes vary: look in each
-            if cmd(sock, f, "SELECT", str(db)) != "+OK":
-                break
-            cursor = "0"
-            while True:
-                reply = cmd(sock, f, "SCAN", cursor, "MATCH", f"*platform:step-up:{token_id}", "COUNT", "1000")
-                assert isinstance(reply, list), f"redis SCAN: {reply}"
-                cursor, keys = reply
-                for key in keys:
-                    removed += cmd(sock, f, "DEL", key) == ":1"
-                if cursor == "0":
-                    break
-    return removed
+    """Expires a staff session's step-up (the app keeps it on its durable store, the queue instance)."""
+    return redis_delete(f"*platform:step-up:{token.split('|')[0]}")
 
 
 HQ_ADMIN, HQ_SUPPORT, HQ_OWNER, HQ_FINANCE = staff("admin"), staff("support"), staff("owner"), staff("finance")
@@ -1678,6 +1701,7 @@ for action in ("revoke-sessions", "resend-verification", "change-email"):
 r = patient("POST", f"/v1/admin/users/{HQ_SUPPORT['id']}/reset-two-factor", HQ_ADMIN["admin"], body={**REASON, "identity_checks": {"email_code": True, "whatsapp_code": True}})
 check("an admin cannot reset another staff member's two-step sign-in", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 # resend-verification: a few per target account per hour, whoever asks (no mail-bombing through HQ)
+fresh_limits()  # before the loop, never in it: it would forget the limit under test
 codes = []
 for _ in range(8):
     r = call("POST", f"/v1/admin/users/{C['id']}/resend-verification", HQ_ADMIN["admin"], body=REASON)
@@ -1867,7 +1891,7 @@ def public(path, headers=None):
         r = requests.get(BASE + path, headers={**BROWSER, **(headers or {})}, allow_redirects=False, timeout=60)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.headers.get("Retry-After", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -2538,7 +2562,7 @@ def media_upload(user, ws, name, content, ctype, data=None, key=True):
         r = requests.post(BASE + "/v1/media", headers=h, data=data or {}, files={"file": (name, content, ctype)}, timeout=60)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.headers.get("Retry-After", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -2803,7 +2827,7 @@ def ai_create(token, ws, body, key=True):
         r = call("POST", "/v1/ai/knowledge", token, ws, body, headers=IDEM() if key else None)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -2885,7 +2909,7 @@ def profit_upload(user, ws, path, content, data=None, key=True):
         r = requests.post(BASE + path, headers=h, data=data or {}, files={"file": ("data.csv", content, "text/csv")}, timeout=60)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -3111,7 +3135,7 @@ def visitor(method, path, body=None, token=None, origin=SITE):
         r = requests.request(method, BASE + path, headers=h, json=body, timeout=30)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.headers.get("Retry-After", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -3332,6 +3356,66 @@ data_sql(f"insert into channels_messages (id, workspace_id, account_id, identity
 sql(f"update users set name = 'Alice Familyname' where id = '{A['id']}'")
 r = visitor("GET", f"/webchat/{WKEY}/messages", token=VT)
 check("a visitor learns who answered by first name only", r.status_code == 200 and any(m["agent"] == "Alice" for m in r.json()["data"]) and "Familyname" not in r.text and A["id"] not in r.text and "seen_up_to" in r.json()["meta"], f"{r.status_code} {r.text[:240]}")
+
+# ---------------- API round 3 (ui-refresh API-ROUND3.md): the customer export's file, orders by id, one payment, versions,
+# reassigning, tracking, the sign-in device
+R3_OUT, R3_AG, R3_AG2 = signup("r3-outsider"), member(A["ws"], "agent"), member(A["ws"], "agent")
+# a customers' file with phones in clear isn't for someone who may export but sees them masked
+R3_XR, R3_XM, R3_EXP = str(uuid.uuid4()), member(A["ws"], "custom"), str(uuid.uuid4())
+sql(f"insert into workspaces_roles (id, workspace_id, name, permissions, created_at, updated_at) values ('{R3_XR}', '{A['ws']}', 'R3 contact exports', '[\"contacts.contacts.view\", \"contacts.contacts.export\"]', now(), now())")
+sql(f"update workspaces_members set custom_role_id = '{R3_XR}' where user_id = '{R3_XM['id']}' and workspace_id = '{A['ws']}'")
+for clear in ("true", "null"):  # null: a file the previous release built
+    data_sql(f"insert into contacts_exports (id, workspace_id, requested_by, status, disk, path, with_pii, expires_at, created_at) values ('{R3_EXP}', '{A['ws']}', '{A['id']}', 'ready', 'local', 'contact-exports/none.csv', {clear}, now() + interval '1 hour', now() - interval '2 days') on conflict (id) do update set with_pii = {clear}")
+    r = pcall("GET", f"/v1/contacts/exports/{R3_EXP}/download", R3_XM["token"], A["ws"])
+    check(f"a customer export with phones in clear is refused to someone who sees them masked ({clear})", r.status_code == 403 and "export-not-visible" in r.text, f"{r.status_code} {r.text[:140]}")
+r = pcall("GET", f"/v1/contacts/exports/{R3_EXP}/download", R3_OUT["token"], R3_OUT["ws"])
+check("IDOR a customer export of another workspace", r.status_code == 404, r.status_code)
+data_sql(f"update contacts_exports set status = 'expired', path = null where id = '{R3_EXP}'")
+# many orders by id: only your own workspace's, permission, input is ids
+r = pcall("GET", f"/v1/orders/by-ids?ids={R2_ORDER}", A["token"], A["ws"])
+check("orders are read by id", r.status_code == 200 and [o["id"] for o in r.json()["data"]] == [R2_ORDER], f"{r.status_code} {r.text[:140]}")
+r = pcall("GET", f"/v1/orders/by-ids?ids={R2_ORDER}", R3_OUT["token"], R3_OUT["ws"])
+check("IDOR orders by id from another workspace: missing, like an id nobody has", r.status_code == 200 and r.json() == {"data": [], "meta": {"missing": [R2_ORDER]}}, f"{r.status_code} {r.text[:140]}")
+for who, ws, expected in [(R3_OUT, A["ws"], (403, 404)), (R2_CU, A["ws"], (403,))]:
+    r = pcall("GET", f"/v1/orders/by-ids?ids={R2_ORDER}", who["token"], ws)
+    check(f"orders by id need a member who may see orders ({expected[0]})", r.status_code in expected, r.status_code)
+for bad in ["", "ids=", "ids=x%27%20or%201%3D1", "ids[]=" + R2_ORDER, "ids=" + ",".join(str(uuid.uuid4()) for _ in range(101))]:
+    r = pcall("GET", f"/v1/orders/by-ids?{bad}", A["token"], A["ws"])
+    check(f"orders by id refuse what isn't 1 to 100 ids ({bad[:16]})", r.status_code == 422 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:120]}")
+# one payment: whether a checkout was paid; owners and admins of its workspace only, never the checkout's address
+R3_PAY = data_sql(f"select id from billing_payments where workspace_id = '{A['ws']}' limit 1")
+if R3_PAY == "":
+    R3_INV, R3_PAY = data_sql(f"select id from billing_invoices where workspace_id = '{A['ws']}' limit 1"), str(uuid.uuid4())
+    data_sql(f"insert into billing_payments (id, workspace_id, invoice_id, gateway, method, status, amount, currency, checkout_url, created_at, updated_at) values ('{R3_PAY}', '{A['ws']}', '{R3_INV}', 'fake', 'checkout', 'pending', 100, 'EGP', 'https://pay.example/secret', now(), now())")
+r = pcall("GET", f"/v1/billing/payments/{R3_PAY}?status=paid", A["token"], A["ws"])
+truth = data_sql(f"select status from billing_payments where id = '{R3_PAY}'")
+check("a payment's state is the gateway's, not the address's", r.status_code == 200 and r.json()["data"]["status"] == truth and "checkout_url" not in r.text and "reference" not in r.text, f"{r.status_code} {truth} {r.text[:160]}")
+for who, ws, expected in [(R3_OUT, R3_OUT["ws"], (404,)), (R3_OUT, A["ws"], (403, 404)), (R3_AG, A["ws"], (403,))]:
+    r = pcall("GET", f"/v1/billing/payments/{R3_PAY}", who["token"], ws)
+    check(f"a payment is read only by its workspace's owners and admins ({'/'.join(map(str, expected))})", r.status_code in expected, r.status_code)
+# a change on an old version changes nothing
+r = pcall("POST", "/v1/automations", A["token"], A["ws"], {"name": "R3", "revision": "forged"})
+R3_AUTO, R3_REV = r.json()["data"]["id"], r.json()["data"]["revision"]
+r = pcall("PATCH", f"/v1/automations/{R3_AUTO}", A["token"], A["ws"], {"name": "R3 b", "expected_revision": R3_REV})
+r2 = pcall("PATCH", f"/v1/automations/{R3_AUTO}", A["token"], A["ws"], {"name": "R3 c", "expected_revision": R3_REV})
+check("an automation is not saved over a newer one", r.status_code == 200 and r2.status_code == 409 and r2.json()["code"] == "automation-changed" and r2.json()["current"]["name"] == "R3 b", f"{r.status_code} {r2.status_code} {r2.text[:160]}")
+r = pcall("PATCH", f"/v1/automations/{R3_AUTO}", R3_OUT["token"], R3_OUT["ws"], {"name": "x", "expected_revision": "nope"})
+check("the version check never shows another workspace's automation", r.status_code == 404 and "R3 b" not in r.text, f"{r.status_code} {r.text[:120]}")
+# reassigning: the check tells who has the chat only to people who may see it
+r = pcall("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"assignee_id": R3_AG["id"]})
+r2 = pcall("PATCH", f"/v1/inbox/conversations/{CON}", R3_AG2["token"], A["ws"], {"assignee_id": R3_AG2["id"], "expected_user_id": None})
+check("a chat somebody picked up meanwhile is not taken from them", r.status_code == 200 and r2.status_code == 409 and r2.json()["current"]["assignee_id"] == R3_AG["id"], f"{r.status_code} {r2.status_code} {r2.text[:140]}")
+r = pcall("PATCH", f"/v1/inbox/conversations/{CON}", R3_AG2["token"], A["ws"], {"assignee_id": R3_AG2["id"], "expected_user_id": R3_AG["id"]})
+check("knowing who has a chat is not the permission to take it", r.status_code == 403, r.status_code)
+r = pcall("PATCH", f"/v1/inbox/conversations/{CON}", R3_OUT["token"], R3_OUT["ws"], {"assignee_id": None, "expected_user_id": None})
+check("IDOR reassigning another workspace's chat", r.status_code == 404 and R3_AG["id"] not in r.text, r.status_code)
+pcall("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"assignee_id": None})
+# what the shop links to is one of two words, never an address
+r = pcall("PUT", "/v1/couriers/settings", A["token"], A["ws"], {"tracking_link": "https://evil.example"})
+check("the tracking link is the courier's or Trik's, never an address", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+# the devices an account signed in from: hashes only, never a name or an address
+rows = sql(f"select count(*) || '/' || count(*) filter (where device_hash ~ '^[0-9a-f]{{64}}$') from identity_sign_in_devices")
+check("sign-in devices are kept as hashes only", rows.split("/")[0] == rows.split("/")[1] and rows != "0/0", rows)
 
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})

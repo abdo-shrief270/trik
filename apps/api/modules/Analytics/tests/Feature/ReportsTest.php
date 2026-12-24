@@ -15,8 +15,12 @@ use Modules\Orders\Application\OrderItemInput;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
+use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Domain\Provider;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** A COD order placed $minutesAgo minutes ago (500.00 EGP), optionally from a phone. */
 function rpOrder(string $ws, int $minutesAgo, OrderSource $source = OrderSource::Shopify, ?string $phone = null): string
@@ -201,3 +205,53 @@ it('keeps reports to the workspace (IDOR), its permission and its feature', func
     config(['trik.features.reports' => 'none']);
     inboxAs($this->owner['headers'])->getJson('/v1/analytics/dashboard')->assertNotFound();
 });
+
+it('writes a dinar shop\'s revenue with its three decimals in the CSV', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => 'KWD'], null);
+    $id = rpOrder($this->ws, 5); // 50,000 fils
+    inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $id)->update(['currency' => 'KWD', 'status' => 'confirmed', 'confirmed_at' => now()]));
+
+    expect((string) inboxAs($this->owner['headers'])->get('/v1/analytics/exports/dashboard')->assertOk()->getContent())->toContain('KWD,50.000')->not->toContain('500.00');
+});
+
+it('pages the campaigns report, and the CSV has every campaign', function (): void {
+    $number = inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-CP', ['api_key' => 'k']))->id;
+    $rows = array_map(fn (int $i): array => ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'name' => "C{$i}", 'number_id' => $number, 'template_name' => 't',
+        'template_language' => 'ar', 'template_category' => 'marketing', 'status' => 'completed', 'started_at' => now()->subDays(2)->subMinutes(intdiv($i, 2))], range(1, 130));
+    inWs($this->ws, fn () => DB::table('campaigns_campaigns')->insert($rows));
+    // numbers on the newest and on the oldest campaign: the first page and the second one
+    foreach ([[$rows[0]['id'], 5, 1_000], [$rows[129]['id'], 7, 20_000]] as [$id, $read, $micros]) {
+        inWs($this->ws, function () use ($id, $number, $read, $micros): void {
+            DB::table('whatsapp_broadcast_stats')->insert(['broadcast_id' => $id, 'workspace_id' => $this->ws, 'number_id' => $number, 'sent' => 1, 'delivered' => 2, 'read' => $read, 'failed' => 1, 'updated_at' => now()]);
+            DB::table('message_costs_broadcasts')->insert(['broadcast_id' => $id, 'workspace_id' => $this->ws, 'billable' => 2, 'free' => 1, 'cost_micros' => $micros, 'updated_at' => now()]);
+        });
+    }
+    $h = $this->owner['headers'];
+
+    $first = inboxAs($h)->getJson('/v1/analytics/campaigns')->assertOk()->assertJsonCount(100, 'data')->assertJsonPath('meta.per_page', 100)
+        ->assertJsonPath('meta.totals', ['campaigns' => 130, 'sent' => 18, 'delivered' => 16, 'read' => 12, 'failed' => 2, 'cost_micros' => 21_000, 'billable' => 4, 'free' => 2]);
+    $next = (string) $first->json('meta.next_cursor');
+    $second = inboxAs($h)->getJson('/v1/analytics/campaigns?cursor='.urlencode($next))->assertOk()->assertJsonCount(30, 'data')->assertJsonPath('meta.next_cursor', null)->assertJsonMissingPath('meta.totals');
+    expect(collect([...$first->json('data'), ...$second->json('data')])->pluck('name')->unique())->toHaveCount(130);
+    inboxAs($h)->getJson('/v1/analytics/campaigns?per_page=10')->assertOk()->assertJsonCount(10, 'data');
+    inboxAs($h)->getJson('/v1/analytics/campaigns?cursor=nope')->assertStatus(400)->assertJsonPath('code', 'invalid-cursor');
+    $csv = inboxAs($h)->get('/v1/analytics/exports/campaigns')->assertOk();
+    expect(substr_count((string) ($csv->baseResponse instanceof StreamedResponse ? $csv->streamedContent() : $csv->getContent()), 'completed'))->toBe(130);
+});
+
+it('counts the same day as SQL when the clocks go forward, in Cairo and in Riyadh', function (string $tz, int $expected): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['timezone' => $tz], null);
+    // Cairo's 24 April 2026 starts at 01:00 (+03); Riyadh is +03 all year
+    foreach (['2026-04-23 20:59:59', '2026-04-23 21:59:59', '2026-04-23 22:00:00', '2026-04-24 20:59:59', '2026-04-24 21:00:00', '2026-04-24 21:30:00'] as $at) {
+        $id = rpOrder($this->ws, 1);
+        inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $id)->update(['placed_at' => $at.'+00']));
+    }
+    $sql = (int) inWs($this->ws, fn () => DB::table('orders_orders')->whereRaw("(placed_at at time zone ?)::date = '2026-04-24'", [$tz])->count());
+    $h = $this->owner['headers'];
+    $q = 'from=2026-04-24&to=2026-04-24';
+    expect($sql)->toBe($expected)
+        ->and(inboxAs($h)->getJson('/v1/analytics/confirmation?'.$q)->assertOk()->json('data.totals.placed'))->toBe($sql)
+        ->and(inboxAs($h)->getJson('/v1/analytics/funnel?by=source&'.$q)->assertOk()->json('data.stages.placed'))->toBe($sql)
+        ->and(inboxAs($h)->getJson('/v1/orders?placed_from=2026-04-24&placed_to=2026-04-24')->assertOk()->json('data'))->toHaveCount($sql)
+        ->and((int) array_sum(inboxAs($h)->getJson('/v1/orders/board?placed_from=2026-04-24&placed_to=2026-04-24')->assertOk()->json('counts')))->toBe($sql);
+})->with([['Africa/Cairo', 2], ['Asia/Riyadh', 3]]);

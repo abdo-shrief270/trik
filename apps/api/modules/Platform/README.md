@@ -111,7 +111,6 @@ It's **append-only**:
   - per store, the last 50 problem deliveries: topic, outcome, attempts, the error cut to 200 characters, never the payload;
   - failed and escalated confirmations.
 - **How it reads:** from `admin_workspace_timeline`, `admin_number_sends`, `admin_store_problems` and `admin_confirmation_problems`, which check that a number or store belongs to the workspace asked about.
-- **Not stored by Trik:** number quality rating and template review status. The provider holds them.
 
 **Feature flags (#422, v2):**
 - **`PUT /admin/workspaces/{id}/features/{feature}`** with `enabled` true, false or null (back to the rules), an optional `ends_at` (the override stops counting then) and a reason. It needs `platform.flags.manage` and step-up, and is audited as `flags.changed` with before and after. **`GET /admin/workspaces/{id}/features`** (`platform.workspaces.view`) lists every feature with the deciding `rule` and its `detail`.
@@ -157,11 +156,16 @@ Then every need declared in `App\Support\Features\Dependencies` must be on, or i
 
 **The scheduler (`platform:features-tick`, every minute):** writes `features.release_ran` for each scheduled release whose time came, removes overrides whose end passed (`flags.override_expired`) and sends the "tell me" notices (Workspaces `FeatureViews`). It never decides a release.
 
-**Before rolling back to a release without v2:** `platform:features-rollback-guard` shows, and with `--apply` stores, an override off wherever that release would turn on what a rule, an emergency off, a need or an override's end keeps off. The overrides end after 24 hours, which that release ignores and this one keeps to; `--clear` removes them at once.
+**Before rolling back to a release without v2:** `platform:features-rollback-guard` shows, and with `--apply` stores, an override off wherever that release would turn on what a rule, an emergency off, a need or an override's end keeps off, and turns `ad_spend` off where it is on unless `PROFIT_AD_SPEND_DRIVER=live` (v1.7.0 would show invented spend). The overrides end after 24 hours, which that release ignores and this one keeps to; `--clear` removes them at once.
 
 Turning a feature off never deletes data: each module keeps its data and its waiting work as it does today. `deposit_links` and the other features refused in production by code stay refused whatever a rule says.
 
 Not built yet: the email to owners 7 days before a plan change locks a feature, "pause by itself if errors pass 2%", per-step health figures, and notices to sellers when a feature turns on for everyone (the UI shows "new since").
+
+**Two staff on one feature.** Every feature has a `version` (`FeatureVersions`: a hash of its rule and changes; `none`
+without a rule). A change, pause, resume, roll back, lift, reschedule or cancel may send `expected_version` (the plan matrix
+`expected_versions`, per feature): 409 `feature-changed` with the feature as it is now (`current`) when it changed since.
+Changes to one feature run one at a time (an advisory lock). Emergency off takes no version and waits for nobody.
 
 ## The refreshed HQ screens (ui-refresh `API-HQ.md`)
 

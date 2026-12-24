@@ -2,19 +2,28 @@
 
 declare(strict_types=1);
 
+use App\Support\Authorization\PermissionGate;
+use App\Support\Privacy\DataSubject;
 use App\Support\Sharding\Catalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactExports;
+use Modules\Contacts\Application\ContactsPersonalData;
+use Modules\Contacts\Application\Jobs\BuildContactExport;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
+use Modules\Contacts\Infrastructure\Models\Contact;
+use Modules\Contacts\Infrastructure\Models\ContactExport;
 use Modules\Contacts\Infrastructure\Notifications\ContactExportReady;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\CustomRole;
+use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 /** Contact import (#55) and export (#78). */
 function importCsv(array $headers, string $csv, array $fields = []): TestResponse
@@ -76,6 +85,7 @@ it('imports contacts once per phone, fills blanks, and overwrites only when aske
     expect($list)->toHaveCount(3)->and($list[0]['status'])->toBe('done');
     $timeline = inboxAs($this->h)->getJson('/v1/contacts/'.$mona->id.'/timeline')->json('data');
     expect(array_column($timeline, 'type'))->toContain('contact_imported');
+    inboxAs($this->h)->getJson('/v1/contacts/'.$mona->id.'/timeline')->assertDontSee('"data":[]', false); // a map without entries is {}
     expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $this->ws)->where('action', 'contacts.import_applied')->count()))->toBe(3);
 });
 
@@ -91,7 +101,7 @@ it('queues a big import and reports it when done', function (): void {
     $r = importCsv($this->h, $csv)->assertStatus(202)->json('data');
 
     // the sync queue ran it after commit
-    $done = inboxAs($this->h)->getJson('/v1/contacts/imports')->json('data.0');
+    $done = inboxAs($this->h)->getJson('/v1/contacts/imports')->assertDontSee('"attributes":[]', false)->json('data.0');
     expect($done['id'])->toBe($r['id'])->and($done['status'])->toBe('done')->and($done['created'])->toBe(30)
         ->and(Storage::disk('local')->allFiles())->toBe([])
         // #555: when it was sent and finished, and how far it got
@@ -163,4 +173,73 @@ it('limits exports a day and deletes expired files', function (): void {
     expect(inWs($this->ws, fn () => app(ContactExports::class)->expire()))->toBe(1);
     expect(Storage::disk('local')->allFiles())->toBe([]);
     inboxAs($this->h)->get("/v1/contacts/exports/{$id}/download")->assertStatus(410);
+});
+
+it('lets only people who may see phones and emails download a file that holds them', function (): void {
+    Notification::fake();
+    $id = exportContacts($this->h)->assertStatus(202)->json('data.id');
+    expect(inWs($this->ws, fn () => ContactExport::query()->find($id)?->with_pii))->toBeTrue();
+
+    $role = inWs($this->ws, fn () => CustomRole::query()->create(['name' => 'Exports', 'permissions' => ['contacts.contacts.view', 'contacts.contacts.export']]));
+    $masked = teammate($this->ws, WorkspaceRole::Agent);
+    WorkspaceMember::query()->where('workspace_id', $this->ws)->where('user_id', $masked['user']->id)->first()?->update(['role' => WorkspaceRole::Custom, 'custom_role_id' => $role->id]);
+    app(PermissionGate::class)->forget();
+
+    inboxAs($masked['headers'])->getJson("/v1/contacts/exports/{$id}/download")->assertForbidden()->assertJsonPath('code', 'export-not-visible');
+    // a file the previous release built doesn't say what it holds: taken as clear
+    inWs($this->ws, fn () => ContactExport::query()->whereKey($id)->update(['with_pii' => null]));
+    inboxAs($masked['headers'])->getJson("/v1/contacts/exports/{$id}/download")->assertForbidden();
+    inboxAs($this->h)->get("/v1/contacts/exports/{$id}/download")->assertOk();
+
+    // nor what a colleague searched for: a phone, an email
+    exportContacts($this->h, ['phone' => '01012345678'])->assertStatus(202);
+    expect(json_encode(inboxAs($this->h)->getJson('/v1/contacts/exports')->assertOk()->json('data.*.filters')))->toContain('1012345678')
+        ->and(inboxAs($masked['headers'])->getJson('/v1/contacts/exports')->assertOk()->getContent())->not->toContain('1012345678');
+
+    $own = exportContacts($masked['headers'])->assertStatus(202)->json('data.id');
+    inboxAs($masked['headers'])->get("/v1/contacts/exports/{$own}/download")->assertOk();
+});
+
+it('leaves no export file behind: a lost build, an erased customer, a deleted workspace', function (): void {
+    Notification::fake();
+    Storage::fake('local');
+    Queue::fake([BuildContactExport::class]);
+    $status = fn (string $id): ?string => inWs($this->ws, fn () => ContactExport::query()->find($id)?->status);
+    $build = function (): string {
+        $id = exportContacts($this->h)->assertStatus(202)->json('data.id');
+        inWs($this->ws, fn () => app(ContactExports::class)->build($id));
+
+        return $id;
+    };
+
+    $killed = exportContacts($this->h)->json('data.id');
+    inWs($this->ws, fn () => ContactExport::query()->whereKey($killed)->update(['status' => 'running']));
+    Storage::disk('local')->put("contact-exports/{$this->ws}/{$killed}.csv", 'half');
+    inWs($this->ws, fn () => (new BuildContactExport($killed))->failed(new RuntimeException('timed out')));
+    expect($status($killed))->toBe('failed');
+    Storage::disk('local')->assertMissing("contact-exports/{$this->ws}/{$killed}.csv");
+
+    inWs($this->ws, fn () => Contact::query()->create(['phone' => '201055566677', 'name' => 'Erase me']));
+    $ready = $build();
+    Storage::disk('local')->assertExists("contact-exports/{$this->ws}/{$ready}.csv");
+    inWs($this->ws, fn () => app(ContactsPersonalData::class)->redact(new DataSubject(['201099999999'])));
+    expect($status($ready))->toBe('ready'); // nobody here
+    inWs($this->ws, fn () => app(ContactsPersonalData::class)->redact(new DataSubject(['201055566677'])));
+    expect($status($ready))->toBe('expired');
+    Storage::disk('local')->assertMissing("contact-exports/{$this->ws}/{$ready}.csv");
+
+    // the row was read just before the build stored its file: the file goes too
+    $late = $build();
+    inWs($this->ws, fn () => ContactExport::query()->whereKey($late)->update(['status' => 'running', 'path' => null]));
+    inWs($this->ws, fn () => app(ContactExports::class)->forgetFiles());
+    expect($status($late))->toBe('expired');
+    Storage::disk('local')->assertMissing("contact-exports/{$this->ws}/{$late}.csv");
+
+    $orphan = 'contact-exports/'.Str::uuid().'/'.Str::uuid().'.csv';
+    Storage::disk('local')->put($orphan, 'x');
+    $this->artisan('contacts:expire-exports')->assertSuccessful();
+    Storage::disk('local')->assertExists($orphan);
+    touch(Storage::disk('local')->path($orphan), now()->subHours(97)->getTimestamp());
+    $this->artisan('contacts:expire-exports')->assertSuccessful();
+    Storage::disk('local')->assertMissing($orphan);
 });

@@ -262,6 +262,22 @@ final class BillingController
         return response()->noContent();
     }
 
+    /**
+     * One payment as the gateway's signed event left it: the page a checkout returns to asks this, and never believes its
+     * own address. `pending` until the gateway says (ask again); never the checkout address or the gateway's reference.
+     */
+    public function payment(string $payment): JsonResponse
+    {
+        $found = Payment::query()->find($payment) ?? throw Problem::notFound();
+        $invoice = Invoice::query()->find($found->invoice_id);
+
+        return response()->json(['data' => [
+            'id' => $found->id, 'status' => $found->status->value, 'method' => $found->method, 'amount' => $found->amount, 'currency' => $found->currency,
+            'invoice_id' => $found->invoice_id, 'invoice_status' => $invoice?->status->value, 'failure_code' => $found->failure_code,
+            'created_at' => $found->created_at?->toIso8601String(), 'completed_at' => $found->completed_at?->toIso8601String(),
+        ]])->header('Cache-Control', 'no-store');
+    }
+
     /** The fake gateway's checkout page calls this (local, tests and demos; 404 in production and for other gateways). */
     public function fakeComplete(Request $request, string $payment, Payments $payments): JsonResponse
     {

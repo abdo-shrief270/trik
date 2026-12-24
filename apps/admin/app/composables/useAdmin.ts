@@ -13,6 +13,8 @@ const TOKEN_KEY = 'trik.admin.token'
 export function useAdminSession() {
   const token = useState<string | null>('admin-token', () => (import.meta.client ? sessionStorage.getItem(TOKEN_KEY) : null))
   const staff = useState<Staff | null>('admin-staff', () => null)
+  /** GET /admin/me got no answer about the session (rate limited, no network, the API restarting): app.vue says so, and the session stays. */
+  const unavailable = useState<ApiProblem | null>('admin-unavailable', () => null)
 
   function set(t: string, s: Staff) {
     token.value = t
@@ -23,19 +25,49 @@ export function useAdminSession() {
   function clear() {
     token.value = null
     staff.value = null
+    unavailable.value = null
+    useStepUp().mark(new Date(0).toISOString()) // the next session starts with its own code
     sessionStorage.removeItem(TOKEN_KEY)
+    // what was looked at stays with whoever looked: the next person in this tab starts clean
+    useHqCounts().clear()
+    useHqCommand().forget()
+    useState('desk-q').value = ''
+  }
+
+  /** Who is signed in. Only the API saying so ends a session (adminCall clears it then); anything else is kept for another try. */
+  async function load() {
+    try {
+      staff.value = (await adminCall(() => useAdminApi().GET('/admin/me'))).data
+      unavailable.value = null
+    } catch (e) {
+      if (token.value) unavailable.value = e instanceof ApiError ? e.problem : { status: 0, code: 'network' }
+    }
   }
 
   const can = (permission: string) => hasPermission(staff.value?.permissions, permission)
 
-  return { token, staff, set, clear, can }
+  return { token, staff, unavailable, set, clear, load, can }
 }
+
+/** How long a fresh code counts (the API's `platform.step-up`): signing in and stepping up both start it. */
+const STEP_UP_MS = 10 * 60_000
 
 /** Resolved by StepUpDialog: the code typed, or null when cancelled. */
 export function useStepUp() {
   const pending = useState<((code: string | null) => void) | null>('admin-step-up', () => null)
+  // when the last code stops counting, as the API said it: only decides whether a dialog asks for the code itself.
+  // The API is the judge: when it still answers `step-up-required`, adminCall asks.
+  const until = useState<number>('admin-step-up-until', () => 0)
+  const fresh = () => until.value - 15_000 > Date.now()
+  function mark(validUntil?: string) {
+    until.value = validUntil ? Date.parse(validUntil) : Date.now() + STEP_UP_MS
+  }
+  async function confirm(code: string) {
+    mark((await adminCall(() => useAdminApi().POST('/admin/step-up', { body: { code } }), true)).data.valid_until)
+  }
 
   function ask(): Promise<string | null> {
+    pending.value?.(null) // one box, one question: an older one is answered "no", never left waiting
     return new Promise((resolve) => (pending.value = resolve))
   }
 
@@ -44,7 +76,7 @@ export function useStepUp() {
     pending.value = null
   }
 
-  return { pending, ask, answer }
+  return { pending, ask, answer, fresh, mark, confirm }
 }
 
 let client: Client<paths> | null = null
@@ -85,7 +117,7 @@ export async function adminCall<T>(run: () => Promise<{ data?: T; error?: unknow
   if (kind === 'step-up' && !retried) {
     const code = await useStepUp().ask()
     if (code) {
-      await adminCall(() => useAdminApi().POST('/admin/step-up', { body: { code } }), true)
+      await useStepUp().confirm(code)
       return adminCall(run, true)
     }
   }

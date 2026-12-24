@@ -116,12 +116,29 @@ describe('Money', function (): void {
         expect(Money::minor($in))->toBe($out);
     })->with([['450.00', 45000], ['1250.5', 125050], ['0.29', 29], ['19.995', 2000], ['7', 700], [12, 1200], ['-5.10', -510], [null, 0], ['', 0], [0.1, 10]]);
 
+    it('keeps the third decimal of the currencies that have one', function (): void {
+        expect(Money::minor('12.345', 'KWD'))->toBe(12345)->and(Money::minor('12.3456', 'KWD'))->toBe(12346)->and(Money::minor('7', 'KWD'))->toBe(7000)
+            ->and(Money::minor(12, 'KWD'))->toBe(12000)->and(Money::minor('12.345', 'SAR'))->toBe(1235);
+    });
+
     it('refuses what is not an amount', function (): void {
         expect(fn () => Money::minor('1,250.00'))->toThrow(InvalidArgumentException::class);
     });
 });
 
 describe('ShopifyOrderMapper', function (): void {
+    it('reads a Kuwaiti order in fils, not a tenth of them', function (): void {
+        $p = shopifyFixture();
+        $p['currency'] = 'KWD';
+        $p['line_items'] = [[...$p['line_items'][0], 'price' => '12.345', 'quantity' => 1, 'current_quantity' => 1]];
+        $p['current_total_price'] = $p['total_price'] = '13.595';
+        $p['current_total_discounts'] = $p['total_discounts'] = '0.000';
+        $p['total_shipping_price_set'] = ['shop_money' => ['amount' => '1.250', 'currency_code' => 'KWD']];
+        $o = (new ShopifyOrderMapper)->fromWebhook($p)->input;
+
+        expect([$o->currency, $o->items[0]->unitPrice, $o->shipping, $o->grandTotal()])->toBe(['KWD', 12345, 1250, 13595]);
+    });
+
     it('maps an Egyptian COD order from a webhook', function (): void {
         $m = (new ShopifyOrderMapper)->fromWebhook(shopifyFixture());
         $o = $m->input;

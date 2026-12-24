@@ -22,6 +22,7 @@ use Modules\Orders\Application\Events\OrderDeliveryChanged;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
+use Modules\Orders\Application\OrderTracking;
 use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\WhatsApp\Application\NumberDirectory;
@@ -121,7 +122,8 @@ final class CustomerUpdates
                 return;
             }
             $language = $settings->customerLanguage();
-            $tracking = $order->trackingUrl ?? $order->trackingNumber;
+            // the seller chooses: the courier's own page (or the number), or Trik's (/track/<token>) while those are on
+            $tracking = ($settings->tracking_link === 'trik' ? OrderTracking::pageUrl($order->id) : null) ?? $order->trackingUrl ?? $order->trackingNumber;
             $text = trans("couriers::updates.{$status->value}", ['name' => self::name($order, $language), 'number' => $order->number], $language)
                 .($tracking !== null && ! in_array($status, [DeliveryStatus::Delivered, DeliveryStatus::Returned], true)
                     ? "\n".trans('couriers::updates.track', ['link' => $tracking], $language) : '');

@@ -5,9 +5,9 @@ import { asEvent } from '../../app/utils/realtime'
 import { featureForPath, navLabel, reportsHome, settingsNav, shellNav } from '../../app/utils/shell'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
-import {
+import { profitBefore, profitKnown,
   alertsSent, barWidth, durationUnit, exportFilename, formatLocalEstimate, formatUsd, funnelSteps, isDay, meterTone, microsToLocalMinor, presetRange, rangeDays,
-  rangeProblem, resolveRange, scheduleProblems, shareOf, shiftDay, spentPercent, unsubscribeQuery,
+  rangeFromQuery, rangeProblem, rangeQuery, resolveRange, scheduleProblems, shareOf, shiftDay, spentPercent, unsubscribeQuery, wholeDays,
 } from '../../layers/analytics/utils/reports'
 import { CAMPAIGN_ERROR_KEYS, FAILURE_CODES, campaignError, failureKey, sendBlockers } from '../../layers/campaigns/utils/campaigns'
 import { freeReplyState } from '../../layers/inbox/utils/freeWindow'
@@ -80,6 +80,18 @@ describe('report range: days of the workspace, not of the browser', () => {
   it('names the spreadsheet after the report and its days', () => {
     expect(exportFilename('costs', { from: '2026-12-01', to: '2026-12-15' }, '2026-12-15')).toBe('trik-costs-2026-12-01-2026-12-15.csv')
     expect(exportFilename('dashboard', null, '2026-12-15')).toBe('trik-dashboard-2026-12-15.csv')
+  })
+})
+
+describe('the days a change is measured on, and the address', () => {
+  it('leaves out today, which is not over, and has nothing to compare for today alone', () => {
+    expect(wholeDays({ from: '2026-12-17', to: '2026-12-23' }, '2026-12-23')).toEqual({ from: '2026-12-17', to: '2026-12-22' })
+    expect(wholeDays({ from: '2026-12-01', to: '2026-12-10' }, '2026-12-23')).toEqual({ from: '2026-12-01', to: '2026-12-10' })
+    expect(wholeDays({ from: '2026-12-23', to: '2026-12-23' }, '2026-12-23')).toBeNull()
+  })
+  it('writes a period in the address and reads it back; anything else is no period', () => {
+    for (const state of [{ preset: '7d' as const, from: '', to: '' }, { preset: 'custom' as const, from: '2026-12-01', to: '2026-12-15' }]) expect(rangeFromQuery(rangeQuery(state))).toEqual(state)
+    for (const bad of [{}, { period: 'custom' }, { period: 'x' }, { period: ['7d'] }, { from: '2026-12-15', to: '2026-12-01' }, { from: '2026-02-30', to: '2026-03-01' }, { from: '2024-01-01', to: '2026-01-01' }]) expect(rangeFromQuery(bad)).toBeNull()
   })
 })
 
@@ -332,14 +344,17 @@ describe('reports in the shell', () => {
   it('the settings sections show only with the feature and the permission', () => {
     const ids = (groups: ReturnType<typeof settingsNav>) => groups.flatMap((g) => g.items.map((i) => i.id))
     expect(ids(settingsNav(all, all))).toEqual(expect.arrayContaining(['messageCosts', 'reportEmails']))
-    expect(ids(settingsNav(all, off))).not.toContain('messageCosts')
+    expect(ids(settingsNav(all, off))).not.toContain('reportEmails')
+    // Costs has two pages: WhatsApp messages (reports) and Products and profit (profit)
+    expect(ids(settingsNav(all, (f) => f !== 'reports' && f !== 'profit'))).not.toContain('messageCosts')
+    expect(ids(settingsNav(all, (f) => f === 'profit'))).toContain('messageCosts')
     expect(ids(settingsNav(without('analytics.reports.view'), all))).not.toContain('reportEmails')
     for (const locale of [ar, en]) for (const k of ['settingsNav.messageCosts', 'settingsNav.reportEmails', 'nav.reports', 'nav.short.reports']) expect(key(locale, k), k).toBeTypeOf('string')
   })
 
   it('each page opens its own guide', () => {
     expect(helpTopicForPath('/reports')).toBe('reports')
-    expect(helpTopicForPath('/reports/funnel')).toBe('reports')
+    expect(helpTopicForPath('/reports/funnel')).toBe('reports-funnel')
     expect(helpTopicForPath('/reports/costs')).toBe('costs-and-budget')
     expect(helpTopicForPath('/reports/confirmation')).toBe('results')
     expect(helpTopicForPath('/results')).toBe('results')
@@ -368,5 +383,20 @@ describe('scheduled reports and the unsubscribe link', () => {
     expect(unsubscribeQuery({ u: 'me', w, signature })).toBeNull()
     expect(unsubscribeQuery({ u, w, signature: 'not hex!' })).toBeNull()
     expect(unsubscribeQuery({ u: [u, u], w, signature })).toBeNull()
+  })
+})
+
+describe('is it a profit?', () => {
+  it('is not while no product has a cost: the sales would read as profit', () => {
+    expect(profitKnown({ revenue: 960_00, product_cost: 0, estimated_orders: 3 })).toBe(false)
+    expect(profitKnown({ revenue: 960_00, product_cost: 100, estimated_orders: 2 })).toBe(true)
+    expect(profitKnown({ revenue: 960_00, product_cost: 0, estimated_orders: 0 })).toBe(true) // a cost of 0 was entered
+    expect(profitKnown({ revenue: 0, product_cost: 0, estimated_orders: 0 })).toBe(true) // nothing sold: ads and messages only
+  })
+
+  it('is not compared with a period before that had no product cost', () => {
+    expect(profitBefore({ revenue: 960_00, product_cost: 0, estimated_orders: 3, profit: 900_00 })).toBeNull()
+    expect(profitBefore({ revenue: 960_00, product_cost: 400_00, estimated_orders: 0, profit: 500_00 })).toBe(500_00)
+    expect(profitBefore(null)).toBeNull()
   })
 })

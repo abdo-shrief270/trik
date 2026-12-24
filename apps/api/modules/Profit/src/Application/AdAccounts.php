@@ -67,6 +67,9 @@ final class AdAccounts
         if ($account === null) {
             return 0;
         }
+        if (! $this->sources->available($account->workspace_id)) {
+            return 0; // no ad platform can be read here: nothing invented, nothing marked as failed
+        }
         $tz = $this->locale->timezone($account->workspace_id);
         $end = $to === null ? CarbonImmutable::now($tz)->startOfDay() : CarbonImmutable::createFromFormat('!Y-m-d', $to, $tz);
         if ($end === null) {

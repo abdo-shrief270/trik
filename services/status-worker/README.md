@@ -9,8 +9,9 @@ it keeps working when Trik's server doesn't. When the server is down, the page s
 | `src/shared/status.ts` | How a minute's state is decided (`combine`). See the rules below |
 | D1 (`migrations/`) | `minute_state` (7 days), `daily` per Cairo day (400 days, for the 90-day bars), `snapshot` (the last `/v1/status`), `incidents` (every incident ever published, for history) |
 | JSON | `/api/summary.json`, `/api/history.json`, `/api/incidents.json`, `/api/incidents/{id}.json` |
-| Pages | `/` (Arabic), `/en`, `/history`, `/incidents/{id}`: a Vue 3 SPA (`src/app`, 29 kB of JS gzipped), with the current summary prerendered into the HTML (shown before, and without, JavaScript) |
-| Caching | Everything is cached 30 s at the edge (`stale-while-revalidate` 60 s for browsers): a flood never reaches D1 or Trik's server |
+| Pages | `/` (Arabic), `/en`, `/history`, `/incidents/{id}`: a Vue 3 SPA (`src/app`, 36 kB of JS gzipped), with the current summary and the 90 days prerendered into the HTML (shown before, and without, JavaScript). `tests/prerender.test.ts` checks that the prerender and Vue draw the same markup |
+| Look | The shared tokens (`packages/design-tokens`), light or dark as the device says (`src/build/deviceTheme.ts`), and Geist and Cairo from the Worker's own files. Nothing loads from Trik's servers or a third party |
+| Caching | Everything is cached 30 s at the edge, by path only (query parameters are ignored) (`stale-while-revalidate` 60 s for browsers): a flood never reaches D1 or Trik's server |
 | Security | `script-src 'self'` and a strict CSP, `nosniff`, HSTS, `no-referrer`. Incident text is plain text everywhere: escaped in the prerender, never `v-html`. `/v1/status` is read through an allow-list (`parseServerStatus`): unknown fields, components and states are dropped. Only `GET` and `HEAD` |
 
 **How a minute's state is decided:**

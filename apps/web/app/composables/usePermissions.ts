@@ -10,11 +10,17 @@ export function usePermissions() {
       const res = await call(useApi().GET('/workspace/permissions', { params: inWorkspace() }))
       return new Set(res.data?.permissions ?? [])
     },
-    { watch: [() => session.workspaceId], default: () => new Set<string>() },
+    // defer: everything that asks shares one request (as in useFeatures)
+    { watch: [() => session.workspaceId], default: () => new Set<string>(), dedupe: 'defer' },
   )
 
   /** `can('inbox.conversations.reply')`. Wildcards like `orders.*` are expanded by the API. */
   const can = (permission: string) => data.value.has(permission)
 
-  return { can, loaded: computed(() => status.value === 'success') }
+  return {
+    can,
+    loaded: computed(() => status.value === 'success'),
+    /** Answered, or could not be read: then `can()` says no to everything, and only the API knows. */
+    settled: computed(() => status.value === 'success' || status.value === 'error'),
+  }
 }

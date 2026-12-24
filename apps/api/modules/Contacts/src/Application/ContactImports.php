@@ -118,6 +118,8 @@ final class ContactImports
     {
         $report = self::masked($import->report ?? []);
 
+        $columns = $report['columns'] ?? ['phone' => null, 'name' => null, 'email' => null, 'language' => null, 'attributes' => [], 'ignored' => []];
+
         return [
             'id' => $import->id,
             'status' => $import->status,
@@ -129,7 +131,7 @@ final class ContactImports
             'duplicates' => (int) ($report['duplicates'] ?? 0),
             'rejected' => (int) ($report['rejected'] ?? 0),
             'errors' => $report['errors'] ?? [],
-            'columns' => $report['columns'] ?? ['phone' => null, 'name' => null, 'email' => null, 'language' => null, 'attributes' => (object) [], 'ignored' => []],
+            'columns' => [...$columns, 'attributes' => (object) ($columns['attributes'] ?? [])], // {} also when it was read back from the saved report
             'preview' => [],
             'consent' => $report['consent'] ?? null,
             'progress' => self::progressOf($import, (int) ($report['valid'] ?? 0)),

@@ -12,6 +12,7 @@ use Modules\Couriers\Application\CourierProviders;
 use Modules\Couriers\Infrastructure\Models\CouriersSettings;
 use Modules\Orders\Domain\DeliveryStatus;
 use Modules\WhatsApp\Application\NumberDirectory;
+use Modules\WhatsApp\Application\TemplateLanguages;
 
 /** Delivery updates to customers (#113) and the review request after delivery (#114). */
 final class SettingsController
@@ -21,13 +22,14 @@ final class SettingsController
         return response()->json(['data' => [...CouriersSettings::current()->toApi(), 'providers' => $providers->keys()]]);
     }
 
-    public function update(Request $request, TenantContext $tenant, NumberDirectory $numbers, CourierProviders $providers): JsonResponse
+    public function update(Request $request, TenantContext $tenant, NumberDirectory $numbers, CourierProviders $providers, TemplateLanguages $languages): JsonResponse
     {
         $template = ['nullable', 'string', 'max:512', 'regex:/^[a-z0-9_]+$/'];
         $rules = [
             'updates' => ['sometimes', 'array:'.implode(',', DeliveryStatus::values())],
             'language' => ['sometimes', 'string', 'max:16', 'regex:/^[a-z]{2,3}(_[A-Z]{2})?$/'],
             'number_id' => ['sometimes', 'nullable', 'uuid'],
+            'tracking_link' => ['sometimes', 'string', 'in:courier,trik'],
             'review' => ['sometimes', 'array:enabled,delay_hours,template_name,link'],
             'review.enabled' => ['sometimes', 'boolean'],
             'review.delay_hours' => ['sometimes', 'integer', 'between:1,168'],
@@ -50,6 +52,7 @@ final class SettingsController
         }
 
         $settings = CouriersSettings::current();
+        $saved = self::templates($settings);
         $updates = $settings->updates;
         $templates = $settings->templates;
         /** @var array<string, array<string, mixed>> $given */
@@ -66,6 +69,7 @@ final class SettingsController
             'updates' => $updates,
             'templates' => array_filter($templates, fn (mixed $t): bool => is_string($t) && $t !== ''),
             'language' => $data['language'] ?? null,
+            'tracking_link' => $data['tracking_link'] ?? null,
         ], fn (mixed $v): bool => $v !== null));
         if (array_key_exists('number_id', $data)) {
             $settings->number_id = $data['number_id'];
@@ -85,9 +89,21 @@ final class SettingsController
                 $settings->{$column} = $rescue[$key];
             }
         }
+        $languages->check($settings->number_id, self::templates($settings), $saved);
         $settings->workspace_id = $tenant->require();
         $settings->save();
 
         return response()->json(['data' => [...$settings->toApi(), 'providers' => $providers->keys()]]);
+    }
+
+    /** @return array<string, array{0: string|null, 1: string}> the templates the settings send, with their language */
+    private static function templates(CouriersSettings $settings): array
+    {
+        $names = ['review.template_name' => $settings->review_template_name, 'rescue.template_name' => $settings->rescue_template_name];
+        foreach (DeliveryStatus::cases() as $status) {
+            $names["updates.{$status->value}.template_name"] = $settings->templateFor($status);
+        }
+
+        return array_map(fn (?string $name): array => [$name, $settings->language], $names);
     }
 }

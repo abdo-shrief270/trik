@@ -22,6 +22,7 @@ use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 function shopifyOrder(string $externalId = '5550001', ?OrderStatus $status = null, string $raw = '12 شارع التحرير، الدقي', int $qty = 2): OrderInput
@@ -71,7 +72,7 @@ it('takes store orders idempotently: redelivery updates, status only moves forwa
             ->and($o->cod_amount)->toBe($o->total)
             ->and($o->customer_phone)->toBe('201012345678')
             ->and($o->items()->count())->toBe(2)
-            ->and(DB::table('orders_events')->where('order_id', $first->id)->pluck('type')->all())->toBe(['created', 'status_changed', 'delivery_status'])
+            ->and(DB::table('orders_events')->where('order_id', $first->id)->orderBy('created_at')->orderBy('id')->pluck('type')->all())->toBe(['created', 'status_changed', 'delivery_status'])
             ->and($o->delivery_status?->value)->toBe('picked_up'); // shipped by the store: the parcel is with the courier
     });
 });
@@ -198,4 +199,12 @@ it('lists Egypt\'s governorates for the address form', function (): void {
     expect($list)->toHaveCount(27)
         ->and($list[0])->toBe(['code' => 'C', 'name_ar' => 'القاهرة', 'name_en' => 'Cairo'])
         ->and(collect($list)->pluck('code')->unique())->toHaveCount(27);
+});
+
+it('takes a manual order in the workspace\'s currency: the amounts were typed in its minor units', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => 'KWD'], null);
+
+    // 3 × 12.345 + 1.250 − 0.500 KWD, as the form shows it
+    postOrder($this->owner['headers'], ['customer_phone' => '01012345678', 'items' => [['title' => 'Dates box', 'quantity' => 3, 'unit_price' => 12_345]], 'shipping' => 1_250, 'discount' => 500], 'kwd-1')
+        ->assertCreated()->assertJsonPath('data.total', ['amount' => 37_785, 'currency' => 'KWD']);
 });

@@ -7,7 +7,6 @@ namespace Modules\Billing\Application;
 use App\Support\Csv\SpreadsheetCell;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Modules\Billing\Application\Jobs\BuildDataExport;
@@ -146,11 +145,6 @@ final class DataExports
             'ready_at' => $e->ready_at?->toIso8601String(),
             'expires_at' => $e->expires_at?->toIso8601String(),
         ];
-    }
-
-    public function expiresLabel(DataExport $e): string
-    {
-        return $e->expires_at !== null ? CarbonImmutable::parse($e->expires_at)->toDayDateTimeString().' UTC' : '';
     }
 
     /** A CSV cell: jsonb as JSON, times as ISO 8601; a leading = + - @ (also after spaces) is quoted so a spreadsheet never runs it. */

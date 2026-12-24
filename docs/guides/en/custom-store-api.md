@@ -2,7 +2,7 @@
 title: The store API for developers
 description: Connect a store you built yourself: send orders, products, customers and abandoned carts to Trik with an API key, and receive signed webhooks when orders change.
 order: 4.5
-updated: 2026-12-15
+updated: 2026-12-24
 ---
 
 # The store API for developers
@@ -16,7 +16,8 @@ First, someone with access to **Settings** › **Stores** creates the store and 
 [Connect your store](./connect-store.md)):
 
 1. **Settings** › **Stores** › **Your own store**: type a **Store name** and choose **Create**.
-2. On the store's card: **API keys and webhooks** › **New key**. Choose what the key can do:
+2. The store's **API keys and webhooks** page opens (later: choose the store in the list, then
+   **API keys and webhooks**). Choose **New key**, name it, choose what the key can do, then **Create**:
 
 | Scope | What it allows |
 |---|---|
@@ -100,7 +101,8 @@ with `"completed": true`. The answer counts what was received, applied and ignor
 
 ## Receive webhooks
 
-On the store's card choose **Add an endpoint**, paste an https address on your server and choose the events:
+On the store's **API keys and webhooks** page choose **Add an endpoint**, paste an https address on your server, choose
+the events, then **Create**. A store can have up to 5 endpoints.
 
 | Event | When |
 |---|---|
@@ -150,7 +152,9 @@ Errors are JSON (`application/problem+json`) with a stable `code`:
 | 403 | insufficient-scope | The key can't do this: create one with the scope. |
 | 404 | | The store API isn't on for this workspace, or the order isn't from this store. |
 | 409 | orders-through-platform | Only custom stores send orders here (a WooCommerce key sends carts only). |
-| 422 | invalid-order, idempotency-key-reused | The body is wrong: `errors` says which field. |
+| 422 | validation-failed | The body is wrong: `errors` says which field. |
+| 422 | invalid-order | Trik can't take the order, for example a phone it can't message: `reason` and `detail` say why. |
+| 422 | idempotency-key-reused | The same **Idempotency-Key** came with a different body. |
 | 429 | rate-limited | More than 300 requests a minute for the key (600 for the workspace), or too many wrong keys from your address. Wait `Retry-After` seconds. |
 | 429 | idempotency-budget-exceeded | The workspace pushed more orders this hour than Trik keeps answers for retries; the order was not recorded. Send it again after `Retry-After` seconds. |
 

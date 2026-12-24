@@ -13,6 +13,7 @@ use Modules\Confirmation\Infrastructure\Models\ConfirmationSettings;
 use Modules\Orders\Application\OrderReader;
 use Modules\Team\Application\TeamDirectory;
 use Modules\WhatsApp\Application\NumberDirectory;
+use Modules\WhatsApp\Application\TemplateLanguages;
 
 final class ConfirmationController
 {
@@ -21,7 +22,7 @@ final class ConfirmationController
         return response()->json(['data' => ConfirmationSettings::current()->toApi()]);
     }
 
-    public function updateSettings(Request $request, TenantContext $tenant, NumberDirectory $numbers, TeamDirectory $teams): JsonResponse
+    public function updateSettings(Request $request, TenantContext $tenant, NumberDirectory $numbers, TeamDirectory $teams, TemplateLanguages $languages): JsonResponse
     {
         $data = $request->validate([
             'enabled' => ['sometimes', 'boolean'],
@@ -76,6 +77,7 @@ final class ConfirmationController
         }
 
         $settings = ConfirmationSettings::current();
+        $templates = self::templates($settings);
         $sections = array_keys(ConfirmationSettings::DEFAULTS);
         $settings->fill(array_diff_key($data, array_flip($sections)));
         foreach ($sections as $section) {
@@ -89,10 +91,20 @@ final class ConfirmationController
             throw Problem::invalid(['template_name' => ['Choose the approved confirmation template before turning confirmation on.']]);
         }
 
+        $languages->check($settings->number_id, self::templates($settings), $templates);
+
         $settings->workspace_id = $tenant->require();
         $settings->save();
 
         return response()->json(['data' => $settings->toApi()]);
+    }
+
+    /** @return array<string, array{0: string|null, 1: string}> the templates the settings send, with their language */
+    private static function templates(ConfirmationSettings $settings): array
+    {
+        return array_map(fn (?string $name): array => [$name, $settings->template_language], [
+            'template_name' => $settings->template_name, 'reminder_template_name' => $settings->reminder_template_name, 'address_template_name' => $settings->address_template_name,
+        ]);
     }
 
     /** What the field rules alone can't say, on the merged settings. */

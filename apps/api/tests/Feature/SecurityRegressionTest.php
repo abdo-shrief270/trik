@@ -173,6 +173,16 @@ it('F-07: CORS allows only the web app, with credentials', function (): void {
         ->assertHeader('Access-Control-Allow-Credentials', 'true');
 });
 
+it('lets the web app send every header the contract asks a browser for', function (): void {
+    // a header missing from the CORS list fails in browsers only: the preflight refuses it and the page cannot load
+    foreach (['X-Workspace-Id', 'X-Organization-Id', 'Idempotency-Key', 'X-XSRF-TOKEN', 'Content-Type'] as $header) {
+        $response = $this->call('OPTIONS', '/v1/organization', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost:3000', 'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'GET', 'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => strtolower($header),
+        ]);
+        expect(strtolower((string) $response->headers->get('Access-Control-Allow-Headers')))->toContain(strtolower($header));
+    }
+});
+
 it('F-08: tokens expire and a password reset signs out browsers too', function (): void {
     expect(config('sanctum.expiration'))->toBeGreaterThan(0);
 
@@ -260,4 +270,26 @@ it('R2-04: method spoofing is refused', function (): void {
         ->postJson('/v1/workspaces', ['name' => 'x'])->assertStatus(400)->assertJsonPath('code', 'method-override-not-allowed');
     $this->flushHeaders()->withHeaders($this->owner['headers'])
         ->postJson('/v1/workspaces', ['name' => 'x', '_method' => 'DELETE'])->assertStatus(400);
+});
+
+it('limits a signed-in person at 600 requests a minute and an address without a session at 120', function (): void {
+    $user = User::factory()->create()->fresh();
+    $limit = fn (): string => (string) $this->getJson('/v1/auth/me')->headers->get('X-RateLimit-Limit');
+
+    // no session: per address
+    Route::middleware('api')->get('/v1/_open', fn (): array => ['ok' => true]);
+    $this->getJson('/v1/_open')->assertOk()->assertHeader('X-RateLimit-Limit', '120');
+    // a browser session and a token: the person's own limit, one count wherever they are
+    $this->actingAs($user);
+    expect($limit())->toBe('600');
+    config(['trik.api.rate_per_minute' => 3]);
+    $this->getJson('/v1/auth/me')->assertOk();
+    app('auth')->forgetGuards();
+    $this->withToken($user->createToken('t')->plainTextToken)->withServerVariables(['REMOTE_ADDR' => '203.0.113.9']);
+    $this->getJson('/v1/auth/me')->assertOk();
+    $this->getJson('/v1/auth/me')->assertStatus(429)->assertHeader('Retry-After')->assertJsonPath('code', 'rate-limited');
+
+    // someone else at the same address is not held back
+    app('auth')->forgetGuards();
+    $this->withToken(User::factory()->create()->createToken('t')->plainTextToken)->getJson('/v1/auth/me')->assertOk();
 });

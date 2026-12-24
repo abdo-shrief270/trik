@@ -6,11 +6,62 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until the next release is published.
-
-The deploy checklist is in `docs/releases/v1.8.0.md`.
+Nothing here is live until the next release, v1.8.0, is published. Its notes and the deploy checklist are in
+`docs/releases/v1.8.0.md`.
 
 ### Added
+- **A new look for everything Trik shows** (#610 to #622): the seller app, Trik HQ, trik.chat, the status page and every
+  email, in Arabic and English, for desktop, tablet and phone, in a light and a dark theme (light, dark or "same as my
+  device" from the account menu; the website and the status page follow the device).
+  - **Shell** (#610): a slim icon rail, a side panel and an end panel; the phone tabs Home, Inbox, Confirm, Orders and More;
+    a command bar (Ctrl+K, Cmd+K) with every page and the usual actions; a notice when the device is offline.
+  - **Home and orders** (#612): "Do next", sorted by what loses money first; the confirmation board, the call queue, orders,
+    the order page and new order redrawn. New: delivery rescue, returns and exchanges (`/orders/returns`), handing orders to
+    couriers together and printing their labels (`/orders/labels`), a risk estimate while a new order is typed.
+  - **Inbox** (#613): queues, tags and saved views in the side panel, the customer beside the chat. New: comments
+    (`/inbox/comments`), duplicate customers (`/contacts/duplicates`), a notifications panel, files, payment links and
+    suggested replies in a chat, and the website chat's own page (`/widget/<key>`).
+  - **Customers** (#616): the list, the customer page and the import redrawn. New: segments, deals, follow-up tasks, and
+    products with back-in-stock alerts.
+  - **Growth** (#614): campaigns on one page with a live preview, consent on its own page. New: automations (list,
+    builder, runs), the guided setup (`/setup`), a page for every way a WhatsApp connection can stop, and pages that explain
+    a feature that is locked, new or coming soon.
+  - **Settings and billing** (#617): every section redrawn, with one save bar that never loses a change silently. New:
+    payments, AI agent, selling in chat, developers, features, product costs, website chat, social channels.
+  - **Reports** (#619): a new overview; new profit, couriers and ads reports, the live team view, quality reviews, targets
+    and commission.
+  - **Trik HQ** (#618): redrawn, with its own command bar. New: Features, Releases, and Plans and features.
+  - **Sign-in, support and customer pages** (#621): redrawn; an access request can be answered in the support chat. New: a
+    Help page and the customers' pages for a payment (`/pay/<token>`) and an order (`/track/<token>`).
+  - **Emails** (#620): one design, in the reader's own language instead of both, readable on phones and in dark mode, with
+    nothing loaded from outside. `SITE_URL` and `HQ_URL` (optional) are what they link to.
+  - **Joined to the new APIs** (#622): order chips, filters and events in the inbox, live counts, search, exports, net profit
+    per order.
+  - **Last wiring** (#625): nobody saves over somebody else's change to an automation, a chat's owner or a feature; the billing
+    page says a payment is received only once the gateway has said so; a shop with `customer_pages` chooses the courier's
+    tracking page or Trik's; the tracking page shows what is left to pay the courier; saved inbox views keep their sort.
+- **Products from a chat** (#626; flags `chat_commerce` and `interactive_messages`): search the catalogue, tick up to 10, send. One
+  goes as a card, several or a collection as a list.
+- **Task reminders** (#626; flag `crm`): when a task's reminder time comes, its owner gets a message on the screen that opens the
+  task and, with `notifications`, one under the bell (new kind `task_due`). **Sound** in the profile plays a short sound.
+- **"I don't have a store"** (#626): finishes the setup's store step (`workspaces.without_store`).
+- **Duplicate customers are looked for every night** (#626; flag `crm`): `contacts:scan-duplicates` at 02:10, for workspaces whose
+  customers changed since their last scan.
+- **An email when a password is reset** (#626), as when it is changed.
+- **User guides**: 20 new guides for the new pages, and every older one checked against the new screens; a runbook for
+  releasing a feature (`docs/runbooks/feature-rollout.md`).
+- **UI refresh, API round 3** (backend; API-ROUND3.md): loose ends before the release.
+  - **New sign-in email** (E12): when an account signs in from a device it didn't use in the last 90 days (no location; never
+    for signing up or the first sign-in after it; one email a device, five a day; only hashes kept, erased with the account), and a notice
+    when two-step sign-in is turned on or off. `SIGN_IN_NOTICES`, off in production until set.
+  - Customers get **Trik's own pages**: payment and deposit messages link to `/pay/<token>`, shipping updates (`tracking_link`)
+    and automations (`{{order.tracking_page}}`) can link to `/track/<token>`. Flag `customer_pages`, `none` in production; the
+    gateway's and the courier's addresses stay the fallback. Tracking also answers with `couriers` on, and says what is left
+    to pay the courier.
+  - Feature changes in Trik HQ and automation drafts take the version they were made on (409 with the current state);
+    reassigning a chat takes who the caller saw it with (`expected_user_id`).
+  - `GET /orders/by-ids` (up to 100), `GET /billing/payments/{payment}` (was that checkout really paid), the campaigns
+    report in pages, the order of a saved inbox view.
 - **UI refresh, API round 2** (backend; API-ROUND2.md): what the built screens still missed.
   - Inbox: the customer's open order on each row, filters by what it waits for, the oldest wait first, every side panel
     number in one cached call (`GET /inbox/counts`), order events and payment states between the messages; the post and the
@@ -49,6 +100,457 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   **consent summary** (W33); every automation's **30-day numbers in one call** and the list by priority (W41); one list of
   **open delivery rescues** (W9); the **payment page's public state** by its token (A14, C2, C3); and the tracking page's
   **step times and the shop's WhatsApp link** (C1). Both new flags are `none` in production.
+- **Trik HQ and status page APIs for the UI refresh** (ui-refresh `API-HQ.md`, backend only; staff routes behind their
+  existing `platform.*` permissions, writes behind a fresh code and audited). Workspaces list: plan, state, last
+  activity and "needs a look" reasons (payment overdue, number quality low, no number, no recent orders, trial ending),
+  with filters. Workspace tabs: members' last activity and open invitations, the support access history (grants, how
+  they ended, requests), one merged audit list (staff and team, filtered) and timeline groups. Users: filters (not
+  verified, no two-step, locked or suspended, staff), last activity, and unlocking a locked account with a reason
+  (`user.unlocked`; the sign-in lock is mirrored on `users.sign_in_locked_until`). Desk: first reply time, saved replies,
+  a support access link put on the ticket. Audit: "needed step-up", actions-only and time filters, and a CSV export
+  (fresh code, itself audited as `audit.exported`). Deletions: what a deletion removes, counted before approval. Staff:
+  the role map read from the code, two-step state and last activity. Plans: subscriptions and monthly revenue per plan;
+  coupons: the latest uses. Health: each connected number's provider state and the cause of each alert. Status page:
+  a public 12-month history and one incident (`GET /v1/status/incidents`, `/{id}`), each with its duration and a kind
+  filter. Sellers: what's new with an unread count (`GET /v1/whats-new`, `POST /v1/whats-new/seen`; staff publish in HQ)
+  and "send it weekly instead" on the digest's unsubscribe page (weekly digests on Saturday). Never message text; no new
+  way to act as a seller; no release or rollback from HQ.
+
+### Changed
+- **Where things moved in the seller app:** deposits from Confirmation rules to Settings › Payments; support access from
+  Team to Settings › Privacy; two-step sign-in and signed-in devices to Settings › Security; the website button from Chat
+  links to Settings › Website chat; response times from Results to the team reports; the agent's status to the account
+  menu. Old links keep working.
+- **In Trik HQ:** failed jobs and maintenance mode are on Operations; a workspace's diagnostics are in Channels and stores.
+- Queued jobs that take longer than 90 seconds no longer start a second time (`REDIS_QUEUE_RETRY_AFTER`, below).
+- **The API allows 600 requests a minute per signed-in person** (#626; it was 120, four or five page loads):
+  `API_RATE_PER_MINUTE`. Without a session it stays 120 per address.
+- **No invented data in production** (#626): the fake ad platform, AI model, courier and SMS sender are refused there, whatever the
+  settings say. `PROFIT_AD_SPEND_DRIVER` defaults to `none` (it was `fake`): ad accounts can't be connected, a CSV can be
+  imported. A login code asked for by SMS answers 409 `sms-unavailable`.
+- **This release's settings are in the Ansible template** with safe defaults (#626): `API_RATE_PER_MINUTE`, `SIGN_IN_NOTICES`,
+  `PROFIT_AD_SPEND_DRIVER`, the AI ones and Meta's login (`META_LOGIN_REDIRECT_URI` points to `/settings/social`).
+- **One Arabic word for each thing** in the apps and the emails (#627): WhatsApp in Latin letters, خطة for a plan, المساعد الذكي
+  للعملاء for the AI that answers customers and المساعد الذكي في صندوق الرسائل for the team's.
+
+### Fixed (confirmations, #632)
+- **Every yes passes the same checks.** A customer who tapped Confirm and then sent their address was confirmed without
+  the risk line's hold or call and without its deposit; so was an order the AI agent confirmed, or one whose risk rose
+  while it waited for a deposit. Confirmation's `ConfirmOrder` is now the one place: address and hold, risk line, deposit,
+  confirmed; once, also for two answers at the same moment. The team can still confirm on purpose. A held order is never
+  asked for a deposit.
+- **An order that can't be messaged reaches a person.** With no usable number the order stayed in New for good; now it
+  is tried again every 30 minutes and then goes to "Needs a call" (`no_number`). A customer who isn't on WhatsApp goes
+  there at once, also where `confirmation_ladder` is off. When the shop's own number, account or template is the trouble,
+  the reminder stays the next try, and an order no message reached says `send_failed`, not "no reply" (which also counted
+  against the customer's refusal risk). A reminder waits for a message that is still being sent.
+- **Found in review:** a second tap on Confirm no longer gets an order past the call its risk asked for; a customer who
+  taps Confirm after an agent asked for their address is confirmed when it arrives (the order waited for ever); a call
+  that asks for the deposit stops the reminders to confirm; a first message that waited for a number keeps to the quiet
+  hours; a message lost in the queue counts as "not sent", not as "no reply"; tapping twice on an order the team
+  confirmed is thanked once; "No WhatsApp: call" says it is the shop's number that is off; HQ's timeline still counts
+  these orders; the System Lab's "no answer" journey works with a real queue.
+- Home's setup checklist leaves out a step whose feature is off (the stores in production), so it can be finished; the
+  older WhatsApp page asks before it deletes a template; "Ask the owner" comes back after its week; the assignment
+  history has words for `backlog` and `branch`; a template customers reported is no longer offered for editing; texts
+  that promised 90 days of Shopify orders, two automatic messages and "everything" in the export.
+- Ansible renders `GOOGLE_SHEETS_CLIENT_ID`/`_SECRET`, `D360_PARTNER_ID`/`_API_KEY`, `META_ES_CONFIG_ID` (empty),
+  `COURIERS_BOSTA_ENABLED` and `PAYMENTS_PAYMOB_ENABLED` (`false`): until now they never reached the app.
+
+### Fixed (last reviews before the release, #629 and #630)
+- **Billing:** a payment on a replaced invoice, or over what was left on one, becomes credit. A code that no invoice used can be
+  typed again (it is given back once); a code for another plan or in another currency is refused with its reason, not dropped
+  silently. A trial reopened in Trik HQ bills the plan the seller chose last.
+- **"Forgot password" tells nobody who has an account:** the same answer, in the same time, for every address. A reset no longer fails when the queue is down.
+- **Amounts wait for the shop's currency.** When it can't be read, or takes too long, the amount fields say so and offer a retry;
+  they fell back to EGP's two decimals, ten times off for a KWD shop. An add-on's price takes Arabic digits and refuses decimals
+  its currency doesn't have.
+- **A large order without a history is set per currency** in the refusal risk: 3,000 EGP, 500 SAR, AED or QAR, 40 KWD, 50 BHD or
+  OMR, 90 JOD, 100 USD or EUR (`RiskScorer::HIGH_VALUE`). It was 300,000 of any currency's smallest unit: 3,000 EGP, but 300 KWD.
+- Sending products from a chat says what a list leaves out: no price, out of stock, past the first ten.
+- Chat days, message times and the call-back picker follow the shop's time. The orders table fits a 1280 px screen. A profit isn't
+  compared with a period that had no product cost. A confirmed email is noticed as soon as the tab is visible again.
+- The API sends a map without entries as `{}`, never `[]`; the contract lists the 400s and 409s it left out.
+- **A deposit your team waives or records closes its payment link** (#634): the customer could still pay it, and nothing on the
+  order said so while the courier collected the whole amount. A payment already on its way, or one with another amount, is on
+  the order's timeline in words; it said "Updated".
+- **Shopify and WooCommerce amounts in KWD, BHD, OMR and JOD** keep their three decimals (#634): an order of 13.595 KWD was
+  read as 1.360. The same for their products, checkouts and customers, and for the carts of the WooCommerce plugin (0.1.1).
+- A store's product that comes without its currency is in the workspace's (#634): lists, messages and stock alerts said EGP
+  in every shop.
+- Orders written to a Google Sheet, the reports' CSV and the prices the AI agent checks have the currency's own decimals
+  (#634): 24.690 KWD was written as 246.90. A courier's settlement sheet is read in the workspace's currency; it was EGP.
+
+### Fixed (release rehearsal, v1.7.0 to v1.8.0, #628)
+- The edge image builds again (#635): HQ's shared UI layer imports `three`, which the image did not install (every other
+  check had it). A new Images workflow builds both release images, without pushing, on pull requests that change them.
+- An order made on the New order page or through the public API is in the shop's own currency (#634); it was always saved
+  as EGP, so a Kuwaiti shop's 37.785 became EGP 377.85.
+- Queue workers may use 384 MB (the Lab's 320 MB): PHP's 128 MB limit killed a big job half way, before the worker's own
+  256 MB check could restart it cleanly (#631; it arrives with the new `compose.yml`).
+- Trik HQ's overview answered 500 in production and a Lab load run couldn't
+  start: both read the webhook backlog as the owner role, whose login only the scheduler and migrations have; they now
+  read it as the app role (an architecture test keeps the owner connection to console commands). The rollback guard also
+  turns `ad_spend` off unless `PROFIT_AD_SPEND_DRIVER=live`: v1.7.0 would show invented spend. Ansible renders
+  `META_MESSAGING_VERIFY_TOKEN` and `PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN` (vault, empty by default). Two new tables'
+  migrations cap their lock wait like the others.
+- The edge holds requests for up to 15 seconds while a release replaces the API container, instead of answering 502 for
+  2 to 5 seconds (from the first deploy after this release: during this one the previous edge still serves).
+
+### Fixed (found by running every screen against the real API, #626)
+- **The organisation pages load in a browser:** the API refused the `X-Organization-Id` header (CORS), in production too.
+- **Customer messages show amounts in the order's currency and the message's language:** a KWD order of 12.500 asked for 125, and an
+  English message wrote "ج.م". A new deal is in the shop's currency; it was always EGP, and the board stopped drawing.
+- **Leaving the checkout during a trial** keeps the trial and bills the plan chosen last at its end, not the trial's own; a code
+  typed there is used on that bill; an older checkout can't start its plan any more.
+- **The link in "Confirm your new email" opens a page;** it led to "page not found".
+- **Net profit is "–" until a product cost is entered:** the orders list, the order page, the chat, Home, the reports and the
+  export showed the sales as profit. Product costs can be imported: the CSV dialog sent the other form.
+- **A paid deposit that confirms the order tells the customer** (the shop's "confirmed" text, inside the 24-hour window only).
+- **One rule for the refusal risk levels on every screen:** the shop's own line, medium in the 20 points under it.
+- The campaigns report's totals are the whole period's, not the first 100 campaigns'.
+- Dialog buttons that did nothing where a dialog is on the page twice ("Add a workspace" on a phone, custom snooze, block, flag, new
+  automation, return); the ads report shows its own accounts panel.
+- The audit log names every action, and customers have a group of their own. Yes/no filters no longer answer 422 (Trik HQ's
+  overview, workspaces and audit log; stock, chat link, API key and discount filters).
+- Trik HQ keeps the staff session when the API doesn't answer. A 429 at start shows "slow down" instead of a blank page. A suspended
+  shop's lists say it is suspended. Before the email is confirmed, the app asks for nothing that would be refused.
+- Counts agree with their number in both languages; texts that showed their key; the icon EasyOrders' install page asks for.
+
+### Fixed (found while the screens were redrawn)
+- **Order confirmations, reminders and address requests go out in the language their template is approved in** (#622). A
+  shop whose saved language is wrong sees a notice with one button to fix it. Delivery updates, rescue and review messages
+  can't be saved with a template that isn't approved in their language.
+- Bulk confirm sends only the orders it names: it also sent the ticked ones whose customer had asked for a change (#612).
+- Website chat conversations no longer show as "24-hour window closed" (#613).
+- Text typed in one chat is kept when you open another (#613).
+- Payment emails show what was charged or is due, not the total before credit; the "email changed by support" notice is in
+  the person's language; the webhook email links to the right page (#620).
+- Trik HQ: the timeline shows words instead of codes; dates are always Cairo time (#618). Granting credit or trial days again
+  after a lost answer counts once (#625).
+- Amounts in KWD, BHD, OMR and JOD show and save with three decimals on every screen (#625).
+
+### Fixed (reports, exports, messages and Trik HQ, API round 3)
+- **Customer export:** a file with phones and emails in clear can only be downloaded by people who may see them (403
+  `export-not-visible`), no file stays behind (a lost build, an erased customer, a deleted workspace).
+- The courier scorecard counts the shop's own days and never adds two currencies; the confirmation report uses the shop's time
+  zone; the confirmation board's bare dates are whole days of the shop (the last day was left out).
+- Confirmation, courier and selling settings refuse a template in a language it isn't approved in, when Trik knows.
+- Reports and date filters: the day that starts at 01:00 (Cairo, the last Friday of April) counted an hour of the next day, and
+  the confirmation report missed orders of a day's last second.
+- Three-digit currencies (KWD, BHD, OMR…): payment, deposit, confirmation and upsell messages, and imported courier
+  settlements, had amounts ten times off.
+- A delivery rescue leaves "needs you" once a person gave the courier the day or the address; a custom role's description can
+  be cleared; a customer's reply that also asks for a call tells a person once; the status page's cache ignores query
+  parameters.
+- **Trik HQ lists load more** (found in the review of the ui-refresh HQ APIs): "Load more" on the workspaces, users and
+  desk lists answered 400 `invalid-cursor`, because the cursor names the ordering columns with their alias
+  (`w.created_at`) and the check looked for the bare name. Each list now has a test that reads every page.
+
+### Fixed (review follow-ups: platform security, developer API, WhatsApp onboarding, search, campaigns)
+- **Turnstile requires the exact configured action:** a token without an action (or an empty one) passed; now the
+  token's action must equal the route's (`register`, `forgot_password`), and a refusal logs Cloudflare's `error-codes`
+  (never the token, secret or address).
+- **Developer one-time codes have a per-IP limit:** 30 sends and 60 checks a minute per caller address across every key
+  and workspace (`DEVELOPER_OTP_PER_IP_PER_MINUTE`, `DEVELOPER_OTP_VERIFY_PER_IP_PER_MINUTE`; 429 `rate-limited`).
+- **Messages sent through the developer API keep the key that sent them** (`whatsapp_messages.api_key_id`, additive;
+  public messages and one-time codes), for a per-key cost split.
+- **Idempotency:** an API key's `Idempotency-Key` on a multipart request compared empty bodies (PHP keeps no raw body
+  for multipart): both middlewares now fingerprint the fields and each file's name, size and SHA-256
+  (`RequestFingerprint`). The budget counters could be left without a TTL at a window's edge (`add` then `increment`):
+  INCRBY and EXPIRE now run in one Lua script (`WindowCounter`).
+- **WhatsApp onboarding and numbers (#556):** the Meta code exchange sends the app secret in a POST body (it was in a
+  GET query string); submitting or deleting a template (the manager's and the raw number templates') needs an
+  `Idempotency-Key`; a template status webhook for a number without a WABA matched every WABA-less number of the
+  provider, now only itself; connecting a number, completing an onboarding and refreshing number health no longer call
+  the provider inside a database transaction (the onboarding completion is serialised per signup instead: 409
+  `onboarding-in-progress`; 409 `number-connect-in-progress` for a simultaneous connect); number alerts read the
+  workspace's name and owners through `WorkspaceDirectory`; a member can dismiss a number alert for themselves
+  (`POST /v1/whatsapp/numbers/{number}/alerts/{alert}/dismiss`, `whatsapp.numbers.view`, new shard table
+  `whatsapp_number_alert_dismissals`; `dismissed` on each alert, `recent_alerts` leaves them out for that member).
+- **Search keeps Arabic-Indic digits:** `trik_search_normalize`'s diacritics range (U+064B–U+0670) also removed the
+  digits ٠–٩, so "٠١٢" matched nothing; it now drops U+064B–U+065F, U+0670 and the tatweel and folds the digits to ASCII
+  (the inbox snippet's PHP mirror too). The message, contact name and Channels people-search trigram indexes are
+  rebuilt concurrently.
+- **Campaigns:** `campaigns:tick --limit` takes campaigns in turns across workspaces (one busy workspace could keep
+  later ones out); a broadcast stalled through an outage no longer piles up drain jobs every minute (`ResumeBroadcastDrain`,
+  unique per broadcast and slot); handing sends back is bounded to their monthly partitions; an audience over 25,000 is
+  written in steps and each day's part is queued 25,000 per transaction (`part_filling`, resumable), so the broadcast
+  lock is never held for a whole big part (`CAMPAIGNS_START_SINGLE_MAX`, `CAMPAIGNS_START_QUEUE_CHUNK`).
+- **A fixed order for workspaces, their members and WhatsApp numbers created in the same second** (by id): the
+  organization's billing page and workspace list, the workspace switcher and the numbers list could change order
+  between two reads.
+- **A signup whose number another request is connecting stays pending** (409 `number-connect-in-progress`) instead of
+  failing for good; a multipart request with bytes that aren't UTF-8 and an `Idempotency-Key` is no longer a 500.
+
+### Fixed (orders, couriers, payments, media and store connectors, review follow-ups)
+- **Couriers** (flag `couriers`): booking a shipment no longer holds a database transaction open while the courier
+  answers. The shipment is claimed and committed, the courier is called with a short timeout and an idempotency key, and
+  the answer is recorded in a second transaction; a retry reuses the key, a booking in progress answers 409
+  `shipment-booking`. Shipments gain `booking_state` and `booking_error`; `tracking_number` is null until booked.
+- **Couriers:** a delivery status reported on a cancelled order no longer messages the customer or asks for a review; it
+  is recorded as skipped (`order_cancelled`) and on the timeline (`delivery_on_cancelled_order`). A failed attempt on
+  a cancelled order no longer asks the customer for another delivery day.
+- **Couriers:** a courier label that is not a PDF (`%PDF-`) is refused with 502 `label-invalid` and never stored.
+- **Couriers:** with two delivery rescues waiting for the same customer's address, a reply quoting one goes to that one,
+  otherwise to the newest.
+- **Couriers:** new `GET /v1/couriers/providers` (`couriers.shipments.create`): courier keys, names, enabled and
+  connected, without account details, for whoever books shipments.
+- **Privacy:** erasure also removes return photos (the files), return reasons and the team's notes on returns, and a
+  customer's inbound WhatsApp files (bytes deleted, records anonymised; a store's redaction leaves them, as it leaves the
+  conversation). The privacy export key for couriers is now `couriers` (`rescues`, `returns`); a new `media` source.
+  Files are deleted only once the whole erasure commits, and a file erased while it is being scanned stays erased.
+- **Media** (flag `media`): the storage quota is checked under a row lock, so concurrent uploads can no longer go over it
+  together. A per-member limit on uploads not yet sent (`MEDIA_MEMBER_QUOTA_MB`, default 1024; 409
+  `media-quota-reached` with `scope: member`). `media:prune` also deletes stored bytes no file row stands for (a
+  rolled-back store such as a deposit proof whose deposit failed to save, or a killed worker) once they are
+  `MEDIA_ORPHAN_HOURS` (6) old.
+- **Queues:** `REDIS_QUEUE_RETRY_AFTER` now defaults to 3,660 s (was 90 s), above the longest job timeout (3,600 s,
+  the Shopify backfill), so long jobs no longer start a second time alongside the first. A CI test keeps it above every
+  job's timeout. Workers get two minutes to finish the job in hand on a release (`stop_grace_period`), so a deploy
+  doesn't leave it waiting an hour.
+- **Payments** (flag `payment_links`): refunds reported by a gateway are read as a running total (Paymob's
+  `refunded_amount_cents`): several partial refunds are all recorded, a repeated or late callback never counts twice,
+  and a refund made in Trik is not double-counted when Paymob's callback arrives first. A Paymob refund callback
+  without its total is refused (422) instead of being read as a full refund; a voided transaction is a full refund.
+- **Shopify** (flag `commerce`): the app URL verifies Shopify's session token (`id_token`) in full when present
+  (signature with the current or previous secret, audience, expiry, same shop); only an active store goes to
+  `?shopify=open&shop=…&notice=shopify-opened`.
+- **Orders** (flag `branches`): an address change that no branch serves takes the order off its old branch (or to the
+  workspace's fallback branch), recorded on the timeline (`data.branch {from, to}`).
+- **Orders / Addresses:** recording orders in bulk reads the workspace's country once per workspace per request or job,
+  not once or twice per order.
+- **Confirmation:** an agent's address request racing the customer's Confirm or Change no longer fails with a 500: the
+  agent gets 409 `address-request-busy` after a short wait (retry with the same Idempotency-Key), the customer's run goes
+  to a person.
+
+### Fixed (channels, AI, selling, analytics, profit and automations, review follow-ups 2026-12-22; behind flags that are `none` in production)
+- **A public reply's claim holds when Meta may have posted** (Channels): a read timeout, a 5xx after the request reached
+  Meta, or a success without a reply id gave the claim back at once, so a retry could post a second reply. The claim now
+  holds until it gets stale (`CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS`, 120): 503 `meta-no-answer` with `Retry-After`. Only
+  an answer that proves nothing was posted (a refusal, a connection never made, the hourly limit) gives it back at once.
+- **Erasure of a customer's Messenger people** (Channels) deletes their Facebook commenter links in one statement per
+  batch of 500 customers, not one per person.
+- **Back-in-stock alerts past the per-run cap** (Selling) continue on the next five-minute run (the job carries its
+  workspace, ids in the cache) instead of waiting for the next full sweep (up to 30 minutes); a run stopped at `--limit`
+  workspaces looks at the same changes again.
+- **Profit's unique locks** (Profit) last the job's delay plus 900 s: a backfill delays a day's job by up to 6,000 s, so
+  the fixed 900 s lock ran out while it waited and a second copy could be queued.
+- **Automations:** at most `AUTOMATIONS_MAX_MESSAGES_PER_RUN` (10) messages per run (the step past it fails the run,
+  `message-cap-reached`, audited `automation.message_cap_reached`); a template step's approval is looked up before the
+  run's row is locked (no provider call under the lock); a keyword or button answer whose run doesn't start (blocked,
+  once per customer, cooldown, daily limit, conditions) no longer holds back "message received" automations, and
+  `KeywordAnswers::answers()` takes the customer (optional) so Team's welcome message can ask the same; the Persian yeh
+  and kaf (ی ک) match the Arabic ي ك; abandoned carts are paged by (update time, id) (`automations_automations.cursor_key`,
+  read through Commerce's new `AbandonedCartPages`), so carts updated at the same moment at a batch boundary are never
+  skipped; run history and test runs show customers' names masked (`M•••`) to people without `contacts.contacts.view`.
+- **Analytics:** scheduled reports skip System Lab (sandbox) workspaces like the digest; old digest rows are pruned once a
+  day per shard instead of every 15 minutes; chat link stats carry the attribution window (`attribution_days`,
+  `ANALYTICS_ATTRIBUTION_DAYS`); the raw SQL of attribution, conversation and order sources, link and click-to-chat stats and the
+  campaign results' attribution names the workspace instead of relying on row-level security alone.
+- Already on main and left as they were (checked): the Channels foreign-key indexes, the confirmed-only privacy export,
+  the 422 `ai-channel-unsupported` for channel conversations, AI hand-off notes as the agent, the knowledge caps under a
+  lock, the inline-queue lock skip, one spend source per platform and day, CSV formula escaping, idempotent cart adds,
+  restoring a cancelled order's final items, and Selling reading products through Commerce.
+
+### Fixed (billing, team, contacts and privacy review follow-ups, 2026-12-22)
+- **The overage cap decision writes nothing it doesn't need** (behind `billing`). The meter's insert is `on conflict do
+  nothing` (the former no-op `do update` wrote a new row version of the order on every decision); the order's own entry
+  time comes from the insert or its row in the same statement, with a second statement only when another worker counted
+  it after the statement's snapshot (or for the store's history). A new COD order the gate just decided no longer runs
+  the `unsent` mark's `update … where gate is null` (`DecidedOrders`, a scoped hint), and an unchanged decision (a
+  redelivery) writes nothing. Same lock order, same results; query-count and row-version tests.
+- **Upgrade proration uses the term's real length** (behind `billing`). Anchored on the 29th–31st, the start of a term
+  was taken as "its end minus a month" (the February term of a 31 January anchor started on 28 January); it now comes
+  from the anchor (`Subscriptions::termStart`), monthly and yearly.
+- **Checkout pages are allow-listed** (behind `billing`). The URL a gateway answers must be https on a host in
+  `billing.checkout_hosts.<gateway>` (the fake gateway's: the web app's own); otherwise the payment fails
+  `checkout-url-rejected` and the seller gets 503 `gateway-unavailable`. **The billing webhook is throttled** (600 a
+  minute per IP, like the payment and courier webhooks).
+- **A merge undo raced by a new conversation answers 409 `merge-undo-new-conversation`** instead of a 500 (a message
+  that read the merged-away customer just before the merge committed). The merged contacts' timeline lookup filters by
+  workspace explicitly (not only by row-level security).
+- **A re-created contact and its opt-out commit together** (the tombstone follow-up): outside a transaction the
+  contact was committed a moment before its opt-out was given back.
+- **`App\Support\Privacy\PhoneInText`**: a phone matcher for erasures over free text (spaced and prefixed forms, token
+  boundaries, the same pattern in PHP and PostgreSQL). Commerce's and Developer's webhook-log erasures are to switch to
+  it in their own follow-up track.
+- Already on main and only checked: commission hidden from target setters (#588), the HQ currency override without a
+  trial and the renewal note for a pending plan not sold (#591, #598), the CSV formula escaping after leading spaces
+  (`SpreadsheetCell`), the tombstone lookup in the insert's statement, the set-based re-key and its base64 message
+  (#588, #589), the CSV import's real CSV reader. A flaky test (`ShopifyPrivacyTest`) orders its audit lines by id too.
+
+## [1.7.0] - 2026-12-22
+
+Published 2026-12-22 from `0fa3098`. The deploy checklist is in `docs/releases/v1.7.0.md` (concurrent index builds, new
+settings, owner steps, and which of them are still open).
+
+This section has two parts. The first is what the release notes of 2026-12-15 described. The second, "Also in v1.7.0", was
+merged after them (#566 to #602) and went live with the same release; until 2026-12-23 this file listed it as unreleased.
+
+### Added
+- **Store connectors: WooCommerce, Google Sheets, a custom store API and outbound webhooks; Shopify completed**
+  (#116, #118, #120, #121; each new connector behind its own flag, off in production). A shared connector layer
+  (capabilities, mapping, versioning, backfill, per-store call budgets, health with plain-language errors).
+  **WooCommerce:** connect through WooCommerce's approval page or REST keys (encrypted), signed webhooks for orders,
+  customers and products, a 90-day import, status and note write-back, and a WordPress plugin skeleton for abandoned
+  carts. **Google Sheets:** Google sign-in, a column map, new orders written as rows and status edits read back every
+  5 minutes (a person's valid edit wins; invalid ones are reported). **Custom store:** scoped API keys (hashed, shown
+  once, rotatable with a 24-hour overlap) to push orders (with an idempotency key), products, customers and carts;
+  signed webhooks (`Trik-Signature`, retries with backoff, delivery log and replay). **Shopify:** products, customers,
+  abandoned checkouts and fulfilment both ways (`write_fulfillment`, off by default; needs the seller to approve the
+  new scopes). Every user-supplied URL is https-only and refused when it resolves to a private, link-local or metadata
+  address, also after DNS and on every call; redirects are never followed. Settings › Stores shows the new cards,
+  connection health, last sync, counts, the spreadsheet set-up and, for custom and WooCommerce stores, keys, webhook
+  endpoints and the delivery log. Guides: Connect your store (new sections) and The store API for developers (Arabic
+  and English).
+- **Confirmation power-ups** (WP19: #188, #190, #191, #192, #193, #194, #198; API and screens; each behind its own flag,
+  `none` in production: `risk_actions`, `deposits`, `deposit_links`, `call_queue`, `confirmation_ladder`,
+  `order_checks`, `upsell`). Risk actions: deposit, call or hold lines on the refusal-risk score, with a hold banner and
+  release (`confirmation.holds.release`). Deposits on COD orders: a share or fixed sum, manual payment with a proof
+  picture checked by its bytes, or a payment link on the fake gateway only (refused in production; Paymob or Fawry plug
+  in later), reminders and expiry (`payments:tick`), waive by a supervisor; new `Payments` module. A phone-first call
+  queue (`/confirmations/calls`): priority, one agent per call (10-minute claim), one-tap dial with the hidden number
+  revealed only to the claim holder (rate-limited and audited), outcomes, retries and call-backs inside working hours,
+  an optional call team. The ladder: quiet hours, stop when the customer writes, "not on WhatsApp" handling with a fake
+  SMS fallback, and every attempt with its estimated cost on the order. Duplicate and impossible-number checks (flag,
+  call or hold). One add-on offer after Confirm. Settings › Confirmation sections, chips on the board and order page,
+  and the deposit, hold and attempts cards. Agents and confirmation agents work the queue and record deposits;
+  supervisors now also change the confirmation settings. New guide: Call queue; the confirmation guides updated.
+- **Reports and WhatsApp cost screens** ([#562](https://github.com/abdo-shrief270/trik/pull/562), web, behind the `reports` flag): a Reports area
+  (overview for today, 7 and 30 days; order funnel by store, governorate, courier or team member; team performance, where
+  an agent sees only their own numbers; campaign results with orders and cost per order; WhatsApp costs by kind, number,
+  sender and country) with dates in the workspace's time zone and a CSV download on each report; a month-to-date cost
+  meter on the home page that follows live changes; Settings › WhatsApp costs and budget (monthly budget, a limit per
+  kind of message, alerts, a hard stop for marketing) and Settings › Report emails (daily summary, weekly and monthly
+  reports) with an unsubscribe page; the cost estimate by country in a campaign's review step, with a plain explanation
+  when the budget would stop it; one "free reply" marker in the conversation composer. USD is the source, EGP is shown as
+  an estimate. New guides: Reports, WhatsApp costs and budget (Arabic and English).
+- **Click-to-chat tools** (#139, #128, #129, #243): tracked chat links (Settings › Chat links) that open a WhatsApp chat
+  with the workspace's own number and a prefilled Arabic or English message carrying a short reference; a QR code per
+  link; clicks without bots or previews and without storing IPs; the conversations each link brought (tagged from the
+  reference) and their orders and delivered revenue within 7 days, last touch. A website chat button (`/w/{key}.js`,
+  no cookies) with a configurator and live preview. Click-to-WhatsApp ads recorded from Meta's `referral`, and the
+  inbox customer panel shows where a conversation came from. Campaigns can track their template's links per
+  recipient (`tracked_links`, contact id only) with `GET /v1/campaigns/{id}/clicks`, and the analytics read
+  per-link and per-campaign numbers from `Channels\Application\ClickToChatResults`. New guide.
+- **Message costs and reports API** ([#560](https://github.com/abdo-shrief270/trik/pull/560), behind the `reports` flag; the counters always run): every
+  delivered message is priced from Meta's `pricing` (category, recipient market, free or not) into per-day counters, one
+  statement per webhook batch; a live cost meter (today and month to date, by category, number and source, USD micros
+  with an EGP estimate), the free service allowance per number, a monthly budget with per-category caps, alerts at
+  50/80/100% (in the app and by email, once each) and an optional hard stop for marketing campaigns (403
+  `message-budget-reached` on send, start and remaining parts); the campaign preview's `cost_estimate`; the conversation's
+  `window.free_reply`. Reports: owner dashboard, order funnel, agent performance (agents see their own row), campaign
+  results with orders attributed within 1–30 days, message costs, CSV exports, scheduled weekly/monthly reports by email
+  and an opt-in daily digest with a signed unsubscribe. Rates are seeded from Meta's public card of 2026-10-01, to confirm.
+- **Contacts list with value, flags and filters** ([#557](https://github.com/abdo-shrief270/trik/pull/557), API): each contact in `GET /v1/contacts` carries a compact
+  value (orders, delivery success and refusal rates, tier) and its flags; the list and the export filter by `tier`,
+  `flag`, `consent[marketing|utility]` and a name search `q`. Masking unchanged. Import reports carry `progress`.
+- **Web follow-ups** ([#559](https://github.com/abdo-shrief270/trik/pull/559)): the contacts list shows each customer's tier, orders, delivered and refused shares and
+  flags, with filters (tier, flag, consent), a name search for everyone and the same filters on the export; past
+  imports show their progress. In the inbox, a search shows the matching part of a message, mentions name the
+  customer, automatic messages are labelled, and many conversations can be moved to a team at once. Team & hours gets
+  a workspace default capacity, and the team panel follows status changes without refetching.
+- **Backlog assignment** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): with assignment on, `team:tick` gives waiting unassigned conversations to online agents,
+  oldest first, within capacity and shifts; conversations a person assigned are never touched.
+- **Team and inbox API gaps** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): `GET /v1/team/agents/me` for any member; agents and confirmation agents can see
+  teams and the inbox rules (`workspace.teams.view`); a workspace default capacity; a `team` bulk action; `automatic` on
+  messages; search results say where they matched with a plain-text snippet; mentions and their real-time events carry
+  the customer's name.
+- **WhatsApp onboarding and number management** (API part of #48, #52, #53, #54, #267, #268, #330): connect a number
+  in the app through the provider's signup (360dialog integrated onboarding, Meta Embedded Signup, Fake outside
+  production; a one-time state against CSRF, stable failure codes, idempotent, audited; flag `whatsapp_onboarding`,
+  off in production); a template manager (header, variables, footer, buttons, Meta's rules checked first, status from
+  webhooks with a suggested fix, edit and resubmit, delete) and a library of 33 ready templates in Egyptian Arabic,
+  Gulf Arabic and English; number health (quality, tier, throughput, name and account status, hourly and from Meta's
+  webhooks) with alerts at 80% of the tier and on quality drops, and the stored tier capping daily broadcasts; a test
+  number per workspace that never calls WhatsApp; label, colour and default team per number, an inbox filter by
+  number and the plan's number limit enforced; per-number send rates with a whole-number pause on 429s.
+- **WhatsApp setup screens** (the web part of #48, #52, #53, #54, #267, #268; API in [#556](https://github.com/abdo-shrief270/trik/pull/556)): with the
+  `whatsapp_onboarding` flag, Settings › WhatsApp becomes three tabs. **Numbers**: a guided "Connect WhatsApp" flow
+  (what you need, the provider's signup, the return checked against the signup this browser started, every failure
+  with its reason and next step, then a test message), a health card per number (quality, messaging limit and usage,
+  send speed, display name, account status, alerts you can dismiss, live updates), label, colour and default team,
+  the plan's number limit, and the test number with "a customer writes". **Templates**: status chips, WhatsApp's
+  reason and the suggested fix, an editor with a live WhatsApp-style preview and Meta's rules checked as you type,
+  edit and send again, delete. **Template library**: the ready templates by use and dialect, "Use this" makes a
+  draft. The inbox filters by number and marks each chat with its number's colour once there are two. Without the
+  flag the screen is unchanged. Guides updated (connect a number, number health, templates).
+- **Customers screens** ([#555](https://github.com/abdo-shrief270/trik/pull/555), the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
+  customer profile (value and tier, risk flags, block and unblock, consent, latest orders and the activity timeline),
+  the inbox customer panel shows the same summary with a quick block, Settings has a Custom fields page, and Contacts
+  can be imported from a CSV (checked first, Arabic or English column names) and exported. New Customers guide.
+- **Plans and prices in Trik HQ** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): the plans (Starter, Growth, Pro) live in the database and the Owner
+  edits price, bundle, overage, people, WhatsApp numbers, daily broadcast limit, yearly discount, names (Arabic and
+  English), order and on sale or hidden, with a review of the changes, a fresh code and an audit entry
+  (`platform.plans.manage`, Owner only). A change applies to new subscriptions and renewals; a running term keeps the
+  terms it started with. A new HQ guide page, Plans and prices.
+- **Daily broadcast limit per plan** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): Starter 10,000, Growth 50,000, Pro 250,000 campaign messages a day
+  (50,000 without a plan or with billing off); an HQ limit for the workspace still wins; the day is the workspace's
+  (midnight in its time zone, was UTC). The campaign review shows the limit and where it comes from.
+- **Campaigns continue tomorrow** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): a campaign bigger than what is left of today's limit sends what fits and the
+  rest on the next days, in parts ("Part 1 of 2: the rest sends tomorrow"), after quiet hours for marketing and with
+  consent checked again for each part. The seller can cancel the remaining parts. Only a limit of 0 still refuses.
+- **Inbox tools screens** ([#548](https://github.com/abdo-shrief270/trik/pull/548)): a Note mode in the composer,
+  `@` mentions, `/` quick replies, a warning when a teammate replied first, filters and saved views, snooze, tags,
+  priority, bulk actions and new keyboard shortcuts (M, E, S, T, P, X); Settings has Quick replies and Tags pages, and
+  a new Quick replies guide.
+- **Team and hours screens** (API in [#544](https://github.com/abdo-shrief270/trik/pull/544)): Settings › Team & hours
+  (working hours and closures, welcome and away messages, automatic assignment, automatic away, response targets,
+  teams, and a live team panel with status, load, shift and capacity), a status control (online, away, offline) with
+  a heartbeat, a team filter, an Overdue filter and badge and "Move to a team" in the inbox, the assignment history
+  of a conversation, a Response times card on Results, masked phone numbers handled for roles that don't see them,
+  and a new Team and working hours guide.
+- **Team, working hours and smart assignment** ([#544](https://github.com/abdo-shrief270/trik/pull/544), API): teams
+  (queues) on conversations, agent status (online, away, offline, with auto-away) and capacity, working hours and
+  closures, welcome and away messages, assignment by round-robin or least-busy, response-time targets with overdue
+  alerts, and an assignment timeline. Everything automatic is off by default.
+- **Data masking** ([#544](https://github.com/abdo-shrief270/trik/pull/544)): customers' phone numbers and emails are
+  masked (`+2010••••5678`) for people without `contacts.pii.view` (marketer, read-only and custom roles without it).
+- **Contacts core** ([#547](https://github.com/abdo-shrief270/trik/pull/547), API): a unified customer profile (custom
+  attributes, language, email), customer value and tier, risk flags (manual, refusals, a high-risk open order), a block
+  list (nothing automatic reaches a blocked customer: confirmations, courier updates, welcome/away messages,
+  campaigns; a person's own reply still goes out), a merged activity timeline, CSV import (Arabic or English headers,
+  UTF-8/UTF-16/Windows-1256, dry run) and export (owners and admins, 72 hours), and the inbox customer panel. Behind
+  the `contacts` feature flag, on everywhere. Phones and emails follow the data masking.
+- Owners and admins can delete anyone's internal note (`inbox.notes.delete_any`, audited with the note's author); only
+  the author edits a note ([#552](https://github.com/abdo-shrief270/trik/pull/552)).
+
+### Changed
+- Campaigns over today's limit start in steps ([#557](https://github.com/abdo-shrief270/trik/pull/557)): the audience is written a chunk per transaction while the
+  campaign stays scheduled, then today's part is queued in one short transaction, so other campaigns no longer wait on
+  a big start. A campaign shows how many recipients were left out of later parts (`parts.skipped_recipients`).
+- After a subscription is cancelled or expires, the daily broadcast limit is the lower of the default and the last
+  plan's limit ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
+- Owner decisions of 2026-12-14 ([#552](https://github.com/abdo-shrief270/trik/pull/552)):
+  - a STOP now ends every broadcast, marketing and utility ([#127](https://github.com/abdo-shrief270/trik/issues/127));
+    order confirmations, address requests and shipping updates for the customer's own orders still go out; review
+    requests don't. Customers who wrote STOP before keep only marketing revoked (they were already left out of
+    utility campaigns);
+  - people whose language was never set get their browser's language once, on their next sign-in or app load; a
+    choice is never changed;
+  - snoozed chats don't count in the unread badge until they wake, and the badge updates when the snooze ends;
+  - address capture in chat is off for workspaces that never saved their confirmation settings, and for new ones;
+    workspaces whose settings were saved keep what they had (the confidence line stays 60);
+  - WhatsApp webhooks accept up to 5 MiB, at the edge and in the app (Meta batches changes); the other webhooks stay
+    at 1 MiB;
+  - Arabic copy writes "WhatsApp" in Latin letters everywhere, and HQ calls Trik's staff "فريق تريك".
+
+### Fixed
+- **Review nits** ([#559](https://github.com/abdo-shrief270/trik/pull/559)): the Team & hours title showed twice on a phone; "Copy to all days" now asks first; "Later today"
+  is never offered at or after 22:00; a reply sent anyway stays forced when retried; import preview rows with the same
+  phone no longer share a key.
+- Contact and consent CSV imports read quoted cells over several lines as one row ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
+- The timeline's order, contact-activity and notes queries name the workspace, not only through row-level security
+  ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
+- Importing 50,000 consent numbers took minutes on stale statistics; it now reads the latest consents in one pass
+  ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
+
+### Also in v1.7.0
+
+Nearly all of it is API behind flags that are `none` in production; "the screens" in these entries come with v1.8.0.
+
+#### Added
 - **Selling in chat** (WP23, API part; flag `chat_commerce`, `none` in production): a built-in catalogue with variants,
   SKUs, prices, stock, weight, images and collections (#119); product cards with "Add to cart" and product lists or
   collections without a Meta catalogue, stock-aware (#213, #219); an in-chat cart per conversation with a guided checkout
@@ -276,22 +778,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   country read as Egypt). Chat address capture, the delivery rescue, the parse endpoint (`country`), shipping rates and
   quotes (Selling), courier shipments, scorecard, suggestions and labels (Couriers), the risk score, the board filter and
   the Shopify write-back use the Gulf regions. Egyptian addresses are unchanged.
-- **Trik HQ and status page APIs for the UI refresh** (ui-refresh `API-HQ.md`, backend only; staff routes behind their
-  existing `platform.*` permissions, writes behind a fresh code and audited). Workspaces list: plan, state, last
-  activity and "needs a look" reasons (payment overdue, number quality low, no number, no recent orders, trial ending),
-  with filters. Workspace tabs: members' last activity and open invitations, the support access history (grants, how
-  they ended, requests), one merged audit list (staff and team, filtered) and timeline groups. Users: filters (not
-  verified, no two-step, locked or suspended, staff), last activity, and unlocking a locked account with a reason
-  (`user.unlocked`; the sign-in lock is mirrored on `users.sign_in_locked_until`). Desk: first reply time, saved replies,
-  a support access link put on the ticket. Audit: "needed step-up", actions-only and time filters, and a CSV export
-  (fresh code, itself audited as `audit.exported`). Deletions: what a deletion removes, counted before approval. Staff:
-  the role map read from the code, two-step state and last activity. Plans: subscriptions and monthly revenue per plan;
-  coupons: the latest uses. Health: each connected number's provider state and the cause of each alert. Status page:
-  a public 12-month history and one incident (`GET /v1/status/incidents`, `/{id}`), each with its duration and a kind
-  filter. Sellers: what's new with an unread count (`GET /v1/whats-new`, `POST /v1/whats-new/seen`; staff publish in HQ)
-  and "send it weekly instead" on the digest's unsubscribe page (weekly digests on Saturday). Never message text; no new
-  way to act as a seller; no release or rollback from HQ.
-### Fixed (channels, selling, profit and AI, #592 and #593 review follow-ups; behind flags that are `none` in production)
+#### Fixed (channels, selling, profit and AI, #592 and #593 review follow-ups; behind flags that are `none` in production)
 - **Facebook comment authors** (Channels): a Page's comment names its author by an id that is not their Messenger
   (Page-scoped) id, so the block and opt-out check on automatic comment answers only matched on Instagram. Meta's answer
   to a private reply names the recipient's Page-scoped id: it is kept per account and commenter
@@ -327,36 +814,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   brother" as thanks, "خليك جدي معايا", "خليك حبيبي", "الدور التالت") don't. The attack and ordinary corpus grew in both
   languages.
 
-### Fixed (channels, AI, selling, analytics, profit and automations, review follow-ups 2026-12-22; behind flags that are `none` in production)
-- **A public reply's claim holds when Meta may have posted** (Channels): a read timeout, a 5xx after the request reached
-  Meta, or a success without a reply id gave the claim back at once, so a retry could post a second reply. The claim now
-  holds until it gets stale (`CHANNELS_PUBLIC_REPLY_CLAIM_SECONDS`, 120): 503 `meta-no-answer` with `Retry-After`. Only
-  an answer that proves nothing was posted (a refusal, a connection never made, the hourly limit) gives it back at once.
-- **Erasure of a customer's Messenger people** (Channels) deletes their Facebook commenter links in one statement per
-  batch of 500 customers, not one per person.
-- **Back-in-stock alerts past the per-run cap** (Selling) continue on the next five-minute run (the job carries its
-  workspace, ids in the cache) instead of waiting for the next full sweep (up to 30 minutes); a run stopped at `--limit`
-  workspaces looks at the same changes again.
-- **Profit's unique locks** (Profit) last the job's delay plus 900 s: a backfill delays a day's job by up to 6,000 s, so
-  the fixed 900 s lock ran out while it waited and a second copy could be queued.
-- **Automations:** at most `AUTOMATIONS_MAX_MESSAGES_PER_RUN` (10) messages per run (the step past it fails the run,
-  `message-cap-reached`, audited `automation.message_cap_reached`); a template step's approval is looked up before the
-  run's row is locked (no provider call under the lock); a keyword or button answer whose run doesn't start (blocked,
-  once per customer, cooldown, daily limit, conditions) no longer holds back "message received" automations, and
-  `KeywordAnswers::answers()` takes the customer (optional) so Team's welcome message can ask the same; the Persian yeh
-  and kaf (ی ک) match the Arabic ي ك; abandoned carts are paged by (update time, id) (`automations_automations.cursor_key`,
-  read through Commerce's new `AbandonedCartPages`), so carts updated at the same moment at a batch boundary are never
-  skipped; run history and test runs show customers' names masked (`M•••`) to people without `contacts.contacts.view`.
-- **Analytics:** scheduled reports skip System Lab (sandbox) workspaces like the digest; old digest rows are pruned once a
-  day per shard instead of every 15 minutes; chat link stats carry the attribution window (`attribution_days`,
-  `ANALYTICS_ATTRIBUTION_DAYS`); the raw SQL of attribution, conversation and order sources, link and click-to-chat stats and the
-  campaign results' attribution names the workspace instead of relying on row-level security alone.
-- Already on main and left as they were (checked): the Channels foreign-key indexes, the confirmed-only privacy export,
-  the 422 `ai-channel-unsupported` for channel conversations, AI hand-off notes as the agent, the knowledge caps under a
-  lock, the inline-queue lock skip, one spend source per platform and day, CSV formula escaping, idempotent cart adds,
-  restoring a cancelled order's final items, and Selling reading products through Commerce.
-
-### Changed
+#### Changed
 - **The billing currency follows the workspace's country, with a Trik HQ override (Billing, part of #147, owner decision
   2026-12-18; behind `billing`).** The country decides (Egypt EGP, Saudi Arabia SAR, the UAE AED, else
   `BILLING_FALLBACK_CURRENCY`, USD); the display currency of Settings → Localisation no longer affects billing (a seller
@@ -373,7 +831,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   counts only when the address text names a region there and reads better than in the store's country. An Egyptian
   store's order from a Saudi number with "12 شارع التحرير الدقي" stays Egyptian (before: read with Saudi regions).
 
-### Fixed (billing, #590 follow-ups)
+#### Fixed (billing, #590 follow-ups)
 - **A renewal no longer silently drops a pending downgrade** to a plan not sold in the billing currency: the term renews
   on the current plan and interval, the reason is kept on the subscription (`renewal_note`, cleared by the next plan
   choice), written to the workspace's audit log (`billing.pending_change_kept`) and emailed to the owners
@@ -382,7 +840,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   order on the meter before counting the others, so orders confirmed at the same moment can't go past the bundle plus
   the cap (before: each counted only the meter rows already written).
 
-### Changed (billing, owner decisions 2026-12-21; part of #147; behind `billing` unless noted)
+#### Changed (billing, owner decisions 2026-12-21; part of #147; behind `billing` unless noted)
 - **The public plan list shows the visitor's country's currency.** `GET /v1/billing/plans` without `?currency=` reads
   the visitor's country from Cloudflare's `CF-IPCountry` (two letters only; `XX`, Tor and anything else are ignored) and
   lists that country's billing currency (Egypt EGP, Saudi Arabia SAR, the UAE AED, others USD) when plans are priced in
@@ -405,7 +863,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   one differs (an unknown calling code counts as different). A signal only: nothing changes by itself. Read through the
   WhatsApp module (`NumberDirectory::businessPhones()`).
 
-### Changed (billing polish, owner decisions 2026-12-22; part of #147; behind `billing`)
+#### Changed (billing polish, owner decisions 2026-12-22; part of #147; behind `billing`)
 - **VAT follows the invoice's currency, not the declared country.** An EGP invoice carries Egyptian VAT (14%, when
   `BILLING_VAT_ENABLED`) whatever country the workspace declares: an EGP-locked Egyptian seller who declares Saudi
   Arabia keeps paying it on EGP invoices, and so does a workspace Trik HQ bills in EGP. SAR, AED and USD invoices carry
@@ -423,34 +881,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   confirmation more than the bundle + the cap could go out (billing already stopped at the cap). Migration
   `2026_12_31_000700_billing_usage_gate_unsent` widens the check.
 
-### Fixed (billing, team, contacts and privacy review follow-ups, 2026-12-22)
-- **The overage cap decision writes nothing it doesn't need** (behind `billing`). The meter's insert is `on conflict do
-  nothing` (the former no-op `do update` wrote a new row version of the order on every decision); the order's own entry
-  time comes from the insert or its row in the same statement, with a second statement only when another worker counted
-  it after the statement's snapshot (or for the store's history). A new COD order the gate just decided no longer runs
-  the `unsent` mark's `update … where gate is null` (`DecidedOrders`, a scoped hint), and an unchanged decision (a
-  redelivery) writes nothing. Same lock order, same results; query-count and row-version tests.
-- **Upgrade proration uses the term's real length** (behind `billing`). Anchored on the 29th–31st, the start of a term
-  was taken as "its end minus a month" (the February term of a 31 January anchor started on 28 January); it now comes
-  from the anchor (`Subscriptions::termStart`), monthly and yearly.
-- **Checkout pages are allow-listed** (behind `billing`). The URL a gateway answers must be https on a host in
-  `billing.checkout_hosts.<gateway>` (the fake gateway's: the web app's own); otherwise the payment fails
-  `checkout-url-rejected` and the seller gets 503 `gateway-unavailable`. **The billing webhook is throttled** (600 a
-  minute per IP, like the payment and courier webhooks).
-- **A merge undo raced by a new conversation answers 409 `merge-undo-new-conversation`** instead of a 500 (a message
-  that read the merged-away customer just before the merge committed). The merged contacts' timeline lookup filters by
-  workspace explicitly (not only by row-level security).
-- **A re-created contact and its opt-out commit together** (the tombstone follow-up): outside a transaction the
-  contact was committed a moment before its opt-out was given back.
-- **`App\Support\Privacy\PhoneInText`**: a phone matcher for erasures over free text (spaced and prefixed forms, token
-  boundaries, the same pattern in PHP and PostgreSQL). Commerce's and Developer's webhook-log erasures are to switch to
-  it in their own follow-up track.
-- Already on main and only checked: commission hidden from target setters (#588), the HQ currency override without a
-  trial and the renewal note for a pending plan not sold (#591, #598), the CSV formula escaping after leading spaces
-  (`SpreadsheetCell`), the tombstone lookup in the insert's statement, the set-based re-key and its base64 message
-  (#588, #589), the CSV import's real CSV reader. A flaky test (`ShopifyPrivacyTest`) orders its audit lines by id too.
-
-### Fixed (billing, #591 follow-ups)
+#### Fixed (billing, #591 follow-ups)
 - **The overage cap is decided exactly at its boundary.** Two orders already on the meter but not decided could both be
   held back while the cap still had room (each counted the other). A decision now counts only the orders let through
   before it and the undecided ones that entered Trik before it, and records its outcome on the meter
@@ -464,7 +895,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   waits in `billing_currency_overrides` (new shard table, row-level security) and the subscription takes it when it
   starts; the audit line says `applies_at: subscription_start`.
 
-### Changed
+#### Changed
 - **Owner decisions of 2026-12-18.**
   - **Erasure keeps a "do not message" tombstone** (Compliance, Contacts): erasing a customer who had opted out now
     leaves, per workspace, the number sealed with the tombstone key (see the next item), the purpose, the source and the
@@ -508,7 +939,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - PHP accepts uploads up to 101 MB, and `/v1/media` takes request bodies up to 101 MB (`MAX_BODY_BYTES_MEDIA_UPLOADS`,
   and the edge Caddyfile); every other route keeps its limit.
 
-### Security
+#### Security
 - **Store consent links are bound to the browser that started them** (#564 review). Google Sheets sign-in,
   WooCommerce's approval and the Shopify install set an HttpOnly, Secure, SameSite=Lax nonce cookie (path-scoped, only
   its hash kept); the callback refuses without it, single use, and shows a bilingual "Nothing was connected" page. A
@@ -521,10 +952,7 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   (`App\Support\Http\ResponseLimit`: uncompressed, the transfer stopped at the cap). Over it: `response-too-large`.
 - **Google access tokens are encrypted in the cache.**
 
-### Fixed
-- **Trik HQ lists load more** (found in the review of the ui-refresh HQ APIs): "Load more" on the workspaces, users and
-  desk lists answered 400 `invalid-cursor`, because the cursor names the ordering columns with their alias
-  (`w.created_at`) and the check looked for the bare name. Each list now has a test that reads every page.
+#### Fixed
 - Rotating a store API key at the 10-key limit no longer answers `key-limit`: a replaced key in its last 24 hours
   doesn't count (keys and replaced keys together stay under 20).
 - **Profit and ads review follow-ups (#584):** ad spend is no longer counted twice when a campaign-level CSV and an
@@ -567,244 +995,9 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   statements per row); a `TOMBSTONE_KEY` that isn't valid base64 says so (`not valid base64`), in the error and in the
   ops alert, instead of "shorter than 32 bytes".
 
-### Fixed (review follow-ups: platform security, developer API, WhatsApp onboarding, search, campaigns)
-- **Turnstile requires the exact configured action:** a token without an action (or an empty one) passed; now the
-  token's action must equal the route's (`register`, `forgot_password`), and a refusal logs Cloudflare's `error-codes`
-  (never the token, secret or address).
-- **Developer one-time codes have a per-IP limit:** 30 sends and 60 checks a minute per caller address across every key
-  and workspace (`DEVELOPER_OTP_PER_IP_PER_MINUTE`, `DEVELOPER_OTP_VERIFY_PER_IP_PER_MINUTE`; 429 `rate-limited`).
-- **Messages sent through the developer API keep the key that sent them** (`whatsapp_messages.api_key_id`, additive;
-  public messages and one-time codes), for a per-key cost split.
-- **Idempotency:** an API key's `Idempotency-Key` on a multipart request compared empty bodies (PHP keeps no raw body
-  for multipart): both middlewares now fingerprint the fields and each file's name, size and SHA-256
-  (`RequestFingerprint`). The budget counters could be left without a TTL at a window's edge (`add` then `increment`):
-  INCRBY and EXPIRE now run in one Lua script (`WindowCounter`).
-- **WhatsApp onboarding and numbers (#556):** the Meta code exchange sends the app secret in a POST body (it was in a
-  GET query string); submitting or deleting a template (the manager's and the raw number templates') needs an
-  `Idempotency-Key`; a template status webhook for a number without a WABA matched every WABA-less number of the
-  provider, now only itself; connecting a number, completing an onboarding and refreshing number health no longer call
-  the provider inside a database transaction (the onboarding completion is serialised per signup instead: 409
-  `onboarding-in-progress`; 409 `number-connect-in-progress` for a simultaneous connect); number alerts read the
-  workspace's name and owners through `WorkspaceDirectory`; a member can dismiss a number alert for themselves
-  (`POST /v1/whatsapp/numbers/{number}/alerts/{alert}/dismiss`, `whatsapp.numbers.view`, new shard table
-  `whatsapp_number_alert_dismissals`; `dismissed` on each alert, `recent_alerts` leaves them out for that member).
-- **Search keeps Arabic-Indic digits:** `trik_search_normalize`'s diacritics range (U+064B–U+0670) also removed the
-  digits ٠–٩, so "٠١٢" matched nothing; it now drops U+064B–U+065F, U+0670 and the tatweel and folds the digits to ASCII
-  (the inbox snippet's PHP mirror too). The message, contact name and Channels people-search trigram indexes are
-  rebuilt concurrently.
-- **Campaigns:** `campaigns:tick --limit` takes campaigns in turns across workspaces (one busy workspace could keep
-  later ones out); a broadcast stalled through an outage no longer piles up drain jobs every minute (`ResumeBroadcastDrain`,
-  unique per broadcast and slot); handing sends back is bounded to their monthly partitions; an audience over 25,000 is
-  written in steps and each day's part is queued 25,000 per transaction (`part_filling`, resumable), so the broadcast
-  lock is never held for a whole big part (`CAMPAIGNS_START_SINGLE_MAX`, `CAMPAIGNS_START_QUEUE_CHUNK`).
-- **A fixed order for workspaces, their members and WhatsApp numbers created in the same second** (by id): the
-  organization's billing page and workspace list, the workspace switcher and the numbers list could change order
-  between two reads.
-- **A signup whose number another request is connecting stays pending** (409 `number-connect-in-progress`) instead of
-  failing for good; a multipart request with bytes that aren't UTF-8 and an `Idempotency-Key` is no longer a 500.
-
-### Fixed (orders, couriers, payments, media and store connectors, review follow-ups)
-- **Couriers** (flag `couriers`): booking a shipment no longer holds a database transaction open while the courier
-  answers. The shipment is claimed and committed, the courier is called with a short timeout and an idempotency key, and
-  the answer is recorded in a second transaction; a retry reuses the key, a booking in progress answers 409
-  `shipment-booking`. Shipments gain `booking_state` and `booking_error`; `tracking_number` is null until booked.
-- **Couriers:** a delivery status reported on a cancelled order no longer messages the customer or asks for a review; it
-  is recorded as skipped (`order_cancelled`) and on the timeline (`delivery_on_cancelled_order`). A failed attempt on
-  a cancelled order no longer asks the customer for another delivery day.
-- **Couriers:** a courier label that is not a PDF (`%PDF-`) is refused with 502 `label-invalid` and never stored.
-- **Couriers:** with two delivery rescues waiting for the same customer's address, a reply quoting one goes to that one,
-  otherwise to the newest.
-- **Couriers:** new `GET /v1/couriers/providers` (`couriers.shipments.create`): courier keys, names, enabled and
-  connected, without account details, for whoever books shipments.
-- **Privacy:** erasure also removes return photos (the files), return reasons and the team's notes on returns, and a
-  customer's inbound WhatsApp files (bytes deleted, records anonymised; a store's redaction leaves them, as it leaves the
-  conversation). The privacy export key for couriers is now `couriers` (`rescues`, `returns`); a new `media` source.
-  Files are deleted only once the whole erasure commits, and a file erased while it is being scanned stays erased.
-- **Media** (flag `media`): the storage quota is checked under a row lock, so concurrent uploads can no longer go over it
-  together. A per-member limit on uploads not yet sent (`MEDIA_MEMBER_QUOTA_MB`, default 1024; 409
-  `media-quota-reached` with `scope: member`). `media:prune` also deletes stored bytes no file row stands for (a
-  rolled-back store such as a deposit proof whose deposit failed to save, or a killed worker) once they are
-  `MEDIA_ORPHAN_HOURS` (6) old.
-- **Queues:** `REDIS_QUEUE_RETRY_AFTER` now defaults to 3,660 s (was 90 s), above the longest job timeout (3,600 s,
-  the Shopify backfill), so long jobs no longer start a second time alongside the first. A CI test keeps it above every
-  job's timeout. Workers get two minutes to finish the job in hand on a release (`stop_grace_period`), so a deploy
-  doesn't leave it waiting an hour.
-- **Payments** (flag `payment_links`): refunds reported by a gateway are read as a running total (Paymob's
-  `refunded_amount_cents`): several partial refunds are all recorded, a repeated or late callback never counts twice,
-  and a refund made in Trik is not double-counted when Paymob's callback arrives first. A Paymob refund callback
-  without its total is refused (422) instead of being read as a full refund; a voided transaction is a full refund.
-- **Shopify** (flag `commerce`): the app URL verifies Shopify's session token (`id_token`) in full when present
-  (signature with the current or previous secret, audience, expiry, same shop); only an active store goes to
-  `?shopify=open&shop=…&notice=shopify-opened`.
-- **Orders** (flag `branches`): an address change that no branch serves takes the order off its old branch (or to the
-  workspace's fallback branch), recorded on the timeline (`data.branch {from, to}`).
-- **Orders / Addresses:** recording orders in bulk reads the workspace's country once per workspace per request or job,
-  not once or twice per order.
-- **Confirmation:** an agent's address request racing the customer's Confirm or Change no longer fails with a 500: the
-  agent gets 409 `address-request-busy` after a short wait (retry with the same Idempotency-Key), the customer's run goes
-  to a person.
-
-## [1.7.0] - 2026-12-15
-
-The deploy checklist is in `docs/releases/v1.7.0.md` (concurrent index builds, new settings, the security follow-ups before the store connectors are enabled for a pilot, owner steps).
-
-### Added
-- **Store connectors: WooCommerce, Google Sheets, a custom store API and outbound webhooks; Shopify completed**
-  (#116, #118, #120, #121; each new connector behind its own flag, off in production). A shared connector layer
-  (capabilities, mapping, versioning, backfill, per-store call budgets, health with plain-language errors).
-  **WooCommerce:** connect through WooCommerce's approval page or REST keys (encrypted), signed webhooks for orders,
-  customers and products, a 90-day import, status and note write-back, and a WordPress plugin skeleton for abandoned
-  carts. **Google Sheets:** Google sign-in, a column map, new orders written as rows and status edits read back every
-  5 minutes (a person's valid edit wins; invalid ones are reported). **Custom store:** scoped API keys (hashed, shown
-  once, rotatable with a 24-hour overlap) to push orders (with an idempotency key), products, customers and carts;
-  signed webhooks (`Trik-Signature`, retries with backoff, delivery log and replay). **Shopify:** products, customers,
-  abandoned checkouts and fulfilment both ways (`write_fulfillment`, off by default; needs the seller to approve the
-  new scopes). Every user-supplied URL is https-only and refused when it resolves to a private, link-local or metadata
-  address, also after DNS and on every call; redirects are never followed. Settings › Stores shows the new cards,
-  connection health, last sync, counts, the spreadsheet set-up and, for custom and WooCommerce stores, keys, webhook
-  endpoints and the delivery log. Guides: Connect your store (new sections) and The store API for developers (Arabic
-  and English).
-- **Confirmation power-ups** (WP19: #188, #190, #191, #192, #193, #194, #198; API and screens; each behind its own flag,
-  `none` in production: `risk_actions`, `deposits`, `deposit_links`, `call_queue`, `confirmation_ladder`,
-  `order_checks`, `upsell`). Risk actions: deposit, call or hold lines on the refusal-risk score, with a hold banner and
-  release (`confirmation.holds.release`). Deposits on COD orders: a share or fixed sum, manual payment with a proof
-  picture checked by its bytes, or a payment link on the fake gateway only (refused in production; Paymob or Fawry plug
-  in later), reminders and expiry (`payments:tick`), waive by a supervisor; new `Payments` module. A phone-first call
-  queue (`/confirmations/calls`): priority, one agent per call (10-minute claim), one-tap dial with the hidden number
-  revealed only to the claim holder (rate-limited and audited), outcomes, retries and call-backs inside working hours,
-  an optional call team. The ladder: quiet hours, stop when the customer writes, "not on WhatsApp" handling with a fake
-  SMS fallback, and every attempt with its estimated cost on the order. Duplicate and impossible-number checks (flag,
-  call or hold). One add-on offer after Confirm. Settings › Confirmation sections, chips on the board and order page,
-  and the deposit, hold and attempts cards. Agents and confirmation agents work the queue and record deposits;
-  supervisors now also change the confirmation settings. New guide: Call queue; the confirmation guides updated.
-- **Reports and WhatsApp cost screens** ([#562](https://github.com/abdo-shrief270/trik/pull/562), web, behind the `reports` flag): a Reports area
-  (overview for today, 7 and 30 days; order funnel by store, governorate, courier or team member; team performance, where
-  an agent sees only their own numbers; campaign results with orders and cost per order; WhatsApp costs by kind, number,
-  sender and country) with dates in the workspace's time zone and a CSV download on each report; a month-to-date cost
-  meter on the home page that follows live changes; Settings › WhatsApp costs and budget (monthly budget, a limit per
-  kind of message, alerts, a hard stop for marketing) and Settings › Report emails (daily summary, weekly and monthly
-  reports) with an unsubscribe page; the cost estimate by country in a campaign's review step, with a plain explanation
-  when the budget would stop it; one "free reply" marker in the conversation composer. USD is the source, EGP is shown as
-  an estimate. New guides: Reports, WhatsApp costs and budget (Arabic and English).
-- **Click-to-chat tools** (#139, #128, #129, #243): tracked chat links (Settings › Chat links) that open a WhatsApp chat
-  with the workspace's own number and a prefilled Arabic or English message carrying a short reference; a QR code per
-  link; clicks without bots or previews and without storing IPs; the conversations each link brought (tagged from the
-  reference) and their orders and delivered revenue within 7 days, last touch. A website chat button (`/w/{key}.js`,
-  no cookies) with a configurator and live preview. Click-to-WhatsApp ads recorded from Meta's `referral`, and the
-  inbox customer panel shows where a conversation came from. Campaigns can track their template's links per
-  recipient (`tracked_links`, contact id only) with `GET /v1/campaigns/{id}/clicks`, and the analytics read
-  per-link and per-campaign numbers from `Channels\Application\ClickToChatResults`. New guide.
-- **Message costs and reports API** ([#560](https://github.com/abdo-shrief270/trik/pull/560), behind the `reports` flag; the counters always run): every
-  delivered message is priced from Meta's `pricing` (category, recipient market, free or not) into per-day counters, one
-  statement per webhook batch; a live cost meter (today and month to date, by category, number and source, USD micros
-  with an EGP estimate), the free service allowance per number, a monthly budget with per-category caps, alerts at
-  50/80/100% (in the app and by email, once each) and an optional hard stop for marketing campaigns (403
-  `message-budget-reached` on send, start and remaining parts); the campaign preview's `cost_estimate`; the conversation's
-  `window.free_reply`. Reports: owner dashboard, order funnel, agent performance (agents see their own row), campaign
-  results with orders attributed within 1–30 days, message costs, CSV exports, scheduled weekly/monthly reports by email
-  and an opt-in daily digest with a signed unsubscribe. Rates are seeded from Meta's public card of 2026-10-01, to confirm.
-- **Contacts list with value, flags and filters** ([#557](https://github.com/abdo-shrief270/trik/pull/557), API): each contact in `GET /v1/contacts` carries a compact
-  value (orders, delivery success and refusal rates, tier) and its flags; the list and the export filter by `tier`,
-  `flag`, `consent[marketing|utility]` and a name search `q`. Masking unchanged. Import reports carry `progress`.
-- **Web follow-ups** ([#559](https://github.com/abdo-shrief270/trik/pull/559)): the contacts list shows each customer's tier, orders, delivered and refused shares and
-  flags, with filters (tier, flag, consent), a name search for everyone and the same filters on the export; past
-  imports show their progress. In the inbox, a search shows the matching part of a message, mentions name the
-  customer, automatic messages are labelled, and many conversations can be moved to a team at once. Team & hours gets
-  a workspace default capacity, and the team panel follows status changes without refetching.
-- **Backlog assignment** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): with assignment on, `team:tick` gives waiting unassigned conversations to online agents,
-  oldest first, within capacity and shifts; conversations a person assigned are never touched.
-- **Team and inbox API gaps** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): `GET /v1/team/agents/me` for any member; agents and confirmation agents can see
-  teams and the inbox rules (`workspace.teams.view`); a workspace default capacity; a `team` bulk action; `automatic` on
-  messages; search results say where they matched with a plain-text snippet; mentions and their real-time events carry
-  the customer's name.
-- **WhatsApp onboarding and number management** (API part of #48, #52, #53, #54, #267, #268, #330): connect a number
-  in the app through the provider's signup (360dialog integrated onboarding, Meta Embedded Signup, Fake outside
-  production; a one-time state against CSRF, stable failure codes, idempotent, audited; flag `whatsapp_onboarding`,
-  off in production); a template manager (header, variables, footer, buttons, Meta's rules checked first, status from
-  webhooks with a suggested fix, edit and resubmit, delete) and a library of 33 ready templates in Egyptian Arabic,
-  Gulf Arabic and English; number health (quality, tier, throughput, name and account status, hourly and from Meta's
-  webhooks) with alerts at 80% of the tier and on quality drops, and the stored tier capping daily broadcasts; a test
-  number per workspace that never calls WhatsApp; label, colour and default team per number, an inbox filter by
-  number and the plan's number limit enforced; per-number send rates with a whole-number pause on 429s.
-- **WhatsApp setup screens** (the web part of #48, #52, #53, #54, #267, #268; API in [#556](https://github.com/abdo-shrief270/trik/pull/556)): with the
-  `whatsapp_onboarding` flag, Settings › WhatsApp becomes three tabs. **Numbers**: a guided "Connect WhatsApp" flow
-  (what you need, the provider's signup, the return checked against the signup this browser started, every failure
-  with its reason and next step, then a test message), a health card per number (quality, messaging limit and usage,
-  send speed, display name, account status, alerts you can dismiss, live updates), label, colour and default team,
-  the plan's number limit, and the test number with "a customer writes". **Templates**: status chips, WhatsApp's
-  reason and the suggested fix, an editor with a live WhatsApp-style preview and Meta's rules checked as you type,
-  edit and send again, delete. **Template library**: the ready templates by use and dialect, "Use this" makes a
-  draft. The inbox filters by number and marks each chat with its number's colour once there are two. Without the
-  flag the screen is unchanged. Guides updated (connect a number, number health, templates).
-- **Customers screens** ([#555](https://github.com/abdo-shrief270/trik/pull/555), the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
-  customer profile (value and tier, risk flags, block and unblock, consent, latest orders and the activity timeline),
-  the inbox customer panel shows the same summary with a quick block, Settings has a Custom fields page, and Contacts
-  can be imported from a CSV (checked first, Arabic or English column names) and exported. New Customers guide.
-- **Plans and prices in Trik HQ** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): the plans (Starter, Growth, Pro) live in the database and the Owner
-  edits price, bundle, overage, people, WhatsApp numbers, daily broadcast limit, yearly discount, names (Arabic and
-  English), order and on sale or hidden, with a review of the changes, a fresh code and an audit entry
-  (`platform.plans.manage`, Owner only). A change applies to new subscriptions and renewals; a running term keeps the
-  terms it started with. A new HQ guide page, Plans and prices.
-- **Daily broadcast limit per plan** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): Starter 10,000, Growth 50,000, Pro 250,000 campaign messages a day
-  (50,000 without a plan or with billing off); an HQ limit for the workspace still wins; the day is the workspace's
-  (midnight in its time zone, was UTC). The campaign review shows the limit and where it comes from.
-- **Campaigns continue tomorrow** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): a campaign bigger than what is left of today's limit sends what fits and the
-  rest on the next days, in parts ("Part 1 of 2: the rest sends tomorrow"), after quiet hours for marketing and with
-  consent checked again for each part. The seller can cancel the remaining parts. Only a limit of 0 still refuses.
-- **Inbox tools screens** ([#548](https://github.com/abdo-shrief270/trik/pull/548)): a Note mode in the composer,
-  `@` mentions, `/` quick replies, a warning when a teammate replied first, filters and saved views, snooze, tags,
-  priority, bulk actions and new keyboard shortcuts (M, E, S, T, P, X); Settings has Quick replies and Tags pages, and
-  a new Quick replies guide.
-- **Team and hours screens** (API in [#544](https://github.com/abdo-shrief270/trik/pull/544)): Settings › Team & hours
-  (working hours and closures, welcome and away messages, automatic assignment, automatic away, response targets,
-  teams, and a live team panel with status, load, shift and capacity), a status control (online, away, offline) with
-  a heartbeat, a team filter, an Overdue filter and badge and "Move to a team" in the inbox, the assignment history
-  of a conversation, a Response times card on Results, masked phone numbers handled for roles that don't see them,
-  and a new Team and working hours guide.
-- **Team, working hours and smart assignment** ([#544](https://github.com/abdo-shrief270/trik/pull/544), API): teams
-  (queues) on conversations, agent status (online, away, offline, with auto-away) and capacity, working hours and
-  closures, welcome and away messages, assignment by round-robin or least-busy, response-time targets with overdue
-  alerts, and an assignment timeline. Everything automatic is off by default.
-- **Data masking** ([#544](https://github.com/abdo-shrief270/trik/pull/544)): customers' phone numbers and emails are
-  masked (`+2010••••5678`) for people without `contacts.pii.view` (marketer, read-only and custom roles without it).
-- **Contacts core** ([#547](https://github.com/abdo-shrief270/trik/pull/547), API): a unified customer profile (custom
-  attributes, language, email), customer value and tier, risk flags (manual, refusals, a high-risk open order), a block
-  list (nothing automatic reaches a blocked customer: confirmations, courier updates, welcome/away messages,
-  campaigns; a person's own reply still goes out), a merged activity timeline, CSV import (Arabic or English headers,
-  UTF-8/UTF-16/Windows-1256, dry run) and export (owners and admins, 72 hours), and the inbox customer panel. Behind
-  the `contacts` feature flag, on everywhere. Phones and emails follow the data masking.
-- Owners and admins can delete anyone's internal note (`inbox.notes.delete_any`, audited with the note's author); only
-  the author edits a note ([#552](https://github.com/abdo-shrief270/trik/pull/552)).
-
-### Changed
-- Campaigns over today's limit start in steps ([#557](https://github.com/abdo-shrief270/trik/pull/557)): the audience is written a chunk per transaction while the
-  campaign stays scheduled, then today's part is queued in one short transaction, so other campaigns no longer wait on
-  a big start. A campaign shows how many recipients were left out of later parts (`parts.skipped_recipients`).
-- After a subscription is cancelled or expires, the daily broadcast limit is the lower of the default and the last
-  plan's limit ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
-- Owner decisions of 2026-12-14 ([#552](https://github.com/abdo-shrief270/trik/pull/552)):
-  - a STOP now ends every broadcast, marketing and utility ([#127](https://github.com/abdo-shrief270/trik/issues/127));
-    order confirmations, address requests and shipping updates for the customer's own orders still go out; review
-    requests don't. Customers who wrote STOP before keep only marketing revoked (they were already left out of
-    utility campaigns);
-  - people whose language was never set get their browser's language once, on their next sign-in or app load; a
-    choice is never changed;
-  - snoozed chats don't count in the unread badge until they wake, and the badge updates when the snooze ends;
-  - address capture in chat is off for workspaces that never saved their confirmation settings, and for new ones;
-    workspaces whose settings were saved keep what they had (the confidence line stays 60);
-  - WhatsApp webhooks accept up to 5 MiB, at the edge and in the app (Meta batches changes); the other webhooks stay
-    at 1 MiB;
-  - Arabic copy writes "WhatsApp" in Latin letters everywhere, and HQ calls Trik's staff "فريق تريك".
-
-### Fixed
-- **Review nits** ([#559](https://github.com/abdo-shrief270/trik/pull/559)): the Team & hours title showed twice on a phone; "Copy to all days" now asks first; "Later today"
-  is never offered at or after 22:00; a reply sent anyway stays forced when retried; import preview rows with the same
-  phone no longer share a key.
-- Contact and consent CSV imports read quoted cells over several lines as one row ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
-- The timeline's order, contact-activity and notes queries name the workspace, not only through row-level security
-  ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
-- Importing 50,000 consent numbers took minutes on stale statistics; it now reads the latest consents in one pass
-  ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
+#### Dependencies
+- Minor and patch updates of the API, the seller app and Trik HQ, the landing and the status page (#569, #595, #596, #597,
+  #602).
 
 ## [1.6.0] - 2026-12-14
 

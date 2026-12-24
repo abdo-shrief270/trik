@@ -192,6 +192,7 @@ describe('the list and the library', () => {
     expect(statusKey('approved')).toBe('approved')
     expect(statusKey('something_new')).toBe('unknown')
     expect(isLocked({ status: 'pending' })).toBe(true)
+    expect(isLocked({ status: 'flagged' })).toBe(true) // the API answers 409 to any change of it
     expect(isLocked({ status: 'rejected' })).toBe(false)
     for (const locale of [ar, en]) for (const s of ['draft', 'pending', 'approved', 'rejected', 'paused', 'disabled', 'flagged', 'in_appeal', 'unknown']) expect((locale.whatsapp.manager.status as Record<string, string>)[s]).toBeTruthy()
   })

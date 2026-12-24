@@ -1,57 +1,33 @@
 <script setup lang="ts">
-import type { components } from '~/types/api'
-import { orderTone } from '../../../inbox/utils/inbox'
 import { attributePatch, attributeText, attributeValueError, isMasked, manualFlag, shownPhone, type ContactProfile } from '../../utils/customers'
 
-type Order = components['schemas']['Order']
-
 /**
- * A customer's profile (#73): who they are, what they are worth (#74), their risk flags (#79) and block (#72),
- * their messaging consent, their latest orders and everything that happened with them (#77). The team edits the
- * name, email, language and the workspace's custom fields; the phone never changes.
+ * A customer's page (W11; #73): who they are, what they are worth (#74), their orders, the team's notes, everything
+ * that happened with them (#77), their consent, risk flags (#79), block (#72), conversation and possible duplicate.
+ * The team edits the name, email, language and the workspace's custom fields; the phone never changes.
  */
 const { t, locale } = useI18n()
 const route = useRoute()
 const toast = useToast()
-const confirm = useConfirm()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
-const { timeZone } = useWorkspaceSettings()
+const when = useWhen()
 const { defs, reload: reloadDefs } = useContactAttributes()
 
 const id = computed(() => String(route.params.id ?? ''))
-const profile = ref<ContactProfile | null>(null)
-const loading = ref(true)
-const error = ref<ApiError | null>(null)
 const timelineKey = ref(0)
+const wide = useBreakpoint('lg')
 
 const allowed = computed(() => can('contacts.contacts.view'))
-const mayEdit = computed(() => can('contacts.contacts.update'))
-const mayBlock = computed(() => can('contacts.contacts.block'))
+const mayEdit = computed(() => can('contacts.contacts.update') && !session.suspended)
+const mayBlock = computed(() => can('contacts.contacts.block') && !session.suspended)
 const mayChat = computed(() => can('inbox.conversations.view'))
-const mayOrders = computed(() => can('orders.orders.view'))
+const { profile, loading, error, load } = useCustomerProfile(() => id.value, () => allowed.value)
 
 const name = computed(() => profile.value?.name || t('contacts.noName'))
-useHead({ title: () => `${profile.value ? name.value : t('nav.contacts')} · ${t('brand.name')}` })
+useHead({ title: () => `${profile.value ? name.value : t('customers.title')} · ${t('brand.name')}` })
 
-async function load() {
-  if (!allowed.value) return
-  loading.value = true
-  error.value = null
-  const contact = id.value
-  try {
-    const data = (await call(useApi().GET('/contacts/{contact}', { params: { ...inWorkspace(), path: { contact } } }))).data
-    if (id.value !== contact) return
-    profile.value = data
-  } catch (e) {
-    if (id.value !== contact) return
-    profile.value = null
-    error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
-  } finally {
-    if (id.value === contact) loading.value = false
-  }
-}
-watch([id, () => session.workspaceId, allowed], () => { void load(); void reloadDefs() }, { immediate: true })
+watch([() => session.workspaceId, allowed], () => void reloadDefs(), { immediate: true })
 
 /** A change the team made: the page shows the answer, and the activity reads it again. */
 function apply(next: ContactProfile | null) {
@@ -61,31 +37,25 @@ function apply(next: ContactProfile | null) {
   return true
 }
 
-// ---- the team (names in the activity) and the latest orders ----------------------------------------------------------
-const { data: members } = useAsyncData(() => `contact-members:${session.workspaceId}`, async () => {
-  try {
-    return (await call(useApi().GET('/workspace/members', { params: { ...inWorkspace(), query: { per_page: 100 } } }))).data ?? []
-  } catch {
-    return []
-  }
-}, { default: () => [], watch: [() => session.workspaceId] })
-const people = computed(() => members.value.map((m) => ({ id: m.user_id, name: m.name })))
-
-const orders = ref<Order[] | null>(null)
-const ordersFailed = ref(false)
-async function loadOrders() {
-  orders.value = null
-  ordersFailed.value = false
-  if (!mayOrders.value || !id.value) return
-  const contact = id.value
-  try {
-    const res = await call(useApi().GET('/orders', { params: { ...inWorkspace(), query: { contact_id: contact, per_page: 5 } } }))
-    if (id.value === contact) orders.value = (res.data ?? []).slice(0, 5)
-  } catch {
-    if (id.value === contact) ordersFailed.value = true
-  }
+/** After a merge this customer may be the one that went into the other: their page is gone, the kept one opens. */
+function merged(keeper: string) {
+  if (keeper !== id.value) return void navigateTo(`/contacts/${keeper}`, { replace: true })
+  void load()
+  timelineKey.value++
 }
-watch([id, mayOrders, () => session.workspaceId], loadOrders, { immediate: true })
+
+// ---- the team (names in the notes and the activity) ----
+const { members, nameOf } = useInboxPeople()
+const people = computed(() => members.value.flatMap((m) => (m.user_id && m.name ? [{ id: m.user_id, name: m.name }] : [])))
+
+// ---- the conversation: its tags and who holds it ----
+const { conversation, mayTag, saving: tagging, setTags } = useCustomerConversation(() => profile.value?.conversations[0]?.id)
+const { tags, reload: reloadTags } = useInboxTags()
+const picking = ref(false)
+async function applyTags(ids: string[]) {
+  picking.value = false
+  await setTags(ids)
+}
 
 // ---- phone: copy and call, only for a number shown in full (#85) ------------------------------------------------------
 const masked = computed(() => isMasked(profile.value?.phone))
@@ -159,24 +129,9 @@ async function save() {
   }
 }
 
-// ---- block and flag --------------------------------------------------------------------------------------------------
-const actions = useContactActions(() => profile.value?.id)
-const dialogMode = ref<'block' | 'flag'>('block')
-const dialogOpen = ref(false)
-function ask(mode: 'block' | 'flag') {
-  dialogMode.value = mode
-  dialogOpen.value = true
-}
-async function submitDialog(reason: string) {
-  if (apply(await (dialogMode.value === 'block' ? actions.block(reason) : actions.flag(reason)))) dialogOpen.value = false
-}
-async function unblock() {
-  apply(await actions.unblock())
-}
-async function unflag() {
-  if (!(await confirm({ title: t('customers.flag.removeTitle'), body: t('customers.flag.removeBody'), confirmLabel: t('customers.flag.remove'), tone: 'danger' }))) return
-  apply(await actions.unflag())
-}
+// ---- block, flag, merge (the dialogs of W62 and W63) ----
+const blocking = ref(false)
+const flagging = ref(false)
 const manual = computed(() => manualFlag(profile.value?.flags))
 
 const languageOptions = computed(() => [{ value: '', label: t('customers.profile.languageNone') }, { value: 'ar', label: t('customers.profile.languages.ar') }, { value: 'en', label: t('customers.profile.languages.en') }])
@@ -188,149 +143,156 @@ const attributeShown = (key: string) => {
   if (def?.type === 'number' && typeof v === 'number') return formatNumber(v, locale.value, { maximumFractionDigits: 6 })
   return String(v)
 }
-const date = (iso: string | null | undefined) => formatDate(iso, locale.value, 'medium', timeZone.value) || '—'
+const date = (iso: string | null | undefined) => when(iso) || '—'
 </script>
 
 <template>
-  <UiPage width="page">
-    <template v-if="permsLoaded && !allowed">
-      <UiPageHeader :title="t('nav.contacts')" />
-      <UiCard><UiEmptyState icon="eyeOff" :title="t('contacts.noAccess.title')" :body="t('contacts.noAccess.body')" /></UiCard>
+  <UiFrame :side-label="t('customers.menu')">
+    <template #side><CustomersSide current="all" /></template>
+    <template #topbar>
+      <NuxtLink to="/contacts" class="relative inline-flex items-center gap-1 text-muted hit-44 hover:text-ink"><UiIcon name="arrowStart" :size="14" />{{ t('customers.title') }}</NuxtLink>
+      <span class="text-muted max-md:hidden" aria-hidden="true">/</span>
+      <h1 class="min-w-0 truncate font-display text-h1 font-bold tracking-[-0.01em] max-md:basis-full max-md:text-h2"><bdi>{{ profile ? name : t('customers.profile.title') }}</bdi></h1>
+      <span v-if="profile" class="flex flex-wrap items-center gap-1.5">
+        <ContactTierBadge v-if="profile.value" :tier="profile.value.tier" />
+        <UiChip v-if="profile.blocked" tone="bad" icon="ban">{{ t('customers.blocked.badge') }}</UiChip>
+        <ContactFlagList v-if="profile.flags.length" :flags="profile.flags" compact />
+      </span>
+      <div v-if="profile" class="ms-auto flex items-center gap-2 max-md:hidden">
+        <UiHelp :title="t('customers.title')" :text="t('customers.profile.help')" :href="helpUrl('customers', locale)" />
+        <UiButton v-if="mayEdit" size="sm" variant="secondary" data-edit @click="startEdit"><UiIcon name="edit" :size="14" />{{ t('customers.profile.edit') }}</UiButton>
+        <UiButton v-if="mayEdit" size="sm" variant="secondary" data-flag @click="flagging = true"><UiIcon name="flag" :size="14" />{{ t(manual ? 'customers.flag.remove' : 'customers.flag.short') }}</UiButton>
+        <UiButton v-if="mayBlock" size="sm" :variant="profile.blocked ? 'secondary' : 'danger-quiet'" data-block @click="blocking = true"><UiIcon name="ban" :size="14" />{{ t(profile.blocked ? 'customers.block.undo' : 'customers.block.action') }}</UiButton>
+        <UiButton v-if="mayChat && chat" size="sm" :to="`/inbox?c=${chat.id}`"><UiIcon name="chat" :size="14" />{{ t('customers.openChat') }}</UiButton>
+      </div>
+      <div v-if="profile && (mayEdit || mayBlock)" class="ms-auto flex items-center gap-1 md:hidden">
+        <UiButton v-if="mayEdit" icon="edit" variant="ghost" :label="t('customers.profile.edit')" data-edit @click="startEdit" />
+        <UiMenu :label="t('customers.more')" placement="end">
+          <template #trigger="{ toggle, attrs }"><UiButton icon="more" variant="ghost" :label="t('customers.more')" v-bind="attrs" @click="toggle" /></template>
+          <template #default="{ close }">
+            <UiMenuItem v-if="mayEdit" icon="flag" @click="close(); flagging = true">{{ t(manual ? 'customers.flag.remove' : 'customers.flag.action') }}</UiMenuItem>
+            <UiMenuItem v-if="mayBlock" icon="ban" :tone="profile.blocked ? 'default' : 'danger'" @click="close(); blocking = true">{{ t(profile.blocked ? 'customers.block.undo' : 'customers.block.action') }}</UiMenuItem>
+          </template>
+        </UiMenu>
+      </div>
     </template>
 
+    <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('contacts.noAccess.title')" :body="t('contacts.noAccess.body')" />
+    <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
     <template v-else-if="error">
-      <UiPageHeader :title="t('customers.profile.title')" back-to="/contacts" :back-label="t('nav.contacts')" />
-      <UiCard>
-        <UiEmptyState v-if="error.status === 404" icon="user" :title="t('customers.profile.notFoundTitle')" :body="t('customers.profile.notFoundBody')">
-          <UiButton to="/contacts" variant="secondary" size="sm">{{ t('customers.profile.backToList') }}</UiButton>
-        </UiEmptyState>
-        <UiErrorState v-else :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" :retrying="loading" support-to="/support" @retry="load" />
-      </UiCard>
+      <UiProblemState v-if="error.status === 404" kind="not-found" centered class="m-auto" :title="t('customers.profile.notFoundTitle')" :body="t('customers.profile.notFoundBody')">
+        <UiButton to="/contacts" variant="secondary" size="sm">{{ t('customers.profile.backToList') }}</UiButton>
+      </UiProblemState>
+      <UiErrorState v-else class="m-auto" centered :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" :retrying="loading" support-to="/support" @retry="load" />
     </template>
 
     <template v-else-if="!profile">
-      <UiPageHeader :title="t('customers.profile.title')" back-to="/contacts" :back-label="t('nav.contacts')" />
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]" aria-hidden="true">
-        <div class="space-y-6"><UiSkeleton class="h-44 w-full !rounded-card" /><UiSkeleton class="h-72 w-full !rounded-card" /></div>
+      <div class="grid gap-4 px-gutter py-4 lg:grid-cols-[minmax(0,1fr)_20rem] desk:grid-cols-[minmax(0,1fr)_21rem]" aria-hidden="true">
+        <div class="space-y-4"><UiSkeleton class="h-20 w-full !rounded-card" /><UiSkeleton class="h-72 w-full !rounded-card" /></div>
         <UiSkeleton class="h-80 w-full !rounded-card" />
       </div>
       <p class="sr-only" role="status">{{ t('ui.loading') }}</p>
     </template>
 
     <template v-else>
-      <UiPageHeader :title="name" back-to="/contacts" :back-label="t('nav.contacts')" :help-href="helpUrl('customers', locale)">
-        <template #badge>
-          <ContactTierBadge v-if="profile.value" :tier="profile.value.tier" />
-          <UiBadge v-if="profile.blocked" tone="danger"><UiIcon name="ban" :size="12" />{{ t('customers.blocked.badge') }}</UiBadge>
-          <ContactFlagList v-if="profile.flags.length" :flags="profile.flags" compact />
-        </template>
-        <template #actions>
-          <UiButton v-if="mayChat && chat" :to="`/inbox?c=${chat.id}`"><UiIcon name="inbox" :size="16" />{{ t('customers.openChat') }}</UiButton>
-          <UiButton v-if="mayEdit" variant="secondary" data-edit @click="startEdit">{{ t('customers.profile.edit') }}</UiButton>
-          <UiButton v-if="mayBlock && !profile.blocked" variant="secondary" data-block @click="ask('block')"><UiIcon name="ban" :size="16" />{{ t('customers.block.action') }}</UiButton>
-        </template>
-        <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-body">
-          <bdi dir="ltr" class="font-semibold tabular-nums">{{ shownPhone(profile.phone, formatPhone) }}</bdi>
-          <template v-if="!masked">
-            <UiButton icon="copy" variant="ghost" size="sm" :label="t('customers.profile.copyPhone')" @click="copyPhone" />
-            <a :href="`tel:+${profile.phone.replace(/\D/g, '')}`" class="relative inline-flex h-9 items-center gap-1.5 rounded-control px-2 text-sm font-semibold text-indigo hit-44 hover:bg-ink/5 md:hidden"><UiIcon name="phone" :size="15" />{{ t('customers.profile.call') }}</a>
-          </template>
-          <span v-else class="inline-flex items-center gap-1 text-caption text-muted"><UiIcon name="eyeOff" :size="14" />{{ t('customers.profile.masked') }}</span>
-        </p>
-      </UiPageHeader>
-
-      <UiAlert v-if="profile.blocked" tone="danger" icon="ban" class="mb-6" :title="t('customers.blocked.title')">
-        {{ t('customers.blocked.body', { when: date(profile.blocked.at) }) }}
-        <span v-if="profile.blocked.reason" class="mt-1 block" dir="auto">{{ t('customers.blocked.reason', { reason: profile.blocked.reason }) }}</span>
-        <template v-if="mayBlock" #action><UiButton size="sm" variant="secondary" :loading="actions.busy.value === 'unblock'" @click="unblock">{{ t('customers.block.undo') }}</UiButton></template>
-      </UiAlert>
-
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div class="min-w-0 space-y-6">
-          <UiCard :title="t('customers.value.title')" :description="profile.value ? t('customers.value.sub') : undefined">
-            <template v-if="profile.value">
-              <ContactValueStats :value="profile.value" />
-              <p v-if="profile.value.first_order_at" class="mt-3 text-caption text-muted">
-                {{ t('customers.value.firstOrder', { when: date(profile.value.first_order_at) }) }} · {{ t('customers.value.lastOrder', { when: date(profile.value.last_order_at) }) }}
-              </p>
-            </template>
-            <p v-else class="text-body text-muted">{{ t('customers.value.hidden') }}</p>
-          </UiCard>
-
-          <UiCard v-if="mayOrders" :title="t('customers.orders.title')" flush>
-            <template v-if="!masked && orders?.length" #actions>
-              <UiButton :to="{ path: '/orders', query: { phone: profile.phone } }" variant="ghost" size="sm">{{ t('customers.orders.all') }}</UiButton>
-            </template>
-            <p v-if="ordersFailed" class="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6 text-body text-muted">{{ t('customers.orders.failed') }}<UiButton variant="secondary" size="sm" @click="loadOrders">{{ t('ui.error.retry') }}</UiButton></p>
-            <div v-else-if="orders === null" class="px-5 py-4 sm:px-6"><UiSkeleton class="h-20 w-full" /></div>
-            <p v-else-if="!orders.length" class="px-5 py-4 sm:px-6 text-body text-muted">{{ t('customers.orders.none') }}</p>
-            <ul v-else class="divide-y divide-line">
-              <li v-for="o in orders" :key="o.id">
-                <NuxtLink :to="`/orders/${o.id}`" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 sm:px-6 hover:bg-paper">
-                  <span class="font-semibold" dir="ltr">#{{ orderNo(o.number) }}</span>
-                  <UiBadge :tone="orderTone(o.status)"><BrandMark v-if="o.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${o.status}`) }}</UiBadge>
-                  <span class="flex-1" />
-                  <bdi class="font-semibold tabular-nums">{{ formatMoney(o.total, locale) }}</bdi>
-                  <span class="text-caption text-muted">{{ date(o.placed_at) }}</span>
-                </NuxtLink>
-              </li>
-            </ul>
-          </UiCard>
-
-          <UiCard :title="t('customers.timeline.title')" :description="t('customers.timeline.sub')">
-            <ContactTimeline :contact-id="profile.id" :refresh-key="timelineKey" :members="people" />
-          </UiCard>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-gutter py-3 max-md:border-0">
+        <UiAvatar :id="profile.id" :name="name" size="lg" />
+        <div class="min-w-0 flex-1">
+          <p class="flex flex-wrap items-center gap-x-1.5">
+            <bdi dir="ltr" class="font-semibold tabular-nums">{{ shownPhone(profile.phone, formatPhone) }}</bdi>
+            <UiButton v-if="!masked" icon="copy" variant="ghost" size="sm" :label="t('customers.profile.copyPhone')" @click="copyPhone" />
+            <span v-else class="inline-flex items-center gap-1 text-caption text-muted"><UiIcon name="eyeOff" :size="14" />{{ t('customers.profile.masked') }}</span>
+          </p>
+          <p class="text-caption text-muted">{{ [conversation?.channel ? t(`customers.channel.${conversation.channel}`) : '', t('customers.profile.since', { when: date(profile.first_seen_at) }), profile.last_seen_at ? t('customers.conversations.last', { when: relativeTime(profile.last_seen_at, locale) }) : t('customers.profile.neverWrote')].filter(Boolean).join(' · ') }}</p>
         </div>
-
-        <div class="min-w-0 space-y-6">
-          <UiCard :title="t('customers.profile.details')">
-            <template v-if="mayEdit" #actions><UiButton variant="ghost" size="sm" @click="startEdit">{{ t('customers.profile.edit') }}</UiButton></template>
-            <dl class="space-y-3 text-body">
-              <div class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.col.email') }}</dt><dd class="min-w-0 text-end"><bdi v-if="profile.email" dir="ltr" class="break-all">{{ profile.email }}</bdi><span v-else class="text-muted">—</span></dd></div>
-              <div class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.profile.language') }}</dt><dd class="text-end">{{ profile.language ? t(`customers.profile.languages.${profile.language}`) : '—' }}</dd></div>
-              <div class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.profile.firstSeen') }}</dt><dd class="text-end">{{ date(profile.first_seen_at) }}</dd></div>
-              <div class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.profile.lastSeen') }}</dt><dd class="text-end">{{ profile.last_seen_at ? relativeTime(profile.last_seen_at, locale) : t('customers.profile.neverWrote') }}</dd></div>
-              <div v-for="d in defs" :key="d.key" class="flex items-start justify-between gap-3">
-                <dt class="text-muted" dir="auto">{{ d.label }}</dt>
-                <dd class="min-w-0 text-end"><bdi v-if="attributeShown(d.key)" class="break-words">{{ attributeShown(d.key) }}</bdi><span v-else class="text-muted">—</span></dd>
-              </div>
-            </dl>
-            <p v-if="!defs.length && can('contacts.attributes.manage')" class="mt-4 text-caption text-muted">
-              {{ t('customers.fields.noneYet') }} <NuxtLink to="/settings/custom-fields" class="font-semibold text-indigo hover:underline">{{ t('customers.fields.add') }}</NuxtLink>
-            </p>
-          </UiCard>
-
-          <UiCard :title="t('customers.flags.title')">
-            <template #help><UiHelp :title="t('customers.flags.title')" :text="t('customers.flags.help')" :href="helpUrl('customer-flags', locale)" /></template>
-            <ContactFlagList v-if="profile.flags.length" :flags="profile.flags">
-              <template #default="{ flag }"><UiButton v-if="flag.code === 'manual' && mayEdit" icon="trash" variant="ghost" size="sm" :label="t('customers.flag.remove')" :loading="actions.busy.value === 'unflag'" @click="unflag" /></template>
-            </ContactFlagList>
-            <p v-else class="text-body text-muted">{{ t('customers.flags.none') }}</p>
-            <UiButton v-if="mayEdit && !manual" class="mt-4" variant="secondary" size="sm" data-flag @click="ask('flag')"><UiIcon name="flag" :size="15" />{{ t('customers.flag.action') }}</UiButton>
-          </UiCard>
-
-          <UiCard v-if="profile.consent" flush>
-            <ContactConsent :contact-id="profile.id" class="!border-b-0" />
-          </UiCard>
-
-          <UiCard v-if="mayChat" :title="t('customers.conversations.title')" flush>
-            <p v-if="!profile.conversations.length" class="px-5 py-4 sm:px-6 text-body text-muted">{{ t('customers.conversations.none') }}</p>
-            <ul v-else class="divide-y divide-line">
-              <li v-for="c in profile.conversations" :key="c.id">
-                <NuxtLink :to="`/inbox?c=${c.id}`" class="flex items-center gap-3 px-5 py-3 sm:px-6 hover:bg-paper">
-                  <UiIcon name="inbox" :size="16" class="text-muted" />
-                  <span class="min-w-0 flex-1">
-                    <span class="block text-body font-semibold">{{ t(`customers.conversations.${c.status}`) }}</span>
-                    <span class="block text-caption text-muted">{{ t('customers.conversations.last', { when: relativeTime(c.last_message_at, locale) }) }}</span>
-                  </span>
-                  <UiBadge v-if="c.unread_count" :count="c.unread_count" tone="indigo" /><span v-if="c.unread_count" class="sr-only">{{ t('customers.conversations.unread') }}</span>
-                  <UiIcon name="chevronRight" :size="16" class="text-muted" />
-                </NuxtLink>
-              </li>
-            </ul>
-          </UiCard>
+        <div v-if="conversation?.tags?.length || mayTag" class="flex flex-wrap items-center gap-1.5 max-md:basis-full" role="group" :aria-label="t('inbox.tags.label')">
+          <InboxTagChip v-for="tag in conversation?.tags" :key="tag.id" :tag="tag" />
+          <UiButton v-if="mayTag" size="sm" variant="ghost" :loading="tagging" data-add-tag @click="picking = true"><UiIcon name="plus" :size="14" />{{ t(conversation?.tags?.length ? 'customers.tags.change' : 'customers.tags.add') }}</UiButton>
         </div>
       </div>
+
+      <div class="px-gutter py-4">
+        <UiAlert v-if="profile.blocked" tone="danger" icon="ban" class="mb-4" :title="t('customers.blocked.title')">
+          {{ t('customers.blocked.body', { when: date(profile.blocked.at) }) }}
+          <span v-if="profile.blocked.reason" class="mt-1 block"><bdi>{{ t('customers.blocked.reason', { reason: profile.blocked.reason }) }}</bdi></span>
+          <template v-if="mayBlock" #action><UiButton size="sm" variant="secondary" @click="blocking = true">{{ t('customers.block.undo') }}</UiButton></template>
+        </UiAlert>
+
+        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start desk:grid-cols-[minmax(0,1fr)_21rem]">
+          <div class="min-w-0 space-y-4">
+            <ContactValueStats v-if="profile.value" :value="profile.value" />
+            <p v-else class="rounded-card border border-line px-4 py-3 text-muted">{{ t('customers.value.hidden') }}</p>
+
+            <CustomerOrders :contact-id="profile.id" :total="profile.value?.counts.orders ?? null" :phone="masked ? null : profile.phone" />
+            <template v-if="wide">
+              <CustomerNotes v-if="mayChat && chat" :conversation-id="chat.id" :people="people" @added="timelineKey++" />
+              <UiCard :title="t('customers.timeline.title')"><ContactTimeline :contact-id="profile.id" :refresh-key="timelineKey" :members="people" /></UiCard>
+            </template>
+          </div>
+
+          <div class="min-w-0 space-y-4">
+            <UiCard :title="t('customers.profile.details')">
+              <template v-if="mayEdit" #actions><button type="button" class="relative text-caption font-medium text-indigo hit-44 hover:underline" @click="startEdit">{{ t('customers.profile.edit') }}</button></template>
+              <dl class="space-y-2.5">
+                <div class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.col.email') }}</dt><dd class="min-w-0 text-end"><bdi v-if="profile.email" dir="ltr" class="break-all">{{ profile.email }}</bdi><span v-else class="text-muted">—</span></dd></div>
+                <div class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.profile.language') }}</dt><dd class="text-end">{{ profile.language ? t(`customers.profile.languages.${profile.language}`) : '—' }}</dd></div>
+                <div class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.profile.firstSeen') }}</dt><dd class="text-end">{{ date(profile.first_seen_at) }}</dd></div>
+                <template v-if="profile.value?.first_order_at">
+                  <div class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.value.firstOrderAt') }}</dt><dd class="text-end">{{ date(profile.value.first_order_at) }}</dd></div>
+                  <div class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.value.lastOrderAt') }}</dt><dd class="text-end">{{ date(profile.value.last_order_at) }}</dd></div>
+                </template>
+                <div v-if="nameOf(conversation?.assignee_id)" class="flex items-start justify-between gap-3"><dt class="text-muted">{{ t('customers.profile.owner') }}</dt><dd class="text-end"><bdi>{{ nameOf(conversation?.assignee_id) }}</bdi></dd></div>
+                <div v-for="d in defs" :key="d.key" class="flex items-start justify-between gap-3">
+                  <dt class="text-muted"><bdi>{{ d.label }}</bdi></dt>
+                  <dd class="min-w-0 text-end"><bdi v-if="attributeShown(d.key)" class="break-words">{{ attributeShown(d.key) }}</bdi><span v-else class="text-muted">—</span></dd>
+                </div>
+              </dl>
+              <p v-if="!defs.length && can('contacts.attributes.manage')" class="mt-3 text-caption text-muted">
+                {{ t('customers.fields.noneYet') }} <NuxtLink to="/settings/custom-fields" class="font-medium text-indigo hover:underline">{{ t('customers.fields.add') }}</NuxtLink>
+              </p>
+            </UiCard>
+
+            <div v-if="profile.consent" class="overflow-hidden rounded-card border border-line"><ContactConsent :contact-id="profile.id" class="!border-b-0" /></div>
+
+            <UiCard :title="t('customers.flags.title')">
+              <template #help><UiHelp :title="t('customers.flags.title')" :text="t('customers.flags.help')" :href="helpUrl('customer-flags', locale)" /></template>
+              <template v-if="mayEdit" #actions><UiButton variant="secondary" size="sm" @click="flagging = true"><UiIcon name="flag" :size="14" />{{ t(manual ? 'customers.flag.remove' : 'customers.flag.action') }}</UiButton></template>
+              <ContactFlagList v-if="profile.flags.length" :flags="profile.flags" />
+              <p v-else class="text-muted">{{ t('customers.flags.none') }}</p>
+            </UiCard>
+
+            <section v-if="mayChat" class="overflow-hidden rounded-card border border-line" :aria-label="t('customers.conversations.title')">
+              <h2 class="px-4 pt-3 font-semibold">{{ t('customers.conversations.title') }}</h2>
+              <p v-if="!profile.conversations.length" class="px-4 pt-1 pb-3 text-muted">{{ t('customers.conversations.none') }}</p>
+              <ul v-else class="divide-y divide-line-soft py-1">
+                <li v-for="c in profile.conversations" :key="c.id">
+                  <NuxtLink :to="`/inbox?c=${c.id}`" class="block px-4 py-2 hover:bg-surface-hover">
+                    <span class="flex items-center gap-2">
+                      <UiIcon name="chat" :size="15" class="text-muted" />
+                      <span class="min-w-0 flex-1 truncate">{{ t(`customers.conversations.${c.status}`) }}<span v-if="c.id === conversation?.id && nameOf(conversation.assignee_id)" class="text-caption text-muted"> · <bdi>{{ nameOf(conversation.assignee_id) }}</bdi></span></span>
+                      <template v-if="c.unread_count"><UiBadge :count="c.unread_count" tone="indigo" /><span class="sr-only">{{ t('customers.conversations.unread') }}</span></template>
+                      <span class="text-caption text-muted">{{ sentenceStart(relativeTime(c.last_message_at, locale)) }}</span>
+                    </span>
+                    <span v-if="c.id === conversation?.id && conversation.last_message?.preview" class="mt-1 block truncate text-caption text-muted"><bdi>{{ conversation.last_message.preview }}</bdi></span>
+                  </NuxtLink>
+                </li>
+              </ul>
+            </section>
+
+            <CustomerDuplicate :contact="profile" @merged="merged" />
+            <!-- one column: who they are comes before what happened (W11-M) -->
+            <template v-if="!wide">
+              <CustomerNotes v-if="mayChat && chat" :conversation-id="chat.id" :people="people" @added="timelineKey++" />
+              <UiCard :title="t('customers.timeline.title')"><ContactTimeline :contact-id="profile.id" :refresh-key="timelineKey" :members="people" /></UiCard>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <UiBottomBar v-if="!masked || (mayChat && chat)" phone-only :label="t('customers.more')">
+        <UiButton v-if="mayChat && chat" size="lg" :to="`/inbox?c=${chat.id}`" class="order-last"><UiIcon name="chat" :size="16" />{{ t('customers.openChat') }}</UiButton>
+        <a v-if="!masked" :href="`tel:+${profile.phone.replace(/\D/g, '')}`" class="inline-flex h-11 items-center justify-center gap-1.5 rounded-control border border-outline bg-surface px-4 font-medium"><UiIcon name="call" :size="16" />{{ t('customers.profile.call') }}</a>
+      </UiBottomBar>
 
       <UiModal v-model="editing" :title="t('customers.profile.editTitle')" size="md" :dismissible="!saving">
         <form id="contact-form" class="space-y-4" novalidate @submit.prevent="save">
@@ -353,7 +315,9 @@ const date = (iso: string | null | undefined) => formatDate(iso, locale.value, '
         </template>
       </UiModal>
 
-      <ContactReasonDialog v-model="dialogOpen" :mode="dialogMode" :name="name" :loading="actions.busy.value === dialogMode" @submit="submitDialog" />
+      <TagPicker v-if="mayTag" v-model="picking" :tags="tags" :selected="(conversation?.tags ?? []).map((x) => x.id)" :can-manage="can('inbox.tags.manage')" :busy="tagging" @apply="applyTags" @created="reloadTags" />
+      <CustomerBlockDialog v-model="blocking" :contact="profile" @done="apply" />
+      <CustomerFlagDialog v-model="flagging" :contact="profile" @done="apply" />
     </template>
-  </UiPage>
+  </UiFrame>
 </template>

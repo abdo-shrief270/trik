@@ -35,11 +35,13 @@ export const useSessionStore = defineStore('session', {
   actions: {
     /**
      * Only a 401 means "signed out". Anything else (rate limited, no network, the API down) is retried briefly, then
-     * left in `unavailable` and thrown: app.vue shows a "can't reach Trik" panel instead of the sign-in page.
+     * left in `unavailable` and thrown: app.vue shows a "can't reach Trik" panel instead of the sign-in page. Nothing is on
+     * the screen while this waits, so a server that asks for more than 2 seconds gets the panel at once: it counts down
+     * and comes back by itself when the server said.
      */
     async load(): Promise<void> {
       try {
-        const me = await withRetry(() => call(useApi().GET('/auth/me'), { quiet401: true }))
+        const me = await withRetry(() => call(useApi().GET('/auth/me'), { quiet401: true }), undefined, undefined, 2000)
         this.user = me.user ?? null
         this.workspaces = me.workspaces ?? []
         this.organizations = me.organizations ?? []

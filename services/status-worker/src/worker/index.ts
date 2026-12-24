@@ -33,7 +33,8 @@ export default {
     if (/\.[a-z0-9]+$/i.test(url.pathname) && !url.pathname.startsWith('/api/')) return withHeaders(await env.ASSETS.fetch(request), false)
 
     const cache = (caches as unknown as { default: Cache }).default // Cloudflare's edge cache (the DOM types don't know it)
-    const key = new Request(url.toString(), { method: 'GET' })
+    // by path only: no page or endpoint reads a query parameter, so `?anything` must not get past the cache to D1
+    const key = new Request(url.origin + pathOf(url), { method: 'GET' })
     const hit = await cache.match(key)
     if (hit) return hit
 
@@ -66,9 +67,14 @@ export async function check(env: Env, scheduledTime: number, fetcher: typeof fet
   if (minute % 60 === 0) await prune(env.DB, minute)
 }
 
+/** The path without the slashes at its end: what the answer depends on. */
+function pathOf(url: URL): string {
+  return url.pathname.replace(/\/+$/, '') || '/'
+}
+
 async function route(url: URL, env: Env): Promise<Response> {
   const now = Date.now()
-  const path = url.pathname.replace(/\/+$/, '') || '/'
+  const path = pathOf(url)
   if (path === '/api/summary.json') return json(await summary(env.DB, now))
   if (path === '/api/history.json') return json(await history(env.DB, now))
   if (path === '/api/incidents.json') return json(await incidents(env.DB))
@@ -84,7 +90,9 @@ async function route(url: URL, env: Env): Promise<Response> {
   const rest = lang === 'en' ? path.slice(3) || '/' : path
   const known = rest === '/' || rest === '/history' || /^\/incidents\/[0-9a-f-]{36}$/i.test(rest)
   const template = await (await env.ASSETS.fetch(new Request(new URL('/index.html', url)))).text()
-  return withHeaders(new Response(page(template, await summary(env.DB, now), lang), {
+  // the home page carries its 90 days too, so the bars are there before (and without) JavaScript
+  const html = page(template, await summary(env.DB, now), lang, { route: known ? rest : null, history: rest === '/' ? await history(env.DB, now) : null, now })
+  return withHeaders(new Response(html, {
     status: known ? 200 : 404,
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   }), true)

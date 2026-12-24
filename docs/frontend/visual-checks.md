@@ -12,11 +12,20 @@ pnpm visual                             # all three apps; or: make visual (from 
 
 | Command | What it does |
 |---|---|
-| `pnpm visual` | Builds the three apps (`pnpm generate` in each) and checks all of them: about 500 screenshots, 6 to 8 minutes |
+| `pnpm visual` | Builds the three apps (`pnpm generate` in each) and checks all of them: over 3,000 screenshots, most of them the seller app's. Use `--filter` while you work |
 | `pnpm visual web` (`admin`, `landing`) | One app |
 | `pnpm visual web --no-build` | Reuses the last `pnpm generate` of the app (faster; make sure it is not stale) |
 | `pnpm visual --filter 'sign-(in|up)'` | Only the screenshots whose path matches the regular expression (`web/sign-in-ar-390.png`) |
 | `pnpm visual --out <dir>` | Where the output goes. Default: `apps/web/tests/visual/output/` (ignored by git) |
+
+The seller app's build for these checks includes the kit preview pages (`/dev/kit`, `/dev/frame`, `/dev/motion`).
+The pages named in `ALSO` (`pages.mjs`) are also shot in the dark theme (`<page>.dark-…`) and at tablet width
+(1024 px, where the rail stays and the side and end panels fold): add a page there when you redraw it. The pages in `FITS`
+are also shot at 1280 px, where none of their tables may scroll sideways.
+The landing has no theme switch, so its dark pictures come from a browser whose device theme is dark.
+
+On a machine whose Chromium is not the build this Playwright version downloads (a cloud sandbox), point the run at
+the one that is there: `TRIK_CHROMIUM=/path/to/chrome pnpm visual`.
 
 Each app needs its dependencies installed (`pnpm install` in `apps/web`, `apps/admin`, `apps/landing`).
 
@@ -32,6 +41,8 @@ Each app needs its dependencies installed (`pnpm install` in `apps/web`, `apps/a
 | A field has no label | A visible input, select or textarea with no `<label>`, `aria-label`, `aria-labelledby` or `title`. A placeholder is not a label |
 | A failed submit loses the keyboard | For the forms submitted with mistakes (`*.invalid-*`): focus must be on the first invalid field, with exactly one alert on the page |
 | The page did not load | Navigation error or timeout |
+| The app never appeared | Every picture waits until Vue has mounted the app, the document has its language and there is text on the page; after 30 s without that the shot fails (and still keeps its picture). The same when the page is empty at the moment of the picture. A blank document has nothing to cut off and no unnamed control, so it used to pass, on a busy machine |
+| The page crashed | Nuxt swapped the page for its error page: its own 404 / 500, or the app's `error.vue` (the landing). It passes every layout check too. The pages in `EXPECTED_ERRORS` (`pages.mjs`: the landing's 404) must show theirs |
 
 A failure we already know about and have planned can be listed in `KNOWN_FAILURES` (`pages.mjs`) with its reason:
 it is still reported, but not counted. The list is empty today: keep it that way where you can, and delete an entry

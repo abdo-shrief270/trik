@@ -34,35 +34,93 @@ export function formatPercent(ratio: number | null | undefined, locale: string, 
   return new Intl.NumberFormat(intlLocale(locale), { style: 'percent', maximumFractionDigits }).format(ratio).replace(/[\u200e\u200f\u061c]/g, '')
 }
 
-/** "EGP 1,250" from minor units (piastres); whole amounts drop the decimals; null → "—". */
+/** How Arabic screens write a currency (as drawn). Any other one keeps its code: "USD 41.00". */
+const ARABIC_CURRENCY: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ' }
+
+/** Currencies with three digits after the point (ISO 4217, as the API's `Modules\Addresses\Domain\Currency`): 1250 is 1.250 KWD. */
+const THREE_DIGITS: ReadonlySet<string> = new Set(['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'LYD', 'IQD'])
+
+/** How many digits a currency has after the point: 3 for KWD, BHD, OMR and JOD, else 2. */
+export const currencyDigits = (currency?: string | null): number => (THREE_DIGITS.has(currency ?? '') ? 3 : 2)
+
+/** How many minor units make one of a currency: 100 piastres, 1,000 Kuwaiti fils. */
+export const minorPerUnit = (currency?: string | null): number => 10 ** currencyDigits(currency)
+
+/** Minor units as a plain number of pounds, dinars…, for a chart's scale or a sort: never for arithmetic that goes back to the API. */
+export const minorToMajor = (amount: number, currency?: string | null): number => amount / minorPerUnit(currency)
+
+/** A currency next to a field or in a column title: "ج.م" in Arabic, "EGP" in English. */
+export function currencyLabel(currency: string, locale: string): string {
+  return (locale === 'ar' && ARABIC_CURRENCY[currency]) || currency
+}
+
+/**
+ * Minor units (piastres) as money: "EGP 1,250" in English, "1,250 ج.م" in Arabic. Whole amounts drop the decimals, and
+ * any other has as many as its currency: "EGP 1,250.50", "KWD 1.250";
+ * null → "—". The Arabic form carries its own direction (invisible isolates), so the currency and a minus sign stay on
+ * the right side of the number inside `dir="ltr"` and next to Latin text too.
+ */
 export function formatMoney(money: { amount: number; currency: string } | null | undefined, locale: string): string {
   if (!money) return '—'
+  const digits = currencyDigits(money.currency)
+  const maximumFractionDigits = money.amount % minorPerUnit(money.currency) === 0 ? 0 : digits
+  const value = minorToMajor(money.amount, money.currency)
+  const label = currencyLabel(money.currency, locale)
+  if (label !== money.currency) {
+    const n = new Intl.NumberFormat('en-GB', { minimumFractionDigits: maximumFractionDigits, maximumFractionDigits }).format(value)
+    return `\u2067${money.amount < 0 ? `\u2066${n}\u2069` : n} ${label}\u2069`
+  }
+  // the code first in both languages, as the pages a shop's customer opens draw it
+  if (digits === 3) return `\u2066${label} ${new Intl.NumberFormat('en-GB', { minimumFractionDigits: maximumFractionDigits, maximumFractionDigits }).format(value)}\u2069`
   return new Intl.NumberFormat(intlLocale(locale), {
     style: 'currency',
     currency: money.currency,
     currencyDisplay: 'code',
-    maximumFractionDigits: money.amount % 100 === 0 ? 0 : 2,
-  }).format(money.amount / 100)
+    maximumFractionDigits,
+  }).format(value)
 }
 
-/** "14 Dec 2026" (`medium`), "14 December 2026" (`long`) or "14 Dec" (`short`); empty or invalid → "". */
+/** The clock of the screens: the shop's, set by the seller app (`useShopClock`). Nobody set one (Trik HQ, a shopper's page): the device's. */
+let clock: () => string | undefined = () => undefined
+
+/** Sets the clock that dates and times are shown on when no zone is given; what it returns takes it off again (not one set since). */
+export function setClock(zone: () => string | undefined): () => void {
+  clock = zone
+  return () => { if (clock === zone) clock = () => undefined }
+}
+
+/** The zone dates and times are shown in when none is given. */
+export const clockZone = (): string => clock() ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+
+/** The calendar day of a moment ("2026-12-14") on that clock; empty or invalid → "". */
+export function calendarDay(value: DateInput, timeZone: string = clockZone()): string {
+  const d = toDate(value)
+  return d ? todayIn(timeZone, d) : ''
+}
+
+// The month in words: `dateStyle: 'medium'` writes Arabic dates in digits only ("23/12/2026").
+const MEDIUM = { day: 'numeric', month: 'short', year: 'numeric' } as const satisfies Intl.DateTimeFormatOptions
+
+/** "14 Dec 2026" (`medium`; in Arabic "14 ديسمبر 2026"), "14 December 2026" (`long`) or "14 Dec" (`short`); empty or invalid → "". */
 export function formatDate(value: DateInput, locale: string, style: 'short' | 'medium' | 'long' = 'medium', timeZone?: string): string {
   const d = toDate(value)
   if (!d) return ''
-  const options: Intl.DateTimeFormatOptions = style === 'short' ? { day: 'numeric', month: 'short' } : { dateStyle: style }
-  return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone }).format(d)
+  const options: Intl.DateTimeFormatOptions = style === 'short' ? { day: 'numeric', month: 'short' } : style === 'medium' ? MEDIUM : { dateStyle: style }
+  // "2026-12-14" alone is a day, not a moment: it is the same day in every zone (read as midnight UTC, New York showed the 13th)
+  const zone = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : timeZone ?? clock()
+  return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: zone }).format(d)
 }
 
-/** "14 Dec 2026, 15:04"; empty or invalid → "". Pass `timeZone` (e.g. "Africa/Cairo") when the viewer's zone is wrong. */
+/** "14 Dec 2026, 15:04"; empty or invalid → "". Without `timeZone`: the shop's clock (`setClock`). */
 export function formatDateTime(value: DateInput, locale: string, timeZone?: string): string {
   const d = toDate(value)
-  return d ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(d) : ''
+  return d ? new Intl.DateTimeFormat(intlLocale(locale), { ...MEDIUM, hour: '2-digit', minute: '2-digit', timeZone: timeZone ?? clock() }).format(d) : ''
 }
 
 /** "15:04" (or "3:04 م"); empty or invalid → "". */
 export function formatTime(value: DateInput, locale: string, timeZone?: string): string {
   const d = toDate(value)
-  return d ? new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit', timeZone }).format(d) : ''
+  return d ? new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit', timeZone: timeZone ?? clock() }).format(d) : ''
 }
 
 /** Minutes as "1 h 30 min" / "13 min"; null → "—". The unit words come from the caller's i18n. */

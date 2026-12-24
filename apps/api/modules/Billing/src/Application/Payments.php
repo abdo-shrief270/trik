@@ -9,9 +9,11 @@ use Illuminate\Support\Facades\DB;
 use Modules\Billing\Application\Contracts\CheckoutRequest;
 use Modules\Billing\Application\Contracts\GatewayEvent;
 use Modules\Billing\Application\Contracts\GatewayUnavailable;
+use Modules\Billing\Domain\InvoiceKind;
 use Modules\Billing\Domain\InvoiceStatus;
 use Modules\Billing\Domain\Money;
 use Modules\Billing\Domain\PaymentStatus;
+use Modules\Billing\Domain\SubscriptionStatus;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\Payment;
 use Modules\Billing\Infrastructure\Models\PaymentMethod;
@@ -26,7 +28,7 @@ use Throwable;
  *    success never does. Paid: the invoice is paid and the subscription catches up (Subscriptions::invoicePaid).
  *    Failed: dunning starts (Subscriptions::paymentFailed). An amount or currency the gateway reports that differs from
  *    the payment's is never taken as paid. Money received for an invoice that is no longer open (paid another way,
- *    or void) becomes credit and pays the open invoices: it is never kept without a trace.
+ *    or void), or more than was left on it (credit paid a part meanwhile), becomes credit and pays the open invoices: it is never kept without a trace.
  * The gateway is called outside any transaction. Locks are taken in one order everywhere: the subscription, then the
  * payment, then the invoice.
  */
@@ -179,8 +181,16 @@ final class Payments
 
                     return null;
                 }
-                $invoice->forceFill(['status' => InvoiceStatus::Paid, 'paid_at' => now()])->save();
+                // credit that came while the payer was at the checkout (another payment, HQ) has paid a part of it already
+                $over = $payment->amount - $invoice->amount_due;
+                $this->invoices->markPaid($invoice);
                 $this->subscriptions->invoicePaid($invoice);
+                if ($over > 0) {
+                    $this->credits->grant($over, $payment->currency, "Paid over what was left on invoice {$invoice->number}", null, $invoice->id);
+                    foreach ($this->invoices->applyCreditToOpen() as $settled) {
+                        $this->subscriptions->invoicePaid($settled);
+                    }
+                }
 
                 return 'paid';
             }
@@ -195,12 +205,28 @@ final class Payments
 
         if ($outcome === 'paid' || $outcome === 'failed') {
             try {
-                $invoice = Invoice::query()->whereKey(Payment::query()->whereKey($paymentId)->value('invoice_id'))->first();
-                if ($invoice !== null) {
-                    $grace = $this->subscriptions->current()?->past_due_since?->addDays((int) config('billing.dunning.grace_days', 7))->toDateString() ?? '';
-                    $this->notifier->tell($invoice->workspace_id, $outcome === 'paid' ? 'payment_received' : 'payment_failed', [
-                        'number' => $invoice->number, 'amount' => Money::format($invoice->total, $invoice->currency), 'grace_ends' => $grace,
-                    ]);
+                $payment = Payment::query()->find($paymentId);
+                $invoice = $payment === null ? null : Invoice::query()->find($payment->invoice_id);
+                if ($payment !== null && $invoice !== null) {
+                    $sub = $this->subscriptions->current();
+                    // the card that was charged, when it is known: the saved one, or the one just saved
+                    $method = $payment->method === 'saved' || $saved !== null ? PaymentMethod::query()->where('is_default', true)->first() : null;
+                    // "declined" is said only of a card a bank turned down, not when the gateway didn't answer
+                    $refused = $outcome === 'paid' || ! in_array($payment->failure_code, ['gateway-unavailable', 'amount_mismatch'], true);
+                    $data = [...$this->invoices->forMail($invoice), 'card' => $refused ? (string) $method?->last4 : ''];
+                    if ($outcome === 'paid') {
+                        // the term that is running, for an invoice that pays one
+                        $term = $sub !== null && $sub->status === SubscriptionStatus::Active && in_array($invoice->kind, [InvoiceKind::Start, InvoiceKind::Subscription], true);
+                        $this->notifier->tell($invoice->workspace_id, 'payment_received', [...$data, 'amount_minor' => $payment->amount,
+                            'amount' => Money::format($payment->amount, $payment->currency),
+                            'next' => $term ? $sub->term_ends_at->toIso8601String() : '', 'renews' => $sub !== null && $sub->cancel_at_period_end ? 0 : 1]);
+                    } else {
+                        // only a day still to come: past it, or for a plan being chosen again, "nothing has stopped" isn't true
+                        $grace = $sub?->past_due_since?->addDays((int) config('billing.dunning.grace_days', 7));
+                        $this->notifier->tell($invoice->workspace_id, 'payment_failed', [...$data,
+                            'retry' => (string) $sub?->next_retry_at?->toIso8601String(),
+                            'grace_ends' => $grace?->isFuture() === true ? $grace->toDateString() : '']);
+                    }
                 }
             } catch (Throwable $e) {
                 report($e); // the payment is settled; an email that can't be queued must not undo that

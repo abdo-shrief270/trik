@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property string $user_id
  * @property string $name
  * @property array<string, mixed> $filters
+ * @property string $sort newest | oldest_waiting (the list's `sort`)
  * @property Carbon|null $created_at
  */
 final class SavedView extends Model
@@ -28,6 +29,8 @@ final class SavedView extends Model
 
     protected $guarded = ['id', 'workspace_id'];
 
+    protected $attributes = ['sort' => 'newest'];
+
     /** @return array<string, string> */
     protected function casts(): array
     {
@@ -37,6 +40,6 @@ final class SavedView extends Model
     /** @return array<string, mixed> */
     public function toApi(): array
     {
-        return ['id' => $this->id, 'name' => $this->name, 'filters' => (object) $this->filters, 'created_at' => $this->created_at?->toIso8601String()];
+        return ['id' => $this->id, 'name' => $this->name, 'filters' => (object) $this->filters, 'sort' => $this->sort, 'created_at' => $this->created_at?->toIso8601String()];
     }
 }

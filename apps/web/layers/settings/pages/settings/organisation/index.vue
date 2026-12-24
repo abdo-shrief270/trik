@@ -1,97 +1,98 @@
 <script setup lang="ts">
+import { billingErrorKey, contactBody, contactForm, mayOrganisationBilling, type BillingContact, type OrgWorkspace } from '../../../../billing/utils/billing'
+
 /**
- * The organisation above the workspaces (#369): its name (owners and admins of the organisation rename it), your
- * role in it and its workspaces, and the way to its billing (#371) for owners and the billing role. People come later.
+ * S6, the organisation above the workspaces (#369): its name and your role, its brands compared (#372), its people
+ * (#367), transfers (#373), the invoices of every brand and the billing contact (#371). Each part shows only to
+ * someone whose organisation role allows it.
  */
 const { t, te } = useI18n()
 const session = useSessionStore()
-const toast = useToast()
+const { busy, run } = useSettingsAction()
+const { mine, org, status, error, refresh, params, may } = useOrganisation()
 useHead({ title: () => `${t('organisation.title')} · ${t('brand.name')}` })
 
-// The organisation of the workspace on screen; an agent added to someone else's store is not in its people list.
-const mine = computed(() => session.organizations.find((o) => o.id && o.id === session.workspace?.organization_id) ?? null)
-
-const { data: org, status, error, refresh } = useAsyncData(
-  () => `organisation:${mine.value?.id ?? 'none'}`,
-  async () => {
-    if (!mine.value?.id) return null
-    return (await call(useApi().GET('/organization', { params: { header: { 'X-Organization-Id': mine.value.id } } }))).data
-  },
-  { watch: [() => mine.value?.id] },
-)
 const problem = computed(() => (error.value instanceof ApiError ? error.value : error.value ? new ApiError(toProblem(0, null)) : null))
-const mayRename = computed(() => (org.value?.permissions ?? []).includes('organization.settings.update'))
+const mayRename = computed(() => may('organization.settings.update'))
+const mayBilling = computed(() => may('organization.billing.manage') || (!org.value && mayOrganisationBilling(mine.value?.role)))
 const roleName = computed(() => { const r = org.value?.role ?? mine.value?.role; return r && te(`organisation.roles.${r}`) ? t(`organisation.roles.${r}`) : '—' })
-const workspaces = computed(() => mine.value?.workspaces ?? [])
-// its billing page: owners and the billing role (`organization.billing.manage`)
-const mayBilling = computed(() => (org.value?.permissions ?? []).includes('organization.billing.manage') || mayOrganisationBilling(org.value?.role ?? mine.value?.role))
 
-const name = ref('')
-const nameError = ref<string | undefined>()
-watch(org, (o) => { name.value = o?.name ?? mine.value?.name ?? '' }, { immediate: true })
-const changed = computed(() => name.value.trim() !== (org.value?.name ?? ''))
-const saving = ref(false)
+const { data: billing, error: billingError, refresh: refreshBilling } = useAsyncData(() => `org-billing:${mine.value?.id}:${mayBilling.value}`, async (): Promise<{ workspaces: OrgWorkspace[]; contact: BillingContact | null } | null> => {
+  if (!mine.value?.id || !mayBilling.value) return null
+  const res = (await call(useApi().GET('/organization/billing', { params: params() }))).data
+  return { workspaces: res.workspaces, contact: res.contact ?? null }
+})
+
+// ---- one save bar: the name and the billing contact
+const name = useSettingsDraft(() => (org.value ? { name: org.value.name ?? '' } : null))
+const contact = useSettingsDraft(() => (billing.value ? { ...contactForm(billing.value.contact) } : null))
+const errors = reactive<{ name?: string; email?: string }>({})
+const dirty = computed(() => name.changes.value + contact.changes.value)
+function discard() { name.reset(); contact.reset(); errors.name = errors.email = undefined }
 async function save() {
-  const value = name.value.trim()
-  nameError.value = !value ? t('forms.required') : value.length > 120 ? t('organisation.nameTooLong') : undefined
-  if (nameError.value || !mine.value?.id || !changed.value) return
-  saving.value = true
-  try {
-    await call(useApi().PATCH('/organization', { params: { header: { 'X-Organization-Id': mine.value.id } }, body: { name: value } }))
-    toast.success(t('organisation.saved'))
-    // The switcher lists workspaces under this name: read it again.
-    await Promise.all([refresh(), session.load().catch(() => {})])
-  } catch (e) {
-    if (e instanceof ApiError && e.field('name')) nameError.value = t('organisation.nameInvalid')
-    else toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
-  } finally {
-    saving.value = false
+  const value = name.draft.value?.name.trim() ?? ''
+  const c = contact.draft.value
+  errors.name = !name.dirty.value ? undefined : !value ? t('forms.required') : value.length > 120 ? t('organisation.nameTooLong') : undefined
+  errors.email = !contact.dirty.value || !c ? undefined : checkEmail(c.email) ? t(`forms.${checkEmail(c.email)}`) : undefined
+  if (!errors.name && !errors.email) {
+    await run('save', async () => {
+      if (name.dirty.value) {
+        await call(useApi().PATCH('/organization', { params: params(), body: { name: value } }))
+        name.commit({ name: value })
+        // the switcher lists workspaces under this name: read it again
+        await Promise.all([refresh(), session.load().catch(() => {})])
+      }
+      if (contact.dirty.value && c) {
+        const saved = (await call(useApi().PUT('/organization/billing/contact', { params: params(), body: contactBody(c) }))).data
+        contact.commit({ ...contactForm(saved) })
+        if (billing.value) billing.value = { ...billing.value, contact: saved }
+      }
+    }, t('settingsUi.saved'), (e) => {
+      if (!(e instanceof ApiError)) return undefined
+      errors.name = e.field('name') ? t('organisation.nameInvalid') : undefined
+      errors.email = e.field('email') ? t('billing.errors.email') : undefined
+      return errors.name || errors.email ? true : t(billingErrorKey(e.problem))
+    })
   }
+  if (errors.name || errors.email) { await nextTick(); focusFirstInvalid() }
 }
+
+const counts = reactive<{ people?: number; transfers?: number }>({})
+const mayPeople = computed(() => may('organization.members.view'))
+const mayTransfer = computed(() => may('organization.workspaces.transfer'))
+const sections = computed(() => [
+  { id: 'brands', label: t('settingsUi.org.brands'), count: mine.value?.workspaces?.length },
+  ...(mayPeople.value ? [{ id: 'people', label: t('settingsUi.org.people'), count: counts.people }] : []),
+  ...(mayTransfer.value ? [{ id: 'transfers', label: t('settingsUi.org.transfers'), count: counts.transfers || null }] : []),
+  ...(mayBilling.value ? [{ id: 'invoices', label: t('settingsUi.org.invoicesTab') }, { id: 'contact', label: t('billing.contact.title') }] : []),
+])
 </script>
 
 <template>
-  <SettingsFrame>
-    <UiCard v-if="!mine">
-      <UiEmptyState icon="building" :title="t('organisation.notYours.title')" :body="t('organisation.notYours.body')" />
-    </UiCard>
-    <UiCard v-else-if="problem">
-      <UiEmptyState v-if="problem.status === 403" icon="eyeOff" :title="t('organisation.noAccess.title')" :body="t('organisation.noAccess.body')" />
-      <UiErrorState v-else :message="t(problemMessageKey(problem.problem))" :request-id="problem.problem.requestId" support-to="/support" @retry="refresh()" />
-    </UiCard>
-    <template v-else>
-      <UiCard :title="t('organisation.title')" :description="t('organisation.sub')">
-        <div v-if="status === 'pending' && !org" class="space-y-4"><UiSkeleton v-for="n in 2" :key="n" class="h-11" /></div>
-        <form v-else class="space-y-5" novalidate @submit.prevent="save">
-          <div class="max-w-md">
-            <UiInput v-model="name" :label="t('organisation.name')" autocomplete="organization" :disabled="!mayRename" :error="nameError" :hint="mayRename ? t('organisation.nameHint') : t('organisation.readOnly')" />
-          </div>
-          <dl>
-            <dt class="text-sm font-semibold">{{ t('organisation.yourRole') }}</dt>
-            <dd class="mt-1"><UiBadge>{{ roleName }}</UiBadge></dd>
-          </dl>
-          <div v-if="mayRename" class="flex justify-end">
-            <UiButton type="submit" :loading="saving" :disabled="!changed">{{ t('organisation.save') }}</UiButton>
-          </div>
-        </form>
-      </UiCard>
-
-      <UiCard class="mt-6" :title="t('organisation.workspaces')" :description="t('organisation.workspacesSub')" flush>
-        <ul class="divide-y divide-line border-t border-line">
-          <li v-for="w in workspaces" :key="w.id" class="flex items-center gap-3 px-6 py-3">
-            <UiAvatar :id="w.id" :name="w.name ?? '?'" size="sm" square />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate font-semibold"><bdi>{{ w.name }}</bdi></span>
-              <span class="block text-caption text-muted">{{ te(`roles.${w.role}`) ? t(`roles.${w.role}`) : w.role }}</span>
-            </span>
-            <UiBadge v-if="w.id === session.workspaceId" tone="indigo">{{ t('organisation.current') }}</UiBadge>
-          </li>
-        </ul>
-      </UiCard>
-
-      <UiCard v-if="mayBilling" class="mt-6" :title="t('billing.org.title')" :description="t('billing.org.linkSub', { name: org?.name ?? mine.name ?? '' })">
-        <UiButton variant="secondary" to="/settings/organisation/billing">{{ t('billing.org.open') }}<UiIcon name="chevronRight" :size="16" /></UiButton>
-      </UiCard>
+  <SettingsFrame :subtitle="t('organisation.sub')" wide :dirty="org && (mayRename || mayBilling) ? dirty : undefined" :saving="busy === 'save'" @save="save" @discard="discard">
+    <template v-if="org" #tabs><SettingsJump :label="t('organisation.title')" :sections="sections" /></template>
+    <UiEmptyState v-if="!mine" icon="building" :title="t('organisation.notYours.title')" :body="t('organisation.notYours.body')" />
+    <UiProblemState v-else-if="problem?.status === 403" kind="permission" :title="t('organisation.noAccess.title')" :body="t('organisation.noAccess.body')" />
+    <UiErrorState v-else-if="problem" :message="t(problemMessageKey(problem.problem))" :request-id="problem.problem.requestId" support-to="/support" @retry="refresh()" />
+    <UiSkeletonRows v-else-if="status === 'pending' && !org" shape="cards" :rows="3" />
+    <template v-else-if="org && name.draft.value">
+      <SettingsCard class="w-full max-w-3xl" :title="t('organisation.title')">
+        <SettingsRow :label="t('organisation.name')" :hint="mayRename ? t('organisation.nameHint') : t('organisation.readOnly')">
+          <UiInput v-model="name.draft.value.name" :label="t('organisation.name')" hide-label autocomplete="organization" :disabled="!mayRename" :error="errors.name" />
+        </SettingsRow>
+        <SettingsRow :label="t('organisation.yourRole')" inline><UiChip>{{ roleName }}</UiChip></SettingsRow>
+      </SettingsCard>
+      <UiAlert v-if="billingError" tone="danger">{{ t('settingsUi.org.billingFailed') }}<template #action><UiButton size="sm" variant="secondary" @click="refreshBilling()">{{ t('ui.error.retry') }}</UiButton></template></UiAlert>
+      <OrgBrands :billing="billing?.workspaces ?? null" :may-report="may('organization.reports.view')" />
+      <OrgPeople v-if="mayPeople" :may-manage="may('organization.members.manage')" :may-place="may('organization.workspace_members.manage')" @count="counts.people = $event" />
+      <OrgTransfers v-if="mayTransfer" @count="counts.transfers = $event" @moved="refreshBilling()" />
+      <OrgInvoices v-if="mayBilling && org.id" :org="org.id" />
+      <SettingsCard v-if="contact.draft.value" id="contact" class="w-full max-w-3xl" :title="t('billing.contact.title')" :description="t('billing.contact.sub')">
+        <SettingsRow :label="t('billing.contact.email')" :hint="t('billing.contact.emailHint')"><UiInput v-model="contact.draft.value.email" type="email" dir="ltr" autocomplete="email" :label="t('billing.contact.email')" hide-label :error="errors.email" /></SettingsRow>
+        <SettingsRow :label="t('billing.contact.company')"><UiInput v-model="contact.draft.value.company_name" autocomplete="organization" :label="t('billing.contact.company')" hide-label :maxlength="160" /></SettingsRow>
+        <SettingsRow :label="t('billing.contact.taxId')" :hint="t('billing.contact.taxIdHint')"><UiInput v-model="contact.draft.value.tax_id" dir="ltr" :label="t('billing.contact.taxId')" hide-label :maxlength="40" /></SettingsRow>
+        <SettingsRow :label="t('billing.contact.address')"><UiInput v-model="contact.draft.value.address" autocomplete="street-address" :label="t('billing.contact.address')" hide-label :maxlength="500" /></SettingsRow>
+      </SettingsCard>
     </template>
   </SettingsFrame>
 </template>

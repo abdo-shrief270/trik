@@ -116,6 +116,15 @@ it('checks saved filters like the list does', function (array $filters): void {
     'a short search' => [['q' => 'a']],
 ]);
 
+it('keeps the list\'s order with a saved view', function (): void {
+    $h = $this->agent['headers'];
+    $view = inboxAs($h)->postJson('/v1/inbox/views', ['name' => 'Waiting', 'filters' => ['unread' => true], 'sort' => 'oldest_waiting'])->assertCreated()->assertJsonPath('data.sort', 'oldest_waiting')->json('data');
+    inboxAs($h)->postJson('/v1/inbox/views', ['name' => 'Plain', 'filters' => []])->assertCreated()->assertJsonPath('data.sort', 'newest');
+    inboxAs($h)->patchJson("/v1/inbox/views/{$view['id']}", ['name' => 'Waiting longest'])->assertOk()->assertJsonPath('data.sort', 'oldest_waiting');
+    inboxAs($h)->patchJson("/v1/inbox/views/{$view['id']}", ['sort' => 'newest'])->assertOk()->assertJsonPath('data.sort', 'newest');
+    inboxAs($h)->patchJson("/v1/inbox/views/{$view['id']}", ['sort' => 'random'])->assertUnprocessable();
+});
+
 it('keeps at most 20 views per person', function (): void {
     for ($i = 1; $i <= 20; $i++) {
         inboxAs($this->agent['headers'])->postJson('/v1/inbox/views', ['name' => "v{$i}", 'filters' => []])->assertCreated();

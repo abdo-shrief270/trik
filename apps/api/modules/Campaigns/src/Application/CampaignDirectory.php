@@ -5,17 +5,24 @@ declare(strict_types=1);
 namespace Modules\Campaigns\Application;
 
 use DateTimeInterface;
+use Illuminate\Pagination\Cursor;
+use Illuminate\Pagination\CursorPaginator;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
 
 /** Campaigns for the reports (#144) and the notifications feed: the ones started in a period, one by id, or names. Inside the active workspace. */
 final class CampaignDirectory
 {
-    /** @return list<array{id: string, name: string, status: string, template_category: string|null, started_at: string|null, number_id: string}> newest first */
-    public function startedBetween(DateTimeInterface $from, DateTimeInterface $to, int $limit = 100): array
+    /**
+     * The campaigns started in a period, a page at a time, newest first.
+     *
+     * @return CursorPaginator<int, array{id: string, name: string, status: string, template_category: string|null, started_at: string|null, number_id: string}>
+     */
+    public function startedBetween(DateTimeInterface $from, DateTimeInterface $to, int $perPage = 100, ?Cursor $cursor = null): CursorPaginator
     {
-        return array_values(Campaign::query()->whereNotNull('started_at')->where('started_at', '>=', $from)->where('started_at', '<', $to)
-            ->orderByDesc('started_at')->orderByDesc('id')->limit($limit)->get()
-            ->map(fn (Campaign $c): array => self::row($c))->all());
+        /** @var CursorPaginator<int, array{id: string, name: string, status: string, template_category: string|null, started_at: string|null, number_id: string}> */
+        return Campaign::query()->whereNotNull('started_at')->where('started_at', '>=', $from)->where('started_at', '<', $to)
+            ->orderByDesc('started_at')->orderByDesc('id')->cursorPaginate($perPage, cursor: $cursor)
+            ->through(fn (Campaign $c): array => self::row($c));
     }
 
     /** @return array{id: string, name: string, status: string, template_category: string|null, started_at: string|null, number_id: string}|null */

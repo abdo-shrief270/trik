@@ -27,6 +27,8 @@ return [
         // framework
         'migrations', 'users', 'password_reset_tokens', 'sessions', 'personal_access_tokens', 'cache', 'cache_locks',
         'jobs', 'job_batches', 'failed_jobs',
+        // the devices an account signed in from, as hashes (E12)
+        'identity_sign_in_devices',
         // workspaces, organizations, membership and permissions
         'workspaces', 'workspaces_organizations', 'workspaces_organization_members', 'workspaces_organization_audit_events',
         'workspaces_members', 'workspaces_roles', 'workspaces_invitations', 'workspaces_audit_events', 'workspace_features',

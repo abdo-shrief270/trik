@@ -1,10 +1,13 @@
 import type { components } from '~/types/api'
-import { mergeConversations } from '../utils/inbox'
+import { refreshedList } from '../utils/inbox'
+import { mergeActivity, type ConversationPayment, type OrderEvent } from '../utils/orders'
 import { lastSeenMessageId, mergeNotes, type Priority, type SnoozeChoice, type ViewFilters } from '../utils/tools'
-import type { TemplatePayload } from '../utils/templates'
+import { humanAgentOpen, type TemplatePayload } from '../utils/templates'
+import type { MediaFile } from '../utils/attachments'
+import { dropUnsent, keepUnsent, settleSent, unsentOf } from '../utils/drafts'
 
 export type Conversation = components['schemas']['Conversation']
-export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string; force?: boolean } }
+export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string; force?: boolean; file?: MediaFile | null } }
 export type Order = components['schemas']['Order']
 export type Note = components['schemas']['InboxNote']
 
@@ -38,6 +41,8 @@ export function useConversationList(filters: Ref<ViewFilters>) {
   const next = ref<string | null>(null)
   const loading = ref(false)
   const error = ref<ApiError | null>(null)
+  /** The next page did not arrive: the rows stay, and asking again is one press (it is not asked for by scrolling). */
+  const moreFailed = ref(false)
 
   async function page(cursor?: string) {
     const res = await call(useApi().GET('/inbox/conversations', {
@@ -56,6 +61,7 @@ export function useConversationList(filters: Ref<ViewFilters>) {
     next.value = null
     loading.value = true
     error.value = null
+    moreFailed.value = false
     try {
       const r = await page()
       if (mine !== run) return
@@ -70,15 +76,19 @@ export function useConversationList(filters: Ref<ViewFilters>) {
 
   async function loadMore() {
     if (!next.value || loading.value) return
+    // another filter or workspace meanwhile: this page is not for the list on screen
+    const mine = run
     loading.value = true
+    moreFailed.value = false
     try {
       const r = await page(next.value)
+      if (mine !== run) return
       items.value = [...items.value, ...r.data.filter((c) => !items.value.some((x) => x.id === c.id))]
       next.value = r.next
-    } catch (e) {
-      error.value = e instanceof ApiError ? e : null
+    } catch {
+      if (mine === run) moreFailed.value = true
     } finally {
-      loading.value = false
+      if (mine === run) loading.value = false
     }
   }
 
@@ -88,12 +98,7 @@ export function useConversationList(filters: Ref<ViewFilters>) {
     try {
       const r = await page()
       if (mine !== run) return
-      // Conversations that left the filter (closed, reassigned) disappear from the first page: keep only
-      // those still on it or on pages beyond it.
-      const firstIds = new Set(r.data.map((c) => c.id))
-      const oldest = r.data.at(-1)?.last_message?.at
-      const beyond = items.value.filter((c) => !firstIds.has(c.id) && oldest && (c.last_message?.at ?? '') < oldest)
-      items.value = mergeConversations(r.data, beyond)
+      items.value = refreshedList(r.data, items.value, filters.value.sort ?? 'newest', !!r.next)
     } catch {
       // A failed background refresh is not worth an error on screen; the next one will try again.
     }
@@ -110,8 +115,10 @@ export function useConversationList(filters: Ref<ViewFilters>) {
   const soon = settle(refresh)
   // (a wait that passed its response target, #231, moves in and out of the "Overdue" filter and gets its badge)
   onRealtime((e) => (e.type === 'conversation.updated' || e.type === 'conversation.snooze_ended' || e.type === 'conversation.response_overdue' || e.type === 'tags.updated' || e.type === 'resync') && soon())
+  // an order moved on: its row says so, and it may have joined or left a list of one kind of orders
+  onRealtime((e) => e.type === 'order.updated' && (!!filters.value.order || (!!e.contact_id && items.value.some((c) => c.contact?.id === e.contact_id))) && soon())
 
-  return { items, hasMore: computed(() => !!next.value), loading, error, reload, loadMore, refresh, patchLocal }
+  return { items, hasMore: computed(() => !!next.value), loading, error, moreFailed, reload, loadMore, refresh, patchLocal }
 }
 
 /** One open conversation: messages (newest first, older pages on demand), sending, read state, orders. */
@@ -127,13 +134,23 @@ export function useConversation(id: Ref<string | null>) {
   /** Internal notes of the loaded pages, newest first (each page of messages carries the notes of its time span). */
   const notes = ref<Note[]>([])
 
+  /** What happened to the customer's orders, and what they were asked to pay, in the loaded pages (W1). */
+  const orderEvents = ref<OrderEvent[]>([])
+  const payments = ref<ConversationPayment[]>([])
+
   const path = (cid: string) => ({ ...inWorkspace(), path: { conversation: cid } })
+  const unsentKey = (cid: string) => `${useSessionStore().user?.id}:${cid}`
+  /** An answer about conversation `cid`: only for the screen while it is still the open one. */
+  function show(cid: string, c: Conversation | undefined): Conversation | null {
+    if (c && id.value === cid) conversation.value = c
+    return c ?? null
+  }
 
   async function fetchMessages(cid: string, cursor?: string) {
     const res = await call(useApi().GET('/inbox/conversations/{conversation}/messages', {
       params: { ...path(cid), query: { per_page: 40, ...(cursor ? { cursor } : {}) } },
     }))
-    return { data: (res.data ?? []) as Message[], next: res.meta?.next_cursor ?? null, notes: res.notes ?? [] }
+    return { data: (res.data ?? []) as Message[], next: res.meta?.next_cursor ?? null, notes: res.notes ?? [], events: res.order_events ?? [], payments: res.payments ?? [] }
   }
 
   async function open(cid: string) {
@@ -147,15 +164,17 @@ export function useConversation(id: Ref<string | null>) {
       ])
       if (id.value !== cid) return // switched away meanwhile
       conversation.value = c.data ?? null
-      messages.value = m.data
+      messages.value = [...unsentOf(unsentKey(cid)), ...m.data]
       older.value = m.next
       notes.value = m.notes
+      orderEvents.value = m.events
+      payments.value = m.payments
       void loadOrders(cid)
       if ((conversation.value?.unread_count ?? 0) > 0) void markRead(cid)
     } catch (e) {
-      error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+      if (id.value === cid) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
     } finally {
-      loading.value = false
+      if (id.value === cid) loading.value = false
     }
   }
 
@@ -165,11 +184,16 @@ export function useConversation(id: Ref<string | null>) {
     loadingOlder.value = true
     try {
       const m = await fetchMessages(cid, older.value)
+      if (id.value !== cid) return // another customer's chat is open by now
       messages.value = [...messages.value, ...m.data.filter((x) => !messages.value.some((y) => y.id === x.id))]
       older.value = m.next
       notes.value = [...notes.value, ...m.notes.filter((n) => !notes.value.some((x) => x.id === n.id))]
+      orderEvents.value = [...orderEvents.value, ...m.events.filter((n) => !orderEvents.value.some((x) => x.id === n.id))]
+      payments.value = [...payments.value, ...m.payments.filter((n) => !payments.value.some((x) => x.id === n.id))]
+    } catch {
+      // the button is still there to ask again
     } finally {
-      loadingOlder.value = false
+      if (id.value === cid) loadingOlder.value = false
     }
   }
 
@@ -185,7 +209,10 @@ export function useConversation(id: Ref<string | null>) {
       const pending = messages.value.filter((x) => x.local)
       const kept = messages.value.filter((x) => !x.local && !fresh.has(x.id))
       messages.value = [...pending, ...m.data, ...kept.filter((x) => (x.created_at ?? '') < (m.data.at(-1)?.created_at ?? ''))]
-      notes.value = mergeNotes(notes.value, m.notes, m.next ? m.data.at(-1)?.created_at ?? null : null)
+      const from = m.next ? m.data.at(-1)?.created_at ?? null : null
+      notes.value = mergeNotes(notes.value, m.notes, from)
+      orderEvents.value = mergeActivity(orderEvents.value, m.events, from)
+      payments.value = mergeActivity(payments.value, m.payments, from)
       if ((conversation.value?.unread_count ?? 0) > 0) void markRead(cid)
     } catch {
       // try again next tick
@@ -203,29 +230,37 @@ export function useConversation(id: Ref<string | null>) {
   }
 
   /**
-   * Sends a text reply. The message shows at once; the Idempotency-Key is kept per message, so a retry after a
-   * network error can never send it twice.
+   * Sends a reply: a text, or an uploaded file with the text as its caption. The message shows at once; the
+   * Idempotency-Key is kept per message, so a retry after a network error can never send it twice.
    */
-  async function send(text: string, key: string = crypto.randomUUID(), force = false): Promise<void> {
+  async function send(text: string, key: string = crypto.randomUUID(), force = false, file: MediaFile | null = null): Promise<void> {
     const cid = id.value
     if (!cid) return
     // The newest message this person has seen: if a teammate (or an automation) answered after it, the API refuses
     // with 409 conversation-changed instead of sending a second answer on top (#63). `force` sends anyway.
     const seen = lastSeenMessageId(messages.value)
     const temp: Message = {
-      id: `local-${key}`, direction: 'out', type: 'text', status: 'queued', created_at: new Date().toISOString(),
-      // The contract leaves `content` open (the Cloud API object); this is the text shape the API stores.
-      content: { type: 'text', text: { body: text } } as unknown as Message['content'], local: { state: 'sending', key, text, force },
+      id: `local-${key}`, direction: 'out', type: file ? file.sent_as : 'text', status: 'queued', created_at: new Date().toISOString(),
+      // The contract leaves `content` open (the Cloud API object); these are the shapes the API stores.
+      content: (file ? { type: file.sent_as, [file.sent_as]: { caption: text || null } } : { type: 'text', text: { body: text } }) as unknown as Message['content'],
+      attachment: file, sent_by: useSessionStore().user?.id ?? null, local: { state: 'sending', key, text, force, file },
     }
+    // Messenger and Instagram, after the 24 hours: a person may still answer for up to 7 days, and says so
+    const w = conversation.value?.window
+    const tag = w && !w.open && humanAgentOpen(w, Date.now()) ? { tag: 'human_agent' as const } : {}
+    keepUnsent(unsentKey(cid), temp)
     messages.value = [temp, ...messages.value.filter((m) => m.id !== temp.id)]
     try {
       const res = await call(useApi().POST('/inbox/conversations/{conversation}/messages', {
         params: { ...path(cid), header: { ...inWorkspace().header, 'Idempotency-Key': key } },
-        body: { type: 'text', text, ...(force ? { force: true } : seen && UUID.test(seen) ? { last_seen_message_id: seen } : {}) },
+        body: { ...(file ? { type: 'media' as const, media: { file_id: file.id!, ...(text ? { caption: text } : {}) } } : { type: 'text' as const, text }), ...tag, ...(force ? { force: true } : seen && UUID.test(seen) ? { last_seen_message_id: seen } : {}) },
       }))
-      messages.value = messages.value.map((m) => (m.id === temp.id && res.data ? (res.data as Message) : m))
+      dropUnsent(unsentKey(cid), temp.id)
+      messages.value = settleSent(messages.value, temp.id!, res.data as Message | undefined)
     } catch (e) {
-      messages.value = messages.value.map((m) => (m.id === temp.id ? { ...m, local: { state: 'failed', key, text, force } } : m))
+      const failed: Message = { ...temp, local: { state: 'failed', key, text, force, file } }
+      keepUnsent(unsentKey(cid), failed)
+      messages.value = messages.value.map((m) => (m.id === temp.id ? failed : m))
       throw e
     }
   }
@@ -267,31 +302,32 @@ export function useConversation(id: Ref<string | null>) {
   }
 
   function discard(localId: string) {
+    if (id.value) dropUnsent(unsentKey(id.value), localId)
     messages.value = messages.value.filter((m) => m.id !== localId)
   }
 
-  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null; priority?: Priority; tag_ids?: string[]; team_id?: string | null }) {
-    const cid = id.value
+  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null; expected_user_id?: string | null; priority?: Priority; tag_ids?: string[]; team_id?: string | null }, cid = id.value) {
     if (!cid) return null
-    const res = await call(useApi().PATCH('/inbox/conversations/{conversation}', { params: path(cid), body }))
-    conversation.value = res.data ?? conversation.value
-    return conversation.value
+    try {
+      return show(cid, (await call(useApi().PATCH('/inbox/conversations/{conversation}', { params: path(cid), body }))).data)
+    } catch (e) {
+      // someone else has it by now (409 assignee-changed): show who
+      const now = assigneeNow(e)
+      if (now !== undefined && id.value === cid && conversation.value) conversation.value = { ...conversation.value, assignee_id: now }
+      throw e
+    }
   }
 
   /** Hide the conversation until a time (or a preset: tomorrow / next week at 9:00 where the workspace is). */
   async function snooze(choice: SnoozeChoice) {
     const cid = id.value
     if (!cid) return null
-    const res = await call(useApi().POST('/inbox/conversations/{conversation}/snooze', { params: path(cid), body: choice }))
-    conversation.value = res.data ?? conversation.value
-    return conversation.value
+    return show(cid, (await call(useApi().POST('/inbox/conversations/{conversation}/snooze', { params: path(cid), body: choice }))).data)
   }
   async function unsnooze() {
     const cid = id.value
     if (!cid) return null
-    const res = await call(useApi().DELETE('/inbox/conversations/{conversation}/snooze', { params: path(cid) }))
-    conversation.value = res.data ?? conversation.value
-    return conversation.value
+    return show(cid, (await call(useApi().DELETE('/inbox/conversations/{conversation}/snooze', { params: path(cid) }))).data)
   }
 
   /** An internal note (never sent to the customer). The key is kept by the caller across retries of the same note. */
@@ -314,6 +350,8 @@ export function useConversation(id: Ref<string | null>) {
   }
 
   async function loadOrders(cid: string) {
+    // someone of the website chat, Messenger or Instagram who is no customer yet has no orders to ask for (409)
+    if (conversation.value && !conversation.value.contact?.id) return void (orders.value = [])
     try {
       const res = await call(useApi().GET('/inbox/conversations/{conversation}/orders', { params: path(cid) }))
       if (id.value === cid) {
@@ -321,6 +359,7 @@ export function useConversation(id: Ref<string | null>) {
         ordersHidden.value = false
       }
     } catch (e) {
+      if (id.value !== cid) return
       if (e instanceof ApiError && e.status === 403) ordersHidden.value = true
       orders.value = []
     }
@@ -347,8 +386,18 @@ export function useConversation(id: Ref<string | null>) {
     messages.value = []
     older.value = null
     notes.value = []
+    orderEvents.value = []
+    payments.value = []
+    // what the chat before this one was waiting for no longer counts
+    error.value = null
+    loading.value = false
+    loadingOlder.value = false
     if (cid) void open(cid)
   }, { immediate: true })
+  // linked to a customer while the chat is open (or to another one): their orders, not what was asked before
+  watch(() => [conversation.value?.id, conversation.value?.contact?.id ?? null] as const, ([cid, contact], [before, was]) => {
+    if (cid && cid === before && contact !== was) void loadOrders(cid)
+  })
   usePoll(refresh, 5_000, 30_000)
   const soon = settle(refresh, 250)
   const ordersSoon = settle(() => id.value && loadOrders(id.value))
@@ -360,13 +409,16 @@ export function useConversation(id: Ref<string | null>) {
     if (e.type === 'conversation.snooze_ended' && e.conversation_id === id.value) soon()
     if (e.type === 'tags.updated') soon()
     const contact = conversation.value?.contact?.id
-    if ((e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'review.unhappy') && contact && e.contact_id === contact) ordersSoon()
+    if ((e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'review.unhappy') && contact && e.contact_id === contact) {
+      ordersSoon()
+      soon() // its line between the messages, and a payment's state
+    }
     // a change request carries its order, not the contact: refetch when it is one of this customer's
     if (e.type === 'change_request.updated' && orders.value?.some((o) => o.id === e.order_id)) ordersSoon()
   })
 
   return {
-    conversation, messages, notes, loading, loadingOlder, error, orders, ordersHidden,
+    conversation, messages, notes, orderEvents, payments, loading, loadingOlder, error, orders, ordersHidden,
     hasOlder: computed(() => !!older.value),
     loadOlder, refresh, send, sendTemplate, markWindowClosed, discard, update, orderAction, addOrder,
     snooze, unsnooze, addNote, editNote, deleteNote,

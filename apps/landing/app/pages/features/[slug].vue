@@ -20,56 +20,54 @@ usePageSeo('features', {
 
 <template>
   <div>
-    <section class="relative overflow-hidden px-5 pt-36 pb-24 sm:px-8 sm:pt-44">
-      <div class="glow -end-40 top-0 size-[520px] bg-indigo/15" aria-hidden="true" />
-      <div class="relative mx-auto grid grid-cols-1 max-w-7xl items-center gap-14 lg:grid-cols-[1.1fr_1fr]">
+    <section class="wrap pt-7 pb-9 lg:pt-11 lg:pb-12">
+      <NuxtLink :to="localePath('/features')" class="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-indigo hover:underline">
+        <svg class="size-4 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+        {{ t('nav.features') }}
+      </NuxtLink>
+      <div class="mt-3 grid grid-cols-1 items-end gap-6 lg:mt-5 lg:grid-cols-[1.3fr_1fr] lg:gap-14">
         <div>
-          <NuxtLink :to="localePath('/features')" class="inline-flex items-center gap-2 text-sm font-semibold text-indigo">
-            <svg class="size-4 rotate-180 rtl:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-            {{ t('nav.features') }}
-          </NuxtLink>
-          <p class="mt-8 text-sm font-semibold tracking-[0.12em] text-indigo uppercase">{{ t(`features.items.${feature}.eyebrow`) }}</p>
-          <h1 class="mt-4 font-display text-[clamp(40px,6vw,76px)] leading-[1.04] font-bold tracking-[-0.04em]">
-            <SplitWords :key="feature" :text="t(`features.items.${feature}.headline`)" />
-          </h1>
-          <p v-reveal="300" class="mt-6 max-w-xl text-xl leading-relaxed text-muted">{{ t(`features.items.${feature}.sub`) }}</p>
-          <div v-reveal="400" class="mt-10 flex flex-wrap gap-3">
-            <StartButton :context="t(`features.items.${feature}.title`)" size="lg" magnetic arrow />
-            <UiButton :to="localePath('/how-it-works')" variant="ghost" size="lg">{{ t('cta.seeHow') }}</UiButton>
-          </div>
+          <p class="eyebrow mb-3.5">{{ t(`features.items.${feature}.eyebrow`) }}</p>
+          <h1 class="h-page max-w-[12em]">{{ t(`features.items.${feature}.headline`) }}</h1>
+          <p class="mt-4 max-w-[34em] text-[17px] text-soft lg:mt-5 lg:text-[19px]">{{ t(`features.items.${feature}.sub`) }}</p>
         </div>
-        <div v-reveal="200" class="mx-auto w-full max-w-[460px]">
-          <FeatureVisual :key="feature" :slug="feature" />
+        <div class="flex flex-wrap gap-3 max-sm:flex-col lg:justify-end">
+          <StartButton :context="t(`features.items.${feature}.title`)" size="lg" magnetic />
+          <UiButton :to="localePath('/how-it-works')" variant="ghost" size="lg">{{ t('cta.seeHow') }}</UiButton>
         </div>
       </div>
     </section>
 
-    <section class="bg-white px-5 py-24 sm:px-8">
-      <ol class="mx-auto grid grid-cols-1 max-w-7xl gap-6 md:grid-cols-3">
-        <li v-for="(p, i) in points" :key="i" v-reveal="i * 100" class="spotlight rounded-3xl border border-line p-8" @pointermove="spotlight">
-          <span class="font-display text-4xl font-bold text-indigo tabular-nums" dir="ltr">0{{ i + 1 }}</span>
-          <h2 class="mt-6 text-xl font-bold">{{ p.title }}</h2>
-          <p class="mt-3 leading-relaxed text-muted">{{ p.body }}</p>
-        </li>
-      </ol>
-    </section>
-
-    <section class="px-5 py-24 sm:px-8">
-      <div class="mx-auto max-w-7xl">
-        <h2 v-reveal class="font-display text-3xl font-bold">{{ t('features.title') }}</h2>
-        <ul class="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
-          <li v-for="(s, i) in others" :key="s" v-reveal="i * 80">
-            <NuxtLink :to="localePath(`/features/${s}`)" class="group flex h-full flex-col rounded-2xl border border-line bg-white p-6 transition-all duration-500 ease-out-expo hover:-translate-y-1 hover:border-indigo/40">
-              <span class="text-lg font-bold">{{ t(`features.items.${s}.title`) }}</span>
-              <span class="mt-2 flex-1 text-muted">{{ t(`features.items.${s}.short`) }}</span>
-              <span class="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-indigo">
-                {{ t('cta.learnMore') }}
-                <svg class="size-4 transition-transform duration-300 group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-              </span>
-            </NuxtLink>
+    <section class="band">
+      <div class="wrap pt-9 pb-9 lg:pt-14 lg:pb-16">
+        <figure>
+          <!-- a product screen from 1024 px, the compact card on a phone -->
+          <FeatureScreen :key="feature" :slug="feature" class="desk:-mx-8 max-lg:hidden" />
+          <FeatureVisual :key="`${feature}-card`" :slug="feature" pins class="lg:hidden" />
+          <figcaption class="mt-3 flex items-baseline gap-3 text-[14.5px] text-muted desk:-mx-8 desk:px-8"><span class="chip chip-out bg-surface max-lg:hidden">{{ t('board.sample') }}</span>{{ t('features.sampleNote') }}</figcaption>
+        </figure>
+        <ol class="mt-6 grid grid-cols-1 border-line max-lg:border-b lg:mt-9 lg:grid-cols-3 lg:gap-10">
+          <li v-for="(p, i) in points" :key="i" v-reveal="i * 80" class="flex gap-3.5 max-lg:border-t max-lg:border-line max-lg:py-4">
+            <span class="mt-0.5 grid size-7 flex-none place-items-center rounded-full bg-indigo text-[14px] font-bold text-white" dir="ltr" aria-hidden="true">{{ i + 1 }}</span>
+            <div>
+              <h2 class="font-display text-[19px] leading-snug font-bold lg:text-[21px]">{{ p.title }}</h2>
+              <p class="mt-1.5 text-[16px] text-muted">{{ p.body }}</p>
+            </div>
           </li>
-        </ul>
+        </ol>
       </div>
+    </section>
+
+    <section class="wrap py-9 lg:py-20">
+      <h2 v-reveal class="mb-4 font-display text-[24px] leading-[1.3] font-bold lg:mb-8 lg:text-[34px]">{{ t('features.title') }}</h2>
+      <ul class="border-b border-line">
+        <li v-for="(s, i) in others" :key="s" v-reveal="i * 60" class="relative grid grid-cols-[1fr_auto] items-center gap-x-6 border-t border-line py-3 lg:grid-cols-[1fr_1.6fr_auto]">
+          <h3 class="text-[17px] font-semibold lg:font-display lg:text-[21px] lg:font-bold">{{ t(`features.items.${s}.title`) }}</h3>
+          <p class="text-[14.5px] text-muted max-lg:col-start-1 lg:text-[16px]">{{ t(`features.items.${s}.short`) }}</p>
+          <!-- on a phone the whole row is the link, with a chevron -->
+          <MoreLink :to="localePath(`/features/${s}`)" :about="t(`features.items.${s}.about`)" class="max-lg:col-start-2 max-lg:row-span-2 max-lg:row-start-1 max-lg:static max-lg:after:absolute max-lg:after:inset-0"><span class="max-lg:sr-only">{{ t('cta.learnMore') }}</span></MoreLink>
+        </li>
+      </ul>
     </section>
 
     <CtaBand />

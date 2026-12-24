@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Modules\WhatsApp\Domain\Direction;
+use Modules\WhatsApp\Domain\MessageStatus;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 
 /** A customer's conversation messages across the workspace's numbers, newest first (for the inbox). */
@@ -168,6 +169,44 @@ final class MessageHistory
         $code = $error['code'] ?? ($error['provider_errors'][0]['code'] ?? null);
 
         return is_scalar($code) && (string) $code !== '' ? (string) $code : null;
+    }
+
+    /** failureCode() as a cause (BroadcastFailures::CAUSES); `other` when the code is unknown or there is none. */
+    public function failureCause(string $messageId): string
+    {
+        $code = $this->failureCode($messageId);
+        foreach ($code === null ? [] : BroadcastFailures::CAUSES as $cause => $codes) {
+            if (in_array($code, $codes, true)) {
+                return $cause;
+            }
+        }
+
+        return 'other';
+    }
+
+    /**
+     * Where an outgoing message is on its way (the confirmation ladder waits for one that is still being tried): when it
+     * was logged, whether it is still queued, and when WhatsApp took it. Null for an unknown id or one that failed.
+     *
+     * @return array{at: Carbon, queued: bool, sent_at: Carbon|null}|null
+     */
+    public function sending(string $messageId): ?array
+    {
+        $m = Message::query()->where('id', $messageId)->where('direction', Direction::Outbound->value)->first(['id', 'status', 'created_at', 'sent_at']);
+
+        return $m?->created_at === null || $m->status === MessageStatus::Failed ? null : ['at' => Carbon::instance($m->created_at), 'queued' => $m->status === MessageStatus::Queued,
+            'sent_at' => $m->sent_at === null ? null : Carbon::instance($m->sent_at)];
+    }
+
+    /**
+     * True when WhatsApp took at least one of these outgoing messages (neither failed nor still queued).
+     *
+     * @param  list<string>  $messageIds
+     */
+    public function anySent(array $messageIds): bool
+    {
+        return Message::query()->whereIn('id', $messageIds)->where('direction', Direction::Outbound->value)
+            ->whereNotIn('status', [MessageStatus::Queued->value, MessageStatus::Failed->value])->exists();
     }
 
     /**

@@ -29,7 +29,7 @@ final class ContactTimeline
     ) {}
 
     /**
-     * @return array{items: list<array{id: string, type: string, at: string, actor_id: string|null, data: array<string, mixed>}>, next: string|null}
+     * @return array{items: list<array{id: string, type: string, at: string, actor_id: string|null, data: object}>, next: string|null}
      */
     public function page(Contact $contact, ?Cursor $cursor, int $perPage, bool $withNotes): array
     {
@@ -59,7 +59,7 @@ final class ContactTimeline
                 'type' => $e['type'],
                 'at' => $e['at']->toIso8601ZuluString('microsecond'),
                 'actor_id' => $e['actor_id'],
-                'data' => $e['data'],
+                'data' => (object) $e['data'],
             ], $events),
             'next' => $more && $last !== null ? (new Cursor(['at' => $last['at']->format('Y-m-d\TH:i:s.uP'), 'id' => $last['id']]))->encode() : null,
         ];

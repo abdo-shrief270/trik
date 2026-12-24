@@ -12,12 +12,13 @@ use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
  * Sends a payment link to the customer in chat (#215, #189): a free-form message, so only inside the 24-hour window and
  * from the number they wrote to (right after a Confirm tap it always is); otherwise nothing goes out and the agent
- * shares the link. System Lab numbers stay behind the lab fence (SendMessage).
+ * shares the link. The message links to Trik's own page, or the gateway's when the page can't show it (PaymentPage::url). System Lab numbers stay behind the lab fence (SendMessage).
  */
 final class LinkMessages
 {
@@ -51,15 +52,10 @@ final class LinkMessages
 
         return trans($key, [
             'number' => $order->number,
-            'amount' => self::money($link->amount, $link->currency),
-            'saved' => self::money($link->discount, $link->currency),
-            'url' => (string) $link->url,
+            'amount' => WorkspaceLocale::money($link->amount, $link->currency, $language),
+            'saved' => WorkspaceLocale::money($link->discount, $link->currency, $language),
+            'url' => PaymentPage::url($link) ?? (string) $link->url,
             'hours' => (int) round(max(1, $link->expires_at->diffInHours(now(), true))),
         ], $language);
-    }
-
-    private static function money(int $minor, string $currency): string
-    {
-        return number_format($minor / 100, $minor % 100 === 0 ? 0 : 2).' '.($currency === 'EGP' ? 'ج.م' : $currency);
     }
 }

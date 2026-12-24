@@ -75,6 +75,12 @@ function campaignSend(array $headers, string $id, array $body = [], ?string $key
     return inboxAs($headers)->withHeader('Idempotency-Key', $key ?? (string) Str::uuid())->postJson("/v1/campaigns/{$id}/send", $body);
 }
 
+it('answers a new campaign with the same fields a later read gives', function (): void {
+    $made = campaignCreate($this->owner['headers'], $this->number->id)->assertCreated()->json('data');
+    expect($made)->toMatchArray(['deferred_for_quiet_hours' => false, 'deferred_for_daily_limit' => false, 'parts' => null])
+        ->and(inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$made['id']}")->assertOk()->json('data'))->toEqual($made);
+});
+
 /** @param list<array{0: string, 1: string}> $statuses provider message id, status */
 function campaignStatuses(string $pnid, array $statuses): array
 {

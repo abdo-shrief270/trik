@@ -16,7 +16,7 @@ store, so the audience sees right-to-left screens. Keep **Nile Electronics** for
 
 Open **Confirmations**. [Guide](../guides/en/confirmation-board.md), [rules](../guides/en/confirmation-rules.md).
 
-- Five tabs: **New**, **Awaiting customer**, **Needs a call**, **Trik'd**, **Cancelled**. "Trik sent the confirmation on
+- The queue, in the side panel: **New**, **Awaiting customer**, **Needs a call**, **Trik'd**, **Cancelled**. "Trik sent the confirmation on
   WhatsApp and moves most orders by itself. Your team only touches the ones that need a person."
 - **Needs a call** is the daily work list: no answer after the reminders, a customer who asked for a change, an unclear
   address. Point at the reason on each card.
@@ -61,14 +61,14 @@ Open **Campaigns**. [Guide](../guides/en/campaigns.md).
 
 - The list: a **draft** and a **completed** campaign from nine days ago. Open the completed one for its results: sent,
   delivered, read, failed.
-- Open the draft: the steps (number, approved template, audience) and the **count of who will receive it**, known before
+- Open the draft: one page with the number, the approved template and the audience, a live preview, and the **count of who will receive it**, known before
   sending. The audience comes from **consent**: people who sent STOP are left out. Sending it goes to the Lab provider;
   nothing leaves.
-- **Import consent** shows how a seller records who agreed to marketing ([guide](../guides/en/campaigns.md#consent)).
+- **Consent and import** shows how a seller records who agreed to marketing ([guide](../guides/en/campaigns.md#consent)).
 
 ## Part 2. HQ, the staff view (5 minutes)
 
-The demo workspaces are System Lab workspaces: tick **Include System Lab workspaces** on the Workspaces page.
+The demo workspaces are System Lab workspaces: tick **Include lab** on the Workspaces page.
 [HQ handbook](../guides/hq/en/index.md).
 
 ### 6. Overview (1 min)
@@ -86,13 +86,13 @@ Open **Workspaces** and **Layla Fashion**. [Guide](../guides/hq/en/workspaces.md
 
 ### 8. The support desk (1 min)
 
-Open **Desk**. [Guide](../guides/hq/en/support-desk.md). One ticket from the demo owner ("Orders from Shopify arrive twice"):
+Open **Support desk**. [Guide](../guides/hq/en/support-desk.md). One ticket from the demo owner ("Orders from Shopify arrive twice"):
 the context the seller's app attached, priority, assignment, replies and internal notes.
 
 ### 9. Health (1 min)
 
-Open **Health**. [Guide](../guides/hq/en/health-and-alerts.md). Queues and their lag, failed jobs, webhook backlog,
-scheduled tasks, database and Redis. "This is what we watch before a seller notices."
+Open **Health**. [Guide](../guides/hq/en/health-and-alerts.md). Queues and their lag, webhook backlog,
+scheduled tasks, database and Redis. Failed jobs are on **Operations**. "This is what we watch before a seller notices."
 
 ## If you have five more minutes
 

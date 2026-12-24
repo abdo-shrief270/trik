@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Channels\Http\Controllers;
 
 use App\Support\Http\CursorPage;
+use App\Support\Http\QueryFlag;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -19,7 +20,7 @@ final class ChatLinkController
 {
     public function index(Request $request, ChatLinkPresenter $presenter): JsonResponse
     {
-        $request->validate(['active' => ['sometimes', 'boolean']]);
+        $request->validate(['active' => QueryFlag::rules()]);
         $page = ChatLink::query()
             ->when($request->has('active'), fn ($q) => $q->where('active', $request->boolean('active')))
             ->orderByDesc('id')

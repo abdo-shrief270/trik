@@ -27,6 +27,9 @@ use Modules\Orders\Domain\OrderGroup;
  */
 final class ConversationFilters
 {
+    /** The list's orders (`sort`), also a saved view's. */
+    public const array SORTS = ['newest', 'oldest_waiting'];
+
     public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue', 'number', 'channel', 'order'];
 
     /** The `order` filter: no open order, any open order, or one in a group (Orders' OrderGroup). */

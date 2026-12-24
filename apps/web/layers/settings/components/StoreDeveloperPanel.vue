@@ -9,9 +9,9 @@ type Delivery = components['schemas']['StoreWebhookDelivery']
 
 // A store's developer tools (#121): API keys (shown once) and signed webhooks with their delivery log.
 const props = defineProps<{ store: Store; canManage: boolean }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const toast = useToast()
-const when = (iso?: string | null) => formatDateTime(iso, locale.value)
+const when = useWhen()
 const path = computed(() => ({ ...inWorkspace(), path: { store: props.store.id } }))
 const fail = (e: unknown) => toast.error(e instanceof ApiError ? t(`stores.dev.problem.${e.code}`, t(problemMessageKey(e.problem))) : t('errors.generic'))
 
@@ -22,15 +22,7 @@ const keyState = (k: ApiKey) => (k.revoked_at ? 'revoked' : k.expires_at && new 
 
 // the secret shown once
 const secret = ref<{ title: string; value: string; hint: string } | null>(null)
-const secretOpen = computed({ get: () => !!secret.value, set: (v) => !v && (secret.value = null) })
-async function copySecret() {
-  try {
-    await navigator.clipboard.writeText(secret.value?.value ?? '')
-    toast.success(t('stores.dev.copied'))
-  } catch {
-    toast.error(t('stores.dev.copyFailed'))
-  }
-}
+const secretValue = computed({ get: () => secret.value?.value ?? null, set: (v) => { if (v === null) secret.value = null } })
 
 // new key
 const keyOpen = ref(false)
@@ -189,54 +181,42 @@ async function replay(ep: Endpoint, d: Delivery) {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="flex flex-col gap-4">
     <!-- API keys -->
-    <section :aria-label="t('stores.dev.keys')">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h4 class="text-[15px] font-bold">{{ t('stores.dev.keys') }}</h4>
-          <p class="text-sm text-muted">{{ t(store.platform === 'woocommerce' ? 'stores.dev.keysHintWoo' : 'stores.dev.keysHint') }}</p>
-        </div>
-        <UiButton v-if="canManage && store.status === 'active'" size="sm" variant="secondary" @click="keyOpen = true">{{ t('stores.dev.newKey') }}</UiButton>
-      </div>
-      <ul v-if="keys.length" class="mt-3 divide-y divide-line rounded-xl border border-line">
+    <SettingsCard :title="t('stores.dev.keys')" :description="t(store.platform === 'woocommerce' ? 'stores.dev.keysHintWoo' : 'stores.dev.keysHint')">
+      <template v-if="canManage && store.status === 'active'" #actions><UiButton size="sm" variant="secondary" @click="keyOpen = true">{{ t('stores.dev.newKey') }}</UiButton></template>
+      <ul v-if="keys.length" class="divide-y divide-line-soft">
         <li v-for="k in keys" :key="k.id" class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div class="min-w-0">
-            <p class="font-semibold"><bdi>{{ k.name }}</bdi> <span class="ms-1 font-mono text-sm text-muted" dir="ltr">{{ k.prefix }}…</span></p>
-            <p class="text-sm text-muted">
+            <p class="font-semibold"><bdi>{{ k.name }}</bdi> <span class="ms-1 font-mono text-caption text-muted" dir="ltr">{{ k.prefix }}…</span></p>
+            <p class="text-caption text-muted">
               <span dir="ltr">{{ k.scopes.join(' · ') }}</span>
               · {{ k.last_used_at ? t('stores.dev.lastUsed', { when: when(k.last_used_at) }) : t('stores.dev.neverUsed') }}
               <template v-if="keyState(k) === 'expiring'"> · {{ t('stores.dev.expires', { when: when(k.expires_at) }) }}</template>
             </p>
           </div>
           <div class="flex items-center gap-2">
-            <UiBadge v-if="keyState(k) !== 'active'" :tone="keyState(k) === 'expiring' ? 'warning' : 'neutral'">{{ t(`stores.dev.keyState.${keyState(k)}`) }}</UiBadge>
+            <UiChip v-if="keyState(k) !== 'active'" :tone="CHIP[keyState(k) === 'expiring' ? 'warning' : 'neutral'] ?? 'mute'">{{ t(`stores.dev.keyState.${keyState(k)}`) }}</UiChip>
             <template v-if="canManage && keyState(k) === 'active'">
               <UiButton size="sm" variant="ghost" :loading="busy === `rotate:${k.id}`" @click="rotateKey(k)">{{ t('stores.dev.rotate') }}</UiButton>
-              <UiButton size="sm" variant="ghost" class="!text-danger" @click="revoking = k">{{ t('stores.dev.revoke') }}</UiButton>
+              <UiButton size="sm" variant="danger-quiet" @click="revoking = k">{{ t('stores.dev.revoke') }}</UiButton>
             </template>
           </div>
         </li>
       </ul>
-      <p v-else class="mt-3 text-sm text-muted">{{ t('stores.dev.noKeys') }}</p>
-    </section>
+      <p v-else class="px-4 py-3 text-caption text-muted">{{ t('stores.dev.noKeys') }}</p>
+    </SettingsCard>
 
     <!-- webhooks -->
-    <section :aria-label="t('stores.dev.webhooks')">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h4 class="text-[15px] font-bold">{{ t('stores.dev.webhooks') }}</h4>
-          <p class="text-sm text-muted">{{ t('stores.dev.webhooksHint') }}</p>
-        </div>
-        <UiButton v-if="canManage && store.status === 'active' && endpoints.length < 5" size="sm" variant="secondary" @click="hookOpen = true">{{ t('stores.dev.newHook') }}</UiButton>
-      </div>
-      <ul v-if="endpoints.length" class="mt-3 space-y-3">
-        <li v-for="ep in endpoints" :key="ep.id" class="rounded-xl border border-line p-4">
+    <SettingsCard :title="t('stores.dev.webhooks')" :description="t('stores.dev.webhooksHint')">
+      <template v-if="canManage && store.status === 'active' && endpoints.length < 5" #actions><UiButton size="sm" variant="secondary" @click="hookOpen = true">{{ t('stores.dev.newHook') }}</UiButton></template>
+      <ul v-if="endpoints.length" class="divide-y divide-line-soft">
+        <li v-for="ep in endpoints" :key="ep.id" class="px-4 py-3">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
-              <p class="truncate font-mono text-sm" dir="ltr">{{ ep.url }}</p>
-              <p class="mt-0.5 text-sm text-muted" dir="ltr">{{ ep.events.join(' · ') }}</p>
-              <p v-if="ep.consecutive_failures" class="mt-1 text-sm text-danger">{{ t('stores.dev.failing', { n: ep.consecutive_failures }) }}</p>
+              <p class="truncate font-mono text-caption" dir="ltr">{{ ep.url }}</p>
+              <p class="mt-0.5 text-caption text-muted" dir="ltr">{{ ep.events.join(' · ') }}</p>
+              <p v-if="ep.consecutive_failures" class="mt-1 text-caption text-danger">{{ t('stores.dev.failing', { n: ep.consecutive_failures }, ep.consecutive_failures) }}</p>
             </div>
             <UiSwitch :model-value="ep.active" :label="t('stores.dev.active')" hide-label :disabled="!canManage" :loading="busy === `toggle:${ep.id}`" @update:model-value="(v: boolean) => toggle(ep, v)" />
           </div>
@@ -245,15 +225,15 @@ async function replay(ep: Endpoint, d: Delivery) {
             <template v-if="canManage">
               <UiButton size="sm" variant="ghost" :disabled="!ep.active" :loading="busy === `test:${ep.id}`" @click="sendTest(ep)">{{ t('stores.dev.test') }}</UiButton>
               <UiButton size="sm" variant="ghost" @click="rotateSecret(ep)">{{ t('stores.dev.rotateSecret') }}</UiButton>
-              <UiButton size="sm" variant="ghost" class="!text-danger" @click="removing = ep">{{ t('stores.dev.remove') }}</UiButton>
+              <UiButton size="sm" variant="danger-quiet" @click="removing = ep">{{ t('stores.dev.remove') }}</UiButton>
             </template>
           </div>
 
           <div v-if="logFor === ep.id" class="mt-3 border-t border-line pt-3">
             <UiSpinner v-if="logLoading && !log.length" :size="16" />
-            <p v-else-if="!log.length" class="text-sm text-muted">{{ t('stores.dev.noDeliveries') }}</p>
+            <p v-else-if="!log.length" class="text-caption text-muted">{{ t('stores.dev.noDeliveries') }}</p>
             <ul v-else class="space-y-2">
-              <li v-for="d in log" :key="d.id" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <li v-for="d in log" :key="d.id" class="flex flex-wrap items-center justify-between gap-2 text-caption">
                 <div class="min-w-0">
                   <span class="font-mono" dir="ltr">{{ d.event }}</span>
                   <span class="ms-2 text-muted">{{ when(d.created_at) }}</span>
@@ -261,7 +241,7 @@ async function replay(ep: Endpoint, d: Delivery) {
                   <p v-if="deliveryError(d.error)" class="text-muted">{{ t(deliveryError(d.error)!.key, deliveryError(d.error)!.params) }}<template v-if="d.status === 'pending' && d.next_attempt_at"> · {{ t('stores.dev.nextTry', { when: when(d.next_attempt_at) }) }}</template></p>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UiBadge :tone="deliveryTone(d.status)">{{ t(`stores.dev.delivery.${d.status}`) }}</UiBadge>
+                  <UiChip :tone="CHIP[deliveryTone(d.status)] ?? 'mute'">{{ t(`stores.dev.delivery.${d.status}`) }}</UiChip>
                   <UiButton v-if="canManage && d.status !== 'pending'" size="sm" variant="ghost" :loading="busy === `replay:${d.id}`" @click="replay(ep, d)">{{ t('stores.dev.replay') }}</UiButton>
                 </div>
               </li>
@@ -270,14 +250,14 @@ async function replay(ep: Endpoint, d: Delivery) {
           </div>
         </li>
       </ul>
-      <p v-else class="mt-3 text-sm text-muted">{{ t('stores.dev.noHooks') }}</p>
-    </section>
+      <p v-else class="px-4 py-3 text-caption text-muted">{{ t('stores.dev.noHooks') }}</p>
+    </SettingsCard>
 
     <UiModal v-model="keyOpen" :title="t('stores.dev.newKey')">
       <form id="new-key" class="space-y-4" novalidate @submit.prevent="createKey">
         <UiInput v-model="keyName" :label="t('stores.dev.keyName')" :hint="t('stores.dev.keyNameHint')" maxlength="80" autocomplete="off" />
         <fieldset class="space-y-2">
-          <legend class="text-[15px] font-semibold">{{ t('stores.dev.scopes') }}</legend>
+          <legend class="font-semibold">{{ t('stores.dev.scopes') }}</legend>
           <UiCheckbox v-for="s in KEY_SCOPES" :key="s" v-model="keyScopes[s]" :label="s" :description="t(`stores.dev.scope.${s.replace(':', '_')}`)" />
         </fieldset>
       </form>
@@ -291,7 +271,7 @@ async function replay(ep: Endpoint, d: Delivery) {
       <form id="new-hook" class="space-y-4" novalidate @submit.prevent="createHook">
         <UiInput v-model="hookUrl" dir="ltr" type="url" :label="t('stores.dev.url')" :hint="t('stores.dev.urlHint')" :error="hookUrlError || undefined" autocomplete="off" />
         <fieldset class="space-y-2">
-          <legend class="text-[15px] font-semibold">{{ t('stores.dev.events') }}</legend>
+          <legend class="font-semibold">{{ t('stores.dev.events') }}</legend>
           <UiCheckbox v-for="e in WEBHOOK_EVENTS" :key="e" v-model="hookEvents[e]" :label="e" :description="t(`stores.dev.event.${e.replace('.', '_')}`)" />
         </fieldset>
       </form>
@@ -301,17 +281,10 @@ async function replay(ep: Endpoint, d: Delivery) {
       </template>
     </UiModal>
 
-    <UiModal v-model="secretOpen" :title="secret?.title ?? ''" :dismissible="false">
-      <p class="text-[15px] text-muted">{{ secret?.hint }}</p>
-      <p class="mt-3 select-all break-all rounded-lg bg-paper px-3 py-2 font-mono text-sm" dir="ltr">{{ secret?.value }}</p>
-      <template #footer>
-        <UiButton variant="secondary" @click="copySecret">{{ t('stores.dev.copy') }}</UiButton>
-        <UiButton @click="secret = null">{{ t('stores.dev.savedIt') }}</UiButton>
-      </template>
-    </UiModal>
+    <SettingsSecret v-model="secretValue" :title="secret?.title ?? ''" :label="t('settingsUi.secret.label')" :note="secret?.hint" />
 
     <UiModal v-model="revokeOpen" size="sm" :title="t('stores.dev.revokeTitle', { name: revoking?.name ?? '' })">
-      <p class="text-[15px] text-muted">{{ t('stores.dev.revokeBody') }}</p>
+      <p class="text-muted">{{ t('stores.dev.revokeBody') }}</p>
       <template #footer>
         <UiButton variant="secondary" @click="revoking = null">{{ t('stores.cancel') }}</UiButton>
         <UiButton variant="danger" @click="revoke">{{ t('stores.dev.revoke') }}</UiButton>
@@ -319,7 +292,7 @@ async function replay(ep: Endpoint, d: Delivery) {
     </UiModal>
 
     <UiModal v-model="removeOpen" size="sm" :title="t('stores.dev.removeTitle')">
-      <p class="text-[15px] text-muted">{{ t('stores.dev.removeBody') }}</p>
+      <p class="text-muted">{{ t('stores.dev.removeBody') }}</p>
       <template #footer>
         <UiButton variant="secondary" @click="removing = null">{{ t('stores.cancel') }}</UiButton>
         <UiButton variant="danger" @click="removeHook">{{ t('stores.dev.remove') }}</UiButton>

@@ -14,6 +14,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Support\Facades\DB;
+use Modules\Addresses\Domain\Currency;
 use Modules\Commerce\Application\Sheets\A1;
 use Modules\Commerce\Application\Sheets\SheetColumns;
 use Modules\Commerce\Application\Sheets\SheetsClient;
@@ -181,7 +182,7 @@ final class SyncGoogleSheet implements ShouldBeUnique, ShouldQueue
                 $rows[] = SheetColumns::row($columns, [
                     'order_number' => $o['number'], 'placed_at' => str_replace('T', ' ', substr($o['placed_at'], 0, 16)), 'customer_name' => (string) $o['customer_name'],
                     'phone' => '+'.$o['customer_phone'], 'address' => (string) $o['address'], 'governorate' => (string) $o['governorate'],
-                    'items' => $o['items'], 'total' => number_format($o['total'] / 100, 2, '.', '').' '.$o['currency'],
+                    'items' => $o['items'], 'total' => Currency::plain((int) $o['total'], $o['currency']).' '.$o['currency'],
                     'payment' => $o['payment_method'] === 'cod' ? ($language === 'en' ? 'Cash on delivery' : 'الدفع عند الاستلام') : ($language === 'en' ? 'Paid' : 'مدفوع'),
                     'status' => SheetStatus::label($o['status'], $language), 'tracking' => (string) $o['tracking_number'],
                 ]);

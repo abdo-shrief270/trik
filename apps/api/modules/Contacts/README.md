@@ -89,6 +89,10 @@ how many customers it looked at: `contacts_duplicate_scans`, one row per workspa
 built in the queue (`BuildContactExport`, id order, chunks of 1,000), UTF-8 with a byte-order mark, one column per
 attribute; the requester is emailed a link to the contacts page and downloads it signed in
 (`GET /contacts/exports/{id}/download`, 410 when expired). Kept 72 hours (`contacts:expire-exports`, hourly), 5 a day.
+A file with phones and emails in clear (`with_pii`) is downloaded only by people with `contacts.pii.view`, else 403
+`export-not-visible`. No file is left behind: the temporary file has no name on the disk, a failed or lost build deletes
+what it wrote, a privacy request deletes the workspace's files (they can be made again), and the hourly command also
+sweeps files older than an export may be (their workspace was deleted).
 Cells that would run as a formula (= + - @, tab, CR, also after leading blanks) get a leading quote
 (`App\Support\Csv\SpreadsheetCell`, also used by the billing export now). Requests and downloads are audited.
 
@@ -221,11 +225,13 @@ the customer's timeline and audited.
 customer, a conversation (fills in its customer) and a deal. The list puts open tasks oldest due first, so overdue ones
 are on top. `contacts:tick` (every minute, one server) finds due reminders on each shard's owner connection (ids only)
 and queues `SendTaskReminders` inside the workspace; the job claims each task once (`reminded_at`) and pushes
-`task.reminder` to `user:{owner}` after commit. Changing the due or reminder time reminds again.
+`task.reminder` to `user:{owner}` after commit (a toast that opens the task) and `TaskReminded`, which the Notifications module turns
+into a `task_due` notification. Changing the due or reminder time reminds again.
 
 ### Duplicates and merge (#273, #236)
 
-`Duplicates::scan()` (queued `ScanDuplicates`, one per workspace at a time, at most every 10 minutes) groups contacts by
+`Duplicates::scan()` (queued `ScanDuplicates`, one per workspace at a time, at most every 10 minutes; and nightly at 02:10 by
+`contacts:scan-duplicates` for workspaces with `crm` whose customers changed since their last scan) groups contacts by
 national number (`Domain\PhoneKey`: `+20`, `0020`, `0` and bare forms of the workspace's default country code), by email
 (case aside) and by folded name (two words or more, shared by at most 5 contacts), and writes pairs with a score (60,
 50, 30, summed, at most 100) to `contacts_duplicates`. Dismissed pairs are never suggested again.

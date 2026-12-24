@@ -56,6 +56,10 @@ return [
 
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:3000'),
 
+    // The marketing site (Help Center, privacy policy) and Trik HQ: what emails link to (App\Support\Mail\MailLinks).
+    'site_url' => env('SITE_URL', 'https://trik.chat'),
+    'hq_url' => env('HQ_URL', 'https://trikhq.cloud'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

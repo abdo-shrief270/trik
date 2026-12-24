@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Analytics\Application;
 
+use Illuminate\Pagination\Cursor;
+use Modules\Addresses\Domain\Currency;
 use Modules\MessageCosts\Application\CostReport;
 use Modules\Orders\Application\OrderReports;
 use Modules\Profit\Application\AdResults;
@@ -82,6 +84,18 @@ final class Reports
         return $this->campaigns->list($range);
     }
 
+    /** @return array{rows: list<array<string, mixed>>, next: Cursor|null, previous: Cursor|null} */
+    public function campaignsPage(ReportRange $range, int $perPage, ?Cursor $cursor): array
+    {
+        return $this->campaigns->page($range, $perPage, $cursor);
+    }
+
+    /** @return array{campaigns: int, sent: int, delivered: int, read: int, failed: int, cost_micros: int, billable: int, free: int} */
+    public function campaignsTotals(ReportRange $range): array
+    {
+        return $this->campaigns->totals($range);
+    }
+
     /** @return array<string, mixed>|null */
     public function campaign(string $workspaceId, string $campaignId, int $days): ?array
     {
@@ -128,7 +142,8 @@ final class Reports
     {
         $range = fn (int $max = 366): ReportRange => $this->range($workspaceId, $filters['from'] ?? null, $filters['to'] ?? null, $max);
         $usd = fn (int $micros): string => number_format($micros / 1_000_000, 6, '.', '');
-        $major = fn (int $minor): string => number_format($minor / 100, 2, '.', '');
+        $currency = $this->locale->get($workspaceId)['currency']; // the revenue of every report is in it
+        $major = fn (int $minor): string => Currency::plain($minor, $currency);
 
         switch ($report) {
             case 'dashboard':

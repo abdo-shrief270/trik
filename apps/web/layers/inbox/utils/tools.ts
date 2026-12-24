@@ -4,6 +4,7 @@
  */
 import { formatDate, formatTime, toWesternDigits, zoneOffsetMinutes } from '../../ui/utils/format'
 import type { IconName } from '../../ui/utils/icons'
+import { isOrderFilter, type OrderFilter } from './orders'
 
 // ---------- views and filters ----------
 
@@ -27,7 +28,32 @@ export function parsePriorities(v: unknown): Priority[] {
  * What the list shows: a queue, narrowed by a tag, priorities, "unread only", a team (`none`: conversations of no
  * team, #84), "past the response target" (#231) and one WhatsApp number (#267).
  */
-export interface InboxViewState { queue: InboxQueue; tag: string | null; priority: Priority[]; unread: boolean; team?: string | null; overdue?: boolean; number?: string | null }
+export interface InboxViewState {
+  queue: InboxQueue
+  tag: string | null
+  priority: Priority[]
+  unread: boolean
+  team?: string | null
+  overdue?: boolean
+  number?: string | null
+  /** Only these channels (WP26); empty or missing: every channel. */
+  channel?: InboxChannel[]
+  /** One teammate's conversations (a user id). The "mine" and "unassigned" queues win over it. */
+  assignee?: string | null
+  /** By the customer's open order (W1): has one, has none, or what it waits for. */
+  order?: OrderFilter | null
+  /** The longest wait first, and only the conversations a customer waits in; else newest activity first. */
+  sort?: 'oldest_waiting' | null
+}
+
+export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'webchat'
+export const INBOX_CHANNELS: readonly InboxChannel[] = ['whatsapp', 'instagram', 'messenger', 'webchat']
+/** `?ch=instagram,messenger` as a clean list, in the menu's order. */
+export function parseChannels(v: unknown): InboxChannel[] {
+  if (typeof v !== 'string') return []
+  const asked = new Set(v.split(',').map((c) => c.trim()))
+  return INBOX_CHANNELS.filter((c) => asked.has(c))
+}
 
 /** The list filters of GET /inbox/conversations (and what a saved view keeps). */
 export interface ViewFilters {
@@ -44,6 +70,11 @@ export interface ViewFilters {
   overdue?: boolean
   /** A WhatsApp number's id (#267). */
   number?: string
+  /** Comma-separated channels (WP26). Not part of a saved view: see `savableFilters`. */
+  channel?: string
+  order?: OrderFilter
+  /** A saved view keeps it beside its filters. */
+  sort?: 'oldest_waiting'
 }
 
 /**
@@ -54,6 +85,8 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
   const f: ViewFilters = { status: state.queue === 'closed' ? 'closed' : state.queue === 'mentions' ? 'all' : 'open' }
   if (state.queue === 'mine') f.assignee = 'me'
   if (state.queue === 'unassigned') f.assignee = 'unassigned'
+  if (state.assignee && f.assignee === undefined) f.assignee = state.assignee
+  if (state.channel?.length) f.channel = INBOX_CHANNELS.filter((c) => state.channel?.includes(c)).join(',')
   if (state.queue === 'mentions') Object.assign(f, { mentioned: true, snoozed: 'include' })
   if (state.queue === 'snoozed') f.snoozed = 'only'
   if (state.tag) f.tag = state.tag
@@ -62,6 +95,8 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
   if (state.team) f.team = state.team
   if (state.overdue) f.overdue = true
   if (state.number) f.number = state.number
+  if (state.order) f.order = state.order
+  if (state.sort) f.sort = state.sort
   if (q) {
     f.q = q
     if (state.queue === 'open') Object.assign(f, { status: 'all', snoozed: 'include' })
@@ -73,7 +108,14 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
 export function stateFromFilters(f: ViewFilters | null | undefined): { state: InboxViewState; q: string } {
   const v = f ?? {}
   const queue: InboxQueue = v.mentioned ? 'mentions' : v.snoozed === 'only' ? 'snoozed' : v.status === 'closed' ? 'closed' : v.assignee === 'me' ? 'mine' : v.assignee === 'unassigned' ? 'unassigned' : 'open'
-  return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true, team: v.team || null, overdue: v.overdue === true, number: v.number || null }, q: v.q ?? '' }
+  const assignee = v.assignee && v.assignee !== 'me' && v.assignee !== 'unassigned' ? v.assignee : null
+  return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true, team: v.team || null, overdue: v.overdue === true, number: v.number || null, ...(v.channel ? { channel: parseChannels(v.channel) } : {}), ...(assignee ? { assignee } : {}), ...(isOrderFilter(v.order) ? { order: v.order } : {}) }, q: v.q ?? '' }
+}
+
+/** The `filters` of a saved view (POST /inbox/views): the list's without the channel, which the API does not store, and the sort, which is a field of its own. */
+export function savableFilters(f: ViewFilters): ViewFilters {
+  const { channel: _channel, sort: _sort, ...rest } = f
+  return rest
 }
 
 /** Two filter sets ask for the same list (key order and empty values aside). */
@@ -82,8 +124,56 @@ export function sameFilters(a: ViewFilters, b: ViewFilters): boolean {
   return norm(a) === norm(b)
 }
 
+interface SavedList { filters?: ViewFilters | null; sort?: string | null }
+/** A saved view, sorted as it was saved, back as a view (and its search text). */
+export function stateFromView(v: SavedList): { state: InboxViewState; q: string } {
+  const { state, q } = stateFromFilters(v.filters)
+  return { state: { ...state, sort: v.sort === 'oldest_waiting' ? v.sort : null }, q }
+}
+/** Is this saved view the list on screen (`f`: its filters)? The sort counts: the same filters sorted another way are another view. */
+export const sameView = (v: SavedList, f: ViewFilters): boolean => sameFilters(v.filters ?? {}, savableFilters(f)) && (v.sort === 'oldest_waiting') === (f.sort === 'oldest_waiting')
+
 /** How many narrowing filters are on (the number on the "Filters" button). */
-export const narrowingCount = (s: InboxViewState): number => (s.tag ? 1 : 0) + (s.priority.length ? 1 : 0) + (s.unread ? 1 : 0) + (s.team ? 1 : 0) + (s.overdue ? 1 : 0) + (s.number ? 1 : 0)
+export const narrowingCount = (s: InboxViewState): number =>
+  (s.tag ? 1 : 0) + (s.priority.length ? 1 : 0) + (s.unread ? 1 : 0) + (s.team ? 1 : 0) + (s.overdue ? 1 : 0) + (s.number ? 1 : 0) + (s.channel?.length ? 1 : 0) + (s.assignee && s.queue !== 'mine' && s.queue !== 'unassigned' ? 1 : 0) + (s.order ? 1 : 0) + (s.sort ? 1 : 0)
+
+/** The view as the inbox's URL query (`/inbox?f=…`): what the side panel links to and the page reads back. */
+export function viewQuery(s: InboxViewState): Record<string, string | undefined> {
+  return {
+    f: s.queue,
+    tag: s.tag ?? undefined,
+    pr: s.priority.join(',') || undefined,
+    un: s.unread ? '1' : undefined,
+    team: s.team ?? undefined,
+    od: s.overdue ? '1' : undefined,
+    num: s.number ?? undefined,
+    ch: s.channel?.length ? s.channel.join(',') : undefined,
+    as: s.assignee ?? undefined,
+    or: s.order ?? undefined,
+    so: s.sort ? 'waiting' : undefined,
+  }
+}
+
+/** The inbox's URL query back as a view; anything missing or malformed falls back to the open queue, not narrowed. */
+export function viewFromQuery(q: Record<string, unknown>): InboxViewState {
+  const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
+  return {
+    queue: isInboxQueue(q.f) ? q.f : 'open',
+    tag: text(q.tag),
+    priority: parsePriorities(q.pr),
+    unread: q.un === '1',
+    team: text(q.team),
+    overdue: q.od === '1',
+    number: text(q.num),
+    channel: parseChannels(q.ch),
+    assignee: text(q.as),
+    order: isOrderFilter(q.or) ? q.or : null,
+    sort: q.so === 'waiting' ? 'oldest_waiting' : null,
+  }
+}
+
+/** The same view with nothing narrowing it (the queue stays). */
+export const clearedView = (s: InboxViewState): InboxViewState => ({ queue: s.queue, tag: null, priority: [], unread: false, team: null, overdue: false, number: null, channel: [], assignee: null, order: null, sort: null })
 
 // ---------- response targets (#231) ----------
 

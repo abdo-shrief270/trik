@@ -60,3 +60,24 @@ it('links the shop\'s own WhatsApp number, never a test number', function (): vo
     inWs($this->ws, fn () => WhatsAppNumber::query()->whereKey($number->id)->update(['display_phone_number' => '+20 100 000 1111']));
     $this->getJson("/v1/track/{$this->token}")->assertOk()->assertJsonPath('data.whatsapp_url', 'https://wa.me/201000001111?text='.rawurlencode('#TS-1'));
 });
+
+it('answers with couriers on, without the developer platform, and not with both off', function (): void {
+    config(['trik.features.developer_api' => 'none', 'trik.features.couriers' => 'all', 'app.frontend_url' => 'https://app.example']);
+    $this->getJson("/v1/track/{$this->token}")->assertOk();
+    $page = fn () => inWs($this->ws, fn () => OrderTracking::pageUrl($this->order->id));
+    expect($page())->toBe("https://app.example/track/{$this->token}");
+    config(['trik.features.customer_pages' => 'none']);
+    expect($page())->toBeNull();
+    config(['trik.features.customer_pages' => 'all', 'trik.features.couriers' => 'none']);
+    expect($page())->toBeNull();
+    $this->getJson("/v1/track/{$this->token}")->assertNotFound();
+});
+
+it('says what is left to pay the courier, not only the total', function (): void {
+    $left = fn (): mixed => $this->getJson("/v1/track/{$this->token}")->assertOk()->assertJsonPath('data.total', 95000)->json('data.remaining_on_delivery');
+    expect($left())->toBe(95000);
+    inWs($this->ws, fn () => Order::query()->whereKey($this->order->id)->update(['cod_amount' => 75000])); // a deposit of 200 was paid
+    expect($left())->toBe(75000);
+    inWs($this->ws, fn () => Order::query()->whereKey($this->order->id)->update(['delivered_at' => now(), 'status' => 'delivered']));
+    expect($left())->toBe(0);
+});

@@ -60,22 +60,23 @@ final class Supervision
     }
 
     /**
-     * The supervisor gives the conversation to someone else (or to nobody: back to the queue).
+     * The supervisor gives the conversation to someone else (or to nobody: back to the queue). With `$expected` (who they
+     * saw it with, null for nobody) 409 `assignee-changed` when someone else has it by now.
      *
      * @return array{conversation_id: string, assignee_id: string|null, previous_assignee_id: string|null}
      */
-    public function reassign(string $conversationId, ?string $assigneeId, string $actorId): array
+    public function reassign(string $conversationId, ?string $assigneeId, string $actorId, string|false|null $expected = false): array
     {
-        return $this->move($conversationId, $assigneeId, $actorId, 'team.conversation_reassigned');
+        return $this->move($conversationId, $assigneeId, $actorId, 'team.conversation_reassigned', $expected);
     }
 
     /** @return array{conversation_id: string, assignee_id: string|null, previous_assignee_id: string|null} */
-    private function move(string $conversationId, ?string $assigneeId, string $actorId, string $action): array
+    private function move(string $conversationId, ?string $assigneeId, string $actorId, string $action, string|false|null $expected = false): array
     {
         $ws = $this->tenant->require();
 
-        return DB::transaction(function () use ($conversationId, $assigneeId, $actorId, $action, $ws): array {
-            $previous = $this->conversations->reassign($conversationId, $assigneeId, $actorId) ?? throw Problem::notFound();
+        return DB::transaction(function () use ($conversationId, $assigneeId, $actorId, $action, $ws, $expected): array {
+            $previous = $this->conversations->reassign($conversationId, $assigneeId, $actorId, $expected) ?? throw Problem::notFound();
             $previousId = $previous['previous_assignee_id'];
             $result = ['conversation_id' => $conversationId, 'assignee_id' => $assigneeId, 'previous_assignee_id' => $previousId];
             DB::afterCommit(function () use ($ws, $action, $actorId, $result, $previousId, $assigneeId): void {

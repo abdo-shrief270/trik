@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\Confirmation\Application\ConfirmOrder;
 use Modules\Media\Application\MediaLibrary;
 use Modules\Media\Domain\MediaKind;
 use Modules\Media\Domain\MediaStatus;
@@ -26,11 +27,13 @@ use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
 use Modules\Payments\Application\Contracts\DepositEvent;
+use Modules\Payments\Application\Events\DepositConfirmedOrder;
 use Modules\Payments\Application\Events\DepositExpired;
 use Modules\Payments\Application\Events\DepositPaid;
 use Modules\Payments\Domain\DepositStatus;
 use Modules\Payments\Infrastructure\Models\Account;
 use Modules\Payments\Infrastructure\Models\Deposit;
+use Modules\Payments\Infrastructure\Models\PaymentLink;
 use Modules\Workspaces\Application\AuditLog;
 
 /**
@@ -183,6 +186,7 @@ final class Deposits
                     'status' => DepositStatus::Paid, 'paid_at' => now(), 'received_via' => $via, 'received_amount' => $paid, 'received_by' => $actorId,
                     'proof_disk' => $disk, 'proof_path' => $path, 'proof_mime' => $mime, 'proof_media_id' => $mediaId, 'note' => $note,
                 ])->save();
+                $this->closeLink($deposit);
 
                 return $deposit;
             });
@@ -193,12 +197,25 @@ final class Deposits
             throw $e;
         }
 
-        $confirmed = $this->manage->depositPaid($orderId, (int) $deposit->received_amount, $actorId, 'agent');
+        $this->manage->depositPaid($orderId, (int) $deposit->received_amount, $actorId);
+        $confirmed = app(ConfirmOrder::class)->afterDeposit($orderId, $actorId, 'agent'); // app(): it asks for deposits itself
+        if ($confirmed) {
+            $this->events->publish(new DepositConfirmedOrder($deposit->workspace_id, $orderId, $deposit->id));
+        }
         $this->audit->workspace($deposit->workspace_id, 'orders.deposit_received', $actorId, null, [
             'order_id' => $orderId, 'deposit_id' => $deposit->id, 'via' => $via, 'amount' => $deposit->received_amount,
         ]);
 
         return [$deposit->toApi(), $confirmed];
+    }
+
+    /**
+     * Settled without its payment link: the link can't be paid any more. A payment already on its way at the gateway is on
+     * the timeline (`payment_on_closed_link`), so the team gives it back.
+     */
+    private function closeLink(Deposit $deposit): void
+    {
+        PaymentLink::query()->where('deposit_id', $deposit->id)->where('status', 'open')->update(['status' => 'cancelled', 'updated_at' => now()]);
     }
 
     /**
@@ -211,6 +228,7 @@ final class Deposits
         $deposit = DB::transaction(function () use ($orderId, $reason, $actorId): Deposit {
             $deposit = $this->openForUpdate($orderId);
             $deposit->fill(['status' => DepositStatus::Waived, 'waived_by' => $actorId, 'waive_reason' => $reason])->save();
+            $this->closeLink($deposit);
             $this->manage->depositWaived($orderId, $actorId, $reason);
 
             return $deposit;
@@ -265,7 +283,10 @@ final class Deposits
             if ($paid !== null) {
                 $this->events->publish($paid);
             }
-            $this->manage->depositPaid($deposit->order_id, $deposit->amount, null, 'whatsapp');
+            $this->manage->depositPaid($deposit->order_id, $deposit->amount, null);
+            if (app(ConfirmOrder::class)->afterDeposit($deposit->order_id, null, 'whatsapp')) {
+                $this->events->publish(new DepositConfirmedOrder($deposit->workspace_id, $deposit->order_id, $deposit->id));
+            }
 
             return true;
         });

@@ -6,7 +6,9 @@ use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Addresses\Domain\Address;
 use Modules\Addresses\Domain\Governorate;
@@ -22,7 +24,11 @@ use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Domain\Template;
 use Modules\WhatsApp\Infrastructure\Models\Message;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 function boardOrder(string $id, int $price = 50000, ?Governorate $gov = null, string $phone = '01012345678'): OrderInput
@@ -52,6 +58,7 @@ it('sorts orders into the five columns with their counts', function (): void {
     $awaiting = inWs($this->ws, fn () => $record->handle(boardOrder('A1')));
     // needs a call: no reply after the escalation delay
     $call = inWs($this->ws, fn () => $record->handle(boardOrder('A2')));
+    inWs($this->ws, fn () => Message::query()->update(['status' => 'sent', 'sent_at' => now()])); // the ladder waits for one still being sent
     Carbon::setTestNow(now()->addMinutes(31));
     inWs($this->ws, fn () => app(ConfirmationEngine::class)->advance(ConfirmationRun::query()->where('order_id', $call->id)->value('id')));
     Carbon::setTestNow();
@@ -140,4 +147,30 @@ it('computes the same column in PHP and in PostgreSQL for every status', functio
             expect($stage)->toBe(BoardStage::of($status, $needsCall)->value, "{$status->value} / needs call: ".($needsCall ? 'yes' : 'no'));
         }
     }
+});
+
+it('reads bare dates as whole days of the shop, on the board and in its export', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['timezone' => 'Asia/Dubai'], null);
+    $id = inWs($this->ws, fn () => app(RecordOrder::class)->handle(boardOrder('BD-1')))->id;
+    inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $id)->update(['placed_at' => '2026-12-10 19:59:59+00'])); // 23:59:59 on the 10th in Dubai
+    $board = fn (string $q): int => (int) array_sum(inboxAs($this->owner['headers'])->getJson('/v1/orders/board?'.$q)->assertOk()->json('counts'));
+    expect($board('placed_from=2026-12-10&placed_to=2026-12-10'))->toBe(1)
+        ->and($board('placed_to=2026-12-09'))->toBe(0)->and($board('placed_from=2026-12-11'))->toBe(0)
+        // a date with a time is that moment
+        ->and($board('placed_to=2026-12-10T19:00:00Z'))->toBe(0)->and($board('placed_to=2026-12-10T20:00:00Z'))->toBe(1);
+
+    Notification::fake();
+    Storage::fake('local');
+    inboxAs([...$this->owner['headers'], 'Idempotency-Key' => 'bd-1'])->postJson('/v1/orders/exports', ['kind' => 'board', 'placed_from' => '2026-12-10', 'placed_to' => '2026-12-10'])->assertStatus(202);
+    inboxAs($this->owner['headers'])->getJson('/v1/orders/exports')->assertOk()->assertJsonPath('data.0.rows', 1);
+});
+
+it('refuses a confirmation template in a language it isn\'t approved in', function (): void {
+    app(FakeWhatsApp::class)->templates['order_confirmation'] = new Template('order_confirmation', 'en', 'APPROVED', 'UTILITY', []);
+    $number = inWs($this->ws, fn () => WhatsAppNumber::query()->value('id'));
+    inboxAs($this->owner['headers'])->getJson("/v1/whatsapp/numbers/{$number}/templates")->assertOk(); // the screen's picker
+    $put = fn (array $body) => inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', $body);
+    $put(['template_name' => 'order_confirmation', 'template_language' => 'ar_EG'])->assertUnprocessable()->assertJsonPath('code', 'template-language-not-approved')
+        ->assertJsonPath('templates.0.approved_languages', ['en']);
+    $put(['template_name' => 'order_confirmation', 'template_language' => 'en'])->assertOk();
 });

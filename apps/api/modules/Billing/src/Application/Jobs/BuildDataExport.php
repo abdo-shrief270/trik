@@ -29,7 +29,7 @@ final class BuildDataExport implements ShouldQueue
     {
         $export = $exports->build($this->exportId);
         if ($export !== null && $export->status === ExportStatus::Ready && $export->wasChanged('status')) {
-            $notifier->tell($export->workspace_id, 'export_ready', ['export' => $export->id, 'expires' => $exports->expiresLabel($export)], $export->requested_by);
+            $notifier->tell($export->workspace_id, 'export_ready', ['export' => $export->id, 'expires' => (string) $export->expires_at?->toIso8601String()], $export->requested_by);
         }
     }
 }

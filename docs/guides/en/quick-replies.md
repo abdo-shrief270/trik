@@ -2,7 +2,7 @@
 title: Quick replies
 description: Save the answers your team types every day and insert them in a chat with a slash and a shortcut.
 order: 9.5
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Quick replies
@@ -14,11 +14,12 @@ shortcut, and Trik puts the text in the reply box with the customer's name and o
 text before you send it.
 
 Everyone who can reply to customers can use quick replies and keep their own. Quick replies shared with the whole
-team are added by owners and admins.
+team are added by owners, admins and supervisors.
 
 ## Use a quick reply in a chat
 
-1. In the reply box, type **/**. The **Quick replies** list opens.
+1. In the reply box, type **/**, or choose **Quick replies** under it (on a phone, choose **+** first). The list
+   opens.
 2. Keep typing to narrow it by shortcut or title, or move with the arrow keys.
 3. Press Enter (or choose one). The text appears in the reply box.
 4. Read it, change what you need, then send it as usual.
@@ -31,12 +32,12 @@ approved templates instead (see [The 24-hour window](./message-templates.md#24-h
 
 ## Add a quick reply
 
-1. Go to **Settings** › **Quick replies** and choose **New quick reply**.
+1. Go to **Settings** › **Quick replies** and choose **New quick reply**. The form opens beside the list.
 2. Type a **Title** (what your team sees in the list) and a **Shortcut** (what you type after **/**: letters, digits,
    hyphens and underscores only, no spaces).
 3. Write the **Text in Arabic**, the **Text in English**, or both. Trik uses the customer's language and falls back
    to the other one.
-4. Owners and admins can turn on **Share with the team**. Otherwise only you see it.
+4. Owners, admins and supervisors can turn on **Share with the team**. Otherwise only you see it.
 5. Choose **Save**.
 
 ### Values Trik fills in
@@ -50,17 +51,21 @@ approved templates instead (see [The 24-hour window](./message-templates.md#24-h
 
 ## Change or delete a quick reply
 
-In **Settings** › **Quick replies**, each reply shows how often it was used ("Used 12 times") and when it was last
-used. Choose **Edit** to change it, or the bin to delete it. You can change your own; the team's need an owner or
-admin.
+In **Settings** › **Quick replies**, the list shows for each reply how often it was used, when it was last used and who
+can use it. Search it, filter it by language, or sort it by **Most used**, **Used last** or **By shortcut**.
+
+1. Choose a reply. It opens beside the list.
+2. Change it and choose **Save**, or choose **Delete**.
+
+You can change your own; the team's need an owner, an admin or a supervisor. A workspace can keep 500 quick replies.
 
 ## What each label means
 
 | Label | What it means |
 |---|---|
-| **The team's** | Shared: everyone who replies can use it. |
-| **Yours** | Personal: only you see it. |
-| **Not used yet** | Nobody has inserted it in a chat yet. |
+| **Team** | Shared: everyone who replies can use it. |
+| **Only you** | Personal: only you see it. |
+| **Never** | Nobody has inserted it in a chat yet. |
 
 ## Common problems
 

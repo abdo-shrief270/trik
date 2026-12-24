@@ -3,8 +3,8 @@
 **The third tick.** WhatsApp-first order operations for sellers in Egypt and the Middle East.
 Every chat becomes a confirmed, delivered and profitable order.
 
-- Website: `trik.chat`
-- Status: pre-launch, building the **Launch** phase (105 features)
+- Website: [trik.chat](https://trik.chat) · seller app: app.trik.chat · guides: [trik.chat/help](https://trik.chat/help)
+- Live since 2026-11-28. What each version contains: [`CHANGELOG.md`](CHANGELOG.md) and [`docs/releases`](docs/releases)
 
 ---
 
@@ -14,18 +14,23 @@ Every chat becomes a confirmed, delivered and profitable order.
 |---|---|---|
 | `apps/api` | Core platform: a modular monolith with one module per business area | Laravel 13, PHP 8.5, Octane (FrankenPHP) |
 | `apps/web` | Seller web app: inbox, confirmations, orders, analytics, settings | Nuxt 4.7, Vue 3.5, TypeScript 5.9 |
-| `apps/mobile` | Owner and agent mobile apps (iOS and Android) | Flutter 3.50, Drift (offline store) |
-| `services/webhook-intake` | Receives Meta and store webhooks, verifies, writes to the event log | Go |
-| `services/message-writer` | Persists inbound and outbound messages at high volume | Go |
-| `services/dispatcher` | Sends outbound messages within Meta rate limits, retries with backoff | Go |
+| `apps/admin` | Trik HQ, the staff's app (trikhq.cloud) | Nuxt 4, on the seller app's design system |
+| `apps/landing` | The website and the Help Center (trik.chat) | Static Nuxt 4 |
+| `apps/mobile` | Owner and agent mobile apps: a folder skeleton so far | Flutter 3.50 |
+| `services/status-worker` | The public status page | Cloudflare Worker |
+| `services/webhook-intake`, `message-writer`, `dispatcher` | Hot paths for later: skeletons, not deployed. The API does this work today | Go |
 | `packages/contracts` | API (OpenAPI) and event (JSON Schema) contracts shared by every app | YAML, JSON Schema |
 | `packages/design-tokens` | Trik colours, type and spacing as tokens for web and mobile | JSON, CSS |
-| `infra` | Local stack config, Kubernetes, Terraform, observability | Docker, K8s, Terraform |
+| `infra` | The production server (Ansible, compose, edge), local stacks; Kubernetes and Terraform for later | Ansible, Docker, Caddy |
 | `docs` | Product spec, architecture, ADRs, legal, brand book, runbooks | Markdown, PDF |
 | `design` | Logo files, screen designs and exports | SVG, PNG |
 | `scripts` | Developer tooling: bootstrap, module generator | Bash, PowerShell |
 
 ## Platform at a glance
+
+What runs today is one server (ADR 0011): the edge (Caddy: website, seller app, HQ), the API with its queue workers and
+scheduler, PostgreSQL 19, Redis 8 and Centrifugo, behind Cloudflare. The picture below is where it goes when volume asks
+for it (ADR 0010); Redpanda, ClickHouse, PgBouncer and the Go services are not in production.
 
 ```
 Meta / Stores / Couriers ──► webhook-intake (Go) ──► Redpanda (event log)
@@ -80,15 +85,10 @@ Local service URLs (default ports):
 | Centrifugo admin | http://localhost:8000 |
 | ClickHouse HTTP | http://localhost:8123 |
 
-### Create the apps (first time only)
+### Run the apps
 
-Each app folder has its own README with the exact commands. The short version:
-
-```bash
-make scaffold-api      # Laravel 13 into apps/api
-make scaffold-web      # Nuxt 4 into apps/web
-make scaffold-mobile   # Flutter into apps/mobile
-```
+Each app folder has its own README with the exact commands. Only the mobile app still has to be created
+(`make scaffold-mobile`).
 
 ## Working agreements
 

@@ -7,10 +7,12 @@ namespace Modules\Payments\Application;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Payments\Infrastructure\Models\Deposit;
+use Modules\Payments\Infrastructure\Models\PaymentLink;
 use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
@@ -52,9 +54,9 @@ final class DepositMessages
         $language = $deposit->language;
         $vars = [
             'number' => $order->number,
-            'amount' => self::money($deposit->amount, $deposit->currency),
-            'rest' => self::money(max(0, $order->codAmount - $deposit->amount), $deposit->currency),
-            'url' => (string) $deposit->link_url,
+            'amount' => WorkspaceLocale::money($deposit->amount, $deposit->currency, $language),
+            'rest' => WorkspaceLocale::money(max(0, $order->codAmount - $deposit->amount), $deposit->currency, $language),
+            'url' => self::pageUrl($deposit) ?? (string) $deposit->link_url,
             'instructions' => trim((string) $deposit->instructions),
         ];
         $body = trans($deposit->method === 'link' ? 'payments::deposit.link' : 'payments::deposit.manual', $vars, $language);
@@ -62,8 +64,11 @@ final class DepositMessages
         return $reminder ? trans('payments::deposit.reminder', [], $language).' '.$body : $body;
     }
 
-    private static function money(int $minor, string $currency): string
+    /** Trik's own page for the deposit's link; null for a deposit without a payment link (the installation's gateway). */
+    private static function pageUrl(Deposit $deposit): ?string
     {
-        return number_format($minor / 100, $minor % 100 === 0 ? 0 : 2).' '.($currency === 'EGP' ? 'ج.م' : $currency);
+        $link = $deposit->link_id === null ? null : PaymentLink::query()->find($deposit->link_id);
+
+        return $link === null ? null : PaymentPage::url($link);
     }
 }

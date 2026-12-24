@@ -24,6 +24,14 @@ return [
         ],
     ],
 
+    // The general limit of the API (RateLimiter 'api'), per minute: per signed-in person, wherever they are, and per address
+    // for requests nobody is signed in to. A screen asks for 10 to 30 things as it opens, and people keep several tabs.
+    // The stricter named limits (sign-in, search, exports, public pages) come on top.
+    'api' => [
+        'rate_per_minute' => max(1, (int) env('API_RATE_PER_MINUTE', 600)),
+        'guest_rate_per_minute' => 120,
+    ],
+
     // Largest accepted request body (also enforce at the edge).
     'max_body_bytes' => [
         'api' => (int) env('MAX_BODY_BYTES_API', 2 * 1024 * 1024),
@@ -234,6 +242,10 @@ return [
         ],
     ],
 
+    // "New sign-in to your account" emails (E12), for every account: off in production until the owner turns them on. The
+    // devices are remembered either way (Identity README).
+    'sign_in_notices' => (bool) env('SIGN_IN_NOTICES', env('APP_ENV', 'production') !== 'production'),
+
     'features' => [
         'inbox' => env('FEATURE_INBOX', 'all'),
         'orders' => env('FEATURE_ORDERS', 'all'),
@@ -346,11 +358,16 @@ return [
         'command_bar' => env('FEATURE_COMMAND_BAR', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // CSV exports of the orders list and the confirmation board (W3, W5). Off in production until the screens ship.
         'order_exports' => env('FEATURE_ORDER_EXPORTS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Messages to customers carry Trik's own pages (/pay/<token>, /track/<token> on the web app) instead of the
+        // gateway's or the courier's address. Off in production until the pages are live; off: the addresses of before.
+        'customer_pages' => env('FEATURE_CUSTOMER_PAGES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 
     // The notifications feed (W64): how long notifications are kept
     'notifications' => [
         'keep_days' => (int) env('NOTIFICATIONS_KEEP_DAYS', 30),
+        // "replied" and "needs a call" for the same customer within these minutes tell a person once (0: always both)
+        'same_customer_minutes' => (int) env('NOTIFICATIONS_SAME_CUSTOMER_MINUTES', 5),
     ],
 
     // The command bar (M5): searches a person may run a minute in a workspace

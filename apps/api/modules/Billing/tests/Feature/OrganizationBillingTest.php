@@ -47,7 +47,7 @@ it('shows the billing role every workspace\'s plan, usage and invoices, without 
 
     $page = billOrg($this->billing, $this->org, 'GET', '/v1/organization/billing')->assertOk()->json('data');
     expect(array_column(array_column($page['workspaces'], 'workspace'), 'name'))->toBe(['Brand A', 'Brand B'])
-        ->and($page['workspaces'][0])->toMatchArray(['status' => 'trialing', 'plan' => 'growth', 'access' => 'full', 'amount_due' => 49_900, 'usage' => ['used' => 1, 'included' => 100]])
+        ->and($page['workspaces'][0])->toMatchArray(['status' => 'trialing', 'plan' => 'starter', 'access' => 'full', 'amount_due' => 49_900, 'usage' => ['used' => 1, 'included' => 100]])
         ->and($page['workspaces'][1])->toMatchArray(['status' => null, 'amount_due' => 0, 'usage' => null])
         ->and($page['contact'])->toBeNull();
 

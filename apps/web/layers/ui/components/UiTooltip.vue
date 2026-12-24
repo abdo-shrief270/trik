@@ -12,8 +12,10 @@
  *
  * Never put information only in a tooltip (touch users may miss it): for an explanation use UiHelp.
  * On an icon-only UiButton the label is already the name: pass `:describe="false"` so it is not read twice.
+ * `side`: `top` (default), `bottom`, or beside the control at the reading `start` / `end` (the rail uses `end`).
+ * `keys` shows the control's shortcut as a key cap after the text ("Snooze  S").
  */
-const props = withDefaults(defineProps<{ text: string; side?: 'top' | 'bottom'; describe?: boolean; delay?: number }>(), { side: 'top', describe: true, delay: 350 })
+const props = withDefaults(defineProps<{ text: string; side?: 'top' | 'bottom' | 'start' | 'end'; describe?: boolean; delay?: number; keys?: string }>(), { side: 'top', describe: true, delay: 400, keys: undefined })
 const id = useId()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -93,8 +95,8 @@ onBeforeUnmount(() => {
       :id="id"
       ref="panel"
       role="tooltip"
-      class="pointer-events-none fixed z-toast w-max max-w-64 rounded-control bg-surface-inverse px-2.5 py-1.5 text-start text-caption font-medium whitespace-normal text-white shadow-2"
+      class="pointer-events-none fixed z-toast inline-flex w-max max-w-80 items-center gap-1.5 rounded-chip bg-surface-inverse px-2 py-1 text-start text-caption font-medium whitespace-normal text-white shadow-2"
       :style="style"
-    >{{ text }}</span>
+    >{{ text }}<kbd v-if="keys" class="rounded-chip border border-white/25 px-1 font-sans text-micro" dir="ltr" aria-hidden="true">{{ keys }}</kbd></span>
   </span>
 </template>

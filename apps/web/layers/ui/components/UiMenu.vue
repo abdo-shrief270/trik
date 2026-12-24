@@ -1,16 +1,21 @@
 <script setup lang="ts">
 /**
- * A dropdown: the trigger slot gets `toggle` and the ARIA props; items are any [role="menuitem"] in the panel.
+ * A dropdown: the trigger slot gets `toggle` and the ARIA props; items are any [role="menuitem"] (or menuitemradio / menuitemcheckbox) in the panel.
  * Arrow keys move, Home/End jump, Esc closes and returns focus, a click outside closes it.
- * `placement`: `start` / `end` open below the trigger; `side` opens beside it going down, `side-up` beside it going
- * up (a trigger at the bottom of the rail).
+ * `placement`: `start` / `end` open below the trigger, `up-start` / `up-end` above it; `side` opens beside it going
+ * down, `side-up` beside it going up (a trigger at the bottom of the rail).
+ *
+ * Inside a box that scrolls or cuts what sticks out of it (a table, a panel), a menu that would be clipped is lifted out: same
+ * place, fixed to the window, and it follows its trigger while the page scrolls.
+ *
+ * Items are best written as UiMenuItem (icon, label, key cap, danger tone); any [role="menuitem"] works.
  *
  *   <UiMenu :label="t('x.actions')" placement="end">
  *     <template #trigger="{ toggle, attrs }"><UiButton icon="more" :label="t('x.actions')" variant="ghost" v-bind="attrs" @click="toggle" /></template>
- *     <template #default="{ close }"><button role="menuitem" @click="close(); edit()">{{ t('x.edit') }}</button></template>
+ *     <template #default="{ close }"><UiMenuItem icon="edit" @click="close(); edit()">{{ t('x.edit') }}</UiMenuItem></template>
  *   </UiMenu>
  */
-const props = withDefaults(defineProps<{ label: string; placement?: 'start' | 'end' | 'side' | 'side-up'; width?: string }>(), { placement: 'start', width: 'w-72' })
+const props = withDefaults(defineProps<{ label: string; placement?: 'start' | 'end' | 'side' | 'side-up' | 'up-start' | 'up-end'; width?: string }>(), { placement: 'start', width: 'w-64' })
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
@@ -18,14 +23,49 @@ const id = useId()
 const triggerAttrs = computed(() => ({ 'aria-haspopup': 'menu' as const, 'aria-expanded': open.value, 'aria-controls': id }))
 
 function items(): HTMLElement[] {
-  return [...(panel.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])]
+  return [...(panel.value?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? [])] // and menuitemradio, menuitemcheckbox
 }
+
+/** Fixed coordinates while the panel is lifted out of a box that would clip it; null: it sits under its trigger. */
+const lifted = ref<{ top: string; left: string } | null>(null)
+function wouldBeClipped(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect()
+  for (let box = root.value?.parentElement; box && box !== document.body; box = box.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(box)
+    if (overflowX === 'visible' && overflowY === 'visible') continue
+    const b = box.getBoundingClientRect()
+    if (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1) return true
+  }
+  return false
+}
+function lift() {
+  const trigger = root.value?.querySelector<HTMLElement>('[aria-haspopup]') ?? root.value
+  if (!trigger || !panel.value) return
+  const at = placeMenu(trigger.getBoundingClientRect(), { width: panel.value.offsetWidth, height: panel.value.offsetHeight }, { width: document.documentElement.clientWidth, height: window.innerHeight }, props.placement, getComputedStyle(trigger).direction === 'rtl')
+  lifted.value = { top: `${at.top}px`, left: `${at.left}px` }
+}
+const follow = () => { if (lifted.value) lift() }
+watch(open, (on) => {
+  if (!on) return
+  lifted.value = null
+  window.addEventListener('scroll', follow, true)
+  window.addEventListener('resize', follow)
+})
+watch(open, (on) => { if (!on) unfollow() })
+function unfollow() {
+  window.removeEventListener('scroll', follow, true)
+  window.removeEventListener('resize', follow)
+}
+onBeforeUnmount(unfollow)
 
 async function toggle() {
   open.value = !open.value
   if (open.value) {
     await nextTick()
-    items()[0]?.focus()
+    if (panel.value && wouldBeClipped(panel.value)) lift()
+    // always inside the panel, so the arrows and Esc reach it even when there is nothing to pick
+    const target = items()[0] ?? panel.value
+    target?.focus({ preventScroll: !!lifted.value })
   }
 }
 
@@ -59,18 +99,22 @@ defineExpose({ close })
 <template>
   <div ref="root" class="relative">
     <slot name="trigger" :toggle="toggle" :open="open" :attrs="triggerAttrs" />
-    <Transition enter-active-class="transition duration-150 ease-out" enter-from-class="opacity-0 scale-95" leave-active-class="transition duration-100" leave-to-class="opacity-0">
+    <Transition name="ui-pop">
       <div
         v-if="open"
         :id="id"
         ref="panel"
         role="menu"
+        tabindex="-1"
         :aria-label="props.label"
-        class="absolute z-menu rounded-xl border border-line bg-surface p-1.5 text-ink shadow-2"
+        class="ui-menu outline-none z-menu rounded-card border border-line bg-surface-raised p-1.5 text-ink shadow-2"
+        :style="lifted ? { inset: 'auto', margin: 0, ...lifted } : undefined"
+        :data-lifted="lifted ? '' : undefined"
         :class="[
+          lifted ? 'fixed' : 'absolute',
           props.width,
-          props.placement === 'side' ? 'start-full top-0 ms-2 origin-top-left rtl:origin-top-right' : props.placement === 'side-up' ? 'start-full bottom-0 ms-2 origin-bottom-left rtl:origin-bottom-right' : 'top-full mt-2',
-          props.placement === 'end' ? 'end-0' : props.placement === 'start' ? 'start-0' : '',
+          props.placement === 'side' ? 'start-full top-0 ms-2 origin-top-left rtl:origin-top-right' : props.placement === 'side-up' ? 'start-full bottom-0 ms-2 origin-bottom-left rtl:origin-bottom-right' : props.placement.startsWith('up') ? 'bottom-full mb-1.5 origin-bottom' : 'top-full mt-1.5 origin-top',
+          props.placement.endsWith('end') ? 'end-0' : props.placement.endsWith('start') ? 'start-0' : '',
         ]"
         @keydown="onKey"
       >

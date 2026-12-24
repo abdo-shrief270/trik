@@ -56,8 +56,8 @@ More HQ terms (settled with the staff handbook, `docs/guides/hq/`):
 
 ## Seller app (`apps/web`) and the user guides (`docs/guides/`)
 
-The app's labels are colloquial Egyptian; the guides quote them exactly and write the rest in clear Modern Standard
-Arabic.
+The app's labels are colloquial Egyptian and the guides quote them exactly. Guides written since 2026-12-23 are in plain
+Egyptian Arabic too; the older ones write the rest in clear Modern Standard Arabic (`docs/guides/README.md`).
 
 | English | Arabic | Notes |
 |---|---|---|
@@ -91,7 +91,6 @@ Arabic.
 | Quick-reply button | زرار رد سريع | |
 | Owner / Admin / Agent / Custom role | المالك / مدير / موظف / دور مخصص | |
 | Two-step sign-in | الدخول بخطوتين | "2FA" only in HQ badges |
-| Audit log | سجل المراجعة | |
 | Timeline (order) | اللي حصل | Not "الخط الزمني" |
 | Go-live (results) | بداية التشغيل | |
 | Median | الوسيط | Not "المتوسط" (that is the mean) |
@@ -108,4 +107,16 @@ Arabic.
 | Shipping updates | تحديثات الشحن | The settings section |
 | Review request | طلب تقييم | Answers: كويس / مقبول / وحش |
 | Unhappy review | تقييم وحش | The inbox badge and the notice |
+| Segment (customers) | شريحة / الشرايح | |
+| Deal / Follow-up task | صفقة / مهمة (المهام) | |
+| Automation / Recipe | الأتمتة / وصفة جاهزة | |
+| Deposit / Payment link | العربون / لينك دفع | |
+| Label (courier) | بوليصة / بوالص | Not "ملصق" |
+| Delivery rescue | إنقاذ التوصيل | The action on a row: انقذها |
+| Coaching notes / Checklist (quality) | ملاحظات التدريب / قايمة مراجعة | |
+| AI agent (answers customers) | المساعد الذكي للعملاء | Decided 2026-12-24. Not "الوكيل الذكي". Its settings page is "المساعد الذكي" |
+| AI assistant (the team's, in the inbox) | المساعد الذكي في صندوق الرسائل | |
+| Plan | خطة / الخطط | Decided 2026-12-24. Not "باقة"; the orders in it: "طلبات الخطة"; over it: "زيادة عن الخطة" |
+| Coming soon / Tell me | قريب / بلّغني | |
+| Payments (settings page) | المدفوعات | |
 | Create order (from a chat) | اعمل طلب | |

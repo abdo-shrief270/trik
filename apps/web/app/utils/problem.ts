@@ -45,6 +45,13 @@ export class ApiError extends Error {
   }
 }
 
+/** The problem inside whatever a failed read left (useAsyncData wraps what was thrown as `cause`). */
+export function apiProblem(e: unknown): ApiProblem {
+  if (e instanceof ApiError) return e.problem
+  const cause = e && typeof e === 'object' && 'cause' in e ? (e as { cause: unknown }).cause : undefined
+  return cause instanceof ApiError ? cause.problem : { status: 500, code: 'server-error' }
+}
+
 /** Builds the problem from a failed response's status and parsed body (anything, even HTML from a proxy). */
 export function toProblem(status: number, body: unknown): ApiProblem {
   if (body && typeof body === 'object' && 'code' in body && typeof (body as { code: unknown }).code === 'string') {
@@ -94,6 +101,7 @@ const KNOWN = new Set([
 /** The i18n key for a toast or form-level message. */
 export function problemMessageKey(p: ApiProblem): string {
   if (KNOWN.has(p.code)) return `errors.${p.code}`
+  if (p.code === 'workspace-suspended') return 'ui.problem.suspended.body' // not "try again": it will not get better
   if (p.status === 0) return 'errors.network'
   if (p.status === 401) return 'errors.unauthenticated'
   if (p.status === 403) return 'errors.forbidden'
@@ -137,12 +145,13 @@ export const MAX_RETRY_AFTER_MS = 10_000
 /**
  * Runs `fn`, trying again after each delay while it fails transiently (isTransient). Other errors are thrown at once.
  * A server that says when to come back (Retry-After) is waited for, if that is soon; otherwise the error is thrown
- * at once rather than asking again too early.
+ * at once rather than asking again too early. `patience`: how long that may be, for a caller with a screen that counts down.
  */
 export async function withRetry<T>(
   fn: () => Promise<T>,
   delays: number[] = [1500, 4000],
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  patience: number = MAX_RETRY_AFTER_MS,
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -151,8 +160,16 @@ export async function withRetry<T>(
       const delay = delays[attempt]
       if (delay === undefined || !isTransient(e)) throw e
       const after = e instanceof ApiError && e.problem.retryAfter !== undefined ? e.problem.retryAfter * 1000 : 0
-      if (after > MAX_RETRY_AFTER_MS) throw e
+      if (after > patience) throw e
       await sleep(Math.max(delay, after))
     }
   }
+}
+
+/** Which "Trik cannot open" card a failed session read gets (C8): being updated, no connection here, no answer, asked to wait, or a fault of ours. */
+export function cantLoadKind(p: Pick<ApiProblem, 'status' | 'code'>, online: boolean): 'updating' | 'offline' | 'unreachable' | 'busy' | 'fault' {
+  if (p.status === 0) return online ? 'unreachable' : 'offline'
+  if (p.status === 503) return 'updating'
+  if (p.status === 429) return 'busy'
+  return p.status === 502 || p.status === 504 ? 'unreachable' : 'fault'
 }

@@ -9,7 +9,7 @@ import type { ActionInput } from '~/components/ActionDialog.vue'
 const { t, te, locale } = useI18n()
 const api = useAdminApi()
 const toast = useToast()
-useHead({ title: () => `${t('nav.coupons')} · Trik admin` })
+useHead({ title: () => `${t('nav.coupons')} · Trik HQ` })
 
 const coupons = ref<BillingCoupon[]>([])
 const loading = ref(true)
@@ -25,67 +25,44 @@ async function load() {
     loading.value = false
   }
 }
-// the plans a code can be limited to (the public catalogue)
-const plans = ref<{ key: string; name: string }[]>([])
+// the latest uses: who redeemed which code
+type Use = { redeemed_at: string; coupon_id: string; code: string | null; workspace_id: string; workspace_name: string | null; applied_by_staff: string | null }
+const uses = ref<Use[] | null>(null)
+const usesFailed = ref(false)
+async function loadUses() {
+  usesFailed.value = false
+  try { uses.value = (await adminCall(() => api.GET('/admin/billing/coupons/uses', { params: { query: { limit: 20 } } }))).data as Use[] } catch { usesFailed.value = true }
+}
+// the plans a code can be limited to. From the admin API: HQ's host serves nothing else, and its 404 for the public
+// catalogue read as "your session is over" and signed staff out of this page
+const w = useFeatureWords()
 onMounted(() => {
   void load()
-  adminCall(() => api.GET('/billing/plans')).then((res) => { plans.value = res.data.map((p) => ({ key: p.key, name: p.name })) }).catch(() => {})
+  void loadUses()
+  void w.loadPlans()
 })
 
-const n = (v: number) => formatNumber(v, locale.value)
+const { when, num: n } = useWhen()
+const desk = useDesk()
 const columns = computed<HqColumn[]>(() => [
   { id: 'code', label: t('billing.coupons.code'), primary: true },
-  { id: 'state', label: t('billing.coupons.stateLabel') },
   { id: 'value', label: t('billing.coupons.value') },
-  { id: 'uses', label: t('billing.coupons.uses'), numeric: true },
+  { id: 'duration', label: t('billing.coupons.form.duration') },
+  { id: 'plans', label: t('billing.coupons.form.plans') },
+  { id: 'uses', label: t('billing.coupons.uses') },
   { id: 'expires_at', label: t('billing.coupons.expires'), class: 'text-muted' },
+  { id: 'state', label: t('billing.coupons.stateLabel') },
   { id: 'actions', label: t('states.actions'), hideLabel: true, align: 'end' },
 ])
-const stateTone = { active: 'success', stopped: 'neutral', expired: 'neutral', usedUp: 'warning' } as const
+const stateTone = { active: 'ok', stopped: 'bad', expired: 'mute', usedUp: 'mute' } as const
 const explain = (p: ApiProblem) => { const key = hqBillingErrorKey(p); return key ? t(key) : null }
 
-// a new code
-const creating = ref(false)
-const form = reactive<CouponForm>(emptyCoupon())
-const invalid = ref<CouponField[]>([])
-const busy = ref(false)
-const error = ref<string | null>(null)
-const err = (f: CouponField) => (invalid.value.includes(f) ? t(`billing.coupons.invalid.${f}`) : undefined)
-function start() {
-  Object.assign(form, emptyCoupon())
-  invalid.value = []
-  error.value = null
-  creating.value = true
-}
-function togglePlan(key: string, on: boolean) {
-  form.plans = on ? [...new Set([...form.plans, key])] : form.plans.filter((k) => k !== key)
-}
-async function create() {
-  if (busy.value) return
-  // the picker's value is local time: send the instant
-  const local = form.expires.trim() ? new Date(form.expires) : null
-  const built = couponBody(form, local && !Number.isNaN(local.getTime()) ? local.toISOString() : null)
-  error.value = null
-  if (!built.ok) return void (invalid.value = built.fields)
-  invalid.value = []
-  busy.value = true
-  try {
-    const made = (await adminCall(() => api.POST('/admin/billing/coupons', { body: built.body }))).data
-    coupons.value = [made, ...coupons.value]
-    creating.value = false
-    toast.success(t('billing.coupons.created', { code: made.code }))
-  } catch (e) {
-    error.value = e instanceof ApiError ? (explain(e.problem) ?? Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic')) : t('errors.generic')
-  } finally {
-    busy.value = false
-  }
-}
-
 // stopping one
-const dialog = ref<{ title: string; description: string; danger: boolean; run: (input: ActionInput) => Promise<void> } | null>(null)
+const dialog = ref<{ title: string; target: string; description: string; danger: boolean; run: (input: ActionInput) => Promise<void> } | null>(null)
 function stop(c: BillingCoupon) {
   dialog.value = {
     title: t('billing.coupons.stop'),
+    target: c.code,
     description: t('billing.coupons.stopHint', { code: c.code }),
     danger: true,
     run: async ({ reason }) => {
@@ -95,63 +72,78 @@ function stop(c: BillingCoupon) {
     },
   }
 }
-const kinds = computed(() => (['percent', 'fixed'] as const).map((k) => ({ value: k, label: t(`billing.coupons.form.kinds.${k}`) })))
-const durations = computed(() => (['once', 'repeating', 'forever'] as const).map((d) => ({ value: d, label: t(`billing.coupons.durations.${d}`) })))
-const planName = (key: string) => plans.value.find((p) => p.key === key)?.name ?? key
-const duration = (c: BillingCoupon) => (c.duration === 'repeating' ? t('billing.coupons.repeatingN', { n: n(c.duration_months ?? 0) }) : te(`billing.coupons.durations.${c.duration}`) ? t(`billing.coupons.durations.${c.duration}`) : c.duration)
+const shownPlans = computed(() => w.plans.value.filter((p) => p.key !== 'trial').map((p) => ({ key: p.key, name: w.plan(p.key) })))
+const planName = w.plan
+const used = computed(() => coupons.value.reduce((s, c) => s + c.used_count, 0))
+const duration = (c: BillingCoupon) => (c.duration === 'repeating' ? t('billing.coupons.repeatingN', { n: n(c.duration_months ?? 0) }, c.duration_months ?? 0) : te(`billing.coupons.durations.${c.duration}`) ? t(`billing.coupons.durations.${c.duration}`) : c.duration)
+const filters = reactive({ q: '', state: '', plan: '' })
+const states = computed(() => (['active', 'stopped', 'expired', 'usedUp'] as const).map((s) => ({ value: s, label: t(`billing.coupons.state.${s}`) })))
+const planOptions = computed(() => shownPlans.value.map((p) => ({ value: p.key, label: p.name })))
+const shown = computed(() => {
+  const q = filters.q.trim().toLocaleLowerCase()
+  return coupons.value.filter((c) => (!q || c.code.toLocaleLowerCase().includes(q) || (c.partner ?? '').toLocaleLowerCase().includes(q)) && (!filters.state || couponState(c) === filters.state) && (!filters.plan || !c.plans?.length || c.plans.includes(filters.plan)))
+})
+const filtered = computed(() => !!(filters.q || filters.state || filters.plan))
+const useColumns = computed<HqColumn[]>(() => [
+  { id: 'redeemed_at', label: t('audit.when'), class: 'text-muted' },
+  { id: 'workspace', label: t('workspaces.name'), primary: true },
+  { id: 'code', label: t('billing.coupons.code') },
+  { id: 'how', label: t('billing.coupons.how') },
+])
+const writing = ref(false)
+function created(c: BillingCoupon) {
+  coupons.value = [c, ...coupons.value]
+  writing.value = false
+}
 </script>
 
 <template>
-  <UiPage>
-    <UiPageHeader :title="t('nav.coupons')" :subtitle="t('billing.coupons.sub')">
-      <template #actions><UiButton size="sm" @click="start"><UiIcon name="plus" :size="16" />{{ t('billing.coupons.new') }}</UiButton></template>
-    </UiPageHeader>
-
-    <UiTable :caption="t('nav.coupons')" :columns="columns" :rows="coupons" stack :loading="loading && !coupons.length" :error="failed && !coupons.length" :skeleton-rows="4">
-      <template #cell-code="{ row }">
-        <bdi class="font-mono" dir="ltr">{{ row.code }}</bdi>
-        <span v-if="row.partner" class="block text-caption font-normal text-muted" dir="auto">{{ row.partner }}</span>
-      </template>
-      <template #cell-state="{ row }"><UiBadge :tone="stateTone[couponState(row)]">{{ t(`billing.coupons.state.${couponState(row)}`) }}</UiBadge></template>
-      <template #cell-value="{ row }">
-        <bdi class="font-semibold">{{ couponValue(row, locale) }}</bdi> · {{ duration(row) }}
-        <span class="block text-caption text-muted">{{ row.plans?.length ? row.plans.map(planName).join(' · ') : t('billing.coupons.allPlans') }}</span>
-      </template>
-      <template #cell-uses="{ row }"><bdi>{{ row.max_uses ? t('billing.coupons.usesOf', { used: n(row.used_count), max: n(row.max_uses) }) : n(row.used_count) }}</bdi></template>
-      <template #cell-expires_at="{ row }">{{ row.expires_at ? dateTime(row.expires_at, locale) : t('billing.coupons.never') }}</template>
-      <template #cell-actions="{ row }"><UiButton v-if="row.active" size="sm" variant="ghost" :aria-label="`${t('billing.coupons.stop')} · ${row.code}`" @click="stop(row)">{{ t('billing.coupons.stop') }}</UiButton></template>
-      <template #empty><UiEmptyState icon="link" :title="t('billing.coupons.empty')" :body="t('billing.coupons.emptyBody')" /></template>
-      <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load" /></template>
-    </UiTable>
-
-    <UiModal v-model="creating" :title="t('billing.coupons.form.title')" size="lg">
-      <form id="coupon-form" class="grid gap-4 sm:grid-cols-2" novalidate @submit.prevent="create">
-        <UiInput v-model="form.code" :label="t('billing.coupons.code')" :hint="t('billing.coupons.form.codeHint')" :error="err('code')" dir="ltr" autocomplete="off" />
-        <UiInput v-model="form.partner" :label="t('billing.coupons.form.partner')" :hint="t('billing.coupons.form.partnerHint')" />
-        <UiSelect v-model="form.kind" :label="t('billing.coupons.form.kind')" :options="kinds" />
-        <UiInput
-          v-model="form.value" :label="t(form.kind === 'percent' ? 'billing.coupons.form.valuePercent' : 'billing.coupons.form.valueFixed')"
-          :suffix="form.kind === 'percent' ? '%' : 'EGP'" :inputmode="form.kind === 'percent' ? 'numeric' : 'decimal'" :error="err('value')" dir="ltr" autocomplete="off"
-        />
-        <UiSelect v-model="form.duration" :label="t('billing.coupons.form.duration')" :options="durations" />
-        <UiInput v-if="form.duration === 'repeating'" v-model="form.months" :label="t('billing.coupons.form.months')" :hint="t('billing.coupons.form.monthsHint')" inputmode="numeric" :error="err('months')" dir="ltr" />
-        <UiInput v-model="form.maxUses" :label="t('billing.coupons.form.maxUses')" :hint="t('billing.coupons.form.maxUsesHint')" inputmode="numeric" :error="err('maxUses')" dir="ltr" />
-        <HqDateTimeField v-model="form.expires" :label="t('billing.coupons.form.expires')" :hint="t('billing.coupons.form.expiresHint')" :error="err('expires')" />
-        <fieldset v-if="plans.length" class="sm:col-span-2">
-          <legend class="text-sm font-semibold">{{ t('billing.coupons.form.plans') }}</legend>
-          <p class="text-caption text-muted">{{ t('billing.coupons.form.plansHint') }}</p>
-          <div class="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-            <UiCheckbox v-for="p in plans" :key="p.key" :model-value="form.plans.includes(p.key)" :label="p.name" @update:model-value="togglePlan(p.key, !!$event)" />
+  <UiFrame :title="t('nav.coupons')">
+    <template #topbar><HqSub>{{ t('billing.coupons.sub') }}</HqSub></template>
+    <HqFilterBar :label="t('ff.filters')">
+      <UiSearchField v-model="filters.q" class="w-full md:w-72" :label="t('billing.coupons.search')" :placeholder="t('billing.coupons.search')" />
+      <HqFilter v-model="filters.state" :label="t('billing.coupons.stateLabel')" :options="states" />
+      <HqFilter v-if="planOptions.length" v-model="filters.plan" :label="t('billing.plan')" :options="planOptions" />
+      <template v-if="coupons.length" #end>{{ t('billing.coupons.countLine', { n: n(coupons.length), active: n(coupons.filter((c) => couponState(c) === 'active').length), used: t('billing.coupons.usedN', { n: n(used) }, used) }, coupons.length) }}</template>
+    </HqFilterBar>
+    <div class="flex flex-col gap-4 pb-5">
+      <div class="min-w-0">
+        <HqTable :caption="t('nav.coupons')" :columns="columns" :rows="shown" :stack-below="760" :loading="loading && !coupons.length" :error="failed && !coupons.length" :skeleton-rows="4" class="md:rounded-none md:border-x-0 md:border-t-0">
+          <template #phone="{ row }"><HqRow code :title="row.code" :lines="[row.partner, [row.kind === 'fixed' ? hqMoney(row.value, locale, row.currency ?? 'EGP') : couponValue(row, locale), duration(row)], [row.plans?.length ? row.plans.map(planName).join(t('states.listSep')) : t('billing.coupons.allPlans'), `${t('billing.coupons.uses')}: ${row.max_uses ? t('billing.coupons.usesOf', { used: n(row.used_count), max: n(row.max_uses) }) : n(row.used_count)}`], `${t('billing.coupons.expires')}: ${row.expires_at ? when(row.expires_at) : t('billing.coupons.never')}`]"><template #end><UiChip :tone="stateTone[couponState(row)]">{{ t(`billing.coupons.state.${couponState(row)}`) }}</UiChip></template><UiButton v-if="row.active" size="sm" variant="secondary" :aria-label="`${t('billing.coupons.stop')} · ${row.code}`" @click="stop(row)">{{ t('billing.coupons.stopShort') }}</UiButton></HqRow></template>
+          <template #cell-code="{ row }"><HqCode :value="row.code" /><span v-if="row.partner" class="block text-caption font-normal text-muted"><bdi>{{ row.partner }}</bdi></span></template>
+          <template #cell-value="{ row }"><bdi class="font-medium">{{ row.kind === 'fixed' ? hqMoney(row.value, locale, row.currency ?? 'EGP') : couponValue(row, locale) }}</bdi></template>
+          <template #cell-duration="{ row }">{{ duration(row) }}</template>
+          <template #cell-plans="{ row }">{{ row.plans?.length ? row.plans.map(planName).join(t('states.listSep')) : t('billing.coupons.allPlans') }}</template>
+          <template #cell-uses="{ row }"><bdi>{{ row.max_uses ? t('billing.coupons.usesOf', { used: n(row.used_count), max: n(row.max_uses) }) : n(row.used_count) }}</bdi></template>
+          <template #cell-expires_at="{ row }">{{ row.expires_at ? when(row.expires_at) : t('billing.coupons.never') }}</template>
+          <template #cell-state="{ row }"><UiChip :tone="stateTone[couponState(row)]">{{ t(`billing.coupons.state.${couponState(row)}`) }}</UiChip></template>
+          <template #cell-actions="{ row }"><UiButton v-if="row.active" size="sm" variant="secondary" :aria-label="`${t('billing.coupons.stop')} · ${row.code}`" @click="stop(row)">{{ t('billing.coupons.stopShort') }}</UiButton></template>
+          <template #empty>
+            <UiEmptyState v-if="filtered" variant="filtered" :title="t('billing.coupons.none')" :body="t('ff.noneBody')"><UiButton variant="secondary" @click="Object.assign(filters, { q: '', state: '', plan: '' })">{{ t('states.empty.clearFilter') }}</UiButton></UiEmptyState>
+            <UiEmptyState v-else icon="coin" :title="t('billing.coupons.empty')" :body="t('billing.coupons.emptyBody')" />
+          </template>
+          <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load" /></template>
+        </HqTable>
+      </div>
+      <div class="px-gutter max-md:px-3">
+        <HqCard :title="t('billing.coupons.latest')" flush>
+          <div class="min-w-0">
+            <HqTable :caption="t('billing.coupons.latest')" :columns="useColumns" :rows="uses ?? []" :row-key="(u) => `${u.coupon_id}-${u.workspace_id}-${u.redeemed_at}`" :loading="!uses && !usesFailed" :error="usesFailed" :skeleton-rows="3" class="md:rounded-none md:border-0">
+              <template #phone="{ row }"><HqRow :to="`/workspaces/${row.workspace_id}?tab=billing`" :title="row.workspace_name ?? row.workspace_id" :lines="[[when(row.redeemed_at), row.applied_by_staff ? t('billing.coupons.byStaff', { who: row.applied_by_staff.split('@')[0]! }) : t('billing.coupons.bySeller')]]"><template #end><HqCode v-if="row.code" :value="row.code" /></template></HqRow></template>
+              <template #cell-redeemed_at="{ row }">{{ when(row.redeemed_at) }}</template>
+              <template #cell-workspace="{ row }"><NuxtLink :to="`/workspaces/${row.workspace_id}?tab=billing`" class="relative font-medium text-indigo hit-44 hover:underline"><bdi>{{ row.workspace_name ?? row.workspace_id }}</bdi></NuxtLink></template>
+              <template #cell-code="{ row }"><HqCode v-if="row.code" :value="row.code" /><span v-else>–</span></template>
+              <template #cell-how="{ row }">{{ row.applied_by_staff ? t('billing.coupons.byStaff', { who: row.applied_by_staff.split('@')[0] }) : t('billing.coupons.bySeller') }}</template>
+              <template #empty><UiEmptyState compact :title="t('billing.coupons.noUses')" /></template>
+              <template #error><UiErrorState compact :message="t('states.error.list')" @retry="loadUses" /></template>
+            </HqTable>
           </div>
-        </fieldset>
-        <div class="sm:col-span-2"><UiInput v-model="form.reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" :error="err('reason')" /></div>
-        <UiAlert v-if="error" tone="danger" live="assertive" class="sm:col-span-2">{{ error }}</UiAlert>
-      </form>
-      <template #footer>
-        <UiButton variant="ghost" @click="creating = false">{{ t('workspace.cancel') }}</UiButton>
-        <UiButton type="submit" form="coupon-form" :loading="busy">{{ t('billing.coupons.form.create') }}</UiButton>
-      </template>
-    </UiModal>
-    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" />
-  </UiPage>
+        </HqCard>
+      </div>
+    </div>
+    <UiBottomBar v-if="!desk" :label="t('billing.coupons.new')"><UiButton data-new-code @click="writing = true"><UiIcon name="plus" :size="16" />{{ t('billing.coupons.new') }}</UiButton></UiBottomBar>
+    <template v-if="desk" #aside><div class="p-3.5"><HqCard :title="t('billing.coupons.form.title')"><CouponForm :plans="shownPlans" @created="created" /></HqCard></div></template>
+    <UiSheet v-model="writing" :title="t('billing.coupons.form.title')"><CouponForm v-if="writing" :plans="shownPlans" @created="created" /></UiSheet>
+    <ActionDialog v-if="dialog" v-bind="dialog" :explain="explain" @close="dialog = null" @done="dialog = null" @stale="load()" />
+  </UiFrame>
 </template>

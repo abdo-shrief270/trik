@@ -1,5 +1,6 @@
 /** Pure helpers for the inbox (tested in tests/unit/inbox.spec.ts). */
-import { isMaskedPhone } from '../../ui/utils/format'
+import { ApiError } from '../../../app/utils/problem'
+import { calendarDay, isMaskedPhone } from '../../ui/utils/format'
 
 export type InboxFilter = 'open' | 'mine' | 'unassigned' | 'closed'
 
@@ -49,7 +50,12 @@ export function messageView(type: string, content: Content): MessageView {
     const buttons = ((obj(interactive.action)?.buttons as unknown[]) ?? [])
       .map((b) => str(obj(obj(b)?.reply)?.title))
       .filter((t): t is string => !!t)
-    return { ...base, kind: 'buttons', text: body, buttons }
+    // a list (products to choose from): its rows
+    const rows = ((obj(interactive.action)?.sections as unknown[]) ?? [])
+      .flatMap((s) => (obj(s)?.rows as unknown[]) ?? [])
+      .map((r) => str(obj(r)?.title))
+      .filter((t): t is string => !!t)
+    return { ...base, kind: 'buttons', text: body, buttons: buttons.length ? buttons : rows }
   }
 
   // Inbound parsed fields (and plain outbound text)
@@ -65,6 +71,13 @@ export function messageView(type: string, content: Content): MessageView {
   return { ...base, kind: 'unsupported' }
 }
 
+/** How many products a sent list really holds (rows of a list, or items of a Meta catalogue's); null when the message is not a list. */
+export function productsInList(content: unknown): number | null {
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : [])
+  const sections = list((content as { interactive?: { action?: { sections?: unknown } } } | null | undefined)?.interactive?.action?.sections)
+  return sections.length ? sections.reduce((n, s) => n + (list(s.rows).length || list(s.product_items).length), 0) : null
+}
+
 /** Time left in the 24-hour reply window, as hours and minutes, or null once it has closed. */
 export function windowLeft(closesAt: string | null | undefined, now: number): { hours: number; minutes: number } | null {
   if (!closesAt) return null
@@ -74,17 +87,23 @@ export function windowLeft(closesAt: string | null | undefined, now: number): { 
   return { hours: Math.floor(minutes / 60), minutes: minutes % 60 }
 }
 
-/** Messages (newest first from the API) → oldest first, grouped by calendar day (local time). */
+/** Messages (newest first from the API) → oldest first, grouped by calendar day (the shop's). */
 export function groupByDay<T extends { created_at?: string }>(newestFirst: T[]): { day: string; items: T[] }[] {
   const groups: { day: string; items: T[] }[] = []
   for (const m of [...newestFirst].reverse()) {
-    const d = m.created_at ? new Date(m.created_at) : null
-    const day = d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : ''
+    const day = calendarDay(m.created_at)
     const last = groups[groups.length - 1]
     if (last && last.day === day) last.items.push(m)
     else groups.push({ day, items: [m] })
   }
   return groups
+}
+
+/** Who has the conversation now, on 409 `assignee-changed` (null: nobody); undefined for any other failure. */
+export function assigneeNow(e: unknown): string | null | undefined {
+  if (!(e instanceof ApiError) || e.code !== 'assignee-changed') return undefined
+  const current = e.problem.extra?.current as { assignee_id?: unknown } | null | undefined
+  return typeof current?.assignee_id === 'string' ? current.assignee_id : null
 }
 
 export type Tone = 'neutral' | 'indigo' | 'success' | 'warning' | 'danger' | 'ink'
@@ -109,17 +128,42 @@ export function orderTone(status: string): Tone {
   }
 }
 
-/** The confirmation board's risk bands: high 60+, medium 40–59, low below 40. */
-export function riskLevel(score: number): 'high' | 'medium' | 'low' {
-  return score >= 60 ? 'high' : score >= 40 ? 'medium' : 'low'
+/** The bands of the seller's own limit, as the API cuts them (Orders\Domain\RiskBand): high from the limit, medium in the 20 points below. */
+export const riskBands = (limit: number) => ({ high_from: limit, medium_from: Math.max(0, limit - 20) })
+
+/**
+ * The risk band of a score: by the seller's bands where the page has them (GET /confirmation/summary, or `riskBands` of
+ * an order's `threshold`), else by the limit a shop starts with (70). One rule, so an order never reads "Medium" beside a list that calls it low.
+ */
+export function riskLevel(score: number, bands?: { high_from: number; medium_from: number } | null): 'high' | 'medium' | 'low' {
+  const { high_from, medium_from } = bands ?? riskBands(70)
+  return score >= high_from ? 'high' : score >= medium_from ? 'medium' : 'low'
 }
 
-/** Keeps the list's order (newest activity first) while merging a refreshed first page into loaded pages. */
-export function mergeConversations<T extends { id?: string; last_message?: { at?: string } }>(fresh: T[], loaded: T[]): T[] {
+interface Sortable { id?: string; last_message?: { at?: string }; response?: { awaiting_since?: string | null } }
+/** What a list is ordered by: its newest message, or since when the customer waits. */
+const sortedAt = (c: Sortable | undefined, sort: ListSort): string => (sort === 'oldest_waiting' ? c?.response?.awaiting_since : c?.last_message?.at) ?? ''
+export type ListSort = 'newest' | 'oldest_waiting'
+
+/**
+ * A background refresh of the first page: it replaces what it covers (a conversation that left the filter is gone from
+ * it), and the loaded rows after its last one stay. `more`: there are pages after it.
+ */
+export function refreshedList<T extends Sortable>(first: T[], loaded: T[], sort: ListSort, more: boolean): T[] {
+  const ids = new Set(first.map((c) => c.id))
+  const edge = sortedAt(first.at(-1), sort)
+  // the waiting list ends where nobody waits any more: rows after a last page would be of people already answered
+  const beyond = edge && (more || sort === 'newest') ? loaded.filter((c) => !ids.has(c.id) && sortedAt(c, sort) && (sort === 'newest' ? sortedAt(c, sort) < edge : sortedAt(c, sort) > edge)) : []
+  return mergeConversations(first, beyond, sort)
+}
+
+/** Keeps the list's order (newest activity first, or the longest wait) while merging a refreshed first page into loaded pages. */
+export function mergeConversations<T extends Sortable>(fresh: T[], loaded: T[], sort: ListSort = 'newest'): T[] {
   const byId = new Map<string, T>()
   for (const c of loaded) if (c.id) byId.set(c.id, c)
   for (const c of fresh) if (c.id) byId.set(c.id, c)
-  return [...byId.values()].sort((a, b) => (Date.parse(b.last_message?.at ?? '') || 0) - (Date.parse(a.last_message?.at ?? '') || 0))
+  const at = (c: T) => Date.parse(sortedAt(c, sort)) || 0
+  return [...byId.values()].sort((a, b) => (sort === 'newest' ? at(b) - at(a) : at(a) - at(b)))
 }
 
 /** Two in-app locations (`/inbox?f=mine&c=1`) are the same page: same path, same query whatever its order; the hash is ignored. */

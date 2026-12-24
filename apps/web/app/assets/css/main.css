@@ -1,35 +1,28 @@
 @import "tailwindcss";
 /* Theme: tokens and their Tailwind classes, shared with the landing site (packages/design-tokens/theme.css). */
 @import "../../../../../packages/design-tokens/theme.css";
+/* The kit's base and motion CSS (shared with Trik HQ, which imports this file). */
+@import "../../../layers/ui/assets/css/kit.css";
 
 /* Components live in layers/ui; Tailwind must scan them. */
 @source "../../../layers";
 
+/*
+ * The app's look: 6 px controls, 8 px cards. Screens that are not redrawn yet say `rounded-xl` / `rounded-2xl`;
+ * in the seller app and HQ those follow the card radius, so they pick up the new look by themselves.
+ * (The landing site keeps Tailwind's own scale.) `desk` (1200 px) is where the side and end panels show.
+ */
+@theme {
+  --radius-lg: var(--trik-radius-control);
+  --radius-xl: var(--trik-radius-card);
+  --radius-2xl: var(--trik-radius-card);
+  --radius-3xl: var(--trik-radius-xl);
+  --breakpoint-desk: 75rem;
+}
+
+/* The dark theme as a variant, for the rare class that needs it (`dark:hidden`). Colours follow by themselves. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /* UiTable's two layouts (rows, or cards when stacked): `stacked:justify-end`, `unstacked:block` inside its cells. */
 @custom-variant stacked (&:where([data-stacked], [data-stacked] *));
 @custom-variant unstacked (&:where([data-unstacked], [data-unstacked] *));
-
-/* Arabic: one family for everything, so mixed lines look even (brand book, typography). */
-html[dir="rtl"] body,
-html[dir="rtl"] .font-display { font-family: var(--font-arabic); letter-spacing: 0; }
-
-html { -webkit-text-size-adjust: 100%; }
-body {
-  background: var(--trik-surface-page);
-  color: var(--trik-surface-text);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-::selection { background: var(--trik-color-indigo); color: #fff; }
-:focus-visible { outline: 3px solid var(--trik-color-indigo); outline-offset: 2px; }
-/* The ring follows the element's own radius; plain links and other unrounded elements get a soft one. */
-:focus-visible:not([class*="rounded"]) { border-radius: 6px; }
-.on-dark :focus-visible { outline-color: var(--trik-color-lime); }
-
-.page-enter-active, .page-leave-active { transition: opacity .2s var(--ease-out-expo), transform .2s var(--ease-out-expo); }
-.page-enter-from { opacity: 0; transform: translateY(6px); }
-.page-leave-to { opacity: 0; }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
-}

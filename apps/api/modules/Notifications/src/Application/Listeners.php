@@ -7,7 +7,9 @@ namespace Modules\Notifications\Application;
 use App\Support\Events\IntegrationEvent;
 use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\DB;
 use Modules\Campaigns\Application\CampaignDirectory;
+use Modules\Contacts\Application\Events\TaskReminded;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Inbox\Application\Events\AssignedCustomersWrote;
 use Modules\Inbox\Application\Events\ConversationAssigned;
@@ -30,7 +32,10 @@ use Modules\WhatsApp\Application\Events\TemplatesApproved;
  *  - order_refused: the same event to "returned"; order_needs_call: Orders' OrderNeedsCall; deposit_paid: Orders'
  *    OrderDepositPaid: to the order's owner, or without one to whoever has the customer's conversation (after commit);
  *  - customer_replied: Inbox's CustomersWrote (WhatsApp) and AssignedCustomersWrote (the other channels), to each conversation's assignee, on the queue (the webhook path);
+ *    a person told about one of order_needs_call and customer_replied isn't told about the other for the same customer
+ *    within a few minutes (SameCustomer);
  *  - template_approved: WhatsApp's TemplatesApproved, to whoever made the template (after commit);
+ *  - task_due: Contacts' TaskReminded, a follow-up task's reminder time came: to its owner (after commit);
  *  - campaign_finished: a campaign completed or failed (the `campaign.*` integration event), to whoever made it.
  */
 final class Listeners
@@ -119,6 +124,11 @@ final class Listeners
         });
     }
 
+    public function taskReminded(TaskReminded $e): void
+    {
+        $this->safely($e->workspaceId, fn (): int => $this->notifier->notify(NotificationEvent::TASK_DUE, [$e->ownerId], ['task', $e->taskId], null));
+    }
+
     public function integrationEvent(IntegrationEvent $e): void
     {
         if (! in_array($e->type, ['campaign.completed', 'campaign.failed'], true)) {
@@ -148,7 +158,21 @@ final class Listeners
             $order = Features::enabled('notifications', $this->tenant->require()) ? app(OrderReader::class)->find($orderId) : null;
             $person = $order === null ? null : ($order->ownerId ?? app(ConversationReader::class)->assigneeForContact($order->contactId));
 
-            return $person === null ? 0 : $this->notifier->notify($event, [$person], ['order', $orderId], $actorId, $data);
+            if ($order === null || $person === null) {
+                return 0;
+            }
+            $notify = fn (): int => $this->notifier->notify($event, [$person], ['order', $orderId], $actorId, $data);
+            if ($event !== NotificationEvent::ORDER_NEEDS_CALL) {
+                return $notify();
+            }
+
+            // the reply that asked for the call may just have told them (SameCustomer)
+            return DB::transaction(function () use ($order, $person, $notify): int {
+                $same = app(SameCustomer::class);
+                $same->lock([$order->contactId]);
+
+                return isset($same->toldAbout(NotificationEvent::CUSTOMER_REPLIED, [$person])[$person.'|'.$order->contactId]) ? 0 : $notify();
+            });
         });
     }
 

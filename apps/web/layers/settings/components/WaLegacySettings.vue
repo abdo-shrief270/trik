@@ -19,6 +19,7 @@ type Template = components['schemas']['Template']
 const { t, locale } = useI18n()
 const toast = useToast()
 const { can } = usePermissions()
+const confirm = useConfirm()
 
 const canManage = computed(() => can('whatsapp.numbers.manage'))
 const canTemplates = computed(() => can('whatsapp.templates.view'))
@@ -167,10 +168,13 @@ async function saveTemplate() {
 
 const deleting = ref<string | null>(null)
 async function deleteTemplate(tpl: Template) {
-  if (!templateNumber.value || !tpl.name) return
+  if (!templateNumber.value || !tpl.name || deleting.value) return
+  // it goes from WhatsApp too, in every language with this name, and the rules that use it stop: asked first
+  if (!(await confirm({ title: t('whatsapp.manager.deleteTitle', { name: tpl.name }), body: t('whatsapp.manager.deleteSent'), confirmLabel: t('whatsapp.manager.delete'), tone: 'danger' }))) return
   deleting.value = tpl.name
   try {
     await call(useApi().DELETE('/whatsapp/numbers/{number}/templates/{name}', { params: { ...inWorkspaceOnce(), path: { number: templateNumber.value, name: tpl.name } } }))
+    toast.success(t('whatsapp.manager.deleted'))
     await refreshTemplates()
   } catch (e) {
     fail(e)
@@ -196,57 +200,57 @@ const categoryOptions = computed(() => [
 
 <template>
   <div>
-    <section class="rounded-2xl border border-line bg-white" aria-labelledby="wa-numbers">
-      <header class="flex flex-wrap items-start justify-between gap-4 px-6 pt-6">
+    <section class="rounded-card border border-line bg-surface" aria-labelledby="wa-numbers">
+      <header class="flex flex-wrap items-start justify-between gap-4 px-4 pt-3">
         <div class="max-w-lg">
-          <h2 id="wa-numbers" class="text-lg font-bold">{{ t('whatsapp.numbers') }}</h2>
-          <p class="mt-1 text-[15px] text-muted">{{ t('whatsapp.numbersSub') }}</p>
+          <h2 id="wa-numbers" class="text-title font-semibold">{{ t('whatsapp.numbers') }}</h2>
+          <p class="mt-1 text-muted">{{ t('whatsapp.numbersSub') }}</p>
         </div>
-        <UiButton v-if="canManage" @click="openConnect"><UiIcon name="plus" :size="18" />{{ t('whatsapp.connect') }}</UiButton>
+        <UiButton v-if="canManage" @click="openConnect"><UiIcon name="plus" :size="16" />{{ t('whatsapp.connect') }}</UiButton>
       </header>
 
       <div v-if="status === 'pending' && !numbers" class="space-y-3 p-6"><UiSkeleton v-for="n in 2" :key="n" class="h-14" /></div>
-      <p v-else-if="!(numbers ?? []).length" class="px-6 py-8 text-[15px] text-muted">{{ t('whatsapp.none') }}</p>
+      <p v-else-if="!(numbers ?? []).length" class="px-4 py-4 text-muted">{{ t('whatsapp.none') }}</p>
       <ul v-else class="mt-4 divide-y divide-line">
-        <li v-for="n in numbers" :key="n.id" class="flex flex-wrap items-center gap-3 px-6 py-4">
-          <span class="grid size-10 place-items-center rounded-full bg-paper"><UiIcon name="phone" :size="20" /></span>
+        <li v-for="n in numbers" :key="n.id" class="flex flex-wrap items-center gap-3 px-4 py-3">
+          <span class="grid size-10 place-items-center rounded-full bg-surface-sunken"><UiIcon name="phone" :size="20" /></span>
           <div class="min-w-0 flex-1">
             <p class="truncate font-semibold" dir="ltr">{{ label(n) }}</p>
-            <p class="truncate text-sm text-muted">{{ [n.verified_name, providerName(n.provider ?? '')].filter(Boolean).join(' · ') }}</p>
+            <p class="truncate text-caption text-muted">{{ [n.verified_name, providerName(n.provider ?? '')].filter(Boolean).join(' · ') }}</p>
           </div>
-          <UiBadge :tone="n.status === 'active' ? 'success' : 'neutral'">{{ t(`whatsapp.status.${n.status === 'active' ? 'active' : 'disconnected'}`) }}</UiBadge>
+          <UiChip :tone="CHIP[n.status === 'active' ? 'success' : 'neutral'] ?? 'mute'">{{ t(`whatsapp.status.${n.status === 'active' ? 'active' : 'disconnected'}`) }}</UiChip>
           <UiButton v-if="canManage && n.status === 'active'" variant="ghost" size="sm" @click="disconnecting = n">{{ t('whatsapp.disconnect') }}</UiButton>
         </li>
       </ul>
     </section>
 
-    <section v-if="canTemplates && active.length" class="mt-6 rounded-2xl border border-line bg-white" aria-labelledby="wa-templates">
-      <header class="flex flex-wrap items-start justify-between gap-4 px-6 pt-6">
+    <section v-if="canTemplates && active.length" class="mt-6 rounded-card border border-line bg-surface" aria-labelledby="wa-templates">
+      <header class="flex flex-wrap items-start justify-between gap-4 px-4 pt-3">
         <div class="max-w-lg">
-          <h2 id="wa-templates" class="flex items-center gap-1 text-lg font-bold">{{ t('whatsapp.templates.title') }}<UiHelp :title="t('help.templateStatus.title')" :text="t('help.templateStatus.body')" :href="helpUrl('template-status', locale)" /></h2>
-          <p class="mt-1 text-[15px] text-muted">{{ t('whatsapp.templates.sub') }}</p>
+          <h2 id="wa-templates" class="flex items-center gap-1 text-title font-semibold">{{ t('whatsapp.templates.title') }}<UiHelp :title="t('help.templateStatus.title')" :text="t('help.templateStatus.body')" :href="helpUrl('template-status', locale)" /></h2>
+          <p class="mt-1 text-muted">{{ t('whatsapp.templates.sub') }}</p>
         </div>
         <div v-if="canEditTemplates" class="flex flex-wrap gap-2">
           <UiButton variant="secondary" @click="openTemplate(locale === 'en' ? 'en' : 'ar')">{{ t('whatsapp.templates.addConfirmation') }}</UiButton>
-          <UiButton @click="openTemplate()"><UiIcon name="plus" :size="18" />{{ t('whatsapp.templates.new') }}</UiButton>
+          <UiButton @click="openTemplate()"><UiIcon name="plus" :size="16" />{{ t('whatsapp.templates.new') }}</UiButton>
         </div>
       </header>
-      <div v-if="active.length > 1" class="max-w-xs px-6 pt-4">
+      <div v-if="active.length > 1" class="max-w-xs px-4 pt-3">
         <UiSelect v-model="templateNumberValue" :label="t('whatsapp.templates.number')" :options="numberOptions" />
       </div>
 
       <div v-if="templatesStatus === 'pending'" class="space-y-3 p-6"><UiSkeleton v-for="n in 2" :key="n" class="h-14" /></div>
-      <p v-else-if="templatesError" class="px-6 py-8 text-[15px] text-danger">{{ t('whatsapp.templates.loadFailed') }}</p>
-      <p v-else-if="!(templates ?? []).length" class="px-6 py-8 text-[15px] text-muted">{{ t('whatsapp.templates.none') }}</p>
+      <p v-else-if="templatesError" class="px-4 py-4 text-danger">{{ t('whatsapp.templates.loadFailed') }}</p>
+      <p v-else-if="!(templates ?? []).length" class="px-4 py-4 text-muted">{{ t('whatsapp.templates.none') }}</p>
       <ul v-else class="mt-4 divide-y divide-line">
-        <li v-for="tpl in templates" :key="`${tpl.name}-${tpl.language}`" class="flex flex-wrap items-start gap-3 px-6 py-4">
+        <li v-for="tpl in templates" :key="`${tpl.name}-${tpl.language}`" class="flex flex-wrap items-start gap-3 px-4 py-3">
           <div class="min-w-0 flex-1">
-            <p class="font-semibold" dir="ltr">{{ tpl.name }} <span class="text-sm font-normal text-muted">· {{ tpl.language }} · {{ tpl.category?.toLowerCase() }}</span></p>
-            <p class="mt-1 line-clamp-2 text-sm text-muted" dir="auto">{{ templateBody(tpl.components as Record<string, unknown>[]) }}</p>
+            <p class="font-semibold" dir="ltr">{{ tpl.name }} <span class="text-caption font-normal text-muted">· {{ tpl.language }} · {{ tpl.category?.toLowerCase() }}</span></p>
+            <p class="mt-1 line-clamp-2 text-caption text-muted" dir="auto">{{ templateBody(tpl.components as Record<string, unknown>[]) }}</p>
           </div>
-          <UiBadge :tone="templateTone(tpl.status ?? '')">{{ t(`whatsapp.templates.status.${templateTone(tpl.status ?? '')}`) }}</UiBadge>
-          <UiButton v-if="canEditTemplates" variant="ghost" size="sm" :loading="deleting === tpl.name" :aria-label="t('whatsapp.templates.delete', { name: tpl.name })" @click="deleteTemplate(tpl)">
-            <UiIcon name="trash" :size="18" />
+          <UiChip :tone="CHIP[templateTone(tpl.status ?? '')] ?? 'mute'">{{ t(`whatsapp.templates.status.${templateTone(tpl.status ?? '')}`) }}</UiChip>
+          <UiButton v-if="canEditTemplates" variant="ghost" size="sm" :loading="deleting === tpl.name" :aria-label="t('whatsapp.templates.delete', { name: tpl.name })" data-delete-template @click="deleteTemplate(tpl)">
+            <UiIcon name="trash" :size="16" />
           </UiButton>
         </li>
       </ul>
@@ -254,14 +258,14 @@ const categoryOptions = computed(() => [
 
     <UiModal v-model="connectOpen" :title="t('whatsapp.connectTitle')">
       <div v-if="connected" class="space-y-4">
-        <p class="flex items-start gap-2 rounded-xl bg-success-bg px-4 py-3 text-[15px] text-success" role="status"><UiIcon name="check" :size="18" class="mt-0.5" />{{ t('whatsapp.connected') }}</p>
-        <p class="text-[15px]">{{ t('whatsapp.metaWebhook') }}</p>
-        <p class="rounded-lg border border-line bg-paper px-3 py-2 font-mono text-sm break-all" dir="ltr">{{ connected.webhook_url }}</p>
-        <UiButton variant="secondary" @click="copy(connected.webhook_url ?? '')"><UiIcon name="copy" :size="18" />{{ t('whatsapp.copy') }}</UiButton>
+        <p class="flex items-start gap-2 rounded-control bg-success-bg px-4 py-3 text-success" role="status"><UiIcon name="check" :size="16" class="mt-0.5" />{{ t('whatsapp.connected') }}</p>
+        <p >{{ t('whatsapp.metaWebhook') }}</p>
+        <p class="rounded-control border border-line bg-surface-sunken px-3 py-2 font-mono text-caption break-all" dir="ltr">{{ connected.webhook_url }}</p>
+        <UiButton variant="secondary" @click="copy(connected.webhook_url ?? '')"><UiIcon name="copy" :size="16" />{{ t('whatsapp.copy') }}</UiButton>
       </div>
       <form v-else id="wa-connect" class="space-y-5" novalidate @submit.prevent="connect">
         <UiSelect v-model="form.provider" :label="t('whatsapp.provider')" :options="providers" />
-        <p class="text-sm text-muted">{{ t(`whatsapp.help.${form.provider}`) }}</p>
+        <p class="text-caption text-muted">{{ t(`whatsapp.help.${form.provider}`) }}</p>
         <template v-if="form.provider === '360dialog'">
           <UiInput v-model="form.api_key" :label="t('whatsapp.fields.api_key')" type="password" autocomplete="off" dir="ltr" :error="formErrors.api_key" />
           <UiInput v-model="form.external_id" :label="t('whatsapp.fields.channel_id')" autocomplete="off" dir="ltr" :error="formErrors.external_id" />
@@ -283,7 +287,7 @@ const categoryOptions = computed(() => [
     </UiModal>
 
     <UiModal v-model="disconnectOpen" size="sm" :title="t('whatsapp.disconnectTitle', { number: disconnecting ? label(disconnecting) : '' })">
-      <p class="text-[15px]">{{ t('whatsapp.disconnectBody') }}</p>
+      <p >{{ t('whatsapp.disconnectBody') }}</p>
       <template #footer>
         <UiButton variant="ghost" @click="disconnecting = null">{{ t('ui.cancel') }}</UiButton>
         <UiButton variant="danger" :loading="disconnectBusy" @click="disconnect">{{ t('whatsapp.disconnect') }}</UiButton>
@@ -298,7 +302,7 @@ const categoryOptions = computed(() => [
           <UiSelect v-model="draft.category" :label="t('whatsapp.templates.category')" :options="categoryOptions" class="sm:col-span-2" />
         </div>
         <div class="flex flex-col gap-1.5">
-          <label for="wa-body" class="text-sm font-semibold">{{ t('whatsapp.templates.body') }}</label>
+          <label for="wa-body" class="text-caption font-semibold">{{ t('whatsapp.templates.body') }}</label>
           <textarea
             id="wa-body"
             v-model="draft.body"
@@ -306,17 +310,17 @@ const categoryOptions = computed(() => [
             dir="auto"
             :aria-invalid="!!draftErrors.body || undefined"
             aria-describedby="wa-body-hint"
-            class="w-full rounded-lg border bg-white px-3.5 py-2.5 text-[15px] outline-none focus:border-indigo focus:shadow-[0_0_0_4px_rgb(79_59_240/.14)]"
+            class="w-full rounded-control border bg-surface px-3.5 py-2.5 outline-none focus:border-indigo focus:shadow-[0_0_0_4px_rgb(79_59_240/.14)]"
             :class="draftErrors.body ? 'border-danger' : 'border-line'"
           />
-          <p id="wa-body-hint" class="text-sm" :class="draftErrors.body ? 'text-danger' : 'text-muted'">{{ draftErrors.body ?? t('whatsapp.templates.bodyHint', { vars: VARS_HINT }) }}</p>
+          <p id="wa-body-hint" class="text-caption" :class="draftErrors.body ? 'text-danger' : 'text-muted'">{{ draftErrors.body ?? t('whatsapp.templates.bodyHint', { vars: VARS_HINT }) }}</p>
         </div>
         <div v-if="variables.count" class="grid gap-3 sm:grid-cols-3">
           <UiInput v-for="i in variables.count" :key="i" v-model="draft.examples[i - 1]" :label="exampleLabel(i)" dir="auto" />
         </div>
         <UiInput v-model="draft.footer" :label="t('whatsapp.templates.footer')" dir="auto" />
         <fieldset>
-          <legend class="text-sm font-semibold">{{ t('whatsapp.templates.buttons') }}</legend>
+          <legend class="text-caption font-semibold">{{ t('whatsapp.templates.buttons') }}</legend>
           <div class="mt-2 grid gap-3 sm:grid-cols-3">
             <UiInput v-for="i in 3" :key="i" v-model="draft.buttons[i - 1]" :label="t('whatsapp.templates.button', { n: i })" dir="auto" />
           </div>

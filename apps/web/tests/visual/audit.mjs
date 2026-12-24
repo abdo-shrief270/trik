@@ -1,6 +1,25 @@
 // The checks every screenshot is held to. `audit` runs inside the page (Playwright serialises it), so it must not
 // use anything from this module's scope.
 
+/**
+ * Runs in the browser: is there a page to judge yet? Vue has mounted the app on `#__nuxt`, it has set the language,
+ * and there is something to read. On a busy machine that comes well after the `load` event, and an empty document
+ * passes every check below. A prerendered page (the landing) has its text before that: it must still come alive.
+ */
+export function mounted() {
+  return !!document.querySelector('#__nuxt')?.__vue_app__ && document.documentElement.lang !== '' && document.body.innerText.trim() !== ''
+}
+
+/**
+ * Runs in the browser: what Nuxt says went wrong, when it swapped the page for its error page (its own 404 / 500, or
+ * the app's error.vue, whatever that looks like); otherwise ''. The error page passes every layout check.
+ */
+export function crash() {
+  const error = document.querySelector('#__nuxt')?.__vue_app__?.$nuxt?.payload?.error
+  if (error) return `${error.statusCode ?? 500} ${error.message ?? ''}`.trim().slice(0, 160)
+  return /^\s*(404|500)\s*$/.test(document.querySelector('h1')?.textContent ?? '') ? document.body.innerText.replace(/\s+/g, ' ').slice(0, 160) : ''
+}
+
 /** Runs in the browser. Returns what the page looks like to a phone, a keyboard and a screen reader. */
 export function audit() {
   const de = document.documentElement
@@ -33,6 +52,8 @@ export function audit() {
   const offenders = [...document.querySelectorAll('body *')].filter(
     (el) => past(el) && visible(el) && !el.closest('[aria-hidden="true"]') && style(el).pointerEvents !== 'none' && !managed(el),
   )
+  // …or a table scrolls inside its own box: fine for a wide report, not for the pages that must fit (FITS)
+  const tableOverflow = Math.max(0, ...[...document.querySelectorAll('main table')].map((t) => t.parentElement.scrollWidth - t.parentElement.clientWidth))
   const clipped = offenders.filter((el) => !offenders.includes(el.parentElement)).map(describe)
 
   // 2. Controls without an accessible name.
@@ -52,8 +73,10 @@ export function audit() {
 
   const active = document.activeElement
   return {
+    blank: document.body.innerText.trim() === '',
     overflowX,
     clipped,
+    tableOverflow,
     unnamed,
     unlabelled,
     // not failures: for reading the report
@@ -70,9 +93,12 @@ export function audit() {
 /** What fails the run, as a list of sentences (empty: the page passes). */
 export function failures(result) {
   if (result.failed) return [`did not load: ${result.failed}`]
+  // nothing to scroll, nothing to cut, no control without a name: an empty page would pass everything
+  if (result.blank) return ['did not load: the page is empty']
   const out = []
   if (result.overflowX > 0) out.push(`scrolls sideways by ${result.overflowX} px`)
   else if (result.clipped.length) out.push(`content cut off at the edge: ${result.clipped.slice(0, 3).join(', ')}`)
+  if (result.fits && result.tableOverflow > 0) out.push(`a table scrolls sideways by ${result.tableOverflow} px`)
   if (result.unnamed.length) out.push(`${result.unnamed.length} control(s) without a name: ${result.unnamed.slice(0, 3).join(', ')}`)
   if (result.unlabelled.length) out.push(`${result.unlabelled.length} field(s) without a label: ${result.unlabelled.slice(0, 3).join(', ')}`)
   if (result.expectFocusInvalid && !result.focus?.invalid) out.push('after a failed submit the keyboard is not on the first invalid field')

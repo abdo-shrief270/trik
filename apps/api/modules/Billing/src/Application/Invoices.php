@@ -7,14 +7,17 @@ namespace Modules\Billing\Application;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Modules\Billing\Domain\Discount;
 use Modules\Billing\Domain\Interval;
 use Modules\Billing\Domain\InvoiceKind;
 use Modules\Billing\Domain\InvoiceStatus;
 use Modules\Billing\Domain\Money;
 use Modules\Billing\Domain\Plan;
+use Modules\Billing\Infrastructure\Models\Coupon;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\Subscription;
+use Throwable;
 
 /**
  * Issues invoices (call inside the transaction that holds the subscription's row lock, in the workspace, and save the
@@ -33,10 +36,14 @@ use Modules\Billing\Infrastructure\Models\Subscription;
  */
 final class Invoices
 {
+    private const string CODE = 'Code ';
+
     public function __construct(
         private readonly TenantContext $tenant,
         private readonly Credits $credits,
         private readonly BillingContacts $contacts,
+        private readonly Plans $plans,
+        private readonly Coupons $coupons,
     ) {}
 
     /**
@@ -61,7 +68,7 @@ final class Invoices
         if ($coupon !== null && $planAmount > 0 && $coupon->applies()) {
             $discount = $coupon->off($planAmount);
             if ($discount > 0) {
-                $lines[] = ['type' => 'discount', 'description' => "Code {$sub->coupon_code}", 'quantity' => 1, 'unit_amount' => -$discount, 'amount' => -$discount];
+                $lines[] = ['type' => 'discount', 'description' => self::CODE.$sub->coupon_code, 'quantity' => 1, 'unit_amount' => -$discount, 'amount' => -$discount];
             }
             if ($sub->coupon_cycles_left !== null) {
                 $left = $sub->coupon_cycles_left - 1;
@@ -185,17 +192,88 @@ final class Invoices
 
     /**
      * Voids the workspace's open invoices of a kind (a new plan choice replaces an unpaid one). Credit already applied
-     * to a voided invoice goes back to the balance (the next invoice uses it again). Under the subscription's lock.
+     * to a voided invoice goes back to the balance (the next invoice uses it again), and so does a code's use to the
+     * subscription: a checkout that was left must not eat a "once" code. A code that isn't for $planKey and was never
+     * paid with leaves the subscription, and can be typed again. Under the subscription's lock (the caller saves it).
      */
-    public function voidOpen(InvoiceKind $kind): void
+    public function voidOpen(InvoiceKind $kind, Subscription $sub, string $planKey): void
     {
         Invoice::query()->where('status', InvoiceStatus::Open)->where('kind', $kind)->lockForUpdate()->get()
-            ->each(function (Invoice $i): void {
+            ->each(function (Invoice $i) use ($sub): void {
+                $this->giveCodeBack($i, $sub);
                 $i->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
                 if ($i->credit_applied > 0) {
                     $this->credits->grant($i->credit_applied, $i->currency, "Returned from void invoice {$i->number}", null, $i->id);
                 }
             });
+
+        $code = $sub->coupon_code;
+        if ($code !== null && ! $this->coupons->isFor($code, $planKey) && ! $this->codeBilled($code)) {
+            $sub->forceFill(['coupon_code' => null, 'coupon_kind' => null, 'coupon_value' => null, 'coupon_cycles_left' => null, 'coupon_currency' => null]);
+            $this->releaseUnusedCode($code);
+        }
+    }
+
+    /** The code an invoice was issued with, from its discount line. */
+    public static function codeOf(Invoice $invoice): ?string
+    {
+        foreach ($invoice->lines as $line) {
+            if ($line['type'] === 'discount' && str_starts_with($line['description'], self::CODE)) {
+                return substr($line['description'], strlen(self::CODE));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A code that left the subscription can be typed again when no invoice was billed with it (its use is given back on
+     * the catalog, once the change is committed).
+     */
+    public function releaseUnusedCode(string $code): void
+    {
+        DB::afterCommit(function () use ($code): void {
+            try {
+                if (! $this->codeBilled($code)) {
+                    $this->coupons->release($code, $this->tenant->require());
+                }
+            } catch (Throwable $e) {
+                report($e); // the plan change stands: only the code's use isn't given back
+            }
+        });
+    }
+
+    /** Does an invoice that counts (open or paid) carry the code? */
+    public function codeBilled(string $code): bool
+    {
+        return Invoice::query()->where('status', '!=', InvoiceStatus::Void)->where('discount', '>', 0)->get(['id', 'lines'])
+            ->contains(fn (Invoice $i): bool => self::codeOf($i) === $code);
+    }
+
+    /** The voided invoice's use of a code counts again, unless another code took its place. */
+    private function giveCodeBack(Invoice $invoice, Subscription $sub): void
+    {
+        $code = self::codeOf($invoice);
+        if ($code === null) {
+            return;
+        }
+        if ($sub->coupon_code === $code) {
+            if ($sub->coupon_cycles_left !== null) {
+                $sub->forceFill(['coupon_cycles_left' => $sub->coupon_cycles_left + 1]);
+            }
+
+            return;
+        }
+        if ($sub->coupon_code !== null) {
+            $this->releaseUnusedCode($code);
+
+            return;
+        }
+        $coupon = Coupon::query()->where('code', $code)->first();
+        if ($coupon !== null) {
+            $sub->forceFill(['coupon_code' => $code, 'coupon_kind' => $coupon->kind, 'coupon_value' => $coupon->value, 'coupon_cycles_left' => 1,
+                'coupon_currency' => $coupon->kind === 'fixed' ? ($coupon->currency ?? 'EGP') : null]);
+        }
     }
 
     /**
@@ -226,6 +304,26 @@ final class Invoices
     public function oldestOpen(): ?Invoice
     {
         return Invoice::query()->where('status', InvoiceStatus::Open)->orderBy('issued_at')->orderBy('id')->first();
+    }
+
+    /**
+     * What an email about the invoice says, in minor units: what it is for, tax, credit used and what is left to pay.
+     * `amount` is the same in words: v1.7.0 reads it, so an email queued now can still be sent after a rollback.
+     *
+     * @return array<string, string|int>
+     */
+    public function forMail(Invoice $i): array
+    {
+        $of = fn (string $type): int => array_sum(array_map(fn (array $l): int => $l['type'] === $type ? $l['amount'] : 0, $i->lines));
+
+        return [
+            'invoice' => $i->id, 'number' => $i->number, 'currency' => $i->currency, 'interval' => $i->interval->value,
+            'plan' => $this->plans->find($i->plan)->name ?? ucfirst($i->plan),
+            'plan_minor' => $of('plan'), 'overage_minor' => $of('overage'), 'proration_minor' => $of('proration'),
+            'discount_minor' => $i->discount, 'tax_minor' => $i->tax, 'tax_rate' => $i->tax_rate_basis_points,
+            'credit_minor' => $i->credit_applied, 'amount_minor' => $i->amount_due,
+            'amount' => Money::format($i->amount_due, $i->currency), 'due' => $i->due_at->toIso8601String(),
+        ];
     }
 
     /** @return array<string, mixed> */

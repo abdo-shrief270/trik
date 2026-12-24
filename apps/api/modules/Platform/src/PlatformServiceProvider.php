@@ -58,6 +58,7 @@ final class PlatformServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'platform');
         $router = $this->app->make(Router::class);
         $router->aliasMiddleware('platform', RequirePlatform::class);
         $router->aliasMiddleware('platform.step-up', RequireStepUp::class);

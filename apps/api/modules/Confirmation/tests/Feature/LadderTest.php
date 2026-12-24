@@ -44,6 +44,7 @@ it('logs each step of the ladder with its estimated cost', function (): void {
         ->and($attempts->json('meta.cost_egp.amount_minor'))->toBeGreaterThan(0)
         ->and($attempts->json('meta.cost_egp.currency'))->toBe('EGP');
 
+    inWs($this->ws, fn () => Message::query()->update(['status' => 'sent', 'sent_at' => now()])); // it reached WhatsApp
     $engine = app(ConfirmationEngine::class);
     $this->travel(61)->minutes();
     inWs($this->ws, fn () => $engine->advance($this->run->id)); // the reminder
@@ -95,6 +96,11 @@ it("skips to a person when the customer's number is not on WhatsApp, flags it, a
         public function name(): string
         {
             return 'test';
+        }
+
+        public function usable(): bool
+        {
+            return true;
         }
     };
     app()->instance(SmsSender::class, $sms);

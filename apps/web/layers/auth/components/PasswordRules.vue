@@ -15,11 +15,10 @@ const met = computed(() => passwordRules(props.value))
 </script>
 
 <template>
-  <ul :id="id" class="flex flex-col gap-1 text-caption" :aria-label="t('auth.rules.title')">
-    <li v-for="rule in PASSWORD_RULES" :key="rule" class="flex items-center gap-2" :class="met[rule] ? 'text-success' : 'text-muted'">
-      <span class="grid size-4 shrink-0 place-items-center rounded-chip" :class="met[rule] ? 'bg-success-bg' : 'border border-line-strong'" aria-hidden="true">
-        <UiIcon v-if="met[rule]" name="check" :size="12" />
-      </span>
+  <ul :id="id" class="flex flex-wrap gap-x-4 gap-y-1 text-caption" :aria-label="t('auth.rules.title')">
+    <li v-for="rule in PASSWORD_RULES" :key="rule" class="flex items-center gap-1.5" :class="met[rule] ? 'text-success' : 'text-muted'">
+      <UiIcon v-if="met[rule]" name="check" :size="13" />
+      <span v-else class="mx-1 size-[5px] rounded-pill bg-line-strong" aria-hidden="true" />
       <span>{{ t(`auth.rules.${rule}`) }}<span class="sr-only">: {{ met[rule] ? t('auth.rules.met') : t('auth.rules.unmet') }}</span></span>
     </li>
   </ul>

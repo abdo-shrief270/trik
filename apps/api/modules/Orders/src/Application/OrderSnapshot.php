@@ -48,6 +48,8 @@ final readonly class OrderSnapshot
         public ?string $governorate = null,
         /** when it was delivered (a returned order without it was refused at the door) */
         public ?DateTimeInterface $deliveredAt = null,
+        /** why it is in "needs a call", while it is */
+        public ?string $needsCallReason = null,
     ) {}
 
     /** The address must be fixed before the order can go out: flagged, missing, or a low confidence. */

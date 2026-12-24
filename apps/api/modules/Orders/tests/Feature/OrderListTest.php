@@ -15,6 +15,7 @@ use Illuminate\Testing\TestResponse;
 use Modules\Orders\Application\Jobs\BuildOrderExport;
 use Modules\Orders\Application\OrderExports;
 use Modules\Orders\Application\OrdersPersonalData;
+use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
@@ -47,10 +48,10 @@ function listedOrders(array $headers, string $query): array
     return collect(inboxAs($headers)->getJson('/v1/orders?'.$query)->assertOk()->json('data'))->pluck('number')->sort()->values()->all();
 }
 
-function listProfit(string $ws, Order $order, int $profit, string $outcome = 'delivered'): void
+function listProfit(string $ws, Order $order, int $profit, string $outcome = 'delivered', array $missing = [], int $productCost = 0): void
 {
     inWs($ws, fn () => DB::table('profit_orders')->insert(['order_id' => $order->id, 'workspace_id' => $ws, 'day' => now()->toDateString(), 'status' => 'x',
-        'outcome' => $outcome, 'currency' => 'EGP', 'profit' => $profit, 'computed_at' => now()]));
+        'outcome' => $outcome, 'currency' => 'EGP', 'profit' => $profit, 'missing' => json_encode($missing), 'product_cost' => $productCost, 'computed_at' => now()]));
 }
 
 function requestOrderExport(array $headers, array $body): TestResponse
@@ -144,14 +145,31 @@ it('counts every filter value under the other filters, in one cached query', fun
     expect(inboxAs($other['headers'])->getJson('/v1/orders/counts')->assertOk()->json('data.total'))->toBe(0);
 });
 
+it('never counts an order without any product cost as profitable, and keeps its amount out of the export', function (): void {
+    listProfit($this->ws, $this->cod, 90000, 'open', ['product_cost', 'cod_fee']); // nothing known: the whole order amount
+    listProfit($this->ws, $this->prepaid, 40000, 'open', ['product_cost'], 5000);  // one of its products has a cost
+    $h = $this->owner['headers'];
+
+    $rows = collect(inboxAs($h)->getJson('/v1/orders')->assertOk()->json('data'))->keyBy('number');
+    expect($rows['#1']['net_profit'])->toMatchArray(['estimated' => true, 'costed' => false])
+        ->and($rows['#2']['net_profit'])->toMatchArray(['amount' => 40000, 'estimated' => true, 'costed' => true]);
+    expect(listedOrders($h, 'profit=profitable'))->toBe(['#2'])
+        ->and(inboxAs($h)->getJson('/v1/orders/counts')->json('data.profit'))->toBe(['profitable' => 1, 'loss' => 0]);
+
+    Storage::fake('local');
+    $export = requestOrderExport($h, ['kind' => 'orders'])->assertStatus(202)->json('data');
+    $csv = inboxAs($h)->get("/v1/orders/exports/{$export['id']}/download")->assertOk()->streamedContent();
+    expect($csv)->toContain(',400,EGP,true')->toContain(',,,true')->not->toContain(',900,EGP');
+});
+
 it('shows and filters by net profit only for people who may see it', function (): void {
     listProfit($this->ws, $this->cod, 31800);
     listProfit($this->ws, $this->prepaid, -9500, 'open');
     $h = $this->owner['headers'];
 
     $rows = collect(inboxAs($h)->getJson('/v1/orders')->assertOk()->json('data'))->keyBy('number');
-    expect($rows['#1']['net_profit'])->toBe(['amount' => 31800, 'currency' => 'EGP', 'estimated' => false])
-        ->and($rows['#2']['net_profit'])->toBe(['amount' => -9500, 'currency' => 'EGP', 'estimated' => true])
+    expect($rows['#1']['net_profit'])->toBe(['amount' => 31800, 'currency' => 'EGP', 'estimated' => false, 'costed' => true])
+        ->and($rows['#2']['net_profit'])->toBe(['amount' => -9500, 'currency' => 'EGP', 'estimated' => true, 'costed' => true])
         ->and($rows['#3']['net_profit'])->toBeNull(); // not computed yet
     expect(listedOrders($h, 'profit=loss'))->toBe(['#2'])->and(listedOrders($h, 'profit=profitable'))->toBe(['#1']);
     expect(inboxAs($h)->getJson('/v1/orders/counts')->json('data.profit'))->toBe(['profitable' => 1, 'loss' => 1])
@@ -167,6 +185,26 @@ it('shows and filters by net profit only for people who may see it', function ()
     app(PermissionGate::class)->forget();
     expect(inboxAs($h)->getJson('/v1/orders')->json('data.0'))->not->toHaveKey('net_profit');
     inboxAs($h)->getJson('/v1/orders?profit=loss')->assertForbidden();
+});
+
+it('reads up to 100 orders by id in one request, in the order asked for', function (): void {
+    $h = $this->owner['headers'];
+    $ids = inWs($this->ws, fn () => Order::query()->orderBy('number')->pluck('id')->all());
+    $other = ownerWithWorkspace('Other Store');
+    $theirs = inWs($other['workspace'], fn () => app(RecordOrder::class)->handle(powerupOrder('OT-1'))->id);
+    $res = inboxAs($h)->getJson("/v1/orders/by-ids?ids={$ids[2]},{$ids[0]},{$theirs},{$ids[2]}")->assertOk()->assertJsonPath('meta.missing', [$theirs]);
+    expect(array_column($res->json('data'), 'id'))->toBe([$ids[2], $ids[0]])->and($res->json('data.0'))->toHaveKeys(['items', 'address', 'delivery', 'cod_amount']);
+
+    $agent = teammate($this->ws, WorkspaceRole::Agent); // phones as in the list: masked without contacts.pii.view
+    expect(inboxAs($agent['headers'])->getJson("/v1/orders/by-ids?ids={$ids[0]}")->assertOk()->json('data.0.customer.phone'))
+        ->toBe(inboxAs($agent['headers'])->getJson("/v1/orders/{$ids[0]}")->json('data.customer.phone'));
+
+    $many = implode(',', array_map(fn (): string => (string) Str::uuid(), range(1, 101)));
+    foreach (['', '?ids=', '?ids=,', '?ids=nope', '?ids[]='.$ids[0], "?ids={$many}"] as $bad) {
+        inboxAs($h)->getJson('/v1/orders/by-ids'.$bad)->assertUnprocessable();
+    }
+    $none = teammate($this->ws, WorkspaceRole::Custom);
+    inboxAs($none['headers'])->getJson("/v1/orders/by-ids?ids={$ids[0]}")->assertForbidden();
 });
 
 describe('exports', function (): void {

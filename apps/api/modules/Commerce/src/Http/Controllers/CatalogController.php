@@ -6,6 +6,8 @@ namespace Modules\Commerce\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use App\Support\Http\QueryFlag;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -14,6 +16,7 @@ use Modules\Commerce\Application\Catalog\CatalogPresenter;
 use Modules\Commerce\Application\Catalog\Collections;
 use Modules\Commerce\Infrastructure\Models\Collection;
 use Modules\Commerce\Infrastructure\Models\Product;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /** The catalogue (#119, #213): built-in products to manage, synced ones to read, and collections. */
 final class CatalogController
@@ -24,7 +27,7 @@ final class CatalogController
             'q' => ['sometimes', 'nullable', 'string', 'max:100'],
             'source' => ['sometimes', 'in:builtin,store'],
             'status' => ['sometimes', 'in:active,draft,archived'],
-            'in_stock' => ['sometimes', 'boolean'],
+            'in_stock' => QueryFlag::rules(),
             'collection_id' => ['sometimes', 'uuid'],
         ]);
         $q = Product::query()->where('status', '<>', 'deleted')->orderByDesc('created_at')->orderByDesc('id');
@@ -48,12 +51,14 @@ final class CatalogController
         }
         $page = $q->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
 
-        return CursorPage::response($page, fn (Product $p): array => CatalogPresenter::product($p));
+        $currency = self::currency();
+
+        return CursorPage::response($page, fn (Product $p): array => CatalogPresenter::product($p, $currency));
     }
 
     public function show(string $product): JsonResponse
     {
-        return response()->json(['data' => CatalogPresenter::product(self::product($product))]);
+        return response()->json(['data' => CatalogPresenter::product(self::product($product), self::currency())]);
     }
 
     public function store(Request $request, BuiltInCatalog $catalog): JsonResponse
@@ -61,14 +66,14 @@ final class CatalogController
         $data = self::strict($request, BuiltInCatalog::rules(true));
         $actor = $request->user()?->getAuthIdentifier();
 
-        return response()->json(['data' => CatalogPresenter::product($catalog->create($data, is_string($actor) ? $actor : null)->refresh())], 201);
+        return response()->json(['data' => CatalogPresenter::product($catalog->create($data, is_string($actor) ? $actor : null)->refresh(), self::currency())], 201);
     }
 
     public function update(Request $request, string $product, BuiltInCatalog $catalog): JsonResponse
     {
         $data = self::strict($request, BuiltInCatalog::rules(false));
 
-        return response()->json(['data' => CatalogPresenter::product($catalog->update($product, $data)->refresh())]);
+        return response()->json(['data' => CatalogPresenter::product($catalog->update($product, $data)->refresh(), self::currency())]);
     }
 
     public function destroy(string $product, BuiltInCatalog $catalog): Response
@@ -92,7 +97,7 @@ final class CatalogController
         $variant = is_string($data['variant_id'] ?? null) ? $data['variant_id'] : null;
         $updated = $catalog->changeStock($product, $variant, isset($data['set']) ? (int) $data['set'] : null, isset($data['adjust']) ? (int) $data['adjust'] : null, array_key_exists('set', $data));
 
-        return response()->json(['data' => CatalogPresenter::product($updated->refresh())]);
+        return response()->json(['data' => CatalogPresenter::product($updated->refresh(), self::currency())]);
     }
 
     public function collections(Request $request): JsonResponse
@@ -148,5 +153,10 @@ final class CatalogController
         }
 
         return $request->validate($rules);
+    }
+
+    private static function currency(): string
+    {
+        return app(WorkspaceLocale::class)->get(app(TenantContext::class)->require())['currency'];
     }
 }

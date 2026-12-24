@@ -1,0 +1,61 @@
+name: Images
+
+# Builds the two release images as deploy.yml does, without pushing them, and starts what a bad change would break.
+# Without this the first build of a change is the release itself: the apps' own checks install more packages than the
+# images have, and deploy.sh checks only the API's health, so an edge that can't start would not be rolled back.
+on:
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - "apps/admin/**"
+      - "apps/landing/**"
+      - "packages/**"
+      - "docs/guides/**"
+      - "infra/edge/**"
+      - "apps/api/**"
+      - ".dockerignore"
+      - ".github/workflows/images.yml"
+      - ".github/workflows/deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: API image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: apps/api
+          push: false
+          load: true
+          tags: trik-api:check
+      - name: The API starts with production's defaults and its caches build
+        run: |
+          docker run --rm --network none --entrypoint sh \
+            -e APP_ENV=production -e APP_KEY="base64:$(openssl rand -base64 32)" -e DB_HOST=127.0.0.1 \
+            trik-api:check -c 'php artisan config:cache && php artisan route:cache && php artisan event:cache'
+      - name: Edge image (Caddy + landing site + web app + HQ)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: infra/edge/Dockerfile
+          push: false
+          build-args: |
+            API_DOMAIN=api.trik.chat
+            ADMIN_DOMAIN=trikhq.cloud
+          load: true
+          tags: trik-edge:check
+      - name: The edge has its three sites and a Caddyfile it can read
+        run: |
+          docker run --rm --network none --entrypoint sh \
+            -e LANDING_DOMAIN=landing.test -e APP_DOMAIN=app.test -e API_DOMAIN=api.test -e ADMIN_DOMAIN=admin.test \
+            trik-edge:check -c 'for site in landing app admin; do test -s "/srv/$site/index.html" || exit 1; done; caddy adapt --config /etc/caddy/Caddyfile > /dev/null'

@@ -37,7 +37,7 @@ final class SummaryController
                 'risk' => $risk ? $open['risk'] : null,
                 'risk_bands' => $risk ? $open['risk_bands'] : null,
                 'governorates' => $open['governorates'],
-                'deposits_today' => $takesDeposits ? $deposits->collected($today->utc(), $today->addDay()->utc()) : null,
+                'deposits_today' => $takesDeposits ? $deposits->collected($today->utc(), $today->addDay()->startOfDay()->utc()) : null,
             ];
         });
 

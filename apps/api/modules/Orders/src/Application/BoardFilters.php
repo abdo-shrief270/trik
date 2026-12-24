@@ -15,15 +15,17 @@ use Illuminate\Validation\Rule;
 use Modules\Addresses\Application\RegionRule;
 use Modules\Orders\Domain\RiskBand;
 use Modules\Orders\Infrastructure\Models\Order;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The confirmation board's filters (#107, W3), shared by the board and its export: `owner` (me, unassigned, a person),
  * `governorate` (the city), the order's value, `min_risk` or `risk` (the band, relative to the seller's own limit),
- * and when it was placed.
+ * and when it was placed: a bare date (`2026-12-22`) is that whole day in the shop's time zone, as in the orders list; a
+ * date with a time is that moment.
  */
 final class BoardFilters
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly RiskThreshold $threshold) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly RiskThreshold $threshold, private readonly WorkspaceLocale $locale) {}
 
     /** @return array<string, mixed> validation rules */
     public static function rules(): array
@@ -59,8 +61,9 @@ final class BoardFilters
             'min_total' => $data['min_total'] ?? null,
             'max_total' => $data['max_total'] ?? null,
             'min_risk' => $data['min_risk'] ?? null,
-            'placed_from' => isset($data['placed_from']) ? Carbon::parse((string) $data['placed_from'])->utc()->toDateTimeString() : null,
-            'placed_to' => isset($data['placed_to']) ? Carbon::parse((string) $data['placed_to'])->utc()->toDateTimeString() : null,
+            'placed_from' => isset($data['placed_from']) ? ($this->day((string) $data['placed_from']) ?? Carbon::parse((string) $data['placed_from']))->utc()->toDateTimeString() : null,
+            'placed_to' => isset($data['placed_to']) && $this->day((string) $data['placed_to']) === null ? Carbon::parse((string) $data['placed_to'])->utc()->toDateTimeString() : null,
+            'placed_before' => isset($data['placed_to']) ? $this->day((string) $data['placed_to'])?->addDay()->startOfDay()->utc()->toDateTimeString() : null,
         ], fn (mixed $v): bool => $v !== null && $v !== '');
         if (isset($data['risk'])) {
             if (! Features::enabled('risk', $this->tenant->require())) {
@@ -91,6 +94,13 @@ final class BoardFilters
             ->when($from !== null, fn ($q) => $q->where('risk_score', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('risk_score', '<', $to))
             ->when(isset($filters['placed_from']), fn ($q) => $q->where('placed_at', '>=', $filters['placed_from']))
-            ->when(isset($filters['placed_to']), fn ($q) => $q->where('placed_at', '<=', $filters['placed_to']));
+            ->when(isset($filters['placed_to']), fn ($q) => $q->where('placed_at', '<=', $filters['placed_to']))
+            ->when(isset($filters['placed_before']), fn ($q) => $q->where('placed_at', '<', $filters['placed_before']));
+    }
+
+    /** The start of a bare date in the shop's time zone; null for a date with a time. */
+    private function day(string $value): ?Carbon
+    {
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? Carbon::parse($value, $this->locale->timezone($this->tenant->require()))->startOfDay() : null;
     }
 }

@@ -33,13 +33,13 @@ const id = useId()
       :aria-describedby="description && !hideLabel ? `${id}-description` : undefined"
       :aria-busy="loading || undefined"
       :disabled="disabled || loading"
-      class="relative h-6 w-11 shrink-0 rounded-chip transition-colors duration-base hit-44 disabled:cursor-not-allowed disabled:opacity-55"
+      class="relative mt-0.5 h-[18px] w-8 shrink-0 rounded-pill transition-colors duration-base hit-44 disabled:cursor-not-allowed disabled:opacity-55"
       :class="model ? 'bg-indigo' : 'bg-line-strong'"
       @click="model = !model"
     >
       <span
-        class="absolute top-0.5 size-5 rounded-chip bg-white shadow-1 transition-[inset-inline-start] duration-base"
-        :class="model ? 'start-[calc(100%-1.375rem)]' : 'start-0.5'"
+        class="absolute start-0.5 top-0.5 size-3.5 rounded-pill bg-[var(--trik-color-white)] transition-transform duration-base"
+        :class="model ? 'translate-x-3.5 rtl:-translate-x-3.5' : ''"
         aria-hidden="true"
       />
     </button>

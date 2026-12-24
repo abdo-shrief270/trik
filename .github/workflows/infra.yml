@@ -68,6 +68,20 @@ jobs:
           grep -qx 'TURNSTILE_ENABLED=false' /tmp/app0.env
           grep -qx 'SENTRY_DSN=' /tmp/app0.env
           grep -qx 'FEATURE_OUTBOX=none' /tmp/app0.env
+          # no emails, ad platforms or AI until someone turns them on, and never a fake driver; the Meta login's address
+          grep -qx 'SIGN_IN_NOTICES=false' /tmp/app0.env
+          grep -qx 'PROFIT_AD_SPEND_DRIVER=none' /tmp/app0.env
+          grep -qx 'AI_PROVIDER=none' /tmp/app0.env
+          grep -qx 'ANTHROPIC_API_KEY=' /tmp/app0.env
+          grep -qx 'META_MESSAGING_VERIFY_TOKEN=' /tmp/app0.env
+          grep -qx 'PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN=' /tmp/app0.env
+          # partner accounts and OAuth clients empty, and the connectors nobody checked live stay off
+          for v in D360_PARTNER_ID D360_PARTNER_API_KEY META_ES_CONFIG_ID GOOGLE_SHEETS_CLIENT_ID GOOGLE_SHEETS_CLIENT_SECRET; do grep -qx "$v=" /tmp/app0.env; done
+          grep -qx 'COURIERS_BOSTA_ENABLED=false' /tmp/app0.env
+          grep -qx 'PAYMENTS_PAYMOB_ENABLED=false' /tmp/app0.env
+          grep -qx 'API_RATE_PER_MINUTE=600' /tmp/app0.env
+          grep -qx 'META_LOGIN_REDIRECT_URI=https://app.trik.chat/settings/social' /tmp/app0.env
+          if grep -E '^[A-Z_]+=fake$' /tmp/app0.env; then echo "::error::a fake driver in production"; exit 1; fi
 
       # production's redis-queue and redis-cache with the Ansible users: settings, ACLs, 1,000 jobs through clean and
       # hard restarts and an AOF rewrite, noeviction when full, the cache evicting and coming back empty (#361)

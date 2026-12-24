@@ -20,7 +20,8 @@ final class CourierProviders
     public function enabled(): array
     {
         $providers = [];
-        if ((bool) config('trik.couriers.fake.enabled', false)) {
+        // never in production, whatever the setting says: a booking there would be a parcel nobody collects
+        if ((bool) config('trik.couriers.fake.enabled', false) && ! app()->isProduction()) {
             $providers['fake'] = app(FakeCourier::class);
         }
         if ((bool) config('trik.couriers.bosta.enabled', false)) {

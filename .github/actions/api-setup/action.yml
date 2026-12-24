@@ -1,0 +1,77 @@
+name: API setup
+description: >-
+  PHP, the packages, .env, PostgreSQL and Redis for the API's checks, in one of three layouts. Every setting goes to the
+  job's environment, so the steps after it only run commands.
+
+inputs:
+  databases:
+    description: >-
+      single: one PostgreSQL, production's Redis pair. replica: reads on a real synchronous replica (ADR 0015), one Redis
+      (the single-host fallback, #361). shards: the catalog and shard 1 in one database, every new workspace on shard 2,
+      which reads from the replica too; production's Redis pair. none: no database (static checks)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+      with:
+        php-version: "8.5"
+        extensions: pdo_pgsql, redis, intl, bcmath, swoole
+        coverage: none
+
+    - name: Packages and databases
+      shell: bash
+      env: { LAYOUT: "${{ inputs.databases }}" }
+      run: |
+        set -euo pipefail
+        env_() { echo "$1" >> "$GITHUB_ENV"; }
+        (cd apps/api && composer install --no-interaction --prefer-dist --no-progress && cp .env.example .env && php artisan key:generate) &
+        packages=$!
+        if [ "$LAYOUT" != none ]; then
+          env_ DB_CONNECTION=pgsql; env_ DB_HOST=127.0.0.1; env_ DB_DATABASE=trik_test; env_ DB_USERNAME=trik; env_ DB_PASSWORD=trik
+          env_ PGPASSWORD=trik; env_ REDIS_HOST=127.0.0.1
+          case "$LAYOUT" in
+            single)
+              env_ DB_PORT=5432
+              docker run -d --name trik-postgres -p 5432:5432 -e POSTGRES_DB=trik_test -e POSTGRES_USER=trik -e POSTGRES_PASSWORD=trik postgres:19-alpine
+              ;;
+            replica|shards)
+              env_ DB_PORT=5442
+              docker compose -f infra/docker/replica/compose.yml up -d --wait
+              ;;
+            *) echo "unknown layout $LAYOUT" >&2; exit 2 ;;
+          esac
+          if [ "$LAYOUT" = replica ]; then
+            env_ DB_READ_HOST=127.0.0.1; env_ DB_READ_PORT=5443
+            docker run -d --name trik-redis -p 6379:6379 redis:8-alpine
+          else
+            # production's two Redis instances (#361), with its settings and users (passwords, no admin commands for the app)
+            env_ REDIS_PASSWORD=test-queue-secret; env_ REDIS_CACHE_HOST=127.0.0.1; env_ REDIS_CACHE_PORT=6380; env_ REDIS_CACHE_PASSWORD=test-cache-secret
+            REDIS_PASSWORD=test-queue-secret REDIS_CACHE_PASSWORD=test-cache-secret REDIS_PAIR_PROJECT=trik-redis-ci REDIS_QUEUE_PORT=6379 REDIS_CACHE_PORT=6380 \
+              sh infra/docker/redis/pair.sh up
+          fi
+          if [ "$LAYOUT" = shards ]; then
+            env_ TRIK_SHARDS=1,2; env_ TRIK_SHARD_PLACEMENT=2; env_ DB_SHARD_2_DATABASE=trik_test_shard2
+            env_ DB_SHARD_2_READ_HOST=127.0.0.1; env_ DB_SHARD_2_READ_PORT=5443
+          fi
+        fi
+        wait "$packages"
+        # one Redis: without REDIS_CACHE_* the cache falls back to it
+        if [ "$LAYOUT" = replica ]; then sed -i '/^REDIS_CACHE_/d' apps/api/.env; fi
+
+    - name: The database answers
+      if: inputs.databases != 'none'
+      shell: bash
+      run: |
+        # over TCP: the image's first start listens on its socket only, then restarts
+        for _ in $(seq 60); do psql -h "$DB_HOST" -p "$DB_PORT" -U trik -d trik_test -Atc "select 1" > /dev/null 2>&1 && exit 0; sleep 1; done
+        echo "::error::PostgreSQL did not start"; docker ps -a; exit 1
+
+    - name: The replica is synchronous (remote_apply) and streaming
+      if: inputs.databases == 'replica' || inputs.databases == 'shards'
+      shell: bash
+      run: |
+        psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -Atc "show synchronous_commit" | grep -qx remote_apply
+        psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -Atc "select sync_state from pg_stat_replication where application_name = 'trik_replica'" | grep -Eqx 'sync|quorum'
+        psql -h 127.0.0.1 -p 5443 -U trik -d trik_test -Atc "select pg_is_in_recovery()" | grep -qx t

@@ -235,6 +235,12 @@ Values Trik fills in itself (the confirmation's customer name, order number and 
 people are refused with 422 instead. The Lab provider (`LabProvider::APPROVED`) has the confirmation templates with
 their bodies and buttons, and refuses any other name like Meta does (132001).
 
+**Languages in other modules' settings** (`TemplateLanguages`): Confirmation, Couriers and Selling refuse a template named
+with a language it isn't approved in (422 `template-language-not-approved`, with `approved_languages`), only when Trik
+knows it: approved in another language and not in this one, on every number that may send it. Only what the request changes
+is checked, against the number's last list of templates (the picker's, 5 minutes): never a provider call. An unknown name, a
+template in review and a number without a recent list are accepted.
+
 ## Media, reactions and interactive messages (#65, #66)
 
 Behind the flags `media` (files, reactions, quoted replies) and `interactive_messages` (lists, link buttons, product
@@ -270,7 +276,6 @@ window applies, 409 `window-closed`).
 
 ## Not yet
 
-- The web app's screens for onboarding, the template manager, the library and the health panel (this is the API part).
 - Media header samples are passed through as given (an upload handle or URL): Trik doesn't upload them to Meta's
   resumable upload API yet.
 - Cost import (#330).

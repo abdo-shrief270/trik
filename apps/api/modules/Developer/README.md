@@ -3,7 +3,7 @@
 The developer platform (WP24): workspace API keys with scopes (#286), webhook subscriptions (#285), the messaging API
 (#146), the one-time code API (#287), developer tools (#288: the public OpenAPI document, a Postman collection, the
 sandbox, the guide), REST hooks for Zapier, Make and n8n (#208) and the order-tracking data for widgets (#289, in the
-Orders module). API only: the Settings › Developers screens are still to do.
+Orders module). The screens are Settings › Developers in the seller app.
 
 **Phase:** Growth  ·  **Table prefix:** `developer_`  ·  **Feature flag:** `developer_api` (`FEATURE_DEVELOPER_API`;
 `none` in production, `all` elsewhere)
@@ -108,8 +108,10 @@ shared with the store API, scoped per workspace and key mode).
 
 `POST /v1/public/otp` sends a 6-digit code (10 minutes, 5 attempts) through an approved AUTHENTICATION template
 (`WhatsApp\SendMessage::secret`: the message log keeps a copy with dots, the real one travels in an encrypted job) or
-by SMS (`App\Support\Messaging\SmsSender`, the fake sender until a provider is connected, through the encrypted
-`SendCodeBySms` job). With `sms_fallback`, a failed WhatsApp send replaces the code with a new one by SMS. Limits: one
+by SMS (`App\Support\Messaging\SmsSender`, through the encrypted `SendCodeBySms` job). No SMS provider is connected yet, and the
+fake sender is not `usable()` in production: there `channel: sms` answers 409 `sms-unavailable` and `sms_fallback` is dropped
+(a sandbox key's code is never sent, so it still works). With a provider, `sms_fallback` replaces the code of a failed
+WhatsApp send with a new one by SMS. Limits: one
 code a phone every 30 s and 5 an hour (advisory lock per phone), 30 a minute per key, and per caller IP across every
 key and workspace 30 sends and 60 checks a minute (`developer.otp.per_ip_per_minute`,
 `verify_per_ip_per_minute`; 429 `rate-limited`). The code is never logged.
@@ -169,5 +171,4 @@ Polling triggers for Zapier, Make and n8n use `updated_since` and the records' i
 
 ## Not done here
 
-The Settings › Developers screens, the embeddable order-tracking widget and a Zapier / Make app
-listing (an owner step) are to do.
+The embeddable order-tracking widget and a Zapier / Make app listing (an owner step) are to do.

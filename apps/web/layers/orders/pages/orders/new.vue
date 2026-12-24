@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { addressBody, addressLooksComplete, draftTotals, emptyAddress, parsePounds, validateDraft, type DraftErrors, type DraftItem } from '../../utils/orders'
+import { addressBody, addressLooksComplete, draftTotals, addPicked, emptyAddress, phoneBody, validateDraft, type DraftErrors, type DraftItem } from '../../utils/orders'
 
-// A new order typed by an agent (from a call or a chat). Needs orders.orders.create.
+/**
+ * A new order typed by an agent, from a call or a chat (W7). While the phone is typed Trik says whether it is a known
+ * customer, and what the refusal risk would be. Needs orders.orders.create.
+ */
 const { t, locale } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const toast = useToast()
-const { can } = usePermissions()
+const { can, loaded: permsLoaded } = usePermissions()
+const { view } = useFeatures()
 useHead({ title: () => `${t('create.title')} · ${t('brand.name')}` })
 
 const phone = ref(typeof route.query.phone === 'string' ? route.query.phone : '')
@@ -17,6 +21,7 @@ const discount = ref('')
 const method = ref<'cod' | 'prepaid'>('cod')
 const note = ref('')
 const address = ref(emptyAddress())
+const { currency, currencyKnown } = useWorkspaceSettings()
 
 const errors = ref<DraftErrors>({})
 const tried = ref(false)
@@ -28,19 +33,22 @@ const serverError = ref('')
 let key = crypto.randomUUID()
 watch([phone, name, items, shipping, discount, method, note, address], () => {
   key = crypto.randomUUID()
-  if (tried.value) errors.value = validateDraft({ phone: phone.value, items: items.value, shipping: shipping.value, discount: discount.value })
+  if (tried.value) errors.value = validateDraft({ phone: phone.value, items: items.value, shipping: shipping.value, discount: discount.value }, currency.value)
 }, { deep: true })
 
-const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, method.value))
-const { currency } = useWorkspaceSettings()
+const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, method.value, currency.value))
 const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const err = (k: keyof DraftErrors) => (errors.value[k] ? t(`create.err.${errors.value[k]}`) : undefined)
 
 async function submit() {
+  if (saving.value || !currencyKnown.value) return
   tried.value = true
   serverError.value = ''
-  errors.value = validateDraft({ phone: phone.value, items: items.value, shipping: shipping.value, discount: discount.value })
-  if (Object.keys(errors.value).length) return
+  errors.value = validateDraft({ phone: phone.value, items: items.value, shipping: shipping.value, discount: discount.value }, currency.value)
+  if (Object.keys(errors.value).length) {
+    await nextTick()
+    return void document.querySelector<HTMLElement>('#new-order [aria-invalid=true]')?.focus()
+  }
   saving.value = true
   const a = addressBody(address.value)
   const hasAddress = Object.values(a).some((v) => v !== null)
@@ -48,9 +56,9 @@ async function submit() {
     const res = await call(useApi().POST('/orders', {
       params: { header: { ...inWorkspace().header, 'Idempotency-Key': key } },
       body: {
-        customer_phone: phone.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[^\d+]/g, ''),
+        customer_phone: phoneBody(phone.value),
         customer_name: name.value.trim() || null,
-        items: items.value.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, quantity: Number(i.quantity), unit_price: parsePounds(i.price) ?? 0 })),
+        items: items.value.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, ...(i.sku ? { sku: i.sku } : {}), quantity: Number(i.quantity), unit_price: parseMinorUnits(i.price, undefined, currency.value) ?? 0 })),
         shipping: totals.value.shipping,
         discount: totals.value.discount,
         payment_method: method.value,
@@ -71,67 +79,100 @@ async function submit() {
     saving.value = false
   }
 }
+
+// A known customer's name fills an empty box, never one that was typed, and leaves with the number that brought it.
+let filled = ''
+function known(c: { name?: string | null } | null) {
+  if (filled && name.value === filled) name.value = ''
+  filled = ''
+  if (c?.name && !name.value.trim()) name.value = filled = c.name
+}
+const canPick = computed(() => view('chat_commerce') === 'on' && can('commerce.catalog.view'))
+const picking = ref(false)
+function pick(item: DraftItem) {
+  items.value = addPicked(items.value, item)
+  toast.success(t('create.picked', { name: [item.title, item.variant].filter(Boolean).join(' · ') }))
+}
 </script>
 
 <template>
-  <UiPage>
-    <UiPageHeader :title="t('create.title')" :subtitle="t('create.sub')" back-to="/orders" :back-label="t('nav.orders')" :help-href="helpUrl('orders', locale)" />
-
-    <UiEmptyState v-if="!can('orders.orders.create')" icon="orders" :title="t('create.denied')" />
-
-    <form v-else class="grid gap-6 lg:grid-cols-[1.5fr_1fr]" novalidate @submit.prevent="submit">
-      <div class="space-y-6">
-        <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
-          <h2 class="text-lg font-bold">{{ t('inbox.customer') }}</h2>
-          <div class="mt-4 grid gap-4 sm:grid-cols-2">
-            <UiInput v-model="phone" type="tel" dir="ltr" autocomplete="off" required :label="t('create.phone')" :hint="t('create.phoneHint')" :error="err('phone')" />
-            <UiInput v-model="name" dir="auto" :label="t('create.name')" />
-          </div>
-        </section>
-
-        <section class="rounded-card border border-line bg-surface p-4 sm:p-6" :aria-label="t('orders.items')">
-          <h2 class="text-lg font-bold">{{ t('orders.items') }}</h2>
-          <OrderItemsEditor v-model="items" :errors="errors" class="mt-4" />
-        </section>
-
-        <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
-          <h2 class="text-lg font-bold">{{ t('order.address') }} <span class="text-sm font-normal text-muted">{{ t('create.optional') }}</span></h2>
-          <div class="mt-4 space-y-3">
-            <AddressFields v-model="address" />
-            <p v-if="tried && !addressLooksComplete(address)" class="text-sm text-warning">{{ t('create.addressLater') }}</p>
-          </div>
-        </section>
+  <UiFrame>
+    <template #topbar>
+      <NuxtLink to="/orders" class="relative inline-flex items-center gap-1 text-muted hit-44 hover:text-ink"><UiIcon name="arrowStart" :size="14" />{{ t('nav.orders') }}</NuxtLink>
+      <span class="text-muted" aria-hidden="true">/</span>
+      <h1 class="font-display text-h1 font-bold">{{ t('create.title') }}</h1>
+      <div class="ms-auto flex items-center gap-2">
+        <a :href="helpUrl('orders', locale)" target="_blank" rel="noopener" class="relative inline-flex items-center gap-1.5 text-caption font-medium hit-44 hover:text-indigo"><UiIcon name="help" :size="14" />{{ t('create.guide') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>
+        <UiButton to="/orders" size="sm" variant="secondary" class="max-md:hidden">{{ t('ui.cancel') }}</UiButton>
       </div>
+    </template>
 
-      <aside class="space-y-6 lg:sticky lg:top-6 lg:self-start">
-        <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
-          <h2 class="text-lg font-bold">{{ t('create.payment') }}</h2>
-          <fieldset class="mt-4 grid grid-cols-2 gap-2">
-            <legend class="sr-only">{{ t('create.payment') }}</legend>
-            <label v-for="m in (['cod', 'prepaid'] as const)" :key="m" class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-body" :class="method === m ? 'border-indigo bg-indigo/5 font-semibold' : 'border-line'">
-              <input v-model="method" type="radio" :value="m" class="accent-indigo">{{ m === 'cod' ? t('order.cod') : t('board.prepaid') }}
-            </label>
-          </fieldset>
-          <div class="mt-4 grid grid-cols-2 gap-3">
-            <UiInput v-model="shipping" dir="ltr" :label="t('orders.shipping')" :error="err('shipping')" />
-            <UiInput v-model="discount" dir="ltr" :label="t('orders.discount')" :error="err('discount')" />
+    <UiProblemState v-if="permsLoaded && !can('orders.orders.create')" kind="permission" centered class="m-gutter" :title="t('create.denied')"><UiButton to="/orders" size="sm" variant="secondary">{{ t('orders.back') }}</UiButton></UiProblemState>
+
+    <form v-else id="new-order" class="flex flex-1 flex-col bg-surface-page" novalidate @submit.prevent="submit">
+      <div class="mx-auto grid w-full max-w-[75rem] flex-1 content-start items-start gap-3 px-gutter py-4 md:gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] desk:grid-cols-[minmax(0,1fr)_23.75rem]">
+        <div class="flex min-w-0 flex-col gap-3 md:gap-4">
+          <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="new-customer">
+            <h2 id="new-customer" class="flex flex-wrap items-baseline gap-x-2 text-title font-semibold">{{ t('inbox.customer') }}<span class="text-caption font-normal text-muted">{{ t('create.customerSub') }}</span></h2>
+            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+              <UiInput v-model="phone" type="tel" dir="ltr" autocomplete="off" required :label="t('create.phone')" :hint="t('create.phoneHint')" :error="err('phone')" />
+              <UiInput v-model="name" dir="auto" autocomplete="off" :label="t('create.name')" />
+            </div>
+            <KnownCustomer class="mt-3 empty:hidden" :phone="phone" @found="known" />
+          </section>
+
+          <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="new-items">
+            <h2 id="new-items" class="text-title font-semibold">{{ t('orders.items') }}</h2>
+            <OrderItemsEditor v-model="items" :errors="errors" class="mt-3">
+              <template v-if="canPick" #actions><UiButton variant="secondary" size="sm" aria-haspopup="dialog" @click="picking = true"><UiIcon name="box" :size="14" />{{ t('create.pick') }}</UiButton></template>
+            </OrderItemsEditor>
+          </section>
+
+          <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="new-address">
+            <h2 id="new-address" class="flex flex-wrap items-baseline gap-x-2 text-title font-semibold">{{ t('order.address') }}<span class="text-caption font-normal text-muted">{{ t('create.optional') }} {{ t('create.addressSub') }}</span></h2>
+            <div class="mt-3">
+              <AddressFields v-model="address" wide />
+              <p v-if="tried && !addressLooksComplete(address)" class="mt-3 text-caption text-warning">{{ t('create.addressLater') }}</p>
+            </div>
+          </section>
+        </div>
+
+        <div class="flex min-w-0 flex-col gap-3 md:gap-4 lg:sticky lg:top-4">
+          <section class="rounded-card border border-line bg-surface p-4" aria-labelledby="new-payment">
+            <h2 id="new-payment" class="text-title font-semibold">{{ t('create.payment') }}</h2>
+            <fieldset class="mt-3 grid grid-cols-2 gap-2">
+              <legend class="sr-only">{{ t('create.payment') }}</legend>
+              <label v-for="m in (['cod', 'prepaid'] as const)" :key="m" class="flex min-h-9 cursor-pointer items-center gap-2 rounded-control border px-2.5 py-1.5 transition-colors duration-fast max-md:min-h-11" :class="method === m ? 'border-indigo bg-surface-selected font-medium' : 'border-outline hover:bg-surface-hover'">
+                <input v-model="method" type="radio" name="payment" :value="m" class="accent-indigo">{{ m === 'cod' ? t('order.cod') : t('board.prepaid') }}
+              </label>
+            </fieldset>
+            <div class="mt-3 grid grid-cols-2 gap-2.5">
+              <UiInput v-model="shipping" dir="ltr" inputmode="decimal" :suffix="currency" :disabled="!currencyKnown" :label="t('orders.shipping')" :error="err('shipping')" />
+              <UiInput v-model="discount" dir="ltr" inputmode="decimal" :suffix="currency" :disabled="!currencyKnown" :label="t('orders.discount')" :error="err('discount')" />
+            </div>
+            <dl class="mt-3 space-y-1.5 border-t border-line-soft pt-3">
+              <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd><bdi>{{ money(totals.subtotal) }}</bdi></dd></div>
+              <div v-if="totals.shipping" class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.shipping') }}</dt><dd><bdi>{{ money(totals.shipping) }}</bdi></dd></div>
+              <div v-if="totals.discount" class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.discount') }}</dt><dd dir="ltr">−<bdi>{{ money(totals.discount) }}</bdi></dd></div>
+              <div class="flex justify-between gap-3 font-semibold"><dt>{{ t('order.total') }}</dt><dd><bdi>{{ money(totals.total) }}</bdi></dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('order.cod') }}</dt><dd><bdi>{{ money(totals.cod) }}</bdi></dd></div>
+            </dl>
+          </section>
+
+          <RiskEstimate :phone="phone" :total="totals.total" :method="method" :address="address" />
+
+          <section class="rounded-card border border-line bg-surface p-4"><UiTextarea v-model="note" dir="auto" :rows="3" :maxlength="2000" :label="t('orders.note')" :hint="t('create.noteHint')" /></section>
+
+          <UiAlert v-if="serverError" tone="danger" live="assertive">{{ serverError }}</UiAlert>
+          <p v-else-if="tried && Object.keys(errors).length" role="alert" class="text-danger">{{ t('create.fixErrors') }}</p>
+          <div class="max-md:hidden">
+            <UiButton type="submit" size="lg" block :disabled="!currencyKnown" :loading="saving">{{ t('create.submit') }}</UiButton>
+            <p class="mt-2 text-center text-caption text-muted">{{ t('create.joins') }}</p>
           </div>
-          <dl class="mt-5 space-y-1.5 border-t border-line pt-4 text-body">
-            <div class="flex justify-between"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(totals.subtotal) }}</dd></div>
-            <div class="flex justify-between text-lg font-bold"><dt>{{ t('order.total') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(totals.total) }}</dd></div>
-            <div class="flex justify-between"><dt class="text-muted">{{ t('order.cod') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(totals.cod) }}</dd></div>
-          </dl>
-        </section>
-
-        <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
-          <label for="new-note" class="text-lg font-bold">{{ t('orders.note') }}</label>
-          <textarea id="new-note" v-model="note" rows="3" maxlength="2000" dir="auto" class="mt-3 w-full rounded-lg border border-line px-3.5 py-2.5 text-body outline-none focus:border-indigo" />
-        </section>
-
-        <p v-if="serverError" role="alert" class="rounded-xl bg-danger/10 px-4 py-3 text-body text-danger">{{ serverError }}</p>
-        <p v-else-if="tried && Object.keys(errors).length" role="alert" class="text-body text-danger">{{ t('create.fixErrors') }}</p>
-        <UiButton type="submit" class="w-full" :loading="saving">{{ t('create.submit') }}</UiButton>
-      </aside>
+        </div>
+      </div>
+      <UiBottomBar :label="t('create.title')" phone-only><UiButton type="submit" size="lg" :disabled="!currencyKnown" :loading="saving">{{ t('create.submitTotal', { total: money(totals.total) }) }}</UiButton></UiBottomBar>
     </form>
-  </UiPage>
+    <ProductPicker v-model="picking" @pick="pick" />
+  </UiFrame>
 </template>

@@ -23,6 +23,7 @@ use Modules\WhatsApp\Domain\Messages\ButtonsMessage;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
@@ -67,7 +68,7 @@ final class Upsell
         }
         $language = $settings->customerLanguage();
         $price = (int) ($offer['price'] ?? 0);
-        $body = trans('confirmation::upsell.offer', ['title' => $offer['title'], 'price' => self::money($price, $order->currency)], $language);
+        $body = trans('confirmation::upsell.offer', ['title' => $offer['title'], 'price' => WorkspaceLocale::money($price, $order->currency, $language)], $language);
         $buttons = [
             ReplyAction::UpsellAdd->payload($run->id) => trans('confirmation::upsell.add', [], $language),
             ReplyAction::UpsellNo->payload($run->id) => trans('confirmation::upsell.no', [], $language),
@@ -130,10 +131,5 @@ final class Upsell
 
             return null;
         }
-    }
-
-    private static function money(int $minor, string $currency): string
-    {
-        return number_format($minor / 100, $minor % 100 === 0 ? 0 : 2).' '.($currency === 'EGP' ? 'ج.م' : $currency);
     }
 }

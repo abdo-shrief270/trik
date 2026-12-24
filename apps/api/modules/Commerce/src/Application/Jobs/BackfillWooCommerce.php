@@ -21,6 +21,7 @@ use Modules\Commerce\Application\WooCommerce\WooCommerceMapper;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\WooCommerce\WooCommerceClient;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The WooCommerce import (#118), one page per run (the next page is a new job): first the orders modified in the last
@@ -58,9 +59,9 @@ final class BackfillWooCommerce implements ShouldBeUnique, ShouldQueue
         return [new FailOnException([UnreadableSecret::class])];
     }
 
-    public function handle(TenantContext $context, WooCommerceClient $client, WooCommerceMapper $mapper, ImportStoreOrder $import, StoreCatalog $catalog): void
+    public function handle(TenantContext $context, WooCommerceClient $client, WooCommerceMapper $mapper, ImportStoreOrder $import, StoreCatalog $catalog, WorkspaceLocale $locale): void
     {
-        $context->run($this->workspaceId, function () use ($client, $mapper, $import, $catalog): void {
+        $context->run($this->workspaceId, function () use ($client, $mapper, $import, $catalog, $locale): void {
             $store = Store::query()->find($this->storeId);
             if ($store === null || $store->status !== StoreStatus::Active || $store->access_token === null) {
                 return;
@@ -99,7 +100,8 @@ final class BackfillWooCommerce implements ShouldBeUnique, ShouldQueue
                     }
                 }
             } else {
-                $catalog->products($store, array_values(array_filter(array_map(fn (array $p) => $mapper->product($p), $rows))));
+                $currency = $locale->get($this->workspaceId)['currency'];
+                $catalog->products($store, array_values(array_filter(array_map(fn (array $p) => $mapper->product($p, $currency), $rows))));
             }
             StoreHealth::ok($store);
 

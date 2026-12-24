@@ -5,7 +5,7 @@ import { INVOICE_LINE_TYPES, invoiceTone, money, payable, taxPercent, type Invoi
  * One invoice (#371): its lines, the totals (discount, VAT, credit used, what is left to pay), and the two things to
  * do with it: open the printable page, and pay it at a checkout. Used by the workspace's list and the organisation's.
  */
-const props = defineProps<{ invoice: Invoice; printTo: string; canPay?: boolean; workspaceName?: string | null }>()
+const props = defineProps<{ invoice: Invoice; printTo: string; canPay?: boolean; workspaceName?: string | null; /** In the end panel: one column, and its buttons are the panel's. */ panel?: boolean }>()
 const { t, te, locale } = useI18n()
 const { pay, paying } = usePayInvoice()
 
@@ -17,19 +17,19 @@ const lineName = (type: string, fallback: string) => ((INVOICE_LINE_TYPES as rea
 <template>
   <div class="text-body">
     <div class="flex flex-wrap items-center gap-2">
-      <UiBadge :tone="invoiceTone(invoice.status)">{{ t(`billing.invoice.status.${invoice.status}`) }}</UiBadge>
+      <UiChip :tone="CHIP[invoiceTone(invoice.status)] ?? 'mute'">{{ t(`billing.invoice.status.${invoice.status}`) }}</UiChip>
       <span class="text-muted">{{ t(`billing.invoice.kind.${invoice.kind}`) }}</span>
       <span v-if="workspaceName" class="text-muted">· <bdi>{{ workspaceName }}</bdi></span>
     </div>
-    <dl class="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+    <dl class="mt-4 grid gap-x-6 gap-y-3" :class="panel ? 'grid-cols-2' : 'md:grid-cols-2'">
       <div><dt class="text-caption text-muted">{{ t('billing.invoice.issued') }}</dt><dd>{{ date(invoice.issued_at) }}</dd></div>
       <div v-if="invoice.paid_at"><dt class="text-caption text-muted">{{ t('billing.invoice.paidOn') }}</dt><dd>{{ date(invoice.paid_at) }}</dd></div>
       <div v-else-if="invoice.voided_at"><dt class="text-caption text-muted">{{ t('billing.invoice.voidedOn') }}</dt><dd>{{ date(invoice.voided_at) }}</dd></div>
       <div v-else><dt class="text-caption text-muted">{{ t('billing.invoice.due') }}</dt><dd>{{ date(invoice.due_at) }}</dd></div>
-      <div class="sm:col-span-2"><dt class="text-caption text-muted">{{ t('billing.invoice.period') }}</dt><dd><bdi>{{ formatDate(invoice.period.start, locale, 'long') }} – {{ formatDate(invoice.period.end, locale, 'long') }}</bdi></dd></div>
+      <div class="col-span-full"><dt class="text-caption text-muted">{{ t('billing.invoice.period') }}</dt><dd><bdi>{{ formatDate(invoice.period.start, locale, 'long') }} – {{ formatDate(invoice.period.end, locale, 'long') }}</bdi></dd></div>
     </dl>
 
-    <table class="mt-5 w-full text-sm">
+    <table class="mt-5 w-full text-caption">
       <caption class="sr-only">{{ t('billing.invoice.lines') }}</caption>
       <thead class="text-caption text-muted">
         <tr class="border-b border-line">
@@ -46,7 +46,7 @@ const lineName = (type: string, fallback: string) => ((INVOICE_LINE_TYPES as rea
         </tr>
       </tbody>
     </table>
-    <dl class="ms-auto mt-3 grid max-w-xs grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm">
+    <dl class="ms-auto mt-3 grid max-w-xs grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-caption">
       <dt class="text-muted">{{ t('billing.invoice.subtotal') }}</dt><dd class="text-end tabular-nums"><bdi>{{ egp(invoice.subtotal) }}</bdi></dd>
       <template v-if="invoice.discount > 0"><dt class="text-muted">{{ t('billing.invoice.discount') }}</dt><dd class="text-end tabular-nums"><bdi>{{ egp(-invoice.discount) }}</bdi></dd></template>
       <template v-if="invoice.tax_rate_basis_points > 0"><dt class="text-muted">{{ t('billing.invoice.tax', { rate: taxPercent(invoice.tax_rate_basis_points) }) }}</dt><dd class="text-end tabular-nums"><bdi>{{ egp(invoice.tax) }}</bdi></dd></template>
@@ -55,13 +55,14 @@ const lineName = (type: string, fallback: string) => ((INVOICE_LINE_TYPES as rea
       <dt class="font-semibold">{{ t('billing.invoice.amountDue') }}</dt><dd class="text-end font-display text-title font-bold tabular-nums"><bdi>{{ egp(invoice.amount_due) }}</bdi></dd>
     </dl>
 
-    <div v-if="invoice.billing_contact" class="mt-5 rounded-control bg-surface-sunken p-3 text-sm">
+    <div v-if="invoice.billing_contact" class="mt-5 rounded-control bg-surface-sunken p-3 text-caption">
       <p class="text-caption text-muted">{{ t('billing.invoice.billedTo') }}</p>
       <p><bdi>{{ invoice.billing_contact.company_name || invoice.billing_contact.email }}</bdi></p>
       <p v-if="invoice.billing_contact.tax_id" class="text-muted">{{ t('billing.contact.taxId') }}: <bdi dir="ltr">{{ invoice.billing_contact.tax_id }}</bdi></p>
+      <p v-if="invoice.billing_contact.address" class="text-muted"><bdi>{{ invoice.billing_contact.address }}</bdi></p>
     </div>
 
-    <div class="mt-5 flex flex-wrap gap-2">
+    <div v-if="!panel" class="mt-5 flex flex-wrap gap-2">
       <UiButton v-if="canPay && payable(invoice)" :loading="paying === invoice.id" @click="pay(invoice.id)">{{ t('billing.invoice.pay') }}</UiButton>
       <UiButton variant="secondary" :to="printTo" target="_blank" rel="noopener">{{ t('billing.invoice.print') }}<UiIcon name="externalLink" :size="16" /></UiButton>
     </div>

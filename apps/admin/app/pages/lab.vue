@@ -10,7 +10,7 @@ type CheckDetail = components['schemas']['LabCheckDetail']
 type LoadDetail = components['schemas']['LabLoadDetail']
 
 const { t, locale } = useI18n()
-useHead({ title: () => `${t('nav.lab')} · Trik admin` })
+useHead({ title: () => `${t('nav.lab')} · Trik HQ` })
 const api = useAdminApi()
 
 const environments = ref<Environment[]>([])
@@ -18,6 +18,8 @@ const scenarios = ref<Scenario[]>([])
 const runs = ref<Run[]>([])
 const selected = ref<string | null>(null)
 const open = ref<string | null>(null)
+const panel = ref(false)
+const naming = ref(false)
 const trace = ref<{ steps: RunDetail; request: unknown; response: unknown } | null>(null)
 const name = ref('')
 const busy = ref<string | null>(null)
@@ -65,7 +67,8 @@ async function openReport(id: string) {
 }
 
 const runCheck = () => guarded('check', async () => {
-  const check = (await adminCall(() => api.POST('/admin/lab/checks', { body: { environment_id: selected.value! } }))).data
+  const body = { environment_id: selected.value! }
+  const check = (await adminCall(() => api.POST('/admin/lab/checks', { body }))).data
   checks.value = [check, ...checks.value]
   await openReport(check.id)
 })
@@ -80,14 +83,14 @@ async function loadLatest() {
 }
 
 const startLoad = () => guarded('load', async () => {
-  const started = (await adminCall(() => api.POST('/admin/lab/loads', { body: {
-    environment_id: selected.value!, rate: Number(loadForm.rate), seconds: Number(loadForm.seconds), mix: mixes[loadForm.mix]!,
-  } }))).data
+  const body = { environment_id: selected.value!, rate: Number(loadForm.rate), seconds: Number(loadForm.seconds), mix: mixes[loadForm.mix]! }
+  const started = (await adminCall(() => api.POST('/admin/lab/loads', { body }))).data
   await openLoad(started.id)
 })
 
 const stopLoad = () => guarded('stop', async () => {
-  await adminCall(() => api.POST('/admin/lab/loads/{load}/stop', { params: { path: { load: load.value!.id } } }))
+  const params = { path: { load: load.value!.id } }
+  await adminCall(() => api.POST('/admin/lab/loads/{load}/stop', { params }))
   toast.success(t('states.done.labLoadStopping'))
 })
 
@@ -111,8 +114,10 @@ async function guarded(key: string, fn: () => Promise<void>) {
 }
 
 const create = () => guarded('create', async () => {
-  const created = (await adminCall(() => api.POST('/admin/lab/environments', { body: { name: name.value.trim() } }))).data
+  const body = { name: name.value.trim() }
+  const created = (await adminCall(() => api.POST('/admin/lab/environments', { body }))).data
   name.value = ''
+  naming.value = false
   await loadEnvironments()
   selected.value = created.id
   toast.success(t('states.done.labCreated', { name: created.name }))
@@ -131,15 +136,19 @@ async function remove() {
 }
 
 const send = (scenario: string) => guarded(scenario, async () => {
-  const run = (await adminCall(() => api.POST('/admin/lab/runs', { body: { environment_id: selected.value!, scenario } }))).data
+  const body = { environment_id: selected.value!, scenario }
+  const run = (await adminCall(() => api.POST('/admin/lab/runs', { body }))).data
   runs.value = [run, ...runs.value]
   open.value = run.id
+  panel.value = true
   trace.value = null
+  loadTrace(run.id).catch(() => {})
   await loadEnvironments() // "needs" may be met now
 })
 
-async function toggle(id: string) {
-  open.value = open.value === id ? null : id
+async function show(id: string) {
+  open.value = id
+  panel.value = true
   trace.value = null
   if (open.value) await guarded('trace', () => loadTrace(id))
 }
@@ -191,155 +200,143 @@ const blocked = (s: Scenario) =>
     (s.source === 'easyorders' && env.value?.has.easyorders_order) ||
     s.source === 'whatsapp' // "a message sent from the lab number": the API says if not yet (409)
   )
-const fmt = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(intlLocale(locale.value), { timeStyle: 'medium' }).format(new Date(iso)) : '')
-const stepIcon = (state: string) => (state === 'done' ? '✓' : state === 'failed' ? '✕' : state === 'skipped' ? '–' : '…')
+const { when } = useWhen()
+const desk = useDesk()
+const fmt = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(intlLocale(locale.value), { timeStyle: 'medium', timeZone: HQ_ZONE }).format(new Date(iso)) : '')
+const stepDot = (state: string) => (state === 'done' ? 'bg-success' : state === 'failed' ? 'bg-danger' : state === 'skipped' ? 'bg-line-strong' : 'bg-risk-medium')
+const stepIcon = (state: string): IconName => (state === 'done' ? 'check' : state === 'failed' ? 'x' : state === 'skipped' ? 'minus' : 'clock')
 const num = (n: number) => formatCount(n, locale.value)
 const stepTone = (state: string) => (state === 'done' ? 'text-success' : state === 'failed' ? 'text-danger' : 'text-muted')
+const run = computed(() => runs.value.find((r) => r.id === open.value) ?? null)
+const lastCheck = computed(() => checks.value[0] ?? null)
+const shownJourney = ref<string | null>(null)
+const mayLoad = computed(() => useAdminSession().can('platform.maintenance.manage'))
+const runColumns = computed<HqColumn[]>(() => [
+  { id: 'created_at', label: t('diagnostics.when'), class: 'text-muted' },
+  { id: 'source', label: t('health.source') },
+  { id: 'scenario', label: t('lab.scenario'), primary: true },
+  { id: 'status', label: t('lab.result') },
+  { id: 'answer', label: t('lab.answer'), class: 'text-muted' },
+])
+const checkTone = (s: string) => chipOf(labTone(s === 'running' ? 'sent' : s === 'pending' ? 'queued' : s))
 </script>
 
 <template>
-  <UiPage width="wide">
-    <UiPageHeader :title="t('nav.lab')" :subtitle="t('lab.sub')" />
+  <UiFrame v-model:aside-open="panel" :title="t('nav.lab')" :aside-label="t('lab.trace')">
+    <template #topbar>
+      <HqSub>{{ t('lab.sub') }}</HqSub>
+      <div v-if="ready" class="ms-auto flex items-center gap-2 max-md:w-full">
+        <div v-if="environments.length" class="min-w-0 max-md:flex-1 md:w-52"><UiSelect v-model="picked" :label="t('lab.environment')" hide-label :options="environments.map((e) => ({ value: e.id, label: e.name }))" /></div>
+        <UiButton variant="secondary" @click="naming = true"><UiIcon name="plus" :size="16" />{{ t('lab.newShort') }}</UiButton>
+      </div>
+    </template>
 
-    <HqDetailSkeleton v-if="!ready" />
-    <div v-else class="flex flex-col gap-4">
-      <UiCard v-if="failed"><UiErrorState compact :message="t('states.error.lab')" :retrying="starting" @retry="start" /></UiCard>
+    <div v-if="!ready" class="px-gutter py-5"><HqDetailSkeleton /></div>
+    <div v-else class="flex flex-col gap-4 px-gutter py-5">
+      <UiErrorState v-if="failed" compact :message="t('states.error.lab')" :retrying="starting" @retry="start" />
+      <UiEmptyState v-if="!environments.length && !failed" icon="flask" :title="t('states.empty.labTitle')" :body="t('states.empty.labBody')"><UiButton @click="naming = true">{{ t('lab.create') }}</UiButton></UiEmptyState>
+      <UiAlert v-if="env && !env.secrets_readable" tone="danger">{{ t('lab.unreadable') }}</UiAlert>
 
-      <UiCard>
-        <UiEmptyState v-if="!environments.length && !failed" compact icon="devices" :title="t('states.empty.labTitle')" :body="t('states.empty.labBody')" />
-        <div class="flex flex-wrap items-start gap-x-4 gap-y-4">
-          <div v-if="environments.length" class="w-full sm:w-72"><UiSelect v-model="picked" :label="t('lab.environment')" :options="environments.map((e) => ({ value: e.id, label: e.name }))" /></div>
-          <form class="flex w-full flex-wrap items-start gap-3 sm:w-auto" @submit.prevent="create">
-            <div class="min-w-0 flex-1 sm:w-56 sm:flex-none"><UiInput v-model="name" :label="t('lab.newName')" :hint="t('lab.newHint')" /></div>
-            <UiButton class="mt-6.5" type="submit" variant="secondary" :loading="busy === 'create'" :disabled="name.trim().length < 2">{{ t('lab.create') }}</UiButton>
-          </form>
-          <UiButton v-if="env" variant="danger" class="sm:ms-auto sm:mt-6.5" :loading="busy === 'delete'" @click="remove">{{ t('lab.delete') }}</UiButton>
-        </div>
-        <dl v-if="env" class="mt-5 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-          <div class="min-w-0"><dt class="inline text-muted">{{ t('lab.customer') }}:</dt> <dd class="inline"><bdi class="font-mono break-all" dir="ltr">{{ env.customer_phone }}</bdi></dd></div>
-          <div class="min-w-0"><dt class="inline text-muted">Shopify:</dt> <dd class="inline"><bdi class="font-mono break-all" dir="ltr">{{ env.shopify_domain ?? '—' }}</bdi></dd></div>
-          <div class="min-w-0"><dt class="inline text-muted">{{ t('lab.workspace') }}:</dt> <dd class="inline"><bdi class="font-mono break-all" dir="ltr">{{ env.workspace_id }}</bdi></dd></div>
-          <div class="min-w-0"><dt class="inline text-muted">EasyOrders:</dt> <dd class="inline"><bdi class="font-mono break-all" dir="ltr">{{ env.easyorders_store_id ?? '—' }}</bdi></dd></div>
-        </dl>
-        <UiAlert v-if="env && !env.secrets_readable" tone="danger" class="mt-3">{{ t('lab.unreadable') }}</UiAlert>
-        <p v-if="env" class="mt-3 text-sm text-muted">{{ t('lab.openHint') }}</p>
-      </UiCard>
-
-      <UiCard v-if="env" :title="t('lab.check.title')" :description="t('lab.check.sub')">
-        <template #actions>
-          <UiButton :loading="busy === 'check'" :disabled="busy !== null || (report !== null && labRunning(report.status))" @click="runCheck">{{ t('lab.check.run') }}</UiButton>
-        </template>
-        <p v-if="!checks.length" class="text-sm text-muted">{{ t('states.labPage.noChecks') }}</p>
-        <ul v-else class="flex flex-wrap gap-2" :aria-label="t('states.labPage.checks')">
-          <li v-for="c in checks" :key="c.id">
-            <button type="button" class="inline-flex min-h-9 items-center gap-1.5 rounded-chip border px-3 py-1 text-caption max-md:min-h-11" :class="report?.id === c.id ? 'border-ink bg-paper' : 'border-line hover:bg-paper'" :aria-pressed="report?.id === c.id" @click="openReport(c.id)">
-              <UiBadge :tone="labTone(c.status === 'running' ? 'sent' : c.status)">{{ t(`lab.check.status.${c.status}`) }}</UiBadge>
-              <span class="text-muted">{{ fmt(c.created_at) }} · <bdi dir="ltr">{{ num(c.passed) }}/{{ num(c.journey_count) }}</bdi></span>
-            </button>
-          </li>
-        </ul>
-        <div v-if="report" class="mt-5 grid gap-4 md:grid-cols-2">
-          <div v-for="j in report.journeys" :key="j.journey" class="min-w-0 rounded-xl border border-line p-4">
-            <div class="flex flex-wrap items-center gap-2">
-              <UiBadge :tone="labTone(j.status === 'running' ? 'sent' : j.status === 'pending' ? 'queued' : j.status)">{{ t(`lab.check.status.${j.status}`) }}</UiBadge>
-              <span class="min-w-0 font-semibold break-words" dir="ltr">{{ j.label }}</span>
-            </div>
-            <ol class="mt-3 flex flex-col gap-1.5">
-              <li v-for="(s, i) in j.steps" :key="i" class="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <span class="w-4 shrink-0 font-bold" :class="stepTone(s.state)" aria-hidden="true">{{ stepIcon(s.state) }}</span>
-                <span class="sr-only">{{ t(`lab.check.step.${s.state}`) }}</span>
-                <span class="min-w-0 flex-1 break-words" :class="s.state === 'skipped' || s.state === 'pending' ? 'text-muted' : ''" dir="ltr">{{ s.label }}</span>
-                <span v-if="s.detail" class="max-w-full truncate font-mono text-xs text-muted sm:max-w-[45%]" dir="ltr" :title="s.detail">{{ s.detail }}</span>
-              </li>
-            </ol>
-          </div>
-        </div>
-      </UiCard>
-
-      <UiCard v-if="env" :title="t('lab.load.title')" :description="t('lab.load.sub')">
-        <form class="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap" @submit.prevent="startLoad">
-          <div class="sm:w-32"><UiInput v-model="loadForm.rate" inputmode="numeric" :label="t('lab.load.rate')" dir="ltr" /></div>
-          <div class="sm:w-32"><UiInput v-model="loadForm.seconds" inputmode="numeric" :label="t('lab.load.seconds')" dir="ltr" /></div>
-          <div class="col-span-2 sm:w-64"><UiSelect v-model="loadForm.mix" :label="t('lab.load.mix')" :options="Object.keys(mixes).map((k) => ({ value: k, label: t(`lab.load.mixes.${k}`) }))" /></div>
-          <div class="col-span-2 flex flex-wrap gap-3">
-            <UiButton type="submit" :loading="busy === 'load'" :disabled="busy !== null || loadActive">{{ t('lab.load.start') }}</UiButton>
-            <UiButton v-if="loadActive" variant="danger" :loading="busy === 'stop'" @click="stopLoad">{{ t('lab.load.stop') }}</UiButton>
-          </div>
-        </form>
-        <p class="mt-2 text-caption text-muted">{{ t('lab.load.rails') }}</p>
-
-        <div v-if="load" class="mt-5">
-          <div class="flex flex-wrap items-center gap-2 text-sm">
-            <UiBadge :tone="load.status === 'done' ? 'success' : load.status === 'failed' || load.status === 'stopped' ? 'danger' : 'warning'">{{ t(`lab.load.status.${load.status}`) }}</UiBadge>
-            <span class="text-muted" dir="ltr">{{ load.params.rate }}/s × {{ load.params.seconds }} s · {{ load.seconds_sent }} s sent</span>
-            <span v-if="load.stop_reason" class="min-w-0 break-words text-danger">{{ load.stop_reason }}</span>
-          </div>
-          <div v-if="load.summary" class="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <UiStat :label="t('lab.load.achieved')" :value="`${load.summary.achieved_rate}/s`" />
-            <UiStat :label="t('lab.load.intake')" :value="`${load.summary.intake_ms?.p99 ?? '–'} ms`" />
-            <UiStat :label="t('lab.load.drain')" :value="load.summary.drain_per_second != null ? `${load.summary.drain_per_second}/s` : load.summary.queue_kept_up ? t('lab.load.keptUp') : '–'" />
-            <UiStat :label="t('lab.load.rejected')" :value="`${load.summary.rejected} / ${load.summary.sent}`" :tone="load.summary.rejected ? 'danger' : 'default'" />
-          </div>
-          <div class="mt-4" :aria-label="t('lab.load.chart')" role="img">
-            <div class="flex h-28 items-end gap-px border-b border-line-strong" dir="ltr">
-              <div v-for="p in load.series" :key="`${p.phase}-${p.t}`" class="min-w-0 flex-1 rounded-t-sm" :class="p.phase === 'send' ? 'bg-indigo' : 'bg-mist'" :style="{ height: `${Math.max(2, ((p.backlog ?? 0) / maxBacklog) * 100)}%` }" :title="`${p.phase} ${p.t}: backlog ${p.backlog ?? 0}${p.p99 != null ? `, p99 ${p.p99} ms` : ''}`" />
-            </div>
-          </div>
-          <p class="mt-1 text-caption text-muted">{{ t('lab.load.chartHint', { points: num(sendPoints.length) }) }}</p>
-        </div>
-      </UiCard>
-
-      <div v-if="env" class="grid gap-4 lg:grid-cols-3">
-        <UiCard v-for="g in groups" :key="g.source" :title="t(`lab.source.${g.source}`)" :description="t(`lab.format.${g.source}`)">
-          <ul class="flex flex-col gap-2">
-            <li v-for="s in g.items" :key="s.key">
-              <button
-                type="button"
-                class="min-h-11 w-full rounded-control border border-line px-3 py-2 text-start text-sm transition-colors duration-fast hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
-                :disabled="busy !== null || blocked(s)"
-                @click="send(s.key)"
-              >
-                <span class="block font-semibold break-words" dir="ltr">{{ s.label }}</span>
-                <span v-if="s.needs" class="block text-caption text-muted">{{ t('lab.needs', { what: s.needs }) }}</span>
+      <template v-if="env">
+        <HqCard :title="t('lab.check.title')" flush>
+          <template #sub>{{ t('lab.check.sub') }}<template v-if="lastCheck"> · {{ when(lastCheck.created_at) }}</template></template>
+          <template #end>
+            <UiChip v-if="report" :tone="checkTone(report.status)">{{ t(`lab.check.status.${report.status}`) }}<template v-if="report.duration_ms"> · <bdi dir="ltr">{{ num(Math.round(report.duration_ms / 100) / 10) }} s</bdi></template></UiChip>
+            <UiButton :loading="busy === 'check'" :disabled="busy !== null || (report !== null && labRunning(report.status))" @click="runCheck">{{ t('lab.check.run') }}</UiButton>
+          </template>
+          <p v-if="!checks.length" class="px-4 py-3 text-muted">{{ t('states.labPage.noChecks') }}</p>
+          <ul v-if="checks.length > 1" class="flex gap-2 overflow-x-auto border-b border-line px-4 py-2.5" :aria-label="t('states.labPage.checks')">
+            <li v-for="c in checks" :key="c.id"><button type="button" class="inline-flex min-h-7 items-center gap-1.5 rounded-control border px-2 text-caption whitespace-nowrap max-md:min-h-11" :class="report?.id === c.id ? 'border-indigo bg-surface-selected' : 'border-line hover:bg-surface-hover'" :aria-pressed="report?.id === c.id" @click="openReport(c.id)"><UiChip :tone="checkTone(c.status)">{{ t(`lab.check.status.${c.status}`) }}</UiChip><span class="text-muted">{{ when(c.created_at) }} · <bdi dir="ltr">{{ num(c.passed) }}/{{ num(c.journey_count) }}</bdi></span></button></li>
+          </ul>
+          <ul v-if="report" class="grid gap-px bg-line-soft md:grid-cols-2 xl:grid-cols-3">
+            <li v-for="j in report.journeys" :key="j.journey" class="bg-surface">
+              <button type="button" class="flex min-h-11 w-full items-start gap-2 px-4 py-2.5 text-start hover:bg-surface-hover" :aria-expanded="shownJourney === j.journey" @click="shownJourney = shownJourney === j.journey ? null : j.journey">
+                <UiIcon :name="j.status === 'passed' ? 'check' : j.status === 'failed' ? 'x' : 'clock'" :size="14" class="mt-1 shrink-0" :class="j.status === 'passed' ? 'text-success' : j.status === 'failed' ? 'text-danger' : 'text-muted'" /><span class="min-w-0 flex-1 break-words" dir="ltr">{{ j.label }}</span><span class="sr-only">{{ t(`lab.check.status.${j.status}`) }}</span>
               </button>
+              <ol v-if="shownJourney === j.journey || j.status === 'failed'" class="flex flex-col gap-1.5 px-4 pb-3">
+                <li v-for="(s, i) in j.steps" :key="i" class="flex items-start gap-2 text-caption"><UiIcon :name="stepIcon(s.state)" :size="12" class="mt-1 shrink-0" :class="stepTone(s.state)" /><span class="sr-only">{{ t(`lab.check.step.${s.state}`) }}</span><span class="min-w-0 break-words" :class="s.state === 'skipped' || s.state === 'pending' ? 'text-muted' : ''" dir="ltr">{{ s.label }}<span v-if="s.detail" class="block font-mono text-xs break-all text-muted">{{ s.detail }}</span></span></li>
+              </ol>
             </li>
           </ul>
-        </UiCard>
-      </div>
+        </HqCard>
 
-      <UiCard v-if="env" :title="t('lab.runs')" flush>
-        <UiEmptyState v-if="!runs.length" compact icon="inbox" :title="t('lab.noRuns')" :body="t('states.empty.labRunsBody')" />
-        <ul v-else class="divide-y divide-line">
-          <li v-for="r in runs" :key="r.id">
-            <button type="button" class="flex min-h-11 w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-start text-sm hover:bg-paper sm:px-6" :aria-expanded="open === r.id" @click="toggle(r.id)">
-              <UiBadge :tone="labTone(r.status)">{{ t(`lab.status.${r.status}`) }}</UiBadge>
-              <span class="min-w-0 font-semibold break-words" dir="ltr">{{ r.scenario.label }}</span>
-              <span class="ms-auto font-mono text-xs text-muted" dir="ltr">{{ r.http_status ? `HTTP ${r.http_status} · ${r.latency_ms} ms` : '' }}</span>
-              <span class="text-end text-caption text-muted sm:w-20">{{ fmt(r.created_at) }}</span>
-            </button>
-            <div v-if="open === r.id" class="bg-paper px-5 py-4 sm:px-6">
-              <p v-if="r.error" class="mb-3 text-sm break-words text-danger" dir="ltr">{{ r.error }}</p>
-              <div v-if="!trace" aria-busy="true"><span class="sr-only">{{ t('ui.loading') }}</span><UiSkeleton class="h-4 w-64 max-w-full" /><UiSkeleton class="mt-2 h-4 w-48 max-w-full" /></div>
-              <template v-else>
-                <ol class="flex flex-col gap-2" :aria-label="t('lab.trace')">
-                  <li v-for="s in trace.steps" :key="s.key" class="flex flex-wrap items-baseline gap-x-3 text-sm">
-                    <span class="w-4 shrink-0 font-bold" :class="stepTone(s.state)" aria-hidden="true">{{ stepIcon(s.state) }}</span>
-                    <span class="min-w-0 break-words" dir="ltr">{{ s.label }}</span>
-                    <span class="sr-only">{{ t(`lab.step.${s.state}`) }}</span>
-                    <span v-if="s.detail" class="min-w-0 font-mono text-xs break-all text-muted" dir="ltr">{{ s.detail }}</span>
-                    <span class="ms-auto text-caption text-muted">{{ fmt(s.at) }}</span>
-                  </li>
-                </ol>
-                <details class="mt-4">
-                  <summary class="cursor-pointer py-2.5 text-sm font-semibold">{{ t('lab.payload') }}</summary>
-                  <p class="mt-2 text-caption text-muted">{{ t('lab.payloadHint') }}</p>
-                  <pre class="on-dark mt-2 max-h-96 overflow-auto rounded-xl bg-ink-3 p-4 text-xs text-white" dir="ltr" tabindex="0">{{ JSON.stringify({ request: trace.request, response: trace.response }, null, 2) }}</pre>
-                </details>
-              </template>
+        <HqCard :title="t('lab.send')" flush>
+          <div v-for="g in groups" :key="g.source" class="flex flex-col gap-x-4 gap-y-2.5 border-b border-line-soft px-4 py-3 last:border-0 md:flex-row">
+            <div class="shrink-0 md:w-36"><h3 class="font-semibold">{{ t(`lab.source.${g.source}`) }}</h3><p class="text-caption text-muted">{{ t(`lab.format.${g.source}`) }}</p></div>
+            <ul class="flex flex-wrap gap-2">
+              <li v-for="s in g.items" :key="s.key"><UiButton size="sm" variant="secondary" :loading="busy === s.key" :disabled="busy !== null || blocked(s)" :title="s.needs ? t('lab.needs', { what: s.needs }) : undefined" @click="send(s.key)"><UiIcon name="send" :size="12" /><bdi dir="ltr">{{ s.label }}</bdi><span v-if="blocked(s)" class="text-muted"> · {{ t('lab.needs', { what: s.needs }) }}</span></UiButton></li>
+            </ul>
+          </div>
+        </HqCard>
+
+        <HqCard :title="t('lab.runs')" :sub="env.name" flush>
+          <div class="min-w-0">
+            <HqTable :caption="t('lab.runs')" :columns="runColumns" :rows="runs" clickable :current="open" class="md:rounded-none md:border-0" @row-click="(r) => show(r.id)">
+              <template #phone="{ row }"><HqRow press :title="row.scenario.label" :lines="[[fmt(row.created_at), t(`lab.source.${row.scenario.source}`), row.http_status && `HTTP ${row.http_status}`, row.http_status && `${row.latency_ms} ms`]]" @press="show(row.id)"><template #end><UiChip :tone="chipOf(labTone(row.status))">{{ t(`lab.status.${row.status}`) }}</UiChip></template></HqRow></template>
+              <template #cell-created_at="{ row }">{{ fmt(row.created_at) }}</template>
+              <template #cell-source="{ row }">{{ t(`lab.source.${row.scenario.source}`) }}</template>
+              <template #cell-scenario="{ row }"><button type="button" class="text-start font-medium hover:underline" @click="show(row.id)"><bdi dir="ltr">{{ row.scenario.label }}</bdi></button></template>
+              <template #cell-status="{ row }"><UiChip :tone="chipOf(labTone(row.status))">{{ t(`lab.status.${row.status}`) }}</UiChip></template>
+              <template #cell-answer="{ row }"><bdi class="font-mono text-caption" dir="ltr">{{ row.http_status ? `HTTP ${row.http_status} · ${row.latency_ms} ms` : '–' }}</bdi></template>
+              <template #empty><UiEmptyState compact icon="inbox" :title="t('lab.noRuns')" :body="t('states.empty.labRunsBody')" /></template>
+            </HqTable>
+          </div>
+        </HqCard>
+
+        <HqCard :title="t('lab.load.title')">
+          <p class="text-caption text-muted">{{ t('lab.load.rails') }}</p>
+          <form v-if="mayLoad" class="mt-3 grid grid-cols-2 items-end gap-3 md:flex" @submit.prevent="startLoad">
+            <div class="md:w-28"><UiInput v-model="loadForm.rate" inputmode="numeric" :label="t('lab.load.rate')" dir="ltr" /></div>
+            <div class="md:w-28"><UiInput v-model="loadForm.seconds" inputmode="numeric" :label="t('lab.load.seconds')" dir="ltr" /></div>
+            <div class="col-span-2 md:flex-1"><UiSelect v-model="loadForm.mix" :label="t('lab.load.mix')" :options="Object.keys(mixes).map((k) => ({ value: k, label: t(`lab.load.mixes.${k}`) }))" /></div>
+            <UiButton class="col-span-2" type="submit" variant="secondary" :loading="busy === 'load'" :disabled="busy !== null || loadActive">{{ t('lab.load.start') }}</UiButton>
+            <UiButton v-if="loadActive" class="col-span-2" variant="danger" :loading="busy === 'stop'" @click="stopLoad">{{ t('lab.load.stop') }}</UiButton>
+          </form>
+          <div v-if="load" class="mt-4 border-t border-line pt-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <UiChip :tone="load.status === 'done' ? 'ok' : load.status === 'failed' || load.status === 'stopped' ? 'bad' : 'warn'">{{ t(`lab.load.status.${load.status}`) }}</UiChip>
+              <span class="text-muted" dir="ltr">{{ load.params.rate }}/s × {{ load.params.seconds }} s · {{ load.seconds_sent }} s sent</span>
+              <span v-if="load.stop_reason" class="min-w-0 break-words text-danger">{{ load.stop_reason }}</span>
             </div>
-          </li>
-        </ul>
-      </UiCard>
+            <div v-if="load.summary" class="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <UiKpi :label="t('lab.load.achieved')" :value="`${load.summary.achieved_rate}/s`" />
+              <UiKpi :label="t('lab.load.intake')" :value="`${load.summary.intake_ms?.p99 ?? '–'} ms`" />
+              <UiKpi :label="t('lab.load.drain')" :value="load.summary.drain_per_second != null ? `${load.summary.drain_per_second}/s` : load.summary.queue_kept_up ? t('lab.load.keptUp') : '–'" />
+              <UiKpi :label="t('lab.load.rejected')" :value="`${load.summary.rejected} / ${load.summary.sent}`" :tone="load.summary.rejected ? 'danger' : 'default'" />
+            </div>
+            <div class="mt-4" :aria-label="t('lab.load.chart')" role="img">
+              <div class="flex h-28 items-end gap-px border-b border-line-strong" dir="ltr">
+                <div v-for="p in load.series" :key="`${p.phase}-${p.t}`" class="min-w-0 flex-1 rounded-t-sm" :class="p.phase === 'send' ? 'bg-indigo' : 'bg-dusk'" :style="{ height: `${Math.max(2, ((p.backlog ?? 0) / maxBacklog) * 100)}%` }" :title="`${p.phase} ${p.t}: backlog ${p.backlog ?? 0}${p.p99 != null ? `, p99 ${p.p99} ms` : ''}`" />
+              </div>
+            </div>
+            <p class="mt-1 text-caption text-muted">{{ t('lab.load.chartHint', { points: num(sendPoints.length) }) }}</p>
+          </div>
+        </HqCard>
+        <LabEnvironmentCard v-if="!desk || run" :env="env" :busy="busy === 'delete'" @remove="remove" />
+      </template>
     </div>
-  </UiPage>
+
+    <template v-if="run" #aside>
+      <UiEndPanel :title="t('lab.traceOf', { what: run.scenario.label })" :subtitle="t('lab.sentAt', { when: fmt(run.created_at) })" @close="open = null">
+        <UiEndPanelSection :title="t('lab.trace')">
+          <template #end><UiChip :tone="chipOf(labTone(run.status))">{{ t(`lab.status.${run.status}`) }}</UiChip></template>
+          <p v-if="run.error" class="mb-3 break-words text-danger" dir="ltr">{{ run.error }}</p>
+          <div v-if="!trace" aria-busy="true"><span class="sr-only">{{ t('ui.loading') }}</span><UiSkeletonRows shape="lines" :rows="4" /></div>
+          <ol v-else class="flex flex-col gap-2.5">
+            <li v-for="s in trace.steps" :key="s.key" class="flex gap-2.5"><span class="mt-1.5 size-2 shrink-0 rounded-pill" :class="stepDot(s.state)" aria-hidden="true" /><span class="min-w-0 flex-1"><span class="block break-words" :class="s.state === 'waiting' ? 'text-muted' : ''" dir="ltr">{{ s.label }}</span><span class="sr-only">{{ t(`lab.step.${s.state}`) }}</span><span v-if="s.detail" class="block font-mono text-xs break-all text-muted" dir="ltr">{{ s.detail }}</span></span><span class="shrink-0 text-caption text-muted">{{ fmt(s.at) }}</span></li>
+          </ol>
+        </UiEndPanelSection>
+        <UiEndPanelSection v-if="trace" :title="t('lab.payload')">
+          <p class="text-caption text-muted">{{ t('lab.payloadHint') }}</p>
+          <pre class="on-dark mt-2 max-h-96 overflow-auto rounded-control bg-night p-3 font-mono text-xs text-white" dir="ltr" tabindex="0">{{ JSON.stringify({ request: trace.request, response: trace.response }, null, 2) }}</pre>
+        </UiEndPanelSection>
+      </UiEndPanel>
+    </template>
+    <template v-else-if="desk && env" #aside><div class="p-3.5"><LabEnvironmentCard :env="env" :busy="busy === 'delete'" @remove="remove" /></div></template>
+
+    <UiSheet v-model="naming" :title="t('lab.newName')" desktop="modal">
+      <form id="lab-new" @submit.prevent="name.trim().length >= 2 && create()"><UiInput v-model="name" :label="t('lab.newName')" :hint="t('lab.newHint')" dir="auto" /></form>
+      <template #footer><UiButton variant="secondary" @click="naming = false">{{ t('workspace.cancel') }}</UiButton><UiButton type="submit" form="lab-new" :loading="busy === 'create'" :disabled="name.trim().length < 2">{{ t('lab.create') }}</UiButton></template>
+    </UiSheet>
+  </UiFrame>
 </template>

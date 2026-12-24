@@ -314,6 +314,10 @@ final class WorkspaceDirectory
                 'team' => count($members) > 1,
             ],
             ...$ops,
+            // maps: {} without any, never the [] an empty PHP array becomes
+            'numbers' => array_values(array_map(fn (mixed $n): mixed => is_array($n) ? [...$n, 'failure_codes_24h' => (object) ($n['failure_codes_24h'] ?? [])] : $n, $numbers)),
+            'orders' => [...(is_array($ops['orders'] ?? null) ? $ops['orders'] : []), 'by_status' => (object) ($ops['orders']['by_status'] ?? [])],
+            'confirmations_30d' => (object) ($ops['confirmations_30d'] ?? []),
         ];
     }
 

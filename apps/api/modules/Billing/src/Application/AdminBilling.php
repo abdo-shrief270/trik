@@ -10,6 +10,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Addresses\Domain\Country;
 use Modules\Billing\Domain\Discount;
+use Modules\Billing\Domain\InvoiceKind;
+use Modules\Billing\Domain\InvoiceStatus;
 use Modules\Billing\Domain\SubscriptionStatus;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\Payment;
@@ -89,6 +91,12 @@ final class AdminBilling
                 } elseif ($sub->status === SubscriptionStatus::Expired) {
                     $ends = CarbonImmutable::now()->addDays($days);
                     $sub->forceFill(['status' => SubscriptionStatus::Trialing, 'ended_at' => null]);
+                    // a plan chosen since, at a checkout that was left: the trial's end bills that one, not the trial's own
+                    $chosen = Invoice::query()->where('status', InvoiceStatus::Open)->where('kind', InvoiceKind::Start)->first();
+                    if ($chosen !== null) {
+                        $this->plans->snapshot($sub, $chosen->plan, $chosen->currency);
+                        $sub->forceFill(['interval' => $chosen->interval]);
+                    }
                 } else {
                     throw Problem::conflict('not-in-trial', 'Only a trial, or a trial that ended without a plan, can be extended.');
                 }

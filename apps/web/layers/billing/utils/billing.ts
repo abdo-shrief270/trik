@@ -5,7 +5,7 @@
  */
 import type { components } from '~/types/api'
 import { problemMessageKey, type ApiProblem } from '../../../app/utils/problem'
-import { formatMoney, formatNumber } from '../../ui/utils/format'
+import { formatMoney, formatNumber, toWesternDigits } from '../../ui/utils/format'
 
 export type Subscription = components['schemas']['BillingSubscription']
 export type Plan = components['schemas']['BillingPlan']
@@ -128,6 +128,12 @@ export function subscriptionBody(plan: string, interval: Interval, coupon: strin
   const code = coupon.trim().toUpperCase()
   return { plan, interval, ...(code ? { coupon: code } : {}), ...(startNow ? { start_now: true } : {}) }
 }
+
+/** How long to wait before asking about a checkout again (`tries`: how often it was asked): 2 s, then slower, at most 15 s. */
+export const checkoutAskDelay = (tries: number): number => Math.min(15_000, Math.round(2000 * 1.4 ** tries))
+
+/** After about ten minutes of asking, the page stops and leaves it to the person ("Check now"): a payment may never be decided. */
+export const CHECKOUT_ASKS = 45
 
 /** "20% off" or "EGP 100 off" for a code (`billing.coupon.percent` / `.fixed`), with what the message needs. */
 export function couponLine(coupon: { kind: 'percent' | 'fixed'; value: number }, locale: string): { key: 'percent' | 'fixed'; value: string } {
@@ -266,7 +272,7 @@ export function contactBody(f: ContactForm): { email: string; company_name: stri
 
 // ---------- problems, in the seller's words ----------
 
-export const COUPON_REASONS = ['unknown', 'expired', 'used_up', 'not_for_plan', 'already_used'] as const
+export const COUPON_REASONS = ['unknown', 'expired', 'used_up', 'not_for_plan', 'already_used', 'wrong_currency'] as const
 
 /** Problem codes of the Billing endpoints this app has its own copy for (`billing.errors.<code>`). */
 export const BILLING_ERROR_CODES = [
@@ -304,4 +310,21 @@ export function billingRequiredReason(reason: string | null | undefined): 'trial
 export function planLabel(plan: { name: string; names?: { ar?: string; en?: string } | null }, locale: string): string {
   const named = locale === 'ar' ? plan.names?.ar : plan.names?.en
   return named && named.trim() !== '' ? named : plan.name
+}
+
+/** Is there something to cancel? Not a trial with no plan chosen (it simply ends), nor one that is already ending. */
+export const canCancel = (sub: Pick<Subscription, 'status' | 'cancel_at_period_end' | 'plan_chosen'>): boolean =>
+  !sub.cancel_at_period_end && (sub.status === 'active' || sub.status === 'past_due' || (sub.status === 'trialing' && sub.plan_chosen))
+
+export type OverageMode = 'allow' | 'cap' | 'block'
+/** What PUT /billing/overage takes: the cap only with `cap`. Null when the cap is not a whole number from 0 to 10,000,000. */
+export function overageBody(mode: OverageMode, cap: string): { mode: OverageMode; cap?: number } | null {
+  if (mode !== 'cap') return { mode }
+  const n = Number(toWesternDigits(cap).replace(/[,\s]/g, ''))
+  return cap.trim() && Number.isInteger(n) && n >= 0 && n <= 10_000_000 ? { mode, cap: n } : null
+}
+
+/** What changes between two plans, for the panel that confirms the change: only the lines that differ. */
+export function planDifferences(from: Plan, to: Plan): { key: 'included_orders' | 'seats' | 'numbers' | 'daily_broadcast_limit'; from: number; to: number }[] {
+  return (['included_orders', 'seats', 'numbers', 'daily_broadcast_limit'] as const).filter((k) => from[k] !== to[k]).map((key) => ({ key, from: from[key], to: to[key] }))
 }

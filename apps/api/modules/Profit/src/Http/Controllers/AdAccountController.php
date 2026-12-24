@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Modules\Profit\Http\Controllers;
 
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Modules\Profit\Application\AdAccounts;
+use Modules\Profit\Application\AdSpendSources;
 use Modules\Profit\Domain\AdPlatform;
 use Modules\Profit\Infrastructure\Models\AdAccount;
 
@@ -24,12 +26,12 @@ final class AdAccountController
         'snapchat' => '/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/',
     ];
 
-    public function index(AdAccounts $accounts): JsonResponse
+    public function index(AdAccounts $accounts, AdSpendSources $sources, TenantContext $tenant): JsonResponse
     {
-        return response()->json(['data' => $accounts->list()]);
+        return response()->json(['data' => $accounts->list(), 'meta' => ['can_connect' => $sources->available($tenant->require())]]);
     }
 
-    public function store(Request $request, AdAccounts $accounts): JsonResponse
+    public function store(Request $request, AdAccounts $accounts, AdSpendSources $sources, TenantContext $tenant): JsonResponse
     {
         $in = $request->validate([
             'platform' => ['required', 'string', Rule::in(AdPlatform::connectable())],
@@ -41,6 +43,7 @@ final class AdAccountController
             'token_expires_at' => ['sometimes', 'nullable', 'date'],
         ]);
         $platform = (string) $in['platform'];
+        $sources->for($tenant->require(), $platform); // 409 where no ad platform can be read
         if (preg_match(self::IDS[$platform], strtolower(trim((string) $in['external_id'])), $m) !== 1) {
             throw Problem::invalid(['external_id' => ['This is not an account id of that platform.']]);
         }
@@ -67,9 +70,10 @@ final class AdAccountController
         return response()->noContent();
     }
 
-    public function sync(Request $request, string $account, AdAccounts $accounts): JsonResponse
+    public function sync(Request $request, string $account, AdAccounts $accounts, AdSpendSources $sources): JsonResponse
     {
         $row = AdAccount::query()->find($account) ?? throw Problem::notFound();
+        $sources->for($row->workspace_id, $row->platform); // 409 where no ad platform can be read
         $in = $request->validate([
             'from' => ['sometimes', 'required_with:to', ...Input::DAY],
             'to' => ['sometimes', 'required_with:from', ...Input::DAY, 'after_or_equal:from'],

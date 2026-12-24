@@ -113,7 +113,7 @@ final class FeatureViews
             return Catalog::transaction(function () use ($workspaceId, $userId, $feature, $url, $owners, $item): bool {
                 $last = Catalog::table('workspaces_feature_marks')->where('workspace_id', $workspaceId)->where('user_id', $userId)
                     ->where('feature', $feature)->where('kind', 'upgrade')->lockForUpdate()->value('created_at');
-                if ($last !== null && CarbonImmutable::parse((string) $last)->greaterThan(CarbonImmutable::now()->subDays(self::UPGRADE_EVERY_DAYS))) {
+                if ($last !== null && self::askedLately((string) $last)) {
                     return false;
                 }
                 Catalog::table('workspaces_feature_marks')->upsert(
@@ -122,8 +122,9 @@ final class FeatureViews
                 );
                 $name = (string) Catalog::table('workspaces')->where('id', $workspaceId)->value('name');
                 $asker = (string) Catalog::table('users')->where('id', $userId)->value('name');
-                foreach (Catalog::table('users')->whereIn('id', $owners)->whereNull('suspended_at')->pluck('email') as $email) {
-                    Notification::route('mail', (string) $email)->notify(new FeatureNoticeMail('upgrade', $feature, $name, $url, $asker, is_string($item['plan']) ? $item['plan'] : null));
+                $emails = Catalog::table('users')->whereIn('id', $owners)->whereNull('suspended_at')->pluck('email')->all();
+                foreach (app(MailRecipients::class)->of($workspaceId, $emails) as $to) {
+                    Notification::route('mail', $to->email)->notify((new FeatureNoticeMail('upgrade', $feature, $name, $url, $asker, is_string($item['plan']) ? $item['plan'] : null))->to($to->name, $to->locale));
                 }
 
                 return true;
@@ -190,7 +191,9 @@ final class FeatureViews
                         ->where('m.workspace_id', $workspaceId)->where('u.id', (string) $userId)->whereNull('u.suspended_at')->value('u.email');
                     if ($claimed === 1 && $email !== null) {
                         $name = (string) Catalog::table('workspaces')->where('id', $workspaceId)->value('name');
-                        Notification::route('mail', (string) $email)->notify(new FeatureNoticeMail('ready', (string) $mark->feature, $name, $url));
+                        foreach (app(MailRecipients::class)->of($workspaceId, [$email]) as $to) {
+                            Notification::route('mail', $to->email)->notify((new FeatureNoticeMail('ready', (string) $mark->feature, $name, $url))->to($to->name, $to->locale));
+                        }
                         $sent++;
                     }
                 });
@@ -234,6 +237,11 @@ final class FeatureViews
         return null;
     }
 
+    private static function askedLately(string $at): bool
+    {
+        return CarbonImmutable::parse($at)->greaterThan(CarbonImmutable::now()->subDays(self::UPGRADE_EVERY_DAYS));
+    }
+
     /** @return array<string, mixed> the feature as this person sees it; 404 when they don't see it */
     private function visible(string $workspaceId, string $userId, string $feature): array
     {
@@ -256,11 +264,14 @@ final class FeatureViews
     private function marks(string $workspaceId, string $userId): array
     {
         $rows = $this->context->run($workspaceId, fn () => Catalog::table('workspaces_feature_marks')->where('workspace_id', $workspaceId)
-            ->where(fn ($q) => $q->where('user_id', $userId)->orWhereNull('user_id'))->get(['feature', 'kind', 'notified_at']));
+            ->where(fn ($q) => $q->where('user_id', $userId)->orWhereNull('user_id'))->get(['feature', 'kind', 'created_at', 'notified_at']));
         $marks = ['seen' => [], 'notify' => [], 'upgrade' => [], 'hidden' => []];
         foreach ($rows as $row) {
             if ($row->kind === 'notify' && $row->notified_at !== null) {
                 continue; // told already
+            }
+            if ($row->kind === 'upgrade' && ! self::askedLately((string) $row->created_at)) {
+                continue; // the owners can be asked again
             }
             $marks[(string) $row->kind][(string) $row->feature] = true;
         }

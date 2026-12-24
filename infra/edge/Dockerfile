@@ -47,6 +47,9 @@ RUN npm install -g pnpm@12.23.0
 WORKDIR /repo
 COPY packages/design-tokens packages/design-tokens
 COPY packages/contracts packages/contracts
+# The layer's own imports (three) resolve from apps/web/node_modules, as in .github/workflows/admin.yml.
+COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml apps/web/
+RUN cd apps/web && pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web/layers/ui apps/web/layers/ui
 COPY apps/web/app/assets/css apps/web/app/assets/css
 COPY apps/admin/package.json apps/admin/pnpm-lock.yaml apps/admin/pnpm-workspace.yaml apps/admin/

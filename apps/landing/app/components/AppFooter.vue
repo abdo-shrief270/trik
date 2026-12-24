@@ -8,32 +8,32 @@ const contact = computed(() => startLink())
 </script>
 
 <template>
-  <footer class="on-dark relative overflow-hidden bg-ink text-white">
-    <div class="mx-auto max-w-7xl px-5 pt-20 pb-10 sm:px-8">
-      <div class="grid grid-cols-1 gap-12 md:grid-cols-[2fr_1fr_1fr]">
+  <footer class="border-t border-line bg-surface-page">
+    <div class="wrap pt-10 pb-7 md:pt-14">
+      <div class="grid grid-cols-1 gap-8 md:grid-cols-[2fr_1fr_1fr] md:gap-12">
         <div>
-          <NuxtLink :to="localePath('/')" class="inline-flex items-center gap-2.5" dir="ltr" :aria-label="t('brand.name')">
-            <BrandMark tone="ink" :size="40" />
-            <span class="font-display text-3xl font-bold tracking-[-0.04em]" lang="en">trik</span>
+          <NuxtLink :to="localePath('/')" class="inline-flex items-center gap-2.5 text-[21px] font-bold tracking-[-0.02em] text-text" dir="ltr">
+            <BrandMark tone="tile" :size="32" />
+            <span lang="en" class="font-sans">Trik</span>
           </NuxtLink>
-          <p class="mt-5 max-w-sm leading-relaxed text-mist">{{ t('footer.tagline') }}</p>
+          <p class="mt-3.5 max-w-[24em] text-[15px] text-muted">{{ t('footer.tagline') }}</p>
         </div>
         <div>
-          <h2 class="text-sm font-semibold text-dusk">{{ t('footer.product') }}</h2>
-          <ul class="mt-4 space-y-3">
+          <h2 class="text-[14.5px] font-semibold tracking-normal text-muted">{{ t('footer.product') }}</h2>
+          <ul class="mt-1.5 text-[15px]">
             <li v-for="slug in FEATURE_SLUGS" :key="slug">
-              <NuxtLink :to="localePath(`/features/${slug}`)" class="text-mist transition-colors hover:text-white">{{ t(`features.items.${slug}.title`) }}</NuxtLink>
+              <NuxtLink :to="localePath(`/features/${slug}`)" class="foot-link">{{ t(`features.items.${slug}.title`) }}</NuxtLink>
             </li>
-            <li><NuxtLink :to="localePath('/pricing')" class="text-mist transition-colors hover:text-white">{{ t('nav.pricing') }}</NuxtLink></li>
+            <li><NuxtLink :to="localePath('/pricing')" class="foot-link">{{ t('nav.pricing') }}</NuxtLink></li>
           </ul>
         </div>
         <div>
-          <h2 class="text-sm font-semibold text-dusk">{{ t('footer.company') }}</h2>
-          <ul class="mt-4 space-y-3">
-            <li><NuxtLink :to="localePath('/how-it-works')" class="text-mist transition-colors hover:text-white">{{ t('nav.howItWorks') }}</NuxtLink></li>
-            <li><NuxtLink :to="localePath('/help')" class="text-mist transition-colors hover:text-white">{{ t('nav.help') }}</NuxtLink></li>
+          <h2 class="text-[14.5px] font-semibold tracking-normal text-muted">{{ t('footer.company') }}</h2>
+          <ul class="mt-1.5 text-[15px]">
+            <li><NuxtLink :to="localePath('/how-it-works')" class="foot-link">{{ t('nav.howItWorks') }}</NuxtLink></li>
+            <li><NuxtLink :to="localePath('/help')" class="foot-link">{{ t('nav.help') }}</NuxtLink></li>
             <li>
-              <NuxtLink :to="contact.to" :target="contact.external ? '_blank' : undefined" :rel="contact.external ? 'noopener' : undefined" class="text-mist transition-colors hover:text-white">
+              <NuxtLink :to="contact.to" :target="contact.external ? '_blank' : undefined" :rel="contact.external ? 'noopener' : undefined" class="foot-link">
                 {{ t('footer.contact') }}
               </NuxtLink>
             </li>
@@ -41,15 +41,20 @@ const contact = computed(() => startLink())
         </div>
       </div>
 
-      <p class="pointer-events-none mt-20 select-none font-display text-[22vw] leading-[0.8] font-bold tracking-[-0.06em] text-white/[.04] md:text-[16vw]" aria-hidden="true" lang="en">trik.chat</p>
-
-      <div class="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6 text-sm text-dusk">
+      <div class="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-line pt-3 text-[14.5px] text-muted md:mt-12">
         <span>{{ t('footer.rights', { year }) }}</span>
         <nav :aria-label="t('footer.legal')" class="flex gap-6">
-          <NuxtLink :to="localePath('/privacy')" class="transition-colors hover:text-white">{{ t('footer.privacy') }}</NuxtLink>
-          <NuxtLink :to="localePath('/terms')" class="transition-colors hover:text-white">{{ t('footer.terms') }}</NuxtLink>
+          <NuxtLink :to="localePath('/privacy')" class="foot-link !text-muted hover:!text-text">{{ t('footer.privacy') }}</NuxtLink>
+          <NuxtLink :to="localePath('/terms')" class="foot-link !text-muted hover:!text-text">{{ t('footer.terms') }}</NuxtLink>
         </nav>
       </div>
     </div>
   </footer>
 </template>
+
+<style scoped>
+/* 9 px between links as drawn, on a 44 px touch row on phones */
+.foot-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--trik-surface-text); }
+.foot-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: fine) { .foot-link { min-height: 33px; } }
+</style>

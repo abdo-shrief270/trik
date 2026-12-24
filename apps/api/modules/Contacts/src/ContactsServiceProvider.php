@@ -17,6 +17,7 @@ use Modules\Contacts\Application\RevokeConsentOnStopWords;
 use Modules\Contacts\Infrastructure\Console\ContactsTickCommand;
 use Modules\Contacts\Infrastructure\Console\ExpireExportsCommand;
 use Modules\Contacts\Infrastructure\Console\RekeyTombstonesCommand;
+use Modules\Contacts\Infrastructure\Console\ScanDuplicatesCommand;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 
 /** Customer profiles (one contact per WhatsApp number, created as customers write in) and the consent ledger. */
@@ -55,17 +56,20 @@ final class ContactsServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'contacts');
         // its part of a customer merge (#273)
         app(ContactMergeSteps::class)->register('contacts', ContactsMergeStep::class);
         app(PersonalDataRegistry::class)->register(ContactsPersonalData::class);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ExpireExportsCommand::class, ContactsTickCommand::class, RekeyTombstonesCommand::class]);
+            $this->commands([ExpireExportsCommand::class, ContactsTickCommand::class, RekeyTombstonesCommand::class, ScanDuplicatesCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('contacts:expire-exports')->hourly()->onOneServer()->withoutOverlapping();
             // task reminders (#272)
             $schedule->command('contacts:tick')->everyMinute()->onOneServer()->withoutOverlapping();
+            // possible duplicate customers (#273), at night
+            $schedule->command('contacts:scan-duplicates')->dailyAt('02:10')->onOneServer()->withoutOverlapping();
         });
 
         // Synchronous, inside the transaction that logs the messages (see MessagesLogged).

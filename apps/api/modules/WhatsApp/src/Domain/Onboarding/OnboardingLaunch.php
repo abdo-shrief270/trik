@@ -15,9 +15,9 @@ final readonly class OnboardingLaunch
     /** @param array<string, mixed> $config */
     public function __construct(public string $kind, public ?string $url = null, public array $config = []) {}
 
-    /** @return array{kind: string, url: string|null, config: array<string, mixed>} */
+    /** @return array{kind: string, url: string|null, config: object} */
     public function toArray(): array
     {
-        return ['kind' => $this->kind, 'url' => $this->url, 'config' => $this->config];
+        return ['kind' => $this->kind, 'url' => $this->url, 'config' => (object) $this->config];
     }
 }

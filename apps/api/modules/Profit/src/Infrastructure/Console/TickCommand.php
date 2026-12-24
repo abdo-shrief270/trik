@@ -10,6 +10,7 @@ use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Modules\Profit\Application\AdSpendSources;
 use Modules\Profit\Application\Jobs\SyncAdAccount;
 use Modules\Profit\Application\Recompute;
 
@@ -25,7 +26,7 @@ final class TickCommand extends Command
 
     protected $description = 'Queue ad account syncs and settle recent profit days';
 
-    public function handle(TenantContext $tenant, Shards $shards, Recompute $recompute): int
+    public function handle(TenantContext $tenant, Shards $shards, Recompute $recompute, AdSpendSources $sources): int
     {
         $limit = max(1, (int) $this->option('limit'));
         $accounts = 0;
@@ -36,7 +37,7 @@ final class TickCommand extends Command
                  where a.status = 'active' or a.last_error in ('rate-limited', 'unavailable') order by a.last_synced_at nulls first limit ?",
                 [$limit],
             ) as $row) {
-                if (! Features::enabled('ad_spend', (string) $row->workspace_id)) {
+                if (! Features::enabled('ad_spend', (string) $row->workspace_id) || ! $sources->available((string) $row->workspace_id)) {
                     continue;
                 }
                 $tenant->run((string) $row->workspace_id, function () use ($row): void {

@@ -45,10 +45,19 @@ export function useApi(): Client {
     },
   }
 
+  // an email that is not confirmed yet: these reads are all refused, so nothing is asked (confirmedEmail.ts)
+  const unconfirmed: Middleware = {
+    onRequest({ request, schemaPath }) {
+      if (useSessionStore().user?.email_verified !== false || !needsConfirmedEmail(request.method, schemaPath)) return undefined
+      return Response.json({ status: 403, code: 'email-not-verified', title: 'Forbidden' }, { status: 403 })
+    },
+  }
+
   // a workspace suspended by Trik (#423) answers 423 on every workspace route, and maintenance mode (#434) answers
   // 503 to writes: show a banner instead of errors
   const suspension: Middleware = {
-    async onResponse({ response }) {
+    async onResponse({ response, schemaPath }) {
+      if (response.status === 404) recheckFeatures(schemaPath)
       if (response.status === 423) {
         const body = await response.clone().json().catch(() => null)
         if (isSuspension(response.status, body)) useSessionStore().suspended = true
@@ -69,6 +78,7 @@ export function useApi(): Client {
   }
 
   client = createClient<paths>({ baseUrl: base, credentials: 'include', headers: { Accept: 'application/json' } })
+  client.use(unconfirmed)
   client.use(auth)
   client.use(suspension)
   return client

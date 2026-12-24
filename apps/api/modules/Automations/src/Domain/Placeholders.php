@@ -13,7 +13,7 @@ final class Placeholders
 {
     public const array ALLOWED = [
         'contact.name', 'contact.first_name',
-        'order.number', 'order.total', 'order.status', 'order.tracking_url', 'order.tracking_number', 'order.courier',
+        'order.number', 'order.total', 'order.status', 'order.tracking_url', 'order.tracking_page', 'order.tracking_number', 'order.courier',
         'cart.url', 'cart.total',
         'keyword',
     ];

@@ -5,18 +5,20 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <UiModal v-model="open" :title="t('shortcuts.title')">
-    <p class="text-sm text-muted">{{ t('shortcuts.sub') }}</p>
-    <section v-for="g in SHORTCUT_GROUPS" :key="g.id" class="mt-5" :aria-label="t(`shortcuts.${g.id}.title`)">
-      <h3 class="text-sm font-semibold text-muted">{{ t(`shortcuts.${g.id}.title`) }}</h3>
-      <dl class="mt-1 divide-y divide-line">
-        <div v-for="s in g.items" :key="s.id" class="flex items-center justify-between gap-4 py-2">
+  <UiModal v-model="open" :title="t('shortcuts.title')" size="lg">
+    <p class="text-caption text-muted">{{ t('shortcuts.sub') }}</p>
+    <div class="mt-3 md:columns-2 md:gap-8">
+    <section v-for="g in SHORTCUT_GROUPS" :key="g.id" class="mb-5 break-inside-avoid" :aria-label="t(`shortcuts.${g.id}.title`)">
+      <h3 class="text-caption font-semibold text-muted">{{ t(`shortcuts.${g.id}.title`) }}</h3>
+      <dl class="mt-1 divide-y divide-line-soft">
+        <div v-for="s in g.items" :key="s.id" class="flex items-center justify-between gap-4 py-1.5">
           <dt class="text-body">{{ t(`shortcuts.${g.id}.${s.id}`) }}</dt>
           <dd class="flex shrink-0 items-center gap-1" dir="ltr">
-            <kbd v-for="k in s.keys" :key="k" class="min-w-7 rounded-md border border-line-strong bg-paper px-1.5 py-0.5 text-center font-sans text-sm font-semibold">{{ k }}</kbd>
+            <UiKbd v-for="k in s.keys" :key="k">{{ k }}</UiKbd>
           </dd>
         </div>
       </dl>
     </section>
+    </div>
   </UiModal>
 </template>

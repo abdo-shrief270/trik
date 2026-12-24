@@ -126,6 +126,8 @@ Other list filters: `tag`, `priority` (comma list), `snoozed=exclude|only|includ
 `team` and `overdue` (Team), with `status`, `assignee`, `unread`. Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
 for anyone else), up to 20, checked like the list's filters.
 
+A saved view also keeps the list's order (`sort`: `newest` or `oldest_waiting`).
+
 ## Bulk actions (#71)
 
 `POST /conversations/bulk` (Idempotency-Key): `assign`, `close`, `reopen`, `tag`, `untag`, `snooze`, `unsnooze`,
@@ -148,6 +150,9 @@ conversations that changed).
 - `ConversationRouting` is what the Team module uses: lock and assign an open, unassigned conversation (`source auto`),
   release an agent's conversations, open load per agent (the badge counters), set a due time, mark overdue waits
   (`conversation.response_overdue`), response stats.
+
+`expected_user_id` (optional, null for nobody; also on the supervisor's reassign in Team) is who the caller saw the chat
+with: 409 `assignee-changed` (`current.assignee_id`) when someone else has it by now, checked under the row's lock.
 
 ## Merged customers (#236, flag `crm`)
 
@@ -260,13 +265,12 @@ Agents get view and reply; they can take an unassigned conversation or let go of
 
 ## Not yet
 
-- The web and mobile screens for notes, mentions, presence, quick replies, tags, snooze, search, views and bulk
-  actions (this module has their API).
-- The "pending" status of #68 (open / pending / closed), and views needing other modules' data: "awaiting customer",
-  "awaiting confirmation" (#57).
+- The mobile screens.
+- The "pending" status of #68 (open / pending / closed).
 - Searching orders by number from the inbox search (#69); message search older than 180 days.
 - Bulk "message many conversations" (#71: needs templates and the campaign limits).
-- Centrifugo's own presence (the heartbeat is in Redis); mentions by email or push notification.
+- Centrifugo's own presence (the heartbeat is in Redis); mentions by email or push notification (the app's own
+  notifications are the Notifications module).
 - Read receipts back to the customer (blue ticks) on `read`.
 - Signed Centrifugo subscription tokens (#98): set `CENTRIFUGO_API_URL` / `CENTRIFUGO_API_KEY` to publish.
 

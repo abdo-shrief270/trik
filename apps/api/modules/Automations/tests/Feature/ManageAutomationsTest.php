@@ -54,6 +54,11 @@ it('creates a draft, edits it, publishes versions and restores an older one', fu
         ->toContain('automation.created', 'automation.updated', 'automation.published', 'automation.restored');
 });
 
+it('gives empty settings back as {}, never [] (the contract says object)', function (): void {
+    $created = autoCreate($this->a['headers'], [...autoKeywordDefinition(text: 'v1'), 'settings' => (object) []])->assertCreated()->assertSee('"settings":{}', false);
+    inboxAs($this->a['headers'])->postJson("/v1/automations/{$created->json('data.id')}/publish")->assertOk()->assertSee('"settings":{}', false);
+});
+
 it('validates definitions: unknown variables, loops, unreachable steps, limits and unknown references', function (array $definition, string $error): void {
     // a wrong value is refused when saving; what only a complete flow can show (loops, references) when publishing
     $created = autoCreate($this->a['headers'], $definition);
@@ -204,7 +209,9 @@ it('test-runs a draft against a customer without sending anything, and shows the
     $detail = inboxAs($this->a['headers'])->getJson("/v1/automations/{$id}/runs/{$run->id}")->assertOk()->json('data');
     expect(array_column($detail['steps'], 'step_id'))->toBe(['hi', 'w'])
         ->and(array_column($detail['steps'], 'status'))->toBe(['done', 'waiting']);
-    $stats = inboxAs($this->a['headers'])->getJson("/v1/automations/{$id}/stats")->assertOk()->json('data');
+    $answer = inboxAs($this->a['headers'])->getJson("/v1/automations/{$id}/stats")->assertOk();
+    expect($answer->getContent())->toContain('"exits":{}')->toContain('"codes":{}'); // empty maps, not lists
+    $stats = $answer->json('data');
     expect($stats['runs'])->toBe(['waiting' => 1])
         ->and(collect($stats['steps'])->firstWhere('step_id', 'hi'))->toMatchArray(['reached' => 1, 'done' => 1]);
 });
@@ -228,4 +235,24 @@ it('enters only customers of a dynamic segment (#75, #124) and refuses another w
     inWs($this->a['ws'], fn () => DB::table('contacts_contacts')->where('phone', '201033330102')->update(['language' => 'en']));
     autoWrites($this->a['number'], '201033330102', 'price');
     expect(autoRuns($this->a['ws'], $id))->toHaveCount(1);
+});
+
+it('refuses to save, publish or restore over somebody else\'s change, with the automation as it is now', function (): void {
+    $h = $this->a['headers'];
+    $created = autoCreate($h, autoKeywordDefinition(text: 'v1'))->assertCreated();
+    $id = $created->json('data.id');
+    $mine = (string) $created->json('data.revision');
+    expect(inboxAs($h)->getJson("/v1/automations/{$id}")->json('data.revision'))->toBe($mine); // whatever order the database keeps keys in
+
+    $theirs = inboxAs($h)->patchJson("/v1/automations/{$id}", ['definition' => autoKeywordDefinition(text: 'theirs'), 'expected_revision' => $mine])->assertOk()->json('data.revision');
+    expect($theirs)->not->toBe($mine);
+    inboxAs($h)->patchJson("/v1/automations/{$id}", ['definition' => autoKeywordDefinition(text: 'mine'), 'expected_revision' => $mine])->assertConflict()
+        ->assertJsonPath('code', 'automation-changed')->assertJsonPath('current.revision', $theirs)->assertJsonPath('current.definition.steps.0.text.en', 'theirs');
+    inboxAs($h)->postJson("/v1/automations/{$id}/publish", ['expected_revision' => $mine])->assertConflict();
+    inboxAs($h)->postJson("/v1/automations/{$id}/publish", ['expected_revision' => $theirs])->assertOk()->assertJsonPath('data.published_version', 1)
+        ->assertJsonPath('data.revision', $theirs); // publishing changes nothing a person typed
+    inboxAs($h)->postJson("/v1/automations/{$id}/versions/1/restore", ['expected_revision' => $mine])->assertConflict();
+    // a client that sends none saves as before
+    inboxAs($h)->patchJson("/v1/automations/{$id}", ['name' => 'Renamed'])->assertOk()->assertJsonPath('data.definition.steps.0.text.en', 'theirs');
+    inboxAs($h)->postJson("/v1/automations/{$id}/versions/1/restore")->assertOk()->assertJsonPath('data.name', 'Renamed');
 });

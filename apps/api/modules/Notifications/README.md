@@ -28,6 +28,11 @@ There is no route permission: every query is on the caller's user id, inside the
 - Kept `NOTIFICATIONS_KEEP_DAYS` (30): `notifications:prune` daily at 04:50 on every shard's owner connection.
 - Delivered today: `in_app` and `sound` (`delivered_channels`). Email and the phone app are stored choices for later.
 
+**One thing, told once.** A customer's reply is often what asks for the call: whoever was told about one of
+`customer_replied` and `order_needs_call` isn't told about the other for the same customer within
+`NOTIFICATIONS_SAME_CUSTOMER_MINUTES` (5; 0: always both). `SameCustomer` checks under the customer's lock, in the
+transaction that writes, so two workers can't both tell.
+
 ## Events
 
 | Emits | Listens to |
@@ -37,6 +42,7 @@ There is no route permission: every query is on the caller's user id, inside the
 | | Orders `OrderDeliveryChanged` (`failed_attempt`) → `delivery_failed` to the order's owner (after commit, best effort) |
 | | Orders `OrderDeliveryChanged` (`returned`) → `order_refused`, `OrderDepositPaid` → `deposit_paid`, `OrderNeedsCall` → `order_needs_call`: to the order's owner, or without one to whoever has the customer's open conversation (after commit, best effort) |
 | | Inbox `CustomersWrote` (WhatsApp) and `AssignedCustomersWrote` (the other channels) → `customer_replied` to the conversation's assignee: one until it is read; a job per webhook batch, and none when nobody has the conversations (`CustomerReplies`) |
+| | Contacts `TaskReminded` → `task_due` to the task's owner when its reminder time comes (`contacts:tick`; after commit, best effort) |
 | | WhatsApp `TemplatesApproved` → `template_approved` to whoever made the template, on its first approval (after commit, best effort) |
 | | `IntegrationEvent` `campaign.completed`/`campaign.failed` → `campaign_finished` to its creator (after commit, best effort) |
 

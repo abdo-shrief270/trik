@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The visual checks: screenshots of every page of the seller app, Trik HQ and the landing site, in Arabic and
 // English, at 1440 and 390 px, from static builds with the API mocked from the contract (invented data only).
-// The run FAILS when a page scrolls sideways, cuts content off at the edge, has a control without a name or a
-// field without a label. How to run it and read the result: docs/frontend/visual-checks.md.
+// The run FAILS when a page does not come up (never mounts, is empty, crashed), scrolls sideways, cuts content off at
+// the edge, has a control without a name or a field without a label. How to run it and read the result: docs/frontend/visual-checks.md.
 //
 //   pnpm visual                       all three apps (builds them first)
 //   pnpm visual web --no-build        one app, reusing its last `pnpm generate`
@@ -14,14 +14,16 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
-import { audit, failures } from './audit.mjs'
+import { audit, crash, failures, mounted } from './audit.mjs'
 import { FIRST_ID, mockApi, uuid, WA_STATE, WORKSPACES } from './mock.mjs'
-import { jobsFor, KNOWN_FAILURES } from './pages.mjs'
+import { EXPECTED_ERRORS, jobsFor, KNOWN_FAILURES } from './pages.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const APPS_DIR = path.resolve(HERE, '../../..')
 const APPS = ['web', 'admin', 'landing']
 const PARALLEL = 4
+// How long an app may take to mount after `load`: seconds of slack for a busy machine, then the shot fails.
+const MOUNT_TIMEOUT = 30_000
 
 // ---------- arguments ----------
 const args = process.argv.slice(2)
@@ -49,9 +51,10 @@ function build(app) {
     process.exit(2)
   }
   console.log(`building apps/${app} (pnpm generate)…`)
-  // The kit preview (/dev/kit) is left out, as in production. NUXT_PUBLIC_* are unset so the build talks to the
-  // default API origin, which is the one the mock answers.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('NUXT_PUBLIC_')))
+  // The kit preview pages (/dev/kit, /dev/frame, /dev/motion) are built in: production leaves them out, the visual
+  // checks look at them. NUXT_PUBLIC_* are unset so the build talks to the default API origin, which is the one
+  // the mock answers.
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('NUXT_PUBLIC_'))), TRIK_KIT_PREVIEW: '1' }
   const log = path.join(OUT, `build-${app}.log`)
   const res = spawnSync('pnpm', ['generate'], { cwd: dir, env, encoding: 'utf8' })
   fs.writeFileSync(log, `${res.stdout ?? ''}\n${res.stderr ?? ''}`)
@@ -92,11 +95,26 @@ async function act(page, job) {
       await page.waitForTimeout(500)
     }
   }
-  if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
+  if (job.name === 'inbox-filters') await click('main [data-inbox-filters]')
+  else if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
   // inbox tools
   if (job.name === 'inbox-search') {
     const search = page.locator('main [data-inbox-search] input').first()
     if (await search.isVisible().catch(() => false)) await search.fill('منى')
+    await page.waitForTimeout(900)
+  }
+  // the command bar: Ctrl+K, or its button at the top of More on a phone
+  if (job.name === 'command-search') {
+    const button = page.locator('main [data-command-open]:visible').first()
+    if (await button.count()) await button.click()
+    else await page.keyboard.press('Control+k')
+    await page.waitForTimeout(400)
+    await page.keyboard.type('منى')
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'orders-search') {
+    const search = page.locator('main input[type=search]:visible').first()
+    if (await search.isVisible().catch(() => false)) await search.fill('1048')
     await page.waitForTimeout(900)
   }
   if (job.name === 'inbox-bulk') {
@@ -108,8 +126,10 @@ async function act(page, job) {
       await page.waitForTimeout(300)
     }
   }
+  // a phone keeps the reply tools behind "+"
+  if (job.viewport.phone && ['inbox-note', 'inbox-assist', 'inbox-payment', 'inbox-create-order', 'inbox-tools'].includes(job.name)) await click('main [data-more-tools]')
   if (job.name === 'inbox-note') {
-    await click('main [data-mode-toggle] [role=radio]:nth-child(2)')
+    await click('main [data-mode=note]')
     const note = page.locator('main textarea#note')
     if (await note.isVisible().catch(() => false)) await note.pressSequentially('راجع العنوان @')
     await page.waitForTimeout(400)
@@ -120,7 +140,26 @@ async function act(page, job) {
     await page.waitForTimeout(700)
   }
   if (job.name === 'inbox-snooze') await click('main [data-tool=snooze]')
-  if (job.name === 'inbox-tags') await click('main [data-tool=tags]')
+  if (job.name === 'inbox-tags') {
+    await click('main [data-tool=priority]')
+    await click('main [data-tool=tags]')
+  }
+  if (job.name === 'inbox-assist') await click('main [data-suggest]')
+  if (job.name === 'inbox-payment') await click('main [data-payment]')
+  if (job.name === 'inbox-block' || job.name === 'inbox-merge') {
+    await click('main [data-customer-menu]')
+    await click(job.name === 'inbox-block' ? 'main [data-quick-block]' : 'main [data-merge]')
+    await page.waitForTimeout(400)
+  }
+  if (job.name === 'inbox-template') {
+    await click('main [data-open-templates]')
+    await click('main [data-template]:last-of-type')
+  }
+  if (job.name === 'comment-rule-new') {
+    if (job.viewport.width < 1200) await click('main button[aria-haspopup=dialog][title]:not([data-inbox-side-open])')
+    await click('main [data-new-rule]')
+  }
+  if (job.name === 'notifications-panel') await click(job.viewport.phone ? 'main [data-mentions]' : '[data-notify-bell]')
   if (job.state === 'collision') {
     const reply = page.locator('main textarea#reply')
     if (await reply.isVisible().catch(() => false)) {
@@ -129,36 +168,76 @@ async function act(page, job) {
     }
     await page.waitForTimeout(900)
   }
-  if (job.name === 'settings-quick-replies-new' || job.name === 'settings-tags-new') await click('main header button:not([aria-haspopup])')
-  if (job.name === 'settings-chat-links-new') await click('main header button')
-  if (job.name === 'settings-chat-links-qr') await click('main [data-chat-link] [data-qr-button]')
+  // the settings pages' panels and dialogs: what opens each one
+  const opens = {
+    'settings-quick-replies-new': '[data-new-reply]', 'settings-tags-new': '[data-new-tag]', 'settings-shipping-rate': '[data-rate]', 'settings-shipping-courier': '[data-account]', 'settings-payments-connect': '[data-new-account]',
+    'settings-selling-discount': '[data-discount]', 'settings-ai-review': '[data-ai-review]', 'settings-ai-question': '[data-new-faq]', 'settings-costs-products-new': '[data-new-cost]', 'settings-developers-key': '[data-key]', 'settings-developers-webhook': '[data-hook]', 'settings-social-rule': '[data-rule]',
+  }
+  if (opens[job.name]) await click(`main ${opens[job.name]}`)
+  if (job.name === 'settings-chat-links-new') await click('main [data-new-link]')
+  if (job.name === 'settings-chat-links-qr') await click('main [data-chat-link]')
+  // two-step sign-in: the password, then (codes) a right code
+  if (/^settings-two-factor-code/.test(job.name)) {
+    await page.locator('main input[type=password]').fill('a sample password')
+    await click('main form button[type=submit]')
+    if (job.name.endsWith('codes')) { await page.locator('#otp').fill('482013'); await page.waitForTimeout(500) }
+  }
   // team and hours
   if (job.name === 'settings-team-hours-team-new') await click('main [data-new-team]')
   if (job.name === 'settings-team-hours-agent') await click('main [data-edit-agent]')
   if (job.name === 'inbox-assignment') await click('main [data-assignment-toggle]')
   if (job.name === 'shell-status') {
-    if (job.viewport.phone) await click('nav button[aria-haspopup=dialog]')
+    if (job.viewport.phone) await click('nav button[aria-haspopup=dialog]:visible') // the tab bar's More, not the hidden rail's search
     else await click('[data-agent-status=rail]')
   }
-  if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')
+  if (job.state === 'closedsheet') await click('main [data-open-templates]')
   if (job.name === 'inbox-create-order') await click('main [data-create-order]')
   if (job.name === 'confirmations-drawer') await click('main [data-row-key] button')
   // settings pack: the invitation's role picker, and "Change role" with one role's "what can this role do?" open
-  if (job.name === 'settings-team-invite') await click('main section header button')
+  if (job.name === 'settings-team-invite') await click('main [data-invite]')
+  if (job.name === 'settings-team-new-role') await click('main [data-new-role]')
   if (job.name === 'settings-team-role') {
-    await click('main section ul li button')
+    if (job.viewport.phone) { await click('main [data-member-menu] button'); await click('[role=menu] [data-change-role]') } // a phone keeps it behind "⋯"
+    else await click('main [data-change-role]')
     await click('dialog[open] li:nth-child(3) button[aria-expanded]')
   }
   // billing: the plan confirmation, and HQ's "Grant credit" and "New code" dialogs
   if (job.name === 'settings-billing-plan') await click('main #plans li:last-child button:not([disabled])')
   if (job.name === 'workspace-billing-credit') await click('main [data-billing-action=credit]')
-  if (job.name === 'coupons-new') await click('main header button')
+  if (job.name === 'coupons-new') await click('main [data-new-code]') // on a desktop the form is beside the list already
+  // Trik HQ
+  if (/^(workspaces|features|users|deletions|audit)-panel$/.test(job.name)) await click('main [data-row-key] td')
+  if (job.name === 'releases-panel') await click(job.viewport.width >= 1200 ? 'main table li button[draggable=true]' : 'main section li button')
+  if (job.name === 'releases-schedule') await click('main [data-schedule-release]')
+  if (job.name === 'workspace-features-override') await click('main [data-row-key=campaigns] button')
+  if (job.name === 'workspace-suspend') {
+    if (job.viewport.phone) await click('main [aria-haspopup=menu]')
+    await click('[data-suspend]:visible')
+  }
+  if (job.name === 'feature-change') {
+    // everyone, in steps: what changed, how many workspaces it touches, and the reason it still needs
+    await page.locator('main input[type=radio][value=everyone]').first().check({ force: true })
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'feature-emergency') await click('[data-emergency]:visible')
+  if (job.name === 'plans-features-change') {
+    const boxes = page.locator('main input[type=checkbox]')
+    if ((await boxes.count()) > 1) await boxes.nth(1).click({ force: true })
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'menu') await click(job.viewport.phone ? '[data-test=hq-menu]' : '[data-test=hq-account]')
+  if (job.name === 'search') {
+    await click(job.viewport.phone ? '[data-test=hq-topbar] button:not([data-test=hq-menu])' : '[data-test=hq-search]')
+    const field = page.locator('dialog[open] input').first()
+    if (await field.count()) await field.fill('بيت')
+    await page.waitForTimeout(900)
+  }
   if (job.name === 'plans-edit' || job.name === 'plans-confirm') await click('main [data-row-key] button')
   if (job.name === 'plans-confirm') {
-    const fields = page.locator('dialog[open] form input')
+    const fields = page.locator('form#plan-form input')
     await fields.nth(2).fill('599')
     await fields.last().fill('New prices from January')
-    await click('dialog[open] footer button[type=submit]')
+    await click('button[form=plan-form]')
   }
   if (job.name === 'settings-workspace-search') {
     const search = page.locator('main input[type=search]').first()
@@ -166,12 +245,13 @@ async function act(page, job) {
     await page.waitForTimeout(300)
   }
   // customers: the edit form, the block dialog, a new custom field, and a file checked by the import wizard
-  if (job.name === 'contact-edit') await click('main [data-edit]')
+  if (job.name === 'contact-edit') await click('main [data-edit]:visible')
   // WhatsApp setup
   // with room on the plan, start the signup: the mock answers the demo provider (no real provider in a mock)
   if (job.name === 'settings-whatsapp-connect' && job.state === 'wasingle') await click('main [data-connect-start]:not([disabled])')
   if (job.name === 'settings-whatsapp-edit') await click('main [data-edit-number]')
-  if (job.name === 'settings-whatsapp-test-message') await click('main [data-test-message]')
+  if (job.name === 'settings-whatsapp-test-message') { await click('main [data-edit-number]'); await click('main [data-test-message]') }
+  if (job.name === 'settings-whatsapp-delete') await click('main [data-delete-template]') // asks first
   if (job.name === 'settings-whatsapp-library-use') await click('main [data-use-template]')
   if (job.name === 'settings-whatsapp-template-new' || job.name === 'settings-whatsapp-template-invalid') {
     const invalid = job.name.endsWith('invalid')
@@ -194,27 +274,44 @@ async function act(page, job) {
       await page.waitForTimeout(300)
     }
   }
-  if (job.name === 'contact-block') await click('main [data-block]')
+  if (job.name === 'contacts-panel') await click('main [data-row-key] td button')
+  if (job.name === 'contacts-add') await click('main [data-add-customer]')
+  if (job.name === 'contacts-save-segment') await click('main [data-save-segment]')
+  if (job.name === 'deal-new') await click('main [data-new-deal]')
+  if (job.name === 'deals-pipeline') await click('main [data-pipeline]')
+  if (job.name === 'product') await click('main [data-row-key] td button, main li > button[aria-expanded]')
+  if (job.name === 'product-new') await click('main [data-add-product]')
+  if (job.name === 'products-collections') await click('main [data-collections]')
+  // flag and block: buttons on a desktop, in the More menu on a phone
+  if (job.name === 'contact-flag' || job.name === 'contact-block') {
+    const flag = job.name === 'contact-flag'
+    if (job.viewport.phone) {
+      await click('main header button[aria-haspopup=menu]:visible')
+      await click(`main [role=menu] [role=menuitem]:${flag ? 'first' : 'last'}-child`)
+    } else await click(flag ? 'main [data-flag]' : 'main [data-block]')
+  }
   if (job.name === 'settings-custom-fields-new') await click('main [data-add-field]')
   // reports: the custom dates of a report, the schedule dialog, and a campaign walked to its review step (the cost estimate)
-  if (job.name === 'reports-costs-custom') {
-    const select = page.locator('main select').first()
-    if (await select.isVisible().catch(() => false)) {
-      await select.selectOption('custom')
-      await page.waitForTimeout(500)
-    }
+  if (job.name === 'reports-costs-custom') await click('main header button[aria-haspopup=dialog]')
+  if (job.name === 'reports-ads-connect') {
+    if (job.viewport.phone || job.viewport.width >= 1200) await click('main section[aria-label] button.w-full')
   }
+  if (job.name === 'reports-live-agent') await click('main [data-report] button[aria-expanded=false]')
+  if (job.name === 'reports-quality-review') await click('main [data-review]')
+  if (job.name === 'reports-quality-target') await click('main [data-set-target]')
   if (job.name === 'settings-report-emails-new') await click('main [data-add-schedule]')
   if (job.name === 'campaign-review') {
-    await click('main form li button[aria-pressed], main form li button[role=radio], main form ul li button')
-    await click('main form button[type=submit]')
-    await page.waitForTimeout(800)
-    await click('main [data-wizard-next]')
-    await page.waitForTimeout(800)
-    // the estimate sits just above the send button: bring it into the picture
-    await page.locator('main [data-campaign-cost]').first().evaluate((el) => el.scrollIntoView({ block: 'start' })).catch(() => {})
+    // a draft without a template: pick the first one, let it save itself, and on a phone walk the steps to the review
+    const template = page.locator('main [data-templates] input[type=radio]').first()
+    if (await template.isVisible().catch(() => false)) await template.check()
+    await page.waitForTimeout(1500)
+    for (let i = 0; i < 3; i++) if (job.viewport.phone) await click('main [data-wizard-next]')
     await page.waitForTimeout(300)
   }
+  // automations: a step's settings, the list of steps to add, one customer's run
+  if (job.name === 'automation-step') await click('main [data-flow-node=hello]')
+  if (job.name === 'automation-add') await click('main [data-add-step]')
+  if (job.name === 'automation-run') await click(job.viewport.phone ? 'main ul li button.w-full' : 'main tbody tr button')
   if (job.name === 'contacts-import-check') {
     const file = page.locator('main input[type=file]').first()
     if (await file.count()) {
@@ -228,13 +325,54 @@ async function act(page, job) {
     if (await search.count()) await search.fill('٠١٠')
     await page.waitForTimeout(600)
   }
-  if (job.name === 'confirmations-selected') {
+  // orders and home
+  if (job.name === 'orders-selected') {
     const boxes = page.locator('main tbody input[type=checkbox]')
+    if ((await boxes.count()) > 0) await boxes.first().check({ force: true })
+    await page.waitForTimeout(300)
+  }
+  if (job.name === 'order-new-filled') {
+    await page.locator('#new-order input[type=tel]').fill('01012345680')
+    const cells = page.locator('#new-items ~ * li').first().locator('input')
+    for (const [n, v] of ['فستان كتان', 'بيج · S', '1', '1190'].entries()) await cells.nth(n).fill(v)
+    await page.waitForTimeout(1700)
+  }
+  if (job.name === 'order-new-invalid') {
+    await page.locator('#new-order button[type=submit]:visible').first().click()
+    await page.waitForTimeout(300)
+  }
+  if (job.name === 'order-new-picker') await click('#new-items ~ * button[aria-haspopup=dialog]')
+  if (job.name === 'returns-record') await click('main header button.ms-auto, main header div.ms-auto > button:last-child')
+  if (job.name === 'returns-reschedule') await click('main [data-row-key] button.stacked\\:w-full')
+  if (job.name === 'confirmations-selected') {
+    const boxes = page.locator('main tbody input[type=checkbox], main li[data-row-key] input[type=checkbox]')
     if ((await boxes.count()) > 1) {
       await boxes.nth(0).check({ force: true })
       await boxes.nth(1).check({ force: true })
       await page.waitForTimeout(300)
     }
+  }
+  // access: the code step (right password, two digits typed), a sent reset link, the help menu, the details panel
+  if (job.name === 'two-factor' || job.name === 'two-factor-recovery') {
+    await page.locator('main input[type=email]').fill('nadine@example.test')
+    await page.locator('main input[type=password]').fill('demo-password-1')
+    await click('main form button[type=submit]')
+    if (job.name === 'two-factor') await page.locator('main input[autocomplete=one-time-code]').pressSequentially('39a1')
+    else await click('main [data-recovery]')
+  }
+  if (job.name === 'forgot-sent') {
+    await page.locator('main input[type=email]').fill('nadine@example.test')
+    await click('main form button[type=submit]')
+  }
+  // the session is asked for three times (about six seconds) before the app says it cannot open
+  if (job.state === 'down' || job.state === 'updating') await page.locator('main h1').waitFor({ timeout: 12_000 })
+  if (job.name === 'help-menu') await click('nav [data-help]')
+  if (job.name === 'whats-new') await click('main [data-whats-new]')
+  if (job.name === 'shortcuts') await click('main [data-shortcuts]')
+  if (job.name === 'support-details' && job.viewport.width < 1200) await click('main [data-ui-frame-aside]')
+  if (job.name === 'support-search') {
+    await page.locator('main input[type=search]').first().fill('لا يوجد')
+    await page.waitForTimeout(300)
   }
   if (job.variant === 'invalid') {
     // A password that meets one rule of three, so the live checklist shows both states; everything else empty.
@@ -252,6 +390,8 @@ async function shoot(browser, base, job) {
     viewport: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: 1,
     reducedMotion: 'reduce',
+    // the landing has no theme switch: it follows the device
+    ...(app === 'landing' ? { colorScheme: job.theme ?? 'light' } : {}),
     locale: locale === 'ar' ? 'ar-EG' : 'en-GB',
     timezoneId: 'Africa/Cairo',
     isMobile: viewport.phone,
@@ -263,6 +403,8 @@ async function shoot(browser, base, job) {
   page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && errors.push(m.text().slice(0, 160)))
   page.on('pageerror', (e) => errors.push(`page error: ${String(e).slice(0, 160)}`))
   if (app !== 'landing') {
+    // the theme the person chose on this device (layers/ui/public/theme.js reads it before the first paint)
+    await page.addInitScript((theme) => localStorage.setItem('trik.theme', theme), job.theme ?? 'light')
     await mockApi(page, app, state, locale)
     await page.addInitScript(([workspace, lang, isAdmin, signedIn, fake, pending]) => {
       if (isAdmin) {
@@ -281,6 +423,13 @@ async function shoot(browser, base, job) {
   let result
   try {
     await page.goto(base + job.url, { waitUntil: 'load', timeout: 30_000 })
+    // `load` says the files arrived, not that the app is on screen: the pause below starts only when it is
+    const alive = await page.waitForFunction(mounted, null, { timeout: MOUNT_TIMEOUT }).then(() => true, () => false)
+    if (!alive) {
+      fs.mkdirSync(path.join(OUT, app), { recursive: true })
+      await page.screenshot({ path: path.join(OUT, file), fullPage: true })
+      throw new Error(`the app did not mount in ${MOUNT_TIMEOUT / 1000} s`)
+    }
     await page.waitForTimeout(state === 'loading' ? 1500 : 1800)
     if (app === 'landing') {
       // Scroll through once so everything revealed on scroll is in the picture.
@@ -296,9 +445,12 @@ async function shoot(browser, base, job) {
     await act(page, job)
     fs.mkdirSync(path.join(OUT, app), { recursive: true })
     await page.screenshot({ path: path.join(OUT, file), fullPage: true })
-    result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid' }
+    result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid', fits: !!job.fits }
+    const crashed = await page.evaluate(crash)
+    const expected = EXPECTED_ERRORS[job.name]
+    if (expected ? !crashed.startsWith(String(expected)) : crashed) result.failed = expected ? `no ${expected} page: ${crashed || 'the app shows something else'}` : `the app crashed: ${crashed}`
   } catch (e) {
-    result = { failed: String(e).slice(0, 200) }
+    result = { failed: String(e).replace(/^Error: /, '').slice(0, 200) }
   }
   await context.close()
   return { app, file, state, ...result, errors: [...new Set(errors)].slice(0, 4) }
@@ -316,7 +468,9 @@ for (const app of apps) {
 
 let browser
 try {
-  browser = await chromium.launch()
+  // TRIK_CHROMIUM: use a Chromium that is already on the machine (a sandbox whose browser is not the build this
+  // Playwright version downloads) instead of the one from `playwright install`.
+  browser = await chromium.launch(process.env.TRIK_CHROMIUM ? { executablePath: process.env.TRIK_CHROMIUM } : {})
 } catch (e) {
   console.error(`Chromium did not start: run \`pnpm exec playwright install chromium\` in apps/web (or set PLAYWRIGHT_BROWSERS_PATH).\n${String(e).split('\n')[0]}`)
   process.exit(2)

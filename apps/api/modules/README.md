@@ -23,7 +23,13 @@
 | [`MessageCosts`](MessageCosts/README.md) | Live cost meter, forecasts, budget caps, Meta billing status. Meta bills the seller directly. | Launch |
 | [`Analytics`](Analytics/README.md) | Profit per order, funnels, agent and campaign reports. Writes facts to ClickHouse. | Launch → Growth |
 | [`Billing`](Billing/README.md) | Plans, the order bundle, idempotent usage metering, invoices, local payment methods. | Launch |
+| [`Profit`](Profit/README.md) | Product costs, ad spend, each order's profit, results per ad. | Growth |
 | [`Developer`](Developer/README.md) | Public REST API, API keys and scopes, outbound webhooks, embeddable widgets. | Growth |
 | [`Compliance`](Compliance/README.md) | Data requests, retention, encryption settings, privacy and policy guardrails. | Launch |
+| [`Media`](Media/README.md) | Private files for chats and deposit proofs: types, virus scan, signed links, quotas, deletion. | Growth |
+| [`Notifications`](Notifications/README.md) | Each person's notifications feed and what they want to hear about. | Launch |
+| [`Search`](Search/README.md) | The command bar's search over customers, orders and conversations. | Launch |
+| [`Support`](Support/README.md) | Trik's own help desk: sellers' requests and the staff's queue. | Launch |
+| [`Platform`](Platform/README.md) | Trik HQ: staff, workspaces, feature flags, health, operations, status page, the System Lab. | Launch |
 
 Each module follows the same layout: `src/{Domain,Application,Infrastructure,Http}`, `database/migrations`, `tests/{Unit,Feature}`.

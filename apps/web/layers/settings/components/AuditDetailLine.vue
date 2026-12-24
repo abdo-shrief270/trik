@@ -11,6 +11,6 @@ const role = (id: string) => (te(`roles.${id}`) ? t(`roles.${id}`) : id)
   <span v-if="detail" class="block text-caption font-normal text-muted">
     <template v-if="detail.kind === 'roles'">{{ t('audit.roleChange', { from: role(detail.from), to: role(detail.to) }) }}</template>
     <bdi v-else-if="detail.kind === 'email'" dir="ltr" class="break-all">{{ detail.email }}</bdi>
-    <template v-else>{{ t('audit.bulk', { done: formatNumber(detail.done, locale), total: formatNumber(detail.total, locale) }) }}</template>
+    <template v-else>{{ t('audit.bulk', { done: formatNumber(detail.done, locale), total: formatNumber(detail.total, locale) }, detail.total) }}</template>
   </span>
 </template>

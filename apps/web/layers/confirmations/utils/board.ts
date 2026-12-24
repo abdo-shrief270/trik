@@ -1,14 +1,23 @@
+import { waitParts } from '../../orders/utils/home'
+import { toWesternDigits } from '../../ui/utils/format'
+import { parseMinorUnits } from '../../ui/utils/money'
+
 /** Pure helpers for the confirmation board (tested in tests/unit/board.spec.ts). */
 
 export const STAGES = ['new', 'awaiting_customer', 'needs_call', 'confirmed', 'cancelled'] as const
 export type Stage = (typeof STAGES)[number]
 export const isStage = (v: unknown): v is Stage => typeof v === 'string' && (STAGES as readonly string[]).includes(v)
 
+export const RISK_BANDS = ['high', 'medium', 'low'] as const
+export type RiskBand = (typeof RISK_BANDS)[number]
+export interface BandLimits { high_from: number; medium_from: number }
+
 export interface BoardFilters {
   stage: Stage
   owner: '' | 'me' | 'unassigned'
   governorate: string
-  minRisk: 0 | 40 | 60
+  /** The refusal-risk bands to show, high first; empty: every order. */
+  risk: RiskBand[]
   minTotal: string
   maxTotal: string
   from: string
@@ -16,16 +25,12 @@ export interface BoardFilters {
 }
 
 export const emptyFilters = (stage: Stage = 'new'): BoardFilters => ({
-  stage, owner: '', governorate: '', minRisk: 0, minTotal: '', maxTotal: '', from: '', to: '',
+  stage, owner: '', governorate: '', risk: [], minTotal: '', maxTotal: '', from: '', to: '',
 })
 
-/** Amounts are typed in pounds; the API takes minor units. Bad or negative input is ignored. */
-function pounds(v: string): number | undefined {
-  // "3,500" → 3500; letters alone leave nothing (and Number('') would be 0, a filter nobody asked for).
-  const digits = v.replace(/[^\d.]/g, '')
-  if (!/\d/.test(digits)) return undefined
-  const n = Number(digits)
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : undefined
+/** Amounts are typed in pounds (or the shop's own currency, whose name may come along); the API takes minor units. Bad input is ignored. */
+function minor(v: string, currency: string): number | undefined {
+  return parseMinorUnits(toWesternDigits(v).replace(/[^\d.٫]/g, '').replace(/\.$/, ''), Number.MAX_SAFE_INTEGER, currency) ?? undefined
 }
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
 
@@ -34,21 +39,31 @@ export interface BoardQuery {
   owner?: string
   governorate?: string
   min_risk?: number
+  risk?: RiskBand
   min_total?: number
   max_total?: number
   placed_from?: string
   placed_to?: string
 }
 
-/** GET /orders/board query for the filters (only what's set). */
-export function boardQuery(f: BoardFilters): BoardQuery {
+/**
+ * GET /orders/board query for the filters (only what's set). The two days go out as they are, like the orders list's: the
+ * API reads them as whole days of the shop, the last one included.
+ *
+ * Risk: the API takes one band, or a lowest score. High and medium together are every order from the medium band up
+ * (`bands`: the seller's own limits).
+ */
+export function boardQuery(f: BoardFilters, bands: BandLimits | null = null, currency: string | null = 'EGP'): BoardQuery {
   const q: BoardQuery = { stage: f.stage }
   if (f.owner) q.owner = f.owner
-  // The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it.
-  if (/^[A-Z]{1,3}$/.test(f.governorate)) q.governorate = f.governorate
-  if (f.minRisk) q.min_risk = f.minRisk
-  const min = pounds(f.minTotal)
-  const max = pounds(f.maxTotal)
+  // The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it, and the whole code for a
+  // Gulf region (SA-01, AE-DU), which the summary's cities can hold.
+  if (/^(?:[A-Z]{1,3}|[A-Z]{2}-[A-Z0-9]{1,3})$/.test(f.governorate)) q.governorate = f.governorate
+  if (f.risk.length === 1) q.risk = f.risk[0]
+  else if (f.risk.length === 2) q.min_risk = bands?.medium_from ?? 40
+  // null: the shop's currency isn't known (yet), so nobody can say how much was typed
+  const min = currency ? minor(f.minTotal, currency) : undefined
+  const max = currency ? minor(f.maxTotal, currency) : undefined
   if (min !== undefined) q.min_total = min
   if (max !== undefined && (min === undefined || max >= min)) q.max_total = max
   if (isDate(f.from)) q.placed_from = f.from
@@ -56,13 +71,23 @@ export function boardQuery(f: BoardFilters): BoardQuery {
   return q
 }
 
+/**
+ * The bands after ticking or unticking one. High and medium can be on together; the API has no way to ask for low with
+ * another one, so low stands alone, and all three are no filter.
+ */
+export function toggleBand(on: readonly RiskBand[], next: readonly string[]): RiskBand[] {
+  const added = RISK_BANDS.find((b) => next.includes(b) && !on.includes(b))
+  if (added === 'low') return ['low']
+  return RISK_BANDS.filter((b) => next.includes(b) && (b !== 'low' || !added))
+}
+
 /** How many filter groups (besides the stage) are on; an amount or date range counts once. */
-export function activeFilters(f: BoardFilters): number {
-  const q = boardQuery(f)
+export function activeFilters(f: BoardFilters, currency: string | null = 'EGP'): number {
+  const q = boardQuery(f, null, currency)
   return [
     q.owner !== undefined,
     q.governorate !== undefined,
-    q.min_risk !== undefined,
+    q.min_risk !== undefined || q.risk !== undefined,
     q.min_total !== undefined || q.max_total !== undefined,
     q.placed_from !== undefined || q.placed_to !== undefined,
   ].filter(Boolean).length
@@ -71,20 +96,20 @@ export function activeFilters(f: BoardFilters): number {
 /** The ageing timer: "12 min", "7 h 12 min", "2 d 3 h"; amber after an hour, red after six. */
 export function waiting(seconds: number | null | undefined): { parts: { n: number; unit: 'd' | 'h' | 'm' }[]; tone: 'muted' | 'warning' | 'danger' } {
   const s = Math.max(0, Math.floor(seconds ?? 0))
-  const d = Math.floor(s / 86_400)
-  const h = Math.floor((s % 86_400) / 3_600)
-  const m = Math.floor((s % 3_600) / 60)
-  const parts: { n: number; unit: 'd' | 'h' | 'm' }[] = d ? [{ n: d, unit: 'd' }, { n: h, unit: 'h' }] : h ? [{ n: h, unit: 'h' }, { n: m, unit: 'm' }] : [{ n: m, unit: 'm' }]
-  return { parts: parts.filter((p, i) => i === 0 || p.n > 0), tone: s >= 6 * 3_600 ? 'danger' : s >= 3_600 ? 'warning' : 'muted' }
+  return { parts: waitParts(s), tone: s >= 6 * 3_600 ? 'danger' : s >= 3_600 ? 'warning' : 'muted' }
 }
 
 export interface BulkResult { order_id?: string; result?: string; code?: string }
+
+/** The most orders one bulk request takes (POST /confirmation/bulk). */
+export const BULK_MAX = 100
+export const inChunks = <T>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, n) => list.slice(n * size, (n + 1) * size))
 
 /** One line per outcome for the toast after a bulk action: done, skipped, failed (by reason). */
 export function summarizeBulk(results: BulkResult[]): { done: number; skipped: number; notFound: number; errors: Record<string, number> } {
   const out = { done: 0, skipped: 0, notFound: 0, errors: {} as Record<string, number> }
   for (const r of results) {
-    if (r.result === 'ok' || r.result === 'sent' || r.result === 'started') out.done++
+    if (r.result === 'ok' || r.result === 'sent' || r.result === 'started' || r.result === 'queued') out.done++
     else if (r.result === 'skipped') out.skipped++
     else if (r.result === 'not_found') out.notFound++
     else {
@@ -96,7 +121,10 @@ export function summarizeBulk(results: BulkResult[]): { done: number; skipped: n
 }
 
 /** Which orders in a selection a bulk action applies to; the API skips the rest anyway. */
-export function eligibleFor(action: 'confirm' | 'cancel' | 'remind', stage: Stage): boolean {
+export type BulkAction = 'confirm' | 'cancel' | 'remind' | 'call'
+export function eligibleFor(action: BulkAction, stage: Stage): boolean {
+  // an order in "Needs a call" is in the queue already
+  if (action === 'call') return stage === 'new' || stage === 'awaiting_customer'
   if (stage === 'cancelled') return false
   if (stage === 'confirmed') return action === 'cancel'
   return true
@@ -149,11 +177,16 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
     case 'deposit_expired':
     case 'deposit_failed':
     case 'deposit_reminder':
+    case 'payment_on_closed_link': // money nobody expected: the team gives it back or keeps it on purpose
+    case 'payment_mismatch':
     case 'order_checks':
     case 'upsell_offered':
     case 'upsell_accepted':
     case 'upsell_declined':
     case 'upsell_failed':
+    case 'return_requested': // couriers (#196, #197)
+    case 'delivery_rescheduled':
+    case 'delivery_address_sent':
       return { key: `board.event.${e.type}`, params: {} }
     case 'risk_action':
       return ['deposit', 'call', 'hold'].includes(s(data.action))
@@ -178,8 +211,24 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
 }
 
 /** Why an order needs a call, as the board's Step column says it (`board.callReason.<reason>`); unknown reasons read "Needs a call". */
-export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_number', 'address_unclear', 'address_no_reply', 'risk_hold', 'risk_call', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'deposit_expired'] as const
+export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_number', 'address_unclear', 'address_no_reply', 'risk_hold', 'risk_call', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'deposit_expired', 'team_request'] as const
 export const isCallReason = (v: unknown): v is (typeof CALL_REASONS)[number] => typeof v === 'string' && (CALL_REASONS as readonly string[]).includes(v)
+
+/**
+ * The call queue's reasons with how many calls each has (`meta.reasons`), in the order the app lists them. Codes this build has no
+ * words for are one line, `other`; `codes` is what to ask the API for.
+ */
+export function callReasons(counts: Record<string, number> | null | undefined): { key: string; codes: string[]; count: number }[] {
+  const out = new Map<string, { key: string; codes: string[]; count: number }>()
+  for (const [code, n] of Object.entries(counts ?? {})) {
+    if (!n) continue
+    const key = isCallReason(code) ? code : 'other'
+    const at = out.get(key) ?? { key, codes: [], count: 0 }
+    out.set(key, { key, codes: [...at.codes, code], count: at.count + n })
+  }
+  const order = [...CALL_REASONS, 'other'] as string[]
+  return [...out.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+}
 
 /** A confirmation run's statuses and outcomes the UI has names for (`board.run.statusName`, `board.run.outcomeName`). */
 export const RUN_STATUSES = ['pending', 'sent', 'resolved', 'escalated', 'awaiting_address', 'awaiting_change', 'failed', 'skipped'] as const
@@ -215,4 +264,79 @@ export function powerupFlags(o: { hold?: { reason?: string } | null; deposit?: {
   if (o.risk_action === 'call' && !o.hold) flags.push({ key: 'powerups.flag.riskCall', tone: 'warning' })
   for (const c of o.checks ?? []) if (isOrderCheck(c)) flags.push({ key: `powerups.check.${c}`, tone: c === 'invalid_number' ? 'danger' : 'warning' })
   return flags
+}
+
+const OPEN_STATUSES = ['new', 'confirming', 'awaiting_deposit']
+
+/**
+ * Why an order cannot be confirmed from the board right now, or null when it can: it is not open any more, a change is
+ * waiting for a decision, it is held, its deposit is not in yet, or its address needs fixing. The API refuses all of
+ * these too (409) except a waiting change: confirming then would confirm what the customer no longer wants.
+ */
+export function confirmBlock(o: { status?: string; next_action?: string | null; change_request?: { status?: string } | null; hold?: unknown; deposit?: { status?: string } | null } | null | undefined): 'closed' | 'address' | 'change' | 'held' | 'deposit' | null {
+  if (!o || !o.status || !OPEN_STATUSES.includes(o.status)) return 'closed'
+  if (o.change_request?.status === 'pending') return 'change'
+  if (o.hold) return 'held'
+  if (o.deposit?.status === 'requested') return 'deposit'
+  if (o.next_action === 'fix_address') return 'address'
+  return null
+}
+
+/** A selection split by what Confirm would do: the orders it can confirm, and the others by reason (W8's note under the bar). */
+export function splitForConfirm<T extends { id: string; number?: string }>(orders: (T & Parameters<typeof confirmBlock>[0])[]): { ok: T[]; change: T[]; held: T[]; deposit: T[]; address: T[] } {
+  const out = { ok: [] as T[], change: [] as T[], held: [] as T[], deposit: [] as T[], address: [] as T[] }
+  for (const o of orders) {
+    const why = confirmBlock(o)
+    if (why === null) out.ok.push(o)
+    else if (why !== 'closed') out[why].push(o)
+  }
+  return out
+}
+
+/**
+ * The rows to draw while the confirm signature plays (M6): an order just confirmed has left the server's list, and
+ * stays on screen at its place until its chip has been read. `pinned` holds it with the index it had.
+ */
+export function withPinned<T extends { id: string }>(rows: readonly T[], pinned: ReadonlyMap<string, { row: T; index: number }>): T[] {
+  if (!pinned.size) return rows as T[]
+  const out = rows.filter((r) => !pinned.has(r.id))
+  for (const { row, index } of [...pinned.values()].sort((a, b) => a.index - b.index)) out.splice(Math.min(index, out.length), 0, row)
+  return out
+}
+
+/**
+ * The stage counts as the page shows them while rows are pinned: the count moves when the row leaves, not at the press.
+ * `pinned`: the pinned rows that the counts have already moved (a bulk action's rows are still counted until the refresh).
+ */
+export function countsWithPinned(counts: Partial<Record<Stage, number>>, stage: Stage, pinned: number): Partial<Record<Stage, number>> {
+  if (!pinned || stage === 'confirmed') return counts
+  return { ...counts, [stage]: (counts[stage] ?? 0) + pinned, confirmed: Math.max(0, (counts.confirmed ?? 0) - pinned) }
+}
+
+/** The icon and tone of a timeline event (UiTimeline): messages are chats, money is a card, a problem is red. */
+export function eventLook(type: string | undefined, data?: Record<string, unknown> | null): { icon: 'orders' | 'chat' | 'call' | 'card' | 'alert' | 'edit' | 'truck' | 'check' | 'x' | 'flag' | 'user' | 'store' | 'star' | 'undo' | 'clock'; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' } {
+  const kind = type ?? ''
+  if (kind === 'created') return { icon: 'orders', tone: 'neutral' }
+  if (kind === 'status_changed') {
+    const to = data?.to
+    if (to === 'confirmed' || to === 'delivered') return { icon: 'check', tone: 'success' }
+    if (to === 'cancelled' || to === 'returned') return { icon: 'x', tone: 'danger' }
+    return { icon: 'clock', tone: 'info' }
+  }
+  if (/failed$/.test(kind) || ['deposit_expired', 'payment_on_closed_link', 'payment_mismatch'].includes(kind)) return { icon: 'alert', tone: 'danger' }
+  if (kind.startsWith('deposit_')) return { icon: 'card', tone: kind === 'deposit_paid' ? 'success' : 'warning' }
+  if (kind === 'delivery_status') {
+    const s = data?.status ?? data?.to
+    return { icon: 'truck', tone: s === 'delivered' ? 'success' : s === 'failed_attempt' || s === 'returned' ? 'danger' : 'info' }
+  }
+  if (kind.startsWith('shipment_') || kind.startsWith('shipping_') || kind.startsWith('delivery_')) return { icon: 'truck', tone: 'info' }
+  if (kind.startsWith('return_')) return { icon: 'undo', tone: 'warning' }
+  if (kind.startsWith('review_')) return { icon: 'star', tone: 'neutral' }
+  if (kind === 'needs_call' || kind === 'needs_call_cleared' || kind === 'confirmation_escalated') return { icon: 'call', tone: kind === 'needs_call_cleared' ? 'success' : 'warning' }
+  if (/^(risk_|order_held|order_checks|address_flagged)/.test(kind)) return { icon: 'alert', tone: 'warning' }
+  if (kind === 'address_captured' || kind === 'address_fixed' || kind === 'hold_released' || kind === 'change_approved') return { icon: 'check', tone: 'success' }
+  if (kind === 'owner_changed') return { icon: 'user', tone: 'neutral' }
+  if (kind === 'store_updated') return { icon: 'store', tone: 'neutral' }
+  if (/^(confirmation_|address_re|change_|upsell_)/.test(kind)) return { icon: 'chat', tone: 'success' }
+  return { icon: 'edit', tone: 'neutral' }
 }

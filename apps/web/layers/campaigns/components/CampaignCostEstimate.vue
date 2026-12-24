@@ -8,7 +8,7 @@ import { formatLocalEstimate, formatUsd } from '../../analytics/utils/reports'
  * button is pressed.
  */
 type Estimate = components['schemas']['CampaignCostEstimate']
-const props = withDefaults(defineProps<{ estimate: Estimate; /** The preview says the budget refuses this send. */ blocked?: boolean }>(), { blocked: false })
+const props = withDefaults(defineProps<{ estimate: Estimate; /** The preview says the budget refuses this send. */ blocked?: boolean; /** The draft changed since: a new estimate is on its way. */ stale?: boolean }>(), { blocked: false, stale: false })
 const { t, locale } = useI18n()
 const { can } = usePermissions()
 
@@ -23,19 +23,19 @@ const now = computed(() => (budget.value && limit.value ? Math.min(100, Math.rou
 </script>
 
 <template>
-  <UiCard :title="t('campaigns.cost.title')" data-campaign-cost>
-    <template #help><UiHelp :title="t('campaigns.cost.title')" :text="t('campaigns.cost.help')" :href="helpUrl('cost-estimate', locale)" /></template>
+  <CampaignSection id="cost" :n="4" :title="t('campaigns.cost.title')" :note="t('campaigns.compose.notes.cost')" :done="!stopped && !stale" data-campaign-cost :aria-busy="stale">
     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <p class="font-display text-h1 font-bold tracking-[-0.02em] tabular-nums"><bdi>{{ usd(estimate.cost_micros) }}</bdi></p>
-      <p class="text-sm text-muted">{{ t('costs.estimate', { amount: formatLocalEstimate(estimate.local_estimate, locale) }) }}</p>
+      <p class="font-display text-kpi font-bold" :class="stale ? 'text-muted' : ''"><bdi>{{ usd(estimate.cost_micros) }}</bdi></p>
+      <p class="text-body text-muted">{{ t('costs.estimate', { amount: formatLocalEstimate(estimate.local_estimate, locale) }) }}</p>
+      <UiHelp :title="t('campaigns.cost.title')" :text="t('campaigns.cost.help')" :href="helpUrl('cost-estimate', locale)" />
     </div>
-    <p class="mt-1 text-sm text-muted">
-      {{ t('campaigns.cost.for', { n: num(estimate.recipients), category: t(`costs.category.${estimate.category}`) }) }}
+    <p class="mt-1 text-body text-muted">
+      {{ t('campaigns.cost.for', { n: num(estimate.recipients), category: t(`costs.category.${estimate.category}`) }, estimate.recipients) }}
       <template v-if="estimate.free > 0">{{ t('campaigns.cost.free', { n: num(estimate.free) }) }}</template>
     </p>
 
     <!-- per country: the price differs by where the customer's number is -->
-    <table v-if="markets.length" class="mt-4 w-full text-sm">
+    <table v-if="markets.length" class="mt-4 w-full text-body">
       <caption class="sr-only">{{ t('campaigns.cost.byMarket') }}</caption>
       <thead>
         <tr class="border-b border-line text-caption text-muted">
@@ -57,12 +57,12 @@ const now = computed(() => (budget.value && limit.value ? Math.min(100, Math.rou
 
     <!-- the budget: where the month stands, and where this send takes it -->
     <div v-if="budget && limit" class="mt-5 border-t border-line pt-4">
-      <p class="text-sm font-semibold">{{ t('campaigns.cost.budget') }}</p>
+      <p class="text-body font-semibold">{{ t('campaigns.cost.budget') }}</p>
       <div class="relative mt-2 h-2 rounded-chip bg-surface-sunken" aria-hidden="true">
         <div class="absolute inset-y-0 start-0 rounded-chip" :class="budget.exceeds ? 'bg-danger/40' : 'bg-indigo/40'" :style="{ width: `${after}%` }" />
         <div class="absolute inset-y-0 start-0 rounded-chip bg-indigo" :style="{ width: `${now}%` }" />
       </div>
-      <p class="mt-2 text-sm text-muted">
+      <p class="mt-2 text-body text-muted">
         {{ t('campaigns.cost.spent', { spent: usd(budget.spent_micros), limit: usd(limit) }) }}
         <span :class="{ 'font-semibold text-danger': budget.exceeds }">{{ budget.exceeds ? t('campaigns.cost.over', { by: usd(Math.abs(budget.remaining_after_micros ?? 0)) }) : t('campaigns.cost.leftAfter', { left: usd(budget.remaining_after_micros) }) }}</span>
       </p>
@@ -78,5 +78,5 @@ const now = computed(() => (budget.value && limit.value ? Math.min(100, Math.rou
     </UiAlert>
     <UiAlert v-else-if="budget?.exceeds" tone="warning" class="mt-4" :title="t('campaigns.cost.overTitle')">{{ t('campaigns.cost.overBody') }}</UiAlert>
     <p class="mt-4 text-caption text-muted">{{ t('campaigns.cost.note') }}</p>
-  </UiCard>
+  </CampaignSection>
 </template>

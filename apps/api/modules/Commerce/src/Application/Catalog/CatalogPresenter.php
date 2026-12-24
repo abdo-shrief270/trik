@@ -11,8 +11,11 @@ use Modules\Commerce\Infrastructure\Models\Product;
 /** The catalogue as the API shows it (#119): built-in and synced products alike, and collections. */
 final class CatalogPresenter
 {
-    /** @return array<string, mixed> */
-    public static function product(Product $p): array
+    /**
+     * @param  string  $currency  the workspace's, for a store's product kept without its own
+     * @return array<string, mixed>
+     */
+    public static function product(Product $p, string $currency): array
     {
         $variants = array_map(fn (array $v): array => [
             'id' => (string) ($v['external_id'] ?? $v['id'] ?? ''),
@@ -31,7 +34,7 @@ final class CatalogPresenter
             'status' => $p->status,
             'sku' => $p->sku,
             'price' => $p->price,
-            'currency' => $p->currency ?? 'EGP',
+            'currency' => $p->currency ?? $currency,
             'stock' => $p->stock,
             'in_stock' => $p->stock === null || $p->stock > 0,
             'weight_grams' => $p->weight_grams,

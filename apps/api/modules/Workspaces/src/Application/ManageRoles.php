@@ -42,8 +42,11 @@ final class ManageRoles
         return $role;
     }
 
-    /** @param list<string>|null $permissions */
-    public function update(MemberAccess $actor, CustomRole $role, ?string $name, ?string $description, ?array $permissions): CustomRole
+    /**
+     * @param  string|false|null  $description  false leaves it as it is, null clears it
+     * @param  list<string>|null  $permissions
+     */
+    public function update(MemberAccess $actor, CustomRole $role, ?string $name, string|false|null $description, ?array $permissions): CustomRole
     {
         $this->assertNotOwnRole($actor, $role);
 
@@ -52,7 +55,7 @@ final class ManageRoles
             $role->name = $name;
         }
 
-        if ($description !== null) {
+        if ($description !== false) {
             $role->description = $description;
         }
 

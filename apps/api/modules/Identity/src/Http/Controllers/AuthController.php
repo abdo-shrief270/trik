@@ -37,7 +37,7 @@ final class AuthController
         return response()->json([
             'user' => $this->userPayload($user),
             'workspace' => $workspace->toArray(),
-            ...$this->startSession($request, $user),
+            ...$this->startSession($request, $user, signedUp: true),
         ], 201);
     }
 

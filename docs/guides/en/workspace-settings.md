@@ -1,8 +1,8 @@
 ---
 title: Workspace settings
-description: Set your workspace's time zone and currency, choose your own language, rename your organisation, switch between workspaces and find a customer by phone.
+description: Set your workspace's time zone and currency, choose your own language, manage your organisation, add and switch workspaces, and find a customer by phone.
 order: 17
-updated: 2026-12-14
+updated: 2026-12-24
 ---
 
 # Workspace settings
@@ -17,20 +17,25 @@ organisation above your workspaces, and the quick ways to move between workspace
 
 Every member sees these settings; owners and admins change them.
 
-1. Go to **Settings** › **Workspace**.
+1. Go to **Settings** › **General** (in the **Workspace** group).
 2. **Time zone**: type a city, a region or an offset in **Search time zones** (for example "Cairo" or "+3"), then pick
    the zone from the list under it. "Now there" shows the current time in the zone you picked, so you can check it.
 3. **Currency**: pick the currency your store sells in. **Egyptian pound (EGP)** is the default.
-4. Choose **Save changes**. Trik shows "Workspace settings saved."
+4. Choose **Save changes** at the top (at the bottom on a phone). Trik shows "Workspace settings saved." Changed your mind?
+   **Discard** puts back what was saved.
 
 What they change:
 
 | Setting | Where Trik uses it |
 |---|---|
-| **Time zone** | Dates and times in the audit log, the contacts list and team invitations; date filters (a day is a day where your store is); the messages Trik sends your customers. |
+| **Time zone** | Dates and times Trik shows; working hours, reports and budgets; date filters (a day is a day where your store is); the messages Trik sends your customers. |
 | **Currency** | Amounts typed in Trik, such as a new order's prices. An order from your store keeps the currency the store sent. |
 
-The workspace's **Name** is shown here but can't be changed in the app yet: write to Trik support.
+The workspace's **Name** is shown here but can't be changed in the app yet: choose **Ask support** next to it. The
+**Workspace ID** under it is what support may ask you for.
+
+Owners also see a **Danger zone**. Deleting a workspace erases its conversations, orders, customers and settings and can't
+be undone, so Trik support does it with you: choose **Ask support**.
 
 <a id="language"></a>
 
@@ -38,25 +43,34 @@ The workspace's **Name** is shown here but can't be changed in the app yet: writ
 
 The language is yours, not the workspace's: each person in the team picks their own.
 
-- On a computer: the account button at the bottom of the side menu › **العربية** or **English**.
+- On a computer: your photo at the bottom of the icon bar › **العربية** or **English**.
 - On a phone: **More** › **العربية** or **English**.
-- Or **Settings** › **Account** › **Language**.
+- Or **Settings** › **Profile** › **Interface language**, then **Save changes**.
 
-The page switches at once, and the choice is saved to your account: Trik opens in that language on your other
+From the menu the page switches at once, and the choice is saved to your account: Trik opens in that language on your other
 devices, and the emails Trik sends you (password reset, invitations, support replies) use it too. When you create an
 account, it starts in the language of the sign-up page. An account from before languages could be chosen takes your
 browser's language once, the next time you sign in; after that only your own choice changes it.
 
+**Theme** (light, dark, or as your device) is next to the language. It is kept on this device only.
+
 <a id="organisation"></a>
 
-## Rename your organisation
+## Your organisation and its brands
 
-An organisation is the business that owns one or more workspaces. Its name is the heading above its workspaces in the
-workspace list.
+An organisation is the business that owns one or more workspaces. A workspace is called a brand here. The organisation's
+name is the heading above its workspaces in the workspace list.
 
-1. Go to **Settings** › **Organisation**.
-2. Change **Organisation name** and choose **Save name**. Only owners and admins of the organisation can.
-3. **Its workspaces** lists the workspaces you belong to, with your role in each.
+Go to **Settings** › **Organisation** (or the workspace name › **Organisation and brands**). What you see depends on your
+role in the organisation, which the page shows:
+
+| Part | What it is for |
+|---|---|
+| **Organisation name** | Change it, then **Save changes**. Owners and admins of the organisation can. |
+| **Brands** | Every workspace side by side for the days you choose: orders, confirmed, delivered and message cost, and with billing on, the plan and what is due. **Open** switches to it. |
+| **People** | Everyone in the organisation, their role in it and their brands. **Add to a brand** gives someone a place in one more workspace. |
+| **Transfers** | Owners only: move a brand to another organisation, or take one in. The other owner has to accept. |
+| **Invoices**, **Billing contact** | For owners and the billing role: see [Billing](./billing.md#organisation-invoices). |
 
 Someone who was added to a single workspace of another business doesn't see **Organisation** in the menu.
 
@@ -64,7 +78,8 @@ Someone who was added to a single workspace of another business doesn't see **Or
 
 ## Switch workspace
 
-- On a computer: the workspace name at the top of the side menu, then the workspace.
+- On a computer: the workspace name at the top of the side panel, then the workspace. On a small window it is the tile
+  under the Trik mark in the icon bar.
 - On a phone: the workspace name in the top bar, or **More** › **Workspace**.
 - With the keyboard: **Ctrl** (or **⌘** on a Mac) and a number from **1** to **9** opens the workspace in that
   position of the list. The first nine show their number in the list. It works with an Arabic keyboard layout, and
@@ -73,22 +88,30 @@ Someone who was added to a single workspace of another business doesn't see **Or
 
 Press **?** anywhere to see every keyboard shortcut.
 
+## Add a workspace
+
+For another brand or shop: it gets its own numbers, orders and team.
+
+1. Open the workspace list and choose **Add a workspace**.
+2. Type its **Name**. If you run several organisations, choose the **Organisation** too.
+3. Choose **Add a workspace**. Trik moves you to the new one.
+
 ## Find a customer by phone
 
-**Contacts** (in the side menu, or **More** on a phone) lists everyone who wrote to you or ordered from you, newest
-first.
+**Customers** (in the icon bar, or **More** on a phone) lists everyone who wrote to you or ordered from you, newest first.
 
 1. Type the number or its start in **Search customers**: at least 4 digits. A local number (010…), an international
-   one (+20…) and Arabic digits all work. The same box searches by name (see [Customers](./customers.md)).
-2. Choose a contact to open their profile and orders.
+   one (+20…) and Arabic digits all work. The same box searches by name (see [Customers](./customers.md)). A
+   role that sees phone numbers partly hidden can only search by name.
+2. Choose a customer to open their profile and orders.
 
 **Orders** has a search by the customer's phone above its list too.
 
 ## Features that aren't turned on
 
-Trik turns some features on workspace by workspace (for example **Campaigns**, **Stores** or **Refusal risk**). A
-feature that is off for your workspace doesn't appear in the menus. If you open one of its pages from an old link,
-Trik says "This isn't turned on for this workspace". Write to support to ask for it.
+Trik turns some features on workspace by workspace. **Settings** › **Features** lists what is on, what is coming and what
+is in a bigger plan: see [What is on in your workspace](./features.md). If you open the page of a feature that isn't part
+of your workspace from an old link, Trik says "This page is not part of your workspace".
 
 ## Common problems
 
@@ -111,6 +134,8 @@ That is the browser. Use the workspace list, or install Trik as an app.
 
 ## Related guides
 
+- [What is on in your workspace](./features.md)
+- [Your account and signing in safely](./account-security.md)
 - [Team and roles](./team-and-roles.md)
 - [The audit log](./audit-log.md)
 - [Orders](./orders.md)

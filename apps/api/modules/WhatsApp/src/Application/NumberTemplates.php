@@ -176,6 +176,26 @@ final class NumberTemplates
         return $template;
     }
 
+    /**
+     * The languages each of these templates is approved in on the number, from the last list read (the picker's, at most
+     * TTL_SECONDS old): never a provider call. A template that isn't approved there, or a number without a recent list, is
+     * absent: not known.
+     *
+     * @param  list<string>  $names
+     * @return array<string, list<string>> name => languages
+     */
+    public function approvedLanguages(string $numberId, array $names): array
+    {
+        $out = [];
+        foreach ($this->cached($numberId)['templates'] ?? [] as $t) {
+            if (self::approved($t) && in_array($t->name, $names, true)) {
+                $out[$t->name][] = $t->language;
+            }
+        }
+
+        return $out;
+    }
+
     public static function unavailable(): Problem
     {
         return new Problem(503, 'templates-unavailable', 'Service Unavailable', 'We couldn\'t check this number\'s templates with WhatsApp. Try again in a moment.', ['retry_after' => 30], ['Retry-After' => '30']);

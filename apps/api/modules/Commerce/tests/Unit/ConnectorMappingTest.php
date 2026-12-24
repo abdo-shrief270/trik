@@ -42,6 +42,26 @@ it('maps a WooCommerce order: money in piastres, the shipping address, the store
         ->and($m->updatedAt->format('c'))->toBe('2026-12-15T10:00:00+00:00');
 });
 
+it('reads a Kuwaiti WooCommerce order in fils, not a tenth of them', function (): void {
+    $line = wooFixture()['line_items'][0];
+    $order = fn (array $over): array => wooFixture(['currency' => 'KWD', 'shipping_total' => '1.250', 'total' => '25.440', ...$over]);
+    $o = (new WooCommerceMapper)->order($order(['line_items' => [[...$line, 'quantity' => 2, 'price' => 12.345, 'subtotal' => '24.690']]]), wooStore())->input;
+    expect([$o->currency, $o->items[0]->unitPrice, $o->shipping, $o->discount, $o->grandTotal()])->toBe(['KWD', 12345, 1250, 500, 25440]);
+
+    unset($line['price']); // an old plugin's line: the unit is worked out from its subtotal
+    $o = (new WooCommerceMapper)->order($order(['line_items' => [[...$line, 'quantity' => 2, 'subtotal' => '24.690']]]), wooStore())->input;
+    expect($o->items[0]->unitPrice)->toBe(12345);
+
+    expect((new WooCommerceMapper)->product(['id' => 9, 'name' => 'Dates box', 'price' => '12.345'], 'KWD'))->price->toBe(12345)->currency->toBe('KWD');
+});
+
+it('has the WooCommerce plugin send a cart in the currency\'s own minor units', function (): void {
+    defined('ABSPATH') || define('ABSPATH', '/');
+    require_once dirname(__DIR__, 6).'/integrations/woocommerce/trik-woocommerce/money.php';
+
+    expect([trik_wc_minor(12.345, 'KWD'), trik_wc_minor(950.5, 'EGP'), trik_wc_minor(49.5, 'SAR'), trik_wc_minor(3.0, 'OMR')])->toBe([12345, 95050, 4950, 3000]);
+});
+
 it('reads WooCommerce statuses and skips what is not an order yet', function (string $status, ?OrderStatus $expected): void {
     expect((new WooCommerceMapper)->order(wooFixture(['status' => $status]), wooStore())->input->status)->toBe($expected);
 })->with([['pending', null], ['processing', null], ['on-hold', null], ['completed', OrderStatus::Shipped], ['cancelled', OrderStatus::Cancelled], ['refunded', OrderStatus::Returned]]);
