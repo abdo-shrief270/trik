@@ -57,7 +57,7 @@ it('reads a Kuwaiti WooCommerce order in fils, not a tenth of them', function ()
 
 it('has the WooCommerce plugin send a cart in the currency\'s own minor units', function (): void {
     defined('ABSPATH') || define('ABSPATH', '/');
-    require_once dirname(__DIR__, 6).'/integrations/woocommerce/trik-woocommerce/money.php';
+    require_once dirname(__DIR__, 6).'/integrations/woocommerce/trik-woocommerce/includes/money.php';
 
     expect([trik_wc_minor(12.345, 'KWD'), trik_wc_minor(950.5, 'EGP'), trik_wc_minor(49.5, 'SAR'), trik_wc_minor(3.0, 'OMR')])->toBe([12345, 95050, 4950, 3000]);
 });

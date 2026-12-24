@@ -9,6 +9,7 @@ use Modules\Commerce\Http\Controllers\SheetsController;
 use Modules\Commerce\Http\Controllers\StoreApiController;
 use Modules\Commerce\Http\Controllers\StoreController;
 use Modules\Commerce\Http\Controllers\WooCommerceController;
+use Modules\Commerce\Http\Controllers\WooCommercePluginController;
 use Modules\Commerce\Http\Middleware\AuthenticateStoreKey;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:commerce'])->prefix('commerce')->name('commerce.')->group(function (): void {
@@ -21,6 +22,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:comme
     Route::middleware(['feature:commerce_woocommerce', 'can:commerce.stores.manage', 'throttle:10,1'])->prefix('woocommerce')->name('woocommerce.')->group(function (): void {
         Route::post('connect', [WooCommerceController::class, 'connect'])->name('connect');
         Route::post('authorize', [WooCommerceController::class, 'authorize'])->name('authorize');
+        // the WordPress plugin's one button: the member approves here, the shop's server swaps the code below
+        Route::post('plugin/approve', [WooCommercePluginController::class, 'approve'])->middleware('feature:store_pages')->name('plugin.approve');
     });
 
     // Google Sheets (#120)
@@ -52,6 +55,10 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:comme
         });
     });
 });
+
+// The WordPress plugin swaps its one-time code, server to server: no member and no key yet, the code and its verifier are the
+// proof (PluginConnect). The flags are checked in the workspace that approved.
+Route::post('commerce/woocommerce/plugin/connect', [WooCommercePluginController::class, 'exchange'])->middleware('throttle:20,1')->name('commerce.woocommerce.plugin.connect');
 
 // The store API (#121): a store API key, not a member session. The app-wide per-IP limit is replaced by the key's own
 // limits (AuthenticateStoreKey: per key, per workspace, and failed attempts per address).

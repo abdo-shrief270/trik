@@ -2475,6 +2475,8 @@
       "key": "Consumer key",
       "secret": "Consumer secret",
       "connect": "Connect WooCommerce",
+      "plugin": "Download the WordPress plugin",
+      "pluginHint": "Trik's page and your orders' confirmation inside WordPress, and the carts left behind.",
       "keysInvalid": "Those keys don't look right. Copy both from WooCommerce › Settings › Advanced › REST API.",
       "unsafe": {
         "invalid": "That isn't a valid address.",
@@ -12359,5 +12361,32 @@
   },
   "templateLanguage": {
     "refused": "WhatsApp hasn't approved {name} in this language ({language}). It is approved in: {approved}."
+  },
+  "connectPlugin": {
+    "title": "Connect this shop to Trik?",
+    "approve": "You will approve",
+    "orders": {
+      "what": "Orders",
+      "how": "Read and update"
+    },
+    "products": {
+      "what": "Products and customers",
+      "how": "Read"
+    },
+    "carts": {
+      "what": "Carts left behind",
+      "how": "Read",
+      "hint": "Only from shoppers who typed a phone number"
+    },
+    "workspace": "Connect it to",
+    "to": "It connects to {workspace}.",
+    "button": "Connect to Trik",
+    "cancel": "Not now",
+    "warning": "Connect only if you pressed the button in your own WordPress a moment ago.",
+    "forbidden": "Your role can't connect stores here. Ask an owner or an admin, or choose another workspace.",
+    "off": "Connecting from WordPress isn't open for this workspace yet. You can connect WooCommerce from Settings › Stores.",
+    "brokenTitle": "This link doesn't work",
+    "broken": "Open Trik in your WordPress and press Connect to Trik again.",
+    "stores": "Go to your stores"
   }
 }

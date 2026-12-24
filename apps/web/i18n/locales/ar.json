@@ -2475,6 +2475,8 @@
       "key": "Consumer key",
       "secret": "Consumer secret",
       "connect": "اربط WooCommerce",
+      "plugin": "نزّل إضافة WordPress",
+      "pluginHint": "صفحة تريك وتأكيد طلباتك جوه WordPress، والسلال المتروكة.",
       "keysInvalid": "المفاتيح دي شكلها مش مظبوط. انسخ الاتنين من WooCommerce › Settings › Advanced › REST API.",
       "unsafe": {
         "invalid": "ده مش عنوان صحيح.",
@@ -12359,5 +12361,32 @@
   },
   "templateLanguage": {
     "refused": "WhatsApp مش موافق على {name} باللغة دي ({language}). موافَق عليه بـ: {approved}."
+  },
+  "connectPlugin": {
+    "title": "تربط المتجر ده بتريك؟",
+    "approve": "هتوافق على",
+    "orders": {
+      "what": "الطلبات",
+      "how": "قراءة وتحديث"
+    },
+    "products": {
+      "what": "المنتجات والعملاء",
+      "how": "قراءة"
+    },
+    "carts": {
+      "what": "السلال المتروكة",
+      "how": "قراءة",
+      "hint": "من اللي كتبوا رقم موبايل بس"
+    },
+    "workspace": "اربطه بـ",
+    "to": "هيتربط بـ {workspace}.",
+    "button": "اربط بتريك",
+    "cancel": "مش دلوقتي",
+    "warning": "اربط بس لو إنت اللي ضغطت الزرار في WordPress بتاعك من شوية.",
+    "forbidden": "دورك مش بيسمح بربط متاجر هنا. اطلب من المالك أو أدمن، أو اختار مساحة عمل تانية.",
+    "off": "الربط من WordPress لسه مش متاح لمساحة العمل دي. تقدر تربط WooCommerce من الإعدادات › المتاجر.",
+    "brokenTitle": "اللينك ده مش شغال",
+    "broken": "افتح تريك في WordPress بتاعك واضغط اربط بتريك تاني.",
+    "stores": "روح للمتاجر"
   }
 }

@@ -967,6 +967,35 @@ fake = call("GET", "/v1/store-pages/shopper/confirm-link?order=no-such-order", p
 check("the thank-you page's link answers the same for an order that exists and one that doesn't",
       real.status_code == fake.status_code and real.json().get("code") == fake.json().get("code"), f"{real.status_code} {fake.status_code} {real.text[:120]}")
 
+# the WordPress plugin connects with one button: a member approves, the shop's server swaps a one-time code
+wp_ask = {"site": "https://example.com", "return_url": "https://example.com/wp-admin/admin.php?page=trik-woocommerce", "state": "s" * 40, "challenge": "c" * 43}
+r = pcall("POST", "/v1/commerce/woocommerce/plugin/approve", AGENT["token"], A["ws"], wp_ask)
+check("an agent cannot approve the WordPress plugin", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/commerce/woocommerce/plugin/approve", SC_OUT["token"], A["ws"], wp_ask)
+check("IDOR: a non-member cannot approve the plugin for another workspace", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+for evil_back in ["https://evil.example/wp-admin/admin.php?page=trik-woocommerce", "https://example.com@evil.example/wp-admin/admin.php?page=trik-woocommerce",
+                  "https://example.com/wp-admin/admin.php?page=trik-woocommerce&next=//evil.example", "http://example.com/wp-admin/admin.php?page=trik-woocommerce", "javascript:alert(1)"]:
+    r = pcall("POST", "/v1/commerce/woocommerce/plugin/approve", A["token"], A["ws"], {**wp_ask, "return_url": evil_back})
+    check(f"the plugin's code never goes to another address ({evil_back[:44]})", r.status_code == 422 and "trik_code" not in r.text, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/commerce/woocommerce/plugin/approve", A["token"], A["ws"], {**wp_ask, "site": "https://169.254.169.254", "return_url": "https://169.254.169.254/wp-admin/admin.php?page=trik-woocommerce"})
+check("the plugin cannot connect a site on an unsafe address", r.status_code == 422 and "unsafe-url" in r.text, f"{r.status_code} {r.text[:120]}")
+wp_swap = {"code": "x" * 48, "verifier": "v" * 43, "site": "https://example.com", "consumer_key": "ck_" + "a" * 40, "consumer_secret": "cs_" + "b" * 40}
+r = call("POST", "/v1/commerce/woocommerce/plugin/connect", None, None, wp_swap)
+check("a guessed plugin code connects nothing", r.status_code == 404 and "connect-expired" in r.text, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/commerce/woocommerce/plugin/approve", A["token"], A["ws"], wp_ask)
+if r.status_code == 200:  # needs public DNS for example.com
+    back = r.json()["data"]["redirect_url"]
+    code = back.split("trik_code=")[1].split("&")[0]
+    check("approving puts a one-time code in the address, never a key", back.startswith(wp_ask["return_url"] + "&trik_code=") and "trk_live_" not in r.text, r.text[:160])
+    r = call("POST", "/v1/commerce/woocommerce/plugin/connect", None, None, {**wp_swap, "code": code})
+    check("a plugin code is worth nothing without the shop's verifier", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("DELETE", "/v1/store-pages/connection", key)
+r2 = call("GET", "/v1/store-api/ping", key)
+check("a key without pages:write cannot disconnect the store", r.status_code == 403 and r2.status_code == 200, f"{r.status_code} {r2.status_code}")
+r = call("DELETE", "/v1/store-pages/connection", out_pages)
+r2 = call("GET", "/v1/store-pages/summary", pages_key)
+check("the plugin's disconnect ends its own key and nobody else's", r.status_code == 200 and call("GET", "/v1/store-pages/summary", out_pages).status_code == 401 and r2.status_code == 200, f"{r.status_code} {r2.status_code}")
+
 for evil in ["http://example.com/hook", "https://127.0.0.1/hook", "https://169.254.169.254/latest", "https://localhost/hook", "https://10.1.2.3/hook",
              "https://[::ffff:127.0.0.1]/hook", "https://metadata.google.internal/hook"]:
     r = pcall("POST", f"/v1/commerce/stores/{custom}/webhooks", A["token"], A["ws"], {"url": evil, "events": ["order.created"]})

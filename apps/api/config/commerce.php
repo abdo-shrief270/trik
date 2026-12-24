@@ -73,6 +73,8 @@ return [
         'max_response_bytes' => 5 * 1024 * 1024,
         // The "approve Trik in WooCommerce" link (/wc-auth/v1/authorize) works this long.
         'authorize_ttl_seconds' => 1800,
+        // The WordPress plugin's one-time code (connect with one button), 10 minutes at most.
+        'plugin_code_ttl_seconds' => 600,
         'app_name' => env('WOOCOMMERCE_APP_NAME', 'Trik'),
         // The status a confirmed order gets in WooCommerce (write_status).
         'confirmed_status' => env('WOOCOMMERCE_CONFIRMED_STATUS', 'processing'),

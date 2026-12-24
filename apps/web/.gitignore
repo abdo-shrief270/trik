@@ -25,3 +25,6 @@ logs
 
 # Visual checks (pnpm visual): screenshots and reports
 tests/visual/output
+
+# The WordPress plugin's zip, made by the build (nuxt.config.ts)
+public/downloads

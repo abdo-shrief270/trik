@@ -325,6 +325,9 @@ function reconnect(s: Store) {
               <UiInput v-model="woo.secret" dir="ltr" type="password" :label="t('stores.woo.secret')" autocomplete="off" placeholder="cs_…" />
             </template>
           </div>
+          <p class="w-full text-caption text-muted md:ps-9">
+            <a href="/downloads/trik-woocommerce.zip" download class="relative font-medium text-indigo hit-44 hover:underline" data-testid="plugin-download">{{ t('stores.woo.plugin') }}</a> · {{ t('stores.woo.pluginHint') }}
+          </p>
         </form>
         <div v-if="connectorOn('sheets')" class="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3">
           <StoreConnectText platform="sheets" name="Google Sheets" :hint="t('stores.sheetsHint')" />

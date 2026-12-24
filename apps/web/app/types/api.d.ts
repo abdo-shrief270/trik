@@ -5551,6 +5551,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/commerce/woocommerce/plugin/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the WordPress plugin that asks to connect
+         * @description Requires `commerce.stores.manage`. The page `{web}/connect/woocommerce` calls it when the seller approves: an authorization code with PKCE, the plugin being the client. Answers the address to send the browser to: `return_url` with a one-time code (`trik_code`, 10 minutes, one try) and the plugin's own `state` (`trik_state`). `return_url` must be the plugin's page in the admin of the site that asked (`https://<site>/…/wp-admin/admin.php?page=trik-woocommerce`, nothing else): 422 `invalid-return`. The site's address is checked as for `connectWooCommerce` (422 `unsafe-url`). Nothing is connected yet, and no key is in any address. 10 a minute. 404 where `commerce`, `commerce_woocommerce` or `store_pages` is off.
+         */
+        post: operations["approveWooCommercePlugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/woocommerce/plugin/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The shop's server swaps the one-time code for its key
+         * @description Server to server, from the WordPress plugin: nobody is signed in, the code and its verifier are the proof. `consumer_key` / `consumer_secret` are a Read/Write WooCommerce REST key the plugin made for Trik; the store is connected with it as by `connectWooCommerce` (webhooks, products, the last 90 days of orders). The answer has the store API key (`carts:write`, `pages:read`, `pages:write`), once. The key the plugin had before is revoked. A code gets one try: 404 `connect-expired` for a code that is unknown, used, older than 10 minutes, or whose verifier or site is not the one that asked. 403 when the member who approved can no longer connect stores there, 409 `store-connected-elsewhere`. In the audit log (`commerce.plugin_connected`). 20 a minute per address.
+         */
+        post: operations["connectWooCommercePlugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/commerce/sheets/connect": {
         parameters: {
             query?: never;
@@ -6022,6 +6062,26 @@ export interface paths {
          */
         post: operations["storePagesTest"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-pages/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * The plugin was disconnected or deleted in WordPress
+         * @description The key that calls stops working now. When the plugin had connected the store itself (one button), the store is disconnected too, since the plugin takes its WooCommerce key with it; a store connected by hand stays. Only a store API key may: 403 `store-key-only` for any other credential (a platform's session is any member of the store's staff; that store is disconnected in Trik). In the audit log (`commerce.plugin_disconnected`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         */
+        delete: operations["storePagesDisconnect"];
         options?: never;
         head?: never;
         patch?: never;
@@ -35564,6 +35624,98 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    approveWooCommercePlugin: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    site: string;
+                    return_url: string;
+                    state: string;
+                    /** @description base64url(SHA-256(verifier)), without padding */
+                    challenge: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Where to send the browser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uri */
+                            redirect_url: string;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    connectWooCommercePlugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    verifier: string;
+                    site: string;
+                    /** @description The shop's name */
+                    name?: string | null;
+                    consumer_key: string;
+                    consumer_secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Connected */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description Shown once: Trik keeps only its SHA-256 */
+                            key: string;
+                            store: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            };
+                            workspace: {
+                                name: string | null;
+                            };
+                        };
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
     connectGoogleSheets: {
         parameters: {
             query?: never;
@@ -36539,6 +36691,33 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    storePagesDisconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            store_disconnected: boolean;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     storePagesConfirmLink: {
