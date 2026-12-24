@@ -21,7 +21,8 @@ updated: 2026-12-23
 
 1. [البداية مع تريك](./getting-started.md): من حساب جديد إلى أول طلب مؤكَّد.
 2. [الإعداد خطوة بخطوة](./guided-setup.md): الإعداد الموجَّه، وماذا تفعل إذا لم يتصل WhatsApp.
-3. [ربط رقم WhatsApp](./connect-whatsapp.md): عن طريق 360dialog أو Meta Cloud API.
+3. [ربط رقم WhatsApp](./connect-whatsapp.md): عن طريق 360dialog أو Meta Cloud API. ولمن لديه تطبيق خاص به على Meta:
+   [استخدم تطبيق Meta بتاعك](./own-meta-app.md).
 4. [قوالب الرسائل ونافذة الـ 24 ساعة](./message-templates.md): احصل على موافقة Meta على رسالة التأكيد.
 5. [ربط المتجر](./connect-store.md): طلبات Shopify وEasyOrders وWooCommerce وGoogle Sheets ومتجرك الخاص تصل وحدها.
    للمطوّرين: [واجهة المتاجر البرمجية](./custom-store-api.md) و[واجهة تريك البرمجية للمطوّرين](./developer-api.md) (الرسائل ورموز الدخول والـ webhooks وZapier وMake وn8n).

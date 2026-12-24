@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
+import { canUseOwnApp } from '../utils/ownMetaApp'
 import {
   CONFIRMATION_PRESET,
   TEMPLATE_NAME,
@@ -21,6 +22,7 @@ const toast = useToast()
 const { can } = usePermissions()
 const confirm = useConfirm()
 
+const { optIn } = useFeatures()
 const canManage = computed(() => can('whatsapp.numbers.manage'))
 const canTemplates = computed(() => can('whatsapp.templates.view'))
 const canEditTemplates = computed(() => can('whatsapp.templates.manage'))
@@ -43,6 +45,10 @@ const form = reactive({ provider: '360dialog' as Provider, api_key: '', external
 const formErrors = reactive<Record<string, string | undefined>>({})
 const connecting = ref(false)
 const connected = ref<WaNumber | null>(null)
+// a number on the seller's own Meta app: its own dialog (WaOwnApp), for a new number too
+const ownApp = computed(() => optIn('own_meta_app'))
+const ownTarget = ref<string | null>(null)
+const viaOwnApp = computed(() => ownApp.value && form.provider === 'meta_cloud')
 const providers = computed(() => [
   { value: '360dialog', label: t('whatsapp.providers.360dialog') },
   { value: 'meta_cloud', label: t('whatsapp.providers.meta_cloud') },
@@ -56,6 +62,11 @@ function openConnect() {
 }
 
 async function connect() {
+  if (viaOwnApp.value) {
+    connectOpen.value = false
+    ownTarget.value = 'new'
+    return
+  }
   for (const k of Object.keys(formErrors)) formErrors[k] = undefined
   const required = form.provider === '360dialog' ? ['api_key', 'external_id'] : ['external_id', 'waba_id', 'access_token']
   for (const k of required) if (!(form as Record<string, string>)[k]?.trim()) formErrors[k] = t('forms.required')
@@ -212,13 +223,16 @@ const categoryOptions = computed(() => [
       <div v-if="status === 'pending' && !numbers" class="space-y-3 p-6"><UiSkeleton v-for="n in 2" :key="n" class="h-14" /></div>
       <p v-else-if="!(numbers ?? []).length" class="px-4 py-4 text-muted">{{ t('whatsapp.none') }}</p>
       <ul v-else class="mt-4 divide-y divide-line">
+        <li v-if="(numbers ?? []).some((n) => n.needs_own_app)" class="flex flex-col gap-3 px-4 pb-4"><WaOwnAppNotice :numbers="numbers ?? []" :can-manage="canManage" @open="ownTarget = $event" /></li>
         <li v-for="n in numbers" :key="n.id" class="flex flex-wrap items-center gap-3 px-4 py-3">
           <span class="grid size-10 place-items-center rounded-full bg-surface-sunken"><UiIcon name="phone" :size="20" /></span>
-          <div class="min-w-0 flex-1">
+          <div class="min-w-40 flex-1">
             <p class="truncate font-semibold" dir="ltr">{{ label(n) }}</p>
             <p class="truncate text-caption text-muted">{{ [n.verified_name, providerName(n.provider ?? '')].filter(Boolean).join(' · ') }}</p>
           </div>
           <UiChip :tone="CHIP[n.status === 'active' ? 'success' : 'neutral'] ?? 'mute'">{{ t(`whatsapp.status.${n.status === 'active' ? 'active' : 'disconnected'}`) }}</UiChip>
+          <UiChip v-if="n.own_app && n.status === 'active'" :tone="n.own_app.state === 'receiving' ? 'ok' : 'warn'">{{ t(`whatsapp.ownApp.chip.${n.own_app.state}`) }}</UiChip>
+          <UiButton v-if="canManage && ownApp && !n.needs_own_app && canUseOwnApp(n)" variant="ghost" size="sm" data-own-app-open @click="ownTarget = n.id ?? null">{{ t('whatsapp.ownApp.open') }}</UiButton>
           <UiButton v-if="canManage && n.status === 'active'" variant="ghost" size="sm" @click="disconnecting = n">{{ t('whatsapp.disconnect') }}</UiButton>
         </li>
       </ul>
@@ -265,26 +279,28 @@ const categoryOptions = computed(() => [
       </div>
       <form v-else id="wa-connect" class="space-y-5" novalidate @submit.prevent="connect">
         <UiSelect v-model="form.provider" :label="t('whatsapp.provider')" :options="providers" />
-        <p class="text-caption text-muted">{{ t(`whatsapp.help.${form.provider}`) }}</p>
+        <p class="text-caption text-muted">{{ t(viaOwnApp ? 'whatsapp.ownApp.intro.new' : `whatsapp.help.${form.provider}`) }}</p>
         <template v-if="form.provider === '360dialog'">
           <UiInput v-model="form.api_key" :label="t('whatsapp.fields.api_key')" type="password" autocomplete="off" dir="ltr" :error="formErrors.api_key" />
           <UiInput v-model="form.external_id" :label="t('whatsapp.fields.channel_id')" autocomplete="off" dir="ltr" :error="formErrors.external_id" />
         </template>
-        <template v-else>
+        <template v-else-if="!viaOwnApp">
           <UiInput v-model="form.external_id" :label="t('whatsapp.fields.phone_number_id')" inputmode="numeric" autocomplete="off" dir="ltr" :error="formErrors.external_id" />
           <UiInput v-model="form.waba_id" :label="t('whatsapp.fields.waba_id')" inputmode="numeric" autocomplete="off" dir="ltr" :error="formErrors.waba_id" />
           <UiInput v-model="form.access_token" :label="t('whatsapp.fields.access_token')" type="password" autocomplete="off" dir="ltr" :error="formErrors.access_token" />
         </template>
-        <UiInput v-model="form.display_phone_number" :label="t('whatsapp.fields.display')" :hint="t('whatsapp.fields.displayHint')" type="tel" autocomplete="off" dir="ltr" />
+        <UiInput v-if="!viaOwnApp" v-model="form.display_phone_number" :label="t('whatsapp.fields.display')" :hint="t('whatsapp.fields.displayHint')" type="tel" autocomplete="off" dir="ltr" />
       </form>
       <template #footer>
         <UiButton v-if="connected" @click="connectOpen = false">{{ t('whatsapp.done') }}</UiButton>
         <template v-else>
           <UiButton variant="ghost" @click="connectOpen = false">{{ t('ui.cancel') }}</UiButton>
-          <UiButton type="submit" form="wa-connect" :loading="connecting">{{ t('whatsapp.connect') }}</UiButton>
+          <UiButton type="submit" form="wa-connect" :loading="connecting">{{ t(viaOwnApp ? 'whatsapp.ownApp.next' : 'whatsapp.connect') }}</UiButton>
         </template>
       </template>
     </UiModal>
+
+    <WaOwnApp v-if="canManage && ownApp" v-model="ownTarget" :numbers="numbers ?? []" @refresh="refreshNumbers" />
 
     <UiModal v-model="disconnectOpen" size="sm" :title="t('whatsapp.disconnectTitle', { number: disconnecting ? label(disconnecting) : '' })">
       <p >{{ t('whatsapp.disconnectBody') }}</p>

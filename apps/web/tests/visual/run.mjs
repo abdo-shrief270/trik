@@ -249,6 +249,16 @@ async function act(page, job) {
   // WhatsApp setup
   // with room on the plan, start the signup: the mock answers the demo provider (no real provider in a mock)
   if (job.name === 'settings-whatsapp-connect' && job.state === 'wasingle') await click('main [data-connect-start]:not([disabled])')
+  if (job.name === 'settings-whatsapp-own-app') {
+    if (job.state === 'oaneeds') await click('main [data-needs-own-app] button')
+    else { await click('main [data-edit-number]'); await click('[data-own-app-card] [data-own-app-open]') }
+    if (job.state === 'oamanual') await click('[data-own-app-renew]') // the verify token shows once
+  }
+  if (job.name === 'settings-whatsapp-own-app-new') {
+    await click('main [data-own-app-new]')
+    for (const [f, v] of Object.entries({ app_id: '4815162342108', app_secret: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', external_id: '100200300400500', waba_id: '100200300400', access_token: 'EAABsampleTokenForThePicture' })) await page.locator(`[data-own-app=form] input`).nth(['app_id', 'app_secret', 'external_id', 'waba_id', 'access_token'].indexOf(f)).fill(v)
+    await click('dialog[open] button[type=submit]:not([disabled])') // over the plan's numbers it can't be pressed
+  }
   if (job.name === 'settings-whatsapp-edit') await click('main [data-edit-number]')
   if (job.name === 'settings-whatsapp-test-message') { await click('main [data-edit-number]'); await click('main [data-test-message]') }
   if (job.name === 'settings-whatsapp-delete') await click('main [data-delete-template]') // asks first

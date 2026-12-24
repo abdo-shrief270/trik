@@ -108,7 +108,7 @@ abstract class CloudApiProvider implements WhatsAppProvider
                 throw new MediaTooLarge($over, $maxBytes);
             }
             if ($e instanceof ConnectionException) {
-                throw new ProviderRequestFailed('Could not download the media: '.$e->getMessage(), retryable: true, previous: $e);
+                throw new ProviderRequestFailed('Could not download the media: '.self::withoutQuery($e->getMessage()), retryable: true, previous: $e);
             }
             throw $e;
         }
@@ -125,7 +125,7 @@ abstract class CloudApiProvider implements WhatsAppProvider
                 ->attach('file', $body, $filename, ['Content-Type' => $mimeType])
                 ->post($this->mediaPath(), ['messaging_product' => 'whatsapp', 'type' => $mimeType]);
         } catch (ConnectionException $e) {
-            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.$e->getMessage(), retryable: true, previous: $e);
+            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.self::withoutQuery($e->getMessage()), retryable: true, previous: $e);
         }
         if ($response->failed()) {
             throw $this->failure($response);
@@ -203,10 +203,10 @@ abstract class CloudApiProvider implements WhatsAppProvider
             $response = match ($method) {
                 'get' => $client->get($path, $data),
                 'post' => $client->post($path, $data),
-                'delete' => $client->delete($path.($data === [] ? '' : '?'.http_build_query($data))),
+                'delete' => ($data === [] ? $client : $client->withQueryParameters($data))->delete($path),
             };
         } catch (ConnectionException $e) {
-            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.$e->getMessage(), retryable: true, previous: $e);
+            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.self::withoutQuery($e->getMessage()), retryable: true, previous: $e);
         }
 
         if ($response->failed()) {
@@ -216,6 +216,12 @@ abstract class CloudApiProvider implements WhatsAppProvider
         $json = $response->json();
 
         return is_array($json) ? $json : [];
+    }
+
+    /** The HTTP client's messages end with the whole address: its query can hold a proof or a signature. */
+    private static function withoutQuery(string $message): string
+    {
+        return (string) preg_replace('/\?\S*/', '', $message);
     }
 
     protected function failure(Response $response): ProviderRequestFailed

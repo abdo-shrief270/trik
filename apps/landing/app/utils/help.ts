@@ -12,7 +12,7 @@ export const HELP_CATEGORIES = [
   { id: 'customers', guides: ['customers', 'segments', 'deals', 'tasks'] },
   { id: 'campaigns', guides: ['campaigns', 'automations', 'ai-agent', 'chat-links'] },
   { id: 'reports', guides: ['results', 'reports', 'profit', 'ad-results', 'courier-report', 'costs-and-budget'] },
-  { id: 'whatsapp', guides: ['connect-whatsapp', 'message-templates'] },
+  { id: 'whatsapp', guides: ['connect-whatsapp', 'own-meta-app', 'message-templates'] },
   { id: 'store', guides: ['connect-store', 'custom-store-api', 'developer-api'] },
   { id: 'team', guides: ['team-and-roles', 'team-and-hours', 'live-team', 'quality-and-targets', 'workspace-settings', 'billing', 'features', 'audit-log'] },
   { id: 'privacy', guides: ['account-security', 'privacy-requests', 'get-support'] },

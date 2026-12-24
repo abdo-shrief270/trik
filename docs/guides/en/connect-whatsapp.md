@@ -77,16 +77,12 @@ valid for 60 minutes.
 
 ## Connect a number with the Meta Cloud API
 
-1. In Meta for Developers, open your app › **WhatsApp** › **API setup**. Copy the phone number id and the WhatsApp
-   Business Account id, and create a permanent access token from a system user.
-2. In Trik, go to **Settings** › **WhatsApp** › **Connect a number**.
-3. In **Provider**, choose **Meta Cloud API (advanced)**.
-4. Fill in **Phone number id**, **WhatsApp Business Account id** and **Access token**, and optionally
-   **Phone number (optional)**.
-5. Choose **Connect a number**.
-6. Trik shows a callback URL. Choose **Copy**, then in your Meta app › **WhatsApp** › **Configuration**, set it as the
-   callback URL. Without this step, customer messages and button taps never reach Trik.
-7. Choose **Done**.
+For a business with its own app on Meta for Developers. The whole way, step by step, is in
+[Use your own Meta app](./own-meta-app.md): the app's id and secret, the permanent token, and how to see that replies arrive.
+
+Where that isn't on for your workspace yet, **Settings** › **WhatsApp** › **Connect a number** › **Meta Cloud API (advanced)** takes only the
+**Phone number id**, the **WhatsApp Business Account id** and the **Access token**: the number sends, but customers' replies and button taps don't reach
+Trik. Ask support to turn it on.
 
 ## Check that messages arrive
 
@@ -280,8 +276,8 @@ It is already in the list. Nothing to do.
 
 ### Customers write but nothing shows in the Inbox (Meta Cloud API)
 
-The callback URL is missing or wrong in your Meta app. Set it again in **WhatsApp** › **Configuration** of your Meta app.
-If you lost the URL, disconnect the number and connect it again: Trik shows it again after connecting.
+Trik needs your Meta app's id and secret to accept what the app sends. If the number shows **can't receive messages yet**, choose
+**Add the details**. Otherwise see "Still waiting for the first message" in [Use your own Meta app](./own-meta-app.md).
 
 ### "Nothing came back yet"
 
@@ -295,6 +291,7 @@ Your role can't manage numbers. Ask an owner or admin. Where **Connect WhatsApp*
 
 ## Related guides
 
+- [Use your own Meta app](./own-meta-app.md)
 - [Set up step by step](./guided-setup.md)
 - [Message templates](./message-templates.md)
 - [Confirmation rules](./confirmation-rules.md)

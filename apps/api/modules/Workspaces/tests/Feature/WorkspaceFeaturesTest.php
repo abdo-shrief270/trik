@@ -50,7 +50,9 @@ it('lists every feature for any member, by the server defaults', function (): vo
             // the UI refresh's seller APIs: the notifications feed and the command bar, the same
             'notifications' => true, 'command_bar' => true, 'order_exports' => true, 'customer_pages' => true,
             // Trik's pages inside a store: the same
-            'store_pages' => true]);
+            'store_pages' => true,
+            // a number on the seller's own Meta app: the same
+            'own_meta_app' => true]);
 });
 
 it('agrees with the routes it hides, and follows an HQ override at once', function (): void {

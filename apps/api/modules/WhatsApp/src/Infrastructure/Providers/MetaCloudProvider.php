@@ -15,8 +15,9 @@ use Modules\WhatsApp\Domain\NumberInfo;
 use Modules\WhatsApp\Domain\Provider;
 
 /**
- * Meta Cloud API through Trik's own Meta app (after Tech Provider approval, #336).
- * externalId is the phone_number_id; the access token is the business integration token.
+ * Meta Cloud API: through Trik's own Meta app (after Tech Provider approval, #336; the access token is the business
+ * integration token), or the seller's own (OwnMetaApp; a system user's token, sent with `appsecret_proof`).
+ * externalId is the phone_number_id.
  */
 final class MetaCloudProvider extends CloudApiProvider
 {
@@ -129,7 +130,22 @@ final class MetaCloudProvider extends CloudApiProvider
         $base = rtrim((string) config('whatsapp.providers.meta_cloud.graph_url', 'https://graph.facebook.com'), '/')
             .'/'.config('whatsapp.providers.meta_cloud.graph_version', 'v24.0');
 
-        return $this->base($this->http->baseUrl($base)->withToken($this->number->credential('access_token')));
+        $request = $this->http->baseUrl($base)->withToken($this->number->credential('access_token'));
+        $proof = $this->number->credentials['appsecret_proof'] ?? '';
+
+        return $this->base($proof === '' ? $request : $request->withQueryParameters(['appsecret_proof' => $proof]));
+    }
+
+    /** Meta quotes a malformed token in its message, which is kept on the message and the number: never the token itself. */
+    protected function failure(Response $response): ProviderRequestFailed
+    {
+        $e = parent::failure($response);
+        $token = $this->number->credentials['access_token'] ?? '';
+        if ($token === '' || ! str_contains($e->getMessage(), $token)) {
+            return $e;
+        }
+
+        return new ProviderRequestFailed(str_replace($token, '[hidden]', $e->getMessage()), $e->retryable, $e->httpStatus, $e->providerCode, null, $e->retryAfter);
     }
 
     protected function messagesPath(): string

@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  *  - creates monthly partitions three months ahead
  *  - drops raw webhook partitions past retention
  *  - prunes inbound de-duplication keys past the redelivery window
+ *  - drops sellers' own Meta apps (their secrets) that no connected number uses: normally gone with the number, left only
+ *    by a release that didn't know them (a rollback)
  *  - warns when rows landed in a default partition (maintenance fell behind)
  */
 final class MaintainCommand extends Command
@@ -23,6 +25,11 @@ final class MaintainCommand extends Command
     protected $description = 'Create WhatsApp partitions ahead, drop expired ones, prune de-duplication keys';
 
     public const TABLES = ['whatsapp_webhook_events', 'whatsapp_messages', 'whatsapp_broadcast_sends'];
+
+    public const string DROP_UNUSED_APPS = <<<'SQL'
+        delete from whatsapp_meta_apps a where a.updated_at < now() - interval '1 day'
+          and not exists (select 1 from whatsapp_numbers n where n.meta_app_id = a.id and n.status = 'active')
+        SQL;
 
     public function handle(Shards $shards): int
     {
@@ -49,6 +56,8 @@ final class MaintainCommand extends Command
                     [$days],
                 );
             } while ($deleted === 10000);
+
+            DB::connection($connection)->delete(self::DROP_UNUSED_APPS);
         }
 
         return self::SUCCESS;

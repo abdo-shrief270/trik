@@ -4081,6 +4081,167 @@
       "useOne": "Use this: {name}",
       "useTitle": "Use: {name}",
       "useBody": "Trik saves it as a draft. You can change the wording before you send it for approval."
+    },
+    "ownApp": {
+      "open": "Meta app",
+      "card": "Your own Meta app",
+      "cardMove": "Advanced: this number can send and receive through a Meta app your business owns.",
+      "manage": "App details",
+      "next": "Next",
+      "offer": "Your business has its own Meta app?",
+      "offerAction": "Connect through your own Meta app (advanced)",
+      "titles": {
+        "new": "Connect through your own Meta app",
+        "add": "Add your Meta app's details",
+        "change": "Change your Meta app's details",
+        "move": "Move this number to your own Meta app"
+      },
+      "titleOf": "Your Meta app · {number}",
+      "intro": {
+        "new": "For a business that made its own app on Meta for Developers and has its number there. Paste its details and Trik checks them with Meta.",
+        "add": "This number sends, but customers' replies don't reach Trik. Add your app's id and secret, and they will.",
+        "change": "Fill in only what changed. A new secret counts for every number on this app.",
+        "move": "The number, its conversations and its settings stay as they are. Messages to it come through your app from then on."
+      },
+      "guide": "The guide, step by step",
+      "fields": {
+        "app_id": "App ID",
+        "app_secret": "App secret",
+        "external_id": "Phone number ID",
+        "waba_id": "WhatsApp Business Account ID",
+        "access_token": "Access token",
+        "pin": "Six-digit PIN"
+      },
+      "where": {
+        "app_id": "Your app › App settings › Basic.",
+        "app_secret": "The same page: press Show, then copy.",
+        "external_id": "Your app › WhatsApp › API Setup. It is not the phone number itself.",
+        "waba_id": "The same page, under the phone number ID.",
+        "access_token": "Business settings › System users: a token with no end date and both WhatsApp permissions.",
+        "pin": "Choose any six digits and keep them, or type the PIN this number already has. Trik uses it once and doesn't keep it."
+      },
+      "keep": "Leave it empty to keep the one Trik has.",
+      "format": "This doesn't look right. Copy it again, without spaces.",
+      "check": "Check this one.",
+      "promise": "The secret and the token are kept encrypted and never shown again. If this app already sends this account's messages to another tool, they come to Trik instead.",
+      "connect": "Check and connect",
+      "save": "Check and save",
+      "saved": "Saved. Meta accepted the details.",
+      "full": "You have reached your numbers limit",
+      "change": "Change details",
+      "renew": "New verify token",
+      "appId": "App ID",
+      "callbackUrl": "Callback URL",
+      "verifyToken": "Verify token",
+      "steps": {
+        "details": "Meta accepted your app's details",
+        "address": "Your app sends its messages to Trik",
+        "addressTodo": "One step is left in your Meta app",
+        "waiting": "Waiting for the first message",
+        "waitingHint": "Send a WhatsApp message to this number from your own phone. This turns green when it arrives.",
+        "receiving": "Messages arrive"
+      },
+      "manual": {
+        "title": "Set it in your Meta app",
+        "why": "Meta didn't let Trik set the address, so you paste it once.",
+        "ifNothing": "Nothing arrives? Set it by hand",
+        "1": "In your app, open WhatsApp › Configuration and press Edit next to Webhook.",
+        "2": "Paste the callback URL and the verify token, then press Verify and save.",
+        "3": "Under Webhook fields, turn on messages. Then make sure the app is Live.",
+        "once": "The verify token is shown only now. If you lose it, make a new one.",
+        "hidden": "The verify token was shown once. Need it? Press New verify token."
+      },
+      "tokenEnds": "The access token ends on {date}",
+      "tokenEndsBody": "Sending stops that day. Make a token with no end date in Business settings, then change it here.",
+      "chip": {
+        "receiving": "Messages arrive",
+        "waiting": "Waiting for a message",
+        "missing": "Can't receive yet"
+      },
+      "missing": {
+        "title": "{number} can't receive messages yet",
+        "body": "It sends, but replies and button taps don't reach Trik: your Meta app's ID and secret are missing.",
+        "ask": "It sends, but replies don't reach Trik. Ask the workspace's owner or admin to add the Meta app's details.",
+        "action": "Add the details"
+      },
+      "errors": {
+        "own-app-secret-wrong": {
+          "title": "The app ID and the secret don't match",
+          "fix": "Copy both again from App settings › Basic, from the same app."
+        },
+        "own-app-token-invalid": {
+          "title": "This access token doesn't work",
+          "fix": "It ended or was removed. Make a new one in Business settings › System users."
+        },
+        "own-app-token-other-app": {
+          "title": "This token belongs to another app",
+          "fix": "When you make the token, choose the same app whose ID you pasted here."
+        },
+        "own-app-token-temporary": {
+          "title": "This is a temporary token",
+          "fix": "It ends within two days. Make one with no end date in Business settings › System users."
+        },
+        "own-app-token-permissions": {
+          "title": "The token misses a permission",
+          "fix": "Make the token again and tick: {missing}."
+        },
+        "own-app-account-not-found": {
+          "title": "The token can't open this WhatsApp account",
+          "fix": "Check the WhatsApp Business Account ID. If it is right, give the system user full control of that account, then make the token again."
+        },
+        "own-app-number-not-in-account": {
+          "title": "This number isn't in this WhatsApp account",
+          "fix": "Copy the phone number ID and the account ID again from API Setup, with your own number chosen, not the test number."
+        },
+        "own-app-number-not-registered": {
+          "title": "This number isn't registered yet",
+          "fix": "Choose a six-digit PIN below and try again: Trik registers it for you."
+        },
+        "own-app-pin-wrong": {
+          "title": "This number has another PIN",
+          "fix": "Type the PIN it already has. Forgot it? Turn off two-step verification in WhatsApp Manager, then choose a new one."
+        },
+        "own-app-pin-wait": {
+          "title": "Meta asks for a pause",
+          "fix": "The number was tried too many times. Wait a few hours, then try again."
+        },
+        "own-app-number-not-verified": {
+          "title": "The number isn't verified yet",
+          "fix": "In WhatsApp Manager, verify it with the code Meta sends by SMS or call. Then come back."
+        },
+        "own-app-register-failed": {
+          "title": "Meta didn't register the number",
+          "fix": "Open WhatsApp Manager and look for a warning on the number, then try again."
+        },
+        "own-app-number-refused": {
+          "title": "Meta didn't give the number's details",
+          "fix": "Check that the system user has full control of the WhatsApp account, then make the token again."
+        },
+        "own-app-number-other-phone": {
+          "title": "This ID belongs to another phone",
+          "fix": "Copy the ID of this same number. To add a different one, connect it as a new number."
+        },
+        "own-app-account-elsewhere": {
+          "title": "Another Trik workspace gets this account's messages",
+          "fix": "Meta sends an account's messages to one address per app. Connect the number in that workspace, or use another Meta app here."
+        },
+        "own-app-meta-unavailable": {
+          "title": "Meta didn't answer",
+          "fix": "Nothing was saved. Try again in a minute."
+        },
+        "number-already-connected": {
+          "title": "This number is already here",
+          "fix": "Find it in your numbers list, or copy the ID of the other number."
+        },
+        "number-connected-elsewhere": {
+          "title": "This number is in another Trik workspace",
+          "fix": "Disconnect it there first, then connect it here."
+        },
+        "number-connect-in-progress": {
+          "title": "This number is being connected right now",
+          "fix": "Wait a moment, then try again."
+        }
+      }
     }
   },
   "suspended": {
@@ -11905,6 +12066,7 @@
       "commerce_woocommerce": "WooCommerce",
       "commerce_sheets": "Google Sheets orders",
       "commerce_custom": "Custom store API",
+      "own_meta_app": "Your own Meta app",
       "store_pages": "Trik inside your store",
       "risk": "Refusal risk score",
       "risk_actions": "Risk actions",
@@ -11951,6 +12113,7 @@
       "commerce_woocommerce": "Orders from your WooCommerce store",
       "commerce_sheets": "Orders from a spreadsheet",
       "commerce_custom": "Orders from your own site",
+      "own_meta_app": "Connect a number through a Meta app your business owns",
       "store_pages": "Trik's page in WordPress or Shopify, and Confirm on WhatsApp after checkout",
       "risk": "A score per order for how likely it is to be refused",
       "risk_actions": "What to do above your limit",

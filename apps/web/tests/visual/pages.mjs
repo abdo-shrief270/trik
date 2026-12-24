@@ -36,7 +36,7 @@ export const WEB = [
   // WhatsApp setup (#48, #52–#54, #267, #268): the numbers with their health, the return from the provider (its
   // states are below), a number's settings, the templates, the editor (new, and a rejected one), the library
   ['settings-whatsapp-return', `/settings/whatsapp?state=${WA_STATE}&client=cl_demo&channels=[ch_demo]`], ['settings-whatsapp-forged', '/settings/whatsapp?state=someone-elses-state&client=cl_x&channels=[ch_x]'],
-  ['settings-whatsapp-connect', '/settings/whatsapp?connect=1'], ['settings-whatsapp-edit', '/settings/whatsapp'], ['settings-whatsapp-test-message', '/settings/whatsapp'],
+  ['settings-whatsapp-connect', '/settings/whatsapp?connect=1'], ['settings-whatsapp-own-app', '/settings/whatsapp'], ['settings-whatsapp-own-app-new', '/settings/whatsapp?connect=1'], ['settings-whatsapp-edit', '/settings/whatsapp'], ['settings-whatsapp-test-message', '/settings/whatsapp'],
   ['settings-whatsapp-templates', '/settings/whatsapp?tab=templates'], ['settings-whatsapp-template-new', '/settings/whatsapp?tab=templates&template=new'], ['settings-whatsapp-template-invalid', '/settings/whatsapp?tab=templates&template=new'],
   ['settings-whatsapp-template-rejected', `/settings/whatsapp?tab=templates&template=${waTemplateId('winter_offer_ar')}`],
   ['settings-whatsapp-delete', '/settings/whatsapp?tab=templates'], ['settings-whatsapp-library', '/settings/whatsapp?tab=library'], ['settings-whatsapp-library-use', '/settings/whatsapp?tab=library'],
@@ -131,6 +131,9 @@ export const WEB_STATES = {
   // the stores feature is off (production's default): Home's setup checklist has no store step, nor the guided setup
   nostores: ['home', 'setup'],
   wasingle: ['settings-whatsapp', 'inbox', 'settings-whatsapp-connect'],
+  // the seller's own Meta app: details missing, waiting for the first message, the address to paste, arrived, a token that ends, refused, and on the older page
+  oaneeds: ['settings-whatsapp', 'settings-whatsapp-own-app'], oamanual: ['settings-whatsapp-own-app'], oagreen: ['settings-whatsapp-own-app', 'settings-whatsapp-edit'], oaends: ['settings-whatsapp-own-app'],
+  oarefused: ['settings-whatsapp-own-app-new'], oaoldneeds: ['settings-whatsapp'],
   waconnecting: ['settings-whatsapp-return'],
   wafailed: ['settings-whatsapp-return'],
   walimit: ['settings-whatsapp-return'],

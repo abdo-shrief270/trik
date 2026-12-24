@@ -424,6 +424,10 @@ const WA_NUMBERS = [
   { id: WA_NUMBER(1), provider: '360dialog', external_id: 'ch_support', waba_id: '100200300400', display_phone_number: '+20 11 5550 1234', verified_name: 'بيت القطن - خدمة العملاء', status: 'active', capabilities: ['templates'], webhook_url: 'https://api.example.test/webhooks/whatsapp/demo2', label: 'خدمة العملاء', color: '#0F7B74', default_team_id: null, test: false, webhook_verified_at: null, health: WA_HEALTH[1], recent_alerts: 2 },
   { id: WA_NUMBER(2), provider: 'lab', external_id: 'lab_test', waba_id: null, display_phone_number: '+20 10 0000 0001', verified_name: null, status: 'active', capabilities: ['templates'], webhook_url: '', label: 'Test number', color: '#5B6170', default_team_id: null, test: true, webhook_verified_at: ago(40), health: {}, recent_alerts: 0 },
 ]
+// a number on the seller's own Meta app, in the states its dialog shows; `oaneeds`: connected before the app's details were asked for
+const OWN_APP = { app_id: '4815162342108', callback_url: 'https://api.example.test/webhooks/whatsapp/meta_app/0193f0aa-5c1e-7b52-9a77-3f1f6a2f9c11', state: 'waiting', callback: 'automatic', callback_error: null, callback_confirmed_at: null, verified_at: null, token_expires_at: null }
+const WA_OWN = (state) => ({ ...WA_NUMBERS[0], provider: 'meta_cloud', external_id: '100200300400500', webhook_verified_at: state === 'oagreen' ? ago(1) : null, needs_own_app: state.endsWith('needs'),
+  own_app: state.endsWith('needs') ? null : { ...OWN_APP, ...(state === 'oagreen' ? { state: 'receiving', verified_at: ago(1), callback_confirmed_at: ago(1) } : {}), ...(state === 'oamanual' ? { callback: 'manual', callback_error: 'app' } : {}), ...(state === 'oaends' ? { token_expires_at: new Date(Date.now() + 9 * 86_400_000).toISOString() } : {}) } })
 const WA_FULL_HEALTH = [
   { number_id: WA_NUMBER(0), test: false, error: null, ...WA_HEALTH[0], tier_usage: { tier: 'TIER_10K', limit: 10000, used: 1240, share: 0.124 }, messages_per_second: 80, alerts: [] },
   {
@@ -487,6 +491,11 @@ function whatsappPack(pathname, method, state, url) {
   const ok = (data, status = 200, meta) => ({ status, body: meta ? { data, meta } : { data } })
   const problem = (status, code, extra = {}) => ({ status, body: { type: 'about:blank', title: code, status, code, ...extra } })
   const numbers = blank ? [] : WA_NUMBERS.map((n, i) => ({ ...n, default_team_id: i === 0 ? TEAMS[0].id : i === 1 ? TEAMS[1].id : null }))
+  if (state?.startsWith('oa')) {
+    if (method === 'GET' && pathname === '/whatsapp/numbers') return ok([WA_OWN(state)], 200, { limit: { used: 1, limit: 2, plan: 'Growth', source: 'plan' } })
+    if (pathname === '/whatsapp/numbers' && state === 'oarefused') return problem(422, 'own-app-token-permissions', { missing: ['whatsapp_business_management'] })
+    if (/\/own-app(\/callback)?$/.test(pathname)) return ok({ ...WA_OWN(state), verify_token: 'Demo'.padEnd(40, '7') })
+  }
   if (pathname === '/whatsapp/numbers' && method === 'GET') {
     const list = state === 'wasingle' || state === 'waconnected' ? numbers.slice(0, 1).map((n) => ({ ...n, webhook_verified_at: state === 'waconnected' ? null : n.webhook_verified_at })) : numbers
     const used = list.filter((n) => !n.test).length
@@ -851,7 +860,7 @@ function sellerHandlers(state, locale = 'ar') {
     // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
     '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...SETTINGS_REFRESH_PERMS, ...INBOX_PERMS, ...ORDER_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs|profit|couriers\.scorecard|team\.(supervision|quality|targets|commission))\b/.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, command_bar: true, customer_pages: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, store_pages: true, whatsapp_onboarding: state !== 'walegacy',
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, command_bar: true, customer_pages: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, store_pages: true, own_meta_app: true, whatsapp_onboarding: state !== 'walegacy' && !state?.startsWith('oaold'),
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
       confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true,
       // orders and home: the catalogue picker
@@ -1747,7 +1756,7 @@ function roundTwo(pathname, method, state, url) {
  * `featureoff` (Campaigns is not turned on for the workspace), `collision` (a teammate is typing, and a reply meets
  * 409 conversation-changed), `walegacy` (Connect WhatsApp is not turned on: the old WhatsApp settings), `waconnecting` /
  * `wafailed` / `walimit` / `waconnected` (the return from the provider: still connecting, refused, over the plan,
- * connected), `wasingle` (one number), `nostores` (the stores feature is off, confirmations not turned on yet), `down` (nothing answers: no session) and `updating` (503 to everything). `locale` is the signed-in person's language.
+ * connected), `wasingle` (one number), `oaneeds` / `oawait` / `oamanual` / `oagreen` / `oaends` / `oarefused` (a number on the seller's own Meta app; `oaold…`: on the older page), `nostores` (the stores feature is off, confirmations not turned on yet), `down` (nothing answers: no session) and `updating` (503 to everything). `locale` is the signed-in person's language.
  */
 export async function mockApi(page, app, state = 'data', locale = 'ar') {
   const hand = app === 'web' ? sellerHandlers(state, locale) : staffHandlers()

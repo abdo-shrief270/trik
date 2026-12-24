@@ -401,7 +401,7 @@ export interface paths {
         put?: never;
         /**
          * Connect a number with provider credentials (pilot onboarding)
-         * @description Connects a number with the provider credentials from onboarding: a 360dialog API key and channel id, or a Meta Cloud phone number id, WABA id and access token. Trik registers the webhook where the provider allows it (360dialog); for Meta Cloud, set `webhook_url` in the Meta dashboard. Connecting a number this workspace disconnected brings it back, with its history. 409 `number-already-connected` (here, active) or `number-connected-elsewhere` (another workspace: disconnect it there first); 422 `provider-rejected` when the provider refuses the credentials. Over the number limit: 402 `plan-number-limit` (the plan's numbers, where billing is on) or 409 `number-limit` (#267). Requires the `whatsapp.numbers.manage` permission in the workspace. 409 `number-connect-in-progress` when another request connects the same number at the same moment.
+         * @description Connects a number with the provider credentials from onboarding: a 360dialog API key and channel id, or a Meta Cloud phone number id, WABA id and access token. Trik registers the webhook where the provider allows it (360dialog); for a Meta number on Trik's own app the shared address is already set. With `credentials.app_id` and `app_secret` (feature `own_meta_app`) the number is on the seller's own Meta app: Trik checks everything with Meta, sets the app's callback address where Meta allows it, and answers `own_app` and `verify_token`. 422 with a stable code: `own-app-secret-wrong`, `own-app-token-invalid`, `own-app-token-other-app`, `own-app-token-temporary`, `own-app-token-permissions` (with `missing`), `own-app-account-not-found`, `own-app-number-not-in-account`, `own-app-number-not-registered` (send `pin`), `own-app-pin-wrong`, `own-app-pin-wait`, `own-app-number-not-verified`, `own-app-register-failed`, `own-app-number-refused`; 503 `own-app-meta-unavailable`. Nothing is saved then. At most 30 checks an hour per workspace (429). Connecting a number this workspace disconnected brings it back, with its history. 409 `number-already-connected` (here, active) or `number-connected-elsewhere` (another workspace: disconnect it there first) or `own-app-account-elsewhere` (another workspace receives this account through the same app); 422 `provider-rejected` when the provider refuses the credentials. Over the number limit: 402 `plan-number-limit` (the plan's numbers, where billing is on) or 409 `number-limit` (#267). Requires the `whatsapp.numbers.manage` permission in the workspace. 409 `number-connect-in-progress` when another request connects the same number at the same moment.
          */
         post: operations["connectNumber"];
         delete?: never;
@@ -2016,6 +2016,46 @@ export interface paths {
          * @description Only the fields sent change (#267). `default_team_id` must be a team of this workspace (422 otherwise); new conversations on the number start with it. `catalog_id`: the Meta commerce catalogue product cards are sent from (#66). Audited (`whatsapp.number_updated`). Requires the `whatsapp.numbers.manage` permission in the workspace.
          */
         patch: operations["updateNumber"];
+        trace?: never;
+    };
+    "/whatsapp/numbers/{number}/own-app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put a number on the seller's own Meta app, or replace its token or secret
+         * @description Feature `own_meta_app` (404 without it). Trik checks the details with Meta, saves them encrypted and sets the callback address; the number, its conversations and its settings stay the same. A number that moves from Trik's own app keeps receiving there until its own app delivers. 422 with a stable code: `own-app-secret-wrong`, `own-app-token-invalid`, `own-app-token-other-app`, `own-app-token-temporary`, `own-app-token-permissions` (with `missing`), `own-app-account-not-found`, `own-app-number-not-in-account`, `own-app-number-not-registered` (send `pin`), `own-app-pin-wrong`, `own-app-pin-wait`, `own-app-number-not-verified`, `own-app-register-failed`, `own-app-number-refused`; 503 `own-app-meta-unavailable`. Nothing is saved then. At most 30 checks an hour per workspace (429). Also 422 `own-app-number-other-phone` and `own-app-unsupported`, 409 `number-disconnected`, `number-already-connected`, `number-connected-elsewhere`, `own-app-account-elsewhere` (another workspace receives this account through the same app), `number-connect-in-progress`. Audited (`whatsapp.own_app_updated`, never the values). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        put: operations["updateNumberOwnApp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/numbers/{number}/own-app/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A new verify token for the number's own Meta app
+         * @description Feature `own_meta_app` (404 without it). Makes a new verify token (the old one stops; deliveries go on) and tries to set the callback address at Meta again. 409 `own-app-missing` when the number has no app of its own. Audited (`whatsapp.own_app_callback_renewed`). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        post: operations["renewNumberOwnAppCallback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/overview": {
@@ -12040,6 +12080,10 @@ export interface components {
             recent_alerts?: number;
             /** @description The Meta commerce catalogue linked to the number's WABA: product cards are sent from it (#66). */
             catalog_id?: string | null;
+            /** @description The seller's own Meta app, or null: Trik's app or another provider */
+            own_app?: components["schemas"]["OwnMetaApp"] | null;
+            /** @description Connected by hand on Meta's Cloud API without its app's details, and nothing ever arrived: it sends, and receives only after `PUT /whatsapp/numbers/{number}/own-app` */
+            needs_own_app?: boolean;
         };
         Template: {
             id?: string | null;
@@ -16749,6 +16793,10 @@ export interface components {
             /** @description The send rate Trik keeps to for this number (#330) */
             messages_per_second?: number;
             alerts?: components["schemas"]["NumberAlert"][];
+            /** @description The seller's own Meta app, or null: Trik's app or another provider */
+            own_app?: components["schemas"]["OwnMetaApp"] | null;
+            /** @description Connected by hand on Meta's Cloud API without its app's details, and nothing ever arrived: it sends, and receives only after `PUT /whatsapp/numbers/{number}/own-app` */
+            needs_own_app?: boolean;
         } & components["schemas"]["NumberHealthSummary"];
         /** @description Numbers connected (test numbers excluded) against the limit: the plan's `numbers` where billing is on, else Trik's ceiling */
         NumberLimitUsage: {
@@ -21028,6 +21076,47 @@ export interface components {
             chat_url?: string;
             can_send_again?: boolean;
         };
+        /** @description The seller's own Meta app a number is on (feature `own_meta_app`). Never its secret, token or verify token. */
+        OwnMetaApp: {
+            /** @description Meta's id of the app */
+            app_id: string;
+            /**
+             * Format: uri
+             * @description This app's own webhook address: only deliveries signed with its secret, for this workspace's numbers on it, are accepted there
+             */
+            callback_url: string;
+            /**
+             * @description `receiving` from the first signed delivery that names the number
+             * @enum {string}
+             */
+            state: "waiting" | "receiving";
+            /**
+             * @description `automatic`: Trik set the address at Meta. `manual`: the seller pastes the address and the verify token in the app
+             * @enum {string}
+             */
+            callback: "automatic" | "manual";
+            /**
+             * @description Why it is manual: `app` (in the app's dashboard) or `account` (the WhatsApp Business Account did not take the address)
+             * @enum {string|null}
+             */
+            callback_error?: "app" | "account" | null;
+            /**
+             * Format: date-time
+             * @description When Meta last confirmed the address with the verify token
+             */
+            callback_confirmed_at?: string | null;
+            /** Format: date-time */
+            verified_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the access token ends, as Meta said; null when it has no end
+             */
+            token_expires_at?: string | null;
+        };
+        WhatsAppNumberSetup: components["schemas"]["WhatsAppNumber"] & {
+            /** @description Made by Trik for the app's webhook settings. Only in this answer, and null once Meta confirmed the address; `POST …/own-app/callback` makes a new one */
+            verify_token?: string | null;
+        };
     };
     responses: {
         /** @description Bad request */
@@ -22066,6 +22155,12 @@ export interface operations {
                     credentials: {
                         api_key?: string;
                         access_token?: string;
+                        /** @description The seller's own Meta app (feature `own_meta_app`), with `app_secret` */
+                        app_id?: string;
+                        /** @description App settings › Basic › App secret. Kept encrypted, never answered */
+                        app_secret?: string;
+                        /** @description Six digits, only when Meta says the number isn't registered (`own-app-number-not-registered`): Trik registers it with this two-step PIN and doesn't keep it */
+                        pin?: string | null;
                     };
                 };
             };
@@ -22078,7 +22173,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["WhatsAppNumber"];
+                        data: components["schemas"]["WhatsAppNumberSetup"];
                     };
                 };
             };
@@ -22096,6 +22191,16 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description Meta did not answer (`own-app-meta-unavailable`): nothing was saved */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listTemplates: {
@@ -26335,6 +26440,113 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    updateNumberOwnApp: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The Meta app */
+                    app_id?: string | null;
+                    /** @description App settings › Basic › App secret. Kept encrypted, never answered */
+                    app_secret?: string | null;
+                    /** @description A system user's token with `whatsapp_business_messaging` and `whatsapp_business_management`. Kept encrypted, never answered */
+                    access_token?: string | null;
+                    /** @description The WhatsApp Business Account */
+                    waba_id?: string | null;
+                    /** @description The phone number id (only when the number moves from 360dialog; it must be the same phone) */
+                    external_id?: string | null;
+                    /** @description Six digits, only when Meta says the number isn't registered (`own-app-number-not-registered`): Trik registers it with this two-step PIN and doesn't keep it */
+                    pin?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The number, with its app and the verify token */
+            200: {
+                headers: {
+                    /** @description `no-store` */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsAppNumberSetup"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description Meta did not answer (`own-app-meta-unavailable`): nothing was saved */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    renewNumberOwnAppCallback: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The number, with its app and the new verify token */
+            200: {
+                headers: {
+                    /** @description `no-store` */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsAppNumberSetup"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description Meta did not answer (`own-app-meta-unavailable`): nothing was saved */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     adminOverview: {

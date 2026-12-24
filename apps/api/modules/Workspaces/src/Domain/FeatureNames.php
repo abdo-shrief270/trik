@@ -23,6 +23,7 @@ final class FeatureNames
         'commerce_woocommerce' => ['en' => 'WooCommerce', 'ar' => 'ووكومرس'],
         'commerce_sheets' => ['en' => 'Google Sheets orders', 'ar' => 'طلبات جوجل شيتس'],
         'commerce_custom' => ['en' => 'Custom store API', 'ar' => 'ربط متجر مخصص'],
+        'own_meta_app' => ['en' => 'Your own Meta app', 'ar' => 'تطبيق Meta بتاعك'],
         'store_pages' => ['en' => 'Trik inside your store', 'ar' => 'تريك جوه متجرك'],
         'risk' => ['en' => 'Refusal risk score', 'ar' => 'درجة خطر الرفض'],
         'risk_actions' => ['en' => 'Risk actions', 'ar' => 'إجراءات الخطر'],

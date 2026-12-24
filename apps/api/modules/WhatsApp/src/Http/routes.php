@@ -29,6 +29,12 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('what
         Route::post('health', [NumberController::class, 'refreshHealth'])->middleware('can:whatsapp.numbers.manage')->name('numbers.health.refresh');
         // a health alert hidden for the caller only (stored server-side)
         Route::post('alerts/{alert}/dismiss', [NumberController::class, 'dismissAlert'])->whereUuid('alert')->middleware('can:whatsapp.numbers.view')->name('numbers.alerts.dismiss');
+        // the seller's own Meta app: added, replaced (token, secret) or moved to; a new verify token. No idempotency keys: a
+        // repeat changes nothing, and the stored answer would keep the verify token
+        Route::middleware(['can:whatsapp.numbers.manage', 'feature:own_meta_app'])->group(function (): void {
+            Route::put('own-app', [NumberController::class, 'updateOwnApp'])->name('numbers.own-app.update');
+            Route::post('own-app/callback', [NumberController::class, 'renewOwnAppCallback'])->name('numbers.own-app.callback');
+        });
         Route::post('test-message', [NumberController::class, 'testMessage'])->middleware(['can:whatsapp.numbers.manage', 'idempotency:required'])->name('numbers.test-message');
     });
 
