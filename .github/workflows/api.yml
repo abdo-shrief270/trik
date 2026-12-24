@@ -1,5 +1,7 @@
 name: API
 
+# About five minutes: every part runs at the same time on its own machine. The whole suite runs three times (one
+# PostgreSQL, reads on a replica, two shards), each time cut into 12 groups on 3 machines (.github/scripts/api-tests.sh).
 on:
   pull_request:
     paths:
@@ -7,11 +9,13 @@ on:
       - "tests/security/**"
       - "packages/contracts/**"
       - "infra/docker/replica/**"
-      # the check and shards jobs run production's Redis pair from these
+      # the single and shards layouts run production's Redis pair from these
       - "infra/docker/redis/**"
       - "infra/production/compose.yml"
       - "infra/ansible/templates/redis-users.conf.j2"
       - ".github/workflows/api.yml"
+      - ".github/actions/api-setup/**"
+      - ".github/scripts/api-*.sh"
   push:
     branches: [main]
     paths: ["apps/api/**"]
@@ -24,256 +28,76 @@ permissions:
   contents: read
 
 jobs:
-  detect:
+  static:
+    name: Style, static analysis and the list of tests
     runs-on: ubuntu-latest
-    outputs:
-      present: ${{ steps.check.outputs.present }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { sparse-checkout: "apps/api" }
-      - id: check
-        run: |
-          if [ -f "apps/api/composer.json" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
-
-  check:
-    needs: detect
-    if: needs.detect.outputs.present == 'true'
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: apps/api
-    services:
-      postgres:
-        image: postgres:19-alpine
-        env: { POSTGRES_DB: trik_test, POSTGRES_USER: trik, POSTGRES_PASSWORD: trik }
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U trik" --health-interval 5s --health-timeout 5s --health-retries 10
-
-    # Production's two Redis instances (#361), with its settings and users (passwords, no admin commands for the
-    # app): the queue instance on 6379 (REDIS_*), the cache instance on 6380 (REDIS_CACHE_*).
-    env:
-      REDIS_PASSWORD: test-queue-secret
-      REDIS_CACHE_HOST: 127.0.0.1
-      REDIS_CACHE_PORT: "6380"
-      REDIS_CACHE_PASSWORD: test-cache-secret
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Redis, split as in production
-        run: sh ../../infra/docker/redis/pair.sh up
-        env: { REDIS_PAIR_PROJECT: trik-redis-ci, REDIS_QUEUE_PORT: "6379" }
-      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
-        with:
-          php-version: "8.5"
-          extensions: pdo_pgsql, redis, intl, bcmath, swoole
-          coverage: none
-      - run: composer install --no-interaction --prefer-dist
-      - run: cp .env.example .env && php artisan key:generate
+      - uses: ./.github/actions/api-setup
+        with: { databases: none }
       - run: vendor/bin/pint --test
+        working-directory: apps/api
       - run: vendor/bin/phpstan analyse --no-progress
-      - run: vendor/bin/pest
-        env:
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_DATABASE: trik_test
-          DB_USERNAME: trik
-          DB_PASSWORD: trik
-          DB_PORT: 5432
-          REDIS_HOST: 127.0.0.1
-
-      # Attack probes against the app running under Octane, the way it runs in production.
-      # (Unit tests run without Octane and can't catch per-request container bugs.)
-      - name: Security probes under Octane
-        env:
-          APP_ENV: staging
-          APP_DEBUG: "false"
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_DATABASE: trik_probe
-          DB_USERNAME: trik
-          DB_PASSWORD: trik
-          DB_PORT: 5432
-          REDIS_HOST: 127.0.0.1
-          CACHE_STORE: redis
-          QUEUE_CONNECTION: redis
-          OCTANE_SERVER: swoole
-          MAIL_MAILER: log
-          PGPASSWORD: trik
-          FEATURE_COMMERCE: all
-          FEATURE_RISK: all
-          FEATURE_CAMPAIGNS: all
-          FEATURE_BILLING: all
-          FEATURE_COMMERCE_WOOCOMMERCE: all
-          FEATURE_COMMERCE_SHEETS: all
-          FEATURE_COMMERCE_CUSTOM: all
-          FEATURE_DEVELOPER_API: all
-          SHOPIFY_CLIENT_ID: probe-client
-          SHOPIFY_CLIENT_SECRET: probe-shopify-secret
-          CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars
-        run: |
-          psql -h 127.0.0.1 -U trik -d trik_test -c "create database trik_probe"
-          php artisan trik:migrate --force
-          php artisan octane:start --server=swoole --workers=2 --port=8099 > /tmp/octane.log 2>&1 &
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
-          pip install --quiet requests
-          python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0.0.1 port=5432 user=trik password=trik dbname=trik_probe" --redis 127.0.0.1:6379 || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }
-
-  # The same suite, and the security probes under Octane, with reads on a real synchronous replica (ADR 0015):
-  # infra/docker/replica runs a primary (5442) and a replica (5443) with synchronous_commit = remote_apply.
-  replica:
-    needs: detect
-    if: needs.detect.outputs.present == 'true'
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
         working-directory: apps/api
-    # One Redis, no REDIS_CACHE_* (removed from .env below): the single-host fallback stays tested (#361).
-    services:
-      redis:
-        image: redis:8-alpine
-        ports: ["6379:6379"]
+      - name: How many tests there are
+        working-directory: apps/api
+        run: |
+          mkdir -p ../../api-tests-result
+          vendor/bin/pest --list-tests | sed 's/\x1b\[[0-9;]*m//g' | grep -cE '^ +- ' > ../../api-tests-result/expected
+          cat ../../api-tests-result/expected
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: api-tests-expected, path: api-tests-result, retention-days: 1 }
 
-    env:
-      DB_CONNECTION: pgsql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5442
-      DB_READ_HOST: 127.0.0.1
-      DB_READ_PORT: 5443
-      DB_DATABASE: trik_test
-      DB_USERNAME: trik
-      DB_PASSWORD: trik
-      REDIS_HOST: 127.0.0.1
-
+  # single: production's shape. replica: reads on a real synchronous replica (ADR 0015); includes ReplicaTest, skipped
+  # elsewhere: no stale read in 500 write-reads. shards: all tenant data in another database than the catalog; includes
+  # TwoShardsTest and ShardHomesTest, and every test's transaction spans both databases.
+  tests:
+    name: Tests (${{ matrix.databases }}, ${{ matrix.machine }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        databases: [single, replica, shards]
+        machine: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - run: docker compose -f ../../infra/docker/replica/compose.yml up -d --wait
-      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
-        with:
-          php-version: "8.5"
-          extensions: pdo_pgsql, redis, intl, bcmath, swoole
-          coverage: none
-      - run: composer install --no-interaction --prefer-dist
-      - run: cp .env.example .env && sed -i '/^REDIS_CACHE_/d' .env && php artisan key:generate
-      - name: The replica is synchronous (remote_apply) and streaming
-        env: { PGPASSWORD: trik }
-        run: |
-          psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -Atc "show synchronous_commit" | grep -qx remote_apply
-          psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -Atc "select sync_state from pg_stat_replication where application_name = 'trik_replica'" | grep -Eqx 'sync|quorum'
-          psql -h 127.0.0.1 -p 5443 -U trik -d trik_test -Atc "select pg_is_in_recovery()" | grep -qx t
-      # includes tests/Feature/Database/ReplicaTest.php (skipped without a replica): no stale read in 500 write-reads
-      - run: vendor/bin/pest
+      - uses: ./.github/actions/api-setup
+        with: { databases: "${{ matrix.databases }}" }
+      - run: .github/scripts/api-tests.sh ${{ matrix.machine }} 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "api-tests-${{ matrix.databases }}-${{ matrix.machine }}", path: api-tests-result, retention-days: 1 }
 
-      - name: Security probes under Octane, reads on the replica
-        env:
-          APP_ENV: staging
-          APP_DEBUG: "false"
-          DB_DATABASE: trik_probe
-          CACHE_STORE: redis
-          QUEUE_CONNECTION: redis
-          OCTANE_SERVER: swoole
-          MAIL_MAILER: log
-          PGPASSWORD: trik
-          FEATURE_COMMERCE: all
-          FEATURE_RISK: all
-          FEATURE_CAMPAIGNS: all
-          FEATURE_BILLING: all
-          FEATURE_COMMERCE_WOOCOMMERCE: all
-          FEATURE_COMMERCE_SHEETS: all
-          FEATURE_COMMERCE_CUSTOM: all
-          FEATURE_DEVELOPER_API: all
-          SHOPIFY_CLIENT_ID: probe-client
-          SHOPIFY_CLIENT_SECRET: probe-shopify-secret
-          CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars
-        run: |
-          psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -c "create database trik_probe"
-          php artisan trik:migrate --force
-          php artisan octane:start --server=swoole --workers=2 --port=8099 > /tmp/octane.log 2>&1 &
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
-          pip install --quiet requests
-          python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe" --redis 127.0.0.1:6379 || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }
-
-  # ADR 0015: the whole suite and the probes with two shards. The catalog and shard 1 share trik_test, shard 2 is
-  # trik_test_shard2 on the same primary, and every new workspace goes to shard 2, so all tenant data is in another
-  # database than the catalog. Shard 2 reads from the synchronous replica too.
-  shards:
-    needs: detect
-    if: needs.detect.outputs.present == 'true'
+  probes:
+    name: Security probes under Octane (${{ matrix.databases }})
     runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: apps/api
-    env:
-      DB_CONNECTION: pgsql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5442
-      DB_DATABASE: trik_test
-      DB_USERNAME: trik
-      DB_PASSWORD: trik
-      REDIS_HOST: 127.0.0.1
-      # production's Redis pair, as in the check job
-      REDIS_PASSWORD: test-queue-secret
-      REDIS_CACHE_HOST: 127.0.0.1
-      REDIS_CACHE_PORT: "6380"
-      REDIS_CACHE_PASSWORD: test-cache-secret
-      TRIK_SHARDS: "1,2"
-      DB_SHARD_2_DATABASE: trik_test_shard2
-      DB_SHARD_2_READ_HOST: 127.0.0.1
-      DB_SHARD_2_READ_PORT: 5443
-      TRIK_SHARD_PLACEMENT: 2
-
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        databases: [single, replica, shards]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - run: docker compose -f ../../infra/docker/replica/compose.yml up -d --wait
-      - name: Redis, split as in production
-        run: sh ../../infra/docker/redis/pair.sh up
-        env: { REDIS_PAIR_PROJECT: trik-redis-ci, REDIS_QUEUE_PORT: "6379" }
-      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
-        with:
-          php-version: "8.5"
-          extensions: pdo_pgsql, redis, intl, bcmath, swoole
-          coverage: none
-      - run: composer install --no-interaction --prefer-dist
-      - run: cp .env.example .env && php artisan key:generate
-      - name: Shard 2's database
-        env: { PGPASSWORD: trik }
-        run: psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -c "create database trik_test_shard2"
-      # includes TwoShardsTest and ShardHomesTest; every test's transaction spans both databases
-      - run: vendor/bin/pest
+      - uses: ./.github/actions/api-setup
+        with: { databases: "${{ matrix.databases }}" }
+      - run: ../../.github/scripts/api-probes.sh
+        working-directory: apps/api
 
-      - name: Security probes under Octane, on two shards
-        env:
-          APP_ENV: staging
-          APP_DEBUG: "false"
-          DB_DATABASE: trik_probe
-          DB_SHARD_2_DATABASE: trik_probe_shard2
-          CACHE_STORE: redis
-          QUEUE_CONNECTION: redis
-          OCTANE_SERVER: swoole
-          MAIL_MAILER: log
-          PGPASSWORD: trik
-          FEATURE_COMMERCE: all
-          FEATURE_RISK: all
-          FEATURE_CAMPAIGNS: all
-          FEATURE_BILLING: all
-          FEATURE_COMMERCE_WOOCOMMERCE: all
-          FEATURE_COMMERCE_SHEETS: all
-          FEATURE_COMMERCE_CUSTOM: all
-          FEATURE_DEVELOPER_API: all
-          SHOPIFY_CLIENT_ID: probe-client
-          SHOPIFY_CLIENT_SECRET: probe-shopify-secret
-          CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars
-        run: |
-          psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -c "create database trik_probe" -c "create database trik_probe_shard2"
-          php artisan trik:migrate --force
-          php artisan octane:start --server=swoole --workers=2 --port=8099 > /tmp/octane.log 2>&1 &
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
-          pip install --quiet requests
-          python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 \
-            --db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe" \
-            --shard-db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe_shard2" \
-            --redis 127.0.0.1:6379 \
-            || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }
+  # A group that ran nothing, or a class no group took, must not look like a pass.
+  every-test-ran:
+    name: Every test ran in all three layouts
+    needs: [static, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: "api-tests-*", path: results }
+      - run: |
+          expected=$(cat results/api-tests-expected/expected); failed=0
+          for layout in single replica shards; do
+            ran=$(cat results/api-tests-"$layout"-*/* | awk '{n += $1} END {print n}'); groups=$(cat results/api-tests-"$layout"-*/* | wc -l)
+            echo "$layout: $ran of $expected tests in $groups groups"
+            [ "$ran" = "$expected" ] && [ "$groups" = 12 ] || { echo "::error::$layout ran $ran of $expected tests in $groups of 12 groups"; failed=1; }
+          done
+          exit $failed

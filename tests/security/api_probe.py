@@ -10,6 +10,8 @@ defended itself) or FAIL (a finding), with the evidence. Exit code = number of F
 """
 import argparse
 import json
+import os
+import socket
 import subprocess
 import sys
 import time
@@ -40,6 +42,61 @@ def sql(q, db=None):
 
 
 
+def redis_delete(pattern):
+    """Deletes the keys that match on the app's queue instance, in every database (REDIS_DURABLE_DB and prefixes vary): a
+    tiny RESP client, no extra package. Authenticates as the app (REDIS_PASSWORD) and uses SCAN: production's ACL (CI's
+    Redis pair) refuses KEYS to the app."""
+    host, port = args.redis.split(":")
+    password = args.redis_password if args.redis_password is not None else os.environ.get("REDIS_PASSWORD")
+
+    def read(f):
+        line = f.readline().decode(errors="replace").rstrip("\r\n")
+        kind, rest = line[:1], line[1:]
+        if kind == "*":
+            return [read(f) for _ in range(int(rest))] if int(rest) >= 0 else None
+        if kind == "$":
+            return None if int(rest) < 0 else f.read(int(rest) + 2)[:-2].decode(errors="replace")
+        return line  # +OK, -ERR …, :1
+
+    def cmd(sock, f, *parts):
+        sock.sendall(("*%d\r\n" % len(parts) + "".join("$%d\r\n%s\r\n" % (len(p.encode()), p) for p in parts)).encode())
+        return read(f)
+
+    removed = 0
+    with socket.create_connection((host, int(port)), timeout=5) as sock, sock.makefile("rb") as f:
+        if password and password != "null":
+            reply = cmd(sock, f, "AUTH", password)
+            assert reply == "+OK", f"redis AUTH: {reply}"
+        for db in range(16):  # the durable store's database (REDIS_DURABLE_DB, 2 by default) and prefixes vary: look in each
+            if cmd(sock, f, "SELECT", str(db)) != "+OK":
+                break
+            cursor = "0"
+            while True:
+                reply = cmd(sock, f, "SCAN", cursor, "MATCH", pattern, "COUNT", "1000")
+                assert isinstance(reply, list), f"redis SCAN: {reply}"
+                cursor, keys = reply
+                for key in keys:
+                    removed += cmd(sock, f, "DEL", key) == ":1"
+                if cursor == "0":
+                    break
+    return removed
+
+
+def fresh_limits(seconds=61):
+    """Starts the rate limits' windows again, so the calls that follow are not refused for the ones before. With --redis
+    their timers are deleted (`<key>:timer`: only Laravel's rate limiter names keys so); without it, waits them out.
+    Never used by a check of a limit itself."""
+    if args.redis:
+        redis_delete("*:timer")
+    else:
+        time.sleep(seconds)
+
+
+def wait_out(r):
+    """After a 429 of a call that isn't about the limit: the probe makes more calls per minute than a person may."""
+    fresh_limits(int(r.headers.get("Retry-After") or r.json().get("retry_after", 10)) + 1)
+
+
 def data_sql(q):
     """Statements on the workspaces' own data: their shard's database (the catalog's with one database)."""
     return sql(q, args.shard_db)
@@ -64,7 +121,7 @@ def patient(m, path, token=None, ws=None, body=None, headers=None):
         r = call(m, path, token, ws, body, headers)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -79,7 +136,7 @@ def signup(tag, verify=True):
         })
         if r.status_code != 429:
             break
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     assert r.status_code == 201, r.text
     j = r.json()
     if verify:  # as if the emailed link was opened
@@ -730,7 +787,7 @@ def pcall(m, path, token=None, ws=None, body=None, headers=None, raw=None):
         r = call(m, path, token, ws, body, headers=headers, raw=raw)
         if r.status_code != 429 or path.startswith("/v1/store-api"):
             return r
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -1193,7 +1250,7 @@ r = patient("POST", f"/v1/analytics/digest/unsubscribe?u={A['id']}&w={A['ws']}",
 check("\"send it weekly instead\" needs the signature too", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 # this section spends a good part of alice's and the outsider's per-user API budget (120/min) and one more sign-up of
 # the per-IP auth budget (20/min): let both windows pass so the sections below start fresh (no 429s, no checks relaxed)
-time.sleep(61)
+fresh_limits()
 
 
 # ---------------- privacy requests (Shopify's mandatory webhooks)
@@ -1510,46 +1567,8 @@ def staff_session(u):
 
 
 def redis_del_step_up(token):
-    """Expires a staff session's step-up (the app keeps it on its durable store, the queue instance): a tiny RESP
-    client, no extra package. Authenticates as the app (REDIS_PASSWORD) and uses SCAN: production's ACL (CI's Redis
-    pair) refuses KEYS to the app."""
-    import os
-    import socket
-    host, port = args.redis.split(":")
-    password = args.redis_password if args.redis_password is not None else os.environ.get("REDIS_PASSWORD")
-    token_id = token.split("|")[0]
-
-    def read(f):
-        line = f.readline().decode(errors="replace").rstrip("\r\n")
-        kind, rest = line[:1], line[1:]
-        if kind == "*":
-            return [read(f) for _ in range(int(rest))] if int(rest) >= 0 else None
-        if kind == "$":
-            return None if int(rest) < 0 else f.read(int(rest) + 2)[:-2].decode(errors="replace")
-        return line  # +OK, -ERR …, :1
-
-    def cmd(sock, f, *parts):
-        sock.sendall(("*%d\r\n" % len(parts) + "".join("$%d\r\n%s\r\n" % (len(p.encode()), p) for p in parts)).encode())
-        return read(f)
-
-    removed = 0
-    with socket.create_connection((host, int(port)), timeout=5) as sock, sock.makefile("rb") as f:
-        if password and password != "null":
-            reply = cmd(sock, f, "AUTH", password)
-            assert reply == "+OK", f"redis AUTH: {reply}"
-        for db in range(16):  # the durable store's database (REDIS_DURABLE_DB, 2 by default) and prefixes vary: look in each
-            if cmd(sock, f, "SELECT", str(db)) != "+OK":
-                break
-            cursor = "0"
-            while True:
-                reply = cmd(sock, f, "SCAN", cursor, "MATCH", f"*platform:step-up:{token_id}", "COUNT", "1000")
-                assert isinstance(reply, list), f"redis SCAN: {reply}"
-                cursor, keys = reply
-                for key in keys:
-                    removed += cmd(sock, f, "DEL", key) == ":1"
-                if cursor == "0":
-                    break
-    return removed
+    """Expires a staff session's step-up (the app keeps it on its durable store, the queue instance)."""
+    return redis_delete(f"*platform:step-up:{token.split('|')[0]}")
 
 
 HQ_ADMIN, HQ_SUPPORT, HQ_OWNER, HQ_FINANCE = staff("admin"), staff("support"), staff("owner"), staff("finance")
@@ -1678,6 +1697,7 @@ for action in ("revoke-sessions", "resend-verification", "change-email"):
 r = patient("POST", f"/v1/admin/users/{HQ_SUPPORT['id']}/reset-two-factor", HQ_ADMIN["admin"], body={**REASON, "identity_checks": {"email_code": True, "whatsapp_code": True}})
 check("an admin cannot reset another staff member's two-step sign-in", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 # resend-verification: a few per target account per hour, whoever asks (no mail-bombing through HQ)
+fresh_limits()  # before the loop, never in it: it would forget the limit under test
 codes = []
 for _ in range(8):
     r = call("POST", f"/v1/admin/users/{C['id']}/resend-verification", HQ_ADMIN["admin"], body=REASON)
@@ -1867,7 +1887,7 @@ def public(path, headers=None):
         r = requests.get(BASE + path, headers={**BROWSER, **(headers or {})}, allow_redirects=False, timeout=60)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.headers.get("Retry-After", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -2538,7 +2558,7 @@ def media_upload(user, ws, name, content, ctype, data=None, key=True):
         r = requests.post(BASE + "/v1/media", headers=h, data=data or {}, files={"file": (name, content, ctype)}, timeout=60)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.headers.get("Retry-After", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -2803,7 +2823,7 @@ def ai_create(token, ws, body, key=True):
         r = call("POST", "/v1/ai/knowledge", token, ws, body, headers=IDEM() if key else None)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -2885,7 +2905,7 @@ def profit_upload(user, ws, path, content, data=None, key=True):
         r = requests.post(BASE + path, headers=h, data=data or {}, files={"file": ("data.csv", content, "text/csv")}, timeout=60)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        wait_out(r)
     return r
 
 
@@ -3111,7 +3131,7 @@ def visitor(method, path, body=None, token=None, origin=SITE):
         r = requests.request(method, BASE + path, headers=h, json=body, timeout=30)
         if r.status_code != 429:
             return r
-        time.sleep(int(r.headers.get("Retry-After", 10)) + 1)
+        wait_out(r)
     return r
 
 

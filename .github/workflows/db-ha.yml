@@ -10,6 +10,8 @@ on:
       - "apps/api/app/Support/Database/**"
       - "apps/api/config/database.php"
       - ".github/workflows/db-ha.yml"
+      - ".github/actions/api-setup/**"
+      - ".github/scripts/api-tests.sh"
   schedule:
     - cron: "17 3 * * 1" # weekly: new PostgreSQL, Patroni and HAProxy patch images
   workflow_dispatch:
@@ -22,14 +24,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ha:
+  drill:
+    name: Failover drill
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    services:
-      redis:
-        image: redis:8-alpine
-        ports: ["6379:6379"]
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -41,30 +39,44 @@ jobs:
       - name: Failover drill
         run: sh infra/docker/ha/drill.sh
 
-      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
-        with:
-          php-version: "8.5"
-          extensions: pdo_pgsql, redis, intl, bcmath, swoole
-          coverage: none
+      - name: Cluster logs
+        if: failure()
+        run: docker compose -f infra/docker/ha/compose.yml logs --tail 200
 
-      - name: API suite through HAProxy
-        working-directory: apps/api
-        env:
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5452
-          DB_READ_HOST: 127.0.0.1
-          DB_READ_PORT: 5453
-          DB_DATABASE: trik_test
-          DB_USERNAME: trik
-          DB_PASSWORD: trik
-          REDIS_HOST: 127.0.0.1
+  suite:
+    name: API suite through HAProxy (${{ matrix.machine }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5452
+      DB_READ_HOST: 127.0.0.1
+      DB_READ_PORT: 5453
+      DB_DATABASE: trik_test
+      DB_USERNAME: trik
+      DB_PASSWORD: trik
+      PGPASSWORD: trik
+      REDIS_HOST: 127.0.0.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Start the cluster
         run: |
-          composer install --no-interaction --prefer-dist
-          # one Redis: the cache falls back to REDIS_* (#361)
-          cp .env.example .env && sed -i '/^REDIS_CACHE_/d' .env && php artisan key:generate
-          vendor/bin/pest
-
+          docker compose -f infra/docker/ha/compose.yml up -d --build
+          sh infra/docker/ha/wait.sh
+      - uses: ./.github/actions/api-setup
+        with: { databases: none }
+      # one Redis: the cache falls back to REDIS_* (#361)
+      - run: sed -i '/^REDIS_CACHE_/d' apps/api/.env
+      - run: .github/scripts/api-tests.sh ${{ matrix.machine }} 3
       - name: Cluster logs
         if: failure()
         run: docker compose -f infra/docker/ha/compose.yml logs --tail 200
