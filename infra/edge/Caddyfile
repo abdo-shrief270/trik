@@ -125,6 +125,9 @@ www.{$LANDING_DOMAIN} {
 		reverse_proxy api:8080 {
 			header_up X-Forwarded-For {client_ip}
 			header_up X-Forwarded-Proto https
+			# hold requests while a release replaces the API container (see the API's site below)
+			lb_try_duration 15s
+			lb_try_interval 250ms
 		}
 	}
 	handle /v1/* {
@@ -191,7 +194,11 @@ www.{$LANDING_DOMAIN} {
 			header_up X-Forwarded-For {client_ip}
 			header_up X-Forwarded-Proto https
 			health_uri /healthz
-			health_interval 10s
+			health_interval 2s
+			# A release replaces the only API container: for 2 to 5 seconds nothing listens. Hold the requests that
+			# can't connect until the new one answers, instead of a 502 (only GETs are ever sent twice).
+			lb_try_duration 15s
+			lb_try_interval 250ms
 		}
 	}
 }

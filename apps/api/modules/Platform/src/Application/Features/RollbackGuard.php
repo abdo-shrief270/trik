@@ -15,6 +15,9 @@ use Modules\Platform\Application\PlatformAudit;
  * and config only, so a feature that a rule, an emergency off, a need or an override's end keeps off would come back on.
  * For each workspace and feature where that would happen this stores an override off, which that release obeys. The
  * override has an end, which that release ignores and this one keeps to, so once this release is back it goes by itself.
+ *
+ * Also `ad_spend` where it stays on: v1.7.0 takes every PROFIT_AD_SPEND_DRIVER but `live` for the fake source, so a real
+ * shop that has it would see invented spend (this release's production default is `none`).
  */
 final class RollbackGuard
 {
@@ -24,13 +27,15 @@ final class RollbackGuard
 
     public function __construct(private readonly FeaturePopulation $population, private readonly PlatformAudit $audit) {}
 
-    /** @return array{features: array<string, int>, ending: int} workspaces to guard per feature, and overrides on that have an end */
+    /** @return array{features: array<string, int>, invented: int, ending: int} workspaces to guard per feature, how many of them only for invented ad spend, and overrides on that have an end */
     public function run(bool $apply): array
     {
         $now = Registry::now();
         $rules = Registry::rules($now);
         $counts = [];
         $ending = 0;
+        $invented = 0;
+        $fakeSpend = config('profit.ad_spend_driver') !== 'live';
         foreach ($this->population->load(withLab: true) as $workspaceId => $state) {
             $guard = [];
             $memo = [];
@@ -38,7 +43,11 @@ final class RollbackGuard
                 $override = $state['overrides'][$feature] ?? null;
                 $previous = $override['enabled'] ?? ($state['sandbox'] || Features::byConfig($feature, $workspaceId));
                 $on = Features::resolve($feature, $workspaceId, $state, $rules, $memo, $now)->on;
-                if ($previous && ! $on) {
+                $invents = $feature === 'ad_spend' && $fakeSpend && $previous && $on && ! $state['sandbox']; // the lab's is always the fake one
+                if ($invents) {
+                    $invented++;
+                }
+                if ($previous && (! $on || $invents)) {
                     $guard[] = $feature;
                     $counts[$feature] = ($counts[$feature] ?? 0) + 1;
                 } elseif ($on && $override !== null && $override['enabled'] && $override['ends_at'] !== null) {
@@ -51,7 +60,7 @@ final class RollbackGuard
         }
         ksort($counts);
 
-        return ['features' => $counts, 'ending' => $ending];
+        return ['features' => $counts, 'invented' => $invented, 'ending' => $ending];
     }
 
     /** Removes what the guard stored (this release is back, or the rollback was called off). */
