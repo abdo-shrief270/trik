@@ -22,6 +22,7 @@ describe('the ladder on a board row', () => {
   })
   it('says WhatsApp did not reach them', () => {
     expect(states({ step: 'call', reason: 'send_failed', messages_sent: 1 })).toEqual(['problem', 'next', 'now', 'next'])
+    expect(states({ step: 'waiting', reason: 'no_number', messages_sent: 0 })).toEqual(['problem', 'next', 'next', 'next']) // tried again
     expect(states({ step: 'stopped', messages_sent: 0, reason: null })).toEqual(['next', 'next', 'next', 'next'])
   })
 })

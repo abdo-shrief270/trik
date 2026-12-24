@@ -29,7 +29,30 @@ Confirmation engine, ladder (WhatsApp, reminder, call, SMS), call queue, auto-ca
      `max_reminders` times.
    - Then, after `escalate_after_minutes`, the run is **escalated** (`confirmation.escalated` in real time):
      a person calls. A Confirm pressed after that still counts.
-5. **Settled elsewhere.** If the team or the store settles the order first, the run stops.
+   - The last message is still on its way (the send job tries again for up to 45 minutes): the step waits for it, for an
+     hour at most.
+5. **Can't be sent** (with or without the ladder's flag). A person gets the order once, with the reason:
+   - The customer's number is the trouble (`not_on_whatsapp`, opted out, blocked…): at once.
+   - The shop's own number, account or template, or Meta, is (every order at the same moment): nobody is flooded. The
+     ladder keeps its times, its reminder is the next try, and an order none of the messages reached escalates with
+     `send_failed` instead of `no_reply` (which also counts against the customer in the refusal risk).
+   - No connected number: tried again every 30 minutes, and `no_number` once an unanswered order would have been
+     escalated. A number back before that sends the message by itself.
+   - Runs of v1.7.0 and before that ended as `failed` stay as they are; "Remind" on the board sends them.
+6. **Settled elsewhere.** If the team or the store settles the order first, the run stops.
+
+## The one place an order is confirmed
+
+`ConfirmOrder` takes every yes of a customer: a button, the address sent after Confirm, the AI agent, a call
+(`byCall`), a paid deposit (`afterDeposit`). On the locked run and order, in this order: the address and a hold (409, a
+person; nothing is asked of the customer), the risk line (hold or call: a person), the deposit (asked for), then
+confirmed. Two answers at once wait for each other; the second changes nothing. An order the risk line sent to a call stays
+with a person until the call, or until the team sends a reminder instead. After an address, the order is scored
+again first, so the old address no longer counts.
+
+A person confirming on purpose (the order page, the bulk action, the status in their Google Sheet) goes straight to
+`ManageOrder`, which still refuses a flagged address, a hold and an unpaid deposit; the risk line doesn't stop them.
+The store's own "confirmed" is taken as it is. `ConfirmOrderTest` (architecture) keeps other code out.
 
 Every step is on the order's timeline: `confirmation_sent`, `confirmation_reminder`,
 `confirmation_reply`, `confirmation_escalated`, `confirmation_failed`. Each sent message records its
@@ -119,8 +142,8 @@ never set comes from `ConfirmationSettings::DEFAULTS`, all off or empty).
 - **Ladder (`confirmation_ladder`, #194):** reminders wait for the end of `ladder.quiet_hours` (workspace time zone);
   with `stop_on_reply`, a typed message from a customer with an open run stops the reminders and escalates with
   `customer_replied` (`Jobs\CustomerAnswered`, after the inbox's own routing: address capture and change requests
-  keep their replies); a failed send (`WhatsApp\MessageStatusChanged`) escalates with `not_on_whatsapp` (Meta
-  131026, and the order is marked) or `send_failed` (`Jobs\HandleFailedSend`); with `checks.sms_fallback`, an SMS
+  keep their replies); a failed send is handled with or without this flag (step 5 above; `Jobs\HandleFailedSend`; a number not on
+  WhatsApp, Meta 131026, is marked on the order); with `checks.sms_fallback`, an SMS
   through `App\Support\Messaging\SmsSender` (only `FakeSmsSender` is bound). `Attempts` records every step (first,
   reminder, re-ask, upsell, call, SMS) with its estimated cost (MessageCosts' rate card, USD micros with an EGP estimate):
   `GET /v1/orders/{id}/attempts`.
@@ -140,6 +163,7 @@ admin) releases a held order (audited as `orders.hold_released`).
 
 | Contract | Purpose |
 |---|---|
+| `ConfirmOrder` | the checks of a yes, then confirmed (above) |
 | `ConfirmationEngine` | start, advance (send / remind / escalate), reply, settled |
 | `AddressCapture` | ask for the address (from a run, a change or an agent), read replies, expire |
 | `ChangeFlow` | the change menu, the customer's choice and words, telling them after approval (#111) |
@@ -159,7 +183,7 @@ deposit, done…) in one query for the page.
 | real time: `confirmation.escalated`, `address_request.updated` on `inbox:{workspace}` | `WhatsApp\MessageReceived` (button replies) |
 | | `WhatsApp\MessagesLogged` (address replies and change requests' words, in-transaction, set-based) |
 | | `Orders\OrderChangeDecided` (tell the customer, queued) |
-| real time: `call.updated` on `inbox:{workspace}` | `WhatsApp\MessageStatusChanged` (failed sends, ladder flag) |
+| real time: `call.updated` on `inbox:{workspace}` | `WhatsApp\MessageStatusChanged` (failed sends) |
 | | `Payments\DepositExpired` (a call with `deposit_expired`) |
 
 ## HTTP API

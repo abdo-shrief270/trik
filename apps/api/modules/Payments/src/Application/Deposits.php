@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\Confirmation\Application\ConfirmOrder;
 use Modules\Media\Application\MediaLibrary;
 use Modules\Media\Domain\MediaKind;
 use Modules\Media\Domain\MediaStatus;
@@ -194,7 +195,8 @@ final class Deposits
             throw $e;
         }
 
-        $confirmed = $this->manage->depositPaid($orderId, (int) $deposit->received_amount, $actorId, 'agent');
+        $this->manage->depositPaid($orderId, (int) $deposit->received_amount, $actorId);
+        $confirmed = app(ConfirmOrder::class)->afterDeposit($orderId, $actorId, 'agent'); // app(): it asks for deposits itself
         if ($confirmed) {
             $this->events->publish(new DepositConfirmedOrder($deposit->workspace_id, $orderId, $deposit->id));
         }
@@ -269,7 +271,8 @@ final class Deposits
             if ($paid !== null) {
                 $this->events->publish($paid);
             }
-            if ($this->manage->depositPaid($deposit->order_id, $deposit->amount, null, 'whatsapp')) {
+            $this->manage->depositPaid($deposit->order_id, $deposit->amount, null);
+            if (app(ConfirmOrder::class)->afterDeposit($deposit->order_id, null, 'whatsapp')) {
                 $this->events->publish(new DepositConfirmedOrder($deposit->workspace_id, $deposit->order_id, $deposit->id));
             }
 

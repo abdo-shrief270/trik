@@ -218,6 +218,9 @@ final class CallQueue
     public function record(string $callId, string $userId, CallOutcome $outcome, ?string $note, ?Carbon $callbackAt, ?CancelReason $reason): Call
     {
         return DB::transaction(function () use ($callId, $userId, $outcome, $note, $callbackAt, $reason): Call {
+            if ($outcome === CallOutcome::Confirmed && ($orderId = Call::query()->whereKey($callId)->value('order_id')) !== null) {
+                app(ConfirmOrder::class)->lock((string) $orderId); // before the call's row, the order the engine takes them in
+            }
             $call = $this->held($callId, $userId);
             $order = $this->orders->find($call->order_id) ?? throw Problem::notFound();
             $settings = ConfirmationSettings::current()->section('calls');

@@ -1747,7 +1747,7 @@ function roundTwo(pathname, method, state, url) {
  * `featureoff` (Campaigns is not turned on for the workspace), `collision` (a teammate is typing, and a reply meets
  * 409 conversation-changed), `walegacy` (Connect WhatsApp is not turned on: the old WhatsApp settings), `waconnecting` /
  * `wafailed` / `walimit` / `waconnected` (the return from the provider: still connecting, refused, over the plan,
- * connected), `wasingle` (one number), `down` (nothing answers: no session) and `updating` (503 to everything). `locale` is the signed-in person's language.
+ * connected), `wasingle` (one number), `nostores` (the stores feature is off, confirmations not turned on yet), `down` (nothing answers: no session) and `updating` (503 to everything). `locale` is the signed-in person's language.
  */
 export async function mockApi(page, app, state = 'data', locale = 'ar') {
   const hand = app === 'web' ? sellerHandlers(state, locale) : staffHandlers()
@@ -1762,6 +1762,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (app === 'web' && state === 'updating') return json(503, { code: 'unavailable', status: 503, title: 'Unavailable', request_id: 'req_demo_123' })
     const growthFeatures = app === 'web' ? featureStates(pathname, state, hand) : null
     if (growthFeatures) return json(200, growthFeatures)
+    if (state === 'nostores' && pathname === '/commerce/stores') return json(404, { code: 'not-found', status: 404, title: 'Not found' })
+    if (state === 'nostores' && pathname === '/confirmation/settings') return json(200, { data: { enabled: false } })
     if (hand[pathname]) {
       const b = hand[pathname]()
       return b.__status ? json(b.__status, b) : json(200, b)

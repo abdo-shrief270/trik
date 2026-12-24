@@ -11,6 +11,7 @@ use Modules\Ai\Domain\Llm\ToolCall;
 use Modules\Ai\Domain\Llm\ToolDefinition;
 use Modules\Ai\Infrastructure\Models\AiSettings;
 use Modules\Commerce\Application\Catalog\ProductCatalog;
+use Modules\Confirmation\Application\ConfirmOrder;
 use Modules\Orders\Application\ChatOrders;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderItemInput;
@@ -25,8 +26,9 @@ use Throwable;
  * rules as a person, plus the agent's own fence:
  *  - only the conversation's own customer's orders (an order number of anyone else reads as not found);
  *  - prices and products only from the catalogue (the model names a product id and a quantity, never a price);
- *  - confirm only an order still waiting for confirmation; cancel only before it is ready to ship; edit only while
- *    Orders allows edits; every board rule (holds, deposits, address) still applies through ManageOrder;
+ *  - confirm only an order still waiting for confirmation, through the checks a Confirm button passes (Confirmation's
+ *    ConfirmOrder: the risk line, the deposit); cancel only before it is ready to ship; edit only while Orders allows
+ *    edits; every board rule (holds, deposits, address) still applies through ManageOrder;
  *  - a tool the seller didn't allow is never offered, and refused if asked for anyway.
  * The input is the model's and untrusted: every field is checked here. Each call is audited by the Responder.
  */
@@ -35,6 +37,7 @@ final class AgentTools
     public function __construct(
         private readonly OrderReader $orders,
         private readonly ManageOrder $manage,
+        private readonly ConfirmOrder $confirmOrder,
         private readonly ChatOrders $chatOrders,
         private readonly ProductCatalog $catalog,
     ) {}
@@ -153,9 +156,14 @@ final class AgentTools
         if (! $order->status->isPendingConfirmation()) {
             return ToolOutcome::refused('not-awaiting-confirmation', 'This order is not waiting for confirmation.');
         }
-        $this->manage->moveById($order->id, OrderStatus::Confirmed, null, 'whatsapp', 'ai_agent');
+        $result = $this->confirmOrder->byCustomer($order->id, 'ai_agent');
+        if (in_array($result, ['hold', 'call', 'settled'], true)) {
+            return ToolOutcome::refused('needs-person', 'The team must look at this order before it is confirmed. Offer to pass the chat to the team.');
+        }
+        $now = $this->present($this->orders->find($order->id) ?? $order);
 
-        return ToolOutcome::ok(['order' => $this->present($this->orders->find($order->id) ?? $order), 'confirmed' => true]);
+        // a deposit first: the customer was just asked for it in this chat
+        return ToolOutcome::ok($result === 'deposit' ? ['order' => $now, 'confirmed' => false, 'waits_for_deposit' => true] : ['order' => $now, 'confirmed' => true]);
     }
 
     /** @param array<string, mixed> $input */

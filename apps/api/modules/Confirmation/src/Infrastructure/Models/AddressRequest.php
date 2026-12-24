@@ -20,7 +20,7 @@ use Modules\Confirmation\Domain\AddressRequestStatus;
  * @property string $contact_phone
  * @property string|null $number_id
  * @property AddressRequestStatus $status
- * @property 'confirmation'|'agent' $trigger
+ * @property 'confirmation'|'agent'|'change' $trigger
  * @property 'session'|'template' $channel
  * @property string $asked
  * @property int $replies

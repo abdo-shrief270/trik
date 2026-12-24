@@ -25,7 +25,8 @@ export function ladderSteps(l: Ladder | null | undefined): { id: LadderStep; sta
     sms: 'next',
   }
   if (failed) steps.whatsapp = 'problem'
-  if (l.step === 'waiting' || l.step === 'whatsapp') steps.whatsapp = 'now'
+  // failed and waiting: no number to send from yet, it is tried again
+  if (l.step === 'waiting' || l.step === 'whatsapp') steps.whatsapp = failed ? 'problem' : 'now'
   else if (l.step === 'reminder') steps.reminder = 'now'
   else if (l.step === 'call') steps.call = 'now'
   else if (l.step === 'sms') steps.sms = 'now'

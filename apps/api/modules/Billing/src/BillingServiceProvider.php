@@ -30,7 +30,7 @@ final class BillingServiceProvider extends ModuleServiceProvider
         return [
             'billing.subscription.view' => 'See the plan, usage, invoices and payment methods',
             'billing.subscription.manage' => 'Choose, change, cancel or resume the plan, pay invoices, remove payment methods (owners)',
-            'billing.exports.create' => 'Export all of the workspace\'s data (owners)',
+            'billing.exports.create' => 'Export the workspace\'s orders, contacts, conversations and campaigns (owners)',
         ];
     }
 

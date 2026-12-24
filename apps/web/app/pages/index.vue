@@ -125,7 +125,7 @@ const GUIDED: Partial<Record<(typeof steps.value)[number]['id'], string>> = { wh
 const stepTo = (s: (typeof steps.value)[number]) => (guided.value && GUIDED[s.id] ? `/setup?step=${GUIDED[s.id]}` : s.to)
 const checklist = computed<ChecklistItem[]>(() => steps.value.map((s) => {
   const waiting = setupStatus.value === 'pending' && s.state === 'unknown'
-  const note = s.state === 'noAccess' || s.state === 'needsEmail' || s.state === 'soon' || s.state === 'pending' ? t(`home.state.${s.state}`) : s.optional && s.state !== 'done' ? t('home.optional') : undefined
+  const note = s.state === 'noAccess' || s.state === 'needsEmail' || s.state === 'pending' ? t(`home.state.${s.state}`) : s.optional && s.state !== 'done' ? t('home.optional') : undefined
   return {
     id: s.id,
     title: t(`home.steps.${s.id}.title`),

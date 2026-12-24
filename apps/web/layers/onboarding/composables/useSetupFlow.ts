@@ -34,7 +34,7 @@ export function useSetupFlow() {
     },
     { watch: [() => session.workspaceId, loaded, () => can('workspace.members.view')], default: () => null },
   )
-  const stateOf = (id: 'whatsapp' | 'store' | 'confirmation' | 'team' | 'template' | 'firstOrder' | 'email') => checklist.value.find((s) => s.id === id)?.state ?? 'unknown'
+  const stateOf = (id: 'whatsapp' | 'store' | 'confirmation' | 'team' | 'template' | 'firstOrder' | 'email') => stepState(checklist.value, id)
   const steps = computed(() => setupFlow({ whatsapp: stateOf('whatsapp'), store: stateOf('store'), payments: extra.value?.payments ?? 'soon', couriers: extra.value?.couriers ?? 'soon', rules: stateOf('confirmation'), team: stateOf('team') }, hasPage))
   const pending = computed(() => status.value !== 'success' && status.value !== 'error')
   // the first open step is decided once, when the answers are here: finishing one does not jump away from its result
