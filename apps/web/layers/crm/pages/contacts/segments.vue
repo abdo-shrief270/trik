@@ -56,7 +56,7 @@ const saving = ref(false)
 const failure = ref('')
 const keys = idempotencyKeeper()
 
-const { currency, loaded: currencyRead } = useWorkspaceSettings()
+const { currency, currencyKnown, currencyFailed, refresh: readCurrency } = useWorkspaceSettings()
 const cleanKey = computed(() => (saved.value ? definitionKey(saved.value.definition) : ''))
 const problems = computed(() => draftProblems(draft.value, defs.value, currency.value))
 const ready = computed(() => !Object.keys(problems.value).length && rulesOf(draft.value).length <= MAX_RULES)
@@ -76,8 +76,8 @@ function open(s: Segment | null) {
   editing.value = true
 }
 /** The page follows the address: the asked one, else the first on a desktop, else (a phone, or none yet) nothing. */
-watch([asked, loaded, segments, fieldsRead, currencyRead], () => {
-  if (!loaded.value || !fieldsRead.value || !currencyRead.value || saving.value) return // a save moves the address and the list itself
+watch([asked, loaded, segments, fieldsRead, currencyKnown], () => {
+  if (!loaded.value || !fieldsRead.value || !currencyKnown.value || saving.value) return // a save moves the address and the list itself
   if (asked.value === 'new') { if (!editing.value || saved.value) open(null); return }
   const found = segments.value.find((s) => s.id === asked.value) ?? segments.value[0] ?? null
   if (!found) { editing.value = false; saved.value = null; return }
@@ -268,7 +268,8 @@ const matches = computed(() => ({ count: count.value, sample: sample.value, coun
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('crm.segments.denied')" :body="t('crm.denied')" />
     <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
     <UiErrorState v-else-if="broken" centered class="m-auto" :message="t(problemMessageKey(broken.problem))" :request-id="broken.problem.requestId" support-to="/support" @retry="retry" />
-    <UiSkeletonRows v-else-if="!loaded || !fieldsRead" v-show="waiting" class="p-4" shape="list" :rows="8" />
+    <UiErrorState v-else-if="currencyFailed" centered class="m-auto" :message="t('errors.currency-unread')" support-to="/support" @retry="readCurrency()" />
+    <UiSkeletonRows v-else-if="!loaded || !fieldsRead || !currencyKnown" v-show="waiting" class="p-4" shape="list" :rows="8" />
     <UiEmptyState v-else-if="!segments.length && !editing" class="m-auto" centered icon="filter" :title="t('crm.segments.emptyTitle')" :body="t('crm.segments.emptyBody')">
       <UiButton v-if="mayManage" size="sm" @click="go('new')"><UiIcon name="plus" :size="14" />{{ t('crm.segments.newOne') }}</UiButton>
     </UiEmptyState>

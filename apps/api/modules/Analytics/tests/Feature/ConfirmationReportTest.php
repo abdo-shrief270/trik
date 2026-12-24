@@ -70,7 +70,8 @@ it('reports confirmation rate, speed, who confirmed and why orders were cancelle
     $other = ownerWithWorkspace('Nour');
     app('auth')->forgetGuards(); // the test client keeps the first user otherwise
     test()->flushHeaders()->withHeaders($other['headers'])->getJson('/v1/analytics/confirmation')->assertOk()
-        ->assertJsonPath('data.totals.placed', 0)->assertJsonPath('data.confirmation_rate', null);
+        ->assertJsonPath('data.totals.placed', 0)->assertJsonPath('data.confirmation_rate', null)
+        ->assertSee('"by_channel":{}', false); // a map also when nobody confirmed anything
 });
 
 it('counts the engine\'s older "customer_cancelled" note as that reason', function (): void {

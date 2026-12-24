@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { currencyDigits, dayBounds, formatDate, formatMoney, minorToMajor } from '../../layers/ui/utils/format'
 import { minorUnitsToInput, parseMinorUnits } from '../../layers/ui/utils/money'
-import { draftTotals, itemTotal, parsePounds, pickedItem, validateDraft } from '../../layers/orders/utils/orders'
+import { draftTotals, itemTotal, pickedItem, validateDraft } from '../../layers/orders/utils/orders'
 import { itemsBody, minorToText } from '../../layers/orders/utils/ops'
 import { productBody, productForm, type Product } from '../../layers/products/utils/products'
 import { rateBody, rateForm, updatesBody, updatesForm, type ShippingRate } from '../../layers/settings/utils/shipping'
@@ -32,7 +32,6 @@ describe('a currency\'s own decimals', () => {
     expect(parseMinorUnits('١٫٢٥٠', undefined, 'KWD')).toBe(1250)
     expect(parseMinorUnits('1.2505', undefined, 'KWD')).toBeNull()
     expect(parseMinorUnits('1.250')).toBeNull() // pounds have two
-    expect(parsePounds('1.250')).toBeNull()
     for (const v of [0, 5, 50, 999, 1000, 12_345]) for (const c of ['EGP', 'KWD']) expect(parseMinorUnits(minorUnitsToInput(v, c), undefined, c), `${v} ${c}`).toBe(v)
   })
 })
@@ -44,7 +43,7 @@ describe('forms in a shop that sells in KWD', () => {
     expect(draftTotals(items, '1.250', '0.5', 'cod', 'KWD')).toMatchObject({ subtotal: 25_000, shipping: 1_250, discount: 500, total: 25_750 })
     expect(validateDraft({ phone: '96550001234', items, shipping: '', discount: '' }, 'KWD')).toEqual({})
     expect(itemsBody(items, 'KWD')[0]!.unit_price).toBe(12_500)
-    expect(pickedItem({ title: 'Abaya', price: 12_500, currency: 'KWD', stock: 1, variants: [] }).price).toBe('12.5')
+    expect(pickedItem({ title: 'Abaya', price: 12_500, currency: 'KWD', stock: 1, variants: [] }).price).toBe('12.500')
     expect(minorToText(12_505, 'KWD')).toBe('12.505')
   })
   it('a product, a delivery rate, a discount, a deposit, costs and a segment save what was there', () => {

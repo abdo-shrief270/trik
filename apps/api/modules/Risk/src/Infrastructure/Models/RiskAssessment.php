@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
  * @property string $workspace_id
  * @property int $score
  * @property list<array{code: string, points: int, params: array<string, int|float>}> $reasons
- * @property array<string, int|bool|null> $inputs
+ * @property array<string, int|bool|string|null> $inputs
  * @property string $model
  * @property Carbon|null $flagged_at when the score first reached the threshold
  * @property Carbon $computed_at

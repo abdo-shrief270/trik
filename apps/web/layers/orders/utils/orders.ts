@@ -1,16 +1,9 @@
 /** Pure helpers for the orders screens (tested in tests/unit/orders.spec.ts). Money is in minor units, as many as its currency has. */
-import { minorToMajor, minorPerUnit, currencyDigits } from '../../ui/utils/format'
+import { parseMinorUnits, minorUnitsToInput } from '../../ui/utils/money'
 
 export const ORDER_STATUSES = ['new', 'confirming', 'awaiting_deposit', 'confirmed', 'ready_to_ship', 'shipped', 'delivered', 'returned', 'cancelled'] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 export const isOrderStatus = (v: unknown): v is OrderStatus => typeof v === 'string' && (ORDER_STATUSES as readonly string[]).includes(v)
-
-/** "1,250.50" or "١٢٥٠" (Arabic digits typed on a phone keyboard) → 125050 piastres; null if it isn't a sum of money. */
-export function parsePounds(input: string, currency = 'EGP'): number | null {
-  const western = input.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[٫]/g, '.').replace(/[,،٬\s]/g, '')
-  if (!/^\d+(\.\d{1,3})?$/.test(western) || (western.split('.')[1]?.length ?? 0) > currencyDigits(currency)) return null
-  return Math.round(Number(western) * minorPerUnit(currency))
-}
 
 export interface DraftItem {
   title: string
@@ -24,15 +17,15 @@ export interface DraftItem {
 
 export function itemTotal(i: DraftItem, currency = 'EGP'): number {
   const q = Number.parseInt(i.quantity, 10)
-  const p = parsePounds(i.price, currency)
+  const p = parseMinorUnits(i.price, undefined, currency)
   return Number.isFinite(q) && q > 0 && p !== null ? q * p : 0
 }
 
 /** Subtotal, total and what's collected on delivery, as the API will compute them. */
 export function draftTotals(items: DraftItem[], shipping: string, discount: string, method: 'cod' | 'prepaid', currency = 'EGP') {
   const subtotal = items.reduce((n, i) => n + itemTotal(i, currency), 0)
-  const ship = parsePounds(shipping || '0', currency) ?? 0
-  const disc = parsePounds(discount || '0', currency) ?? 0
+  const ship = parseMinorUnits(shipping || '0', undefined, currency) ?? 0
+  const disc = parseMinorUnits(discount || '0', undefined, currency) ?? 0
   const total = Math.max(0, subtotal + ship - disc)
   return { subtotal, shipping: ship, discount: disc, total, cod: method === 'cod' ? total : 0 }
 }
@@ -49,10 +42,10 @@ export function validateDraft(d: { phone: string; items: DraftItem[]; shipping: 
   d.items.forEach((i, n) => {
     if (!i.title.trim()) e[`item.${n}.title`] = 'required'
     if (!/^\d+$/.test(i.quantity.trim()) || Number(i.quantity) < 1) e[`item.${n}.quantity`] = 'quantity'
-    if (parsePounds(i.price, currency) === null) e[`item.${n}.price`] = 'money'
+    if (parseMinorUnits(i.price, undefined, currency) === null) e[`item.${n}.price`] = 'money'
   })
-  if (d.shipping.trim() && parsePounds(d.shipping, currency) === null) e.shipping = 'money'
-  if (d.discount.trim() && parsePounds(d.discount, currency) === null) e.discount = 'money'
+  if (d.shipping.trim() && parseMinorUnits(d.shipping, undefined, currency) === null) e.shipping = 'money'
+  if (d.discount.trim() && parseMinorUnits(d.discount, undefined, currency) === null) e.discount = 'money'
   return e
 }
 
@@ -167,7 +160,7 @@ export interface PickedProduct { title: string; sku?: string | null; price: numb
 export function pickedItem(p: PickedProduct, v?: PickedVariant | null): DraftItem {
   const price = v?.price ?? p.price
   const sku = v?.sku ?? p.sku
-  return { title: p.title, variant: v?.title ?? '', quantity: '1', price: price === null || price === undefined ? '' : String(minorToMajor(price, p.currency)), ...(sku ? { sku } : {}), stock: v ? v.stock ?? null : p.stock }
+  return { title: p.title, variant: v?.title ?? '', quantity: '1', price: minorUnitsToInput(price, p.currency), ...(sku ? { sku } : {}), stock: v ? v.stock ?? null : p.stock }
 }
 
 /** The list after picking: the same line again is one more of it, and the first empty row is filled before a new one is added. */

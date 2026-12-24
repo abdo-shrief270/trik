@@ -72,7 +72,7 @@ final class WorkspaceAudit
             'reason' => $e->reason !== null ? (string) $e->reason : null,
             'target' => $e->target_type !== null ? ['type' => (string) $e->target_type, 'id' => (string) $e->target_id] : null,
             'subject_user_id' => $e->subject_user_id !== null ? (string) $e->subject_user_id : null,
-            'data_summary' => PlatformAudit::dataSummary($data),
+            'data_summary' => (object) PlatformAudit::dataSummary($data),
             'network' => $e->ip !== null && $e->ip !== '' ? UserDirectory::network((string) $e->ip) : null,
         ];
     }

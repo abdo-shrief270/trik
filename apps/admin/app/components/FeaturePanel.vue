@@ -29,7 +29,7 @@ const list = (keys: string[]) => keys.map(w.name).join(' · ')
     <div v-else-if="!f" aria-busy="true"><span class="sr-only">{{ t('ui.loading') }}</span><UiSkeletonRows shape="lines" :rows="8" /></div>
     <template v-else>
       <UiEndPanelSection :title="t('ff.who')">
-        <p class="mb-1 text-caption text-muted">{{ t('ff.onOf', { n: w.num(f.on), w: w.num(f.workspaces) }) }}</p>
+        <p class="mb-1 text-caption text-muted">{{ t('ff.onOf', { n: w.num(f.on), w: w.num(f.workspaces) }, f.workspaces ?? 0) }}</p>
         <HqFacts><HqFact v-for="r in ruleRows(f.by_rule)" :key="r.rule" :label="w.rule(r.rule)" :value="w.num(r.n)" /></HqFacts>
         <p v-if="picksIgnored(f) && f.picks?.length" class="mt-2 text-caption text-warning">{{ t(`ff.picks.no.${picksIgnored(f)}`) }}</p>
       </UiEndPanelSection>

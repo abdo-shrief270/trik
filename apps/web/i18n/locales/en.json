@@ -370,7 +370,8 @@
     "order-not-pending": "This order is no longer waiting for confirmation.",
     "not-cod": "Only a cash-on-delivery order can take a deposit.",
     "links-unavailable": "No payment gateway takes deposit links here yet. Ask for a transfer instead.",
-    "order-not-held": "This order is not on hold."
+    "order-not-held": "This order is not on hold.",
+    "currency-unread": "We couldn't read your shop's currency, so you can't type amounts yet."
   },
   "auth": {
     "signIn": "Sign in",
@@ -1402,10 +1403,15 @@
       "collection": "Collection · {n}",
       "errors": {
         "out-of-stock": "Out of stock now, so it wasn't sent. Pick another product.",
-        "product-has-no-link": "This product has no price or web page to send. Add one on the Products page.",
+        "product-has-no-link": "This product has no price and no web page, so it can't be sent. Add one of them on the Products page, or in your store if it comes from there.",
         "feature-disabled": "Sending products is not turned on for this workspace.",
-        "catalog-not-connected": "Several products need a catalogue on this number. Send one at a time."
-      }
+        "catalog-not-connected": "Several products need a catalogue on this number. Send one at a time.",
+        "none-to-send": "None of these can go now: they have no price or are out of stock."
+      },
+      "noPrice": "No price",
+      "noPriceNote": "Products without a price are left out of a list. Add their price on the Products page.",
+      "firstTen": "Only the first {max} go in one list.",
+      "sentSome": "Sent {n} of {total} products. Those without a price, out of stock, or past the first {max} were left out."
     },
     "tools": {
       "quick": "Quick replies",
@@ -7699,7 +7705,7 @@
     "how": "How did it go?",
     "howHint": "Pick one to finish this call",
     "callbackNeeded": "Pick when to call back first.",
-    "callbackHint": "Used with \"Call back later\".",
+    "callbackHint": "Your shop's time. Used with \"Call back later\".",
     "notePlaceholder": "Anything the team should know",
     "dialName": "Call {name}",
     "cancelAsk": {
@@ -10967,7 +10973,8 @@
       "fixed": "Confirmations now go out in {language}",
       "gone": "Confirmations can't be sent: WhatsApp doesn't approve {template} in any language any more. Choose another approved template below.",
       "openTemplates": "Open templates"
-    }
+    },
+    "offerPrice": "An amount up to {max}, with {n} decimals at most."
   },
   "riskPage": {
     "sub": "How Trik scores each cash-on-delivery order, from your own orders only",

@@ -67,7 +67,7 @@ const features = computed(() => [...props.ws.features].sort((a, b) => Number(b.s
 
     <div class="grid gap-4 md:grid-cols-2">
       <HqCard :title="t('workspace.inbox')">
-        <p>{{ t('workspace.inboxLine', { open: num(ws.inbox?.open), total: num(ws.inbox?.total) }) }}</p>
+        <p>{{ t('workspace.inboxLine', { open: num(ws.inbox?.open), total: num(ws.inbox?.total) }, ws.inbox?.total ?? 0) }}</p>
         <p class="text-caption text-muted">{{ t('workspace.lastMessage', { when: ago(ws.inbox?.last_message_at) }) }}</p>
         <p class="mt-2">{{ ws.confirmation?.enabled ? t('workspace.confirmationOn', { template: ws.confirmation?.template_name ?? '' }) : t('workspace.confirmationOff') }}</p>
         <ul v-if="runs" class="mt-2 flex flex-wrap gap-1.5"><li v-for="(n, k) in ws.confirmations_30d" :key="k"><UiChip><bdi>{{ te(`workspace.runs.${k}`) ? t(`workspace.runs.${k}`) : k }} · {{ num(n) }}</bdi></UiChip></li></ul>

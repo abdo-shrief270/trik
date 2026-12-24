@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { addressBody, addressLooksComplete, draftTotals, addPicked, emptyAddress, parsePounds, phoneBody, validateDraft, type DraftErrors, type DraftItem } from '../../utils/orders'
+import { addressBody, addressLooksComplete, draftTotals, addPicked, emptyAddress, phoneBody, validateDraft, type DraftErrors, type DraftItem } from '../../utils/orders'
 
 /**
  * A new order typed by an agent, from a call or a chat (W7). While the phone is typed Trik says whether it is a known
@@ -21,7 +21,7 @@ const discount = ref('')
 const method = ref<'cod' | 'prepaid'>('cod')
 const note = ref('')
 const address = ref(emptyAddress())
-const { currency } = useWorkspaceSettings()
+const { currency, currencyKnown } = useWorkspaceSettings()
 
 const errors = ref<DraftErrors>({})
 const tried = ref(false)
@@ -41,7 +41,7 @@ const money = (amount: number) => formatMoney({ amount, currency: currency.value
 const err = (k: keyof DraftErrors) => (errors.value[k] ? t(`create.err.${errors.value[k]}`) : undefined)
 
 async function submit() {
-  if (saving.value) return
+  if (saving.value || !currencyKnown.value) return
   tried.value = true
   serverError.value = ''
   errors.value = validateDraft({ phone: phone.value, items: items.value, shipping: shipping.value, discount: discount.value }, currency.value)
@@ -58,7 +58,7 @@ async function submit() {
       body: {
         customer_phone: phoneBody(phone.value),
         customer_name: name.value.trim() || null,
-        items: items.value.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, ...(i.sku ? { sku: i.sku } : {}), quantity: Number(i.quantity), unit_price: parsePounds(i.price, currency.value) ?? 0 })),
+        items: items.value.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, ...(i.sku ? { sku: i.sku } : {}), quantity: Number(i.quantity), unit_price: parseMinorUnits(i.price, undefined, currency.value) ?? 0 })),
         shipping: totals.value.shipping,
         discount: totals.value.discount,
         payment_method: method.value,
@@ -147,8 +147,8 @@ function pick(item: DraftItem) {
               </label>
             </fieldset>
             <div class="mt-3 grid grid-cols-2 gap-2.5">
-              <UiInput v-model="shipping" dir="ltr" inputmode="decimal" :suffix="currency" :label="t('orders.shipping')" :error="err('shipping')" />
-              <UiInput v-model="discount" dir="ltr" inputmode="decimal" :suffix="currency" :label="t('orders.discount')" :error="err('discount')" />
+              <UiInput v-model="shipping" dir="ltr" inputmode="decimal" :suffix="currency" :disabled="!currencyKnown" :label="t('orders.shipping')" :error="err('shipping')" />
+              <UiInput v-model="discount" dir="ltr" inputmode="decimal" :suffix="currency" :disabled="!currencyKnown" :label="t('orders.discount')" :error="err('discount')" />
             </div>
             <dl class="mt-3 space-y-1.5 border-t border-line-soft pt-3">
               <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd><bdi>{{ money(totals.subtotal) }}</bdi></dd></div>
@@ -166,12 +166,12 @@ function pick(item: DraftItem) {
           <UiAlert v-if="serverError" tone="danger" live="assertive">{{ serverError }}</UiAlert>
           <p v-else-if="tried && Object.keys(errors).length" role="alert" class="text-danger">{{ t('create.fixErrors') }}</p>
           <div class="max-md:hidden">
-            <UiButton type="submit" size="lg" block :loading="saving">{{ t('create.submit') }}</UiButton>
+            <UiButton type="submit" size="lg" block :disabled="!currencyKnown" :loading="saving">{{ t('create.submit') }}</UiButton>
             <p class="mt-2 text-center text-caption text-muted">{{ t('create.joins') }}</p>
           </div>
         </div>
       </div>
-      <UiBottomBar :label="t('create.title')" phone-only><UiButton type="submit" size="lg" :loading="saving">{{ t('create.submitTotal', { total: money(totals.total) }) }}</UiButton></UiBottomBar>
+      <UiBottomBar :label="t('create.title')" phone-only><UiButton type="submit" size="lg" :disabled="!currencyKnown" :loading="saving">{{ t('create.submitTotal', { total: money(totals.total) }) }}</UiButton></UiBottomBar>
     </form>
     <ProductPicker v-model="picking" @pick="pick" />
   </UiFrame>

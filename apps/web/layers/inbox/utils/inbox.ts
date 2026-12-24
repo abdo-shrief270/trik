@@ -1,6 +1,6 @@
 /** Pure helpers for the inbox (tested in tests/unit/inbox.spec.ts). */
 import { ApiError } from '../../../app/utils/problem'
-import { isMaskedPhone } from '../../ui/utils/format'
+import { calendarDay, isMaskedPhone } from '../../ui/utils/format'
 
 export type InboxFilter = 'open' | 'mine' | 'unassigned' | 'closed'
 
@@ -71,6 +71,13 @@ export function messageView(type: string, content: Content): MessageView {
   return { ...base, kind: 'unsupported' }
 }
 
+/** How many products a sent list really holds (rows of a list, or items of a Meta catalogue's); null when the message is not a list. */
+export function productsInList(content: unknown): number | null {
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : [])
+  const sections = list((content as { interactive?: { action?: { sections?: unknown } } } | null | undefined)?.interactive?.action?.sections)
+  return sections.length ? sections.reduce((n, s) => n + (list(s.rows).length || list(s.product_items).length), 0) : null
+}
+
 /** Time left in the 24-hour reply window, as hours and minutes, or null once it has closed. */
 export function windowLeft(closesAt: string | null | undefined, now: number): { hours: number; minutes: number } | null {
   if (!closesAt) return null
@@ -80,12 +87,11 @@ export function windowLeft(closesAt: string | null | undefined, now: number): { 
   return { hours: Math.floor(minutes / 60), minutes: minutes % 60 }
 }
 
-/** Messages (newest first from the API) → oldest first, grouped by calendar day (local time). */
+/** Messages (newest first from the API) → oldest first, grouped by calendar day (the shop's). */
 export function groupByDay<T extends { created_at?: string }>(newestFirst: T[]): { day: string; items: T[] }[] {
   const groups: { day: string; items: T[] }[] = []
   for (const m of [...newestFirst].reverse()) {
-    const d = m.created_at ? new Date(m.created_at) : null
-    const day = d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : ''
+    const day = calendarDay(m.created_at)
     const last = groups[groups.length - 1]
     if (last && last.day === day) last.items.push(m)
     else groups.push({ day, items: [m] })

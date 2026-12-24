@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Route as Router;
  * Keeps packages/contracts/openapi/trik.v1.yaml honest: every /v1 route must be documented,
  * with the same path parameters and the same required permission.
  *
- * @return array<string, array{permission: string|null, planned: bool}> "METHOD /path" => details
+ * @return array<string, array{permission: string|null, planned: bool, answers: list<string>}> "METHOD /path" => details
  */
 function openApiOperations(): array
 {
@@ -32,11 +32,13 @@ function openApiOperations(): array
             $path = $m[1];
         } elseif ($path !== null && preg_match('/^    (get|post|put|patch|delete):\s*$/', $line, $m) === 1) {
             $current = strtoupper($m[1]).' '.$path;
-            $ops[$current] = ['permission' => null, 'planned' => false];
+            $ops[$current] = ['permission' => null, 'planned' => false, 'answers' => []];
         } elseif ($current !== null && preg_match('/^      x-permission:\s*(\S+)/', $line, $m) === 1) {
             $ops[$current]['permission'] = $m[1];
         } elseif ($current !== null && preg_match('/^      x-status:\s*planned/', $line) === 1) {
             $ops[$current]['planned'] = true;
+        } elseif ($current !== null && preg_match("/^        '(\d{3})':\s*$/", $line, $m) === 1) {
+            $ops[$current]['answers'][] = $m[1];
         }
     }
 
@@ -89,4 +91,26 @@ it('only lists unbuilt operations as planned', function (): void {
     $stale = array_keys(array_filter(openApiOperations(), fn (array $op, string $key): bool => ! $op['planned'] && ! isset($built[$key]), ARRAY_FILTER_USE_BOTH));
 
     expect($stale)->toBe([]);
+});
+
+it('describes the answers a missing or wrong header gets (400) and a repeated key (409)', function (): void {
+    $spec = openApiOperations();
+    $missing = [];
+
+    foreach (Router::getRoutes() as $route) {
+        $path = rtrim(substr($route->uri(), 2), '/') ?: '/';
+        $middleware = $route->gatherMiddleware();
+        $needed = [
+            ...(array_intersect(['workspace', 'organization', 'idempotency:required'], $middleware) !== [] ? ['400'] : []),
+            ...(in_array('idempotency:required', $middleware, true) ? ['409'] : []),
+        ];
+        foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+            $key = "{$method} {$path}";
+            if (str_starts_with($route->uri(), 'v1/') && isset($spec[$key]) && ($gone = array_diff($needed, $spec[$key]['answers'])) !== []) {
+                $missing[] = $key.': '.implode(', ', $gone);
+            }
+        }
+    }
+
+    expect($missing)->toBe([]);
 });

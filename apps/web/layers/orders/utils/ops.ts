@@ -3,8 +3,8 @@
  * shipping timeline and delivery updates (#113, #114) and the order card's next step (#105). Tested in
  * tests/unit/ops.spec.ts. Money is in minor units.
  */
-import { minorUnitsToInput } from '../../ui/utils/money'
-import { addressForm, parsePounds, validateDraft, type AddressForm, type DraftErrors, type DraftItem } from './orders'
+import { minorUnitsToInput, parseMinorUnits } from '../../ui/utils/money'
+import { addressForm, validateDraft, type AddressForm, type DraftErrors, type DraftItem } from './orders'
 
 // ---------- errors ----------
 
@@ -104,7 +104,7 @@ export const emptyItem = (): DraftItem => ({ title: '', variant: '', quantity: '
 
 /** The editor's rows → the API's items (call after `validateItems` passed). */
 export function itemsBody(items: readonly DraftItem[], currency = 'EGP') {
-  return items.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, quantity: Number(i.quantity), unit_price: parsePounds(i.price, currency) ?? 0 }))
+  return items.map((i) => ({ title: i.title.trim(), variant: i.variant.trim() || null, quantity: Number(i.quantity), unit_price: parseMinorUnits(i.price, undefined, currency) ?? 0 }))
 }
 
 /** The item, shipping and discount mistakes of a form (the same rules as a new order, without the phone). */
@@ -162,8 +162,8 @@ export function changeDraft(change: ChangeLike | null | undefined, orderItems: r
 export function approveBody(o: { items: DraftItem[]; touched: boolean; fromProposal: boolean; kind: string | null | undefined; shipping: string; discount: string; notify: boolean }, currency = 'EGP') {
   const body: { items?: ReturnType<typeof itemsBody>; shipping?: number; discount?: number; notify: boolean } = { notify: o.notify }
   if (o.touched || (!o.fromProposal && o.kind === 'items')) body.items = itemsBody(o.items, currency)
-  const shipping = o.shipping.trim() ? parsePounds(o.shipping, currency) : null
-  const discount = o.discount.trim() ? parsePounds(o.discount, currency) : null
+  const shipping = o.shipping.trim() ? parseMinorUnits(o.shipping, undefined, currency) : null
+  const discount = o.discount.trim() ? parseMinorUnits(o.discount, undefined, currency) : null
   if (shipping !== null) body.shipping = shipping
   if (discount !== null) body.discount = discount
   return body

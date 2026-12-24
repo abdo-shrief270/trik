@@ -47,8 +47,6 @@ const setAction = (v: string) => { form.value.checks.duplicate_action = v === 'c
 
 const offers = computed(() => form.value.upsell.offers ?? [])
 const setOffers = (list: typeof offers.value) => { form.value.upsell = { enabled: list.length ? form.value.upsell.enabled : false, offers: list } }
-const { currency } = useWorkspaceSettings()
-const setPrice = (i: number, v: string) => { const o = offers.value[i]; if (o) o.price = Math.max(0, Math.round((Number(v) || 0) * minorPerUnit(currency.value))) }
 const RISK = [['deposit_at', 'depositAt'], ['call_at', 'callAt'], ['hold_at', 'holdAt']] as const
 </script>
 
@@ -107,10 +105,11 @@ const RISK = [['deposit_at', 'depositAt'], ['call_at', 'callAt'], ['hold_at', 'h
       <SettingsRow :label="t('powerups.settings.upsell.enabled')" :hint="t('powerups.settings.upsell.sub')" inline>
         <UiSwitch v-model="form.upsell.enabled" :label="t('powerups.settings.upsell.enabled')" hide-label :disabled="readOnly || !offers.length" />
       </SettingsRow>
+      <CurrencyNotice v-if="offers.length" class="mx-4 my-2" />
       <div v-for="(o, i) in offers" :key="i" class="flex items-start gap-2 px-4 py-3 max-md:flex-wrap" data-offer>
         <UiInput v-model="o.title" class="min-w-0 flex-2 max-md:basis-full" :label="t('powerups.settings.upsell.offerTitle')" :hide-label="i > 0" maxlength="60" dir="auto" :error="errors[`upsell.offers.${i}.title`]" :disabled="readOnly" />
         <UiInput :model-value="o.sku ?? ''" class="min-w-0 flex-1" :label="t('powerups.settings.upsell.sku')" :hide-label="i > 0" maxlength="64" dir="ltr" :disabled="readOnly" @update:model-value="o.sku = $event.trim() || null" />
-        <UiInput :model-value="String(minorToMajor(o.price, currency))" class="min-w-0 flex-1" type="number" inputmode="decimal" min="0" dir="ltr" :label="t('powerups.settings.upsell.price', { currency: currencyLabel(currency, locale) })" :hide-label="i > 0" :error="errors[`upsell.offers.${i}.price`]" :disabled="readOnly" @update:model-value="setPrice(i, $event)" />
+        <OfferPrice v-model="o.price" class="min-w-0 flex-1" :hide-label="i > 0" :error="errors[`upsell.offers.${i}.price`]" :disabled="readOnly" />
         <UiButton v-if="!readOnly" icon="trash" variant="ghost" :label="`${t('powerups.settings.upsell.remove')} ${o.title}`" :class="i === 0 ? 'mt-6' : ''" @click="setOffers(offers.filter((_, n) => n !== i))" />
       </div>
       <p v-if="errors['upsell.offers']" class="px-4 py-2 text-caption text-danger">{{ errors['upsell.offers'] }}</p>

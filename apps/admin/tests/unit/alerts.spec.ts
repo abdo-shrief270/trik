@@ -60,7 +60,7 @@ describe('alertFacts', () => {
   const keys = (a: OpsAlert, locale = 'en') => alertFacts(a, locale).map((f) => f.key)
 
   it('queue lag: the oldest age, then how many wait', () => {
-    expect(alertFacts(queue, 'en')).toEqual([{ key: 'oldestJob', params: { age: '13 minutes' } }, { key: 'pendingJobs', params: { n: '1,234' } }])
+    expect(alertFacts(queue, 'en')).toEqual([{ key: 'oldestJob', params: { age: '13 minutes' } }, { key: 'pendingJobs', params: { n: '1,234' }, count: 1234 }])
     expect(keys(alert({ key: 'queue.lag.x', family: 'queue_lag', reading: { queue: 'x', pending: 0, oldest_seconds: null } }))).toEqual(['pendingJobs'])
   })
 
