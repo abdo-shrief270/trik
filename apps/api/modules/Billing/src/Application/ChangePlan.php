@@ -70,7 +70,9 @@ final class ChangePlan
             throw Problem::conflict('billing-past-due', 'Pay the open invoice before changing the plan.');
         }
         if ($coupon !== null && $this->onLeftCheckout($coupon)) {
-            $coupon = null; // typed again after leaving the checkout: this workspace's use of it comes back with that invoice
+            // typed again after leaving the checkout: this workspace's use of it comes back with that invoice
+            $this->coupons->checkAgain($coupon, $plan->key, $currency);
+            $coupon = null;
         }
         $discount = $coupon !== null && $coupon !== '' ? $this->coupons->redeem($coupon, $plan->key, $workspaceId, $currency) : null;
 
@@ -245,9 +247,12 @@ final class ChangePlan
         });
     }
 
-    /** Puts a redeemed code's terms on the subscription (a new code replaces the old one). */
+    /** Puts a redeemed code's terms on the subscription (a new code replaces the old one, which is free again if no bill used it). */
     public function takeDiscount(Subscription $sub, string $code, Discount $discount): void
     {
+        if ($sub->coupon_code !== null && $sub->coupon_code !== $code) {
+            $this->invoices->releaseUnusedCode($sub->coupon_code);
+        }
         $sub->forceFill(['coupon_code' => $code, 'coupon_kind' => $discount->kind, 'coupon_value' => $discount->value, 'coupon_cycles_left' => $discount->cyclesLeft,
             'coupon_currency' => $discount->kind === 'fixed' ? $discount->currency : null]);
     }
