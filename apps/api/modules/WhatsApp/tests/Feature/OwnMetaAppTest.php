@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -185,7 +186,7 @@ it('connects, checks with Meta, sets the callback itself, and turns green with t
 
     $listed = inboxAs($this->owner['headers'])->getJson('/v1/whatsapp/numbers')->assertOk()->json('data.0');
     expect($listed['own_app']['state'])->toBe('receiving')->and($listed['own_app']['callback_confirmed_at'])->not->toBeNull()->and($listed)->not->toHaveKey('verify_token');
-    expect(inWs($this->ws, fn () => DB::table('workspaces_audit_events')->where('action', 'whatsapp.number_connected')->count()))->toBe(1);
+    expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $this->ws)->where('action', 'whatsapp.number_connected')->count()))->toBe(1);
 });
 
 it('takes button taps, delivery receipts and the account\'s events at the seller\'s address', function (): void {
@@ -352,7 +353,8 @@ it('keeps the secrets encrypted, out of every answer, the audit log and the queu
     Queue::fake([ReleaseMetaCallback::class]);
     $number = ownConnect($this->owner['headers']);
     $verify = $number['verify_token'];
-    $rows = inWs($this->ws, fn (): string => json_encode([DB::table('whatsapp_numbers')->get(), DB::table('whatsapp_meta_apps')->get(), DB::table('workspaces_audit_events')->get()], JSON_THROW_ON_ERROR));
+    $rows = inWs($this->ws, fn (): string => json_encode([DB::table('whatsapp_numbers')->get(), DB::table('whatsapp_meta_apps')->get(), Catalog::table('workspaces_audit_events')->where('workspace_id', $this->ws)->get()], JSON_THROW_ON_ERROR));
+    expect($rows)->toContain('own_app'); // the audit row is really among them
     foreach ([OWN_SECRET, OWN_TOKEN, $verify] as $secret) {
         expect($rows)->not->toContain($secret);
         foreach (['', "/{$number['id']}/health"] as $path) {
