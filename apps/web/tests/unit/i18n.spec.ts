@@ -51,6 +51,10 @@ describe('locale files', () => {
     expect([0, 1, 2, 7].map((n) => arabicPlural(n, 2, (choice) => (choice === 1 ? 0 : 1)))).toEqual([1, 0, 1, 1])
   })
 
+  it('has no word with two plural endings', () => {
+    expect(messages(ar).filter(([, text]) => /واحدات|طلبينات|طلباتات/.test(text)).map(([k]) => k)).toEqual([])
+  })
+
   // A key that is not in the files shows as itself ("reports.period") to the seller, and nothing else fails.
   it('has every key the code asks for by name', () => {
     const known = new Set(messages(en).flatMap(([k]) => k.split('.').map((_, i, all) => all.slice(0, i + 1).join('.'))))
