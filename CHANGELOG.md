@@ -310,6 +310,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   turns `ad_spend` off unless `PROFIT_AD_SPEND_DRIVER=live`: v1.7.0 would show invented spend. Ansible renders
   `META_MESSAGING_VERIFY_TOKEN` and `PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN` (vault, empty by default). Two new tables'
   migrations cap their lock wait like the others.
+- The edge holds requests for up to 15 seconds while a release replaces the API container, instead of answering 502 for
+  2 to 5 seconds (from the first deploy after this release: during this one the previous edge still serves).
 
 ### Fixed (channels, selling, profit and AI, #592 and #593 review follow-ups; behind flags that are `none` in production)
 - **Facebook comment authors** (Channels): a Page's comment names its author by an id that is not their Messenger
