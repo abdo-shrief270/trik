@@ -1031,9 +1031,15 @@ if r.status_code == 200:  # needs public DNS for example.com
     check("approving puts a one-time code in the address, never a key", back.startswith(wp_ask["return_url"] + "&trik_code=") and "trk_live_" not in r.text, r.text[:160])
     r = call("POST", "/v1/commerce/woocommerce/plugin/connect", None, None, {**wp_swap, "code": code})
     check("a plugin code is worth nothing without the shop's verifier", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
-r = call("DELETE", "/v1/store-pages/connection", key)
-r2 = call("GET", "/v1/store-api/ping", key)
-check("a key without pages:write cannot disconnect the store", r.status_code == 403 and r2.status_code == 200, f"{r.status_code} {r2.status_code}")
+# a key can always end itself, whatever its scopes, and never the store or another key
+r = pcall("POST", f"/v1/commerce/stores/{custom}/api-keys", A["token"], A["ws"], {"name": "ends itself", "scopes": ["carts:write"]})
+weak = r.json()["data"]["key"] if r.status_code == 201 else ""
+r = call("DELETE", "/v1/store-pages/connection", weak)
+check("a key without the pages scopes ends only itself: the store stays connected", r.status_code == 200 and r.json()["data"]["store_disconnected"] is False
+      and call("GET", "/v1/store-api/ping", weak).status_code == 401, f"{r.status_code} {r.text[:120]}")
+check("and the store's other keys go on working", call("GET", "/v1/store-api/ping", key).status_code == 200 and call("GET", "/v1/store-pages/summary", pages_key).status_code == 200)
+r = call("DELETE", "/v1/store-pages/connection", A["token"])
+check("a member's own token cannot use the plugin's disconnect", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
 r = call("DELETE", "/v1/store-pages/connection", out_pages)
 r2 = call("GET", "/v1/store-pages/summary", pages_key)
 check("the plugin's disconnect ends its own key and nobody else's", r.status_code == 200 and call("GET", "/v1/store-pages/summary", out_pages).status_code == 401 and r2.status_code == 200, f"{r.status_code} {r2.status_code}")
