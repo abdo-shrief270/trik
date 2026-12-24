@@ -19,6 +19,17 @@ return [
         'client_secret' => env('SHOPIFY_CLIENT_SECRET', ''),
         // While rotating the secret, the old one still verifies webhooks and OAuth redirects.
         'previous_client_secret' => env('SHOPIFY_PREVIOUS_CLIENT_SECRET', ''),
+        // The embedded apps (pages inside the Shopify admin): "client_id:secret[:previous_secret]", comma separated. One per
+        // pilot shop (a custom-distribution app installs on one shop), and later the App Store's.
+        'embedded_apps' => env('SHOPIFY_EMBEDDED_APPS', ''),
+        // Where Shopify opens those pages (the app URL of shopify.app.embedded.toml): a host of its own, never the API's or
+        // the web app's. Shopify refuses a domain with its own name in it.
+        'embedded_url' => env('SHOPIFY_EMBEDDED_URL', 'https://embed.trik.chat'),
+        // Ask Shopify for offline tokens that expire (an hour, with a refresh token), as it requires of every app created
+        // since December 2026. Off only for an older app that must keep tokens without an expiry.
+        'expiring_tokens' => (bool) env('SHOPIFY_EXPIRING_TOKENS', true),
+        // Linking a shop from inside Shopify to a Trik workspace: how long the request waits.
+        'link_ttl_seconds' => 1800,
         // System Lab (ADR 0014): signs synthetic webhooks for lab shops only; derived from APP_KEY when empty.
         'lab_secret' => env('SHOPIFY_LAB_SECRET', ''),
 

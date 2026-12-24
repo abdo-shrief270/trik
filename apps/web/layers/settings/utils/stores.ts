@@ -117,6 +117,7 @@ export type ReturnNotice =
   | { kind: 'success'; key: string }
   | { kind: 'error'; key: string }
   | { kind: 'connect'; shop: string; claim: boolean }
+  | { kind: 'link'; shop: string; link: string }
   | { kind: 'sheet'; store: string }
   | { kind: 'opened'; shop: string }
   | null
@@ -128,7 +129,7 @@ const WOO_ERRORS = ['expired', 'denied', 'not-received', 'forbidden', 'store-con
 /**
  * What the query says when the browser comes back from a store platform:
  * ?shopify=connected, ?shopify_error=<code>, ?connect=shopify&shop=<domain> (arrived from Shopify; with &claim=1 the
- * install waits in this browser to be claimed), ?easyorders=connected, ?woocommerce=connected, ?woocommerce_error=<code>,
+ * install waits in this browser to be claimed; with &link=<code> the page inside Shopify asks to link its shop), ?easyorders=connected, ?woocommerce=connected, ?woocommerce_error=<code>,
  * ?sheets=connected&store=<id> (next: choose the spreadsheet), ?sheets_error=<code>.
  */
 const SHOP = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/
@@ -147,6 +148,8 @@ export function returnNotice(q: Record<string, unknown>): ReturnNotice {
   if (typeof err === 'string') return { kind: 'error', key: `stores.errors.${ERRORS.includes(err) ? err : 'shopify-error'}` }
   const shop = str(q.shop)
   if (str(q.notice) === 'shopify-opened' && typeof shop === 'string' && SHOP.test(shop)) return { kind: 'opened', shop }
+  const link = str(q.link)
+  if (str(q.connect) === 'shopify' && typeof shop === 'string' && SHOP.test(shop) && typeof link === 'string' && /^[A-Za-z0-9]{40}$/.test(link)) return { kind: 'link', shop, link }
   if (str(q.connect) === 'shopify' && typeof shop === 'string' && SHOP.test(shop)) return { kind: 'connect', shop, claim: str(q.claim) === '1' }
   return null
 }
@@ -162,6 +165,20 @@ export function claimProblem(code: string | undefined): { key: string; retry: bo
       return { key: 'stores.claim.forbidden', retry: false }
     default: // install-not-found: expired, or installed in another browser
       return { key: 'stores.claim.expired', retry: true }
+  }
+}
+
+/** Why agreeing to link a shop from inside Shopify failed (POST /commerce/shopify/link): a key under stores. */
+export function linkProblem(code: string | undefined): string {
+  switch (code) {
+    case 'store-connected-elsewhere':
+      return 'stores.claim.elsewhere'
+    case 'forbidden':
+      return 'stores.claim.forbidden'
+    case 'not-found': // the pages inside the store aren't switched on for this workspace
+      return 'stores.link.off'
+    default: // link-not-found, shop-mismatch
+      return 'stores.link.expired'
   }
 }
 

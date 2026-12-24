@@ -4457,6 +4457,73 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /commerce/shopify/link:
+    post:
+      operationId: linkShopify
+      summary: Agree to link a shop that asked from inside Shopify
+      tags:
+      - Commerce
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: commerce.stores.manage
+      description: 'Requires `commerce.stores.manage`. The second of three steps (`startShopifyLink`, this, `finishShopifyLink`): the page inside Shopify opened `{web}/settings/stores?connect=shopify&shop=<shop>&link=<code>`; the member picks the workspace and agrees. Agreeing lets the shop''s people see its numbers and change its confirmation settings there, so it also needs `orders.orders.view`, `orders.orders.confirm`, `confirmation.settings.view`, `confirmation.settings.manage` and `whatsapp.numbers.manage` (403 `forbidden`). Answers six digits to type back in Shopify; nothing is connected until then. Asked again by the same member: new digits. 404 `link-not-found` (expired, used, or already answered by somebody else), 409 `shop-mismatch` (the address names another shop than the one that asked) or `store-connected-elsewhere`. 10 per minute. Returns 404 where `commerce` or `store_pages` is off.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - shop
+              - link
+              properties:
+                shop:
+                  type: string
+                  maxLength: 255
+                  description: 'The shop from the `shop` query parameter: the one the member was shown'
+                  examples:
+                  - laila-fashion.myshopify.com
+                link:
+                  type: string
+                  pattern: ^[A-Za-z0-9]{40}$
+      responses:
+        '200':
+          description: The digits
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - digits
+                    - shop_domain
+                    properties:
+                      digits:
+                        type: string
+                        pattern: ^[0-9]{6}$
+                        examples:
+                        - '614208'
+                      shop_domain:
+                        type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /commerce/easyorders/install:
     post:
       operationId: installEasyOrders
@@ -19292,6 +19359,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
+      - shopifyIdToken: []
       description: 'For Trik''s page inside the store. The numbers are of the shop''s own day, with the same queries as the app''s reports and board; kept 10 seconds. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
       responses:
         '200':
@@ -19319,6 +19387,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
+      - shopifyIdToken: []
       description: 'The same settings as Settings › Confirmation, and what Trik writes back to this store. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
       responses:
         '200':
@@ -19345,6 +19414,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
+      - shopifyIdToken: []
       description: 'Only the fields sent change; the rules are the app''s own (`PUT /confirmation/settings`). 409 `settings-changed` with the settings now (`current`) when somebody changed them since `expected_revision`. 422 with the errors by field; `template-language-not-approved`. 503 `templates-unavailable` when a new template can''t be checked. In the workspace''s audit log with the channel and who inside the store (`commerce.page_settings_changed`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
       requestBody:
         required: true
@@ -19382,6 +19452,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
+      - shopifyIdToken: []
       description: 'For the column of the store''s orders list and the box on an order. One entry per id, in the order asked; an id that isn''t this store''s answers `found: false`, whether Trik knows it or not. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
       requestBody:
         required: true
@@ -19432,6 +19503,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
+      - shopifyIdToken: []
       description: 'By the rules of the board''s reminder. `skipped`: it no longer waits for the customer, was paid online, confirmations are off, or there is no number to send from. At most 3 an hour per order and 120 per store. In the audit log (`commerce.page_sent_again`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
       parameters:
       - in: path
@@ -19482,6 +19554,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
+      - shopifyIdToken: []
       description: 'The app''s own test message, to the phone given, from the number confirmations go out from. At most 5 an hour per store. 409 `whatsapp-not-connected`. Finishes the last step of `setup`. In the audit log without the phone (`commerce.page_test_sent`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
       parameters:
       - $ref: '#/components/parameters/IdempotencyKeyRequired'
@@ -19573,6 +19646,7 @@ paths:
       - Store pages
       security:
       - storeApiKey: []
+      - shopifyIdToken: []
       description: 'A wa.me link to the shop''s number whose message carries a code for this one order. The answer never says whether the order exists or anything about it. The code works once, for 2 hours, only when the message arrives unchanged and from the order''s own phone; then it counts as a tap on Confirm (a hold, the address, the risk line and a deposit still apply). Asking again gives the same link while it is good. At most 20 an hour per order. 409 `whatsapp-not-connected`. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (on counts of their own: 600 requests a minute per store and per address; 30 failed credentials). Always `Cache-Control: no-store`. A shopper''s credential (scope `shopper:link`) works here and nowhere else.'
       parameters:
       - in: query
@@ -19631,6 +19705,152 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /shopify-page/session:
+    get:
+      operationId: shopifyPageSession
+      summary: Is this shop linked to a Trik workspace
+      tags:
+      - Store pages
+      security:
+      - shopifyIdToken: []
+      description: 'What Trik''s page inside the Shopify admin asks first. For a linked shop whose store has no lasting token of this app yet (connected from Trik before, or a token without an expiry) it also takes one with Shopify''s token exchange: no redirect and no new approval. Called with Shopify''s ID token of a staff member (`shopifyIdToken`), never a member''s session. 401 `invalid-session-token` with `X-Shopify-Retry-Invalid-Session-Request: 1` (App Bridge then sends the request once more with a new token); 429 after 30 refused tokens a minute from one address. Always `Cache-Control: no-store`.'
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - state
+                    - shop
+                    properties:
+                      state:
+                        type: string
+                        enum:
+                        - linked
+                        - unlinked
+                        - 'off'
+                        description: '`off`: linked, but `store_pages` or `commerce` is off for the workspace (or it is suspended)'
+                      shop:
+                        type:
+                        - string
+                        - 'null'
+                        description: The shop's name as Trik knows it (only when `linked`)
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /shopify-page/link:
+    post:
+      operationId: startShopifyLink
+      summary: Begin linking the shop to a workspace
+      tags:
+      - Store pages
+      security:
+      - shopifyIdToken: []
+      description: 'For a shop no workspace has. Gives the address to open in a new tab: `{web}/settings/stores?connect=shopify&shop=<shop>&link=<code>`, good for 30 minutes; asking again ends the one before. The address links nothing by itself: a member agrees there (`linkShopify`) and the same staff member types the digits they get (`finishShopifyLink`). 409 `already-linked`. 10 a minute. Called with Shopify''s ID token of a staff member (`shopifyIdToken`), never a member''s session. 401 `invalid-session-token` with `X-Shopify-Retry-Invalid-Session-Request: 1` (App Bridge then sends the request once more with a new token); 429 after 30 refused tokens a minute from one address. Always `Cache-Control: no-store`.'
+      responses:
+        '201':
+          description: The address
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - url
+                    - expires_at
+                    properties:
+                      url:
+                        type: string
+                        format: uri
+                      expires_at:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /shopify-page/link/finish:
+    post:
+      operationId: finishShopifyLink
+      summary: Finish linking with the digits Trik showed
+      tags:
+      - Store pages
+      security:
+      - shopifyIdToken: []
+      description: 'The staff member who began types the six digits a member got from `linkShopify`. Only now is the store connected: the member''s `commerce.stores.manage` is checked again, Shopify''s token exchange gives the store''s token, and the import starts. Five tries (422 `wrong-digits`), then 404 `link-not-found`, as for an expired link, another shop or another Shopify user. 409 `store-connected-elsewhere`, `not-allowed` (the member can no longer connect stores); 502 `shopify-error` (the digits still work). In the workspace''s audit log as `commerce.store_linked`, with the Shopify user''s id. 10 a minute. Called with Shopify''s ID token of a staff member (`shopifyIdToken`), never a member''s session. 401 `invalid-session-token` with `X-Shopify-Retry-Invalid-Session-Request: 1` (App Bridge then sends the request once more with a new token); 429 after 30 refused tokens a minute from one address. Always `Cache-Control: no-store`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - digits
+              properties:
+                digits:
+                  type: string
+                  pattern: ^[0-9]{6}$
+                  examples:
+                  - '614208'
+      responses:
+        '200':
+          description: Linked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - state
+                    - shop
+                    properties:
+                      state:
+                        type: string
+                        enum:
+                        - linked
+                        - unlinked
+                        - 'off'
+                        description: '`off`: linked, but `store_pages` or `commerce` is off for the workspace (or it is suspended)'
+                      shop:
+                        type:
+                        - string
+                        - 'null'
+                        description: The shop's name as Trik knows it (only when `linked`)
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '502':
+          description: '`shopify-error`: Shopify did not answer; try again'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /orders/{order}/attempts:
     get:
       operationId: listOrderAttempts
@@ -37866,6 +38086,10 @@ components:
       type: http
       scheme: bearer
       description: 'A developer key (#286): `Authorization: Bearer trk_dev_…` (live) or `trk_test_…` (sandbox: nothing is sent). Created in Settings → Developers by owners and admins. A key never does more than the member who made it (or last rotated or re-scoped it) can do now: demoted, its scopes shrink to what they still hold; gone from the workspace, the key is suspended (403 `key-suspended`). 401 `invalid-api-key`; 403 `ip-not-allowed`, `insufficient-scope`, `key-suspended`; 429 `rate-limited` (per key, default 120 a minute, and 600 per workspace), `monthly-quota-exceeded`; repeated failures from one address are 429. Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; sandbox answers `Trik-Sandbox: true`.'
+    shopifyIdToken:
+      type: http
+      scheme: bearer
+      description: 'Shopify''s own token, from Trik''s pages inside the Shopify admin and its extensions: a JWT (HS256) signed with the app''s secret, checked in full on every request (signature, `aud`: one of Trik''s embedded apps, `dest` and `iss`: the shop, `exp` and `nbf`). Never a cookie or a Trik session. A staff member''s ID token (one minute) may read and write what the store pages allow; a checkout''s session token (five minutes, no `iss`) may ask for `GET /store-pages/shopper/confirm-link` and nothing else. The shop must be connected now: uninstalling the app or disconnecting the store ends its access at once.'
   parameters:
     WorkspaceId:
       in: header

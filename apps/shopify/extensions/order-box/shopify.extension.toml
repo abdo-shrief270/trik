@@ -1,0 +1,12 @@
+# SH6: Trik's box on every order ("can I ship this?"). The seller adds and pins it once, on any order (Shopify's rule).
+api_version = "2026-10"
+
+[[extensions]]
+name = "t:name"
+description = "t:description"
+handle = "trik-order-box"
+type = "ui_extension"
+
+  [[extensions.targeting]]
+  target = "admin.order-details.block.render"
+  module = "./src/OrderBox.tsx"

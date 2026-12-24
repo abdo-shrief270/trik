@@ -6,16 +6,19 @@ use Illuminate\Support\Facades\Route;
 use Modules\Commerce\Http\Controllers\CatalogController;
 use Modules\Commerce\Http\Controllers\DeveloperController;
 use Modules\Commerce\Http\Controllers\SheetsController;
+use Modules\Commerce\Http\Controllers\ShopifyPageController;
 use Modules\Commerce\Http\Controllers\StoreApiController;
 use Modules\Commerce\Http\Controllers\StoreController;
 use Modules\Commerce\Http\Controllers\WooCommerceController;
 use Modules\Commerce\Http\Controllers\WooCommercePluginController;
+use Modules\Commerce\Http\Middleware\AuthenticateShopifyStaff;
 use Modules\Commerce\Http\Middleware\AuthenticateStoreKey;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:commerce'])->prefix('commerce')->name('commerce.')->group(function (): void {
     Route::get('stores', [StoreController::class, 'index'])->middleware('can:commerce.stores.view')->name('stores.index');
     Route::post('shopify/install', [StoreController::class, 'installShopify'])->middleware(['can:commerce.stores.manage', 'throttle:10,1'])->name('shopify.install');
     Route::post('shopify/claim', [StoreController::class, 'claimShopify'])->middleware(['can:commerce.stores.manage', 'throttle:10,1'])->name('shopify.claim');
+    Route::post('shopify/link', [StoreController::class, 'linkShopify'])->middleware(['feature:store_pages', 'can:commerce.stores.manage', 'throttle:10,1'])->name('shopify.link');
     Route::post('easyorders/install', [StoreController::class, 'installEasyOrders'])->middleware(['can:commerce.stores.manage', 'throttle:10,1'])->name('easyorders.install');
 
     // WooCommerce (#118)
@@ -59,6 +62,13 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:comme
 // The WordPress plugin swaps its one-time code, server to server: no member and no key yet, the code and its verifier are the
 // proof (PluginConnect). The flags are checked in the workspace that approved.
 Route::post('commerce/woocommerce/plugin/connect', [WooCommercePluginController::class, 'exchange'])->middleware('throttle:20,1')->name('commerce.woocommerce.plugin.connect');
+
+// Trik's page inside the Shopify admin, while its shop is being linked: Shopify's token, never a member's session
+Route::prefix('shopify-page')->name('shopify-page.')->middleware(AuthenticateShopifyStaff::class)->group(function (): void {
+    Route::get('session', [ShopifyPageController::class, 'session'])->name('session');
+    Route::post('link', [ShopifyPageController::class, 'link'])->middleware('throttle:10,1')->name('link');
+    Route::post('link/finish', [ShopifyPageController::class, 'finish'])->middleware('throttle:10,1')->name('link.finish');
+});
 
 // The store API (#121): a store API key, not a member session. The app-wide per-IP limit is replaced by the key's own
 // limits (AuthenticateStoreKey: per key, per workspace, and failed attempts per address).

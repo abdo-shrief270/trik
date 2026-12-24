@@ -255,6 +255,8 @@ services:
       API_DOMAIN: ${API_DOMAIN:-api.trik.chat}
       APP_DOMAIN: ${APP_DOMAIN:-app.trik.chat}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:-trikhq.cloud}
+      # Trik's pages inside the Shopify admin (docs/integrations/shopify-pages.md)
+      EMBED_DOMAIN: ${EMBED_DOMAIN:-embed.trik.chat}
     ports:
       - "${EDGE_BIND:-0.0.0.0}:${EDGE_PORT:-443}:443"
     volumes:

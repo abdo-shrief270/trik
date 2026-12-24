@@ -22,6 +22,18 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   button, each off until the shop turns it on; carts from the block checkout, and from the classic one when the phone is typed last; Arabic and
   English. Installs of 0.1.1 keep their key and their carts. Sellers download it from Settings › Stores (`/downloads/trik-woocommerce.zip`, built
   with the app from the same commit).
+- **Trik inside Shopify** (#334, part of #337; after v1.8.0; feature `store_pages`, off in production, and nothing without
+  `SHOPIFY_EMBEDDED_APPS`): the pages in the Shopify admin (first time, every day, confirmation rules, when the connection breaks), in
+  Shopify's own components, Arabic and English; a box on every order ("can I ship this?"); "Confirm on WhatsApp" on the thank-you page; a
+  WhatsApp button for the shop's theme, with no code. On a host of their own, `embed.trik.chat`: the only pages of Trik's that can be framed,
+  each by its own shop's admin. Nothing is deployed to Shopify yet: the owner's steps are in `docs/integrations/shopify-pages.md`.
+  - A shop that opens the app before it has a workspace is linked from both sides: agree in Trik, then type six digits in Shopify.
+  - A store connected before gets the pages with no new approval (Shopify's token exchange).
+  - The App Store listing in both languages, the review checklist, and a proposal for billing through Shopify (ADR 0016).
+- **Shopify tokens that expire**: Shopify requires them of every app created since December 2026. Trik now asks for them, from its own
+  Connect too, renews them before they end, and once a month for a quiet store. Stores connected before keep their token.
+- **A Shopify store is no longer disconnected by a refusal that isn't about it**: when Shopify refuses Trik's server or app (403: the IP allowlist, a
+  missing scope), the store stays connected and shows the problem. Only a refused token means the app was removed.
 - Trik remembers when a WhatsApp number was disconnected (`whatsapp_numbers.disconnected_at`).
 - **A new look for everything Trik shows** (#610 to #622): the seller app, Trik HQ, trik.chat, the status page and every
   email, in Arabic and English, for desktop, tablet and phone, in a light and a dark theme (light, dark or "same as my

@@ -18,6 +18,7 @@ use Modules\Commerce\Application\DisconnectStore;
 use Modules\Commerce\Application\EasyOrders\EasyOrdersInstall;
 use Modules\Commerce\Application\Shopify\InstallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyInstall;
+use Modules\Commerce\Application\Shopify\ShopifyLink;
 use Modules\Commerce\Application\StorePresenter;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
@@ -82,6 +83,33 @@ final class StoreController
         }
 
         return response()->json(['data' => $this->presenter->present($store)], 201)->withCookie(BrowserBinding::forget(BrowserBinding::SHOPIFY_CLAIM));
+    }
+
+    /**
+     * A shop asks, from inside Shopify, to be linked to a workspace (ShopifyLink): the signed-in member agrees for this one
+     * and gets the digits to type back in Shopify. Nothing is connected until they are typed there.
+     */
+    public function linkShopify(Request $request, ShopifyLink $link, TenantContext $tenant): JsonResponse
+    {
+        $data = $request->validate(['shop' => ['required', 'string', 'max:255'], 'link' => ['required', 'string', 'regex:/^[A-Za-z0-9]{40}$/D']]);
+        try {
+            $shop = ShopDomain::fromShopify($data['shop']);
+        } catch (InvalidArgumentException) {
+            throw Problem::invalid(['shop' => ['This is not a Shopify shop.']]);
+        }
+
+        try {
+            $digits = $link->approve($tenant->require(), (string) $request->user()?->getAuthIdentifier(), $shop, $data['link']);
+        } catch (InstallFailed $e) {
+            throw match ($e->reason) {
+                'shop-mismatch' => Problem::conflict('shop-mismatch', 'This link is for another shop.'),
+                'store-connected-elsewhere' => Problem::conflict('store-connected-elsewhere', 'This store is connected to another Trik workspace. Disconnect it there first.'),
+                'forbidden' => Problem::forbidden('forbidden', 'You can\'t connect stores in this workspace.'),
+                default => Problem::notFound('link-not-found', 'This link has expired or was already used. Open Trik in Shopify and start again.'),
+            };
+        }
+
+        return response()->json(['data' => ['digits' => $digits, 'shop_domain' => $shop->value]])->withHeaders(['Cache-Control' => 'no-store']);
     }
 
     /** Connecting EasyOrders: where to send the browser (EasyOrders' authorized-app screen). */

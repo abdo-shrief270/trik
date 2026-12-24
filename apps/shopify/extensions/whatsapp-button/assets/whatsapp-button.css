@@ -1,0 +1,21 @@
+/* White on #146b3a is 6.6:1. The side follows the page's direction: the end is the left in an Arabic shop. */
+.trik-whatsapp {
+  position: fixed;
+  z-index: 40;
+  inset-block-end: calc(24px + env(safe-area-inset-bottom, 0px));
+  max-inline-size: calc(100vw - 48px);
+  padding: 13px 22px;
+  border-radius: 99px;
+  background: #146b3a;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
+}
+.trik-whatsapp--end { inset-inline-end: 24px; }
+.trik-whatsapp--start { inset-inline-start: 24px; }
+.trik-whatsapp:hover { background: #105a30; color: #fff; }
+.trik-whatsapp:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
+@media print { .trik-whatsapp { display: none; } }

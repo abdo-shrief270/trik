@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Trik edge: Caddy serving the static landing site (apps/landing) and the web app (apps/web, a single-page app),
-# and proxying the API. Build from the repo root:
+# Trik edge: Caddy serving the static landing site (apps/landing), the web app (apps/web, a single-page app) and the
+# script of the pages inside Shopify (apps/shopify), and proxying the API. Build from the repo root:
 #   docker build -f infra/edge/Dockerfile --build-arg WHATSAPP_NUMBER=2010xxxxxxxx \
 #     --build-arg API_DOMAIN=api.trik.chat -t trik-edge .
 
@@ -60,10 +60,21 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/admin .
 RUN pnpm exec nuxt prepare && pnpm generate
 
+# Trik's pages inside the Shopify admin (apps/shopify): one script and one style, on a host of their own. The extensions
+# beside them (extensions/) are not built here: Shopify CLI uploads them to Shopify.
+FROM node:26-alpine AS embed
+RUN npm install -g pnpm@12.23.0
+WORKDIR /repo/apps/shopify
+COPY apps/shopify/package.json apps/shopify/pnpm-lock.yaml apps/shopify/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY apps/shopify .
+RUN pnpm build
+
 FROM caddy:2-alpine
 COPY infra/edge/Caddyfile /etc/caddy/Caddyfile
 COPY infra/edge/cloudflare-ips.caddy /etc/caddy/cloudflare-ips.caddy
 COPY --from=landing /repo/apps/landing/.output/public /srv/landing
 COPY --from=web /repo/apps/web/.output/public /srv/app
 COPY --from=admin /repo/apps/admin/.output/public /srv/admin
+COPY --from=embed /repo/apps/shopify/dist /srv/embed
 EXPOSE 443

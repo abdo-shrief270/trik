@@ -15,7 +15,7 @@ recognises the credential's shape verifies it and answers a `StoreCaller` {works
 | Way in | Resolver | Scopes |
 |---|---|---|
 | Store API key `trk_live_…` (the WooCommerce plugin) | `Commerce\Application\StorePages\StoreKeyCaller` | the key's `pages:read`, `pages:write`; `pages:read` includes `shopper:link` |
-| Shopify's session token | to be added next to it: implement the interface, tag it `StoreCallerResolver::TAG` in `CommerceServiceProvider::registerModule()` | staff: `pages:read`, `pages:write`; a shopper's checkout token: **only** `shopper:link` |
+| Shopify's session token (`apps/shopify`: the pages in the admin, the box on an order, the thank-you page) | `Commerce\Application\StorePages\ShopifyCaller` | staff: `pages:read`, `pages:write`; a shopper's checkout token: **only** `shopper:link` |
 
 A resolver checks everything itself (signature, audience, expiry, that the store is connected now) and returns null for anything
 wrong. The middleware then does what is the same for all: wrong credentials per address (429 after 30 a minute), the flags (404 before
@@ -69,7 +69,7 @@ the message: `HandleOrderCode` tries again for about 25 minutes.
   another store. It can turn confirmations off: that is in the audit log, and the summary shows it.
 - **Who can make such a key:** a member with `commerce.stores.manage` who may do the same in the app (`pages:read`: orders and the
   confirmation settings to look at; `pages:write`: confirm orders, manage the confirmation settings and WhatsApp numbers), also to replace one
-  (`StoreApiKeys::PAGES_NEED`). The WordPress plugin's one button asks the same of the member who approves, and again when the code is swapped.
+  (`Commerce\Application\StorePages\PagePermissions`). The WordPress plugin's one button asks the same of the member who approves, and again when the code is swapped.
 - **Revoking:** Settings › Stores › the store › API keys, disconnecting the store, or Disconnect in WordPress (all at once: every request looks the key up).
 - **In the workspace's audit log** (no phone, no key): `commerce.page_settings_changed` (which fields), `commerce.page_sent_again`,
   `commerce.page_test_sent`, each with the store, the channel and the actor (the key's prefix, or the platform's user id).

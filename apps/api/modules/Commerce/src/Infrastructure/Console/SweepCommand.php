@@ -10,12 +10,14 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Modules\Commerce\Application\Jobs\DeliverStoreWebhooks;
 use Modules\Commerce\Application\Jobs\ProcessStoreWebhooks;
+use Modules\Commerce\Application\Jobs\RenewShopifyToken;
 
 /**
  * Every minute (owner connection, ids only, across workspaces):
  *  - wakes the drain job for workspaces whose store deliveries waited over a minute (a lost queue push
  *    or a Redis restart never strands a stored webhook);
  *  - wakes the outbound webhook drain (#121) for workspaces with deliveries due (a retry's time came, or a lease ran out);
+ *  - once an hour, renews the Shopify tokens of quiet stores before their refresh token ends (RenewShopifyToken);
  *  - once an hour, deletes processed deliveries older than the retention, and outbound delivery logs older than theirs.
  */
 final class SweepCommand extends Command
@@ -57,6 +59,15 @@ final class SweepCommand extends Command
             }
 
             if (now()->minute === 7) {
+                // Shopify stores nothing was sent to for a month: their refresh token must not run out
+                $quiet = $owner->table('commerce_stores')->where('platform', 'shopify')->where('status', 'active')->whereNotNull('refresh_token')
+                    ->where('refresh_expires_at', '<', now()->addDays(RenewShopifyToken::DAYS_LEFT))->limit(500)->get(['id', 'workspace_id']);
+                foreach ($quiet as $store) {
+                    $context->run((string) $store->workspace_id, function () use ($store): void {
+                        RenewShopifyToken::dispatch((string) $store->workspace_id, (string) $store->id);
+                    });
+                }
+
                 $pruned += $owner->table('commerce_webhook_deliveries')
                     ->where('created_at', '<', now()->subDays((int) config('commerce.outbound_webhooks.retention_days', 30)))
                     ->where('status', '!=', 'pending')

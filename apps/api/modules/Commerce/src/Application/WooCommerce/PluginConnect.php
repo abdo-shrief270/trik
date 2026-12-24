@@ -15,6 +15,7 @@ use Modules\Commerce\Application\DisconnectStore;
 use Modules\Commerce\Application\Shopify\InstallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyInstall;
 use Modules\Commerce\Application\StoreApi\StoreApiKeys;
+use Modules\Commerce\Application\StorePages\PagePermissions;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Models\StoreApiKey;
 use Modules\Workspaces\Application\AuditLog;
@@ -156,7 +157,7 @@ final class PluginConnect
         if ($access === null) {
             return false;
         }
-        $needed = [ShopifyInstall::PERMISSION, ...array_merge(...array_values(array_intersect_key(StoreApiKeys::PAGES_NEED, array_flip(self::KEY_SCOPES))))];
+        $needed = [ShopifyInstall::PERMISSION, ...PagePermissions::all()];
 
         return array_filter($needed, fn (string $p): bool => ! $this->registry->allows($access->grants, $p)) === [];
     }

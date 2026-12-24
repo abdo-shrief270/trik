@@ -1,0 +1,5 @@
+# Shopify CLI, and the pilot shops' own configurations (their client ids)
+.shopify/
+shopify.app.*.toml
+!shopify.app.embedded.toml
+test-results/

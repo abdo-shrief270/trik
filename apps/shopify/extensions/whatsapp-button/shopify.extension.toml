@@ -1,0 +1,5 @@
+# SH8: "Ask us on WhatsApp" on the shop's pages. An app embed: works in every theme, off until the seller turns it on in the
+# theme editor (App embeds). The address comes from Trik (a metafield only this app writes): nothing to type, no script.
+name = "WhatsApp button"
+type = "theme"
+handle = "trik-whatsapp-button"

@@ -45,6 +45,38 @@ asked about something they bought weeks ago. New orders arrive as they are place
 If you started from the Shopify App Store instead, Trik opens on **Settings** › **Stores** and asks
 "Connect *your shop*?": choose **Connect** to link it to the workspace you are in, or **Not now**.
 
+<a id="inside-shopify"></a>
+
+## Trik inside Shopify
+
+Trik can also live inside your Shopify admin. It is being opened to shops in stages: Trik support sends you the link to install it.
+
+**First time.** Open **Trik** under **Apps**. If your store is already connected to Trik, its page is there at once. If not:
+
+1. Choose **Continue in Trik**. A new tab opens: sign in, or open an account.
+2. Check the shop's name and your workspace, then choose **Connect**. Trik shows six digits.
+3. Go back to the Shopify tab, type the digits and choose **Connect**.
+
+Never type digits somebody sent you, and never give yours to anybody: they give the shop's page to the wrong person.
+
+**What you find there**
+
+- **Home:** today's orders, the ones that need a call, and whether your store and your WhatsApp number are connected.
+- **Confirmation:** the message, the reminder, when an order moves to "Needs a call", quiet hours, and what Trik tells the store. They are the
+  same settings as in Trik: a change in one shows in the other.
+- **A box on every order:** whether the customer confirmed, the refusal risk and the address, with **Open chat**, **Call** and **Send again**. Add it
+  once: open any order, scroll to the apps' blocks, choose **Trik**, and pin it.
+
+Everyone who can open Trik in your Shopify admin sees these pages and can change these settings. Choose who in Shopify, under
+**Settings** › **Users**. Your WhatsApp number, your team, the plan and the chats stay in Trik, behind each person's own sign-in.
+
+**On your shop's own pages**
+
+- **"Confirm on WhatsApp" on the thank-you page:** in Shopify, **Settings** › **Checkout** › **Customize**, open the **Thank you** page, then add
+  **Confirm on WhatsApp**. Only cash on delivery customers see it.
+- **The WhatsApp button:** **Online Store** › **Themes** › **Customize** › **App embeds**, then turn on **WhatsApp button**. It appears once your
+  WhatsApp number is connected in Trik.
+
 ## Connect EasyOrders
 
 1. Go to **Settings** › **Stores**.

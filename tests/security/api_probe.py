@@ -854,6 +854,48 @@ r = pcall("POST", "/v1/commerce/shopify/claim", A["token"], A["ws"], {"shop": SH
          headers={"Cookie": "trik_consent_shopify_claim=" + "A" * 43})
 check("a forged claim cookie (or none) claims nothing", r.status_code == 404 and r.json().get("code") == "install-not-found", f"{r.status_code} {r.text[:120]}")
 
+# Trik's pages inside the Shopify admin: Shopify's own token on every request, never a member's session
+PAGE_SHOP = f"probe-page-{uuid.uuid4().hex[:8]}.myshopify.com"
+
+
+def shopify_jwt(secret="probe-embedded-secret", shop=PAGE_SHOP, **claims):
+    def b64(raw):
+        return _b64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+    now = int(time.time())
+    body = {"iss": f"https://{shop}/admin", "dest": f"https://{shop}", "aud": "probe-embedded", "sub": "42", "exp": now + 60, "nbf": now, "iat": now, "jti": str(uuid.uuid4()), **claims}
+    signing = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode()) + "." + b64(json.dumps({k: v for k, v in body.items() if v is not None}).encode())
+    return signing + "." + b64(_hmac.new(secret.encode(), signing.encode(), hashlib.sha256).digest())
+
+
+r = pcall("GET", "/v1/shopify-page/session", shopify_jwt())
+check("a Shopify staff token opens the page's session, unlinked", r.status_code == 200 and r.json()["data"] == {"state": "unlinked", "shop": None}, f"{r.status_code} {r.text[:120]}")
+for what, bad in {"signed by somebody else": shopify_jwt("attacker"), "for another app": shopify_jwt(aud="probe-client"), "expired": shopify_jwt(exp=int(time.time()) - 60),
+                  "of a shopper": shopify_jwt(iss=None, dest=PAGE_SHOP), "of a host that is no shop": shopify_jwt(shop="evil.io"), "of a member of Trik": A["token"]}.items():
+    r = pcall("GET", "/v1/shopify-page/session", bad)
+    check(f"a Shopify page token {what} is refused", r.status_code == 401, r.status_code)
+    r = pcall("GET", "/v1/store-pages/summary", bad)
+    check(f"the store pages refuse a token {what}", r.status_code == 401, r.status_code)
+r = pcall("GET", "/v1/store-pages/summary", shopify_jwt())
+check("a shop no workspace has reads nothing", r.status_code == 401, r.status_code)
+r = pcall("POST", "/v1/shopify-page/link", shopify_jwt())
+code = r.json()["data"]["url"].split("link=")[1] if r.status_code == 201 else "x" * 40
+r = pcall("POST", "/v1/commerce/shopify/link", AGENT["token"], A["ws"], {"shop": PAGE_SHOP, "link": code})
+check("an agent cannot agree to link a shop", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/commerce/shopify/link", SC_OUT["token"], A["ws"], {"shop": PAGE_SHOP, "link": code})
+check("a non-member cannot link a shop into another workspace", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/commerce/shopify/link", SC_OUT["token"], SC_OUT["ws"], {"shop": PAGE_SHOP, "link": code})
+check("a stranger with the address gets digits only", r.status_code == 200 and list(r.json()["data"]) == ["digits", "shop_domain"], f"{r.status_code} {r.text[:120]}")
+if r.status_code == 200:
+    r = pcall("POST", "/v1/shopify-page/link/finish", shopify_jwt(sub="43"), None, {"digits": r.json()["data"]["digits"]})
+    check("digits typed by another Shopify user link nothing", r.status_code == 404, r.status_code)
+connected = data_sql(f"select count(*) from commerce_stores where shop_domain = '{PAGE_SHOP}'")
+check("no half-finished link connected a store", connected == "0", connected)
+r = requests.get(BASE + f"/shopify-page?shop={PAGE_SHOP}", timeout=30)
+check("the embedded document is not served on the API's own host", r.status_code == 404 and r.headers.get("X-Frame-Options") == "DENY", f"{r.status_code} {r.headers.get('X-Frame-Options')}")
+r = requests.get(BASE + f"/shopify-page?shop={PAGE_SHOP}&hmac=" + "0" * 64, headers={"Host": "embed.probe.test"}, timeout=30)
+check("an unsigned embedded document can be framed by nobody", r.status_code == 403 and "frame-ancestors 'none'" in r.headers.get("Content-Security-Policy", ""), f"{r.status_code} {r.headers.get('Content-Security-Policy')}")
+
 r = pcall("POST", "/v1/commerce/woocommerce/authorize", A["token"], A["ws"], {"url": "https://example.com"})
 nonce, flags = consent_cookie(r, "trik_consent_woocommerce")
 check("WooCommerce's approval sets an HttpOnly, Secure, SameSite=Lax consent cookie", r.status_code == 200 and nonce and flags, f"{r.status_code} {r.headers.get('Set-Cookie')}")

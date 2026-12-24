@@ -31,6 +31,18 @@ updates:
       nuxt-vue: { patterns: ["nuxt", "@nuxt/*", "vue", "vue-*", "@vue/*"] }
       minor-and-patch: { update-types: [minor, patch] }
 
+  # Trik inside Shopify. Its preact and @shopify/ui-extensions follow Shopify's API version (extensions/*/shopify.extension.toml):
+  # a new quarter is a change of its own, not a dependency update.
+  - package-ecosystem: npm
+    directory: /apps/shopify
+    schedule: { interval: weekly, day: sunday, time: "06:00", timezone: Africa/Cairo }
+    open-pull-requests-limit: 5
+    ignore:
+      - { dependency-name: preact, update-types: ["version-update:semver-major"] }
+      - { dependency-name: "@shopify/ui-extensions*", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+
   - package-ecosystem: npm
     directory: /services/status-worker
     schedule: { interval: weekly, day: sunday, time: "06:00", timezone: Africa/Cairo }

@@ -1,0 +1,40 @@
+# Trik inside the Shopify admin: the embedded app and its three extensions (extensions/). It is an app of its own, beside the
+# one sellers connect from Trik (apps/api/modules/Commerce/shopify/shopify.app.toml, still in use), and doesn't replace it.
+#
+# Shopify never lets an app change its distribution, and a custom app installs on one shop: a pilot shop gets an app of its
+# own (copy this file to shopify.app.<shop>.toml with that app's client_id, never committed), the App Store another one.
+# Order of the steps: docs/integrations/shopify-pages.md. Deploy: shopify app deploy --config embedded
+#
+# https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration
+name = "Trik"
+client_id = "REPLACE_WITH_CLIENT_ID"
+# A host of its own (EMBED_DOMAIN at the edge, SHOPIFY_EMBEDDED_URL in the API). Shopify refuses "shopify" in a domain. The
+# thank-you extension names it too (extensions/thank-you/src/ThankYou.tsx).
+application_url = "https://embed.trik.chat/"
+embedded = true
+
+[access_scopes]
+# The same as the app in use; Shopify asks for them when the app is installed (managed installation: no OAuth redirect).
+scopes = "read_orders,write_orders,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
+
+[access.admin]
+# The order box reads the order's phone for its "Call" link as the person looking at it: Shopify applies their permissions.
+direct_api_mode = "online"
+
+[auth]
+# Not used (token exchange has no redirect); Shopify wants one before an app is made public.
+redirect_urls = ["https://embed.trik.chat/"]
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  topics = ["orders/create", "orders/updated", "orders/cancelled", "fulfillments/create", "fulfillments/update", "app/uninstalled",
+            "products/create", "products/update", "products/delete", "customers/create", "customers/update",
+            "checkouts/create", "checkouts/update"]
+  uri = "https://api.trik.chat/webhooks/shopify"
+
+  # Mandatory privacy webhooks (#333)
+  [[webhooks.subscriptions]]
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+  uri = "https://api.trik.chat/webhooks/shopify/compliance"

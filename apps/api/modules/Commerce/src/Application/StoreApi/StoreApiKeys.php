@@ -21,15 +21,6 @@ final class StoreApiKeys
 {
     public const SCOPES = ['orders:write', 'orders:read', 'products:write', 'customers:write', 'carts:write', 'pages:read', 'pages:write'];
 
-    /**
-     * What the pages inside the store let a key do that the app guards with permissions of their own: whoever gives a key these
-     * scopes, by hand or by connecting the plugin, must hold them.
-     */
-    public const array PAGES_NEED = [
-        'pages:read' => ['orders.orders.view', 'confirmation.settings.view'],
-        'pages:write' => ['orders.orders.confirm', 'confirmation.settings.manage', 'whatsapp.numbers.manage'],
-    ];
-
     public function __construct(private readonly AuditLog $audit) {}
 
     public static function hash(string $key): string

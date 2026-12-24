@@ -25,7 +25,7 @@ function rkPlain(): array
         'users' => ['two_factor_secret' => 'JBSWY3DPEHPK3PXP', 'two_factor_recovery_codes' => json_encode(['hash-1', 'hash-2'])],
         'platform_lab_environments' => ['secrets' => json_encode(['number_id' => 'n', 'number_secret' => 's'])],
         'whatsapp_numbers' => ['credentials' => json_encode(['api_key' => 'k', 'webhook_secret' => 'w'])],
-        'commerce_stores' => ['access_token' => 'shpat_123', 'webhook_secret' => null],
+        'commerce_stores' => ['access_token' => 'shpat_123', 'refresh_token' => 'shprt_123', 'webhook_secret' => null],
         'compliance_requests' => ['subject' => json_encode(['email' => 'mona@example.com']), 'export' => null, 'verification' => null],
     ];
 }
@@ -48,7 +48,7 @@ function rkShardRows(Connection $db, string $ws, Encrypter $with): array
     $p = rkPlain();
     $ids = ['whatsapp_numbers' => (string) Str::uuid7(), 'commerce_stores' => (string) Str::uuid7(), 'compliance_requests' => (string) Str::uuid7()];
     $db->table('whatsapp_numbers')->insert(['id' => $ids['whatsapp_numbers'], 'workspace_id' => $ws, 'provider' => 'fake', 'external_id' => 'PN-'.$ids['whatsapp_numbers'], 'credentials' => $enc($p['whatsapp_numbers']['credentials']), 'created_at' => now(), 'updated_at' => now()]);
-    $db->table('commerce_stores')->insert(['id' => $ids['commerce_stores'], 'workspace_id' => $ws, 'platform' => 'shopify', 'shop_domain' => 'k-'.$ids['commerce_stores'].'.myshopify.com', 'access_token' => $enc($p['commerce_stores']['access_token']), 'created_at' => now(), 'updated_at' => now()]);
+    $db->table('commerce_stores')->insert(['id' => $ids['commerce_stores'], 'workspace_id' => $ws, 'platform' => 'shopify', 'shop_domain' => 'k-'.$ids['commerce_stores'].'.myshopify.com', 'access_token' => $enc($p['commerce_stores']['access_token']), 'refresh_token' => $enc($p['commerce_stores']['refresh_token']), 'created_at' => now(), 'updated_at' => now()]);
     $db->table('compliance_requests')->insert(['id' => $ids['compliance_requests'], 'workspace_id' => $ws, 'kind' => 'customer-data-request', 'origin' => 'shopify', 'delivery_id' => 'd-'.$ids['compliance_requests'], 'subject' => $enc($p['compliance_requests']['subject'])]);
 
     return $ids;
