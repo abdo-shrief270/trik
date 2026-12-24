@@ -46,7 +46,7 @@ Suggested template (category *utility*, Arabic):
 ## Asking for the address in chat (#108)
 
 When the customer taps Confirm on an order whose address needs a fix (flagged, or confidence under the threshold),
-and `address_capture` is on (the default), the run waits (`awaiting_address`) and `AddressCapture` asks for the
+and `address_capture` is on (off until the seller turns it on), the run waits (`awaiting_address`) and `AddressCapture` asks for the
 address: a session message inside the 24-hour window (it always is right after a button tap), in the confirmation
 template's language, with the order number and the amount in the workspace's currency.
 
