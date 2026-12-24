@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Application;
 
+use App\Support\Features\Features;
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Channels\Domain\LinkCode;
 use Modules\Channels\Domain\RefToken;
@@ -68,10 +70,15 @@ final class ShopperCodes
         return ['url' => (string) WhatsAppLink::to($phone, RefToken::append($words, $code->code)), 'expires_at' => $code->expires_at->toIso8601String()];
     }
 
-    /** The code a customer's message may carry; null for most messages, without a query. */
+    /**
+     * The code a customer's message may carry; null for most messages, without a query, and where the store pages are off
+     * (a chat link's code looks the same: those shops' messages cost nothing more than before).
+     */
     public static function in(?string $text): ?string
     {
-        return RefToken::find($text);
+        $code = RefToken::find($text);
+
+        return $code !== null && Features::enabled('store_pages', app(TenantContext::class)->id()) ? $code : null;
     }
 
     /** What the message says, compared without its line breaks and spacing (WhatsApp and phones trim them). */
@@ -82,10 +89,11 @@ final class ShopperCodes
 
     /**
      * Which of these messages are, word for word, a thank-you page's confirmation: they are answered as a yes (confirm()),
-     * so they don't also stop the ladder as a customer who wrote something. One query.
+     * so they are not also taken as an address, as the words of a change, or as a customer who wrote something and stops the
+     * ladder. One query, and none for most batches.
      *
-     * @param  list<array{phone: string, text: string|null}>  $messages
-     * @return list<string> the phones
+     * @param  list<array{message_id: string, text: string|null}>  $messages
+     * @return list<string> their message ids
      */
     public function confirming(array $messages): array
     {
@@ -93,21 +101,22 @@ final class ShopperCodes
         foreach ($messages as $m) {
             $code = self::in($m['text']);
             if ($code !== null) {
-                $byCode[$code] = $m;
+                $byCode[$code][] = $m;
             }
         }
         if ($byCode === []) {
             return [];
         }
-        $phones = [];
+        $ids = [];
         foreach (OrderCode::query()->whereIn('code', array_map(strval(...), array_keys($byCode)))->whereNull('used_at')->where('expires_at', '>', now())->get(['code', 'text_hash']) as $row) {
-            $m = $byCode[$row->code];
-            if ($row->text_hash === self::fingerprint((string) $m['text'])) {
-                $phones[] = $m['phone'];
+            foreach ($byCode[$row->code] as $m) {
+                if ($row->text_hash === self::fingerprint((string) $m['text'])) {
+                    $ids[] = $m['message_id'];
+                }
             }
         }
 
-        return $phones;
+        return $ids;
     }
 
     /**
