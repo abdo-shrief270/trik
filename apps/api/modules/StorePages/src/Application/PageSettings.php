@@ -28,6 +28,8 @@ final class PageSettings
     /** The request's field => the setting it is, for errors that come back from the settings' own rules. */
     private const array FIELDS = [
         'enabled' => 'enabled', 'template_name' => 'template', 'template_language' => 'language', 'reminder_after_minutes' => 'remind_after',
+        // the app's other templates are sent in the same language: the language is what this page changed
+        'reminder_template_name' => 'language', 'address_template_name' => 'language',
         'max_reminders' => 'remind_after', 'escalate_after_minutes' => 'needs_call_after', 'ladder.quiet_hours' => 'quiet_hours', 'ladder' => 'quiet_hours',
     ];
 
@@ -97,19 +99,28 @@ final class PageSettings
     public function save(ConnectedStore $store, array $data, StoreCaller $caller): array
     {
         $tags = $this->storeSettings($store, $data);
-        [$changed, $now] = $this->confirmation->exclusively(function () use ($store, $data, $tags): array {
+        // WhatsApp is asked before the settings are locked: a slow answer holds nobody else's save. A change that is too late
+        // asks nothing: it is refused below
+        $seen = $this->confirmation->current();
+        $choices = hash_equals($this->revision($store, $seen), (string) $data['expected_revision']) && self::choosesTemplate($data, $seen) ? $this->choices($seen) : null;
+        [$changed, $now] = $this->confirmation->exclusively(function () use ($store, $data, $tags, $choices): array {
             $fresh = $this->stores->find($store->id) ?? $store;
             $before = $this->confirmation->current();
             $was = $this->values($fresh, $before);
-            if (! hash_equals(self::hash($was), (string) $data['expected_revision'])) {
+            if (! hash_equals(self::hash($was), (string) $data['expected_revision']) || ($choices === null && self::choosesTemplate($data, $before))) {
                 return [null, $fresh];
             }
             $change = $this->change($data, $before);
-            if (isset($change['template_name']) && $change['template_name'] !== $before['template_name']) {
-                $this->checkTemplate((string) $change['template_name'], $before);
+            if ($choices !== null) {
+                self::checkTemplate((string) ($data['template'] ?? $before['template_name']), (string) ($data['language'] ?? $before['template_language']), $choices);
             }
             if ($change !== []) {
-                $this->confirmation->save($this->checked($change));
+                $change = $this->checked($change);
+                try {
+                    $this->confirmation->save($change);
+                } catch (Problem $e) {
+                    throw self::renamed($e);
+                }
             }
             if ($tags !== []) {
                 $this->stores->updateSettings($store->id, $tags);
@@ -201,25 +212,61 @@ final class PageSettings
         try {
             return Validator::make($change, SettingsWriter::rules())->validate();
         } catch (ValidationException $e) {
-            $errors = [];
-            foreach ($e->errors() as $field => $messages) {
-                $errors[self::FIELDS[$field] ?? $field] = array_values($messages);
-            }
-            throw Problem::invalid($errors);
+            throw self::renamed(Problem::invalid($e->errors()));
         }
     }
 
+    /** An error of the settings' own rules, with its fields under this page's names. */
+    private static function renamed(Problem $e): Problem
+    {
+        if (! is_array($e->extra['errors'] ?? null)) {
+            return $e;
+        }
+        $errors = [];
+        foreach ($e->extra['errors'] as $field => $messages) {
+            $errors[self::FIELDS[$field] ?? $field] ??= array_values((array) $messages);
+        }
+
+        return new Problem($e->status, $e->problemCode, $e->title, $e->detail, [...$e->extra, 'errors' => $errors], $e->headers);
+    }
+
     /**
-     * Only a template Meta approved for a confirmation, from the list the page showed.
+     * Does this change what is sent: another template, or the same one in another language?
      *
+     * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $settings
      */
-    private function checkTemplate(string $name, array $settings): void
+    private static function choosesTemplate(array $data, array $settings): bool
+    {
+        $name = $data['template'] ?? $settings['template_name'];
+
+        return $name !== null && [$name, $data['language'] ?? $settings['template_language']] !== [$settings['template_name'], $settings['template_language']];
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     * @return list<array{name: string, language: string, body: string, buttons: list<string>}>
+     */
+    private function choices(array $settings): array
     {
         $numberId = $this->numberId($settings) ?? throw Problem::conflict('whatsapp-not-connected', 'Connect a WhatsApp number in Trik first.');
-        $choices = $this->templates->confirmationChoices($numberId) ?? throw NumberTemplates::unavailable();
-        if (! in_array($name, array_column($choices, 'name'), true)) {
+
+        return $this->templates->confirmationChoices($numberId) ?? throw NumberTemplates::unavailable();
+    }
+
+    /**
+     * Only a template Meta approved for a confirmation, in that language, from the list the page showed.
+     *
+     * @param  list<array{name: string, language: string, body: string, buttons: list<string>}>  $choices
+     */
+    private static function checkTemplate(string $name, string $language, array $choices): void
+    {
+        $languages = array_column(array_filter($choices, fn (array $t): bool => $t['name'] === $name), 'language');
+        if ($languages === []) {
             throw Problem::invalid(['template' => ['Choose one of the approved templates.']]);
+        }
+        if (! in_array($language, $languages, true)) {
+            throw Problem::invalid(['language' => ['This template is approved in: '.implode(', ', $languages).'.']]);
         }
     }
 

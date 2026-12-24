@@ -10,7 +10,8 @@ return [
     // Failed credentials a minute from one address before it is refused (429).
     'failures_per_minute' => 30,
 
-    // Shoppers' confirm links a minute per store: a flash sale's checkouts, on their own count so they never use up the page's.
+    // Shoppers' confirm links a minute, per store and per address (the shop's own server asks for all of them): a flash sale's
+    // checkouts, on their own counts so they never use up the page's.
     'shopper_links_per_minute' => (int) env('STORE_PAGES_SHOPPER_PER_MINUTE', 600),
 
     // Messages somebody inside the store can make Trik send.
