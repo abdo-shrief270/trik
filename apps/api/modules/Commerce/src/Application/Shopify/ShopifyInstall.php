@@ -44,6 +44,7 @@ final class ShopifyInstall
         private readonly ShopifyAdminClient $client,
         private readonly StoreRouter $router,
         private readonly ShopifyConnect $connect,
+        private readonly ShopifyTokens $tokens,
     ) {}
 
     /**
@@ -128,7 +129,13 @@ final class ShopifyInstall
             throw new InstallFailed('denied'); // the seller pressed Cancel on Shopify's screen
         }
 
-        return $this->connect->connect($workspaceId, $userId, $shop, $this->exchange($shop, $code), self::app());
+        try {
+            return $this->tokens->exclusively($shop, fn (): Store => $this->connect->connect($workspaceId, $userId, $shop, $this->exchange($shop, $code), self::app()));
+        } catch (ShopifyCallFailed $e) {
+            report($e); // a worker held the shop's token too long
+
+            throw new InstallFailed('shopify-error');
+        }
     }
 
     /**

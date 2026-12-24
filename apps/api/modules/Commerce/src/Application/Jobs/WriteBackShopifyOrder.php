@@ -109,6 +109,7 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
                 return;
             }
 
+            StoreHealth::recovered($store);
             if ($done !== []) {
                 OrderTimeline::add($order->id, 'store_updated', null, ['store' => 'shopify', 'what' => $done]);
             }

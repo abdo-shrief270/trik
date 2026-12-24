@@ -59,6 +59,7 @@ final class RenewShopifyToken implements ShouldBeUnique, ShouldQueue
             }
             try {
                 $tokens->for($store); // its hour is long over: this renews the pair
+                StoreHealth::recovered($store);
             } catch (ShopifyCallFailed $e) {
                 StoreHealth::afterFailure($store, $e, $this);
             }

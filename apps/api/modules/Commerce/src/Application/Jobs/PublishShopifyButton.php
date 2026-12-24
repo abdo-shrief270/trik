@@ -12,6 +12,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\FailOnException;
+use Illuminate\Support\Facades\DB;
 use Modules\Channels\Application\ShopChatAddress;
 use Modules\Commerce\Application\Shopify\ShopifyApps;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
@@ -91,8 +92,13 @@ final class PublishShopifyButton implements ShouldBeUnique, ShouldQueue
 
                 return;
             }
-            $store->refresh();
-            $store->update(['config' => [...($store->config ?? []), 'button_url' => $url]]);
+            DB::transaction(function () use ($url, $token): void {
+                $store = Store::query()->lockForUpdate()->findOrFail($this->storeId);
+                if ($store->access_token === $token) { // else another installation meanwhile: it gets the address of its own
+                    $store->update(['config' => [...($store->config ?? []), 'button_url' => $url]]);
+                }
+            });
+            StoreHealth::recovered($store);
         });
     }
 }

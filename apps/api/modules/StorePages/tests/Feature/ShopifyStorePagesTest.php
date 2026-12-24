@@ -110,6 +110,10 @@ it('gives a shopper the link and nothing else, and the link says nothing about t
     $real = $link('9001')->json('data');
     expect(array_keys($real))->toBe(array_keys($link('123456789')->json('data')))
         ->and($real['url'])->toStartWith('https://wa.me/201100000001?text=')->not->toContain($order)->not->toContain('Mona');
+    // Shopify's rule: only an issuer that ends with /admin is staff; a checkout token may have another one
+    $other = checkoutToken(['iss' => 'https://'.SHOP.'/checkouts']);
+    storePages($other, 'GET', 'shopper/confirm-link?order=9001')->assertOk();
+    storePages($other, 'GET', 'summary')->assertForbidden();
     // staff never get it: their token is not a shopper's
     storePages(staffToken(), 'GET', 'shopper/confirm-link?order=9001')->assertForbidden();
 });

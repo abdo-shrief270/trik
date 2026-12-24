@@ -20,6 +20,12 @@ use Modules\Commerce\Domain\Shopify\TokenGrant;
  */
 final class ShopifyAdminClient
 {
+    /** StoreCallFailed::$reason: Shopify won't renew this refresh token (the app was removed, or 90 idle days). */
+    public const string REFRESH_REFUSED = 'refresh-refused';
+
+    /** StoreCallFailed::$reason: Shopify refused the app or the server, not the store's token. */
+    public const string REFUSED = 'store-error';
+
     public function __construct(private readonly CostThrottle $throttle) {}
 
     /** System Lab shops (ADR 0014) don't exist at Shopify: nothing about them ever leaves the server. */
@@ -98,7 +104,7 @@ final class ShopifyAdminClient
         ]);
     }
 
-    /** A new token pair for an expiring one. `unauthorized` when the refresh token no longer works: final, never retried. */
+    /** A new token pair for an expiring one. `unauthorized` (REFRESH_REFUSED) when the refresh token no longer works: final. */
     public function refreshToken(ShopDomain $shop, ShopifyApp $app, #[\SensitiveParameter] string $refreshToken): TokenGrant
     {
         return $this->tokenEndpoint($shop, $app, ['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken]);
@@ -142,8 +148,18 @@ final class ShopifyAdminClient
             throw new ShopifyCallFailed('Shopify unreachable: '.$e->getMessage(), 30);
         }
 
-        if (in_array($response->status(), [401, 403], true)) {
-            throw new ShopifyCallFailed('Shopify refused the token (HTTP '.$response->status().').', null, true);
+        if ($response->status() === 401) {
+            $error = $response->json('error'); // the token endpoint's; the Admin API answers `errors`
+            if ($error === null || $error === 'invalid_grant') {
+                throw new ShopifyCallFailed('Shopify refused the token (HTTP 401).', null, true, $error === null ? null : self::REFRESH_REFUSED);
+            }
+
+            throw new ShopifyCallFailed('Shopify refused the app (HTTP 401): '.Str::limit(is_string($error) ? $error : 'error', 100), null, false, self::REFUSED);
+        }
+        // Not the seller's doing, and the token still works: the server's address isn't in the app's network policy, a
+        // scope is missing, or the app must use tokens that expire. https://shopify.dev/docs/apps/build/dev-dashboard/ip-allowlist
+        if ($response->status() === 403) {
+            throw new ShopifyCallFailed('Shopify refused the request (HTTP 403): '.Str::limit(strip_tags($response->body()), 300), null, false, self::REFUSED);
         }
         if ($response->status() === 429 || $response->serverError()) {
             $after = (int) ($response->header('Retry-After') ?: 0);

@@ -30,7 +30,7 @@ final class ShopifyLink
 
     private const int TRIES = 5;
 
-    public function __construct(private readonly ShopifyConnect $connect, private readonly ShopifyAdminClient $client) {}
+    public function __construct(private readonly ShopifyConnect $connect, private readonly ShopifyAdminClient $client, private readonly ShopifyTokens $tokens) {}
 
     /** @return array{url: string, expires_at: string} */
     public function start(ShopifyVisitor $visitor): array
@@ -112,7 +112,8 @@ final class ShopifyLink
         $this->connect->assertCanConnect($workspaceId, $userId, $visitor->shop); // they may have left the team since
 
         try {
-            $grant = $this->client->exchangeIdToken($visitor->shop, $visitor->app, $visitor->token);
+            $store = $this->tokens->exclusively($visitor->shop, fn (): Store => $this->connect->connect($workspaceId, $userId, $visitor->shop,
+                $this->client->exchangeIdToken($visitor->shop, $visitor->app, $visitor->token), $visitor->app));
         } catch (ShopifyCallFailed $e) {
             $this->put($key, $request); // Shopify's trouble, not the seller's: the same digits still work
             if ($e->reason === 'bad-request') {
@@ -122,7 +123,6 @@ final class ShopifyLink
 
             throw new InstallFailed('shopify-error');
         }
-        $store = $this->connect->connect($workspaceId, $userId, $visitor->shop, $grant, $visitor->app);
         Durable::store()->forget(self::personKey($visitor));
 
         return $store;

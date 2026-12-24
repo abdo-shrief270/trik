@@ -58,12 +58,16 @@ final class ShopifyConnect
                 return DB::transaction(function () use ($shop, $grant, $app, $userId): Store {
                     /** @var Store $store */
                     $store = Store::query()->firstOrNew(['platform' => Platform::Shopify, 'shop_domain' => $shop->value]);
+                    if (isset($store->config['button_url'])) { // a new installation has no metafield yet (PublishShopifyButton)
+                        $store->config = array_diff_key($store->config, ['button_url' => true]);
+                    }
                     $store->fill([
                         ...ShopifyTokens::columns($grant, $app),
                         'status' => StoreStatus::Active,
                         'installed_by' => $userId,
                         'installed_at' => now(),
                         'uninstalled_at' => null,
+                        'last_error' => null, 'last_error_detail' => null, 'last_error_at' => null,
                     ])->save();
 
                     BackfillShopifyOrders::dispatch($store->workspace_id, $store->id)->afterCommit();

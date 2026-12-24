@@ -74,6 +74,8 @@ final class RefreshShopifyOrder implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
+            StoreHealth::recovered($store);
+
             $node = $data['order'] ?? null;
             if (! is_array($node)) {
                 return; // deleted in Shopify meanwhile

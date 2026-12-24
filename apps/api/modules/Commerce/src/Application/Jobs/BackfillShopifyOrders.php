@@ -81,6 +81,8 @@ final class BackfillShopifyOrders implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
+            StoreHealth::recovered($store);
+
             $errors = (array) data_get($run, 'bulkOperationRunQuery.userErrors', []);
             $operation = data_get($run, 'bulkOperationRunQuery.bulkOperation.id');
 

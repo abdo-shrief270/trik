@@ -7,6 +7,7 @@ namespace Modules\Commerce\Application\Shopify;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\Shopify\ShopifyApp;
 use Modules\Commerce\Domain\Shopify\TokenGrant;
@@ -17,8 +18,11 @@ use Modules\Commerce\Infrastructure\Shopify\ShopifyAdminClient;
 /**
  * The access token of a Shopify store, always one that works now. Shopify's offline tokens live an hour and come with a
  * refresh token (90 days, replaced at every refresh). for() refreshes a token about to end; adopt() takes a new one from an
- * embedded page's ID token (token exchange). Both run under one lock per store: Shopify retires the other's result when
- * a refresh and an exchange cross. A store connected before expiring tokens has no refresh token: its token is used as is.
+ * embedded page's ID token (token exchange). Both, and every way to connect (exclusively()), run under one lock per shop:
+ * Shopify retires the other's result when a refresh and an exchange cross. What Shopify gave is written only over the token
+ * it replaces (keep()): an uninstall or a new connection in the meantime wins. A refresh whose answer was lost is harmless:
+ * the refresh token it used works until the newer one is used. A store connected before expiring tokens has no refresh
+ * token: its token is used as is.
  *
  * Call inside the store's workspace.
  */
@@ -38,15 +42,15 @@ final class ShopifyTokens
             return (string) $store->access_token;
         }
 
-        return $this->locked($store, function () use ($store): string {
+        $shop = ShopDomain::fromShopify($store->shop_domain);
+
+        return $this->exclusively($shop, function () use ($store, $shop): string {
             $store->refresh(); // another worker may have renewed it while this one waited
-            if ($store->status !== StoreStatus::Active || $store->access_token === null) {
-                throw new ShopifyCallFailed('The store is no longer connected.', null, true);
-            }
+            self::assertConnected($store);
             if (self::ending($store)) {
                 $app = ShopifyApps::find($store->app_client_id)
                     ?? throw new ShopifyCallFailed('This store\'s Shopify app is not configured on this server.');
-                $this->keep($store, $this->client->refreshToken(ShopDomain::fromShopify($store->shop_domain), $app, (string) $store->refresh_token), $app);
+                $this->keep($store, $this->client->refreshToken($shop, $app, (string) $store->refresh_token), $app);
             }
 
             return (string) $store->access_token;
@@ -65,12 +69,14 @@ final class ShopifyTokens
             return false;
         }
 
-        return $this->locked($store, function () use ($store, $app, $idToken): bool {
+        $shop = ShopDomain::fromShopify($store->shop_domain);
+
+        return $this->exclusively($shop, function () use ($store, $shop, $app, $idToken): bool {
             $store->refresh();
             if ($store->status !== StoreStatus::Active || ! self::wants($store, $app)) {
                 return false; // uninstalled or disconnected meanwhile: a page left open never brings a store back
             }
-            $this->keep($store, $this->client->exchangeIdToken(ShopDomain::fromShopify($store->shop_domain), $app, $idToken), $app);
+            $this->keep($store, $this->client->exchangeIdToken($shop, $app, $idToken), $app);
 
             return true;
         });
@@ -102,34 +108,65 @@ final class ShopifyTokens
         if ($grant->scope === '') {
             unset($columns['scopes']); // a refresh may leave it out: what was granted stays
         }
-        $store->update($columns);
+        if ($columns['app_client_id'] !== $store->app_client_id && isset($store->config['button_url'])) {
+            $columns['config'] = array_diff_key($store->config, ['button_url' => true]); // given to the other app's theme button (PublishShopifyButton)
+        }
+        DB::transaction(function () use ($store, $columns): void {
+            $now = Store::query()->lockForUpdate()->find($store->id);
+            if ($now?->status === StoreStatus::Active && $now->access_token === $store->access_token && $now->refresh_token === $store->refresh_token) {
+                $now->update($columns);
+            }
+        });
+        $store->refresh();
+        self::assertConnected($store);
+    }
+
+    private static function assertConnected(Store $store): void
+    {
+        if ($store->status !== StoreStatus::Active || $store->access_token === null) {
+            throw new ShopifyCallFailed('The store is no longer connected.', null, true);
+        }
+    }
+
+    /**
+     * Whether the store's token is the expiring kind. A release from before expiring tokens, back for a while after a
+     * rollback, connects a store without touching the refresh token of an earlier connection: that one is not this token's.
+     */
+    private static function expires(Store $store): bool
+    {
+        return $store->refresh_token !== null
+            && ($store->token_expires_at === null || $store->installed_at === null || $store->installed_at->lte($store->token_expires_at));
     }
 
     /** True for an expiring token that has ended or is about to. */
     private static function ending(Store $store): bool
     {
-        return $store->refresh_token !== null
+        return self::expires($store)
             && ($store->token_expires_at === null || $store->token_expires_at->lt(now()->addSeconds(self::MARGIN_SECONDS)));
     }
 
     private static function wants(Store $store, ShopifyApp $app): bool
     {
         return $store->access_token === null
-            || $store->refresh_token === null
+            || ! self::expires($store)
             || ($store->refresh_expires_at !== null && $store->refresh_expires_at->isPast())
             || ShopifyApps::find($store->app_client_id)?->clientId !== $app->clientId;
     }
 
     /**
+     * Runs $do while nothing else asks Shopify for a token of this shop.
+     *
      * @template T
      *
      * @param  callable(): T  $do
      * @return T
+     *
+     * @throws ShopifyCallFailed when another worker holds it for long
      */
-    private function locked(Store $store, callable $do): mixed
+    public function exclusively(ShopDomain $shop, callable $do): mixed
     {
         try {
-            return Cache::lock('commerce:shopify:token:'.$store->id, 60)->block(10, $do);
+            return Cache::lock('commerce:shopify:token:'.$shop->value, 60)->block(10, $do);
         } catch (LockTimeoutException) {
             throw new ShopifyCallFailed('Another worker is renewing this store\'s token.', 15);
         }

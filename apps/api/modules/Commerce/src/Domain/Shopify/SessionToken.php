@@ -44,8 +44,9 @@ final readonly class SessionToken
 
     /**
      * A checkout extension's token (the thank-you page): the same signature, audience and time, but it speaks for a
-     * shopper, not for staff. `dest` is the shop without a scheme, and there is no `iss`: that is what tells the two apart,
-     * so a token with an `iss` is refused here and one without it by verify(). It proves the shop and nothing about an order.
+     * shopper, not for staff. `dest` is the shop without a scheme. What tells the two apart is Shopify's own rule: an `iss` that
+     * ends with "/admin" is the admin's, so it is refused here, and any other (or none) by verify(). It proves the shop and
+     * nothing about an order. https://shopify.dev/docs/api/checkout-ui-extensions/latest/target-apis/platform-apis/session-token-api
      *
      * @param  list<string>  $secrets
      *
@@ -55,7 +56,7 @@ final readonly class SessionToken
     {
         $claims = self::signed($jwt, $secrets, $clientId, $now, $leeway);
         $dest = $claims['dest'] ?? null;
-        if (isset($claims['iss']) || ! is_string($dest) || ! hash_equals($shop->value, (string) preg_replace('#\Ahttps://#', '', strtolower($dest)))) {
+        if (self::fromAdmin($claims) || ! is_string($dest) || ! hash_equals($shop->value, (string) preg_replace('#\Ahttps://#', '', strtolower($dest)))) {
             throw new InvalidSessionToken('shop-mismatch');
         }
 
@@ -78,7 +79,15 @@ final readonly class SessionToken
             return null;
         }
 
-        return ['client_id' => $aud, 'dest' => (string) preg_replace('#\Ahttps://#', '', strtolower($dest)), 'admin' => isset($claims['iss'])];
+        return ['client_id' => $aud, 'dest' => (string) preg_replace('#\Ahttps://#', '', strtolower($dest)), 'admin' => self::fromAdmin($claims)];
+    }
+
+    /** @param array<string, mixed> $claims */
+    private static function fromAdmin(array $claims): bool
+    {
+        $iss = $claims['iss'] ?? null;
+
+        return $iss !== null && (! is_string($iss) || str_ends_with(strtolower($iss), '/admin'));
     }
 
     /**

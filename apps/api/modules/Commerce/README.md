@@ -66,8 +66,11 @@ later the App Store's. A store remembers whose token it holds (`app_client_id`, 
 `app/uninstalled` of an app the store no longer uses is ignored (`other-app`).
 
 **Tokens** (`ShopifyTokens`): offline tokens live an hour, with a refresh token (90 days, replaced each time). Every job asks `for($store)`, which
-renews one about to end; one renewal at a time per store (a lock), and a refusal means the app was removed. `RenewShopifyToken` (from
-`commerce:sweep`) keeps a quiet store alive. A store from before has a token without an expiry and keeps it until its page is opened in Shopify.
+renews one about to end. One token request at a time per shop, connecting included (a lock), and what comes back is written only over the token it
+replaces, so an uninstall or a new connection meanwhile wins. Only a refused **refresh token** (`invalid_grant`) means the app was removed: a 401 on
+an expiring token renews it first, and a 401 for a token replaced meanwhile is tried again with the new one. A 403 (our address isn't in the app's
+network policy, a missing scope, a token without an expiry from a new app) or a wrong secret of ours never disconnects a store: it is
+`store-error` in its health until the next call that works. `RenewShopifyToken` (from `commerce:sweep`) keeps a quiet store alive. A store from before has a token without an expiry and keeps it until its page is opened in Shopify.
 
 **Inside the Shopify admin** (flag `store_pages`; the pages: `apps/shopify`; Shopify's rules and the owner's steps:
 `docs/integrations/shopify-pages.md`):
@@ -93,7 +96,7 @@ stranded ones every minute).
 |---|---|
 | `orders/create`, `orders/updated`, `orders/cancelled` | Mapped (`ShopifyOrderMapper`) and imported (`ImportStoreOrder`): `recorded`, `stale`, or `skipped:no-phone` / `skipped:no-items` |
 | `fulfillments/create`, `fulfillments/update` | The order is re-read through GraphQL (`RefreshShopifyOrder`, one per order while queued) for status and tracking |
-| `app/uninstalled` | Store `uninstalled`, token dropped. A 401 from Shopify on any call does the same |
+| `app/uninstalled` | Store `uninstalled`, token dropped. So does a 401 from Shopify on a token without an expiry, or on the renewal of one that expires |
 
 **Mapping rules:** phone from the shipping address, then billing, customer, order; paid / authorized / refunded is prepaid, anything
 else cash on delivery; cancelled → `cancelled`, fulfilled → `shipped`, otherwise the status is Trik's; the fulfilments' shipment

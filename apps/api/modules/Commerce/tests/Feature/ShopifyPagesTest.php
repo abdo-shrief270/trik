@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Support\Cache\Durable;
 use App\Support\Sharding\Catalog;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -13,6 +14,7 @@ use Illuminate\Testing\TestResponse;
 use Modules\Channels\Application\ShopChatAddress;
 use Modules\Commerce\Application\Jobs\BackfillShopifyOrders;
 use Modules\Commerce\Application\Jobs\PublishShopifyButton;
+use Modules\Commerce\Application\Jobs\RefreshShopifyOrder;
 use Modules\Commerce\Application\Jobs\RenewShopifyToken;
 use Modules\Commerce\Application\Jobs\SyncShopifyProducts;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
@@ -42,9 +44,18 @@ beforeEach(function (): void {
     $this->token = ['access_token' => 'shpat_new', 'refresh_token' => 'shprt_new', 'expires_in' => 3600, 'refresh_token_expires_in' => 7776000, 'scope' => 'read_orders,write_orders,read_products'];
     $this->tokenStatus = 200;
     $this->sent = [];
+    $this->meanwhile = null; // what happens in Trik while Shopify answers
+    $this->admin = null;     // the Admin API's answer, when it isn't the usual one
     $test = $this;
     Http::fake(function (Request $r) use ($test) {
         $test->sent[] = $r;
+        if ($test->meanwhile !== null) {
+            [$do, $test->meanwhile] = [$test->meanwhile, null];
+            $do();
+        }
+        if ($test->admin !== null && ! str_ends_with($r->url(), '/admin/oauth/access_token')) {
+            return Http::response(...$test->admin);
+        }
 
         return str_ends_with($r->url(), '/admin/oauth/access_token') ? Http::response($test->token, $test->tokenStatus) : gqlResponse([
             'currentAppInstallation' => ['id' => 'gid://shopify/AppInstallation/1'], 'metafieldsSet' => ['userErrors' => []], 'metafieldsDelete' => ['userErrors' => []],
@@ -82,9 +93,15 @@ function agree(array $headers, string $link, string $shop = SHOP): TestResponse
 function embeddedStore(string $ws, array $with = [], string $shop = SHOP): Store
 {
     $store = connectedStore($ws, $shop);
-    inWs($ws, fn () => $store->update(['app_client_id' => 'emb', 'refresh_token' => 'shprt_1', 'token_expires_at' => now()->addHour(), 'refresh_expires_at' => now()->addDays(90), ...$with]));
+    inWs($ws, fn () => $store->update(['installed_at' => now()->subYear(), 'app_client_id' => 'emb', 'refresh_token' => 'shprt_1', 'token_expires_at' => now()->addHour(), 'refresh_expires_at' => now()->addDays(90), ...$with]));
 
     return $store;
+}
+
+/** Any job that asks Shopify something with the store's token. */
+function refreshOrder(string $ws, Store $store): void
+{
+    app()->call([new RefreshShopifyOrder($ws, $store->id, '1'), 'handle']);
 }
 
 describe('the document in Shopify\'s frame', function (): void {
@@ -268,6 +285,77 @@ describe('the store\'s token', function (): void {
         expect(fn () => inWs($this->ws, fn () => app(ShopifyTokens::class)->for($store)))->toThrow(fn (ShopifyCallFailed $e) => expect($e->unauthorized)->toBeTrue());
     });
 
+    it('says the app is gone only when Shopify says so of its refresh token', function (int $status, array $answer, bool $gone): void {
+        $store = embeddedStore($this->ws, ['token_expires_at' => now()->subMinute()]);
+        [$this->tokenStatus, $this->token] = [$status, $answer];
+        expect(fn () => inWs($this->ws, fn () => app(ShopifyTokens::class)->for($store)))->toThrow(fn (ShopifyCallFailed $e) => expect($e->unauthorized)->toBe($gone));
+    })->with([
+        'refused for good' => [401, ['error' => 'invalid_grant'], true],
+        'our own secret is wrong' => [401, ['error' => 'invalid_client'], false],
+        'our address is not on the list' => [403, ['errors' => 'Forbidden'], false],
+        'Shopify is down' => [503, [], false],
+    ]);
+
+    it('is not lost to a refusal that is not about it: the store stays, and the settings say there is a problem', function (bool $expiring): void {
+        $store = $expiring ? embeddedStore($this->ws) : connectedStore($this->ws);
+        $this->admin = [['errors' => 'Non-expiring access tokens are no longer accepted for the Admin API'], 403];
+        expect(fn () => refreshOrder($this->ws, $store))->toThrow(ShopifyCallFailed::class);
+        $after = inWs($this->ws, fn () => $store->fresh());
+        expect($after->status)->toBe(StoreStatus::Active)->and($after->access_token)->toBe('shpat_live')->and($after->last_error)->toBe('store-error');
+
+        $this->admin = null; // the address was added: the next call clears it
+        refreshOrder($this->ws, $store);
+        expect(inWs($this->ws, fn () => $store->fresh()->last_error))->toBeNull();
+    })->with(['connected before' => [false], 'an expiring token' => [true]]);
+
+    it('is renewed once when it is refused before its hour, and only then is the app said to be gone', function (): void {
+        $store = embeddedStore($this->ws);
+        $this->admin = [['errors' => '[API] Invalid API key or access token'], 401];
+        refreshOrder($this->ws, $store);
+        expect(inWs($this->ws, fn () => $store->fresh()->status))->toBe(StoreStatus::Active);
+
+        [$this->tokenStatus, $this->token] = [401, ['error' => 'invalid_grant']];
+        refreshOrder($this->ws, $store);
+        $after = inWs($this->ws, fn () => $store->fresh());
+        expect($after->status)->toBe(StoreStatus::Uninstalled)->and($after->refresh_token)->toBeNull();
+    });
+
+    it('survives a late refusal of the token it replaced', function (): void {
+        $store = connectedStore($this->ws);
+        $this->admin = [['errors' => '[API] Invalid API key or access token'], 401];
+        $this->meanwhile = fn () => inWs($this->ws, fn () => Store::query()->sole()->update(['access_token' => 'shpat_reconnected']));
+        refreshOrder($this->ws, $store);
+        $after = inWs($this->ws, fn () => $store->fresh());
+        expect($after->status)->toBe(StoreStatus::Active)->and($after->access_token)->toBe('shpat_reconnected');
+    });
+
+    it('is never written over what happened while Shopify answered', function (array $change, ?string $kept, StoreStatus $status): void {
+        $store = embeddedStore($this->ws, ['token_expires_at' => now()->subMinute()]);
+        $this->meanwhile = fn () => inWs($this->ws, fn () => Store::query()->sole()->update($change));
+        app()->call([new RenewShopifyToken($this->ws, $store->id), 'handle']);
+        $after = inWs($this->ws, fn () => $store->fresh());
+        expect([$after->access_token, $after->refresh_token, $after->status])->toBe([$kept, $kept === null ? null : 'shprt_b', $status]);
+    })->with([
+        'the seller disconnected it' => [['status' => StoreStatus::Disconnected, ...ShopifyTokens::NONE], null, StoreStatus::Disconnected],
+        'the app was removed' => [['status' => StoreStatus::Uninstalled, ...ShopifyTokens::NONE], null, StoreStatus::Uninstalled],
+        'it was connected again' => [['access_token' => 'shpat_b', 'refresh_token' => 'shprt_b'], 'shpat_b', StoreStatus::Active],
+    ]);
+
+    it('works after a rollback and back: a store v1.8.0 connected again keeps that token, whatever an earlier one left', function (): void {
+        $store = embeddedStore($this->ws, ['token_expires_at' => now()->subHours(5), 'access_token' => 'shpat_v18', 'installed_at' => now()->subHours(3)]);
+        expect(inWs($this->ws, fn () => app(ShopifyTokens::class)->for($store)))->toBe('shpat_v18')->and($this->sent)->toBe([]);
+    });
+
+    it('is asked for by one at a time: connecting again waits for a worker\'s renewal', function (): void {
+        $state = startInstall($this->owner['headers']);
+        $held = null;
+        $this->meanwhile = function () use (&$held): void {
+            $held = ! Cache::lock('commerce:shopify:token:'.SHOP, 1)->get();
+        };
+        $this->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $state]))->assertRedirectContains('shopify=connected');
+        expect($held)->toBeTrue()->and(Cache::lock('commerce:shopify:token:'.SHOP, 1)->get())->toBeTrue();
+    });
+
     it('from Trik\'s own Connect is one that expires too', function (): void {
         $state = startInstall($this->owner['headers']);
         $this->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $state]))->assertRedirectContains('shopify=connected');
@@ -396,5 +484,17 @@ describe('the theme button\'s address', function (): void {
         app()->call([new PublishShopifyButton($this->ws, $store->id), 'handle']);
         expect(end($this->sent)['query'])->toContain('metafieldsDelete')
             ->and(inWs($this->ws, fn () => $store->fresh()->config['button_url']))->toBeNull();
+    });
+
+    it('is given again to a new installation: the first one took its own away with it', function (): void {
+        $store = embeddedStore($this->ws, ['status' => StoreStatus::Uninstalled, 'config' => ['button_url' => 'https://wa.me/200000000', 'pages_tested_at' => 'x'], 'last_error' => 'credentials-rejected']);
+        $digits = agree($this->owner['headers'], startLink())->json('data.digits');
+        asShopify('POST', 'link/finish', ['digits' => $digits])->assertOk();
+        $after = inWs($this->ws, fn () => $store->fresh());
+        expect($after->config)->toBe(['pages_tested_at' => 'x'])->and($after->last_error)->toBeNull();
+
+        inWs($this->ws, fn () => $store->fresh()->update(['config' => ['button_url' => 'https://wa.me/200000000'], 'app_client_id' => null]));
+        asShopify('GET', 'session')->assertOk(); // the embedded app takes over from the one connected in Trik
+        expect(inWs($this->ws, fn () => $store->fresh()->config))->toBe([]);
     });
 });
