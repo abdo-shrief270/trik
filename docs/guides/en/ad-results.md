@@ -20,7 +20,7 @@ its page says why it is off.
 ## Bring in what you spend
 
 You can connect an ad account, or import a file. If the page says **Connecting ad accounts isn't available yet. Import the
-spend from a CSV.**, there is no connect button: [import a file](#import) for now.
+spend from a CSV.**, there is no connect button: [import a file](./ad-results.md#import) for now.
 
 ### Connect an ad account
 
