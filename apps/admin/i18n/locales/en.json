@@ -2307,6 +2307,7 @@
       "commerce_woocommerce": "WooCommerce",
       "commerce_sheets": "Google Sheets orders",
       "commerce_custom": "Custom store API",
+      "own_meta_app": "Your own Meta app",
       "store_pages": "Trik inside your store",
       "risk": "Refusal risk score",
       "risk_actions": "Risk actions",

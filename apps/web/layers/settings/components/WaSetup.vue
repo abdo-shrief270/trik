@@ -14,6 +14,7 @@ const router = useRouter()
 const toast = useToast()
 const session = useSessionStore()
 const { can } = usePermissions()
+const { optIn } = useFeatures()
 const { numbers, active, limit, loaded, failed, reload } = useWhatsAppNumbers()
 const { nameOf: teamNameOf, reload: reloadTeams } = useTeams()
 
@@ -78,6 +79,8 @@ async function newTemplate() {
 }
 const testing = ref<WaNumber | null>(null)
 const testOpen = computed({ get: () => !!testing.value, set: (v) => { if (!v) testing.value = null } })
+const ownApp = computed(() => canManage.value && optIn('own_meta_app'))
+const ownTarget = ref<string | null>(null)
 const disconnecting = ref<WaNumber | null>(null)
 const disconnectOpen = computed({ get: () => !!disconnecting.value, set: (v) => { if (!v) disconnecting.value = null } })
 const disconnectBusy = ref(false)
@@ -133,7 +136,7 @@ const bump = settle(() => {
   void loadHealth()
   void reload()
 }, 600)
-onRealtime((e) => (e.type === 'whatsapp.number_alert' || e.type === 'resync') && bump())
+onRealtime((e) => (e.type === 'whatsapp.number_alert' || e.type === 'whatsapp.number_receiving' || e.type === 'resync') && bump())
 let poll: ReturnType<typeof setInterval> | undefined
 onMounted(() => (poll = setInterval(() => !realtimeConnected.value && document.visibilityState === 'visible' && bump(), 60_000)))
 onBeforeUnmount(() => clearInterval(poll))
@@ -194,6 +197,7 @@ const limitText = computed(() => {
       <div v-if="!loaded" class="flex flex-col gap-4"><UiSkeleton v-for="n in 2" :key="n" class="h-40 w-full !rounded-card" /></div>
       <UiErrorState v-else-if="failed && !numbers.length" :message="t('whatsapp.list.failed')" @retry="reload" />
       <template v-else>
+        <WaOwnAppNotice :numbers="active" :can-manage="canManage" @open="ownTarget = $event" />
         <WaConnectFlow
           v-if="showConnect"
           :limit="limit"
@@ -204,6 +208,10 @@ const limitText = computed(() => {
           @templates="closeConnect(); go('templates')"
         />
         <p v-if="showConnect && resumable && !connecting" class="-mt-2 text-caption text-muted">{{ t('whatsapp.onboard.resumable') }}</p>
+        <p v-if="showConnect && ownApp && !connecting" class="-mt-2 text-caption text-muted">
+          {{ t('whatsapp.ownApp.offer') }}
+          <button type="button" class="relative font-semibold text-indigo hit-44 hover:underline" data-own-app-new @click="ownTarget = 'new'">{{ t('whatsapp.ownApp.offerAction') }}</button>
+        </p>
         <UiEmptyState v-if="!canManage && !numbers.length" icon="phone" :title="t('whatsapp.list.noneTitle')" :body="t('whatsapp.list.noneReadOnly')" />
 
         <SettingsCard v-if="numbers.length" :title="t('whatsapp.numbers')">
@@ -247,7 +255,9 @@ const limitText = computed(() => {
               <UiChip v-else :tone="CHIP[accountTone(summaryOf(row)?.account_status)] ?? 'mute'">{{ t(`whatsapp.health.account.${accountKey(summaryOf(row)?.account_status)}`) }}</UiChip>
             </template>
             <template #cell-messages="{ row }">
-              <UiChip v-if="row.webhook_verified_at" tone="ok" data-webhook="verified">{{ t('settingsUi.whatsapp.arrive') }}</UiChip>
+              <UiChip v-if="row.needs_own_app" tone="bad" data-webhook="missing">{{ t('whatsapp.ownApp.chip.missing') }}</UiChip>
+              <UiChip v-else-if="row.own_app?.state === 'waiting'" tone="warn" data-webhook="waiting">{{ t('whatsapp.ownApp.chip.waiting') }}</UiChip>
+              <UiChip v-else-if="row.webhook_verified_at" tone="ok" data-webhook="verified">{{ t('settingsUi.whatsapp.arrive') }}</UiChip>
               <UiChip v-else-if="row.status === 'active' && !row.test" tone="warn" data-webhook="unverified">{{ t('settingsUi.whatsapp.unchecked') }}</UiChip>
               <span v-else class="text-muted">—</span>
             </template>
@@ -274,6 +284,7 @@ const limitText = computed(() => {
       <WaTestMessage v-if="testing" :number="testing" />
       <template #footer><UiButton variant="secondary" @click="testing = null">{{ t('ui.close') }}</UiButton></template>
     </UiModal>
+    <WaOwnApp v-if="ownApp" v-model="ownTarget" :numbers="numbers" :limit="limit" @refresh="reload" />
     <UiModal v-model="disconnectOpen" size="sm" :title="t('whatsapp.disconnectTitle', { number: disconnecting ? numberName(disconnecting) : '' })">
       <p>{{ t('whatsapp.disconnectBody') }}</p>
       <template #footer>
@@ -285,7 +296,7 @@ const limitText = computed(() => {
     <template v-if="tab === 'numbers' ? opened : side" #aside>
       <WaNumberPanel
         v-if="tab === 'numbers' && opened" :key="opened.id" :number="opened" :can-manage="canManage" :health="health[opened.id ?? ''] ?? null" :failed="!!healthFailed[opened.id ?? '']" :refreshing="refreshing"
-        @close="openNumber(null)" @refresh="refreshHealth(opened.id!)" @saved="reload" @dirty="formDirty = $event" @test="testing = opened" @disconnect="disconnecting = opened"
+        :own-app="ownApp" @close="openNumber(null)" @refresh="refreshHealth(opened.id!)" @saved="reload" @dirty="formDirty = $event" @test="testing = opened" @disconnect="disconnecting = opened" @own-app="ownTarget = opened.id ?? null"
       />
       <WaTemplateSide v-else-if="side" :side="side" />
     </template>

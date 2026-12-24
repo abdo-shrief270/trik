@@ -26,6 +26,8 @@ stored delivery is never lost: it waits.
    wait; tell affected sellers if it lasts (S2, [`incident-response.md`](incident-response.md)).
 3. **One number or store only?** Its subscription may be gone (the seller changed something in their provider account).
    HQ → the workspace → the number's health, or **Connect again** in the seller's settings re-subscribes the webhooks.
+   A number on the seller's own Meta app (`own_meta_app`) has an address and a secret of its own, so its trouble is its own: the secret
+   was reset at Meta (then sending fails too), the app isn't Live, or its `messages` field is off (guide "Use your own Meta app").
 4. After an outage, providers retry failed deliveries on their own schedule (each documents how long), so most of
    them arrive late rather than never. For stores, check the last sync in the seller's Settings › Stores: WooCommerce
    disables its webhooks after repeated failures and then needs **Connect again** (see the v1.7.0 notes).

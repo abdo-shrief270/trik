@@ -50,6 +50,7 @@ final class OnboardNumber
         private readonly AuditLog $audit,
         private readonly AcceptWebhook $webhooks,
         private readonly WebhookRouter $router,
+        private readonly MetaApps $apps,
     ) {}
 
     /** The provider "Connect WhatsApp" uses by default here (config, else 360dialog in production and Fake elsewhere). */
@@ -204,7 +205,9 @@ final class OnboardNumber
         [$number, $failure] = [null, null];
         try {
             $onboarded = $this->adapter($onboarding->provider)->complete($input);
-            $number = $this->connect->handle($onboarding->provider, $onboarded->externalId, $onboarded->credentials, $onboarded->wabaId, $onboarded->displayPhoneNumber);
+            $number = $this->connect->handle($onboarding->provider, $onboarded->externalId, $onboarded->credentials, $onboarded->wabaId, $onboarded->displayPhoneNumber,
+                // the same phone, until now on the seller's own Meta app: it stays the same number in Trik
+                replaces: $this->apps->numberWithPhone($onboarded->displayPhoneNumber));
         } catch (OnboardingFailed $e) {
             $failure = Problem::make($e->failure->status(), $e->failure->value, $e->failure->detail(), ['provider_message' => Str::limit($e->getMessage(), 300)]);
         } catch (UniqueConstraintViolationException) {

@@ -367,6 +367,10 @@ return [
         // shop's thank-you page, and connecting WooCommerce with one button. Off in production until Abdo turns it on
         // for a pilot; on elsewhere. Off: /v1/store-pages answers 404, and stores connected today keep working as before.
         'store_pages' => env('FEATURE_STORE_PAGES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // A number on the seller's own Meta app that also receives: its callback address, app secret and checks. Off in
+        // production until Abdo turns it on; on elsewhere. Off: connecting by hand is as before (it only sends), and
+        // numbers already set up this way keep sending and receiving.
+        'own_meta_app' => env('FEATURE_OWN_META_APP', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 
     // The notifications feed (W64): how long notifications are kept

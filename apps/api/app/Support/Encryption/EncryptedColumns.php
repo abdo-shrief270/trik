@@ -22,6 +22,7 @@ final class EncryptedColumns
         'platform_lab_environments' => ['secrets' => 'encrypted:array'],
         // shards
         'whatsapp_numbers' => ['credentials' => 'encrypted:array'],
+        'whatsapp_meta_apps' => ['credentials' => 'encrypted:array'],
         'commerce_stores' => ['access_token' => 'encrypted', 'refresh_token' => 'encrypted', 'webhook_secret' => 'encrypted'],
         'commerce_webhook_endpoints' => ['secret' => 'encrypted'],
         'developer_webhook_subscriptions' => ['secret' => 'encrypted'],

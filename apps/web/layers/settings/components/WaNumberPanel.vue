@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canUseOwnApp } from '../utils/ownMetaApp'
 import { providerName } from '../utils/whatsapp'
 import {
   accountKey,
@@ -20,8 +21,8 @@ import {
  * the display name and the account; then its settings in Trik, a test message and disconnecting. The page reads the
  * health (`health`, `refresh`), so the table and the panel always agree.
  */
-const props = defineProps<{ number: WaNumber; canManage: boolean; health: NumberHealth | null; failed: boolean; refreshing: boolean }>()
-const emit = defineEmits<{ close: []; disconnect: []; test: []; refresh: []; saved: []; dirty: [boolean] }>()
+const props = defineProps<{ number: WaNumber; canManage: boolean; ownApp?: boolean; health: NumberHealth | null; failed: boolean; refreshing: boolean }>()
+const emit = defineEmits<{ close: []; disconnect: []; test: []; refresh: []; saved: []; dirty: [boolean]; ownApp: [] }>()
 const { t, te, locale } = useI18n()
 
 const active = computed(() => props.number.status === 'active')
@@ -110,6 +111,14 @@ const title = computed(() => numberName(props.number))
           </dd>
         </div>
       </dl>
+    </SettingsCard>
+    <SettingsCard v-if="active && !test && (number.own_app || (ownApp && canUseOwnApp(number)))" :title="t('whatsapp.ownApp.card')" :level="3" padded data-own-app-card>
+      <template v-if="number.own_app" #actions><UiChip :tone="number.own_app.state === 'receiving' ? 'ok' : 'warn'">{{ t(`whatsapp.ownApp.chip.${number.own_app.state}`) }}</UiChip></template>
+      <p class="text-caption text-muted">
+        <template v-if="number.own_app">{{ t('whatsapp.ownApp.appId') }} <bdi dir="ltr">{{ number.own_app.app_id }}</bdi></template>
+        <template v-else>{{ t(number.needs_own_app ? 'whatsapp.ownApp.missing.body' : 'whatsapp.ownApp.cardMove') }}</template>
+      </p>
+      <UiButton v-if="ownApp" class="mt-3" size="sm" variant="secondary" data-own-app-open @click="emit('ownApp')">{{ t(number.own_app ? 'whatsapp.ownApp.manage' : number.needs_own_app ? 'whatsapp.ownApp.missing.action' : 'whatsapp.ownApp.open') }}</UiButton>
     </SettingsCard>
     <WaNumberForm v-if="canManage && active" :number="number" @saved="emit('saved')" @dirty="emit('dirty', $event)" />
     <template v-if="canManage && active" #footer>

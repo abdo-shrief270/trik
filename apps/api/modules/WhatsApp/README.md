@@ -11,14 +11,15 @@ moves to Trik's own Meta Cloud API access without feature code changes.
 | Provider | `provider` value | Webhook | Auth | Missing capabilities |
 |---|---|---|---|---|
 | 360dialog (MVP) | `360dialog` | per number: `POST /webhooks/whatsapp/360dialog/{number}` | `D360-API-KEY` per channel; webhook secret header set by Trik | `number_info` |
-| Meta Cloud API | `meta_cloud` | one per app: `GET/POST /webhooks/whatsapp/meta_cloud` | bearer token; `X-Hub-Signature-256` with the app secret | `configure_webhook` (set in the Meta dashboard) |
+| Meta Cloud API, Trik's app | `meta_cloud` | one for every number: `GET/POST /webhooks/whatsapp/meta_cloud` | bearer token; `X-Hub-Signature-256` with Trik's app secret | `configure_webhook` (set in the Meta dashboard) |
+| Meta Cloud API, the seller's app | `meta_cloud` | one per app and workspace: `GET/POST /webhooks/whatsapp/meta_app/{app}` | system user token with `appsecret_proof`; `X-Hub-Signature-256` with that app's secret | the same (`OwnMetaApp` sets the address) |
 | Fake (not in production) | `fake` | per number, like 360dialog | none | — |
 | Lab (System Lab and test numbers only) | `lab` | per number | none | never calls WhatsApp |
 
 Template edits (`template_edits`: change a submitted template in place) are Meta's only; 360dialog answers
 `UnsupportedCapability` (the template manager says 422 `template-edit-unsupported`: delete and create it again).
 
-Moving a number to another provider = update its `provider` and `credentials`. Nothing else changes.
+Moving a number to another provider = update its `provider`, `external_id` and `credentials` (`ConnectNumber`'s `replaces`). Nothing else changes.
 
 Every adapter passes the same suite: [`tests/Feature/ProviderContractTest.php`](tests/Feature/ProviderContractTest.php).
 To add a provider: implement `WhatsAppProvider` (+ a `WebhookAdapter`), register both in `config/whatsapp.php`,
@@ -39,7 +40,9 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `Contracts\WebhookAdapter` | verify a delivery, normalise it to `InboundMessage` / `StatusUpdate` |
 | `ProviderRegistry` | the adapter for a connected number |
 | `CampaignRecipients::recent(phones, since)` | the last campaign message sent, delivered or read to each phone since a time (Automations' "campaign reply" trigger) |
-| `ConnectNumber` | connect a number with provider credentials (pilot onboarding) |
+| `ConnectNumber` | connect a number with provider credentials, or turn a connected one into the same phone on another provider or app (`replaces`) |
+| `OwnMetaApp` | a number on the seller's own Meta app: connect, add the app, replace token or secret, move, new verify token |
+| `MetaApps` | the seller's apps: what the API says about them (`describe()`), saved and dropped with their numbers |
 | `NumberDirectory` | the active workspace's numbers for other modules: active, phone digits, the default number, default teams, `businessPhones()` (connected business numbers' phones, never the test number: Billing's country check in HQ) |
 | `SendMessage` | log as queued and send on the queue with retries (records `sent_by`; `automatic: true` for messages Trik sends on its own, carried on `LoggedMessage` and stored on the message: `automatic` in the API, #553; `apiKeyId`: the developer API key that sent it, stored as `api_key_id` for the per-key cost split) |
 | `OutgoingMessages` | request rules and builder for outgoing messages, shared by every endpoint that sends |
@@ -62,6 +65,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | Table | What | Partitioned |
 |---|---|---|
 | `whatsapp_numbers` | connected numbers, encrypted credentials | no |
+| `whatsapp_meta_apps` | sellers' own Meta apps: app id, encrypted app secret and verify token | no |
 | `whatsapp_webhook_events` | raw deliveries; dropped after `WHATSAPP_WEBHOOK_RETENTION_MONTHS` | monthly |
 | `whatsapp_messages` | conversation messages (inbox), both directions | monthly |
 | `whatsapp_broadcast_sends` | campaign sends, one row per contact; kept apart from conversations | monthly |
@@ -114,6 +118,8 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 |---|---|---|---|
 | GET / POST | `/whatsapp/numbers` | numbers.view / manage | list (with health, `meta.limit`) / connect by hand (402/409 over the limit) |
 | PATCH / DELETE | `/whatsapp/numbers/{id}` | numbers.manage | label, colour, default team (#267) / disconnect |
+| PUT | `/whatsapp/numbers/{id}/own-app` | numbers.manage | the seller's own Meta app: add, replace, move to it (feature `own_meta_app`) |
+| POST | `/whatsapp/numbers/{id}/own-app/callback` | numbers.manage | a new verify token, and the address set at Meta again (feature `own_meta_app`) |
 | GET / POST | `/whatsapp/numbers/{id}/health` | numbers.view / manage | health panel / refresh now (once a minute) (#54) |
 | POST | `/whatsapp/numbers/{id}/alerts/{alert}/dismiss` | numbers.view | hide a health alert for yourself (stored server-side, `whatsapp_number_alert_dismissals`; the panel marks it `dismissed`, the list's `recent_alerts` stops counting it) |
 | POST | `/whatsapp/numbers/{id}/test-message` | numbers.manage | send a test text; the delivery back verifies the webhook (#48) |
@@ -152,6 +158,37 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 - **Webhook check:** `webhook_verified_at` is set by the first delivery for the number (any status or message);
   the Fake provider simulates one at once; `POST /numbers/{id}/test-message` makes one for real providers.
 - The WABA id and the phone number id stay readable (webhook routing needs them); the tokens are in `credentials`.
+
+## A seller's own Meta app
+
+Feature `own_meta_app` (off in production until HQ turns it on). What Meta allows, with links, and what is not confirmed:
+[`docs/integrations/own-meta-app.md`](../../../../docs/integrations/own-meta-app.md). Before it, a number connected by hand sent and never received: its deliveries are signed
+by the seller's app, and Trik checked them with its own app's secret (401).
+
+- **One row per app and workspace** (`whatsapp_meta_apps`), shared by the workspace's numbers on that app; `whatsapp_numbers.meta_app_id` points at it.
+  The app secret and the verify token (made by Trik) are in its `credentials`, encrypted; the access token and its `appsecret_proof` stay in the
+  number's, so a send reads one row as before. The row goes with its last connected number.
+- **Connect** (`POST /whatsapp/numbers` with `credentials.app_id` and `app_secret`): `OwnAppChecks` asks Meta, then `ConnectNumber` saves, then the callback
+  address is set at Meta (the app's own address and fields, and the account's override; an address of another tool on the app is left alone).
+  `own_app.callback` is `manual` with `callback_error` (`app`, `account`) when Meta refused one: the seller pastes the address and the verify token.
+  Every refusal has a stable code (`own-app-…`) and saves nothing. Meta's own messages are never repeated: they can quote a token.
+- **Webhooks** (`WebhookController::ownApp`): the address finds the app and its workspace (definer function), the signature is checked with that app's secret only
+  (an empty or unreadable one never verifies, and never falls back to Trik's), and only that workspace's connected numbers on that app are taken from
+  the payload. Another seller's number or account in it is dropped, with 200: a signature proves the sender, not whose number it names. Flood limits as for
+  the other addresses: per app for bad signatures and verify tokens, per caller for unknown addresses.
+- **The verify token** is only in the answer that made it, until Meta's handshake confirmed the address; then `POST …/own-app/callback` makes a new one.
+- **`own_app.state`**: `waiting` until the first signed delivery that names the number (an account event doesn't count), then `receiving`
+  (`whatsapp.number_receiving` on `inbox:{workspace}`).
+- **Existing numbers** connected by hand keep sending. `needs_own_app` marks the ones nothing ever arrived for (not those from Trik's own signup): the app shows a
+  notice with one form (the app id and secret; the token stays).
+- **Replace**: a new secret counts for every number on the app (their proofs are renewed in the same transaction); Meta repeats what was refused in between.
+- **Move**: from Trik's app (it keeps receiving there until its own app delivers once), from 360dialog (only the same phone), and back through the signup
+  (`MetaApps::numberWithPhone`): always the same number here. Leaving an app queues `ReleaseMetaCallback` (encrypted), which takes Trik's address off the
+  account at Meta if it is still ours.
+- **Rollback to v1.8.0**: these numbers keep sending; their address answers 404 and Meta repeats for up to 7 days. An app left behind by a number v1.8.0
+  disconnected is dropped by `whatsapp:maintain`.
+- Audited: `whatsapp.number_connected` (`via: own_app`), `whatsapp.own_app_updated` (which values, never the values), `whatsapp.own_app_callback_renewed`.
+  30 checks an hour per workspace (`OwnMetaApp::CHECKS_PER_HOUR`).
 
 ## Number health (#54)
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use App\Support\Cache\Durable;
+use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Cache\LockProvider;
@@ -32,10 +33,14 @@ use RuntimeException;
  * One connection of a number at a time (a lock on the durable store, 409 `number-connect-in-progress`): each one sets a
  * new webhook secret at the provider and then saves it, so two interleaved ones could leave the provider signing with
  * one secret and Trik checking the other, and every webhook of the number refused.
+ *
+ * A number on the seller's own Meta app comes with `$ownApp`, already checked with Meta (OwnMetaApp); connected any other
+ * way, the number is on no such app, and leaves the one it was on. `$replaces`: the connected number that becomes this one
+ * (the same phone on another provider or app), so its conversations and settings stay.
  */
 final class ConnectNumber
 {
-    public function __construct(private readonly ProviderRegistry $providers, private readonly NumberLimits $limits, private readonly WebhookRouter $router) {}
+    public function __construct(private readonly ProviderRegistry $providers, private readonly NumberLimits $limits, private readonly WebhookRouter $router, private readonly MetaApps $apps) {}
 
     /** Longer than the provider's calls (number info and webhook) can take. */
     private const int LOCK_SECONDS = 120;
@@ -43,7 +48,7 @@ final class ConnectNumber
     public const string IN_PROGRESS = 'number-connect-in-progress';
 
     /** @param array<string, string> $credentials */
-    public function handle(Provider $provider, string $externalId, array $credentials, ?string $wabaId = null, ?string $displayPhoneNumber = null, bool $test = false): WhatsAppNumber
+    public function handle(Provider $provider, string $externalId, array $credentials, ?string $wabaId = null, ?string $displayPhoneNumber = null, bool $test = false, ?OwnAppDetails $ownApp = null, ?string $replaces = null): WhatsAppNumber
     {
         $locks = Durable::store()->getStore();
         if (! $locks instanceof LockProvider) {
@@ -54,7 +59,7 @@ final class ConnectNumber
             throw self::inProgress();
         }
         try {
-            return $this->connect($provider, $externalId, $credentials, $wabaId, $displayPhoneNumber, $test);
+            return $this->connect($provider, $externalId, $credentials, $wabaId, $displayPhoneNumber, $test, $ownApp, $replaces);
         } finally {
             $lock->release();
         }
@@ -66,7 +71,7 @@ final class ConnectNumber
     }
 
     /** @param array<string, string> $credentials */
-    private function connect(Provider $provider, string $externalId, array $credentials, ?string $wabaId, ?string $displayPhoneNumber, bool $test): WhatsAppNumber
+    private function connect(Provider $provider, string $externalId, array $credentials, ?string $wabaId, ?string $displayPhoneNumber, bool $test, ?OwnAppDetails $ownApp, ?string $replaces): WhatsAppNumber
     {
         $workspaceId = app(TenantContext::class)->require();
         $counts = ! $test && $provider !== Provider::Lab;
@@ -79,6 +84,7 @@ final class ConnectNumber
                 throw Problem::conflict('number-connected-elsewhere', 'This number is connected to another Trik workspace. Disconnect it there first.');
             }
         }
+        $existing ??= $replaces !== null ? WhatsAppNumber::query()->whereKey($replaces)->where('status', 'active')->first() : null;
         if ($counts && $existing?->status !== 'active') {
             $this->limits->check($workspaceId); // fail fast; reserved again under the lock below
         }
@@ -93,8 +99,9 @@ final class ConnectNumber
             $adapter->configureWebhook(WebhookUrls::forNumber($id, $provider), $credentials['webhook_secret']);
         }
 
-        return DB::transaction(function () use ($provider, $externalId, $credentials, $wabaId, $displayPhoneNumber, $test, $counts, $id, $info, $workspaceId): WhatsAppNumber {
-            $number = WhatsAppNumber::query()->where('provider', $provider)->where('external_id', $externalId)->lockForUpdate()->first();
+        return DB::transaction(function () use ($provider, $externalId, $credentials, $wabaId, $displayPhoneNumber, $test, $counts, $id, $info, $workspaceId, $ownApp, $replaces): WhatsAppNumber {
+            $number = WhatsAppNumber::query()->where('provider', $provider)->where('external_id', $externalId)->lockForUpdate()->first()
+                ?? ($replaces === $id ? WhatsAppNumber::query()->whereKey($id)->lockForUpdate()->first() : null);
             if ($number !== null && $number->id !== $id) {
                 // connected at the same moment by another request: its webhook URL is the one that counts
                 throw self::inProgress();
@@ -103,7 +110,17 @@ final class ConnectNumber
                 $this->limits->reserve($workspaceId);
             }
             $number ??= (new WhatsAppNumber)->forceFill(['id' => $id, 'provider' => $provider, 'external_id' => $externalId]);
+            $app = $ownApp === null ? null : $this->apps->save($ownApp);
+            $before = $number->exists ? clone $number : null;
+            // another address or another app: "messages arrive" has to be seen again
+            $moved = $before !== null && ($before->provider !== $provider || $before->external_id !== $externalId || $before->meta_app_id !== $app?->id);
+            $leaves = $before?->meta_app_id !== null && ($before->meta_app_id !== $app?->id || $before->waba_id !== $wabaId) ? [$before->meta_app_id, $before->waba_id, self::accessToken($before)] : null;
             $number->forceFill([
+                'provider' => $provider,
+                'external_id' => $externalId,
+                'meta_app_id' => $app?->id,
+                'own_app_token_expires_at' => $ownApp?->tokenExpiresAt,
+                ...($moved ? ['webhook_verified_at' => null, 'own_app_verified_at' => null] : []),
                 'waba_id' => $wabaId,
                 'display_phone_number' => $displayPhoneNumber,
                 'credentials' => $credentials,
@@ -111,6 +128,12 @@ final class ConnectNumber
                 'disconnected_at' => null,
                 'is_test' => $test,
             ])->save();
+            if ($leaves !== null) {
+                $this->apps->left(...$leaves);
+            }
+            if ($moved) {
+                DB::afterCommit(static fn () => app(NumberTemplates::class)->forget($number)); // the other account's templates
+            }
 
             if ($info instanceof NumberInfo) {
                 $number->forceFill([
@@ -122,5 +145,14 @@ final class ConnectNumber
 
             return $number;
         });
+    }
+
+    private static function accessToken(WhatsAppNumber $number): ?string
+    {
+        try {
+            return $number->accessToken();
+        } catch (UnreadableSecret) {
+            return null;
+        }
     }
 }

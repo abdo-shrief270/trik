@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Http\Controllers;
 
 use App\Support\Encryption\UnreadableSecret;
+use App\Support\Features\Features;
 use App\Support\Http\Problem;
 use App\Support\Inbox\TeamDirectory;
 use App\Support\Tenancy\TenantContext;
@@ -17,12 +18,13 @@ use Illuminate\Validation\Rule;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\DisconnectNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
+use Modules\WhatsApp\Application\MetaApps;
 use Modules\WhatsApp\Application\NumberAlerts;
 use Modules\WhatsApp\Application\NumberHealth;
 use Modules\WhatsApp\Application\NumberLimits;
+use Modules\WhatsApp\Application\OwnMetaApp;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendTestMessage;
-use Modules\WhatsApp\Application\WebhookUrls;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\NumberAlert;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -31,7 +33,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class NumberController
 {
-    public function index(Request $request, ProviderRegistry $providers, NumberLimits $limits, TenantContext $tenant): JsonResponse
+    public function index(Request $request, ProviderRegistry $providers, NumberLimits $limits, TenantContext $tenant, MetaApps $apps): JsonResponse
     {
         $numbers = WhatsAppNumber::query()->orderBy('created_at')->orderBy('id')->get();
         // alerts of the last 7 days per number (#54) the caller hasn't dismissed, one query
@@ -40,11 +42,13 @@ final class NumberController
                 ->whereColumn('d.alert_id', 'whatsapp_number_alerts.id')->where('d.user_id', self::userId($request)))
             ->selectRaw('number_id, count(*) as n')->groupBy('number_id')->pluck('n', 'number_id');
 
+        $described = $apps->describe($numbers);
+
         return response()->json([
             'data' => $numbers->map(fn (WhatsAppNumber $n): array => [
                 ...$n->toApi(),
                 'capabilities' => $this->capabilities($providers, $n),
-                'webhook_url' => WebhookUrls::forNumber($n->id, $n->provider),
+                ...$described[$n->id],
                 'recent_alerts' => (int) ($alerts[$n->id] ?? 0),
             ])->values(),
             // how many more numbers the workspace may connect (#267): its plan's numbers, or Trik's ceiling
@@ -53,7 +57,7 @@ final class NumberController
     }
 
     /** Label, colour and default team (#267). Only the fields sent change. */
-    public function update(Request $request, string $number, TeamDirectory $teams, AuditLog $audit): JsonResponse
+    public function update(Request $request, string $number, TeamDirectory $teams, AuditLog $audit, MetaApps $apps): JsonResponse
     {
         $model = $this->find($number);
         $data = $request->validate([
@@ -77,7 +81,7 @@ final class NumberController
         $model->forceFill($data)->save();
         $audit->workspace($model->workspace_id, 'whatsapp.number_updated', (string) $request->user()?->getAuthIdentifier(), null, ['number_id' => $model->id, 'before' => $before, 'after' => $data]);
 
-        return response()->json(['data' => [...$model->toApi(), 'webhook_url' => WebhookUrls::forNumber($model->id, $model->provider)]]);
+        return response()->json(['data' => [...$model->toApi(), ...$apps->describe([$model])[$model->id]]]);
     }
 
     /** The number health panel (#54). */
@@ -124,12 +128,41 @@ final class NumberController
         return response()->json(['data' => $test->handle($model->id, $data['to'], $request, (string) $request->user()?->getAuthIdentifier())], 202);
     }
 
-    /**
-     * Pilot onboarding: connect a number with credentials from the provider's onboarding.
-     * (The in-app embedded onboarding flow replaces this for self-serve sellers.)
-     */
-    public function store(Request $request, ConnectNumber $connect, ProviderRegistry $providers): JsonResponse
+    /** The seller's own Meta app on a connected number: added, its token or secret replaced, or the number moved to it. */
+    public function updateOwnApp(Request $request, string $number, OwnMetaApp $own, MetaApps $apps): JsonResponse
     {
+        $model = $this->find($number);
+        /** @var array{app_id?: string|null, app_secret?: string|null, access_token?: string|null, waba_id?: string|null, external_id?: string|null, pin?: string|null} $data */
+        $data = $request->validate(self::ownAppRules('', 'nullable'));
+
+        return $this->ownAppAnswer($own->change($model, $data, self::userId($request)), $apps);
+    }
+
+    /** A new verify token for the number's own Meta app, and its callback address set at Meta again. */
+    public function renewOwnAppCallback(Request $request, string $number, OwnMetaApp $own, MetaApps $apps): JsonResponse
+    {
+        return $this->ownAppAnswer($own->renewCallback($this->find($number), self::userId($request)), $apps);
+    }
+
+    /**
+     * Connects a number with credentials by hand: a 360dialog key, or a number on the seller's own Meta app (with
+     * `credentials.app_id` and `app_secret`: OwnMetaApp). Without them a Meta number is on Trik's app, as before.
+     */
+    public function store(Request $request, ConnectNumber $connect, ProviderRegistry $providers, OwnMetaApp $own, MetaApps $apps, TenantContext $tenant): JsonResponse
+    {
+        if ($request->input('provider') === Provider::MetaCloud->value && ($request->filled('credentials.app_id') || $request->filled('credentials.app_secret'))) {
+            if (! Features::enabled(OwnMetaApp::FEATURE, $tenant->require())) {
+                throw Problem::notFound();
+            }
+            $data = $request->validate(['credentials' => ['required', 'array:app_id,app_secret,access_token,pin'],
+                ...array_intersect_key(self::ownAppRules('', 'required'), ['waba_id' => 1, 'external_id' => 1]),
+                ...array_diff_key(self::ownAppRules('credentials.', 'required'), ['credentials.waba_id' => 1, 'credentials.external_id' => 1])]);
+            /** @var array{app_id: string, app_secret: string, access_token: string, pin?: string|null} $credentials */
+            $credentials = $data['credentials'];
+
+            return $this->ownAppAnswer($own->connect([...$credentials, 'waba_id' => (string) $data['waba_id'], 'external_id' => (string) $data['external_id']], self::userId($request)), $apps, 201);
+        }
+
         $data = $request->validate([
             'provider' => ['required', Rule::in(array_map(fn (Provider $p) => $p->value, $providers->available()))],
             // ids end up in provider URLs: Meta ids are numeric, BSP channel ids are slugs
@@ -162,12 +195,39 @@ final class NumberController
             throw Problem::conflict('number-connected-elsewhere', 'This number is connected to another Trik workspace. Disconnect it there first.');
         }
 
-        return response()->json(['data' => [...$number->toApi(), 'webhook_url' => WebhookUrls::forNumber($number->id, $provider)]], 201);
+        return response()->json(['data' => [...$number->toApi(), ...$apps->describe([$number])[$number->id]]], 201);
     }
 
     public function destroy(string $number, DisconnectNumber $disconnect): JsonResponse
     {
         return response()->json(['data' => $disconnect->handle($number)->toApi()]);
+    }
+
+    /**
+     * Meta's ids are digits, its app secrets letters and digits, its tokens one printable word: anything else would end up
+     * in an address or a header.
+     *
+     * @return array<string, list<string>>
+     */
+    private static function ownAppRules(string $prefix, string $needed): array
+    {
+        return [
+            $prefix.'app_id' => [$needed, 'string', 'regex:/^\d{5,25}\z/'],
+            $prefix.'app_secret' => [$needed, 'string', 'regex:/^[A-Za-z0-9]{16,128}\z/'],
+            $prefix.'access_token' => [$needed, 'string', 'regex:/^[A-Za-z0-9._|~+\/=-]{16,2048}\z/'],
+            $prefix.'pin' => ['nullable', 'string', 'regex:/^\d{6}\z/'],
+            $prefix.'waba_id' => [$needed, 'string', 'regex:/^\d{5,25}\z/'],
+            $prefix.'external_id' => [$needed, 'string', 'regex:/^\d{5,25}\z/'],
+        ];
+    }
+
+    /** @param array{number: WhatsAppNumber, verify_token: string|null} $result */
+    private function ownAppAnswer(array $result, MetaApps $apps, int $status = 200): JsonResponse
+    {
+        $number = $result['number'];
+
+        // the verify token is for the seller's screen only, never a cache
+        return response()->json(['data' => [...$number->toApi(), ...$apps->describe([$number])[$number->id], 'verify_token' => $result['verify_token']]], $status, ['Cache-Control' => 'no-store']);
     }
 
     private static function userId(Request $request): string

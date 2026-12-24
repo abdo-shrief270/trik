@@ -10,6 +10,11 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 `docs/releases/v1.8.0.md`.
 
 ### Added
+- **A seller's own Meta app** (after v1.8.0; feature `own_meta_app`, off in production): a number connected with the seller's own app on Meta now receives too.
+  Each app has its own callback address, verify token and app secret, checked with Meta before they are saved and kept encrypted. Trik sets the address at Meta
+  where Meta allows it, and shows it to copy where not; "Waiting for the first message" turns green when a signed message arrives. A new token or secret, a move
+  from Trik's app or 360dialog and back, and disconnecting keep the same number and its conversations. Guide: "Use your own Meta app". What Meta allows:
+  `docs/integrations/own-meta-app.md`.
 - **Trik's pages inside a store, the API** (after v1.8.0; feature `store_pages`, off in production, needs `commerce`):
   `/v1/store-pages/*` for the WordPress plugin and the Shopify app. A connected store reads its day (the same numbers as the
   board and the reports), the orders that need a call, its connection and set-up, and where each of its orders stands; changes
@@ -159,6 +164,9 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   للعملاء for the AI that answers customers and المساعد الذكي في صندوق الرسائل for the team's.
 
 ### Fixed
+- **Replies to a number connected by hand on Meta's Cloud API never arrived**: they are signed by the seller's app, and Trik checked them with its own app's secret.
+  Such a number keeps sending, says it can't receive yet, and needs two values more (feature `own_meta_app`).
+- An access token that Meta quotes in an error is no longer kept with the failed message.
 - A member with a custom role who connected a store (Shopify, EasyOrders, WooCommerce, Google Sheets) got an error when the store
   sent them back to Trik: their permissions could not be read outside the workspace.
 

@@ -171,6 +171,8 @@ final class AuditActions
         'whatsapp.number_connected' => ['ar' => 'ربط رقم WhatsApp', 'en' => 'WhatsApp number connected'],
         'whatsapp.onboarding_failed' => ['ar' => 'تعذر ربط رقم WhatsApp', 'en' => 'WhatsApp number connection failed'],
         'whatsapp.number_updated' => ['ar' => 'تعديل إعدادات رقم WhatsApp', 'en' => 'WhatsApp number settings changed'],
+        'whatsapp.own_app_updated' => ['ar' => 'تغيير بيانات تطبيق Meta بتاع الرقم', 'en' => 'The number\'s own Meta app changed'],
+        'whatsapp.own_app_callback_renewed' => ['ar' => 'رمز تحقق جديد لتطبيق Meta', 'en' => 'New verify token for the Meta app'],
         'whatsapp.test_number_created' => ['ar' => 'إنشاء رقم التجربة', 'en' => 'Test number created'],
         'whatsapp.template_submitted' => ['ar' => 'إرسال قالب رسالة للمراجعة', 'en' => 'Message template submitted for review'],
         'whatsapp.template_deleted' => ['ar' => 'حذف قالب رسالة', 'en' => 'Message template deleted'],

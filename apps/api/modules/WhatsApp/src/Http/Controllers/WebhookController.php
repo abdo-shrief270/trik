@@ -6,6 +6,7 @@ namespace Modules\WhatsApp\Http\Controllers;
 
 use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
+use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,13 +15,16 @@ use Illuminate\Support\Facades\RateLimiter;
 use Modules\WhatsApp\Application\AcceptWebhook;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Infrastructure\Models\MetaApp;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Infrastructure\WebhookRouter;
+use Throwable;
 
 /**
  * Webhook intake. Stores the raw delivery and answers at once; processing happens on the queue.
  *  - per-number providers (360dialog, fake): POST /webhooks/whatsapp/{provider}/{number}
- *  - Meta Cloud API, one app-level URL:     GET|POST /webhooks/whatsapp/meta_cloud
+ *  - Meta Cloud API, Trik's own app:         GET|POST /webhooks/whatsapp/meta_cloud (one address for every number)
+ *  - Meta Cloud API, a seller's own app:     GET|POST /webhooks/whatsapp/meta_app/{app}
  */
 final class WebhookController
 {
@@ -108,8 +112,8 @@ final class WebhookController
             // account-level changes (template statuses, quality, account updates: #52, #54) name the WABA: one event per
             // workspace that has a number on it, stored on that workspace's first such number
             $routes = str_starts_with((string) $phoneNumberId, 'waba:')
-                ? $this->router->byWaba(Provider::MetaCloud, substr((string) $phoneNumberId, 5))
-                : array_filter([$this->router->byExternalId(Provider::MetaCloud, (string) $phoneNumberId)]);
+                ? $this->router->byWaba(substr((string) $phoneNumberId, 5))
+                : array_filter([$this->router->onTrikApp((string) $phoneNumberId)]);
 
             foreach ($routes as $route) {
                 $this->context->run($route['workspace_id'], fn () => $this->accept->handle($route['number_id'], Provider::MetaCloud, $part));
@@ -117,6 +121,107 @@ final class WebhookController
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Meta's handshake at a seller's own address: only that app's verify token is answered, and an unknown address looks the
+     * same as a wrong token.
+     */
+    public function ownAppVerify(Request $request, string $app): Response
+    {
+        $this->refuseIfFlooding($request, null, self::UNKNOWN_PER_MINUTE);
+        $workspace = $this->router->byMetaApp($app);
+        if ($workspace === null) {
+            $this->failed($request);
+
+            return response('Forbidden', 403);
+        }
+        $this->refuseIfFlooding($request, 'meta-app:'.$app);
+
+        return $this->context->run($workspace, function () use ($request, $app): Response {
+            $record = MetaApp::query()->findOrFail($app);
+            $token = $this->secret(fn (): string => $record->verifyToken());
+            $sent = $request->query('hub_verify_token');
+            $challenge = $request->query('hub_challenge');
+
+            if ($request->query('hub_mode') !== 'subscribe' || $token === '' || ! is_string($sent) || ! hash_equals($token, $sent)
+                || ! is_string($challenge) || preg_match('/^[A-Za-z0-9_-]{1,255}\z/', $challenge) !== 1) {
+                $this->failed($request, 'meta-app:'.$app);
+
+                return response('Forbidden', 403);
+            }
+            $record->forceFill(['callback_confirmed_at' => now()])->save();
+
+            return response($challenge, 200, ['Content-Type' => 'text/plain', 'X-Content-Type-Options' => 'nosniff']);
+        });
+    }
+
+    /**
+     * A delivery from a seller's own app: signed with that app's secret, and only for the numbers this workspace has on that
+     * app. Whatever else the payload names (another seller's number, another workspace's account, a number of this seller's
+     * that isn't in Trik) is dropped: the signature proves who sent it, not whose number it is. The answer is 200 either way:
+     * Meta sends a business account's every number, and repeats for days what it thinks was refused.
+     */
+    public function ownApp(Request $request, string $app): JsonResponse
+    {
+        $this->refuseIfFlooding($request, null, self::UNKNOWN_PER_MINUTE);
+        $workspace = $this->router->byMetaApp($app);
+        if ($workspace === null) {
+            $this->failed($request);
+
+            throw Problem::notFound('unknown-number', 'Unknown number.');
+        }
+        $this->refuseIfFlooding($request, 'meta-app:'.$app);
+
+        return $this->context->run($workspace, function () use ($request, $app): JsonResponse {
+            $record = MetaApp::query()->findOrFail($app);
+            $secret = $this->secret(fn (): string => $record->appSecret()); // '' never verifies
+
+            if (! $this->providers->webhooks(Provider::MetaCloud)->verify($this->headers($request), $request->getContent(), $secret)) {
+                $this->failed($request, 'meta-app:'.$app);
+
+                throw Problem::make(401, 'invalid-signature', 'Invalid signature.');
+            }
+
+            $numbers = WhatsAppNumber::query()->where('meta_app_id', $record->id)->where('provider', Provider::MetaCloud)->where('status', 'active')
+                ->orderBy('created_at')->orderBy('id')->get(['id', 'workspace_id', 'external_id', 'waba_id', 'own_app_verified_at']);
+            foreach ($this->splitByNumber($this->payload($request)) as $names => $part) {
+                $names = (string) $names;
+                $number = str_starts_with($names, 'waba:') ? $numbers->firstWhere('waba_id', substr($names, 5)) : $numbers->firstWhere('external_id', $names);
+                if ($number === null) {
+                    continue;
+                }
+                $this->accept->handle($number->id, Provider::MetaCloud, $part);
+                if ($number->own_app_verified_at === null && ! str_starts_with($names, 'waba:')) { // the account's news isn't a customer's message
+                    $this->firstDelivery($number);
+                }
+            }
+
+            return response()->json(['ok' => true]);
+        });
+    }
+
+    /** "Waiting for the first message" turns green, on every open screen. */
+    private function firstDelivery(WhatsAppNumber $number): void
+    {
+        $number->forceFill(['own_app_verified_at' => now()])->save();
+        try {
+            app(Realtime::class)->publish([['channel' => 'inbox:'.$number->workspace_id, 'data' => ['type' => 'whatsapp.number_receiving', 'number_id' => $number->id]]]);
+        } catch (Throwable $e) {
+            report($e); // the page asks again by itself
+        }
+    }
+
+    /** @param callable(): string $read */
+    private function secret(callable $read): string
+    {
+        try {
+            return $read();
+        } catch (UnreadableSecret $e) {
+            report($e); // fails closed for this app only, never a 500 Meta repeats for days
+
+            return '';
+        }
     }
 
     /**
@@ -140,7 +245,7 @@ final class WebhookController
         RateLimiter::hit($this->failureKey($request, $scope), 60);
     }
 
-    /** Unknown numbers and unsigned Meta calls count per IP; a known number's bad secret counts per number. */
+    /** Unknown addresses and unsigned calls of Trik's app count per IP; a bad secret counts for its number or seller's app. */
     private function failureKey(Request $request, ?string $scope): string
     {
         return 'webhook-failures:'.($scope ?? 'ip:'.$request->ip());

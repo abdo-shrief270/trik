@@ -114,6 +114,7 @@ When a screen changes, update its guide in the same PR (and the `updated` date).
 | 1 | `getting-started` | Getting started with Trik |
 | 1.5 | `guided-setup` | Set up step by step |
 | 2 | `connect-whatsapp` | Connect your WhatsApp number |
+| 2.5 | `own-meta-app` | Use your own Meta app |
 | 3 | `message-templates` | Message templates and the 24-hour window |
 | 4 | `connect-store` | Connect your store |
 | 4.5 | `custom-store-api` | The store API for developers |

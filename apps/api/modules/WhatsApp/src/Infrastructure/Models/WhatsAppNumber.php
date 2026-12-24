@@ -39,6 +39,9 @@ use Modules\WhatsApp\Domain\Provider;
  * @property Carbon|null $health_checked_at
  * @property string|null $health_error
  * @property Carbon|null $disconnected_at when the seller (or Trik) disconnected it; null while connected, and for one disconnected before v1.9.0
+ * @property string|null $meta_app_id the seller's own Meta app its webhooks come from (MetaApp); null: Trik's app, or another provider
+ * @property Carbon|null $own_app_verified_at the first delivery signed by that app that named this number
+ * @property Carbon|null $own_app_token_expires_at when the access token of the seller's app ends; null: no end, or not known
  * @property Carbon|null $created_at
  */
 final class WhatsAppNumber extends Model
@@ -64,6 +67,8 @@ final class WhatsAppNumber extends Model
             'webhook_verified_at' => 'datetime',
             'health_checked_at' => 'datetime',
             'disconnected_at' => 'datetime',
+            'own_app_verified_at' => 'datetime',
+            'own_app_token_expires_at' => 'datetime',
         ];
     }
 
@@ -75,6 +80,12 @@ final class WhatsAppNumber extends Model
     public function webhookSecret(): ?string
     {
         return $this->credentials['webhook_secret'] ?? null;
+    }
+
+    /** Meta's access token; '' for another provider and a disconnected number. A key that can't read it throws UnreadableSecret. */
+    public function accessToken(): string
+    {
+        return $this->credentials['access_token'] ?? '';
     }
 
     /** @return array<string, mixed> */

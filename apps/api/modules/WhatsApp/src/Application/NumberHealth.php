@@ -170,6 +170,8 @@ final class NumberHealth
             'test' => (bool) $number->is_test,
             ...$api['health'],
             'error' => $number->health_error,
+            // a number on the seller's own Meta app: what is missing before its messages arrive
+            ...array_diff_key(app(MetaApps::class)->describe([$number])[$number->id], ['webhook_url' => true]),
             'tier_usage' => $this->tierUsage($number),
             'messages_per_second' => SendRate::messagesPerSecond($number),
             'alerts' => $alerts->map(fn (NumberAlert $a): array => [...$a->toApi(), 'dismissed' => isset($dismissed[$a->id])])->values()->all(),
