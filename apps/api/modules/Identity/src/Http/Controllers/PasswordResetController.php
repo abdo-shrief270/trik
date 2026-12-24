@@ -23,7 +23,8 @@ final class PasswordResetController
     {
         $request->validate(['email' => ['required', 'email']]);
 
-        Password::sendResetLink(['email' => mb_strtolower($request->string('email')->toString())]);
+        // only an address with an account gets as far as the queue: when that is down it is reported, and the answer stays the same
+        rescue(fn () => Password::sendResetLink(['email' => mb_strtolower($request->string('email')->toString())]));
 
         return response()->json(['message' => 'If that email has an account, a reset link is on its way.']);
     }

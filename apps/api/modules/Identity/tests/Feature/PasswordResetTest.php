@@ -79,3 +79,17 @@ it('answers a reset for an unknown address as it answers a bad link', function (
         'password' => 'brand-new-pass-1', 'password_confirmation' => 'brand-new-pass-1'])->assertUnprocessable()->json('errors');
     expect($answer('nobody@example.com'))->toBe($answer('mona@example.com'));
 });
+
+it('answers a request for a link the same way when the queue is down, whether or not the address has an account', function (): void {
+    config(['queue.connections.down' => ['driver' => 'redis', 'connection' => 'down', 'queue' => 'default'],
+        'database.redis.down' => ['host' => '127.0.0.1', 'port' => 1, 'database' => 0], 'queue.default' => 'down']);
+    User::factory()->create(['email' => 'mona@example.com']);
+    $answer = fn (string $email): array => $this->postJson('/v1/auth/forgot-password', ['email' => $email])->assertOk()->json();
+
+    expect($answer('mona@example.com'))->toBe($answer('nobody@example.com'));
+});
+
+it('takes longer over every answer than checking a password hash does, so the time tells nothing either', function (): void {
+    // a bcrypt hash of cost 12 takes about 200 ms, the framework's own box: an address with an account answered later
+    expect(config('auth.timebox_duration'))->toBeGreaterThanOrEqual(500_000);
+});
