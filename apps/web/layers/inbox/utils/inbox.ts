@@ -71,6 +71,13 @@ export function messageView(type: string, content: Content): MessageView {
   return { ...base, kind: 'unsupported' }
 }
 
+/** How many products a sent list really holds (rows of a list, or items of a Meta catalogue's); null when the message is not a list. */
+export function productsInList(content: unknown): number | null {
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : [])
+  const sections = list((content as { interactive?: { action?: { sections?: unknown } } } | null | undefined)?.interactive?.action?.sections)
+  return sections.length ? sections.reduce((n, s) => n + (list(s.rows).length || list(s.product_items).length), 0) : null
+}
+
 /** Time left in the 24-hour reply window, as hours and minutes, or null once it has closed. */
 export function windowLeft(closesAt: string | null | undefined, now: number): { hours: number; minutes: number } | null {
   if (!closesAt) return null
