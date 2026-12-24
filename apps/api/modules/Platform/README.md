@@ -156,7 +156,7 @@ Then every need declared in `App\Support\Features\Dependencies` must be on, or i
 
 **The scheduler (`platform:features-tick`, every minute):** writes `features.release_ran` for each scheduled release whose time came, removes overrides whose end passed (`flags.override_expired`) and sends the "tell me" notices (Workspaces `FeatureViews`). It never decides a release.
 
-**Before rolling back to a release without v2:** `platform:features-rollback-guard` shows, and with `--apply` stores, an override off wherever that release would turn on what a rule, an emergency off, a need or an override's end keeps off. The overrides end after 24 hours, which that release ignores and this one keeps to; `--clear` removes them at once.
+**Before rolling back to a release without v2:** `platform:features-rollback-guard` shows, and with `--apply` stores, an override off wherever that release would turn on what a rule, an emergency off, a need or an override's end keeps off, and turns `ad_spend` off where it is on unless `PROFIT_AD_SPEND_DRIVER=live` (v1.7.0 would show invented spend). The overrides end after 24 hours, which that release ignores and this one keeps to; `--clear` removes them at once.
 
 Turning a feature off never deletes data: each module keeps its data and its waiting work as it does today. `deposit_links` and the other features refused in production by code stay refused whatever a rule says.
 

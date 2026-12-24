@@ -133,6 +133,16 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 - **One Arabic word for each thing** in the apps and the emails (#627): WhatsApp in Latin letters, خطة for a plan, المساعد الذكي
   للعملاء for the AI that answers customers and المساعد الذكي في صندوق الرسائل for the team's.
 
+### Fixed (release rehearsal, v1.7.0 to v1.8.0, #628)
+- Trik HQ's overview answered 500 in production and a Lab load run couldn't
+  start: both read the webhook backlog as the owner role, whose login only the scheduler and migrations have; they now
+  read it as the app role (an architecture test keeps the owner connection to console commands). The rollback guard also
+  turns `ad_spend` off unless `PROFIT_AD_SPEND_DRIVER=live`: v1.7.0 would show invented spend. Ansible renders
+  `META_MESSAGING_VERIFY_TOKEN` and `PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN` (vault, empty by default). Two new tables'
+  migrations cap their lock wait like the others.
+- The edge holds requests for up to 15 seconds while a release replaces the API container, instead of answering 502 for
+  2 to 5 seconds (from the first deploy after this release: during this one the previous edge still serves).
+
 ### Fixed (found by running every screen against the real API, #626)
 - **The organisation pages load in a browser:** the API refused the `X-Organization-Id` header (CORS), in production too.
 - **Customer messages show amounts in the order's currency and the message's language:** a KWD order of 12.500 asked for 125, and an

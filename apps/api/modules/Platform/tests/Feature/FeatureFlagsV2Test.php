@@ -739,6 +739,7 @@ describe('what must never happen', function (): void {
     });
 
     it('turns nothing on when the previous release comes back after the rollback guard', function (): void {
+        config(['profit.ad_spend_driver' => 'live']); // the other drivers: the next test
         $rules = ffStaff($this->staff);
         $lab = ownerWithWorkspace('Lab')['workspace'];
         makeLab($lab);
@@ -767,4 +768,23 @@ describe('what must never happen', function (): void {
         Memo::flush();
         expect(Features::enabled('campaigns', $this->b['workspace']))->toBeTrue()->and(Features::enabled('automations', $lab))->toBeTrue();
     });
+
+    // v1.7.0 reads every PROFIT_AD_SPEND_DRIVER but `live` as the fake source: a shop with ad_spend would see invented spend
+    it('guards ad spend against the previous release inventing it, unless the driver is live', function (string $driver, bool $guarded): void {
+        config(['profit.ad_spend_driver' => $driver, 'trik.features.ad_spend' => 'none']);
+        $lab = ownerWithWorkspace('Lab')['workspace'];
+        makeLab($lab);
+        setOverride($this->ws, 'ad_spend', true);
+        expect(oldAnswer('ad_spend', $this->ws))->toBeTrue()->and(oldAnswer('ad_spend', $this->b['workspace']))->toBeFalse();
+
+        Artisan::call('platform:features-rollback-guard');
+        $shown = Artisan::output();
+        expect(str_contains($shown, 'ad_spend: 1 workspaces'))->toBe($guarded)
+            ->and(str_contains($shown, 'invented ad spend'))->toBe($guarded)
+            ->and(oldAnswer('ad_spend', $this->ws))->toBeTrue(); // shows only
+
+        Artisan::call('platform:features-rollback-guard', ['--apply' => true]);
+        expect(oldAnswer('ad_spend', $this->ws))->toBe(! $guarded)
+            ->and(oldAnswer('ad_spend', $lab))->toBeTrue(); // a lab workspace always has the fake source
+    })->with(['none' => ['none', true], 'live' => ['live', false]]);
 });
