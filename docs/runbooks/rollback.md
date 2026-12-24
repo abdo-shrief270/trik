@@ -63,7 +63,14 @@ Server configuration reaches the server only through `infra/ansible` (never by h
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass -e ansible_user=deploy --tags app
 ```
 
-This rewrites `/srv/trik/infra/production/app.env` and the compose files and recreates the containers whose settings changed.
+This rewrites `/srv/trik/infra/production/app.env` and the compose files. It restarts nothing: then, on the server, recreate the
+containers whose settings changed:
+
+```bash
+cd /srv/trik/infra/production && docker compose up -d
+```
+
+Ansible refuses `--tags app` while the old single Redis runs ([`deploy.md`](deploy.md), "Redis roles").
 
 ## 4. Restore data
 

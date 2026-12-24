@@ -231,7 +231,9 @@ first. Keep each container's limit ~25% above its `maxmemory`: the AOF rewrite f
 > rollbacks go through `deploy.sh`, so they refuse too; a hand-typed `docker compose` (or a cron calling it) does not check.
 > Until step 6 is done, use `docker exec`/`docker compose exec`/`logs` only.
 
-Sessions stay on the queue instance, which keeps the old volume and the old password, so nobody is signed out. Only
+Sessions stay on the queue instance, which keeps the old volume and the old password, so the move signs nobody out. (The same
+Ansible run applies `session_encrypt`: `true`, the default, signs every web user out once at step 6. Set it to `false` in
+`vars.yml` first to do that another day.) Only
 the cache moves, and it moves in a separate, reversible step.
 
 0. **Release N is live**: the app that reads `REDIS_CACHE_*` and falls back to `REDIS_*` (the backend half of #361).
