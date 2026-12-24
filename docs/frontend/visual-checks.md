@@ -16,7 +16,7 @@ pnpm visual                             # all three apps; or: make visual (from 
 | `pnpm visual web` (`admin`, `landing`) | One app |
 | `pnpm visual web --no-build` | Reuses the last `pnpm generate` of the app (faster; make sure it is not stale) |
 | `pnpm visual --filter 'sign-(in|up)'` | Only the screenshots whose path matches the regular expression (`web/sign-in-ar-390.png`) |
-| `pnpm visual admin --sweep --filter …` | Also opens every menu, help bubble, tooltip and folded part of each page, one at a time, and fails when something covers it. Slow (about 10 seconds a page): use it after changing the frame, the rail or a floating piece of the kit |
+| `pnpm visual admin --sweep --filter …` | Also opens every menu, help bubble, tooltip and folded part of each page, one at a time, and fails when something covers it. Slow (about 10 seconds a page): use it after changing the frame, the rail or a floating piece of the kit. What it could not try (gone, or behind something) is counted in the summary and named in `report.json` (`swept.missed`) |
 | `pnpm visual --out <dir>` | Where the output goes. Default: `apps/web/tests/visual/output/` (ignored by git) |
 
 The seller app's build for these checks includes the kit preview pages (`/dev/kit`, `/dev/frame`, `/dev/motion`).

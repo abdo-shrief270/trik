@@ -458,8 +458,9 @@ async function shoot(browser, base, job) {
     await act(page, job)
     fs.mkdirSync(path.join(OUT, app), { recursive: true })
     await page.screenshot({ path: path.join(OUT, file), fullPage: true })
-    const overlays = SWEEP ? await sweep(page) : await page.evaluate(covered)
-    result = { ...(await page.evaluate(audit)), overlays, expectFocusInvalid: job.variant === 'invalid', fits: !!job.fits }
+    const swept = SWEEP ? await sweep(page) : undefined
+    const overlays = swept?.found ?? await page.evaluate(covered)
+    result = { ...(await page.evaluate(audit)), overlays, swept, expectFocusInvalid: job.variant === 'invalid', fits: !!job.fits }
     const crashed = await page.evaluate(crash)
     const expected = EXPECTED_ERRORS[job.name]
     if (expected ? !crashed.startsWith(String(expected)) : crashed) result.failed = expected ? `no ${expected} page: ${crashed || 'the app shows something else'}` : `the app crashed: ${crashed}`
@@ -527,6 +528,10 @@ if (known.length) {
 if (stale.length) {
   lines.push('', 'These known failures no longer fail: delete them from `KNOWN_FAILURES` in `tests/visual/pages.mjs`:', '')
   for (const [pattern, why] of stale) lines.push(`- \`${pattern.source}\`: ${why}`)
+}
+if (SWEEP) {
+  const missed = report.flatMap((r) => r.swept?.missed ?? [])
+  lines.push('', `Opened ${report.reduce((n, r) => n + (r.swept?.tried ?? 0), 0)} menus, bubbles, tooltips and folded parts; ${missed.length} could not be tried (\`swept.missed\` in report.json).`)
 }
 const withErrors = report.filter((r) => r.errors?.length)
 if (withErrors.length) lines.push('', `Script errors in the console on ${withErrors.length} page(s) (not a failure; see report.json).`)

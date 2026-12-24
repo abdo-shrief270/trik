@@ -37,7 +37,7 @@ export function covered() {
   return out
 }
 
-/** Marks what opens something, once per kind and place: the first and the last of many alike (a table's row menus). */
+/** Marks what opens something, once per kind and place: the first and the last of many alike (a table's row menus). What is in an open sheet or drawer comes first. */
 function triggers() {
   const kinds = new Map()
   const seen = (el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.getBoundingClientRect().width > 0
@@ -46,30 +46,41 @@ function triggers() {
   for (const tip of document.querySelectorAll('[role=tooltip]')) if (tip.parentElement && seen(tip.parentElement)) add(tip.parentElement, 'hover')
   let n = 0
   const list = []
-  for (const [k, els] of kinds) for (const el of new Set([els[0], els.at(-1)])) { el.dataset.sweep = String(n); list.push({ id: n++, how: k.split('|')[0], label: k.split('|')[2] }) }
-  return list
+  for (const [k, els] of kinds) for (const el of new Set([els[0], els.at(-1)])) { el.dataset.sweep = String(n); list.push({ id: n++, how: k.split('|')[0], label: k.split('|')[2], inside: !!el.closest('dialog[open]') }) }
+  return list.sort((a, b) => b.inside - a.inside)
 }
 
-/** Opens everything on the page that opens, one at a time, and says what was covered. */
+/** Closes what a press opened: Esc for a menu or a bubble, and every sheet or drawer but the ones the picture was taken with. */
+async function closeAll(page, keep) {
+  if (await page.evaluate(() => [...document.querySelectorAll('[role=menu], [role=tooltip], [role=dialog]:not(dialog), .z-menu')].some((e) => e.checkVisibility() && !e.querySelector('dialog')))) await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  await page.evaluate((keep) => { for (const d of document.querySelectorAll('dialog[open]')) if (!keep || !('sweepKeep' in d.dataset)) d.close() }, keep)
+}
+
+/** Opens everything on the page that opens, one at a time: what was covered, and what could not be tried (its name). */
 export async function sweep(page) {
   const found = new Set()
-  const start = page.url()
-  for (const t of await page.evaluate(triggers)) {
+  const missed = []
+  const here = () => new URL(page.url()).pathname
+  const start = here()
+  const list = await page.evaluate(triggers)
+  await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.dataset.sweepKeep = '' })
+  let inside = true
+  for (const [i, t] of list.entries()) {
+    if (inside && !t.inside) { inside = false; await closeAll(page, false) }
     const el = page.locator(`[data-sweep="${t.id}"]`)
-    if (!(await el.isVisible().catch(() => false))) continue
     try {
+      // in view first, and still: a menu may close when the page scrolls under it
+      await el.scrollIntoViewIfNeeded({ timeout: 1500 })
+      await page.waitForTimeout(50)
       if (t.how === 'hover') await el.hover({ timeout: 1500 })
       else await el.click({ timeout: 1500 })
       await page.waitForTimeout(t.how === 'hover' ? 700 : 350)
       for (const f of await page.evaluate(covered)) found.add(`${t.how} "${t.label}": ${f}`)
-    } catch { /* covered by a sheet that stayed open, or gone: the next one says it */ }
-    if (page.url() !== start) break
+    } catch { missed.push(`${t.how} "${t.label}"`) } // gone since (what came before it changed the page), or something lies over it
+    if (here() !== start) { missed.push(...list.slice(i + 1).map((x) => `${x.how} "${x.label}"`)); break }
     if (t.how === 'hover') await page.mouse.move(0, 0)
-    else {
-      await page.keyboard.press('Escape')
-      await page.waitForTimeout(200)
-      await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close() })
-    }
+    else await closeAll(page, inside)
   }
-  return [...found]
+  return { found: [...found], tried: list.length - missed.length, missed }
 }
