@@ -68,6 +68,8 @@ describe('money', () => {
     expect(parseMinorUnits(' 500 ')).toBe(50000)
     expect(parseMinorUnits('١٢٥٠٫٥٠')).toBe(125050)
     expect(parseMinorUnits('1٬250')).toBe(125000)
+    expect(parseMinorUnits('٣٬٥٠٠')).toBe(350000)
+    expect(parseMinorUnits('1،250')).toBe(125000)
     expect(parseMinorUnits('0')).toBe(0)
     for (const bad of ['', '  ', '-5', '1.234', 'abc', '1e3', '.5', '5.', '1.2.3', '10000000.01', null, undefined]) expect(parseMinorUnits(bad), String(bad)).toBeNull()
     expect(parseMinorUnits('10000000')).toBe(1_000_000_000)
