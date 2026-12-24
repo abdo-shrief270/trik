@@ -101,8 +101,7 @@ final class PluginConnect
         }
         $ws = (string) $pending['workspace_id'];
         $userId = (string) $pending['user_id'];
-        $access = $this->permissions->access($ws, $userId);
-        if ($access === null || ! $this->registry->allows($access->grants, ShopifyInstall::PERMISSION) || WorkspaceStatus::suspended($ws) || ! self::open($ws)) {
+        if (! $this->mayConnect($ws, $userId) || WorkspaceStatus::suspended($ws) || ! self::open($ws)) {
             throw new InstallFailed('forbidden'); // since they approved
         }
         /** @var array{url: string, domain: string} $site */
@@ -150,9 +149,21 @@ final class PluginConnect
         return $whole;
     }
 
+    /** Whether the member may connect stores, and do in the app what the plugin's key will do (as for a key made by hand). */
+    public function mayConnect(string $workspaceId, string $userId): bool
+    {
+        $access = $this->permissions->access($workspaceId, $userId);
+        if ($access === null) {
+            return false;
+        }
+        $needed = [ShopifyInstall::PERMISSION, ...array_merge(...array_values(array_intersect_key(StoreApiKeys::PAGES_NEED, array_flip(self::KEY_SCOPES))))];
+
+        return array_filter($needed, fn (string $p): bool => ! $this->registry->allows($access->grants, $p)) === [];
+    }
+
     public static function open(string $workspaceId): bool
     {
-        return Features::enabled('commerce', $workspaceId) && Features::enabled('commerce_woocommerce', $workspaceId) && Features::enabled('store_pages', $workspaceId);
+        return Features::enabled('commerce', $workspaceId) && Features::enabled('commerce_woocommerce', $workspaceId) && Features::enabled('store_pages', $workspaceId) && Features::enabled('orders', $workspaceId);
     }
 
     public static function challenge(string $verifier): string

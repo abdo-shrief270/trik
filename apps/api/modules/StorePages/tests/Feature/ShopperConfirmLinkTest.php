@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Support\Billing\BillingGate;
+use App\Support\Contacts\BlockedNumbers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Modules\Confirmation\Application\Jobs\AdvanceRun;
+use Modules\Confirmation\Application\Jobs\HandleAddressReply;
 use Modules\Confirmation\Application\Jobs\HandleOrderCode;
 use Modules\Confirmation\Application\ShopperCodes;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
@@ -150,4 +154,68 @@ it('needs a connected number, an order id, and stops a script', function (): voi
     storePages($this->key, 'GET', 'shopper/confirm-link?order=7')->assertStatus(429);
     inWs($this->ws, fn () => app(DisconnectNumber::class)->handle($this->number->id));
     storePages($this->key, 'GET', 'shopper/confirm-link?order=8')->assertStatus(409)->assertJsonPath('code', 'whatsapp-not-connected');
+});
+
+it('is not read as the address or the change an earlier order of theirs waits for', function (): void {
+    inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', ['address_capture' => true])->assertOk();
+    $vague = storeOrder($this->ws, $this->store, '1040');
+    inWs($this->ws, fn () => Order::query()->whereKey($vague)->update(['address_needs_fix' => true]));
+    tapButton($this->number, 'trik:c1:confirm:'.inWs($this->ws, fn () => ConfirmationRun::query()->where('order_id', $vague)->sole()->id));
+    $order = storeOrder($this->ws, $this->store, '1041');
+    $text = linkText(($this->link)());
+
+    Queue::fake([SendOutgoingMessage::class, HandleAddressReply::class]);
+    deliver($this->number, customerWrites(text: $text, id: 'wamid.1'));
+    expect(($this->status)($order))->toBe('confirmed');
+    Queue::assertNotPushed(HandleAddressReply::class);
+    deliver($this->number, customerWrites(text: '12 شارع التحرير، الدقي', id: 'wamid.2')); // their address still is
+    Queue::assertPushed(HandleAddressReply::class, 1);
+});
+
+it('does not get round the plan limit or the block list: a person takes the order', function (string $why): void {
+    $why === 'plan'
+        ? $this->mock(BillingGate::class, fn ($m) => $m->shouldIgnoreMissing()->shouldReceive('confirmationBlocked')->andReturn(true))
+        : $this->mock(BlockedNumbers::class, fn ($m) => $m->shouldIgnoreMissing()->shouldReceive('isBlocked')->andReturn(true));
+    $order = storeOrder($this->ws, $this->store, '1041');
+    deliver($this->number, customerWrites(text: linkText(($this->link)()), id: 'wamid.1'));
+    expect(($this->status)($order))->not->toBe('confirmed');
+    inWs($this->ws, function () use ($order): void {
+        expect(Order::query()->findOrFail($order)->needs_call_reason)->toBe('customer_replied')
+            ->and(OrderEvent::query()->where('order_id', $order)->where('type', 'confirmation_reply')->exists())->toBeTrue()
+            ->and(Message::query()->where('direction', Direction::Outbound)->exists())->toBeFalse();
+    });
+})->with(['plan', 'block']);
+
+it('does not outrun the duplicate check of an order that arrived a moment ago', function (): void {
+    config(['trik.features.order_checks' => 'all']);
+    inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', ['checks' => ['enabled' => true, 'duplicate_action' => 'hold']])->assertOk();
+    storeOrder($this->ws, $this->store, '1040');
+    Queue::fake([SendOutgoingMessage::class, AdvanceRun::class]); // the run's first step is still in the queue
+    $second = storeOrder($this->ws, $this->store, '1041');
+    deliver($this->number, customerWrites(text: linkText(($this->link)()), id: 'wamid.1'));
+    expect(($this->status)($second))->not->toBe('confirmed')
+        ->and(inWs($this->ws, fn () => Order::query()->findOrFail($second)->hold_reason))->toBe('duplicate');
+});
+
+it('does nothing to a message where the pages are off', function (): void {
+    $order = storeOrder($this->ws, $this->store, '1041');
+    $text = linkText(($this->link)());
+    config(['trik.features.store_pages' => 'none']);
+    Queue::fake([SendOutgoingMessage::class, HandleOrderCode::class]);
+    $asked = 0;
+    DB::listen(function ($q) use (&$asked): void {
+        $asked += (int) str_contains($q->sql, 'confirmation_order_codes');
+    });
+    deliver($this->number, customerWrites(text: $text, id: 'wamid.1'));
+    Queue::assertNotPushed(HandleOrderCode::class);
+    expect($asked)->toBe(0)->and(($this->status)($order))->toBe('confirming');
+});
+
+it("has its own count per address: the shop's own server asks for every shopper", function (): void {
+    config(['store_pages.address_requests_per_minute' => 2, 'store_pages.shopper_links_per_minute' => 4]);
+    foreach (range(1, 4) as $i) {
+        storePages($this->key, 'GET', "shopper/confirm-link?order={$i}")->assertOk();
+    }
+    storePages($this->key, 'GET', 'shopper/confirm-link?order=5')->assertStatus(429);
+    storePages($this->key, 'GET', 'summary')->assertOk(); // the team's page still opens
 });

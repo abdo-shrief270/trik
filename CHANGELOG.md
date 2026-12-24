@@ -146,6 +146,10 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 - **One Arabic word for each thing** in the apps and the emails (#627): WhatsApp in Latin letters, خطة for a plan, المساعد الذكي
   للعملاء for the AI that answers customers and المساعد الذكي في صندوق الرسائل for the team's.
 
+### Fixed
+- A member with a custom role who connected a store (Shopify, EasyOrders, WooCommerce, Google Sheets) got an error when the store
+  sent them back to Trik: their permissions could not be read outside the workspace.
+
 ### Fixed (confirmations, #632)
 - **Every yes passes the same checks.** A customer who tapped Confirm and then sent their address was confirmed without
   the risk line's hold or call and without its deposit; so was an order the AI agent confirmed, or one whose risk rose

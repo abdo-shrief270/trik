@@ -245,11 +245,19 @@ final class ConfirmationEngine
             if ($run->number_id === null) {
                 $run->fill(['number_id' => $numberId])->save(); // the thanks go out from the number they wrote to
             }
+            if ($run->status === RunStatus::Pending) {
+                app(OrderChecks::class)->atStart($order); // they were faster than the run's first step: a duplicate the seller holds is held
+            }
             $this->reply($run->id, ReplyAction::Confirm, $fromPhone, 'thank_you_page');
 
             return;
         }
         OrderTimeline::add($orderId, 'confirmation_reply', null, ['action' => ReplyAction::Confirm->value, 'via' => 'thank_you_page']);
+        if (OrderTimeline::has($orderId, 'confirmation_skipped')) {
+            $this->needsPerson($order, 'customer_replied'); // left to a person when it arrived (the plan's limit, a blocked customer): still is
+
+            return;
+        }
         try {
             $result = app(ConfirmOrder::class)->byCustomer($orderId);
         } catch (Problem $e) {

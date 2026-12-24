@@ -4,7 +4,7 @@ Trik's pages inside a store itself: the API behind the WordPress plugin (`integr
 shop's day, the few settings that matter and where each order stands, and gives the shop's thank-you page its "Confirm on WhatsApp"
 link. The work itself stays in Trik.
 
-**Feature flag:** `store_pages` (`FEATURE_STORE_PAGES`, `none` in production, needs `commerce`), on top of the store's connector flag. No
+**Feature flag:** `store_pages` (`FEATURE_STORE_PAGES`, `none` in production, needs `commerce`), on top of `orders` and the store's connector flag. No
 tables of its own: everything is read through the other modules' Application classes, with one definition of every number.
 
 ## Who calls: a store, never a member
@@ -39,10 +39,13 @@ and an id nobody has all answer the same `found: false` or 404.
 | GET | `/v1/store-pages/shopper/confirm-link` | `shopper:link` | See below |
 
 `needs_call_after` is the whole time from the message to the call (reminders included), as shops say it and as the drawing shows;
-Settings › Confirmation counts its last part from the last message. The words (`Application\Words`) come in both languages from
+Settings › Confirmation counts its last part from the last message. A new template or language is looked up with WhatsApp
+before the settings are locked, and must be approved with its three buttons in that language. The words (`Application\Words`) come in both languages from
 here, so WordPress and Shopify say the same.
 
-Limits: `config/store_pages.php` (240 requests a minute per store, 300 per address, shoppers' links on their own count).
+Limits: `config/store_pages.php` (240 requests a minute per store, 300 per address). Shoppers' links have counts of their own, 600 per store
+and per address: the shop's own server asks for all of them, and a busy hour there never shuts its team's page. A limit holds
+when many requests come at the same moment (the count itself decides).
 
 ## The thank-you page's link
 
@@ -50,7 +53,9 @@ Limits: `config/store_pages.php` (240 requests a minute per store, 300 per addre
 (store, order id) in `confirmation_order_codes`. Asking never reads the order, so the answer can't tell whether one exists.
 When the message arrives it is a yes only if the code is ours, unused and in time (2 hours), the words are exactly the ones Trik wrote
 (a shopper who changed them said something else: a person reads it), and it came to the link's number **from the order's own phone**.
-Then it is the same as tapping Confirm: a hold, the address, the risk line and the deposit still apply. The order may arrive after
+Then it is the same as tapping Confirm: a hold, a duplicate the seller holds, the address, the risk line and the deposit still apply, and an
+order the plan's limit or the block list left to a person stays with one ("needs a call"). It is never read as the address or the change
+another order of theirs waits for. Where `store_pages` is off no message is looked at. The order may arrive after
 the message: `HandleOrderCode` tries again for about 25 minutes.
 
 ## Security
@@ -62,6 +67,9 @@ the message: `HandleOrderCode` tries again for about 25 minutes.
 - **A stolen key can** do just that for one store until it is revoked, within the limits: at most 120 confirmations an hour, each only to
   an order's own customer, and 5 test messages an hour to any phone (the text is fixed). It can't read phones, addresses, chats or
   another store. It can turn confirmations off: that is in the audit log, and the summary shows it.
+- **Who can make such a key:** a member with `commerce.stores.manage` who may do the same in the app (`pages:read`: orders and the
+  confirmation settings to look at; `pages:write`: confirm orders, manage the confirmation settings and WhatsApp numbers), also to replace one
+  (`StoreApiKeys::PAGES_NEED`). The WordPress plugin's one button asks the same of the member who approves, and again when the code is swapped.
 - **Revoking:** Settings › Stores › the store › API keys, disconnecting the store, or Disconnect in WordPress (all at once: every request looks the key up).
 - **In the workspace's audit log** (no phone, no key): `commerce.page_settings_changed` (which fields), `commerce.page_sent_again`,
   `commerce.page_test_sent`, each with the store, the channel and the actor (the key's prefix, or the platform's user id).

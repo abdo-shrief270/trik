@@ -5562,7 +5562,7 @@ export interface paths {
         put?: never;
         /**
          * Approve the WordPress plugin that asks to connect
-         * @description Requires `commerce.stores.manage`. The page `{web}/connect/woocommerce` calls it when the seller approves: an authorization code with PKCE, the plugin being the client. Answers the address to send the browser to: `return_url` with a one-time code (`trik_code`, 10 minutes, one try) and the plugin's own `state` (`trik_state`). `return_url` must be the plugin's page in the admin of the site that asked (`https://<site>/…/wp-admin/admin.php?page=trik-woocommerce`, nothing else): 422 `invalid-return`. The site's address is checked as for `connectWooCommerce` (422 `unsafe-url`). Nothing is connected yet, and no key is in any address. 10 a minute. 404 where `commerce`, `commerce_woocommerce` or `store_pages` is off.
+         * @description Requires `commerce.stores.manage`. The page `{web}/connect/woocommerce` calls it when the seller approves: an authorization code with PKCE, the plugin being the client. Answers the address to send the browser to: `return_url` with a one-time code (`trik_code`, 10 minutes, one try) and the plugin's own `state` (`trik_state`). `return_url` must be the plugin's page in the admin of the site that asked (`https://<site>/…/wp-admin/admin.php?page=trik-woocommerce`, nothing else): 422 `invalid-return`. The site's address is checked as for `connectWooCommerce` (422 `unsafe-url`). The member must also be able to do in the app what the plugin's key will do, as for a key made by hand (403 `scope-not-allowed`). Nothing is connected yet, and no key is in any address. 10 a minute. 404 where `commerce`, `commerce_woocommerce` or `store_pages` is off.
          */
         post: operations["approveWooCommercePlugin"];
         delete?: never;
@@ -5666,7 +5666,7 @@ export interface paths {
         put?: never;
         /**
          * Create an API key for the store
-         * @description Requires `commerce.stores.manage`. The full key is in the answer once; Trik keeps only its SHA-256. At most 10 active keys per store (409 `key-limit`); a key replaced by a rotation, in its last 24 hours, doesn't count, but keys and replaced keys together stay under 20. Any store can have keys (the WooCommerce plugin uses one for carts). Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         * @description Requires `commerce.stores.manage`. The full key is in the answer once; Trik keeps only its SHA-256. At most 10 active keys per store (409 `key-limit`); a key replaced by a rotation, in its last 24 hours, doesn't count, but keys and replaced keys together stay under 20. Any store can have keys (the WooCommerce plugin uses one for carts). `pages:read` and `pages:write` open Trik's pages inside the store, only where `store_pages` is on (422), and only from a member who may do the same in the app (403 `scope-not-allowed`; `orders.orders.view` and `confirmation.settings.view`; `orders.orders.confirm`, `confirmation.settings.manage` and `whatsapp.numbers.manage`). Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
          */
         post: operations["createStoreApiKey"];
         delete?: never;
@@ -5686,7 +5686,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate an API key
-         * @description Requires `commerce.stores.manage`. Creates a new key with the same name and scopes (shown once) and lets the old one work for 24 more hours, so you can deploy the new one without downtime. The replaced key doesn't count toward the 10-key limit, so a store at the limit can rotate. 409 `key-revoked`; 409 `key-limit` when 20 keys, replaced ones included, still work. Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         * @description Requires `commerce.stores.manage`. Creates a new key with the same name and scopes (shown once) and lets the old one work for 24 more hours, so you can deploy the new one without downtime. The replaced key doesn't count toward the 10-key limit, so a store at the limit can rotate. 409 `key-revoked`; 409 `key-limit` when 20 keys, replaced ones included, still work. 403 `scope-not-allowed` for a key with `pages:read` or `pages:write` when the member may not do the same in the app. Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
          */
         post: operations["rotateStoreApiKey"];
         delete?: never;
@@ -5972,7 +5972,7 @@ export interface paths {
         };
         /**
          * The store's day, connection and set-up
-         * @description For Trik's page inside the store. The numbers are of the shop's own day, with the same queries as the app's reports and board; kept 10 seconds. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         * @description For Trik's page inside the store. The numbers are of the shop's own day, with the same queries as the app's reports and board; kept 10 seconds. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
          */
         get: operations["storePagesSummary"];
         put?: never;
@@ -5992,12 +5992,12 @@ export interface paths {
         };
         /**
          * The confirmation settings a store page shows
-         * @description The same settings as Settings › Confirmation, and what Trik writes back to this store. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         * @description The same settings as Settings › Confirmation, and what Trik writes back to this store. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
          */
         get: operations["storePagesSettings"];
         /**
          * Change them
-         * @description Only the fields sent change; the rules are the app's own (`PUT /confirmation/settings`). 409 `settings-changed` with the settings now (`current`) when somebody changed them since `expected_revision`. 422 with the errors by field; `template-language-not-approved`. 503 `templates-unavailable` when a new template can't be checked. In the workspace's audit log with the channel and who inside the store (`commerce.page_settings_changed`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         * @description Only the fields sent change; the rules are the app's own (`PUT /confirmation/settings`). 409 `settings-changed` with the settings now (`current`) when somebody changed them since `expected_revision`. 422 with the errors by field; `template-language-not-approved`. 503 `templates-unavailable` when a new template can't be checked. In the workspace's audit log with the channel and who inside the store (`commerce.page_settings_changed`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
          */
         put: operations["updateStorePagesSettings"];
         post?: never;
@@ -6018,7 +6018,7 @@ export interface paths {
         put?: never;
         /**
          * Where the store's orders stand
-         * @description For the column of the store's orders list and the box on an order. One entry per id, in the order asked; an id that isn't this store's answers `found: false`, whether Trik knows it or not. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         * @description For the column of the store's orders list and the box on an order. One entry per id, in the order asked; an id that isn't this store's answers `found: false`, whether Trik knows it or not. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
          */
         post: operations["storePagesOrders"];
         delete?: never;
@@ -6038,7 +6038,7 @@ export interface paths {
         put?: never;
         /**
          * Send the confirmation again
-         * @description By the rules of the board's reminder. `skipped`: it no longer waits for the customer, was paid online, confirmations are off, or there is no number to send from. At most 3 an hour per order and 120 per store. In the audit log (`commerce.page_sent_again`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         * @description By the rules of the board's reminder. `skipped`: it no longer waits for the customer, was paid online, confirmations are off, or there is no number to send from. At most 3 an hour per order and 120 per store. In the audit log (`commerce.page_sent_again`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
          */
         post: operations["storePagesSendAgain"];
         delete?: never;
@@ -6058,7 +6058,7 @@ export interface paths {
         put?: never;
         /**
          * Send yourself a test message
-         * @description The app's own test message, to the phone given, from the number confirmations go out from. At most 5 an hour per store. 409 `whatsapp-not-connected`. Finishes the last step of `setup`. In the audit log without the phone (`commerce.page_test_sent`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         * @description The app's own test message, to the phone given, from the number confirmations go out from. At most 5 an hour per store. 409 `whatsapp-not-connected`. Finishes the last step of `setup`. In the audit log without the phone (`commerce.page_test_sent`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
          */
         post: operations["storePagesTest"];
         delete?: never;
@@ -6079,7 +6079,7 @@ export interface paths {
         post?: never;
         /**
          * The plugin was disconnected or deleted in WordPress
-         * @description The key that calls stops working now. When the plugin had connected the store itself (one button), the store is disconnected too, since the plugin takes its WooCommerce key with it; a store connected by hand stays. Only a store API key may: 403 `store-key-only` for any other credential (a platform's session is any member of the store's staff; that store is disconnected in Trik). In the audit log (`commerce.plugin_disconnected`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         * @description The key that calls stops working now. When the plugin had connected the store itself (one button), the store is disconnected too, since the plugin takes its WooCommerce key with it; a store connected by hand stays. Only a store API key may: 403 `store-key-only` for any other credential (a platform's session is any member of the store's staff; that store is disconnected in Trik). In the audit log (`commerce.plugin_disconnected`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
          */
         delete: operations["storePagesDisconnect"];
         options?: never;
@@ -6096,7 +6096,7 @@ export interface paths {
         };
         /**
          * The thank-you page's "Confirm on WhatsApp"
-         * @description A wa.me link to the shop's number whose message carries a code for this one order. The answer never says whether the order exists or anything about it. The code works once, for 2 hours, only when the message arrives unchanged and from the order's own phone; then it counts as a tap on Confirm (a hold, the address, the risk line and a deposit still apply). Asking again gives the same link while it is good. At most 20 an hour per order and 600 a minute per store. 409 `whatsapp-not-connected`. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`. A shopper's credential (scope `shopper:link`) works here and nowhere else.
+         * @description A wa.me link to the shop's number whose message carries a code for this one order. The answer never says whether the order exists or anything about it. The code works once, for 2 hours, only when the message arrives unchanged and from the order's own phone; then it counts as a tap on Confirm (a hold, the address, the risk line and a deposit still apply). Asking again gives the same link while it is good. At most 20 an hour per order. 409 `whatsapp-not-connected`. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (on counts of their own: 600 requests a minute per store and per address; 30 failed credentials). Always `Cache-Control: no-store`. A shopper's credential (scope `shopper:link`) works here and nowhere else.
          */
         get: operations["storePagesConfirmLink"];
         put?: never;

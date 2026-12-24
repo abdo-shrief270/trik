@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
  * The store pages API's authentication: the caller is a connected store. One of the tagged StoreCallerResolvers verifies the
  * credential (a store API key, or Shopify's session token), then the request runs inside that store's workspace. Refused:
  * a credential nobody recognises or that doesn't verify (401; repeated failures from one address are 429), a workspace where
- * `store_pages`, `commerce` or the store's connector is off (404, before anything about the store is said), a suspended
+ * `store_pages`, `commerce`, `orders` or the store's connector is off (404, before anything about the store is said), a suspended
  * workspace (423), a credential without the route's scope (403), and more than the requests a minute per store and per
  * address (429). Nothing is kept by a browser or a proxy (`Cache-Control: no-store`).
  *
@@ -44,7 +44,10 @@ final class AuthenticateStore
     {
         $failures = (int) config('store_pages.failures_per_minute', 30);
         StoreLimits::check('failures:'.$request->ip(), $failures);
-        StoreLimits::hit('address:'.$request->ip(), (int) config('store_pages.address_requests_per_minute', 300), 60);
+        // a shop's own server asks for all its shoppers' links: a busy hour there never shuts its team's page
+        $scope === StoreCaller::SHOPPER
+            ? StoreLimits::hit('shopper-address:'.$request->ip(), (int) config('store_pages.shopper_links_per_minute', 600), 60)
+            : StoreLimits::hit('address:'.$request->ip(), (int) config('store_pages.address_requests_per_minute', 300), 60);
 
         $caller = $this->verify($request);
         if ($caller === null) {
@@ -53,8 +56,10 @@ final class AuthenticateStore
             throw self::refused();
         }
         $ws = $caller->workspaceId;
-        if (! Features::enabled('commerce', $ws) || ! Features::enabled('store_pages', $ws)) {
-            throw Problem::notFound();
+        foreach (['commerce', 'orders', 'store_pages'] as $needed) { // orders: as the app's board and confirmation settings
+            if (! Features::enabled($needed, $ws)) {
+                throw Problem::notFound();
+            }
         }
         if (WorkspaceStatus::suspended($ws)) {
             throw Problem::make(423, 'workspace-suspended', 'This workspace is suspended.');

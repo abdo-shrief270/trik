@@ -56,12 +56,13 @@ final class Listeners
         foreach ($event->messages as $m) {
             if ($m->direction === Direction::Inbound && ($m->type === 'location' || ($m->type === 'text' && ! StopWords::matches($m->preview)))) {
                 $inbound[] = ['message_id' => $m->messageId, 'phone' => $m->contactPhone, 'type' => $m->type];
-                $texts[] = ['phone' => $m->contactPhone, 'text' => $m->type === 'text' ? $m->preview : null];
+                $texts[] = ['message_id' => $m->messageId, 'text' => $m->type === 'text' ? $m->preview : null];
             }
         }
+        $yes = $this->codes->confirming($texts); // from the shop's thank-you page: an answer of its own, none of the below
+        $inbound = array_values(array_filter($inbound, fn (array $m): bool => ! in_array($m['message_id'], $yes, true)));
         $taken = $this->capture->routeReplies(array_map(fn (array $m): array => ['message_id' => $m['message_id'], 'phone' => $m['phone']], $inbound));
         $taken = [...$taken, ...$this->changes->routeReplies($inbound)]; // the words of a change request (#111)
-        $taken = [...$taken, ...$this->codes->confirming($texts)]; // a yes from the shop's thank-you page, not a customer's words
         $this->engine->routeCustomerTexts($inbound, $taken); // any other text stops the ladder's reminders (#194)
     }
 
@@ -104,7 +105,7 @@ final class Listeners
 
             return;
         }
-        // "Confirm on WhatsApp" on the shop's thank-you page; a chat link's code is Channels' (the job finds nothing)
+        // "Confirm on WhatsApp" on the shop's thank-you page; a chat link's code is Channels' (the job finds nothing); null where the store pages are off
         $code = ShopperCodes::in($event->message->text);
         if ($code !== null) {
             HandleOrderCode::dispatch($code, ShopperCodes::fingerprint((string) $event->message->text), $event->message->from, $event->numberId, now()->getTimestamp());

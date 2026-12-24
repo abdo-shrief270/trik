@@ -19,7 +19,9 @@ useHead({
 
 const asked = computed(() => pluginRequest(route.query))
 const workspaces = computed(() => session.workspaces.map((w) => ({ value: w.id ?? '', label: w.name ?? '' })))
-const allowed = computed(() => can('commerce.stores.manage'))
+/** What the plugin's key will do, the person who approves must be able to do in the app (the API checks it too). */
+const NEEDED = ['commerce.stores.manage', 'orders.orders.view', 'orders.orders.confirm', 'confirmation.settings.view', 'confirmation.settings.manage', 'whatsapp.numbers.manage']
+const allowed = computed(() => NEEDED.every(can))
 const open = computed(() => optIn('store_pages') && optIn('commerce_woocommerce'))
 const rows = ['orders', 'products', 'carts'] as const
 

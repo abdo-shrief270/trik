@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Commerce\StoreCaller;
 use App\Support\Commerce\StoreCallerResolver;
 use App\Support\Http\HostResolver;
@@ -17,7 +18,9 @@ use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Models\StoreApiKey;
+use Modules\Identity\Infrastructure\Models\User;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 const PLUGIN_SITE = 'https://shop.laila.example';
 const PLUGIN_BACK = 'https://shop.laila.example/wp-admin/admin.php?page=trik-woocommerce';
@@ -222,4 +225,19 @@ it("takes the disconnect from a store key only: a session of the store's staff n
     $staff()->getJson('/v1/store-pages/settings')->assertOk(); // the session itself works
     $staff()->deleteJson('/v1/store-pages/connection')->assertForbidden()->assertJsonPath('code', 'store-key-only');
     expect(inWs($this->ws, fn () => Store::query()->findOrFail($store->id)->status))->toBe(StoreStatus::Active);
+});
+
+it('needs a member who may do in the app what the key will do, as for a key made by hand', function (): void {
+    [$verifier, $challenge, $state] = pluginSecrets();
+    $role = inboxAs($this->owner['headers'])->postJson('/v1/workspace/roles', ['name' => 'Integrations', 'permissions' => ['commerce.stores.view', 'commerce.stores.manage']])->assertCreated()->json('data.id');
+    $user = User::factory()->create();
+    WorkspaceMember::query()->create(['workspace_id' => $this->ws, 'user_id' => $user->id, 'role' => WorkspaceRole::Admin]);
+    $headers = ['Authorization' => 'Bearer '.$user->createToken('t')->plainTextToken, ResolveWorkspace::HEADER => $this->ws];
+    $code = codeIn(approvePlugin($headers, $challenge, $state)->assertOk());
+
+    // since then they only connect stores: neither the approval waiting nor a new one gives a key that confirms orders
+    inboxAs($this->owner['headers'])->patchJson("/v1/workspace/members/{$user->id}", ['role' => 'custom', 'custom_role_id' => $role])->assertOk();
+    swapCode($code, $verifier)->assertForbidden();
+    approvePlugin($headers, $challenge, $state)->assertForbidden()->assertJsonPath('code', 'scope-not-allowed');
+    expect(inWs($this->ws, fn () => Store::query()->count()))->toBe(0);
 });

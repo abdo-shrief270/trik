@@ -35,7 +35,12 @@ final class WooCommercePluginController
             throw Problem::unprocessable('invalid-return', 'The address to come back to must be Trik\'s own page in the admin of the site that asked.');
         }
 
-        return response()->json(['data' => ['redirect_url' => $plugin->approve((string) $request->user()?->getAuthIdentifier(), $site, $data['return_url'], $data['state'], $data['challenge'])]])
+        $member = (string) $request->user()?->getAuthIdentifier();
+        if (! $plugin->mayConnect($tenant->require(), $member)) {
+            throw Problem::forbidden('scope-not-allowed', 'You can only connect the plugin with what you can do yourself: see and confirm orders, and manage the confirmation settings and WhatsApp numbers.');
+        }
+
+        return response()->json(['data' => ['redirect_url' => $plugin->approve($member, $site, $data['return_url'], $data['state'], $data['challenge'])]])
             ->header('Cache-Control', 'no-store');
     }
 
