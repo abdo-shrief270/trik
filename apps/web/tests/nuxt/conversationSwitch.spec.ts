@@ -106,4 +106,29 @@ describe('the list', () => {
     expect([list.error.value, list.moreFailed.value, list.loading.value]).toEqual([null, true, false])
     unmount()
   })
+
+  it('asks for the orders once the person is linked to a customer', async () => {
+    const id = ref<string | null>('a')
+    const { out: chat, unmount } = await mount(() => useConversation(id))
+    const about = (contact: object | null) => {
+      take((a) => a.path.endsWith('{conversation}')).resolve({ data: { ...conversation('a'), contact } })
+      take((a) => a.path.endsWith('/messages')).resolve({ data: [], notes: [], meta: { next_cursor: null } })
+    }
+    about(null) // someone of the website chat
+    await settle()
+    expect(asked.filter((a) => a.path.endsWith('/orders'))).toEqual([])
+    expect(chat.orders.value).toEqual([])
+
+    // the team links them: the chat is read again after the orders were asked for (inbox/index.vue, customerChanged)
+    chat.reloadOrders()
+    await new Promise((r) => setTimeout(r, 450))
+    void chat.refresh()
+    await settle()
+    about({ id: 'c-1', name: 'Mona' })
+    await settle()
+    take((a) => a.path.endsWith('/orders')).resolve({ data: [{ id: 'o-1' }] })
+    await settle()
+    expect(chat.orders.value?.map((o) => o.id)).toEqual(['o-1'])
+    unmount()
+  })
 })

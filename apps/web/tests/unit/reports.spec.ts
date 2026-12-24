@@ -5,7 +5,7 @@ import { asEvent } from '../../app/utils/realtime'
 import { featureForPath, navLabel, reportsHome, settingsNav, shellNav } from '../../app/utils/shell'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
-import { profitKnown,
+import { profitBefore, profitKnown,
   alertsSent, barWidth, durationUnit, exportFilename, formatLocalEstimate, formatUsd, funnelSteps, isDay, meterTone, microsToLocalMinor, presetRange, rangeDays,
   rangeFromQuery, rangeProblem, rangeQuery, resolveRange, scheduleProblems, shareOf, shiftDay, spentPercent, unsubscribeQuery, wholeDays,
 } from '../../layers/analytics/utils/reports'
@@ -392,5 +392,11 @@ describe('is it a profit?', () => {
     expect(profitKnown({ revenue: 960_00, product_cost: 100, estimated_orders: 2 })).toBe(true)
     expect(profitKnown({ revenue: 960_00, product_cost: 0, estimated_orders: 0 })).toBe(true) // a cost of 0 was entered
     expect(profitKnown({ revenue: 0, product_cost: 0, estimated_orders: 0 })).toBe(true) // nothing sold: ads and messages only
+  })
+
+  it('is not compared with a period before that had no product cost', () => {
+    expect(profitBefore({ revenue: 960_00, product_cost: 0, estimated_orders: 3, profit: 900_00 })).toBeNull()
+    expect(profitBefore({ revenue: 960_00, product_cost: 400_00, estimated_orders: 0, profit: 500_00 })).toBe(500_00)
+    expect(profitBefore(null)).toBeNull()
   })
 })

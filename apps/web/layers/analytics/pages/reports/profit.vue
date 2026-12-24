@@ -3,7 +3,7 @@ import type { components } from '~/types/api'
 import type { ReportFact } from '../../components/ReportFacts.vue'
 import type { ReportKpi } from '../../components/ReportKpis.vue'
 import { courierPlaces, everyDay, heatStep, MIN_FINISHED, MIN_SAMPLE, pointsDelta, relativeDelta, type CourierRow } from '../../utils/charts'
-import { barWidth, profitKnown, shareOf } from '../../utils/reports'
+import { barWidth, profitBefore, profitKnown, shareOf } from '../../utils/reports'
 import { courierName } from '../../utils/couriers'
 
 /**
@@ -45,7 +45,7 @@ const kpis = computed<ReportKpi[]>(() => {
   const decided = (s?: { confirmed: number; cancelled: number } | null) => (s ? s.confirmed + s.cancelled : 0)
   const reached = (s?: { delivered: number; refused: number } | null) => (s ? s.delivered + s.refused : 0)
   return [
-    known.value ? { id: 'profit', label: t('reports.profit.net'), value: round(n.profit, cur.value), tone: n.profit < 0 ? 'danger' : 'default', delta: share(relativeDelta(over((g) => g.profit), was?.profit)), hint: n.margin == null ? undefined : t('reports.line.margin', { p: pct(n.margin) }) } : { id: 'profit', label: t('reports.profit.net'), value: '–', hint: t('orders.noCosts') },
+    known.value ? { id: 'profit', label: t('reports.profit.net'), value: round(n.profit, cur.value), tone: n.profit < 0 ? 'danger' : 'default', delta: share(relativeDelta(over((g) => g.profit), profitBefore(was))), hint: n.margin == null ? undefined : t('reports.line.margin', { p: pct(n.margin) }) } : { id: 'profit', label: t('reports.profit.net'), value: '–', hint: t('orders.noCosts') },
     { id: 'orders', label: t('reports.dash.orders'), value: n.orders, delta: share(relativeDelta(over((g) => g.orders), was?.orders, false, MIN_SAMPLE)) },
     ...(funnelOn() ? [{ id: 'conf', label: t('confirmationReport.rate'), value: pct(conf), delta: points(pointsDelta(conf, old ? null : funnelWas.data.value?.data.rates.confirmed, false, [decided(stages), decided(stagesWas)])) }] : []),
     { id: 'delivery', label: t('reports.profit.deliveryRate'), value: pct(deliveryRate(n)), delta: points(pointsDelta(deliveryRate(n), deliveryRate(was), false, [reached(n), reached(was)])) },

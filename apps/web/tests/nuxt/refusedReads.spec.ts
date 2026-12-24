@@ -62,4 +62,15 @@ describe('reads the API would refuse', () => {
     expect(asked).not.toContain('GET /commerce/stores')
     expect(steps.value.find((s) => s.id === 'store')?.state).toBe('noAccess')
   })
+
+  it('asks who is signed in when the person comes back from their email, without waiting for the next minute', async () => {
+    person(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(asked).toContain('GET /auth/me'))
+    asked.length = 0
+    person(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(asked).not.toContain('GET /auth/me')
+  })
 })
