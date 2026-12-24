@@ -147,6 +147,9 @@ const locale = () => (language.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')
 
 export const number = (n: number): string => new Intl.NumberFormat(locale()).format(n)
 
+/** The digits in what somebody typed: an Arabic keyboard writes ٠١٢ (a Persian one ۰۱۲), and copied ones may have a space. */
+export const digitsOf = (typed: string): string => typed.replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) & 15)).replace(/\D/g, '')
+
 /** "Thursday 24 December" / "الخميس 24 ديسمبر", for the shop's own date (no time zone involved). */
 export function day(date: string): string {
   const parts = new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).formatToParts(new Date(`${date}T12:00:00Z`))

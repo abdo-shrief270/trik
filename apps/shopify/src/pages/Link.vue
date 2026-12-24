@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, ApiError } from '../api'
-import { number, t, type Word } from '../i18n'
+import { digitsOf, number, t, type Word } from '../i18n'
 import PageTop from '../parts/PageTop.vue'
 import Step from '../parts/Step.vue'
 import WhatsAppExample from '../parts/WhatsAppExample.vue'
@@ -38,7 +38,7 @@ async function finish() {
   problem.value = null
   busy.value = true
   try {
-    await api.finishLink(digits.value.replace(/\D/g, ''))
+    await api.finishLink(digitsOf(digits.value))
     shopify.toast.show(t('linked'))
     emit('linked')
   } catch (e) {
@@ -67,8 +67,8 @@ onBeforeUnmount(() => clearTimeout(timer))
       </Step>
       <s-banner v-if="problem && !opened" tone="warning">{{ t(problem) }}</s-banner>
       <s-grid v-if="opened" gridTemplateColumns="1fr auto" gap="base" alignItems="start">
-        <s-text-field :label="t('linkDigits')" :details="t('linkDigitsHelp')" autocomplete="one-time-code" maxLength="6" :error="problem ? t(problem) : ''" :value="digits" @input="digits = ($event.currentTarget as HTMLInputElement).value" />
-        <s-box paddingBlockStart="large"><s-button variant="primary" :loading="busy" :disabled="digits.replace(/\D/g, '').length !== 6" @click="finish">{{ t('linkFinish') }}</s-button></s-box>
+        <s-text-field :label="t('linkDigits')" :details="t('linkDigitsHelp')" autocomplete="one-time-code" maxLength="12" :error="problem ? t(problem) : ''" :value="digits" @input="digits = ($event.currentTarget as HTMLInputElement).value" />
+        <s-box paddingBlockStart="large"><s-button variant="primary" :loading="busy" :disabled="digitsOf(digits).length !== 6" @click="finish">{{ t('linkFinish') }}</s-button></s-box>
       </s-grid>
       <s-divider />
       <Step :n="2" :title="t('stepNumber')" :text="t('stepNumberSub')" :done="false" />

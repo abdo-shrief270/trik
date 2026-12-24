@@ -60,6 +60,7 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT', path: string, b
       response = await fetch(`/v1/${path}`, {
         method,
         credentials: 'omit',
+        signal: AbortSignal.timeout(30_000), // longer than the edge waits for a release: then it is an error, not a spinner
         headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })

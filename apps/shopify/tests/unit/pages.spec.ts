@@ -63,6 +63,13 @@ describe('every request', () => {
   })
 })
 
+describe('an API that does not answer', () => {
+  it('is given up on after half a minute, with a way to try again', async () => {
+    await open({ 'GET /v1/shopify-page/session': LINKED, 'GET /v1/store-pages/summary': summary('SH4') })
+    expect(calls.every((c) => c.init.signal instanceof AbortSignal)).toBe(true)
+  })
+})
+
 describe('the right page', () => {
   it.each([
     ['SH3', 'Get started'], ['SH4', 'Orders today'], ['XX1', '6 orders are waiting. They go out by themselves when it is back.'],
@@ -105,6 +112,47 @@ describe('linking the shop', () => {
     await button('Connect').trigger('click')
     await flushPromises()
     expect(app!.text()).toContain('Done: new orders reach Trik by themselves.')
+  })
+
+  it('takes the digits as an Arabic keyboard writes them', async () => {
+    await open({
+      'GET /v1/shopify-page/session': ok({ state: 'unlinked', shop: null }),
+      'POST /v1/shopify-page/link': ok({ url: 'https://app.trik.test/x', expires_at: new Date(Date.now() + 1_800_000).toISOString() }),
+      'POST /v1/shopify-page/link/finish': [422, { code: 'wrong-digits' }],
+    })
+    await button('Continue in Trik').trigger('click')
+    const field = app!.find('s-text-field')
+    expect(Number(field.attributes('maxlength') ?? 99)).toBeGreaterThan(6) // "123 456" is pasted whole
+    ;(field.element as HTMLInputElement).value = '٠١٢ ۳٤٥'
+    await field.trigger('input')
+    await button('Connect').trigger('click')
+    await flushPromises()
+    expect(body(sent('POST', '/v1/shopify-page/link/finish')[0])).toEqual({ digits: '012345' })
+  })
+})
+
+describe('the test message', () => {
+  it('is the same one when its answer was lost, and another one after an answer', async () => {
+    const test = states.SH3.summary
+    await open({ 'GET /v1/shopify-page/session': LINKED, 'GET /v1/store-pages/summary': ok({ ...test, needs_call: [], setup: { store: true, whatsapp: true, message: true, test: false } }), 'POST /v1/store-pages/test-message': [422, { code: 'validation-failed' }] })
+    const field = app!.find('s-text-field')
+    ;(field.element as HTMLInputElement).value = '+20 10 1234 5678'
+    await field.trigger('input')
+    const asked = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ method: init.method!, path: url, init })
+      throw new TypeError('network')
+    }))
+    await button('Send').trigger('click')
+    await flushPromises()
+    vi.stubGlobal('fetch', asked)
+    for (let i = 0; i < 2; i++) {
+      await button('Send').trigger('click')
+      await flushPromises()
+    }
+    const keys = sent('POST', '/v1/store-pages/test-message').map((c) => new Headers(c.init.headers).get('Idempotency-Key'))
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[1])
   })
 })
 

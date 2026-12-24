@@ -24,11 +24,12 @@ async function sendTest() {
   try {
     await api.sendTest(phone.value.trim(), key)
     shopify.toast.show(t('testSent'))
+    key = crypto.randomUUID()
     emit('changed')
   } catch (e) {
+    if (e instanceof ApiError && e.status !== 0) key = crypto.randomUUID() // no answer at all: it may have gone out, so the next try is the same message
     problem.value = t(!(e instanceof ApiError) ? 'notSent' : e.status === 422 ? 'phoneInvalid' : e.status === 429 ? 'tooMany' : 'notSent')
   } finally {
-    key = crypto.randomUUID()
     sending.value = false
   }
 }
