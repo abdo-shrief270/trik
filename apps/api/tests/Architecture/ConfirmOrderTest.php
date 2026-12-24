@@ -12,10 +12,11 @@ it('moves an order to confirmed only from ConfirmOrder and from the team\'s own 
         'Confirmation/src/Http/Controllers/BulkController.php',
         'Orders/src/Http/Controllers/OrderController.php',
     ];
+    $root = dirname(__DIR__, 2).'/modules'; // no app here: base_path() needs one
     $found = [];
     /** @var SplFileInfo $file */
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(base_path('modules'), FilesystemIterator::SKIP_DOTS)) as $file) {
-        $path = str_replace(base_path('modules').'/', '', $file->getPathname());
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
+        $path = str_replace($root.'/', '', $file->getPathname());
         if ($file->getExtension() !== 'php' || ! str_contains($path, '/src/')) {
             continue;
         }
