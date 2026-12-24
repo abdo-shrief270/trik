@@ -39,12 +39,28 @@ function trik_wc_settings(): array {
 }
 
 /**
+ * The settings as they are saved now: a call to Trik takes seconds, and meanwhile somebody may have connected or disconnected.
+ *
+ * @return array{api_url: string, api_key: string, rest_key_id: int, workspace: string, thank_you: bool, button: bool, pages: bool, phone: string, phone_on: bool}
+ */
+function trik_wc_settings_now(): array {
+	wp_cache_delete( 'alloptions', 'options' );
+	wp_cache_delete( TRIK_WC_OPTION, 'options' );
+
+	return trik_wc_settings();
+}
+
+/**
  * Saves some of the settings and keeps the others.
  *
  * @param array<string, mixed> $changes Keys of trik_wc_settings().
+ * @param string|null          $key     What Trik said with this key: nothing is saved when the shop has another one by now.
  */
-function trik_wc_save( array $changes ): void {
-	$now = trik_wc_settings();
+function trik_wc_save( array $changes, ?string $key = null ): void {
+	$now = trik_wc_settings_now();
+	if ( null !== $key && $key !== $now['api_key'] ) {
+		return;
+	}
 	update_option( TRIK_WC_OPTION, array_merge( $now, array_intersect_key( $changes, $now ) ) );
 }
 
@@ -67,7 +83,7 @@ function trik_wc_is_key( string $key ): bool {
 	return 1 === preg_match( '/^trk_live_[0-9a-f]{8}_[A-Za-z0-9]{40}$/D', $key );
 }
 
-/** Whether the person may use Trik's page, the column and the box. */
+/** Whether the person may use Trik's page, the column and the box (and WooCommerce is there: WordPress before 6.5 doesn't see to it). */
 function trik_wc_allowed(): bool {
-	return current_user_can( 'manage_woocommerce' );
+	return function_exists( 'WC' ) && current_user_can( 'manage_woocommerce' );
 }

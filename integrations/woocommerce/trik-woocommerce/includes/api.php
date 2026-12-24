@@ -65,18 +65,19 @@ function trik_wc_call( string $method, string $path, ?array $body = null, int $t
  * @return array{status: int, data: array<mixed>, code: string}
  */
 function trik_wc_summary( int $timeout = 8 ): array {
+	$key    = trik_wc_settings()['api_key'];
 	$answer = trik_wc_call( 'GET', '/v1/store-pages/summary', null, $timeout );
 	if ( 0 !== $answer['status'] && $answer['status'] < 429 ) {
 		$pages = 200 === $answer['status'];
 		if ( trik_wc_settings()['pages'] !== $pages ) {
-			trik_wc_save( array( 'pages' => $pages ) );
+			trik_wc_save( array( 'pages' => $pages ), $key );
 		}
 	}
 	if ( 200 === $answer['status'] ) {
 		$number = $answer['data']['connection']['whatsapp'] ?? array();
-		trik_wc_remember_phone( (string) ( $number['number'] ?? '' ), 'connected' === ( $number['status'] ?? '' ) );
+		trik_wc_remember_phone( (string) ( $number['number'] ?? '' ), 'connected' === ( $number['status'] ?? '' ), $key );
 	} elseif ( in_array( $answer['status'], array( 401, 403, 404, 423 ), true ) ) {
-		trik_wc_remember_phone( trik_wc_settings()['phone'], false ); // Trik said no: nothing in the shop may lead there.
+		trik_wc_remember_phone( trik_wc_settings()['phone'], false, $key ); // Trik said no: nothing in the shop may lead there.
 	}
 	return $answer;
 }
@@ -86,8 +87,9 @@ function trik_wc_summary( int $timeout = 8 ): array {
  *
  * @param string $phone As Trik shows it.
  * @param bool   $on    Whether it is connected.
+ * @param string $key   The key Trik was asked with.
  */
-function trik_wc_remember_phone( string $phone, bool $on ): void {
+function trik_wc_remember_phone( string $phone, bool $on, string $key ): void {
 	$now    = trik_wc_settings();
 	$digits = (string) preg_replace( '/\D+/', '', $phone );
 	$on     = $on && strlen( $digits ) >= 6 && strlen( $digits ) <= 15;
@@ -96,7 +98,8 @@ function trik_wc_remember_phone( string $phone, bool $on ): void {
 			array(
 				'phone'    => $digits,
 				'phone_on' => $on,
-			)
+			),
+			$key
 		);
 	}
 }

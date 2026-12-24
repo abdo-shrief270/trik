@@ -29,6 +29,11 @@ says the page isn't open yet; carts from an older key go on arriving.
 | No Confirmation column | The person isn't allowed to manage WooCommerce, the key can't read pages, or the column is hidden in Screen Options | Connect again, or Screen Options |
 | "Confirm on WhatsApp" isn't on the thank-you page | Its switch is off, the order isn't cash on delivery, or the number is disconnected | Trik's page in WordPress; the number is checked again every hour, or when that page is opened |
 
+## What it was tried with
+
+WordPress 6.4 with WooCommerce 8.2 on PHP 8.1 (the oldest it claims), and WordPress 7.2 with WooCommerce 11.4 on PHP 8.5, also as a multisite. Raise `Tested up to`
+and `WC tested up to` with each new WordPress and WooCommerce it was tried on.
+
 ## A key that leaked, or a site that was broken into
 
 1. Disconnect the store in Trik (Settings › Stores, or HQ for the seller): its keys stop at once.

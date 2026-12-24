@@ -28,10 +28,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 26 }
-      - name: Every file is valid PHP, from the oldest version it supports to the newest
+      - name: Every file is valid PHP and the plugin keeps its rules, from the oldest version it supports to the newest
         run: |
           for v in 8.1 8.5; do
             docker run --rm -v "$PWD/trik-woocommerce:/w:ro" "php:$v-cli-alpine" sh -ec 'find /w -name "*.php" | while read -r f; do php -l "$f" > /dev/null; done'
+            docker run --rm -v "$PWD:/w:ro" "php:$v-cli-alpine" php /w/tests/plugin.php
           done
       - name: WordPress coding standards, escaping, nonces and PHP versions
         run: composer install --no-interaction --no-progress && composer check

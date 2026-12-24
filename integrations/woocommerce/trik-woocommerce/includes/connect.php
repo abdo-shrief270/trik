@@ -120,7 +120,6 @@ function trik_wc_maybe_return(): void {
 	}
 
 	$rest   = trik_wc_create_rest_key();
-	$before = trik_wc_settings();
 	$answer = null === $rest ? array(
 		'status' => -1,
 		'data'   => array(),
@@ -154,8 +153,9 @@ function trik_wc_maybe_return(): void {
 		trik_wc_go_back();
 	}
 
-	if ( $before['rest_key_id'] > 0 ) {
-		trik_wc_delete_rest_key( $before['rest_key_id'] ); // connected again: Trik uses the new one.
+	$before = trik_wc_settings_now()['rest_key_id'];
+	if ( $before > 0 ) {
+		trik_wc_delete_rest_key( $before ); // connected again: Trik uses the new one.
 	}
 	trik_wc_save(
 		array(
@@ -249,6 +249,11 @@ add_action(
 			trik_wc_notice( __( 'That is not a Trik store API key.', 'trik-woocommerce' ) );
 			trik_wc_go_back();
 		}
+		$saved = trik_wc_settings();
+		if ( '' === $key && '' !== $saved['api_key'] && untrailingslashit( $changes['api_url'] ) !== untrailingslashit( $saved['api_url'] ) ) {
+			trik_wc_notice( __( 'To change the address, paste the key again too: a saved key is never sent to a new address.', 'trik-woocommerce' ) );
+			trik_wc_go_back();
+		}
 		if ( '' !== $key ) { // an empty field keeps the saved key: it is never shown again.
 			$changes['api_key']   = $key;
 			$changes['workspace'] = '';
@@ -261,12 +266,14 @@ add_action(
 	}
 );
 
-/** Ends the connection here and, when Trik can be reached, there. The shop's switches go off with it. */
-function trik_wc_disconnect(): void {
+/**
+ * Ends the connection here and, when Trik can be reached, there. The shop's switches go off with it.
+ *
+ * @return bool Whether the key has ended in Trik too.
+ */
+function trik_wc_disconnect(): bool {
 	$settings = trik_wc_settings();
-	if ( '' !== $settings['api_key'] ) {
-		trik_wc_call( 'DELETE', '/v1/store-pages/connection', null, 5 );
-	}
+	$ended    = '' === $settings['api_key'] || in_array( trik_wc_call( 'DELETE', '/v1/store-pages/connection', null, 5 )['status'], array( 200, 401 ), true ); // 401: it had ended already.
 	if ( $settings['rest_key_id'] > 0 ) {
 		trik_wc_delete_rest_key( $settings['rest_key_id'] );
 		trik_wc_delete_webhooks();
@@ -285,14 +292,19 @@ function trik_wc_disconnect(): void {
 	);
 	delete_transient( 'trik_wc_lookup' );
 	wp_clear_scheduled_hook( 'trik_wc_refresh' );
+
+	return $ended;
 }
 
 add_action(
 	'admin_post_trik_wc_disconnect',
 	static function (): void {
 		trik_wc_guard( 'trik_wc_disconnect' );
-		trik_wc_disconnect();
-		trik_wc_notice( __( 'Your shop is disconnected from Trik.', 'trik-woocommerce' ), 'success' );
+		if ( trik_wc_disconnect() ) {
+			trik_wc_notice( __( 'Your shop is disconnected from Trik.', 'trik-woocommerce' ), 'success' );
+		} else {
+			trik_wc_notice( __( 'Your shop is disconnected here, but Trik can\'t be reached. Disconnect it in Trik too: Settings › Stores.', 'trik-woocommerce' ) );
+		}
 		trik_wc_go_back();
 	}
 );

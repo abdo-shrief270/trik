@@ -14,7 +14,7 @@
  * Text Domain:       trik-woocommerce
  * Domain Path:       /languages
  * WC requires at least: 8.2
- * WC tested up to:   10.4
+ * WC tested up to:   11.4
  *
  * Everything that talks to Trik goes from the shop's own server, with a store API key the browser never sees. No code, font or
  * image is loaded from anywhere else, no shopper is tracked, and the shop works the same when Trik can't be reached.

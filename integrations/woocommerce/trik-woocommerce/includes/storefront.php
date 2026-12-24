@@ -130,6 +130,7 @@ function trik_wc_confirm_link( WC_Order $order ): string {
 	if ( is_string( $kept ) && '' !== $kept ) {
 		return $kept;
 	}
+	$key    = trik_wc_settings()['api_key'];
 	$number = (string) preg_replace( '/[^\p{L}\p{N}#._\/ -]+/u', '', $order->get_order_number() );
 	$answer = trik_wc_call(
 		'GET',
@@ -156,7 +157,7 @@ function trik_wc_confirm_link( WC_Order $order ): string {
 	}
 
 	if ( 'whatsapp-not-connected' === $answer['code'] ) {
-		trik_wc_remember_phone( trik_wc_settings()['phone'], false ); // the next pages don't offer it until the number is back.
+		trik_wc_remember_phone( trik_wc_settings()['phone'], false, $key ); // the next pages don't offer it until the number is back.
 	}
 
 	/* translators: %s: the order's number. The shopper sends this message to the shop. */
@@ -175,6 +176,7 @@ add_action(
 		$order = wc_get_order( absint( wp_unslash( $_GET['trik-confirm'] ) ) );
 		$key   = sanitize_text_field( wp_unslash( $_GET['key'] ) );
 		// phpcs:enable
+		wc_maybe_define_constant( 'DONOTCACHEPAGE', true ); // page-cache plugins: this answer is one shopper's.
 		nocache_headers();
 		$settings = trik_wc_settings();
 		if ( ! $settings['thank_you'] || ! $settings['phone_on'] || ! trik_wc_confirmable( $order ) || '' === $key || ! hash_equals( $order->get_order_key(), $key ) ) {

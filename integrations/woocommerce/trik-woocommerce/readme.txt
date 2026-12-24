@@ -2,7 +2,7 @@
 Contributors: trikchat
 Tags: whatsapp, cash on delivery, order confirmation, abandoned cart, woocommerce
 Requires at least: 6.4
-Tested up to: 6.9
+Tested up to: 7.2
 Requires PHP: 8.1
 Stable tag: 0.2.0
 License: MIT
@@ -86,7 +86,8 @@ we share your name, phone number, email address and cart with Trik, so we can co
 * Trik's page: your day, the orders that need a call, the connection, carts left behind.
 * The confirmation in the orders list and on each order.
 * "Confirm on WhatsApp" on the thank-you page and a WhatsApp button, each off until you turn it on.
-* Carts from the block checkout too.
+* Carts from the block checkout too, sent after the shopper has the page, so checkout never waits for Trik.
+* A saved key is never sent to a new Trik address: paste it again to change the address.
 * Arabic.
 
 = 0.1.1 =

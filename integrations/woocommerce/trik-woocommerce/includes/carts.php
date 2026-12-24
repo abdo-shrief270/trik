@@ -66,13 +66,13 @@ function trik_wc_cart_payload( bool $completed = false ): ?array {
 }
 
 /**
- * Fire and forget: the shopper never waits on Trik.
+ * Sends the cart once the page is made (the "shutdown" action below), so the shopper never waits for Trik. When Trik held a
+ * request up a moment ago, the carts of the next minute stay here: each goes out with its next change.
  *
  * @param array<string, mixed>|null $cart The payload, or null for nothing to send.
  */
 function trik_wc_push_cart( ?array $cart ): void {
-	$key = trik_wc_settings()['api_key'];
-	if ( null === $cart || '' === $key ) {
+	if ( null === $cart || '' === trik_wc_settings()['api_key'] || ( ! $cart['completed'] && false !== get_transient( 'trik_wc_carts_slow' ) ) ) {
 		return;
 	}
 	// WooCommerce says "cart updated" several times a page: the same cart is sent once.
@@ -81,21 +81,61 @@ function trik_wc_push_cart( ?array $cart ): void {
 		return;
 	}
 	WC()->session->set( 'trik_sent', $same );
+	trik_wc_carts_to_send( $cart );
+}
+
+/**
+ * The carts of this request, the last state of each.
+ *
+ * @param array<string, mixed>|null $add One more, or null to take them out.
+ * @return list<array<string, mixed>>
+ */
+function trik_wc_carts_to_send( ?array $add = null ): array {
+	static $carts = array();
+	if ( null !== $add ) {
+		$carts[ $add['external_id'] ] = $add;
+		return array();
+	}
+	$all   = array_values( $carts );
+	$carts = array();
+
+	return $all;
+}
+
+/** The request is over: the answer is on its way to the shopper (PHP-FPM, LiteSpeed), or, elsewhere, waits a moment once a minute at most. */
+function trik_wc_send_carts(): void {
+	$carts = trik_wc_carts_to_send();
+	$key   = trik_wc_settings()['api_key'];
+	if ( array() === $carts || '' === $key ) {
+		return;
+	}
+	foreach ( array( 'fastcgi_finish_request', 'litespeed_finish_request' ) as $finish ) {
+		if ( function_exists( $finish ) ) {
+			$finish();
+			break;
+		}
+	}
+	$from = microtime( true );
+	// Not waiting for the answer still waits for the connection, and cURL until its time is up.
 	wp_remote_post(
 		trik_wc_api_url() . '/v1/store-api/carts',
 		array(
 			'blocking'    => false,
-			'timeout'     => 3,
+			'timeout'     => false === get_transient( 'trik_wc_carts_slow' ) ? 3 : 1,
 			'redirection' => 0,
 			'headers'     => array(
 				'Authorization' => 'Bearer ' . $key,
 				'Content-Type'  => 'application/json',
 				'Accept'        => 'application/json',
 			),
-			'body'        => wp_json_encode( array( 'carts' => array( $cart ) ) ),
+			'body'        => wp_json_encode( array( 'carts' => $carts ) ),
 		)
 	);
+	if ( microtime( true ) - $from > 1.5 ) {
+		set_transient( 'trik_wc_carts_slow', 1, MINUTE_IN_SECONDS );
+	}
 }
+add_action( 'shutdown', 'trik_wc_send_carts', 100 ); // after WooCommerce saved the session (20).
 
 /**
  * The shopper typed their details at checkout: remember them for this cart, and send it.

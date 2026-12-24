@@ -3,6 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Trik for WooCommerce\n"
 "Report-Msgid-Bugs-To: https://trik.chat/help\n"
+"POT-Creation-Date: \n"
 "Language: ar\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -43,20 +44,19 @@ msgstr "محتاج صلاحية إدارة WooCommerce عشان تعمل ده."
 msgid "Trik connects to shops with a secure address (https) only. Turn on https for your site, then try again."
 msgstr "تريك بيتربط بالمواقع اللي عنوانها آمن (https) بس. فعّل https لموقعك وجرّب تاني."
 
-#: includes/connect.php:118
-#: includes/connect.php:149
+#: includes/connect.php:118 includes/connect.php:148
 msgid "That approval is too old, or was started in another browser. Press Connect to Trik again."
 msgstr "الموافقة دي قديمة، أو بدأت من متصفح تاني. اضغط اربط بتريك تاني."
 
-#: includes/connect.php:148
+#: includes/connect.php:147
 msgid "This shop is connected to another Trik workspace. Disconnect it there first."
 msgstr "المتجر ده مربوط بمساحة عمل تانية في تريك. افصله من هناك الأول."
 
-#: includes/connect.php:150
+#: includes/connect.php:149
 msgid "The person who approved can't connect shops to that workspace any more."
 msgstr "اللي وافق مبقاش يقدر يربط متاجر بمساحة العمل دي."
 
-#: includes/connect.php:151
+#: includes/connect.php:150
 msgid "Trik can't be reached right now. Try again in a few minutes."
 msgstr "مش قادرين نوصل لتريك دلوقتي. جرّب تاني بعد كام دقيقة."
 
@@ -68,25 +68,31 @@ msgstr "متجرك اتربط. طلبات آخر 90 يوم في الطريق ل�
 msgid "That is not a Trik store API key."
 msgstr "ده مش مفتاح متجر من تريك."
 
-#: includes/connect.php:259
+#: includes/connect.php:254
+msgid "To change the address, paste the key again too: a saved key is never sent to a new address."
+msgstr "عشان تغيّر العنوان، الزق المفتاح تاني معاه: المفتاح المحفوظ مش بيتبعت لعنوان جديد أبدًا."
+
+#: includes/connect.php:264
 msgid "Saved."
 msgstr "اتحفظ."
 
-#: includes/connect.php:295
+#: includes/connect.php:304
 msgid "Your shop is disconnected from Trik."
 msgstr "متجرك اتفصل عن تريك."
+
+#: includes/connect.php:306
+msgid "Your shop is disconnected here, but Trik can't be reached. Disconnect it in Trik too: Settings › Stores."
+msgstr "متجرك اتفصل هنا، بس مش عارفين نوصل لتريك دلوقتي. افصله من تريك كمان: الإعدادات › المتاجر."
 
 #: includes/orders.php:85
 msgid "Not in Trik"
 msgstr "مش في تريك"
 
-#: includes/orders.php:99
-#: includes/orders.php:226
+#: includes/orders.php:99 includes/orders.php:226
 msgid "Confirmation"
 msgstr "التأكيد"
 
-#: includes/orders.php:168
-#: includes/page.php:90
+#: includes/orders.php:168 includes/page.php:90
 msgid "Asking Trik…"
 msgstr "بنسأل تريك…"
 
@@ -94,21 +100,16 @@ msgstr "بنسأل تريك…"
 msgid "Save the order first: it reaches Trik by itself."
 msgstr "احفظ الطلب الأول: بيوصل تريك لوحده."
 
-#: includes/orders.php:219
-#: includes/orders.php:274
-#: includes/page.php:41
-#: includes/page.php:111
-#: includes/page.php:435
+#: includes/orders.php:219 includes/orders.php:274 includes/page.php:41
+#: includes/page.php:111 includes/page.php:435
 msgid "Trik can't be reached right now"
 msgstr "مش قادرين نوصل لتريك دلوقتي"
 
-#: includes/orders.php:219
-#: includes/orders.php:273
+#: includes/orders.php:219 includes/orders.php:273
 msgid "This order isn't in Trik yet. New orders arrive within a minute or two."
 msgstr "الطلب ده لسه موصلش تريك. الطلبات الجديدة بتوصل خلال دقيقة أو اتنين."
 
-#: includes/orders.php:220
-#: includes/page.php:128
+#: includes/orders.php:220 includes/page.php:128
 msgid "Try again"
 msgstr "جرّب تاني"
 
@@ -156,9 +157,7 @@ msgstr "بنستخدم تريك (trik.chat) لتأكيد الطلبات على W
 msgid "Turn on JavaScript to see your day here, or open Trik."
 msgstr "شغّل JavaScript عشان تشوف يومك هنا، أو افتح تريك."
 
-#: includes/page.php:92
-#: includes/page.php:130
-#: includes/page.php:210
+#: includes/page.php:92 includes/page.php:130 includes/page.php:210
 msgid "Open Trik"
 msgstr "افتح تريك"
 
@@ -214,13 +213,11 @@ msgstr "قراءة وتحديث"
 msgid "Products and customers"
 msgstr "المنتجات والعملاء"
 
-#: includes/page.php:154
-#: includes/page.php:155
+#: includes/page.php:154 includes/page.php:155
 msgid "Read"
 msgstr "قراءة"
 
-#: includes/page.php:155
-#: includes/page.php:278
+#: includes/page.php:155 includes/page.php:278
 msgid "Carts left behind"
 msgstr "السلال المتروكة"
 
@@ -282,8 +279,7 @@ msgstr "اتأكد"
 msgid "oldest: %s"
 msgstr "الأقدم من %s"
 
-#: includes/page.php:223
-#: includes/page.php:228
+#: includes/page.php:223 includes/page.php:228
 msgid "Needs a call"
 msgstr "محتاجة مكالمة"
 
@@ -299,8 +295,7 @@ msgstr "افتحهم في تريك"
 msgid "Nobody to call now."
 msgstr "مفيش حد محتاج مكالمة دلوقتي."
 
-#: includes/page.php:250
-#: includes/page.php:363
+#: includes/page.php:250 includes/page.php:363
 msgid "Connection"
 msgstr "الربط"
 
@@ -314,20 +309,15 @@ msgstr "مفيش طلبات لسه"
 msgid "Last order %s ago"
 msgstr "آخر أوردر من %s"
 
-#: includes/page.php:257
-#: includes/page.php:364
+#: includes/page.php:257 includes/page.php:364
 msgid "Store"
 msgstr "المتجر"
 
-#: includes/page.php:257
-#: includes/page.php:324
-#: includes/page.php:364
+#: includes/page.php:257 includes/page.php:324 includes/page.php:364
 msgid "Connected"
 msgstr "مربوط"
 
-#: includes/page.php:263
-#: includes/page.php:269
-#: includes/page.php:367
+#: includes/page.php:263 includes/page.php:269 includes/page.php:367
 msgid "Automatic confirmation"
 msgstr "التأكيد التلقائي"
 
@@ -504,22 +494,22 @@ msgid "Changed your mind? You can change or cancel there too."
 msgstr "غيّرت رأيك؟ تقدر تغيّر أو تلغي من هناك كمان."
 
 #. translators: %s: the order's number. The shopper sends this message to the shop.
-#: includes/storefront.php:163
+#: includes/storefront.php:164
 #, php-format
 msgid "Hello, I want to confirm my order #%s"
 msgstr "أهلاً، عايز أأكد طلبي #%s"
 
-#: includes/storefront.php:204
+#: includes/storefront.php:206
 msgid "Hello, I have a question"
 msgstr "أهلاً، عندي سؤال"
 
 #. translators: 1: a product's name, 2: its address. The shopper sends this message to the shop.
-#: includes/storefront.php:207
+#: includes/storefront.php:209
 #, php-format
 msgid "Hello, I have a question about %1$s %2$s"
 msgstr "أهلاً، عندي سؤال عن %1$s %2$s"
 
-#: includes/storefront.php:212
+#: includes/storefront.php:214
 msgid "Ask us on WhatsApp"
 msgstr "اسألنا على WhatsApp"
 

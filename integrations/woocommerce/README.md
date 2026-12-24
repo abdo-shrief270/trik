@@ -17,6 +17,7 @@ through gettext in both languages; what Trik answers is escaped like anything el
 
 ```bash
 composer install && composer check   # WordPress coding standards, escaping, nonces, PHP 8.1 and up
+php tests/plugin.php                 # the plugin's own rules, without WordPress
 ./i18n.sh                            # after changing a text: the .pot, the Arabic .po (translate the new ones) and its .mo
 node build.mjs                       # dist/trik-woocommerce-<version>.zip, the same bytes every time
 ```

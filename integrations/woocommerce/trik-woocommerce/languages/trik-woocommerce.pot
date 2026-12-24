@@ -48,19 +48,19 @@ msgid "Trik connects to shops with a secure address (https) only. Turn on https 
 msgstr ""
 
 #: includes/connect.php:118
-#: includes/connect.php:149
+#: includes/connect.php:148
 msgid "That approval is too old, or was started in another browser. Press Connect to Trik again."
 msgstr ""
 
-#: includes/connect.php:148
+#: includes/connect.php:147
 msgid "This shop is connected to another Trik workspace. Disconnect it there first."
 msgstr ""
 
-#: includes/connect.php:150
+#: includes/connect.php:149
 msgid "The person who approved can't connect shops to that workspace any more."
 msgstr ""
 
-#: includes/connect.php:151
+#: includes/connect.php:150
 msgid "Trik can't be reached right now. Try again in a few minutes."
 msgstr ""
 
@@ -72,12 +72,20 @@ msgstr ""
 msgid "That is not a Trik store API key."
 msgstr ""
 
-#: includes/connect.php:259
+#: includes/connect.php:254
+msgid "To change the address, paste the key again too: a saved key is never sent to a new address."
+msgstr ""
+
+#: includes/connect.php:264
 msgid "Saved."
 msgstr ""
 
-#: includes/connect.php:295
+#: includes/connect.php:304
 msgid "Your shop is disconnected from Trik."
+msgstr ""
+
+#: includes/connect.php:306
+msgid "Your shop is disconnected here, but Trik can't be reached. Disconnect it in Trik too: Settings › Stores."
 msgstr ""
 
 #: includes/orders.php:85
@@ -496,22 +504,22 @@ msgid "Changed your mind? You can change or cancel there too."
 msgstr ""
 
 #. translators: %s: the order's number. The shopper sends this message to the shop.
-#: includes/storefront.php:163
+#: includes/storefront.php:164
 #, php-format
 msgid "Hello, I want to confirm my order #%s"
 msgstr ""
 
-#: includes/storefront.php:204
+#: includes/storefront.php:206
 msgid "Hello, I have a question"
 msgstr ""
 
 #. translators: 1: a product's name, 2: its address. The shopper sends this message to the shop.
-#: includes/storefront.php:207
+#: includes/storefront.php:209
 #, php-format
 msgid "Hello, I have a question about %1$s %2$s"
 msgstr ""
 
-#: includes/storefront.php:212
+#: includes/storefront.php:214
 msgid "Ask us on WhatsApp"
 msgstr ""
 
