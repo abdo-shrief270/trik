@@ -44,13 +44,22 @@ it('refuses every stand-in in production, whatever the settings say', function (
 });
 
 it('asks for no stand-in by default in production', function (): void {
-    $read = function (string $file): array {
-        $before = [$_ENV['APP_ENV'] ?? null, $_SERVER['APP_ENV'] ?? null];
+    // The defaults only: a local .env (or .env.example, which CI copies) may name a stand-in itself.
+    $settings = ['APP_ENV', 'PROFIT_AD_SPEND_DRIVER', 'AI_PROVIDER', 'GOOGLE_SHEETS_DRIVER', 'MEDIA_SCANNER', 'META_MESSAGING_CLIENT', 'WHATSAPP_ONBOARDING_PROVIDER'];
+    $read = function (string $file) use ($settings): array {
+        $before = [$_ENV, $_SERVER, array_map(getenv(...), array_combine($settings, $settings))];
+        foreach ($settings as $name) {
+            unset($_ENV[$name], $_SERVER[$name]);
+            putenv($name);
+        }
         $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = 'production';
         try {
             return require config_path($file.'.php');
         } finally {
-            [$_ENV['APP_ENV'], $_SERVER['APP_ENV']] = $before;
+            [$_ENV, $_SERVER, $process] = $before;
+            foreach ($process as $name => $value) {
+                putenv($value === false ? $name : "{$name}={$value}");
+            }
         }
     };
     expect($read('profit')['ad_spend_driver'])->toBe('none')->and($read('ai')['provider'])->toBe('none')
