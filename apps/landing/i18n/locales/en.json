@@ -758,16 +758,28 @@
         "body": "From a new account to your first confirmed order."
       },
       "daily": {
-        "title": "Daily work",
-        "body": "The inbox, the board, orders and addresses."
+        "title": "Inbox",
+        "body": "Chats, comments, notifications and finding things fast."
+      },
+      "orders": {
+        "title": "Orders and delivery",
+        "body": "The board, calls, orders, couriers, returns and products."
       },
       "confirmation": {
         "title": "Confirmation and risk",
-        "body": "The rules, refusal risk and your results."
+        "body": "The rules, deposits and payment links, refusal risk."
+      },
+      "customers": {
+        "title": "Customers",
+        "body": "Profiles, segments, deals and follow-ups."
       },
       "campaigns": {
-        "title": "Campaigns",
-        "body": "Message many customers, with their consent."
+        "title": "Growth",
+        "body": "Campaigns, automatic messages, the AI agent and chat links."
+      },
+      "reports": {
+        "title": "Reports and costs",
+        "body": "What changed, what you earned and what it cost."
       },
       "whatsapp": {
         "title": "WhatsApp and templates",

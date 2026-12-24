@@ -195,7 +195,6 @@ rollups). Channels gains two partial indexes for the ad reports.
 
 ## Not done yet
 
-- The web screens (`apps/web/layers/analytics`).
 - OAuth consent flows and token refresh for the ad platforms; the live adapters need a check against each real API.
 - Payment fees read from the gateways' own reports (the `payment_fee_bps` setting is used meanwhile).
 - CSV exports of the profit reports (when built: through `App\Support\Csv\CsvWriter`, so SKUs and campaign names that

@@ -2,7 +2,7 @@
 title: WhatsApp costs and budget
 description: See what your WhatsApp messages cost, set a monthly budget with alerts, and know a campaign's cost before you send it.
 order: 12.6
-updated: 2026-12-15
+updated: 2026-12-23
 ---
 
 # WhatsApp costs and budget
@@ -15,7 +15,9 @@ you can see what you are spending, set a budget, and know what a campaign will c
 All amounts are in **US dollars (USD)**, because Meta bills in USD. Trik also shows an amount in Egyptian pounds,
 marked "estimate": it uses a fixed exchange rate and is there to help you read the number, not to match your bill.
 
-Owners, admins and supervisors see costs. Only owners and admins can change the budget.
+Owners, admins, supervisors, marketers and read-only members see costs. Only owners and admins can change the budget.
+
+Costs come with the reports. Until reports are on for your workspace, you don't see the cost pages. Ask Trik support.
 
 ## What costs money, and what is free
 
@@ -32,27 +34,28 @@ The price also depends on the country of the customer's number. You only pay for
 
 ## Free replies
 
-- Each WhatsApp number gets free service messages every month. The cost meter shows **Free replies left** for each
-  number.
+- Each WhatsApp number gets free service messages every month. **Free replies left** shows
+  what each number still has.
 - When a customer comes from an ad or your page's button, your messages to them are free for 72 hours.
 
-In the inbox, the marker above the reply box tells you where you stand:
+In the inbox, the marker beside the reply box tells you where you stand:
 
 | Marker | What it means |
 |---|---|
-| **Free reply for 5h 20m** | A reply now costs nothing, for that long. |
+| **Free** | A reply now costs nothing. It can also say how many free replies the number has left this month. |
 | **Paid reply** | The number has used its free messages for the month. A reply is billed as a service message. |
 | **Template needed** | The 24 hours are over. Send an approved template; it is billed by its category. |
 
 ## Read the cost meter
 
-**WhatsApp cost this month** is on **Home** and on **Reports** › **Overview**. It shows:
+Three places show what this month's messages cost, against your budget if you set one:
 
-- what was spent this month, and the estimate in pounds;
-- how much of your budget that is;
-- **Today**, **Messages delivered** and **Free replies left**.
+- **Home** › **WhatsApp cost**: this month and today. **Cost report** opens the details.
+- **Reports** › **Overview** › **WhatsApp budget**.
+- **Reports** › **WhatsApp costs**, in the budget card: also which alerts were sent, what happens at 100%, and the
+  free replies left on each number.
 
-It updates by itself as messages are delivered. Choose **Cost report** for the details.
+They update by themselves as messages are delivered.
 
 ## Read the cost report
 
@@ -61,7 +64,8 @@ It updates by itself as messages are delivered. Choose **Cost report** for the d
 
 You see **Total cost**, **Messages delivered**, **Paid messages** and **Free messages**, then **Cost per day**, and
 the cost **By kind of message**, **By who sent it** (**Campaigns**, **Automatic messages**, **Your team's replies**),
-**By WhatsApp number** and **By customer's country**. **Meta's price per delivered message** at the bottom lists the
+**By WhatsApp number** and **By customer's country**. On a phone these four are one card, **Where the cost went**, with
+a button for each. **Day by day** lists the days, and **Meta's price per delivered message** at the bottom lists the
 prices used.
 
 Choose **Download CSV** for a spreadsheet of the period.
@@ -70,17 +74,21 @@ Choose **Download CSV** for a spreadsheet of the period.
 
 ## Set a monthly budget
 
-1. Open **Settings** › **WhatsApp costs & budget**.
+1. Open **Settings** › **Message costs**, under **Selling**. If the page has two tabs, stay on **WhatsApp messages**.
 2. Under **Monthly budget**, write the amount in dollars in **Budget per month**.
 3. To limit one kind of message, turn on **Set a limit for each kind of message** and write the amounts.
 4. Choose **Save budget**.
 
-Leave **Budget per month** empty for no budget.
+Leave **Budget per month** empty for no budget. The page also shows what was spent this month and, under **What Meta
+charges**, the price of each kind of message by the customer's country.
+
+What your products and deliveries cost is on the other tab, **Products and profit**. See
+[Real profit per order](./profit.md#product-costs).
 
 ### Alerts
 
 Owners and admins get a notice in Trik and an email at 50%, 80% and 100% of the budget, once each month. The same
-happens for each limit you set. **Alerts** shows which ones were already sent this month.
+happens for each limit you set. Once a budget is saved, **Alerts** shows which ones were already sent this month.
 
 ### Stop marketing campaigns when the budget is spent
 
@@ -98,7 +106,7 @@ With the switch off, Trik only alerts you.
 
 ## See a campaign's cost before you send it
 
-On the last step of a new campaign, **Estimated cost** shows:
+When you create a campaign, **Estimated cost** at the end shows:
 
 - the total in USD and the estimate in pounds;
 - the number of customers, and how many are free because they came from an ad;
@@ -136,6 +144,7 @@ can fall on the other side. Meta's invoice is the one you pay.
 ## Related guides
 
 - [Reports](./reports.md)
+- [Real profit per order](./profit.md)
 - [Campaigns and consent](./campaigns.md)
 - [Message templates and the 24-hour window](./message-templates.md)
 - [The inbox](./inbox.md)

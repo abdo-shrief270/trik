@@ -313,8 +313,9 @@ SQL (not row-level security alone); link stats carry the attribution window (`at
 
 ## Not yet (WP26)
 
-- The web screens (accounts, comments queue, rules, widgets), the embeddable widget script, and the inbox UI for the
-  new channels; the mobile app.
+- The script a shop pastes to show the website chat. The chat's page exists (`/widget/<key>` in the seller app), but the edge
+  sends `X-Frame-Options: DENY` for the whole app, so no site can frame it yet.
+- A screen to link an Instagram, Messenger or website chat person to a customer (`/channels/identities`); the mobile app.
 - Sending media, quick replies or templates on Messenger and Instagram (text only); Instagram's ice breakers and
   persistent menus.
 - Team's automatic assignment, auto messages and automations on these channels.

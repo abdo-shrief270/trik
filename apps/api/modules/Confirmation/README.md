@@ -69,7 +69,7 @@ Suggested template (category *utility*, Arabic):
 ## Asking for the address in chat (#108)
 
 When the customer taps Confirm on an order whose address needs a fix (flagged, or confidence under the threshold),
-and `address_capture` is on (the default), the run waits (`awaiting_address`) and `AddressCapture` asks for the
+and `address_capture` is on (off until the seller turns it on), the run waits (`awaiting_address`) and `AddressCapture` asks for the
 address: a session message inside the 24-hour window (it always is right after a button tap), in the confirmation
 template's language, with the order number and the amount in the workspace's currency.
 
@@ -144,7 +144,7 @@ never set comes from `ConfirmationSettings::DEFAULTS`, all off or empty).
   `customer_replied` (`Jobs\CustomerAnswered`, after the inbox's own routing: address capture and change requests
   keep their replies); a failed send is handled with or without this flag (step 5 above; `Jobs\HandleFailedSend`; a number not on
   WhatsApp, Meta 131026, is marked on the order); with `checks.sms_fallback`, an SMS
-  through `App\Support\Messaging\SmsSender` (only `FakeSmsSender` is bound). `Attempts` records every step (first,
+  through `App\Support\Messaging\SmsSender` (only `FakeSmsSender` is bound, which production doesn't use: nothing is sent). `Attempts` records every step (first,
   reminder, re-ask, upsell, call, SMS) with its estimated cost (MessageCosts' rate card, USD micros with an EGP estimate):
   `GET /v1/orders/{id}/attempts`.
 - **Checks (`order_checks`, #198):** `OrderChecks::atStart` on the first send: the same phone with another open order
@@ -185,6 +185,7 @@ deposit, done…) in one query for the page.
 | | `Orders\OrderChangeDecided` (tell the customer, queued) |
 | real time: `call.updated` on `inbox:{workspace}` | `WhatsApp\MessageStatusChanged` (failed sends) |
 | | `Payments\DepositExpired` (a call with `deposit_expired`) |
+| | `Payments\DepositConfirmedOrder` (a paid deposit confirmed the order: the shop's `confirmed_reply`, inside the 24-hour window only) |
 
 ## HTTP API
 
@@ -203,6 +204,5 @@ deposit, done…) in one query for the page.
 
 ## Not yet
 
-- Writing the confirmed / cancelled status back to the store (with the connectors, #332 #117).
 - A real SMS provider for the ladder's SMS step (only the fake sender exists).
 - Writing an accepted add-on back to the store.

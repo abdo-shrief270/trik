@@ -1,5 +1,8 @@
 # Hand-off: agent team work in progress (2026-12-14)
 
+> **Closed.** Every pull request below was merged on 2026-12-14. Kept as an example; what is current is in `CLAUDE.md`,
+> "Where things stand".
+
 Read this after `CLAUDE.md` and `docs/agents/README.md`. It is the checkpoint of a session that ran the agent team on
 several features in parallel. Everything below is on GitHub (branches and PRs); nothing lives only on the old machine.
 

@@ -12,7 +12,7 @@ pnpm visual                             # all three apps; or: make visual (from 
 
 | Command | What it does |
 |---|---|
-| `pnpm visual` | Builds the three apps (`pnpm generate` in each) and checks all of them: about 500 screenshots, 6 to 8 minutes |
+| `pnpm visual` | Builds the three apps (`pnpm generate` in each) and checks all of them: over 3,000 screenshots, most of them the seller app's. Use `--filter` while you work |
 | `pnpm visual web` (`admin`, `landing`) | One app |
 | `pnpm visual web --no-build` | Reuses the last `pnpm generate` of the app (faster; make sure it is not stale) |
 | `pnpm visual --filter 'sign-(in|up)'` | Only the screenshots whose path matches the regular expression (`web/sign-in-ar-390.png`) |

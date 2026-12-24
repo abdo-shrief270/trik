@@ -15,7 +15,7 @@ template category advisor.
 
 | `AI_PROVIDER` | |
 |---|---|
-| `fake` (default outside production) | Deterministic, no network: scripted answers in tests (`queue()`), otherwise it copies the grounding (last tool result, first knowledge piece, the `<text>` being edited). Tokens = characters / 4. |
+| `fake` (default outside production, refused there) | Deterministic, no network: scripted answers in tests (`queue()`), otherwise it copies the grounding (last tool result, first knowledge piece, the `<text>` being edited). Tokens = characters / 4. |
 | `anthropic` | The Messages API (`POST /v1/messages`, version `2026-10-21`) through Laravel's HTTP client, model `AI_ANTHROPIC_MODEL` (default `claude-sonnet-5-5`), `output_config.effort` (low for edits, medium for agent turns and summaries), tools with `strict: true`, `tool_choice` auto, server-side fallbacks on refusals (`server-side-fallback-2026-07-01`, `fallbacks: "default"`, off with `AI_ANTHROPIC_FALLBACKS=false`). No sampling parameters. **Untested against the live API** (HTTP fakes only). Errors log the status and error type, never the text. |
 | `none` (production default) | Chat and transcription answer 503 `ai-unavailable`; the agent hands off. |
 
@@ -188,7 +188,8 @@ Roles: agents and supervisors get `ai.assist.use`; supervisors and read-only mem
 
 ## Not done
 
-- The web screens (composer buttons, settings, knowledge, review queue, results) and mobile.
+- In the web app: voice note transcripts, the template category advice, and pausing or resuming the agent in one chat. The
+  suggested reply, rewriting, the summary, settings, knowledge, review and results have their screens. Mobile.
 - A real speech-to-text adapter and a real embeddings adapter (both behind the same interface).
 - Transcripts in inbox search (#232: the transcript is stored and shown; search reads message text only).
 - PDF/Office documents as knowledge (needs a text extractor).

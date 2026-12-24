@@ -210,8 +210,8 @@ Events: `OrderNeedsCall` and `OrderDepositPaid` (after commit; Notifications lis
 
 ## Not yet
 
-- Writing statuses, fixed addresses and changed items back to the store (with the connectors, #332 #117).
-- Picking items from the store's catalogue and shipping fees by zone when creating an order from chat (#112).
+- Writing changed items back to the store (what a connector writes back is in the Commerce README).
+- Shipping fees by zone when creating an order from chat (#112).
 - Agents proposing a change on the customer's behalf (today the customer starts it; the agent can edit through approve).
 
 **Phone search (#91):** `?phone=` on the orders list takes a number or its start as typed (local, `+20`, `0020`,

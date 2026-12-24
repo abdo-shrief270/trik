@@ -276,7 +276,6 @@ window applies, 409 `window-closed`).
 
 ## Not yet
 
-- The web app's screens for onboarding, the template manager, the library and the health panel (this is the API part).
 - Media header samples are passed through as given (an upload handle or URL): Trik doesn't upload them to Meta's
   resumable upload API yet.
 - Cost import (#330).

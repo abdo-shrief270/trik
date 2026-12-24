@@ -2,7 +2,7 @@
 title: Status page
 description: See what the public status page shows, and publish incidents, planned maintenance and their updates.
 order: 8
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Status page
@@ -18,8 +18,8 @@ stays in Trik HQ.
 
 ## Read the signals
 
-**What the signals say now** lists each component with its state, computed from the system (lab workspaces excluded),
-before any incident you publish:
+**Components** lists each one with two states. **The signals say now** is computed from the system (lab workspaces
+excluded), before anything you publish. **Shown to sellers** is what the public page says, with your incidents counted:
 
 **Website**, **Web app**, **API**, **WhatsApp: receiving**, **WhatsApp: sending**, **Store sync**,
 **Real-time updates**, **Email**.
@@ -29,10 +29,10 @@ example, WhatsApp sending is **Degraded** when 10% of the last 15 minutes' sends
 
 ## Publish an incident
 
-1. Under **Publish an incident or maintenance**, choose **Kind**: **Incident**.
+1. In **Publish an incident or maintenance**, beside the page (on a phone, a button at the bottom), choose **Incident**.
 2. Choose the **Impact**: **No impact**, **Minor (degraded)**, **Major (outage)** or **Critical (outage)**.
 3. Tick the components under **Affected**.
-4. Write **Title (Arabic)**, **Title (English)**, **First update (Arabic)** and **First update (English)**. Say what
+4. Write **Title (English)**, **Title (Arabic)**, **First update (English)** and **First update (Arabic)**. Say what
    sellers notice and what to do, not the technical cause.
 5. Select **Publish** and enter your code. It appears on the public page at once.
 
@@ -40,7 +40,7 @@ An incident can only make its components look worse than the signals, never bett
 
 ## Post an update
 
-1. On the incident, select **Post an update**.
+1. Under **Published incidents and maintenance**, find the incident and select **Post an update**.
 2. Choose the new **Status**: **Investigating**, **Identified**, **Monitoring** or **Resolved**.
 3. Change the **Impact** if needed, or leave **Unchanged**.
 4. Write the update in Arabic and English and select **Post**.
@@ -50,13 +50,16 @@ Post an update whenever something changes, and resolve the incident when the sig
 
 ## Plan maintenance
 
-1. Choose **Kind**: **Planned maintenance**.
-2. Tick the components, write the titles and first update, and set the window in **From** and **To**.
+1. In the same form, choose **Maintenance**.
+2. Tick the components, write the titles and first update, and set the window in **From** and **To**, in Cairo time.
 3. Select **Publish**.
 
 During the window, the affected components show **Maintenance**. Move it through **Scheduled**, **In progress** and
 **Completed** with updates. If sellers can't make changes during it, also turn on
 [maintenance mode](./announcements-and-maintenance.md).
+
+Finished incidents and maintenance move to **Earlier**, with all their updates. **Open the public page** at the top shows
+what sellers see.
 
 ## What each status means
 
