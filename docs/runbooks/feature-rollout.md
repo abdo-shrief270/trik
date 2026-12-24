@@ -107,8 +107,8 @@ Use it when the feature harms sellers or their customers: wrong messages, wrong 
 1. The feature › **Emergency off**. Read which other features stop with it. Write the reason, enter the code.
 2. It stops for every workspace within seconds: overrides and the System Lab too. Work that was already waiting stays where it is.
 3. Write to the shops that used it, and open an incident if customers noticed ([`incident-response.md`](incident-response.md)).
-4. After the fix is live, **Lift the emergency off**. Everything returns as it was, planned steps included: pause the rollout first
-   if you want to come back slowly.
+4. After the fix is live, **Lift the emergency off**. Everything returns at once as it was, steps whose time passed meanwhile
+   included. To come back slowly, **Roll back** to a lower percent before you lift it.
 
 If only one shop is affected, an override **off** on that workspace is enough.
 

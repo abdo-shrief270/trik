@@ -121,9 +121,10 @@ select p.relname from pg_inherits h join pg_class p on p.oid = h.inhrelid
 ```
 
 **If the migrate step was interrupted** (a timeout, a restart, Ctrl+C): the deploy stops before switching, so the
-running release is untouched. An interrupted build leaves an INVALID index. Just run the migration again (publish the
-release again, or on the server `docker compose run --rm migrate`): it drops each INVALID
-index and builds it again, and skips the ones already valid. Do not drop indexes by hand unless it keeps failing; then
+running release is untouched. An interrupted build leaves an INVALID index. Just deploy the release again
+(**Actions → Deploy → Run workflow**, or on the server `./deploy.sh vX.Y.Z`): the migration drops each INVALID
+index and builds it again, and skips the ones already valid. Not `docker compose run --rm migrate`: after a failed
+deploy `.env` names the old image again, which doesn't have the new migrations, so it ends well and does nothing. Do not drop indexes by hand unless it keeps failing; then
 `drop index concurrently if exists <name>` for the INVALID one and run it again. While an INVALID index exists, searches
 still work (the planner ignores it) but are slower.
 
