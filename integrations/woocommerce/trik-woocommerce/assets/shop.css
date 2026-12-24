@@ -1,0 +1,78 @@
+/* Trik in the shop: the thank-you page's card and the WhatsApp button. The theme's own font; logical properties, so one file for both directions. */
+.trik-confirm {
+	box-sizing: border-box;
+	max-width: 560px;
+	margin: 20px auto;
+	padding: 22px;
+	border: 1px solid #e2e0e9;
+	border-radius: 12px;
+	background: #fff;
+	color: #1c1a2b;
+	text-align: center;
+}
+.trik-confirm h2 {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: inherit;
+}
+.trik-confirm p {
+	margin: 0;
+}
+.trik-confirm .trik-sub {
+	font-size: 13px;
+	color: #5e5a70;
+}
+a.trik-wa,
+a.trik-wa:visited {
+	display: inline-block;
+	box-sizing: border-box;
+	max-width: 100%;
+	background: #146b3a;
+	color: #fff;
+	font-weight: 600;
+	font-size: 16px;
+	line-height: 1.4;
+	text-decoration: none !important; /* themes underline every link of a page */
+	border-radius: 8px;
+	padding: 12px 26px;
+}
+.trik-confirm a.trik-wa {
+	margin: 14px 0;
+}
+a.trik-wa:hover,
+a.trik-wa:focus {
+	background: #0f5530;
+	color: #fff;
+}
+a.trik-wa:focus-visible {
+	outline: 3px solid #4f3bf0;
+	outline-offset: 2px;
+}
+a.trik-float {
+	position: fixed;
+	bottom: calc(var(--trik-bottom, 26px) + env(safe-area-inset-bottom, 0px)); /* --trik-bottom: for a theme with a bar down there */
+	inset-inline-end: 30px;
+	z-index: 999;
+	font-size: 14px;
+	border-radius: 99px;
+	padding: 13px 22px;
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.27);
+}
+@media (max-width: 600px) {
+	a.trik-float {
+		bottom: calc(var(--trik-bottom, 18px) + env(safe-area-inset-bottom, 0px));
+	}
+}
+/* Storefront, WooCommerce's own theme, has a bar at the bottom of a phone */
+@media (max-width: 768px) {
+	.theme-storefront {
+		--trik-bottom: 86px;
+	}
+}
+@media print {
+	a.trik-float {
+		display: none;
+	}
+}

@@ -1,0 +1,56 @@
+name: WordPress plugin
+
+# integrations/woocommerce: the coding standards and every PHP version it supports, its translations, and a zip whose bytes are
+# always the same. The zip sellers download is built with the seller app (apps/web/nuxt.config.ts) from the same files; the
+# Images workflow checks that the edge serves it.
+on:
+  pull_request:
+    paths: ["integrations/woocommerce/**", ".github/workflows/wordpress-plugin.yml"]
+  push:
+    branches: [main]
+    paths: ["integrations/woocommerce/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: integrations/woocommerce
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 26 }
+      - name: Every file is valid PHP, from the oldest version it supports to the newest
+        run: |
+          for v in 8.1 8.5; do
+            docker run --rm -v "$PWD/trik-woocommerce:/w:ro" "php:$v-cli-alpine" sh -ec 'find /w -name "*.php" | while read -r f; do php -l "$f" > /dev/null; done'
+          done
+      - name: WordPress coding standards, escaping, nonces and PHP versions
+        run: composer install --no-interaction --no-progress && composer check
+      - name: The Arabic has every text, and the .mo is made from the .po
+        run: |
+          sudo apt-get install -y -qq gettext > /dev/null
+          cd trik-woocommerce/languages
+          msgcmp --use-untranslated trik-woocommerce-ar.po trik-woocommerce.pot
+          test "$(msgattrib --untranslated --no-obsolete trik-woocommerce-ar.po | grep -c '^msgid "..*"')" = 0
+          msgfmt --check -o /tmp/now.mo trik-woocommerce-ar.po
+          texts() { msgunfmt --sort-output --no-wrap "$1" | sed '1,/^$/d'; } # without the header: each tool writes its own
+          diff <(texts /tmp/now.mo) <(texts trik-woocommerce-ar.mo)
+      - name: The zip is the same every time, whatever the files' dates
+        run: |
+          node build.mjs /tmp/a/trik-woocommerce.zip
+          find trik-woocommerce -exec touch -d '2020-02-02' {} +
+          node build.mjs /tmp/b/trik-woocommerce.zip
+          cmp /tmp/a/trik-woocommerce.zip /tmp/b/trik-woocommerce.zip
+          unzip -tq /tmp/a/trik-woocommerce.zip
+          mkdir /tmp/x && unzip -q /tmp/a/trik-woocommerce.zip -d /tmp/x && diff -r trik-woocommerce /tmp/x/trik-woocommerce
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: trik-woocommerce, path: /tmp/a/trik-woocommerce.zip }

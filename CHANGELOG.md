@@ -16,6 +16,12 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   the few confirmation settings that matter (with a revision, 409 on somebody else's change), sends a confirmation again, sends
   a test, and gets the thank-you page's "Confirm on WhatsApp" link, whose code works once and only from the order's own phone.
   Store API keys have two new scopes, `pages:read` and `pages:write`. Existing keys and stores are unchanged.
+- **The WordPress plugin 0.2.0** (behind `store_pages` for the page inside WordPress): connect WooCommerce with one button and no key to
+  copy (`/connect/woocommerce` in the app, `/v1/commerce/woocommerce/plugin/*`: a one-time code with PKCE, swapped server to server); the
+  shop's day, a Confirmation column in the orders list and a box on every order; "Confirm on WhatsApp" on the thank-you page and a WhatsApp
+  button, each off until the shop turns it on; carts from the block checkout, and from the classic one when the phone is typed last; Arabic and
+  English. Installs of 0.1.1 keep their key and their carts. Sellers download it from Settings › Stores (`/downloads/trik-woocommerce.zip`, built
+  with the app from the same commit).
 - Trik remembers when a WhatsApp number was disconnected (`whatsapp_numbers.disconnected_at`).
 - **A new look for everything Trik shows** (#610 to #622): the seller app, Trik HQ, trik.chat, the status page and every
   email, in Arabic and English, for desktop, tablet and phone, in a light and a dark theme (light, dark or "same as my

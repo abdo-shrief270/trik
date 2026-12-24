@@ -75,10 +75,51 @@ never shows them again.
 The address must be your site's public https address. Trik refuses addresses that start with http://, IP addresses,
 and addresses on a private network, with **That address points to a private network.** or a similar message.
 
-**Abandoned carts.** WooCommerce doesn't share carts that weren't turned into orders. To send them to Trik, install the
-**Trik for WooCommerce** plugin (ask [Trik support](./get-support.md) for it), create an API key
-with **carts:write** (choose the WooCommerce store, then **API keys and webhooks** › **New key**), and paste it in
-WordPress › **Settings** › **Trik**. The plugin sends the cart of a shopper who typed a phone number at checkout.
+<a id="wordpress-plugin"></a>
+
+### Trik inside your WordPress
+
+The **Trik for WooCommerce** plugin puts Trik in your WordPress menu and connects the store with one button, so you can skip the steps
+above. Trik opens the page inside WordPress to shops step by step; until it is open for yours, connect as above.
+
+1. In Trik, go to **Settings** › **Stores**. Next to WooCommerce, choose **Download the WordPress plugin**.
+2. In WordPress, go to **Plugins** › **Add New Plugin** › **Upload Plugin**, choose the file, then install and activate it.
+3. Open **Trik** in the WordPress menu and choose **Connect to Trik**. Sign in to Trik if you are asked to, check the site's name, and
+   approve. You come back to WordPress, connected.
+
+Then you have, for everyone who manages WooCommerce in your WordPress:
+
+- **Your day:** cash on delivery orders of today, how many are confirmed, who needs a call, and whether your store and your WhatsApp number
+  are connected. **Open Trik** takes you to the work itself.
+- **Confirmation** in the orders list, next to the total: **Trik'd**, waiting for a reply, needs a call, cancelled, or paid online.
+- **A Trik box on every order:** who confirmed and when, the refusal risk, the address, and three buttons: **Open chat**, **Call** and
+  **Send again**.
+
+Two more things are for your shop's visitors. Both are off until you turn them on, under **In your shop** on Trik's page:
+
+- **"Confirm on WhatsApp" after checkout.** The thank-you page of a cash on delivery order gets a button that opens WhatsApp with
+  a ready message. When the customer sends it as it is, from the phone number on the order, the order is confirmed, after the same checks as
+  the **Confirm** button. If they change the message, your team reads it in the inbox.
+- **WhatsApp button.** "Ask us on WhatsApp" at the corner of every page, except while the customer is paying.
+
+**Abandoned carts.** WooCommerce doesn't share carts that weren't turned into orders. The plugin sends them: the cart of a shopper who
+typed a phone number at checkout and didn't order. Nothing is sent about other visitors.
+
+**Have an older version of the plugin?** Install the new one over it: it keeps its key and goes on sending carts. Press **Connect to
+Trik** once to see your orders in WordPress too.
+
+**Prefer a key?** In Trik, choose the WooCommerce store, then **API keys and webhooks** › **New key**, with **carts:write**,
+**pages:read** and **pages:write**. In WordPress, on Trik's page, choose **I have a key** and paste it.
+
+**To disconnect,** choose **Disconnect** at the bottom of Trik's page in WordPress, or delete the plugin. If the plugin connected the store,
+this disconnects the store too. You can also do it in Trik, from **Settings** › **Stores**.
+
+| You see | What to do |
+|---|---|
+| New orders are not being confirmed | Your WhatsApp number is disconnected. Choose **Connect again**; the orders that wait go out by themselves |
+| Trik can't be reached right now | Nothing to do: your shop works as usual, and the orders reach Trik when it is back |
+| Trik connects to shops with a secure address (https) only | Turn on https for your site (your hosting company can help), then try again |
+| Trik's page isn't open for your shop yet | Your store stays connected and your orders are in Trik. Ask [Trik support](./get-support.md) when it opens |
 
 <a id="google-sheets"></a>
 

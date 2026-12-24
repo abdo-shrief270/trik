@@ -12,6 +12,7 @@ on:
       - "packages/**"
       - "docs/guides/**"
       - "infra/edge/**"
+      - "integrations/woocommerce/**"
       - "apps/api/**"
       - ".dockerignore"
       - ".github/workflows/images.yml"
@@ -54,8 +55,8 @@ jobs:
             ADMIN_DOMAIN=trikhq.cloud
           load: true
           tags: trik-edge:check
-      - name: The edge has its three sites and a Caddyfile it can read
+      - name: The edge has its three sites, the WordPress plugin's zip and a Caddyfile it can read
         run: |
           docker run --rm --network none --entrypoint sh \
             -e LANDING_DOMAIN=landing.test -e APP_DOMAIN=app.test -e API_DOMAIN=api.test -e ADMIN_DOMAIN=admin.test \
-            trik-edge:check -c 'for site in landing app admin; do test -s "/srv/$site/index.html" || exit 1; done; caddy adapt --config /etc/caddy/Caddyfile > /dev/null'
+            trik-edge:check -c 'for site in landing app admin; do test -s "/srv/$site/index.html" || exit 1; done; unzip -l /srv/app/downloads/trik-woocommerce.zip | grep -q trik-woocommerce.php || exit 1; caddy adapt --config /etc/caddy/Caddyfile > /dev/null'
