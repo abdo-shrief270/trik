@@ -10,4 +10,8 @@ export default defineNuxtPlugin(() => {
   )
   // confirmed on another device or in another tab: what was refused until now is asked for
   watch(() => [session.user?.id, confirmed()] as const, ([id, now], [before, was]) => { if (id && id === before && now && !was) void refreshNuxtData() })
+  // useApi asks for nothing while the session says "not confirmed": back from the inbox with the link, ask at once
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && session.user && !confirmed()) void session.load().catch(() => {})
+  })
 })
