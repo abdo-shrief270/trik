@@ -59,7 +59,7 @@ final class TemplateReview
         ],
         'use-marketing' => [
             'en' => 'WhatsApp read this as promotional. Remove offers and discounts from a Utility template, or submit it as Marketing.',
-            'ar' => 'واتساب اعتبرها رسالة ترويجية. شيل العروض والخصومات من القالب الخدمي، أو قدّمه كتسويقي.',
+            'ar' => 'WhatsApp اعتبرها رسالة ترويجية. شيل العروض والخصومات من القالب الخدمي، أو قدّمه كتسويقي.',
         ],
         'remove-misleading-content' => [
             'en' => 'Make the text plainly about your store and the customer\'s order; remove anything that could look misleading, and use your own domain for links.',
@@ -79,7 +79,7 @@ final class TemplateReview
         ],
         'review-policy' => [
             'en' => 'Read WhatsApp\'s template guidelines, adjust the text and submit again, or ask Trik support.',
-            'ar' => 'راجع قواعد قوالب واتساب، عدّل النص وابعته تاني، أو كلم دعم Trik.',
+            'ar' => 'راجع قواعد قوالب WhatsApp، عدّل النص وابعته تاني، أو كلم دعم Trik.',
         ],
     ];
 
