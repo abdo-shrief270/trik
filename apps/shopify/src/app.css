@@ -1,0 +1,17 @@
+/* Shopify's components bring their own look. Only what they have no component for is drawn here: Trik's mark and the
+   example of a WhatsApp message (drawing SH3). */
+body { margin: 0; }
+.trik-mark { flex: none; display: block; }
+.page-top { display: flex; align-items: center; gap: 10px; padding-block-end: 16px; }
+/* on a phone Shopify's cards run to the edges: what is outside a card keeps their inner margin */
+@media (max-width: 490px) { .page-top { padding-inline: 16px; } }
+.wa { background: #ece5dc; border-radius: 10px; padding: 12px; color: #1c1a2b; font: 13.5px/1.5 Inter, Cairo, system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+.wa-shop { font-weight: 650; margin-bottom: 8px; overflow-wrap: anywhere; }
+.wa-text { background: #fff; border-radius: 10px; padding: 10px 12px; margin-bottom: 6px; }
+.wa-text p { margin: 0; }
+.wa-button { background: #fff; border-radius: 9px; text-align: center; padding: 7px; margin-top: 5px; color: #0b6b8a; font-weight: 600; }
+.stat-good { color: #14633a; }
+.stat-bad { color: #b3261e; }
+.stat-value { font: 650 25px/1.35 Inter, Cairo, system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+.step-mark { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #cbc8d6; box-sizing: border-box; display: grid; place-items: center; font: 700 13px/1 Inter, system-ui, sans-serif; flex: none; }
+.step-mark.done { background: #14633a; border-color: #14633a; color: #fff; }

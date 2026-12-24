@@ -71,10 +71,10 @@ final class ShopifyPageController
             return self::state('off');
         }
 
-        $tenant->run($route['workspace_id'], function () use ($route, $visitor, $tokens): void {
+        $shop = $tenant->run($route['workspace_id'], function () use ($route, $visitor, $tokens): ?string {
             $store = Store::query()->find($route['store_id']);
             if ($store === null) {
-                return;
+                return null;
             }
             try {
                 $tokens->adopt($store, $visitor->app, $visitor->token);
@@ -82,9 +82,11 @@ final class ShopifyPageController
                 report($e); // the page still opens: Trik's own data is here, and the next opening tries again
             }
             PublishShopifyButton::dispatchIfChanged($store);
+
+            return $store->name;
         });
 
-        return self::state('linked');
+        return self::state('linked', $shop);
     }
 
     public function link(Request $request, ShopifyLink $link, StoreRouter $router): JsonResponse
@@ -117,7 +119,7 @@ final class ShopifyPageController
         $audit->workspace($store->workspace_id, 'commerce.store_linked', $store->installed_by, null,
             ['store_id' => $store->id, 'channel' => 'shopify', 'shop' => $store->shop_domain, 'shopify_user' => $visitor->userId]);
 
-        return self::state(self::on($store->workspace_id) ? 'linked' : 'off');
+        return self::on($store->workspace_id) ? self::state('linked', $store->name) : self::state('off');
     }
 
     private static function on(string $workspaceId): bool
@@ -126,8 +128,8 @@ final class ShopifyPageController
     }
 
     /** @param 'linked'|'unlinked'|'off' $state `off`: linked, but these pages aren't switched on for the workspace */
-    private static function state(string $state): JsonResponse
+    private static function state(string $state, ?string $shop = null): JsonResponse
     {
-        return response()->json(['data' => ['state' => $state]]);
+        return response()->json(['data' => ['state' => $state, 'shop' => $shop]]);
     }
 }

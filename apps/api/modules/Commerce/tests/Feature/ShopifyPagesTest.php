@@ -176,14 +176,14 @@ describe('Shopify\'s token on every request', function (): void {
 
 describe('what a shop may use', function (): void {
     it('says linked, unlinked, or off for a workspace without the feature; nothing else about it', function (): void {
-        asShopify('GET', 'session')->assertOk()->assertExactJson(['data' => ['state' => 'unlinked']])->assertHeader('Cache-Control', 'no-store, private');
+        asShopify('GET', 'session')->assertOk()->assertExactJson(['data' => ['state' => 'unlinked', 'shop' => null]])->assertHeader('Cache-Control', 'no-store, private');
         embeddedStore($this->ws);
-        asShopify('GET', 'session')->assertOk()->assertExactJson(['data' => ['state' => 'linked']]);
+        asShopify('GET', 'session')->assertOk()->assertExactJson(['data' => ['state' => 'linked', 'shop' => null]]);
         // the same person in another shop of theirs
-        asShopify('GET', 'session', token: pageToken(shop: 'other.myshopify.com'))->assertExactJson(['data' => ['state' => 'unlinked']]);
+        asShopify('GET', 'session', token: pageToken(shop: 'other.myshopify.com'))->assertExactJson(['data' => ['state' => 'unlinked', 'shop' => null]]);
 
         config(['trik.features.store_pages' => 'none']);
-        asShopify('GET', 'session')->assertExactJson(['data' => ['state' => 'off']]);
+        asShopify('GET', 'session')->assertExactJson(['data' => ['state' => 'off', 'shop' => null]]);
         expect($this->sent)->toBe([]);
     });
 
@@ -280,7 +280,7 @@ describe('linking a shop to a workspace', function (): void {
 
         $wrong = $digits === '000000' ? '000001' : '000000';
         asShopify('POST', 'link/finish', ['digits' => $wrong])->assertUnprocessable()->assertJsonPath('code', 'wrong-digits');
-        asShopify('POST', 'link/finish', ['digits' => $digits])->assertOk()->assertExactJson(['data' => ['state' => 'linked']]);
+        asShopify('POST', 'link/finish', ['digits' => $digits])->assertOk()->assertExactJson(['data' => ['state' => 'linked', 'shop' => null]]);
 
         $store = inWs($this->ws, fn () => Store::query()->sole());
         expect($store->status)->toBe(StoreStatus::Active)->and($store->shop_domain)->toBe(SHOP)->and($store->app_client_id)->toBe('emb')

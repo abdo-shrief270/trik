@@ -1,0 +1,44 @@
+{%- liquid
+  assign address = app.metafields.trik.chat_url.value | default: ''
+  assign host = address | slice: 0, 8
+  assign words = block.settings.text | strip
+  if words == blank
+    assign words = 'button.ask' | t
+  endif
+-%}
+{%- if host == 'https://' -%}
+  <a
+    class="trik-whatsapp trik-whatsapp--{{ block.settings.side }}"
+    href="{{ address | escape }}"
+    target="_blank"
+    rel="noopener nofollow"
+    {{ block.shopify_attributes }}
+  >
+    {{- words | escape -}}
+  </a>
+{%- elsif request.design_mode -%}
+  <span class="trik-whatsapp trik-whatsapp--{{ block.settings.side }}" {{ block.shopify_attributes }}>
+    {{- 'button.not_ready' | t -}}
+  </span>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "t:button.name",
+  "target": "body",
+  "stylesheet": "whatsapp-button.css",
+  "settings": [
+    { "type": "text", "id": "text", "label": "t:button.text", "info": "t:button.text_info" },
+    {
+      "type": "select",
+      "id": "side",
+      "label": "t:button.side",
+      "default": "end",
+      "options": [
+        { "value": "end", "label": "t:button.end" },
+        { "value": "start", "label": "t:button.start" }
+      ]
+    }
+  ]
+}
+{% endschema %}
