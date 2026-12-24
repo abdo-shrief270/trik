@@ -59,7 +59,7 @@ final class ContactTimeline
                 'type' => $e['type'],
                 'at' => $e['at']->toIso8601ZuluString('microsecond'),
                 'actor_id' => $e['actor_id'],
-                'data' => $e['data'],
+                'data' => (object) $e['data'],
             ], $events),
             'next' => $more && $last !== null ? (new Cursor(['at' => $last['at']->format('Y-m-d\TH:i:s.uP'), 'id' => $last['id']]))->encode() : null,
         ];

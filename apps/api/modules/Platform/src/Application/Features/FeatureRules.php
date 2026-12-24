@@ -43,13 +43,13 @@ final class FeatureRules
      * applied (its last step), and the features it needs that would keep it off.
      *
      * @param  Input  $input
-     * @return array{at: string, changes: array<string, array{turns_on: int, turns_off: int}>, needs: list<array{feature: string, workspaces: int}>, widens: list<string>}
+     * @return array{at: string, changes: object, needs: list<array{feature: string, workspaces: int}>, widens: list<string>}
      */
     public function preview(string $feature, array $input): array
     {
         $plan = $this->plan($feature, $input);
 
-        return ['at' => gmdate('Y-m-d\TH:i:s\Z', $plan['until']), 'changes' => $plan['diff'], 'needs' => $plan['needs'], 'widens' => self::touched($plan)];
+        return ['at' => gmdate('Y-m-d\TH:i:s\Z', $plan['until']), 'changes' => (object) $plan['diff'], 'needs' => $plan['needs'], 'widens' => self::touched($plan)];
     }
 
     /**
@@ -57,7 +57,7 @@ final class FeatureRules
      * unless `with_needs`: then each need is widened in the same change (never narrowed).
      *
      * @param  Input  $input
-     * @return array{changes: array<string, array{turns_on: int, turns_off: int}>, widens: list<string>}
+     * @return array{changes: object, widens: list<string>}
      */
     public function change(string $feature, array $input, string $reason): array
     {
@@ -103,7 +103,7 @@ final class FeatureRules
             ]);
         });
 
-        return ['changes' => $plan['diff'], 'widens' => self::touched($plan)];
+        return ['changes' => (object) $plan['diff'], 'widens' => self::touched($plan)];
     }
 
     /**
@@ -304,7 +304,7 @@ final class FeatureRules
      * term ends, `forever` keeps it for good (each as an override on the workspace), `lock` locks it when saved.
      *
      * @param  list<array{feature: string, plan: string, included: bool}>  $changes
-     * @return array{changes: array<string, array{turns_on: int, turns_off: int}>, kept: int}
+     * @return array{changes: object, kept: int}
      */
     public function changePlans(array $changes, ?string $keep, string $reason, bool $dryRun = false): array
     {
@@ -370,7 +370,7 @@ final class FeatureRules
         $diff = FeaturePopulation::diff($before, $after);
         $kept = $keep === 'lock' ? 0 : array_sum(array_map('count', $losing));
         if ($dryRun) {
-            return ['changes' => $diff, 'kept' => $kept];
+            return ['changes' => (object) $diff, 'kept' => $kept];
         }
 
         Catalog::transaction(function () use ($entries, $losing, $keep, $reason, $diff, $kept): void {
@@ -396,7 +396,7 @@ final class FeatureRules
             $this->record('features.plans_changed', null, $reason, ['plans' => array_map(static fn (array $e): array => $e['plans'], $entries), 'keep' => $keep, 'kept' => $kept, 'preview' => $diff]);
         });
 
-        return ['changes' => $diff, 'kept' => $kept];
+        return ['changes' => (object) $diff, 'kept' => $kept];
     }
 
     /**

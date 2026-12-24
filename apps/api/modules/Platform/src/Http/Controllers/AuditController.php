@@ -50,7 +50,7 @@ final class AuditController
             'organization_id' => $e->organization_id,
             'reason' => $e->reason,
             'request' => $e->request,
-            'data' => $e->data,
+            'data' => (object) $e->data,
             'data_summary' => PlatformAudit::dataSummary($e->data),
             'step_up' => ($e->request['step_up'] ?? false) === true,
         ]);

@@ -67,11 +67,22 @@ final class AutomationPresenter
             'recipe_key' => $a->recipe_key,
             'live_runs' => $live[$a->id] ?? 0,
             'last_error' => $a->last_error,
-            ...($withDraft ? ['definition' => $a->draft] : []),
+            ...($withDraft ? ['definition' => self::definition($a->draft)] : []),
             'revision' => Automations::revision($a), // send it back as `expected_revision`
             'created_at' => $a->created_at?->toIso8601String(),
             'updated_at' => $a->updated_at?->toIso8601String(),
         ], $automations);
+    }
+
+    /**
+     * A flow as it was saved, with its empty settings as {}: jsonb gives them back as an empty PHP array.
+     *
+     * @param  array<string, mixed>  $definition
+     * @return array<string, mixed>
+     */
+    private static function definition(array $definition): array
+    {
+        return ($definition['settings'] ?? null) === [] ? [...$definition, 'settings' => (object) []] : $definition;
     }
 
     /** @return array<string, mixed> */
@@ -83,7 +94,7 @@ final class AutomationPresenter
             'trigger' => $v->trigger_type,
             'published_by' => $v->published_by,
             'published_at' => $v->created_at?->toIso8601String(),
-            ...($withDefinition ? ['definition' => $v->definition] : []),
+            ...($withDefinition ? ['definition' => self::definition($v->definition)] : []),
         ];
     }
 
@@ -105,7 +116,7 @@ final class AutomationPresenter
                 'version_id' => $r->version_id,
                 'contact' => $c === null ? null : ['id' => $c['id'], 'name' => $names ? $c['name'] : NameMask::mask($c['name']), 'phone' => PersonalDataMask::phone($c['phone'])],
                 'trigger' => $r->trigger_type,
-                'context' => array_intersect_key($r->context, array_flip(['order_id', 'cart_id', 'keyword', 'campaign_id', 'tag_id', 'conversation_id', 'reply_id'])),
+                'context' => (object) array_intersect_key($r->context, array_flip(['order_id', 'cart_id', 'keyword', 'campaign_id', 'tag_id', 'conversation_id', 'reply_id'])),
                 'status' => $r->status->value,
                 'current_step' => $r->current_step,
                 'next_at' => $r->next_at?->toIso8601String(),

@@ -96,7 +96,7 @@ final class Desk
 
         return [
             ...$this->row($t),
-            'context' => $context,
+            'context' => (object) $context,
             'first_response_at' => TicketPresenter::iso($t->first_response_at),
             'events' => TicketPresenter::events($id, staff: true),
             'seller' => $this->seller($t),
