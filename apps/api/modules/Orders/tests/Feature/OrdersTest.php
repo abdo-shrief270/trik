@@ -72,7 +72,7 @@ it('takes store orders idempotently: redelivery updates, status only moves forwa
             ->and($o->cod_amount)->toBe($o->total)
             ->and($o->customer_phone)->toBe('201012345678')
             ->and($o->items()->count())->toBe(2)
-            ->and(DB::table('orders_events')->where('order_id', $first->id)->pluck('type')->all())->toBe(['created', 'status_changed', 'delivery_status'])
+            ->and(DB::table('orders_events')->where('order_id', $first->id)->orderBy('created_at')->orderBy('id')->pluck('type')->all())->toBe(['created', 'status_changed', 'delivery_status'])
             ->and($o->delivery_status?->value)->toBe('picked_up'); // shipped by the store: the parcel is with the courier
     });
 });

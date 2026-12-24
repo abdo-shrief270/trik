@@ -42,8 +42,8 @@ def sql(q, db=None):
 
 
 
-def redis_delete(pattern):
-    """Deletes the keys that match on the app's queue instance, in every database (REDIS_DURABLE_DB and prefixes vary): a
+def redis_delete(pattern, suffix=""):
+    """Deletes the keys that match (and, with a suffix, the same keys without it) on the app's queue instance, in every database (REDIS_DURABLE_DB and prefixes vary): a
     tiny RESP client, no extra package. Authenticates as the app (REDIS_PASSWORD) and uses SCAN: production's ACL (CI's
     Redis pair) refuses KEYS to the app."""
     host, port = args.redis.split(":")
@@ -77,6 +77,8 @@ def redis_delete(pattern):
                 cursor, keys = reply
                 for key in keys:
                     removed += cmd(sock, f, "DEL", key) == ":1"
+                    if suffix:
+                        cmd(sock, f, "DEL", key.removesuffix(suffix))
                 if cursor == "0":
                     break
     return removed
@@ -84,10 +86,11 @@ def redis_delete(pattern):
 
 def fresh_limits(seconds=61):
     """Starts the rate limits' windows again, so the calls that follow are not refused for the ones before. With --redis
-    their timers are deleted (`<key>:timer`: only Laravel's rate limiter names keys so); without it, waits them out.
+    their timers and counts are deleted (`<key>:timer`, `<key>`: only Laravel's rate limiter names keys so; a count left
+    behind goes on from where it was); without it, waits them out.
     Never used by a check of a limit itself."""
     if args.redis:
-        redis_delete("*:timer")
+        redis_delete("*:timer", suffix=":timer")
     else:
         time.sleep(seconds)
 
