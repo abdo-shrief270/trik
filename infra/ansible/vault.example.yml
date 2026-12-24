@@ -64,6 +64,10 @@ tombstone_previous_keys: []
 # tombstone_legacy_app_key: true
 meta_app_secret: ""
 meta_webhook_verify_token: ""
+# The Messenger and Instagram webhook (features messenger, instagram): any long random text, typed in the Meta app too
+meta_messaging_verify_token: ""
+# Google Ads API access (only with profit_ad_spend_driver: live in vars.yml)
+profit_google_ads_developer_token: ""
 # The AI assistant (only with ai_provider: anthropic in vars.yml); empty until it is turned on
 anthropic_api_key: ""
 
