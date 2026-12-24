@@ -82,7 +82,7 @@ const stats = computed(() => {
   if (props.ordersHidden || state.value === 'loading' || !props.orders) return null
   return { total: props.orders.length, delivered: props.orders.filter((o) => o.status === 'delivered').length, refused: props.orders.filter((o) => o.status === 'returned').length }
 })
-const since = computed(() => (profile.value?.first_seen_at ? t('inbox.customerSince', { when: new Intl.DateTimeFormat(intlLocale(locale.value), { month: 'short', year: 'numeric' }).format(new Date(profile.value.first_seen_at)) }) : ''))
+const since = computed(() => (profile.value?.first_seen_at ? t('inbox.customerSince', { when: new Intl.DateTimeFormat(intlLocale(locale.value), { month: 'short', year: 'numeric', timeZone: clockZone() }).format(new Date(profile.value.first_seen_at)) }) : ''))
 /** What they paid, how often they refuse, and their last order (#74), in one line. */
 const worth = computed(() => {
   const v = profile.value?.value

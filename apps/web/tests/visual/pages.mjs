@@ -207,6 +207,9 @@ export const ALSO = {
   landing: ['home', 'features', 'feature-confirmation', 'feature-risk', 'feature-inbox', 'feature-stores', 'how-it-works', 'pricing', 'privacy', 'terms', 'help', 'help-confirmation-board', 'not-found'],
 }
 export const TABLET = { width: 1024, height: 768, phone: false }
+/** A small laptop: the pages in FITS are also shot there, and none of their tables may scroll sideways. */
+export const LAPTOP = { width: 1280, height: 800, phone: false }
+export const FITS = ['orders']
 
 export const VIEWPORTS = [
   { width: 1440, height: 900, phone: false },
@@ -230,6 +233,7 @@ export function jobsFor(app) {
       }
       if (app === 'web') {
         for (const [n, u] of WEB) add(n, u, 'data')
+        if (viewport === VIEWPORTS[0]) for (const n of FITS) push({ app, name: n, url: WEB.find((p) => p[0] === n)[1], locale, viewport: LAPTOP, state: 'data', fits: true })
         for (const [n, u] of WEB_GUEST) add(n, u, 'guest')
         for (const [n, u] of WEB_KIT) add(n, u, 'guest')
         for (const n of WEB_INVALID) add(n, WEB_GUEST.find((p) => p[0] === n)[1], 'guest', 'invalid')

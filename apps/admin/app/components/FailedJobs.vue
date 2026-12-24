@@ -81,7 +81,7 @@ function act(action: 'retry' | 'forget') {
   const ids = [...selected.value]
   dialog.value = {
     title: t(`health.jobs.${action}`, { n: num(ids.length) }),
-    description: t(`health.jobs.${action}Hint`, { n: num(ids.length) }),
+    description: t(`health.jobs.${action}Hint`, { n: num(ids.length) }, ids.length),
     danger: action === 'forget',
     run: async ({ reason }) => {
       const res = await adminCall(() => (action === 'retry'

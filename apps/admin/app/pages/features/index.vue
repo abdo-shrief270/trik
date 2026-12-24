@@ -77,7 +77,7 @@ watch(rows, () => version.value++)
     </template>
 
     <HqStrip v-if="stopped.length" tone="danger">
-      <strong class="font-semibold">{{ t(stopped.length === 1 ? 'ff.stoppedOne' : 'ff.stoppedMany', { n: w.num(stopped.length) }) }}</strong>
+      <strong class="font-semibold">{{ t('ff.stoppedMany', { n: w.num(stopped.length) }, stopped.length) }}</strong>
       <template v-for="(f, i) in stopped" :key="f.feature">{{ i ? t('states.listSep') : ' · ' }}{{ t('ff.stoppedSince', { feature: w.name(f.feature), when: w.when(f.emergency_at) }) }}</template>
       <template #action><UiButton size="sm" variant="secondary" :to="`/features/${stopped[0]!.feature}`">{{ t('ff.review') }}</UiButton></template>
     </HqStrip>

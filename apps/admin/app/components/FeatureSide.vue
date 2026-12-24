@@ -12,7 +12,7 @@ const w = useFeatureWords()
 
 <template>
   <HqCard :title="t('ff.now')">
-    <p class="mb-1 text-caption text-muted">{{ t('ff.onOf', { n: w.num(f.on), w: w.num(f.workspaces) }) }}</p>
+    <p class="mb-1 text-caption text-muted">{{ t('ff.onOf', { n: w.num(f.on), w: w.num(f.workspaces) }, f.workspaces ?? 0) }}</p>
     <HqFacts><HqFact v-for="r in ruleRows(f.by_rule)" :key="r.rule" :label="w.rule(r.rule)" :value="w.num(r.n)" /></HqFacts>
     <p class="mt-2.5 text-caption text-muted">{{ t('ff.order') }}</p>
   </HqCard>
@@ -20,7 +20,7 @@ const w = useFeatureWords()
   <HqCard v-if="mayChange" :title="t('ff.save.title')">
     <p v-if="!changes.length" class="text-muted">{{ t('ff.save.none') }}</p>
     <form v-else class="flex flex-col gap-3" @submit.prevent="emit('save')">
-      <p><UiChip tone="warn">{{ t(changes.length === 1 ? 'ff.save.one' : 'ff.save.many', { n: w.num(changes.length) }) }}</UiChip> {{ changes.map((c) => t(`ff.changed.${c}`)).join(t('states.listSep')) }}</p>
+      <p><UiChip tone="warn">{{ t('ff.save.changes', { n: w.num(changes.length) }, changes.length) }}</UiChip> {{ changes.map((c) => t(`ff.changed.${c}`)).join(t('states.listSep')) }}</p>
       <ul v-if="problems.length" class="flex flex-col gap-1 text-danger"><li v-for="p in problems" :key="p">{{ t(`ff.problems.${p}`) }}</li></ul>
       <p v-else-if="removed.length" class="text-warning">{{ t('ff.removedPlan', { plans: w.planList(removed) }) }}</p>
       <template v-else>

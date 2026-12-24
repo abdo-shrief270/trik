@@ -17,7 +17,7 @@ const toast = useToast()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
 const { optIn, enabled } = useFeatures()
-const { timeZone, currency } = useWorkspaceSettings()
+const { timeZone, currency, currencyKnown } = useWorkspaceSettings()
 const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.confirmations')} · ${t('brand.name')}` })
 
@@ -81,7 +81,7 @@ const deposits = computed(() => {
 })
 const ownerItems = computed<SideItem[]>(() => ([['', 'ownerAll'], ['me', 'ownerMe'], ['unassigned', 'ownerNone']] as const).map(([key, label]) => ({ key: key || 'all', label: t(`board.${label}`), active: filters.value.owner === key })))
 const setStage = (s: string) => { if (isStage(s)) filters.value = { ...filters.value, stage: s } }
-const filterCount = computed(() => activeFilters(filters.value, currency.value))
+const filterCount = computed(() => activeFilters(filters.value, currencyKnown.value ? currency.value : null))
 function clearFilters() {
   filters.value = emptyFilters(filters.value.stage)
 }
@@ -381,9 +381,10 @@ useShortcuts({
       <UiSideGroup :title="t('board.owner')" :items="ownerItems" collapsible @select="(k) => (filters.owner = (k === 'all' ? '' : k) as BoardFilters['owner'])" />
       <section id="board-filters" class="mt-3.5 space-y-3 px-2" :aria-label="t('board.more')">
         <UiSelect v-model="filters.governorate" :label="t(cityOptions.length ? 'board.otherGovernorate' : 'board.governorate')" :options="[{ value: '', label: t('board.anyGovernorate') }, ...governorates.options.value]" />
+        <CurrencyNotice />
         <div class="grid grid-cols-2 gap-2">
-          <UiInput v-model="filters.minTotal" :label="t('board.minTotal')" inputmode="decimal" dir="ltr" />
-          <UiInput v-model="filters.maxTotal" :label="t('board.maxTotal')" inputmode="decimal" dir="ltr" />
+          <UiInput v-model="filters.minTotal" :label="t('board.minTotal')" inputmode="decimal" dir="ltr" :disabled="!currencyKnown" />
+          <UiInput v-model="filters.maxTotal" :label="t('board.maxTotal')" inputmode="decimal" dir="ltr" :disabled="!currencyKnown" />
         </div>
       </section>
       <UiSideGroup

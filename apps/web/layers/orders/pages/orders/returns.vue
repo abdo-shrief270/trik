@@ -169,7 +169,7 @@ watch(() => session.workspaceId, () => { counts.value = null; acting.value = nul
     </template>
     <template #topbar>
       <div class="ms-auto flex items-center gap-2">
-        <UiHelp :title="t('returns.title')" :text="t('returns.help')" :href="helpUrl('shipping-updates', locale)" />
+        <UiHelp :title="t('returns.title')" :text="t('returns.help')" :href="helpUrl(helpTopicForPath('/orders/returns') ?? 'orders', locale)" />
         <UiButton v-if="on && can('couriers.returns.request')" size="sm" variant="secondary" @click="recording = true"><UiIcon name="plus" :size="14" />{{ t('returns.record.button') }}</UiButton>
       </div>
     </template>

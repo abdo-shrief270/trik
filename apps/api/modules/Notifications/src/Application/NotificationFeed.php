@@ -104,7 +104,7 @@ final class NotificationFeed
                 'event' => $n->event,
                 'target' => $n->target_type === null ? null : ['type' => $n->target_type, 'id' => $n->target_id],
                 'actor' => $n->actor_id === null ? null : ['id' => $n->actor_id, 'name' => $people[$n->actor_id]['name'] ?? null],
-                'data' => [...$n->data, ...$subject],
+                'data' => (object) [...$n->data, ...$subject],
                 'read' => $n->read_at !== null,
                 'read_at' => $n->read_at?->toIso8601String(),
                 'created_at' => $n->created_at->toIso8601String(),

@@ -17,7 +17,7 @@ const toast = useToast()
 const confirm = useConfirm()
 const session = useSessionStore()
 const { can } = usePermissions()
-const { currency } = useWorkspaceSettings()
+const { currency, currencyKnown } = useWorkspaceSettings()
 const when = useWhen()
 const { nameOf } = useInboxPeople()
 const explain = useCrmError()
@@ -130,8 +130,9 @@ const name = computed(() => customer.value?.name || (customer.value?.phone ? for
         </component>
       </div>
       <CustomerPick v-else v-model="customer" :label="t('crm.deals.customer')" :error="errors.customer" />
+      <CurrencyNotice v-if="!deal" />
       <div class="grid grid-cols-2 gap-3">
-        <UiInput v-model="form.value" inputmode="decimal" dir="ltr" :label="t('crm.deals.value')" :suffix="deal?.currency ?? currency" :error="errors.value" :disabled="!mayManage" maxlength="14" autocomplete="off" />
+        <UiInput v-model="form.value" inputmode="decimal" dir="ltr" :label="t('crm.deals.value')" :suffix="deal?.currency ?? currency" :error="errors.value" :disabled="!mayManage || (!deal && !currencyKnown)" maxlength="14" autocomplete="off" />
         <UiDateField v-model="form.close" :label="t('crm.deals.close')" :disabled="!mayManage" />
       </div>
       <UiSelect v-model="stage" :label="t('crm.deals.stage')" :disabled="!mayManage" :options="(deal ? stages : openStages).map((s) => ({ value: s.id, label: s.name }))" />

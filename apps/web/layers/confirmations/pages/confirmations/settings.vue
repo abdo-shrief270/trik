@@ -92,7 +92,8 @@ async function save() {
   const untitled = draft.value.upsell.offers?.findIndex((o) => !o.title.trim()) ?? -1
   if (untitled >= 0) errors.value[`upsell.offers.${untitled}.title`] = t('rulesPage.offerTitle')
   if (draft.value.enabled && !draft.value.template_name) errors.value.template_name = t('rules.needTemplate')
-  if (Object.keys(errors.value).length || blocking.value.length) {
+  const unpriced = draft.value.upsell.offers?.some((o) => Number.isNaN(o.price)) // not an amount: the field says so
+  if (Object.keys(errors.value).length || blocking.value.length || unpriced) {
     toast.error(t('rulesPage.fix'))
     return void nextTick(() => focusFirstInvalid(document))
   }

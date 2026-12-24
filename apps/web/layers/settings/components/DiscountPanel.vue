@@ -5,7 +5,7 @@ import { discountBody, discountForm, discountPatch, validateDiscount, type Disco
 const props = defineProps<{ discount: Discount | null; mayEdit: boolean }>()
 const emit = defineEmits<{ close: []; saved: [discount: Discount]; remove: [discount: Discount]; dirty: [boolean] }>()
 const { t, locale } = useI18n()
-const { currency, timeZone } = useWorkspaceSettings()
+const { currency, currencyKnown, timeZone } = useWorkspaceSettings()
 const form = ref(discountForm(props.discount, currency.value, timeZone.value))
 const original = ref(JSON.stringify(form.value))
 const dirty = computed(() => JSON.stringify(form.value) !== original.value)
@@ -43,9 +43,10 @@ const subtitle = computed(() => (props.discount ? [t(props.discount.automatic ? 
 <template>
   <UiEndPanel :title="discount?.name ?? t('discounts.new')" :subtitle="subtitle" @close="emit('close')">
     <UiAlert v-if="discount?.archived" tone="info">{{ t('discounts.archivedHint') }}</UiAlert>
+    <CurrencyNotice />
     <SettingsCard :title="t('discounts.one')" :level="3" padded>
       <form id="discount-form" novalidate @submit.prevent="save">
-        <fieldset :disabled="locked" class="flex flex-col gap-3">
+        <fieldset :disabled="locked || !currencyKnown" class="flex flex-col gap-3">
           <UiAlert v-if="problem" tone="danger" live="assertive">{{ problem }}</UiAlert>
           <UiInput v-model="form.name" :label="t('discounts.name')" :hint="t('discounts.nameHint')" maxlength="80" dir="auto" required :error="err('name')" />
           <div><p class="mb-1.5 text-caption font-medium">{{ t('discounts.how') }}</p><UiSegmented v-model="mode" :label="t('discounts.how')" :options="[{ value: 'code', label: t('discounts.withCode'), disabled: used || locked }, { value: 'auto', label: t('discounts.automatic'), disabled: used || locked }]" /></div>
@@ -71,7 +72,7 @@ const subtitle = computed(() => (props.discount ? [t(props.discount.automatic ? 
       </form>
     </SettingsCard>
     <template v-if="!locked" #footer>
-      <UiButton size="sm" type="submit" form="discount-form" :disabled="!!discount && !dirty" :loading="busy === 'save'">{{ t('discounts.save') }}</UiButton>
+      <UiButton size="sm" type="submit" form="discount-form" :disabled="(!!discount && !dirty) || !currencyKnown" :loading="busy === 'save'">{{ t('discounts.save') }}</UiButton>
       <UiButton size="sm" variant="secondary" @click="emit('close')">{{ t('ui.cancel') }}</UiButton>
       <UiButton v-if="discount" class="ms-auto" size="sm" variant="danger-quiet" @click="emit('remove', discount)">{{ t(used ? 'discounts.archive' : 'settingsUi.delete') }}</UiButton>
     </template>

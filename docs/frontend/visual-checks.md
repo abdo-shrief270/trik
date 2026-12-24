@@ -20,7 +20,8 @@ pnpm visual                             # all three apps; or: make visual (from 
 
 The seller app's build for these checks includes the kit preview pages (`/dev/kit`, `/dev/frame`, `/dev/motion`).
 The pages named in `ALSO` (`pages.mjs`) are also shot in the dark theme (`<page>.dark-…`) and at tablet width
-(1024 px, where the rail stays and the side and end panels fold): add a page there when you redraw it.
+(1024 px, where the rail stays and the side and end panels fold): add a page there when you redraw it. The pages in `FITS`
+are also shot at 1280 px, where none of their tables may scroll sideways.
 The landing has no theme switch, so its dark pictures come from a browser whose device theme is dark.
 
 On a machine whose Chromium is not the build this Playwright version downloads (a cloud sandbox), point the run at

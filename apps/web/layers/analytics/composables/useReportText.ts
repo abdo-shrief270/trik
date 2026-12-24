@@ -16,7 +16,7 @@ export function useReportText() {
     const d = durationUnit(seconds)
     return d ? t(`reports.duration.${d.unit}`, { n: num(d.n, 1) }) : '–'
   }
-  const day = (d: string, style: 'short' | 'medium' = 'short') => formatDate(`${d}T12:00:00`, locale.value, style === 'medium' && locale.value === 'ar' ? 'long' : style)
+  const day = (d: string, style: 'short' | 'medium' = 'short') => formatDate(d, locale.value, style === 'medium' && locale.value === 'ar' ? 'long' : style)
   /** A name or a date inside a line of other words: its own direction never reorders the rest. */
   const isolate = (text: string) => `\u2068${text}\u2069`
   const count = (key: string, n: number) => t(`reports.count.${key}.${pluralForm(n, locale.value)}`, { n: num(n) })

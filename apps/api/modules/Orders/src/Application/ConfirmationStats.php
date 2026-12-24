@@ -71,7 +71,7 @@ final class ConfirmationStats
                 'p90_minutes' => isset($speed->p90) ? round((float) $speed->p90, 1) : null,
                 'within_hour_share' => $timed > 0 ? round(((int) $speed->within_hour) / $timed, 4) : null,
             ],
-            'by_channel' => collect($channels)->mapWithKeys(fn (stdClass $r): array => [(string) $r->channel => (int) $r->n])->all(),
+            'by_channel' => (object) collect($channels)->mapWithKeys(fn (stdClass $r): array => [(string) $r->channel => (int) $r->n])->all(), // {} without any, never []
             'cancellation_reasons' => array_values(array_map(fn (stdClass $r): array => [
                 'code' => in_array($r->reason, $known, true) ? (string) $r->reason : 'other', 'count' => (int) $r->n,
             ], $reasons)),

@@ -65,11 +65,11 @@ const columns = computed<SettingsColumn[]>(() => [
   ...(canManage.value ? [{ id: 'actions', label: t('rates.actions'), hideLabel: true, align: 'end' as const, class: 'w-px whitespace-nowrap' }] : []),
 ])
 const adding = ref(false)
-const cost = reactive({ sku: '', amount: '', currency: 'EGP', from: today.value, note: '' })
+const cost = reactive({ sku: '', amount: '', currency: '', from: today.value, note: '' })
 const costProblem = ref('')
 let once = inWorkspaceOnce()
 function start(c: ProductCost | null) {
-  Object.assign(cost, { sku: c?.sku ?? '', amount: c ? minorUnitsToInput(c.cost, c.currency) : '', currency: c?.currency ?? currency.value, from: today.value, note: '' })
+  Object.assign(cost, { sku: c?.sku ?? '', amount: c ? minorUnitsToInput(c.cost, c.currency) : '', currency: c?.currency ?? settings.value?.currency ?? '', from: today.value, note: '' })
   costProblem.value = ''
   once = inWorkspaceOnce()
   adding.value = true

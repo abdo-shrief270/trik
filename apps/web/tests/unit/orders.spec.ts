@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPicked, addressBody, addressForm, addressLooksComplete, draftTotals, emptyAddress, handoffErrors, itemsSummary, mergeFirstPage, missingAddressFields, hasLabel, needsCourier, parsePounds, paymentKind, phoneBody, phoneComplete, pickedItem, statusTone, validateDraft, withBookings } from '../../layers/orders/utils/orders'
-
-describe('parsePounds', () => {
-  it.each([
-    ['1250', 125000], ['1,250.50', 125050], ['١٢٥٠', 125000], ['٣٥٠٫٥', 35050], ['0', 0], [' 99 ', 9900],
-  ])('%s → %s piastres', (input, out) => expect(parsePounds(input)).toBe(out))
-
-  it.each(['', 'abc', '-5', '1.234', '1e3'])('rejects %j', (input) => expect(parsePounds(input)).toBeNull())
-})
+import { addPicked, addressBody, addressForm, addressLooksComplete, draftTotals, emptyAddress, handoffErrors, itemsSummary, mergeFirstPage, missingAddressFields, hasLabel, needsCourier, paymentKind, phoneBody, phoneComplete, pickedItem, statusTone, validateDraft, withBookings } from '../../layers/orders/utils/orders'
 
 describe('draft order', () => {
   const items = [{ title: 'فستان كتان', variant: 'M', quantity: '2', price: '1,250' }, { title: 'شنطة', variant: '', quantity: '1', price: '890.50' }]
@@ -84,7 +76,7 @@ describe('a new order from the catalogue', () => {
     const one = addPicked([empty], pickedItem(dress))
     expect(one).toEqual([{ title: 'Dress', variant: '', quantity: '1', price: '1190', sku: 'D', stock: 6 }])
     expect(addPicked(one, pickedItem(dress))[0]!.quantity).toBe('2')
-    expect(addPicked(one, pickedItem(dress, { title: 'L', sku: null, price: 99950, stock: 0 }))[1]).toEqual({ title: 'Dress', variant: 'L', quantity: '1', price: '999.5', sku: 'D', stock: 0 })
+    expect(addPicked(one, pickedItem(dress, { title: 'L', sku: null, price: 99950, stock: 0 }))[1]).toEqual({ title: 'Dress', variant: 'L', quantity: '1', price: '999.50', sku: 'D', stock: 0 })
   })
   it('reads a typed phone', () => {
     expect(phoneBody('+٢٠ ١٠ 1234-5678')).toBe('+201012345678')

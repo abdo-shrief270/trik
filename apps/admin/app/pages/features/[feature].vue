@@ -191,7 +191,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
         <template v-if="mayChange" #action><UiButton size="sm" variant="secondary" @click="emergency(f)">{{ t('ff.emergency.lift') }}</UiButton></template>
       </HqStrip>
       <HqStrip v-else :tone="f.on ? 'info' : 'neutral'" data-test="feature-result">
-        <strong class="font-semibold">{{ t('ff.onOf', { n: w.num(f.on), w: w.num(f.workspaces) }) }}</strong> {{ nextLine }}
+        <strong class="font-semibold">{{ t('ff.onOf', { n: w.num(f.on), w: w.num(f.workspaces) }, f.workspaces ?? 0) }}</strong> {{ nextLine }}
       </HqStrip>
       <HqStrip v-if="allPaused" tone="warning" icon="clock">{{ t('rel.pausedSince', { when: w.when(allPaused) }) }}</HqStrip>
       <HqStrip v-if="f.paused_at" tone="warning" icon="clock">{{ t('ff.pausedSince', { when: w.when(f.paused_at) }) }}<template v-if="f.paused_reason"> · <span dir="auto">“{{ f.paused_reason }}”</span></template></HqStrip>
@@ -300,7 +300,7 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
         </HqCard>
 
         <!-- what sellers see without it -->
-        <HqCard :title="t('ff.without')" :sub="t('ff.withoutSub', { n: w.num((f.workspaces ?? 0) - (f.on ?? 0)) })">
+        <HqCard :title="t('ff.without')" :sub="t('ff.withoutSub', { n: w.num((f.workspaces ?? 0) - (f.on ?? 0)) }, (f.workspaces ?? 0) - (f.on ?? 0))">
           <HqChoices v-model="form.seller_view" :label="t('ff.without')" :options="viewOptions" :cols="3" :disabled="!mayChange">
             <template v-for="v in SELLER_VIEWS" :key="v" #[`more-${v}`]>
               <span class="mt-2 inline-flex items-center gap-1.5 rounded-control border border-line bg-surface-page px-2 py-1 text-caption text-muted" aria-hidden="true">{{ v === 'hidden' ? t('ff.viewDemo') : w.name(key) }}<UiIcon v-if="v === 'locked'" name="lock" :size="12" /><UiChip v-if="v === 'coming_soon'">{{ t('ui.feature.soon') }}</UiChip></span>
@@ -325,12 +325,12 @@ const turnOffOn = () => change(f.value!, { title: t('ff.offOn.title'), descripti
               <template #cell-reason="{ row }"><span v-if="row.reason" class="break-words"><bdi>“{{ row.reason }}”</bdi></span><span v-else class="text-muted">–</span></template>
             </HqTable>
           </div>
-          <template #footer>{{ t('ff.historyCount', { n: w.num(f.history?.length ?? 0) }) }}<button v-if="!allHistory && (f.history?.length ?? 0) > 8" type="button" class="ms-2 font-medium text-indigo hover:underline" @click="allHistory = true">{{ t('ff.historyAll') }}</button></template>
+          <template #footer>{{ t('ff.historyCount', { n: w.num(f.history?.length ?? 0) }, f.history?.length ?? 0) }}<button v-if="!allHistory && (f.history?.length ?? 0) > 8" type="button" class="ms-2 font-medium text-indigo hover:underline" @click="allHistory = true">{{ t('ff.historyAll') }}</button></template>
         </HqCard>
       </div>
 
       <UiBottomBar v-if="!desk && draft.changes.length && mayChange" :label="t('ff.save.title')">
-        <template #note>{{ t(draft.changes.length === 1 ? 'ff.save.one' : 'ff.save.many', { n: w.num(draft.changes.length) }) }}</template>
+        <template #note>{{ t('ff.save.changes', { n: w.num(draft.changes.length) }, draft.changes.length) }}</template>
         <UiButton variant="secondary" @click="discard">{{ t('ui.discard') }}</UiButton>
         <!-- the count and the reason are further down: until they are there, this goes to them instead of being a dead button -->
         <UiButton v-if="canSave || saving" :loading="saving" @click="save">{{ t('ui.save') }}</UiButton>

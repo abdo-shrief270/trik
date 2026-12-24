@@ -5,6 +5,7 @@
  * What a feature *is* for this seller comes from useFeatures() (GET /workspace/features). This file only decides
  * what the pages say about it.
  */
+import { calendarDay } from '../../ui/utils/format'
 import type { IconName } from '../../ui/utils/icons'
 import type { FeatureDetail, FeatureView } from '../../../app/utils/features'
 
@@ -113,10 +114,9 @@ export function whatsNew(details: Readonly<Record<string, FeatureDetail>>, now: 
     .slice(0, limit)
 }
 
-/** "Today", "Yesterday" or the date: how the panel dates an entry. Calendar days in the viewer's own time zone. */
+/** "Today", "Yesterday" or the date: how the panel dates an entry. Calendar days where the shop is. */
 export function sinceDay(iso: string, now: Date = new Date()): 'today' | 'yesterday' | 'date' {
-  const then = new Date(iso)
-  const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(then.getFullYear(), then.getMonth(), then.getDate())) / 86_400_000)
+  const days = Math.round((Date.parse(calendarDay(now)) - Date.parse(calendarDay(iso))) / 86_400_000)
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : 'date'
 }
 

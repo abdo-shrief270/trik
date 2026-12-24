@@ -8,7 +8,7 @@ const emit = defineEmits<{ saved: [Product, isNew: boolean] }>()
 const open = defineModel<boolean>({ default: false })
 const { t } = useI18n()
 const toast = useToast()
-const { currency } = useWorkspaceSettings()
+const { currency, currencyKnown } = useWorkspaceSettings()
 const explain = useProductError()
 const keys = idempotencyKeeper()
 const id = useId()
@@ -25,6 +25,7 @@ watch(open, (v) => {
   failure.value = ''
 }, { immediate: true })
 const money = computed(() => props.product?.currency ?? currency.value)
+const mayPrice = computed(() => !!props.product || currencyKnown.value)
 const problems = computed(() => (attempted.value ? productProblems(form.value, money.value) : {}))
 const say = (field: string) => (problems.value[field] ? t(`products.problem.${problems.value[field]}`) : undefined)
 const statuses = computed(() => (['active', 'draft', 'archived'] as const).map((value) => ({ value, label: t(`products.status.${value}`) })))
@@ -33,7 +34,7 @@ async function save() {
   attempted.value = true
   failure.value = ''
   await nextTick()
-  if (saving.value) return
+  if (saving.value || !mayPrice.value) return
   if (Object.keys(productProblems(form.value, money.value)).length) return void focusFirstInvalid(document.getElementById(id) ?? document)
   const p = props.product
   const body = { ...productBody(form.value, money.value), currency: money.value }
@@ -65,9 +66,10 @@ async function save() {
 <template>
   <UiModal v-model="open" size="lg" :title="t(product ? 'products.editTitle' : 'products.add')" :dismissible="!saving">
     <form :id="id" class="space-y-4" novalidate @submit.prevent="save">
+      <CurrencyNotice v-if="!mayPrice" />
       <UiInput v-model="form.title" required :label="t('products.form.title')" :error="say('title')" dir="auto" maxlength="255" autocomplete="off" />
       <div class="grid gap-3 sm:grid-cols-3">
-        <UiInput v-model="form.price" required inputmode="decimal" dir="ltr" :label="t('products.form.price')" :suffix="money" :error="say('price')" maxlength="12" autocomplete="off" />
+        <UiInput v-model="form.price" required inputmode="decimal" dir="ltr" :label="t('products.form.price')" :suffix="money" :disabled="!mayPrice" :error="say('price')" maxlength="12" autocomplete="off" />
         <UiInput v-model="form.sku" dir="ltr" :label="t('products.form.sku')" :hint="t('products.form.skuHint')" :error="say('sku')" maxlength="100" autocomplete="off" />
         <UiSelect v-model="status" :label="t('products.form.status')" :options="statuses" />
       </div>
@@ -86,7 +88,7 @@ async function save() {
           <li v-for="(v, i) in form.variants" :key="v.key" class="grid grid-cols-2 items-start gap-2 border-t border-line-soft pt-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]" role="group" :aria-label="t('products.form.variantN', { n: i + 1 })">
             <UiInput v-model="v.title" :label="t('products.form.variantName')" :placeholder="t('products.form.variantHint')" :error="say(`variant:${v.key}:title`)" dir="auto" maxlength="100" autocomplete="off" />
             <UiInput v-model="v.sku" dir="ltr" :label="t('products.form.sku')" :error="say(`variant:${v.key}:sku`)" maxlength="100" autocomplete="off" />
-            <UiInput v-model="v.price" inputmode="decimal" dir="ltr" :label="t('products.form.price')" :placeholder="form.price" :error="say(`variant:${v.key}:price`)" maxlength="12" autocomplete="off" />
+            <UiInput v-model="v.price" inputmode="decimal" dir="ltr" :label="t('products.form.price')" :placeholder="form.price" :disabled="!mayPrice" :error="say(`variant:${v.key}:price`)" maxlength="12" autocomplete="off" />
             <UiInput v-model="v.stock" inputmode="numeric" dir="ltr" :label="t('products.stock.title')" placeholder="—" :error="say(`variant:${v.key}:stock`)" maxlength="7" autocomplete="off" />
             <UiButton class="sm:mt-6" icon="trash" variant="ghost" :label="t('products.form.removeVariant', { name: v.title || i + 1 })" @click="form.variants = form.variants.filter((x) => x.key !== v.key)" />
           </li>
@@ -97,7 +99,7 @@ async function save() {
     </form>
     <template #footer>
       <UiButton variant="ghost" :disabled="saving" @click="open = false">{{ t('ui.cancel') }}</UiButton>
-      <UiButton type="submit" :form="id" :loading="saving">{{ t(product ? 'ui.save' : 'products.add') }}</UiButton>
+      <UiButton type="submit" :form="id" :disabled="!mayPrice" :loading="saving">{{ t(product ? 'ui.save' : 'products.add') }}</UiButton>
     </template>
   </UiModal>
 </template>

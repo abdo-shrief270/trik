@@ -27,9 +27,11 @@ final readonly class RiskInput
         /** the address confidence (#110), null when the order has none or a person fixed the address */
         public ?int $addressConfidence = null,
         public int $addressLowBelow = 60,
+        /** of the amounts: what a large order is without enough earlier ones to compare with */
+        public string $currency = 'EGP',
     ) {}
 
-    /** @return array<string, int|bool|null> kept with the assessment, to explain it later */
+    /** @return array<string, int|bool|string|null> kept with the assessment, to explain it later */
     public function toArray(): array
     {
         return get_object_vars($this);

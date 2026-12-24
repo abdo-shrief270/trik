@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { baseCompile } from '@intlify/message-compiler'
+import { arabicPlural } from '../../../web/layers/ui/utils/arabicPlural'
 import { FEATURE_AREAS, FEATURE_STATES, RULES, SELLER_VIEWS, STAGES } from '../../app/utils/features'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -9,7 +11,8 @@ type Tree = { [k: string]: string | Tree }
 const flat = (node: Tree, prefix = ''): [string, string][] => Object.entries(node).flatMap(([k, v]) => (typeof v === 'string' ? [[prefix + k, v] as [string, string]] : flat(v, `${prefix}${k}.`)))
 const words = { en: new Map(flat(en as Tree)), ar: new Map(flat(ar as Tree)) }
 const app = join(import.meta.dirname, '../../app')
-const sources = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(vue|ts)$/.test(f) && !f.startsWith('types')).map((f) => readFileSync(join(app, f), 'utf8'))
+const files = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(vue|ts)$/.test(f) && !f.startsWith('types')).map((f) => [f, readFileSync(join(app, f), 'utf8')] as const)
+const sources = files.map(([, source]) => source)
 
 describe('every string on screen', () => {
   it('exists in both languages', () => {
@@ -27,6 +30,38 @@ describe('every string on screen', () => {
     expect(used.size).toBeGreaterThan(600)
     // an object ("workspaces.members") is a plural: useCount picks its form
     expect([...used].filter((k) => !words.en.has(k))).toEqual([])
+  })
+
+  // "1 workspaces": a text with "one | many" needs the count beside its params, or vue-i18n takes the first form (as in the seller app)
+  it('gets the count wherever a text has more than one form', () => {
+    const forms = new Set([...words.en, ...words.ar].filter(([, text]) => text.includes(' | ')).map(([k]) => k))
+    expect(forms.size).toBeGreaterThan(30)
+    const wrong = files.flatMap(([f, source]) => [...source.matchAll(/\bt\((?:[^'(){}]*\?\s*)?'([\w.-]+)'(?:\s*:\s*'([\w.-]+)')?\s*(,\s*\{|\))/g)].filter((m) => {
+      if (!forms.has(m[1]!) && !forms.has(m[2] ?? '')) return false
+      if (m[3] === ')') return true
+      let depth = 1
+      let i = m.index + m[0].length
+      for (; depth > 0; i++) depth += source[i] === '{' ? 1 : source[i] === '}' ? -1 : 0
+      return source[i] !== ','
+    }).map((m) => `${m[1]} (${f})`))
+    expect(wrong).toEqual([])
+  })
+
+  it('has two or four forms in Arabic and two in English, and every one of them compiles', () => {
+    for (const [language, counts] of [['en', [2]], ['ar', [2, 4]]] as const) for (const [k, text] of words[language]) {
+      const forms = text.split(' | ').length
+      if (forms > 1) expect(counts, `${k} (${language})`).toContain(forms)
+      expect(() => baseCompile(text, { onError: (e) => { throw e } }), k).not.toThrow()
+    }
+  })
+
+  it('counts nouns with the number: no "{n} workspaces" for one', () => {
+    const plain = [...words.en].filter(([k, text]) => !text.includes(' | ') && !/\.(one|two|few|many|other)$/.test(k) && /^\{(n|w|total)\} (workspaces|errors|events|jobs|invoices|codes|features|subscriptions|migrations|days|changes|clients|members|orders)\b/.test(text)).map(([k]) => k)
+    expect(plain).toEqual([])
+  })
+
+  it('counts in Arabic as Arabic does', () => {
+    expect([0, 1, 2, 3, 10, 11, 100, 103].map((n) => arabicPlural(n, 4))).toEqual([3, 0, 1, 2, 2, 3, 3, 2])
   })
 
   it('has the words of the feature rules', () => {

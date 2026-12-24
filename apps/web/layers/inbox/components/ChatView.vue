@@ -419,7 +419,7 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
       @create-order="emit('createOrder')"
       @take-over="emit('assign', session.user?.id ?? null)"
     />
-    <ChatProducts v-if="canProducts && conversation.id" v-model="showingProducts" :conversation-id="conversation.id" :language="language" @window-closed="emit('windowClosed')" />
+    <ChatProducts v-if="canProducts && conversation.id" v-model="showingProducts" :conversation-id="conversation.id" :language="language" :catalogue="!!numberById(conversation.number_id)?.catalog_id" @window-closed="emit('windowClosed')" />
     <PaymentLinkDialog v-if="canPay" v-model="paying" :order="payable" />
   </section>
 </template>

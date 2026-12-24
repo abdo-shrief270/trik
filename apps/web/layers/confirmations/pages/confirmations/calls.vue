@@ -153,6 +153,7 @@ async function copyNumber(c: Call) {
   }
 }
 
+const { timeZone } = useWorkspaceSettings()
 const callbackAt = ref('')
 const note = ref('')
 const askCallback = ref(false)
@@ -168,14 +169,14 @@ watch(() => current.value?.id, (id) => {
 }, { immediate: true })
 async function outcome(c: Call, o: Outcome) {
   if (busy.value) return
-  if (o === 'call_back' && !callbackAt.value) {
+  if (o === 'call_back' && !fromWall(callbackAt.value, timeZone.value)) {
     askCallback.value = true
     void nextTick(() => callbackField.value?.focus())
     return
   }
   const body: { outcome: Outcome; note?: string; callback_at?: string } = { outcome: o }
   if (note.value.trim()) body.note = note.value.trim()
-  if (o === 'call_back') body.callback_at = new Date(callbackAt.value).toISOString()
+  if (o === 'call_back') body.callback_at = fromWall(callbackAt.value, timeZone.value)!
   const res = await run(`outcome:${o}`, () => call(useApi().POST('/calls/{call}/outcome', { params: p(c.id!), body })))
   if (!res) return
   toast.success(t(`calls.done.${o}`))
@@ -209,8 +210,8 @@ const reasonText = (c: Call) => (isCallReason(c.reason) ? t(`board.callReason.${
 const reasonTone = (c: Call) => (c.reason === 'risk_hold' || c.reason === 'invalid_number' ? 'bad' : c.reason === 'duplicate' || c.reason === 'deposit_expired' || c.reason === 'risk_call' ? 'warn' : c.reason === 'change_requested' ? 'info' : 'mute')
 const money = (m?: { amount: number; currency: string }) => formatMoney(m, locale.value)
 const name = (c: Call) => c.order?.customer_name || formatPhone(c.order?.phone)
-// datetime-local works in local time: shift by the offset before cutting the ISO string
-const minCallback = computed(() => new Date(Date.now() + 5 * 60_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16))
+// the time is typed on the shop's clock, like every time on the page
+const minCallback = computed(() => toWall(new Date(Date.now() + 5 * 60_000).toISOString(), timeZone.value))
 
 const sideOpen = ref(false)
 const asideOpen = ref(false)

@@ -445,7 +445,7 @@ async function shoot(browser, base, job) {
     await act(page, job)
     fs.mkdirSync(path.join(OUT, app), { recursive: true })
     await page.screenshot({ path: path.join(OUT, file), fullPage: true })
-    result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid' }
+    result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid', fits: !!job.fits }
     const crashed = await page.evaluate(crash)
     const expected = EXPECTED_ERRORS[job.name]
     if (expected ? !crashed.startsWith(String(expected)) : crashed) result.failed = expected ? `no ${expected} page: ${crashed || 'the app shows something else'}` : `the app crashed: ${crashed}`

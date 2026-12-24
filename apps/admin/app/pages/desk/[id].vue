@@ -131,7 +131,7 @@ const eventLine = (e: Detail['events'][number]) => {
   if (e.kind === 'priority') return t('desk.event.priority', { by, to: wordOf('priorities', d.to) })
   return t('desk.event.change', { by, field: d.field ?? e.kind, to: String(d.to ?? '–') })
 }
-const firstReply = computed(() => { const r = replyTime(ticket.value?.first_reply_seconds); return r ? t(`desk.firstReply.${r.unit}`, { n: num(r.n) }) : null })
+const firstReply = computed(() => { const r = replyTime(ticket.value?.first_reply_seconds); return r ? t(`desk.firstReply.${r.unit}`, { n: num(r.n) }, r.n) : null })
 const closable = computed(() => !!ticket.value && !['solved', 'closed'].includes(ticket.value.status) && session.can('platform.desk.reply'))
 const modes = computed(() => [{ id: 'reply', label: t('desk.reply') }, { id: 'note', label: t('desk.note') }])
 const panel = ref(false)

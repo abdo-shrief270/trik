@@ -74,7 +74,8 @@ function stop(c: BillingCoupon) {
 }
 const shownPlans = computed(() => w.plans.value.filter((p) => p.key !== 'trial').map((p) => ({ key: p.key, name: w.plan(p.key) })))
 const planName = w.plan
-const duration = (c: BillingCoupon) => (c.duration === 'repeating' ? t('billing.coupons.repeatingN', { n: n(c.duration_months ?? 0) }) : te(`billing.coupons.durations.${c.duration}`) ? t(`billing.coupons.durations.${c.duration}`) : c.duration)
+const used = computed(() => coupons.value.reduce((s, c) => s + c.used_count, 0))
+const duration = (c: BillingCoupon) => (c.duration === 'repeating' ? t('billing.coupons.repeatingN', { n: n(c.duration_months ?? 0) }, c.duration_months ?? 0) : te(`billing.coupons.durations.${c.duration}`) ? t(`billing.coupons.durations.${c.duration}`) : c.duration)
 const filters = reactive({ q: '', state: '', plan: '' })
 const states = computed(() => (['active', 'stopped', 'expired', 'usedUp'] as const).map((s) => ({ value: s, label: t(`billing.coupons.state.${s}`) })))
 const planOptions = computed(() => shownPlans.value.map((p) => ({ value: p.key, label: p.name })))
@@ -103,7 +104,7 @@ function created(c: BillingCoupon) {
       <UiSearchField v-model="filters.q" class="w-full md:w-72" :label="t('billing.coupons.search')" :placeholder="t('billing.coupons.search')" />
       <HqFilter v-model="filters.state" :label="t('billing.coupons.stateLabel')" :options="states" />
       <HqFilter v-if="planOptions.length" v-model="filters.plan" :label="t('billing.plan')" :options="planOptions" />
-      <template v-if="coupons.length" #end>{{ t('billing.coupons.countLine', { n: n(coupons.length), active: n(coupons.filter((c) => couponState(c) === 'active').length), uses: n(coupons.reduce((s, c) => s + c.used_count, 0)) }) }}</template>
+      <template v-if="coupons.length" #end>{{ t('billing.coupons.countLine', { n: n(coupons.length), active: n(coupons.filter((c) => couponState(c) === 'active').length), used: t('billing.coupons.usedN', { n: n(used) }, used) }, coupons.length) }}</template>
     </HqFilterBar>
     <div class="flex flex-col gap-4 pb-5">
       <div class="min-w-0">

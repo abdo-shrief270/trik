@@ -44,7 +44,7 @@ final class TicketPresenter
             ];
             if ($staff) {
                 $out['author_email'] = $e->email !== null ? (string) $e->email : null;
-                $out['data'] = (array) json_decode((string) $e->data, true);
+                $out['data'] = (object) json_decode((string) $e->data, true);
             }
 
             return $out;

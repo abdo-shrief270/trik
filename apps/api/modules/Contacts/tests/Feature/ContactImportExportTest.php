@@ -85,6 +85,7 @@ it('imports contacts once per phone, fills blanks, and overwrites only when aske
     expect($list)->toHaveCount(3)->and($list[0]['status'])->toBe('done');
     $timeline = inboxAs($this->h)->getJson('/v1/contacts/'.$mona->id.'/timeline')->json('data');
     expect(array_column($timeline, 'type'))->toContain('contact_imported');
+    inboxAs($this->h)->getJson('/v1/contacts/'.$mona->id.'/timeline')->assertDontSee('"data":[]', false); // a map without entries is {}
     expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $this->ws)->where('action', 'contacts.import_applied')->count()))->toBe(3);
 });
 
@@ -100,7 +101,7 @@ it('queues a big import and reports it when done', function (): void {
     $r = importCsv($this->h, $csv)->assertStatus(202)->json('data');
 
     // the sync queue ran it after commit
-    $done = inboxAs($this->h)->getJson('/v1/contacts/imports')->json('data.0');
+    $done = inboxAs($this->h)->getJson('/v1/contacts/imports')->assertDontSee('"attributes":[]', false)->json('data.0');
     expect($done['id'])->toBe($r['id'])->and($done['status'])->toBe('done')->and($done['created'])->toBe(30)
         ->and(Storage::disk('local')->allFiles())->toBe([])
         // #555: when it was sent and finished, and how far it got

@@ -11,6 +11,7 @@
 import { WorkspaceSwitcher } from '#components'
 
 const session = useSessionStore()
+useShopClock()
 const { t } = useI18n()
 const route = useRoute()
 const toast = useToast()

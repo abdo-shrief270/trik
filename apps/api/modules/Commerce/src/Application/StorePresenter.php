@@ -67,7 +67,7 @@ final class StorePresenter
             'installed_at' => $store->installed_at?->toIso8601String(),
             'uninstalled_at' => $store->uninstalled_at?->toIso8601String(),
             'last_webhook_at' => $store->last_webhook_at?->toIso8601String(),
-            'settings' => $store->effectiveSettings(),
+            'settings' => (object) $store->effectiveSettings(), // {} for a platform without settings
             'health' => [
                 'last_sync_at' => $store->last_sync_at?->toIso8601String(),
                 'last_error' => $store->last_error,

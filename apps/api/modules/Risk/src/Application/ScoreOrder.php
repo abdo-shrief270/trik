@@ -63,6 +63,7 @@ final class ScoreOrder
             addressDeliverable: $address === null || $address->isDeliverable(),
             addressFlagged: false,
             hour: (int) now()->setTimezone($this->locale->timezone($this->tenant->require()))->format('G'),
+            currency: $this->locale->get($this->tenant->require())['currency'],
         );
 
         return ['score' => $this->scorer->score($input, $settings->riskWeights()), 'input' => $input, 'threshold' => $settings->threshold];
@@ -96,6 +97,7 @@ final class ScoreOrder
             hour: (int) Carbon::instance($order->placedAt ?? now())->setTimezone($this->locale->timezone($this->tenant->require()))->format('G'),
             addressConfidence: $order->addressFixed ? null : $order->addressConfidence,
             addressLowBelow: AddressNormaliser::lowBelow(),
+            currency: $order->currency,
         );
         $score = $this->scorer->score($input, $settings->riskWeights());
 

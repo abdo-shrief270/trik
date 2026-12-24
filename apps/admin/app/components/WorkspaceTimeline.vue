@@ -57,7 +57,7 @@ const title = (s: { id: string; at: string }) => (s.id === 'month' ? new Intl.Da
             </li>
           </ol>
         </div>
-        <p class="text-caption text-muted">{{ t('timeline.count', { n: num(shown.length) }) }} {{ t('timeline.hint') }}</p>
+        <p class="text-caption text-muted">{{ t('timeline.count', { n: num(shown.length) }, shown.length) }} {{ t('timeline.hint') }}</p>
       </template>
     </section>
     <template #side>
