@@ -208,6 +208,12 @@ final class ConfirmationEngine
      */
     public function confirmedByDeposit(string $orderId): void
     {
+        $this->thank($orderId);
+    }
+
+    /** The shop's "confirmed" reply to an order's customer, outside a run's own answer: only inside the 24-hour window. */
+    private function thank(string $orderId): void
+    {
         $text = trim((string) ConfirmationSettings::current()->confirmed_reply);
         $order = $text === '' ? null : $this->orders->find($orderId);
         if ($order === null) {
@@ -221,6 +227,38 @@ final class ConfirmationEngine
             $this->send->fromNumber($window['number_id'], PhoneNumber::fromString($order->customerPhone), new TextMessage($text));
         } catch (Throwable $e) {
             report($e);
+        }
+    }
+
+    /**
+     * The customer confirmed from the shop's thank-you page (ShopperCodes checked the code, the words and the phone): the
+     * same as tapping Confirm on the message, which may not have gone out yet, or never will (confirmations are off).
+     */
+    public function confirmedInShop(string $orderId, string $fromPhone, string $numberId): void
+    {
+        $order = $this->orders->find($orderId);
+        if ($order === null || ! $order->isCod() || ! $order->status->isPendingConfirmation()) {
+            return; // paid already, or settled: nothing to confirm
+        }
+        $run = ConfirmationRun::query()->where('order_id', $orderId)->lockForUpdate()->first();
+        if ($run !== null) {
+            if ($run->number_id === null) {
+                $run->fill(['number_id' => $numberId])->save(); // the thanks go out from the number they wrote to
+            }
+            $this->reply($run->id, ReplyAction::Confirm, $fromPhone, 'thank_you_page');
+
+            return;
+        }
+        OrderTimeline::add($orderId, 'confirmation_reply', null, ['action' => ReplyAction::Confirm->value, 'via' => 'thank_you_page']);
+        try {
+            $result = app(ConfirmOrder::class)->byCustomer($orderId);
+        } catch (Problem $e) {
+            $this->needsPerson($order, $e->problemCode);
+
+            return;
+        }
+        if ($result === 'confirmed') {
+            $this->thank($orderId);
         }
     }
 
@@ -302,10 +340,14 @@ final class ConfirmationEngine
         }
     }
 
-    /** A customer pressed a button on the template. Only the order's own customer counts. */
-    public function reply(string $runId, ReplyAction $action, string $fromPhone): void
+    /**
+     * A customer pressed a button on the template. Only the order's own customer counts.
+     *
+     * @param  string|null  $via  where they said it when it wasn't the button (`thank_you_page`), for the timeline
+     */
+    public function reply(string $runId, ReplyAction $action, string $fromPhone, ?string $via = null): void
     {
-        DB::transaction(function () use ($runId, $action, $fromPhone): void {
+        DB::transaction(function () use ($runId, $action, $fromPhone, $via): void {
             /** @var ConfirmationRun|null $run */
             $run = ConfirmationRun::query()->lockForUpdate()->find($runId);
             $order = $run === null ? null : $this->orders->find($run->order_id);
@@ -333,7 +375,7 @@ final class ConfirmationEngine
                 return; // an option from an old menu
             }
 
-            OrderTimeline::add($order->id, 'confirmation_reply', null, ['action' => $action->value]);
+            OrderTimeline::add($order->id, 'confirmation_reply', null, ['action' => $action->value, ...($via === null ? [] : ['via' => $via])]);
 
             if ($action === ReplyAction::Change) {
                 // what to change (#111): a menu, or straight to a person when that is off
@@ -478,6 +520,18 @@ final class ConfirmationEngine
 
             return 'queued';
         });
+    }
+
+    /**
+     * The open orders whose first message waits for a WhatsApp number (disconnected, or none yet): they go out by
+     * themselves when one is back. At most $limit.
+     *
+     * @return list<string> order ids
+     */
+    public function waitingForNumber(int $limit = 5000): array
+    {
+        return array_values(ConfirmationRun::query()->where('status', RunStatus::Pending)->where('outcome', 'no_number')->orderBy('next_action_at')->limit($limit)
+            ->pluck('order_id')->map(fn (mixed $id): string => (string) $id)->all());
     }
 
     /** The team (or the store) settled the order: stop reminding, stop waiting for an address. */

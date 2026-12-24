@@ -66,7 +66,7 @@ return [
         // selling in chat (WP23): carts, discounts, shipping rates, back-in-stock alerts
         'selling_settings', 'selling_shipping_rates', 'selling_discounts', 'selling_discount_redemptions', 'selling_carts', 'selling_stock_alerts', 'selling_shopper_taps',
         'developer_api_keys', 'developer_api_usage', 'developer_webhook_subscriptions', 'developer_webhook_deliveries', 'developer_otp_codes',
-        'confirmation_settings', 'confirmation_runs', 'confirmation_address_requests', 'confirmation_calls', 'confirmation_attempts', 'confirmation_upsells',
+        'confirmation_settings', 'confirmation_runs', 'confirmation_address_requests', 'confirmation_calls', 'confirmation_attempts', 'confirmation_upsells', 'confirmation_order_codes',
         'payments_deposits', 'payments_accounts', 'payments_links', 'payments_events', 'payments_settings',
         'risk_settings', 'risk_assessments',
         'couriers_settings', 'couriers_shipments', 'couriers_shipment_events', 'couriers_order_messages',

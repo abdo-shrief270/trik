@@ -55,6 +55,32 @@ final class NumberDirectory
     }
 
     /**
+     * The number the store's orders are confirmed from, for a status line: the preferred one, else the first connected one,
+     * else the one disconnected last. Never the test number unless it is the preferred one. Null when there never was one.
+     *
+     * @return array{id: string, connected: bool, phone: string|null, quality: 'good'|'medium'|'low'|null, disconnected_at: string|null, verified: bool}|null
+     */
+    public function standing(?string $preferredId): ?array
+    {
+        $number = $preferredId === null ? null : WhatsAppNumber::query()->whereKey($preferredId)->first();
+        if ($number?->status !== 'active') { // the sender falls back to another connected number too (ConfirmationEngine)
+            $number = WhatsAppNumber::query()->where('status', 'active')->where('is_test', false)->orderBy('created_at')->first() ?? $number
+                ?? WhatsAppNumber::query()->where('is_test', false)->orderByRaw('disconnected_at desc nulls last')->orderByDesc('created_at')->first();
+        }
+
+        return $number === null ? null : [
+            'id' => $number->id,
+            'connected' => $number->status === 'active',
+            'phone' => $number->display_phone_number,
+            'quality' => match (strtoupper((string) $number->quality_rating)) {
+                'GREEN' => 'good', 'YELLOW' => 'medium', 'RED' => 'low', default => null,
+            },
+            'disconnected_at' => $number->status === 'active' ? null : $number->disconnected_at?->toIso8601String(),
+            'verified' => $number->webhook_verified_at !== null,
+        ];
+    }
+
+    /**
      * Each number's default team for new conversations (#267), in the active workspace: number id => team id (or null).
      * One query for the batch; numbers that don't exist here are left out.
      *

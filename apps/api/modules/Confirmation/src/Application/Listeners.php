@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Confirmation\Application;
 
 use App\Support\Tenancy\TenantContext;
+use Modules\Confirmation\Application\Jobs\HandleOrderCode;
 use Modules\Confirmation\Application\Jobs\HandleReply;
 use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
@@ -22,7 +23,7 @@ use Modules\WhatsApp\Domain\MessageStatus;
 /** Wires the engine to orders and to WhatsApp replies (both events arrive inside the workspace). */
 final class Listeners
 {
-    public function __construct(private readonly ConfirmationEngine $engine, private readonly AddressCapture $capture, private readonly ChangeFlow $changes) {}
+    public function __construct(private readonly ConfirmationEngine $engine, private readonly AddressCapture $capture, private readonly ChangeFlow $changes, private readonly ShopperCodes $codes) {}
 
     /** A person approved a customer's change (#111): the customer hears about it, on the queue after commit. */
     public function orderChangeDecided(OrderChangeDecided $event): void
@@ -51,13 +52,16 @@ final class Listeners
     public function messagesLogged(MessagesLogged $event): void
     {
         $inbound = [];
+        $texts = [];
         foreach ($event->messages as $m) {
             if ($m->direction === Direction::Inbound && ($m->type === 'location' || ($m->type === 'text' && ! StopWords::matches($m->preview)))) {
                 $inbound[] = ['message_id' => $m->messageId, 'phone' => $m->contactPhone, 'type' => $m->type];
+                $texts[] = ['phone' => $m->contactPhone, 'text' => $m->type === 'text' ? $m->preview : null];
             }
         }
         $taken = $this->capture->routeReplies(array_map(fn (array $m): array => ['message_id' => $m['message_id'], 'phone' => $m['phone']], $inbound));
         $taken = [...$taken, ...$this->changes->routeReplies($inbound)]; // the words of a change request (#111)
+        $taken = [...$taken, ...$this->codes->confirming($texts)]; // a yes from the shop's thank-you page, not a customer's words
         $this->engine->routeCustomerTexts($inbound, $taken); // any other text stops the ladder's reminders (#194)
     }
 
@@ -97,6 +101,13 @@ final class Listeners
 
         if ($parsed !== null) {
             HandleReply::dispatch($parsed[1], $parsed[0], $event->message->from);
+
+            return;
+        }
+        // "Confirm on WhatsApp" on the shop's thank-you page; a chat link's code is Channels' (the job finds nothing)
+        $code = ShopperCodes::in($event->message->text);
+        if ($code !== null) {
+            HandleOrderCode::dispatch($code, ShopperCodes::fingerprint((string) $event->message->text), $event->message->from, $event->numberId, now()->getTimestamp());
         }
     }
 }

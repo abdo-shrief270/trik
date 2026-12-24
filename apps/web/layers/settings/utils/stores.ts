@@ -34,7 +34,7 @@ const NAMES: Record<string, string> = { shopify: 'Shopify', easyorders: 'EasyOrd
 export const platformName = (p: string | undefined) => NAMES[p ?? ''] ?? (p ?? '')
 
 /** The store API's scopes, in display order. */
-export const KEY_SCOPES = ['orders:write', 'orders:read', 'products:write', 'customers:write', 'carts:write'] as const
+export const KEY_SCOPES = ['orders:write', 'orders:read', 'products:write', 'customers:write', 'carts:write', 'pages:read', 'pages:write'] as const
 
 /** The events a webhook endpoint can receive, in display order. */
 export const WEBHOOK_EVENTS = ['order.created', 'order.status_changed', 'order.address_fixed', 'order.delivery_changed'] as const

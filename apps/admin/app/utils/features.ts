@@ -23,7 +23,7 @@ export const SELLER_VIEWS = ['hidden', 'locked', 'coming_soon'] as const
 /** The areas on screen, in order. A key the API adds later falls in `other`: a feature is never left out of the list. */
 export const FEATURE_AREAS = [
   { id: 'core', features: ['inbox', 'orders', 'contacts', 'billing', 'whatsapp_onboarding', 'media', 'interactive_messages', 'notifications', 'command_bar', 'order_exports'] },
-  { id: 'stores', features: ['commerce', 'commerce_woocommerce', 'commerce_sheets', 'commerce_custom'] },
+  { id: 'stores', features: ['commerce', 'commerce_woocommerce', 'commerce_sheets', 'commerce_custom', 'store_pages'] },
   { id: 'confirmation', features: ['risk', 'risk_actions', 'deposits', 'deposit_links', 'confirmation_ladder', 'call_queue', 'order_checks', 'upsell'] },
   { id: 'delivery', features: ['couriers', 'payment_links', 'customer_pages'] },
   { id: 'growth', features: ['campaigns', 'automations', 'chat_commerce', 'crm'] },

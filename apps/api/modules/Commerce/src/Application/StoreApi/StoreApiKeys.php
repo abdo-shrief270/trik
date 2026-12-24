@@ -19,7 +19,7 @@ use Modules\Workspaces\Application\AuditLog;
  */
 final class StoreApiKeys
 {
-    public const SCOPES = ['orders:write', 'orders:read', 'products:write', 'customers:write', 'carts:write'];
+    public const SCOPES = ['orders:write', 'orders:read', 'products:write', 'customers:write', 'carts:write', 'pages:read', 'pages:write'];
 
     public function __construct(private readonly AuditLog $audit) {}
 

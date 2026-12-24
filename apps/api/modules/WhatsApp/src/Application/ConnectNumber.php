@@ -108,6 +108,7 @@ final class ConnectNumber
                 'display_phone_number' => $displayPhoneNumber,
                 'credentials' => $credentials,
                 'status' => 'active',
+                'disconnected_at' => null,
                 'is_test' => $test,
             ])->save();
 

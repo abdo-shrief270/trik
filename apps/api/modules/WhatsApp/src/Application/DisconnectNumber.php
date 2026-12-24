@@ -19,7 +19,7 @@ final class DisconnectNumber
         $number = WhatsAppNumber::query()->find($numberId) ?? throw Problem::notFound('number-not-found', 'No such number.');
 
         if ($number->status !== 'disconnected') {
-            $number->forceFill(['status' => 'disconnected', 'credentials' => []])->save();
+            $number->forceFill(['status' => 'disconnected', 'credentials' => [], 'disconnected_at' => now()])->save();
         }
 
         return $number;

@@ -28,9 +28,12 @@ const secretValue = computed({ get: () => secret.value?.value ?? null, set: (v) 
 const keyOpen = ref(false)
 const keyName = ref('')
 const keyScopes = ref<Record<string, boolean>>(Object.fromEntries(KEY_SCOPES.map((s) => [s, s.startsWith('orders')])))
+/** What a key can do, where Trik's pages inside the store are on for this workspace; without them the two scopes open nothing. */
+const { enabled: featureOn } = useFeatures()
+const scopeChoices = computed(() => KEY_SCOPES.filter((s) => !s.startsWith('pages:') || featureOn('store_pages')))
 const busy = ref<string | null>(null)
 async function createKey() {
-  const scopes = KEY_SCOPES.filter((s) => keyScopes.value[s])
+  const scopes = scopeChoices.value.filter((s) => keyScopes.value[s])
   if (!keyName.value.trim() || !scopes.length) return
   busy.value = 'key'
   try {
@@ -258,12 +261,12 @@ async function replay(ep: Endpoint, d: Delivery) {
         <UiInput v-model="keyName" :label="t('stores.dev.keyName')" :hint="t('stores.dev.keyNameHint')" maxlength="80" autocomplete="off" />
         <fieldset class="space-y-2">
           <legend class="font-semibold">{{ t('stores.dev.scopes') }}</legend>
-          <UiCheckbox v-for="s in KEY_SCOPES" :key="s" v-model="keyScopes[s]" :label="s" :description="t(`stores.dev.scope.${s.replace(':', '_')}`)" />
+          <UiCheckbox v-for="s in scopeChoices" :key="s" v-model="keyScopes[s]" :label="s" :description="t(`stores.dev.scope.${s.replace(':', '_')}`)" />
         </fieldset>
       </form>
       <template #footer>
         <UiButton variant="secondary" @click="keyOpen = false">{{ t('stores.cancel') }}</UiButton>
-        <UiButton type="submit" form="new-key" :loading="busy === 'key'" :disabled="!keyName.trim() || !KEY_SCOPES.some((s) => keyScopes[s])">{{ t('stores.dev.create') }}</UiButton>
+        <UiButton type="submit" form="new-key" :loading="busy === 'key'" :disabled="!keyName.trim() || !scopeChoices.some((s) => keyScopes[s])">{{ t('stores.dev.create') }}</UiButton>
       </template>
     </UiModal>
 

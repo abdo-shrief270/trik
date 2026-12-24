@@ -23,6 +23,8 @@ tags:
   description: 'Store connectors: Shopify (#332, #116), EasyOrders (#117), WooCommerce (#118), Google Sheets (#120) and custom stores (#121). Orders arrive through webhooks, a backfill or the store API; Trik tells the store what happened.'
 - name: Store API
   description: 'For a seller''s own store or the WooCommerce plugin, with a store API key (#121): push orders, products, customers and carts; read an order''s status. Status changes go back through signed webhooks (`StoreWebhookEvent`). Guide: docs/guides/en/custom-store-api.md.'
+- name: Store pages
+  description: 'Trik''s pages inside the store itself (the WooCommerce plugin, the Shopify app), behind the `store_pages` feature: the day''s numbers, the few settings that matter, each order''s confirmation, and the thank-you page''s WhatsApp link. The caller is the store, never a member.'
 - name: Compliance
   description: 'Privacy requests from store platforms (Shopify''s mandatory customers/data_request, customers/redact and shop/redact webhooks at `POST /webhooks/shopify/compliance`, #333): data exports for the store owner and redaction across modules, recorded in the workspace audit log.'
 - name: Risk
@@ -18286,6 +18288,8 @@ paths:
                     - products:write
                     - customers:write
                     - carts:write
+                    - pages:read
+                    - pages:write
                   minItems: 1
                   uniqueItems: true
       responses:
@@ -18855,6 +18859,8 @@ paths:
                           - products:write
                           - customers:write
                           - carts:write
+                          - pages:read
+                          - pages:write
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -19117,6 +19123,321 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /store-pages/summary:
+    get:
+      operationId: storePagesSummary
+      summary: The store's day, connection and set-up
+      tags:
+      - Store pages
+      security:
+      - storeApiKey: []
+      description: 'For Trik''s page inside the store. The numbers are of the shop''s own day, with the same queries as the app''s reports and board; kept 10 seconds. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      responses:
+        '200':
+          description: The summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorePagesSummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /store-pages/settings:
+    get:
+      operationId: storePagesSettings
+      summary: The confirmation settings a store page shows
+      tags:
+      - Store pages
+      security:
+      - storeApiKey: []
+      description: 'The same settings as Settings › Confirmation, and what Trik writes back to this store. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorePagesSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateStorePagesSettings
+      summary: Change them
+      tags:
+      - Store pages
+      security:
+      - storeApiKey: []
+      description: 'Only the fields sent change; the rules are the app''s own (`PUT /confirmation/settings`). 409 `settings-changed` with the settings now (`current`) when somebody changed them since `expected_revision`. 422 with the errors by field; `template-language-not-approved`. 503 `templates-unavailable` when a new template can''t be checked. In the workspace''s audit log with the channel and who inside the store (`store_pages.settings_changed`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorePagesSettingsChange'
+      responses:
+        '200':
+          description: The settings now
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorePagesSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /store-pages/orders/lookup:
+    post:
+      operationId: storePagesOrders
+      summary: Where the store's orders stand
+      tags:
+      - Store pages
+      security:
+      - storeApiKey: []
+      description: 'For the column of the store''s orders list and the box on an order. One entry per id, in the order asked; an id that isn''t this store''s answers `found: false`, whether Trik knows it or not. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - external_ids
+              properties:
+                external_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  description: The store's own order ids
+                  items:
+                    type: string
+                    maxLength: 50
+                    pattern: ^[A-Za-z0-9._-]+$
+      responses:
+        '200':
+          description: The orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorePagesOrder'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /store-pages/orders/{external_id}/send-again:
+    post:
+      operationId: storePagesSendAgain
+      summary: Send the confirmation again
+      tags:
+      - Store pages
+      security:
+      - storeApiKey: []
+      description: 'By the rules of the board''s reminder. `skipped`: it no longer waits for the customer, was paid online, confirmations are off, or there is no number to send from. At most 3 an hour per order and 120 per store. In the audit log (`store_pages.sent_again`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      parameters:
+      - in: path
+        name: external_id
+        required: true
+        schema:
+          type: string
+          maxLength: 50
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      responses:
+        '202':
+          description: Done, or skipped
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - result
+                    properties:
+                      result:
+                        type: string
+                        enum:
+                        - sent
+                        - started
+                        - skipped
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /store-pages/test-message:
+    post:
+      operationId: storePagesTest
+      summary: Send yourself a test message
+      tags:
+      - Store pages
+      security:
+      - storeApiKey: []
+      description: 'The app''s own test message, to the phone given, from the number confirmations go out from. At most 5 an hour per store. 409 `whatsapp-not-connected`. Finishes the last step of `setup`. In the audit log without the phone (`store_pages.test_sent`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phone
+              properties:
+                phone:
+                  type: string
+                  maxLength: 32
+      responses:
+        '202':
+          description: On its way
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - message_id
+                    - status
+                    - test
+                    properties:
+                      message_id:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                      test:
+                        type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /store-pages/shopper/confirm-link:
+    get:
+      operationId: storePagesConfirmLink
+      summary: The thank-you page's "Confirm on WhatsApp"
+      tags:
+      - Store pages
+      security:
+      - storeApiKey: []
+      description: 'A wa.me link to the shop''s number whose message carries a code for this one order. The answer never says whether the order exists or anything about it. The code works once, for 2 hours, only when the message arrives unchanged and from the order''s own phone; then it counts as a tap on Confirm (a hold, the address, the risk line and a deposit still apply). Asking again gives the same link while it is good. At most 20 an hour per order and 600 a minute per store. 409 `whatsapp-not-connected`. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store''s connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`. A shopper''s credential (scope `shopper:link`) works here and nowhere else.'
+      parameters:
+      - in: query
+        name: order
+        required: true
+        description: The store's own order id
+        schema:
+          type: string
+          maxLength: 50
+      - in: query
+        name: number
+        required: false
+        description: The order number to write in the message
+        schema:
+          type: string
+          maxLength: 32
+      - in: query
+        name: language
+        required: false
+        schema:
+          type: string
+          enum:
+          - ar
+          - en
+          default: ar
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - url
+                    - expires_at
+                    properties:
+                      url:
+                        type: string
+                        examples:
+                        - https://wa.me/201012345678?text=…
+                      expires_at:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /orders/{order}/attempts:
     get:
       operationId: listOrderAttempts
@@ -37347,7 +37668,7 @@ components:
     storeApiKey:
       type: http
       scheme: bearer
-      description: A store API key (`trk_live_…`) created in Settings › Stores for a store. Scoped (`orders:write`, `orders:read`, `products:write`, `customers:write`, `carts:write`), rotatable, revocable; Trik keeps only its SHA-256. Behind the `commerce` feature and the store's connector feature (`commerce_custom`, or `commerce_woocommerce` for the WooCommerce plugin's carts; 404 where off). 423 `workspace-suspended`.
+      description: A store API key (`trk_live_…`) created in Settings › Stores for a store. Scoped (`orders:write`, `orders:read`, `products:write`, `customers:write`, `carts:write`, `pages:read`, `pages:write`), rotatable, revocable; Trik keeps only its SHA-256. Behind the `commerce` feature and the store's connector feature (`commerce_custom`, or `commerce_woocommerce` for the WooCommerce plugin's carts; 404 where off). 423 `workspace-suspended`.
     developerApiKey:
       type: http
       scheme: bearer
@@ -50852,6 +51173,8 @@ components:
             - products:write
             - customers:write
             - carts:write
+            - pages:read
+            - pages:write
         created_at:
           type: string
           format: date-time
@@ -59193,6 +59516,548 @@ components:
       - body
       - link
       - published_at
+    StorePagesWords:
+      type: object
+      description: 'In both languages: show the one of the page.'
+      required:
+      - ar
+      - en
+      properties:
+        ar:
+          type: string
+        en:
+          type: string
+    StorePagesMoney:
+      type: object
+      description: An amount, with the words to show ("EGP 1,420", "1,420 ج.م").
+      required:
+      - amount
+      - currency
+      - text
+      properties:
+        amount:
+          type: integer
+          description: Minor units (piastres)
+        currency:
+          type: string
+        text:
+          $ref: '#/components/schemas/StorePagesWords'
+    StorePagesReason:
+      type: object
+      description: Why an order needs a call.
+      required:
+      - code
+      - label
+      properties:
+        code:
+          type: string
+          description: '`no_reply`, `not_on_whatsapp`, `change_requested`, `send_failed`, `no_number`, `risk_call`…; new codes may come: show `label`.'
+        label:
+          $ref: '#/components/schemas/StorePagesWords'
+    StorePagesSummary:
+      type: object
+      required:
+      - date
+      - timezone
+      - currency
+      - numbers
+      - needs_call
+      - carts
+      - last_order_at
+      - connection
+      - setup
+      - settings_revision
+      - app_url
+      - links
+      properties:
+        date:
+          type: string
+          format: date
+          description: The shop's day the numbers are of
+        timezone:
+          type: string
+        currency:
+          type: string
+        numbers:
+          type: object
+          required:
+          - cod_orders
+          - confirmed
+          - confirmed_without_agent
+          - needs_call
+          - oldest_needs_call_at
+          - cancelled_before_shipping
+          - cancelled_amount
+          properties:
+            cod_orders:
+              type: integer
+              description: Cash-on-delivery orders placed today
+            confirmed:
+              type: integer
+              description: Of those, confirmed or beyond
+            confirmed_without_agent:
+              type: integer
+              description: Of those, confirmed by the customer on WhatsApp
+            needs_call:
+              type: integer
+              description: 'Waiting for a call now, whenever they were placed: the board''s column'
+            oldest_needs_call_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            cancelled_before_shipping:
+              type: integer
+            cancelled_amount:
+              $ref: '#/components/schemas/StorePagesMoney'
+        needs_call:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required:
+            - order_id
+            - external_id
+            - number
+            - customer_name
+            - total
+            - reason
+            properties:
+              order_id:
+                type: string
+                format: uuid
+              external_id:
+                type: string
+                description: The store's own order id
+              number:
+                type: string
+              customer_name:
+                type:
+                - string
+                - 'null'
+              total:
+                $ref: '#/components/schemas/StorePagesMoney'
+              reason:
+                $ref: '#/components/schemas/StorePagesReason'
+        carts:
+          oneOf:
+          - type: object
+            required:
+            - left
+            - recovered
+            properties:
+              left:
+                type: integer
+                description: Carts somebody stopped filling, the last 7 days
+              recovered:
+                type: integer
+                description: Of those, came back and ordered
+          - type: 'null'
+          description: Null for a store that never sent a cart.
+        last_order_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        connection:
+          type: object
+          required:
+          - store
+          - whatsapp
+          - automatic_confirmation
+          - waiting_orders
+          - needs_call_after
+          properties:
+            store:
+              type: object
+              required:
+              - status
+              - last_event_at
+              - last_error
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - connected
+                last_event_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                last_error:
+                  type:
+                  - string
+                  - 'null'
+                  description: The store's last sync error (a stable code), if any
+            whatsapp:
+              type: object
+              required:
+              - status
+              - number
+              - quality
+              - disconnected_at
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - connected
+                  - disconnected
+                  - none
+                number:
+                  type:
+                  - string
+                  - 'null'
+                quality:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - good
+                  - medium
+                  - low
+                  - null
+                disconnected_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                  description: Null when Trik does not know (disconnected before v1.9.0)
+            automatic_confirmation:
+              type: boolean
+            waiting_orders:
+              type: integer
+              description: Orders whose confirmation goes out by itself when a number is back; 0 while one is connected
+            needs_call_after:
+              type: integer
+              description: Minutes after which an unanswered (or unsent) order moves to "Needs a call"
+        setup:
+          type: object
+          description: The four steps of "Get started".
+          required:
+          - store
+          - whatsapp
+          - message
+          - test
+          properties:
+            store:
+              type: boolean
+            whatsapp:
+              type: boolean
+            message:
+              type: boolean
+            test:
+              type: boolean
+        settings_revision:
+          type: string
+          description: The settings' revision now, for a switch on this page (`PUT /store-pages/settings`)
+        app_url:
+          type: string
+        links:
+          type: object
+          description: 'Pages of Trik''s app. No token: Trik asks who they are.'
+          required:
+          - app
+          - needs_call
+          - waiting
+          - whatsapp
+          - confirmation
+          - stores
+          properties:
+            app:
+              type: string
+            needs_call:
+              type: string
+            waiting:
+              type: string
+            whatsapp:
+              type: string
+            confirmation:
+              type: string
+            stores:
+              type: string
+    StorePagesSettings:
+      type: object
+      required:
+      - revision
+      - enabled
+      - template
+      - language
+      - remind_after
+      - needs_call_after
+      - quiet_hours
+      - tag_when_confirmed
+      - cancel_in_store
+      - options
+      properties:
+        revision:
+          type: string
+        enabled:
+          type: boolean
+        template:
+          type:
+          - string
+          - 'null'
+          maxLength: 512
+        language:
+          type: string
+          maxLength: 16
+        remind_after:
+          type:
+          - integer
+          - 'null'
+          minimum: 5
+          maximum: 10080
+          description: 'Minutes after the message; null: no reminder'
+        needs_call_after:
+          type: integer
+          minimum: 5
+          maximum: 60480
+          description: Minutes after the message until a person calls (reminders included, so longer than `remind_after`)
+        quiet_hours:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required:
+            - from
+            - to
+            properties:
+              from:
+                type: string
+                examples:
+                - '22:00'
+              to:
+                type: string
+                examples:
+                - 09:00
+          - type: 'null'
+        tag_when_confirmed:
+          type:
+          - boolean
+          - 'null'
+          description: 'Mark the order in the store when it is confirmed (WooCommerce: its status, cancellations too); null: this platform has no such switch'
+        cancel_in_store:
+          type:
+          - boolean
+          - 'null'
+          description: 'Cancel it in the store when the customer cancels; null: this platform has no such switch'
+        options:
+          type: object
+          required:
+          - templates
+          - remind_after
+          - needs_call_after
+          - quiet_hours
+          properties:
+            templates:
+              type:
+              - array
+              - 'null'
+              description: 'The approved templates with Confirm, Change and Cancel buttons; null: WhatsApp couldn''t be asked just now'
+              items:
+                type: object
+                required:
+                - name
+                - language
+                - body
+                - buttons
+                - label
+                properties:
+                  name:
+                    type: string
+                  language:
+                    type: string
+                  body:
+                    type: string
+                  buttons:
+                    type: array
+                    items:
+                      type: string
+                  label:
+                    $ref: '#/components/schemas/StorePagesWords'
+            remind_after:
+              type: array
+              items:
+                type: integer
+            needs_call_after:
+              type: array
+              items:
+                type: integer
+            quiet_hours:
+              type: boolean
+              description: Whether quiet hours hold reminders back in this workspace
+    StorePagesSettingsChange:
+      type: object
+      additionalProperties: false
+      required:
+      - expected_revision
+      properties:
+        expected_revision:
+          type: string
+          maxLength: 64
+          description: The `revision` the person saw
+        enabled:
+          type: boolean
+        template:
+          type: string
+          maxLength: 512
+        language:
+          type: string
+          maxLength: 16
+        remind_after:
+          type:
+          - integer
+          - 'null'
+          minimum: 5
+          maximum: 10080
+          description: 'Minutes after the message; null: no reminder'
+        needs_call_after:
+          type: integer
+          minimum: 5
+          maximum: 60480
+          description: Minutes after the message until a person calls (reminders included, so longer than `remind_after`)
+        quiet_hours:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required:
+            - from
+            - to
+            properties:
+              from:
+                type: string
+                examples:
+                - '22:00'
+              to:
+                type: string
+                examples:
+                - 09:00
+          - type: 'null'
+        tag_when_confirmed:
+          type: boolean
+          description: 'Mark the order in the store when it is confirmed (WooCommerce: its status, cancellations too); null: this platform has no such switch'
+        cancel_in_store:
+          type: boolean
+          description: 'Cancel it in the store when the customer cancels; null: this platform has no such switch'
+    StorePagesOrder:
+      type: object
+      required:
+      - external_id
+      - found
+      properties:
+        external_id:
+          type: string
+        found:
+          type: boolean
+          description: 'False: Trik has no such order from this store (yet); nothing else is said'
+        order_id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        confirmation:
+          type: object
+          required:
+          - state
+          - tone
+          - label
+          - detail
+          - by
+          - at
+          properties:
+            state:
+              type: string
+              enum:
+              - confirmed
+              - waiting
+              - waiting_deposit
+              - waiting_number
+              - not_asked
+              - needs_call
+              - on_hold
+              - cancelled_by_customer
+              - cancelled
+              - paid_online
+            tone:
+              type: string
+              enum:
+              - confirmed
+              - info
+              - warning
+              - danger
+              - neutral
+              description: '`confirmed` is the lime of "Trik''d ✓", used for nothing else'
+            label:
+              $ref: '#/components/schemas/StorePagesWords'
+            detail:
+              oneOf:
+              - $ref: '#/components/schemas/StorePagesWords'
+              - type: 'null'
+              description: 'Who and when, in the shop''s time zone: "Mona confirmed on WhatsApp, 12:32"'
+            by:
+              type:
+              - string
+              - 'null'
+              enum:
+              - customer
+              - team
+              - store
+              - null
+            at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+        reason:
+          oneOf:
+          - $ref: '#/components/schemas/StorePagesReason'
+          - type: 'null'
+          description: Why it needs a call, while it does
+        risk:
+          oneOf:
+          - type: object
+            required:
+            - band
+            - score
+            - label
+            - detail
+            properties:
+              band:
+                type: string
+                enum:
+                - low
+                - medium
+                - high
+              score:
+                type: integer
+              label:
+                $ref: '#/components/schemas/StorePagesWords'
+              detail:
+                $ref: '#/components/schemas/StorePagesWords'
+          - type: 'null'
+          description: Null where the refusal risk is off, or before the order is scored. `detail` counts only orders of this store.
+        address:
+          type: object
+          required:
+          - state
+          - score
+          - label
+          properties:
+            state:
+              type: string
+              enum:
+              - clear
+              - needs_fix
+            score:
+              type:
+              - integer
+              - 'null'
+            label:
+              $ref: '#/components/schemas/StorePagesWords'
+        chat_url:
+          type: string
+          description: The customer's conversation in Trik, or the order when there is none
+        can_send_again:
+          type: boolean
 webhooks:
   storeOrderChanged:
     post:

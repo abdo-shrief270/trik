@@ -35,16 +35,7 @@ final class ConfirmationStats
             where payment_method = 'cod' and placed_at >= ? and placed_at < ? and confirmed_at is not null and confirmed_at >= placed_at
             SQL, $range);
 
-        // who confirmed: the last move to confirmed per order
-        $channels = DB::select(<<<'SQL'
-            select channel, count(*) as n from (
-                select distinct on (e.order_id) coalesce(e.data->>'channel', 'agent') as channel
-                from orders_events e join orders_orders o on o.id = e.order_id
-                where e.type = 'status_changed' and e.data->>'to' = 'confirmed'
-                  and o.payment_method = 'cod' and o.placed_at >= ? and o.placed_at < ?
-                order by e.order_id, e.created_at desc
-            ) x group by channel
-            SQL, $range);
+        $channels = $this->byChannel($from, $to);
 
         // why cancelled: the last cancellation per order (older ones have no code: "unspecified")
         $reasons = DB::select(<<<'SQL'
@@ -71,7 +62,7 @@ final class ConfirmationStats
                 'p90_minutes' => isset($speed->p90) ? round((float) $speed->p90, 1) : null,
                 'within_hour_share' => $timed > 0 ? round(((int) $speed->within_hour) / $timed, 4) : null,
             ],
-            'by_channel' => (object) collect($channels)->mapWithKeys(fn (stdClass $r): array => [(string) $r->channel => (int) $r->n])->all(), // {} without any, never []
+            'by_channel' => (object) $channels, // {} without any, never []
             'cancellation_reasons' => array_values(array_map(fn (stdClass $r): array => [
                 'code' => in_array($r->reason, $known, true) ? (string) $r->reason : 'other', 'count' => (int) $r->n,
             ], $reasons)),
@@ -79,5 +70,27 @@ final class ConfirmationStats
                 'date' => $d['date'], 'placed' => $d['placed'], 'confirmed' => $d['confirmed'], 'cancelled' => $d['cancelled'], 'median_minutes' => $d['median_confirm_minutes'],
             ], $this->orders->series($from, $to, $timezone)),
         ];
+    }
+
+    /**
+     * Who confirmed: the last move to confirmed per order. `whatsapp` is the customer, without a person.
+     *
+     * @param  OrderScope|null  $scope  one store's orders only
+     * @return array<string, int> channel => orders
+     */
+    public function byChannel(DateTimeInterface $from, DateTimeInterface $to, ?OrderScope $scope = null): array
+    {
+        [$only, $bindings] = $scope?->sql('o') ?? ['true', []];
+        $rows = DB::select(<<<SQL
+            select channel, count(*) as n from (
+                select distinct on (e.order_id) coalesce(e.data->>'channel', 'agent') as channel
+                from orders_events e join orders_orders o on o.id = e.order_id
+                where e.type = 'status_changed' and e.data->>'to' = 'confirmed'
+                  and o.payment_method = 'cod' and o.placed_at >= ? and o.placed_at < ? and {$only}
+                order by e.order_id, e.created_at desc
+            ) x group by channel
+            SQL, [$from->format(DATE_ATOM), $to->format(DATE_ATOM), ...$bindings]);
+
+        return collect($rows)->mapWithKeys(fn (stdClass $r): array => [(string) $r->channel => (int) $r->n])->all();
     }
 }

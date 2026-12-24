@@ -5923,6 +5923,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/store-pages/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The store's day, connection and set-up
+         * @description For Trik's page inside the store. The numbers are of the shop's own day, with the same queries as the app's reports and board; kept 10 seconds. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         */
+        get: operations["storePagesSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-pages/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The confirmation settings a store page shows
+         * @description The same settings as Settings › Confirmation, and what Trik writes back to this store. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         */
+        get: operations["storePagesSettings"];
+        /**
+         * Change them
+         * @description Only the fields sent change; the rules are the app's own (`PUT /confirmation/settings`). 409 `settings-changed` with the settings now (`current`) when somebody changed them since `expected_revision`. 422 with the errors by field; `template-language-not-approved`. 503 `templates-unavailable` when a new template can't be checked. In the workspace's audit log with the channel and who inside the store (`store_pages.settings_changed`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         */
+        put: operations["updateStorePagesSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-pages/orders/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Where the store's orders stand
+         * @description For the column of the store's orders list and the box on an order. One entry per id, in the order asked; an id that isn't this store's answers `found: false`, whether Trik knows it or not. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         */
+        post: operations["storePagesOrders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-pages/orders/{external_id}/send-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the confirmation again
+         * @description By the rules of the board's reminder. `skipped`: it no longer waits for the customer, was paid online, confirmations are off, or there is no number to send from. At most 3 an hour per order and 120 per store. In the audit log (`store_pages.sent_again`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         */
+        post: operations["storePagesSendAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-pages/test-message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send yourself a test message
+         * @description The app's own test message, to the phone given, from the number confirmations go out from. At most 5 an hour per store. 409 `whatsapp-not-connected`. Finishes the last step of `setup`. In the audit log without the phone (`store_pages.test_sent`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         */
+        post: operations["storePagesTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-pages/shopper/confirm-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The thank-you page's "Confirm on WhatsApp"
+         * @description A wa.me link to the shop's number whose message carries a code for this one order. The answer never says whether the order exists or anything about it. The code works once, for 2 hours, only when the message arrives unchanged and from the order's own phone; then it counts as a tap on Confirm (a hold, the address, the risk line and a deposit still apply). Asking again gives the same link while it is good. At most 20 an hour per order and 600 a minute per store. 409 `whatsapp-not-connected`. The caller is a connected store, never a member: a store API key with `pages:read` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`. A shopper's credential (scope `shopper:link`) works here and nowhere else.
+         */
+        get: operations["storePagesConfirmLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/{order}/attempts": {
         parameters: {
             query?: never;
@@ -17185,7 +17309,7 @@ export interface components {
              * @example trk_live_3f9a1c2e
              */
             prefix: string;
-            scopes: ("orders:write" | "orders:read" | "products:write" | "customers:write" | "carts:write")[];
+            scopes: ("orders:write" | "orders:read" | "products:write" | "customers:write" | "carts:write" | "pages:read" | "pages:write")[];
             /** Format: date-time */
             created_at: string;
             /**
@@ -20559,6 +20683,210 @@ export interface components {
             withdrawn_at?: string | null;
             /** @description Staff only. */
             created_by?: string;
+        };
+        /** @description In both languages: show the one of the page. */
+        StorePagesWords: {
+            ar: string;
+            en: string;
+        };
+        /** @description An amount, with the words to show ("EGP 1,420", "1,420 ج.م"). */
+        StorePagesMoney: {
+            /** @description Minor units (piastres) */
+            amount: number;
+            currency: string;
+            text: components["schemas"]["StorePagesWords"];
+        };
+        /** @description Why an order needs a call. */
+        StorePagesReason: {
+            /** @description `no_reply`, `not_on_whatsapp`, `change_requested`, `send_failed`, `no_number`, `risk_call`…; new codes may come: show `label`. */
+            code: string;
+            label: components["schemas"]["StorePagesWords"];
+        };
+        StorePagesSummary: {
+            /**
+             * Format: date
+             * @description The shop's day the numbers are of
+             */
+            date: string;
+            timezone: string;
+            currency: string;
+            numbers: {
+                /** @description Cash-on-delivery orders placed today */
+                cod_orders: number;
+                /** @description Of those, confirmed or beyond */
+                confirmed: number;
+                /** @description Of those, confirmed by the customer on WhatsApp */
+                confirmed_without_agent: number;
+                /** @description Waiting for a call now, whenever they were placed: the board's column */
+                needs_call: number;
+                /** Format: date-time */
+                oldest_needs_call_at: string | null;
+                cancelled_before_shipping: number;
+                cancelled_amount: components["schemas"]["StorePagesMoney"];
+            };
+            needs_call: {
+                /** Format: uuid */
+                order_id: string;
+                /** @description The store's own order id */
+                external_id: string;
+                number: string;
+                customer_name: string | null;
+                total: components["schemas"]["StorePagesMoney"];
+                reason: components["schemas"]["StorePagesReason"];
+            }[];
+            /** @description Null for a store that never sent a cart. */
+            carts: {
+                /** @description Carts somebody stopped filling, the last 7 days */
+                left: number;
+                /** @description Of those, came back and ordered */
+                recovered: number;
+            } | null;
+            /** Format: date-time */
+            last_order_at: string | null;
+            connection: {
+                store: {
+                    /** @enum {string} */
+                    status: "connected";
+                    /** Format: date-time */
+                    last_event_at: string | null;
+                    /** @description The store's last sync error (a stable code), if any */
+                    last_error: string | null;
+                };
+                whatsapp: {
+                    /** @enum {string} */
+                    status: "connected" | "disconnected" | "none";
+                    number: string | null;
+                    /** @enum {string|null} */
+                    quality: "good" | "medium" | "low" | null;
+                    /**
+                     * Format: date-time
+                     * @description Null when Trik does not know (disconnected before v1.9.0)
+                     */
+                    disconnected_at: string | null;
+                };
+                automatic_confirmation: boolean;
+                /** @description Orders whose confirmation goes out by itself when a number is back; 0 while one is connected */
+                waiting_orders: number;
+                /** @description Minutes after which an unanswered (or unsent) order moves to "Needs a call" */
+                needs_call_after: number;
+            };
+            /** @description The four steps of "Get started". */
+            setup: {
+                store: boolean;
+                whatsapp: boolean;
+                message: boolean;
+                test: boolean;
+            };
+            /** @description The settings' revision now, for a switch on this page (`PUT /store-pages/settings`) */
+            settings_revision: string;
+            app_url: string;
+            /** @description Pages of Trik's app. No token: Trik asks who they are. */
+            links: {
+                app: string;
+                needs_call: string;
+                waiting: string;
+                whatsapp: string;
+                confirmation: string;
+                stores: string;
+            };
+        };
+        StorePagesSettings: {
+            revision: string;
+            enabled: boolean;
+            template: string | null;
+            language: string;
+            /** @description Minutes after the message; null: no reminder */
+            remind_after: number | null;
+            /** @description Minutes after the message until a person calls (reminders included, so longer than `remind_after`) */
+            needs_call_after: number;
+            quiet_hours: {
+                /** @example 22:00 */
+                from: string;
+                /** @example 09:00 */
+                to: string;
+            } | null;
+            /** @description Mark the order in the store when it is confirmed (WooCommerce: its status, cancellations too); null: this platform has no such switch */
+            tag_when_confirmed: boolean | null;
+            /** @description Cancel it in the store when the customer cancels; null: this platform has no such switch */
+            cancel_in_store: boolean | null;
+            options: {
+                /** @description The approved templates with Confirm, Change and Cancel buttons; null: WhatsApp couldn't be asked just now */
+                templates: {
+                    name: string;
+                    language: string;
+                    body: string;
+                    buttons: string[];
+                    label: components["schemas"]["StorePagesWords"];
+                }[] | null;
+                remind_after: number[];
+                needs_call_after: number[];
+                /** @description Whether quiet hours hold reminders back in this workspace */
+                quiet_hours: boolean;
+            };
+        };
+        StorePagesSettingsChange: {
+            /** @description The `revision` the person saw */
+            expected_revision: string;
+            enabled?: boolean;
+            template?: string;
+            language?: string;
+            /** @description Minutes after the message; null: no reminder */
+            remind_after?: number | null;
+            /** @description Minutes after the message until a person calls (reminders included, so longer than `remind_after`) */
+            needs_call_after?: number;
+            quiet_hours?: {
+                /** @example 22:00 */
+                from: string;
+                /** @example 09:00 */
+                to: string;
+            } | null;
+            /** @description Mark the order in the store when it is confirmed (WooCommerce: its status, cancellations too); null: this platform has no such switch */
+            tag_when_confirmed?: boolean;
+            /** @description Cancel it in the store when the customer cancels; null: this platform has no such switch */
+            cancel_in_store?: boolean;
+        };
+        StorePagesOrder: {
+            external_id: string;
+            /** @description False: Trik has no such order from this store (yet); nothing else is said */
+            found: boolean;
+            /** Format: uuid */
+            order_id?: string;
+            number?: string;
+            confirmation?: {
+                /** @enum {string} */
+                state: "confirmed" | "waiting" | "waiting_deposit" | "waiting_number" | "not_asked" | "needs_call" | "on_hold" | "cancelled_by_customer" | "cancelled" | "paid_online";
+                /**
+                 * @description `confirmed` is the lime of "Trik'd ✓", used for nothing else
+                 * @enum {string}
+                 */
+                tone: "confirmed" | "info" | "warning" | "danger" | "neutral";
+                label: components["schemas"]["StorePagesWords"];
+                /** @description Who and when, in the shop's time zone: "Mona confirmed on WhatsApp, 12:32" */
+                detail: components["schemas"]["StorePagesWords"] | null;
+                /** @enum {string|null} */
+                by: "customer" | "team" | "store" | null;
+                /** Format: date-time */
+                at: string | null;
+            };
+            /** @description Why it needs a call, while it does */
+            reason?: components["schemas"]["StorePagesReason"] | null;
+            /** @description Null where the refusal risk is off, or before the order is scored. `detail` counts only orders of this store. */
+            risk?: {
+                /** @enum {string} */
+                band: "low" | "medium" | "high";
+                score: number;
+                label: components["schemas"]["StorePagesWords"];
+                detail: components["schemas"]["StorePagesWords"];
+            } | null;
+            address?: {
+                /** @enum {string} */
+                state: "clear" | "needs_fix";
+                score: number | null;
+                label: components["schemas"]["StorePagesWords"];
+            };
+            /** @description The customer's conversation in Trik, or the order when there is none */
+            chat_url?: string;
+            can_send_again?: boolean;
         };
     };
     responses: {
@@ -35426,7 +35754,7 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    scopes: ("orders:write" | "orders:read" | "products:write" | "customers:write" | "carts:write")[];
+                    scopes: ("orders:write" | "orders:read" | "products:write" | "customers:write" | "carts:write" | "pages:read" | "pages:write")[];
                 };
             };
         };
@@ -35830,7 +36158,7 @@ export interface operations {
                                 name?: string | null;
                                 platform?: string;
                             };
-                            scopes: ("orders:write" | "orders:read" | "products:write" | "customers:write" | "carts:write")[];
+                            scopes: ("orders:write" | "orders:read" | "products:write" | "customers:write" | "carts:write" | "pages:read" | "pages:write")[];
                         };
                     };
                 };
@@ -36019,6 +36347,236 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    storePagesSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorePagesSummary"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    storePagesSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorePagesSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateStorePagesSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorePagesSettingsChange"];
+            };
+        };
+        responses: {
+            /** @description The settings now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorePagesSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    storePagesOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The store's own order ids */
+                    external_ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The orders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorePagesOrder"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    storePagesSendAgain: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                external_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done, or skipped */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @enum {string} */
+                            result: "sent" | "started" | "skipped";
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    storePagesTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    phone: string;
+                };
+            };
+        };
+        responses: {
+            /** @description On its way */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            message_id: string;
+                            status: string;
+                            test: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    storePagesConfirmLink: {
+        parameters: {
+            query: {
+                /** @description The store's own order id */
+                order: string;
+                /** @description The order number to write in the message */
+                number?: string;
+                language?: "ar" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @example https://wa.me/201012345678?text=… */
+                            url: string;
+                            /** Format: date-time */
+                            expires_at: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     listOrderAttempts: {

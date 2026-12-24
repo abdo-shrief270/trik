@@ -14,20 +14,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use InvalidArgumentException;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\DisconnectNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\NumberAlerts;
 use Modules\WhatsApp\Application\NumberHealth;
 use Modules\WhatsApp\Application\NumberLimits;
-use Modules\WhatsApp\Application\OnboardNumber;
 use Modules\WhatsApp\Application\ProviderRegistry;
-use Modules\WhatsApp\Application\SendMessage;
-use Modules\WhatsApp\Application\TemplateSendLimit;
+use Modules\WhatsApp\Application\SendTestMessage;
 use Modules\WhatsApp\Application\WebhookUrls;
-use Modules\WhatsApp\Domain\Messages\TextMessage;
-use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\NumberAlert;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -120,26 +115,13 @@ final class NumberController
         return response()->json(['data' => $health->present($model->refresh(), self::userId($request))]);
     }
 
-    /**
-     * Sends a short test message to a phone (the seller's own), to check the number sends and its webhook answers (#48):
-     * the first delivery back marks the webhook verified. The Fake and test numbers simulate that delivery.
-     */
-    public function testMessage(Request $request, string $number, SendMessage $send, OnboardNumber $onboard, TemplateSendLimit $limit): JsonResponse
+    /** A short test message to a phone (the seller's own): SendTestMessage. */
+    public function testMessage(Request $request, string $number, SendTestMessage $test): JsonResponse
     {
         $model = $this->find($number);
         $data = $request->validate(['to' => ['required', 'string', 'max:32']]);
-        try {
-            $to = PhoneNumber::fromString($data['to']);
-        } catch (InvalidArgumentException) {
-            throw Problem::invalid(['to' => ['Not a phone number.']]);
-        }
-        $limit->hit($request);
-        $message = $send->handle($model, $to, new TextMessage('Trik ✓ WhatsApp is connected. · رقم WhatsApp متوصل بـ Trik.'), sentBy: (string) $request->user()?->getAuthIdentifier());
-        if (in_array($model->provider, [Provider::Fake, Provider::Lab], true)) {
-            $onboard->simulateWebhook($model);
-        }
 
-        return response()->json(['data' => ['message_id' => $message->id, 'status' => $message->status->value, 'test' => (bool) $model->is_test]], 202);
+        return response()->json(['data' => $test->handle($model->id, $data['to'], $request, (string) $request->user()?->getAuthIdentifier())], 202);
     }
 
     /**

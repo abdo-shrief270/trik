@@ -38,6 +38,7 @@ use Modules\WhatsApp\Domain\Provider;
  * @property list<string> $policy_flags
  * @property Carbon|null $health_checked_at
  * @property string|null $health_error
+ * @property Carbon|null $disconnected_at when the seller (or Trik) disconnected it; null while connected, and for one disconnected before v1.9.0
  * @property Carbon|null $created_at
  */
 final class WhatsAppNumber extends Model
@@ -62,6 +63,7 @@ final class WhatsAppNumber extends Model
             'policy_flags' => 'array',
             'webhook_verified_at' => 'datetime',
             'health_checked_at' => 'datetime',
+            'disconnected_at' => 'datetime',
         ];
     }
 
