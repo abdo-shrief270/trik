@@ -2,3 +2,6 @@
 # secret is rotated. Each entry says why it is safe.
 # The environment variable's name (not a value) in a README table; the line was reworded in the next commit.
 3941d6806474d3ffffc08b0b029cc11497c37639:apps/api/modules/WhatsApp/README.md:generic-api-key:130
+# The names of two Ansible variables (d360_partner_id, google_sheets_client_id) after the word "tokens" in the v1.8.0
+# release notes, no value; the line was reworded in the next commit.
+34a395e23da568091d14a5aa9a36c874326339e7:docs/releases/v1.8.0.md:generic-api-key:314
