@@ -44,8 +44,8 @@ Every order starts at the **Starting point**, then each rule adds or takes away 
 | **Cancelled before** | Each earlier cancelled order (two counted). | +10 each |
 | **Didn't answer before** | Each earlier order where they never answered the confirmation (two counted). | +10 each |
 | **Received before** | Each earlier delivered order (three counted). | −10 each |
-| **Large order** | Twice your usual order amount or more (half the points at 1.5×). | +15 |
-| **Incomplete address** | The address isn't clear enough to deliver (see [Asking customers for their address](./address-capture.md)). | +15 |
+| **Large order** | Twice your usual order amount or more (half the points at 1.5×). Until you have 20 cash-on-delivery orders, it counts from 3,000 EGP. | +15 |
+| **Incomplete address** | The address isn't clear enough to deliver (see [Asking customers for their address](./address-capture.md)). | +15 (a third of it when little is missing) |
 | **Address flagged** | An agent flagged the address to fix. | +10 |
 | **Late at night** | Placed between midnight and 6 am. | +5 |
 

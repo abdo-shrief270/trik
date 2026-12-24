@@ -30,7 +30,7 @@ confirmation agents edit them; marketers and read-only members only look.
    - **Courier**, when your orders have one;
    - **Address needs fixing**: the orders that can't be confirmed until the address is fixed.
 4. Above the list, **Any date** picks the days, and **Store** shows when your orders come from more than one place.
-5. Choose an order to open its page. **Clear filters** brings the whole list back.
+5. Choose an order to open its page. **Reset** in the side panel brings the whole list back.
 
 ## Add an order taken by phone or chat
 
@@ -80,8 +80,8 @@ If your plan has it, owners and admins see **Export**.
 3. Trik builds the file in the background and emails you a link. It also shows under **Recent exports**: choose
    **Download**.
 
-You can ask for 5 a day, and files are kept for 72 hours. The file has your customers' phone numbers: share it with
-care.
+Your workspace can ask for 5 a day, and files are kept for 72 hours. The file has your customers' phone numbers: share
+it with care.
 
 <a id="change-requests"></a>
 
@@ -96,10 +96,12 @@ saved from the chat. For the items, or anything else, the order shows **Change r
    be. Change **Shipping** and **Discount** if needed. Trik shows **Total now** and
    **Total after the change (estimate)**.
 3. Leave **Tell the customer** on to send the new summary on WhatsApp. If the order is not confirmed yet, the
-   customer confirms it again.
+   customer confirms it again. If it is confirmed and the 24-hour window is closed, nothing goes out: call them.
 4. Choose **Approve and notify** (or **Approve** with the switch off).
 5. If the change can't be done, choose **Reject**, write a **Reason** for your team, then **Reject the change**.
    Nothing is sent: explain to the customer in the chat.
+
+The new items are saved in Trik only. For an order from your store, change them in the store too.
 
 **Earlier requests** lists what was decided before. Approving needs the right to edit orders; telling the customer
 also needs the right to reply in the inbox.

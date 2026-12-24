@@ -17,8 +17,8 @@ The confirmation rules decide what happens to every new cash-on-delivery (COD) o
 
 When the customer taps a button:
 
-- **Confirm** confirms the order (it moves to **Trik'd**). If the address needs fixing, Trik first asks the customer
-  for it in the chat (see [Asking customers for their address](./address-capture.md)).
+- **Confirm** confirms the order (it moves to **Trik'd**). If the address needs fixing, the order goes to
+  **Needs a call** instead, or Trik asks the customer for the address in the chat if you turned that on (below).
 - **Cancel** cancels the order.
 - **Change** asks the customer what they want to change: the address, the items or something else (below).
 
@@ -72,10 +72,11 @@ If your plan has them, the same card also has:
   answers.
 - **Quiet hours**: no reminder goes out between these two times, in your workspace's time zone. A reminder that falls
   inside waits until they end. The first confirmation message still goes out at once.
+- A message that can't be delivered (for example, a number that isn't on WhatsApp) moves the order to **Needs a call**
+  right away, without waiting for the reminders.
 
-A customer can still tap **Confirm** after the order moved to **Needs a call**: it counts. A message that can't be
-delivered (for example, a number that isn't on WhatsApp) also moves the order to a person right away. Every message and
-call is listed on the order page under **Confirmation attempts**, with what the messages cost (an estimate).
+A customer can still tap **Confirm** after the order moved to **Needs a call**: it counts. Every message and call is
+listed on the order page under **Confirmation attempts**, with what the messages cost (an estimate).
 
 <a id="replies"></a>
 
@@ -128,7 +129,7 @@ score you choose, for cash-on-delivery orders that confirmation handles. Leave a
 | Setting | What happens to the order |
 |---|---|
 | **Ask a deposit from** | The message goes out as usual. When the customer taps **Confirm**, Trik asks for a deposit first. |
-| **Call first from** | No WhatsApp message: the order goes straight to the call queue. |
+| **Call first from** | No WhatsApp message: the order goes straight to **Needs a call**, and to the call queue if your plan has it. |
 | **Hold from** | Nothing is sent and the order can't be confirmed until an owner, admin or supervisor taps **Release the hold** on the order. |
 
 When more than one applies, the strongest wins (hold, then call, then deposit). The score is checked again when the
@@ -207,9 +208,10 @@ Check that:
 - **Confirm orders on WhatsApp** is on;
 - the order is cash on delivery (prepaid orders are skipped);
 - the order was placed less than 48 hours before it reached Trik;
+- the customer isn't blocked;
 - the number in **Send from** is still **Connected**.
 
-### Orders land in "Needs a call" with "Message failed: call" or "No WhatsApp: call"
+### Orders land in "Needs a call" with "Message failed: call" or "Not on WhatsApp: call"
 
 The message couldn't be delivered: the phone number may be wrong, not on WhatsApp, or the template was disabled by
 Meta. Call the customer, and check the template status in **Settings** › **WhatsApp**.

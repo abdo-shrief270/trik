@@ -37,7 +37,8 @@ If your workspace has Trik's customer pages, **Tracking link in the messages** l
 This part shows if your plan has couriers. On the same page, under **When a delivery fails**:
 
 1. Turn on **Offer a new delivery day**. When a delivery attempt fails, Trik asks the customer on WhatsApp with three
-   buttons: tomorrow, another day, or fix the address.
+   buttons: tomorrow, another day, or fix the address. Between 10 pm and 9 am the question waits until the morning. A
+   customer who wrote STOP isn't asked.
 2. Choose the **Rescue template** for outside the 24-hour window. It needs three quick-reply buttons.
 3. In **Days offered**, choose how many days the customer can pick from after "another day": 1 to 3.
 4. Choose **Save changes**.

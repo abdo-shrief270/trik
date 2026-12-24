@@ -55,7 +55,7 @@ Under **How did it go?**, choose one result. On a computer, keys **1** to **6** 
 | Result | What happens |
 |---|---|
 | **Confirmed** | The order is confirmed (or, if it waits for a deposit, it stays until the deposit arrives). |
-| **No answer** | The call goes back to the queue and comes back after the time set in **Try again after**. After the last try it closes as **Unreachable**. |
+| **No answer** | The call goes back to the queue and comes back after the time set in **Try again after**. After the last try it closes as **Unreachable**; the order stays in **Needs a call** for you to decide. |
 | **Call back later** | Fill in **Call back at** first (within 14 days). The call comes back then, at the top of the queue. |
 | **Wrong number** | The call closes. Fix the number on the order or cancel it. |
 | **Cancelled** | The order is cancelled. |
@@ -74,7 +74,7 @@ A call you hold for 10 minutes without dialling or recording a result goes back 
 **Settings** › **Confirmation**, in the **Call queue** card at the end of the page:
 
 - **Try again after**: how long a **No answer** call waits before it comes back (30 minutes until you change it).
-- **Tries before "unreachable"**: how many calls before the order is marked unreachable (3 until you change it).
+- **Tries before "unreachable"**: how many unanswered calls before the call closes (3 until you change it).
 - **Worked by**: one team (from **Settings** › **Teams and hours**), or **Anyone who may call**. When a team is
   chosen, only its members (and the people who manage the confirmation rules) see the queue.
 

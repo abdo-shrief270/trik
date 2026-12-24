@@ -36,7 +36,8 @@ yet.
 ## Hand over many orders
 
 1. Open **Orders** and choose **Ship ready orders** (on a phone too). Trik opens the **Trik'd** orders and ticks the
-   ones that have no shipment yet, up to 100.
+   ones on the page that have no shipment yet. The page starts with 50 orders: for more, choose **Load more** and tick
+   them. One handover takes up to 100.
 2. Untick the ones you don't want to ship now.
 3. In the bar above the list, choose the first button. It says how many orders go now, like "Hand 12 to couriers".
 4. Trik books them one by one, and says how many were booked. The ones that failed stay ticked, with the reason.

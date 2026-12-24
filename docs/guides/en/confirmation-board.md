@@ -46,7 +46,7 @@ On a computer the tabs are in the side panel under **Queue**; on a phone they ar
 - **Step**: four small icons for WhatsApp, the reminder, the call and the SMS (green: done; blue: where it stands now;
   red: it didn't work), then where the order is, for example **Confirming**, **Address needs fixing**, or in
   **Needs a call** the reason: **No reply: call**, **Wants a change**, **Message failed: call**,
-  **No WhatsApp: call**.
+  **Not on WhatsApp: call**.
 - **Waiting**: how long it has been waiting. It turns amber after an hour and red after 6 hours.
 
 Choose the order number (or the row) to open the order beside the list (on a phone it comes up from the bottom): the
@@ -181,7 +181,8 @@ A filter hides them. Choose **Clear filters**.
 ### Orders stay in "New"
 
 Confirmation is off, the template isn't chosen, or the orders are prepaid or older than 48 hours. Check
-[Confirmation rules](./confirmation-rules.md).
+[Confirmation rules](./confirmation-rules.md). If the order says **Failed** under **WhatsApp confirmation**, the message
+couldn't be sent: call the customer.
 
 ### "Fix the delivery address before confirming this order."
 

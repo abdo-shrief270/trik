@@ -17,7 +17,7 @@ orders are paid on delivery or in your store.
 
 - Owners, admins and supervisors set up deposits.
 - Owners and admins connect a payment gateway and set the pay-now offer.
-- Supervisors, agents and confirmation agents ask for a deposit, record it, and send links.
+- Everyone above, agents and confirmation agents ask for a deposit, record it, and send links.
 
 <a id="deposits"></a>
 
@@ -34,7 +34,7 @@ A deposit is asked in two ways:
 
 - by itself, at the refusal risk score in **Ask a deposit from**
   ([Confirmation rules](./confirmation-rules.md#risk-actions)), after the customer taps Confirm;
-- by your team: open the order and choose **Ask for a transfer**.
+- by your team: open a cash-on-delivery order that waits for confirmation and choose **Ask for a transfer**.
 
 Trik tells the customer on WhatsApp if the 24-hour window is open, and reminds them halfway to the deadline. If it is
 closed, tell them yourself.
@@ -46,10 +46,14 @@ Until the deposit is settled, the order stays in **Awaiting deposit** and can't 
 1. When the transfer arrives in your account, open the order and choose **Mark received**.
 2. Choose **Paid by**, attach the **Screenshot of the transfer**, and choose **Save**.
 
-The deposit comes off the cash to collect, and the order is confirmed. If the 24-hour window is open, Trik sends the customer
-your **When they confirm** message ([Confirmation rules](./confirmation-rules.md#replies)); if you left it empty, nothing goes
-out. To go on without it, a supervisor, admin or owner
-chooses **Waive** and writes why.
+The deposit comes off the cash to collect, and the order is confirmed (unless it is held or its address needs fixing). If
+the 24-hour window is open, Trik sends the customer your **When they confirm** message
+([Confirmation rules](./confirmation-rules.md#replies)); if you left it empty, nothing goes out.
+
+The new amount is in Trik only. If you ship from your store, change the cash to collect there too, or the courier asks
+for the full amount.
+
+To go on without it, a supervisor, admin or owner chooses **Waive** and writes why. Then confirm the order yourself.
 
 <a id="links"></a>
 
@@ -82,7 +86,7 @@ Under **Pay now instead of cash on delivery**:
 A WhatsApp message with the amount, and your instructions or the link. The link opens the payment company's page. In
 some shops, a page with the shop's name, the order number, the amount and what is left for the courier comes first.
 Card details are typed on the payment company's page only: neither you nor Trik sees them. When a link is paid, the
-order updates by itself.
+order updates by itself in Trik (not in your store: change the cash to collect there if you ship from it).
 
 ## What each status means
 
