@@ -2,7 +2,7 @@
 title: The audit log
 description: See who changed what in your team and settings, and narrow the list to a person, an action or a range of days.
 order: 16
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # The audit log
@@ -57,7 +57,8 @@ fewer days and export again.
 | **Workspace** | The workspace was created; its time zone or currency changed. |
 | **Team** | Someone was invited, joined, was removed or left; a role changed; an invitation was withdrawn. |
 | **Roles** | A custom role was created, changed or deleted. |
-| **Orders** | Orders confirmed, cancelled or reminded in bulk from the confirmation board. |
+| **Customers** | A customer was changed, blocked, flagged or merged; customers were imported or exported; a segment or a deal changed. |
+| **Orders** | Orders confirmed, cancelled, reminded or sent to the call queue in bulk; an orders spreadsheet requested or downloaded. |
 | **Campaigns** | A campaign was created, scheduled, started, finished, cancelled or failed. |
 | **Privacy** | A privacy request arrived; a customer's data was exported, downloaded or erased. |
 | **Stores**, **WhatsApp**, **Inbox**, **Teams and hours**, **Shipping**, **Payments**, **Billing** and the other areas | Their settings changed: a store connected, a number added, a rule edited. |

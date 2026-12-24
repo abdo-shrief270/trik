@@ -2,7 +2,7 @@
 title: Products, stock and selling in chat
 description: Keep your products and their stock in Trik, see who waits for a product to come back, and set up discounts and receipts.
 order: 10.9
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Products, stock and selling in chat
@@ -41,8 +41,19 @@ it back if the order is cancelled. An order your team makes by hand doesn't chan
 In **New order**, choose **Pick from products** and pick what the customer wants. The name, the price and the stock are
 filled in.
 
-**Collections** groups up to 30 products under a name, to filter the list. The inbox has no button yet to send a product
-or a collection to a customer.
+**Collections** groups up to 30 products under a name, to filter the list and to send them together in a chat.
+
+<a id="send"></a>
+
+## Send products in a chat
+
+1. In the **Inbox**, open a WhatsApp chat while the 24-hour window is open.
+2. Choose **Products** under the reply box (on a phone: the **+** button first).
+3. Tick what you want to send, up to 10 products, then choose **Send**. To send a whole collection, choose **Send** next to
+   its name.
+
+One product goes as a card. Several, or a collection, go as a list the customer picks from. Only active products in stock
+are offered. The button shows if your plan has selling in chat and lists in messages.
 
 <a id="stock-alerts"></a>
 
@@ -83,6 +94,10 @@ Delivery fees for these orders are in **Settings** › **Shipping**, under **Shi
 ### "This product comes from your store. Change it there."
 
 Products synced from a store are read-only in Trik.
+
+### "This product has no price or web page to send. Add one on the Products page."
+
+A card needs a price, or a link to the product's page. Add one, then send it again.
 
 ### "back in stock, waiting for them to write"
 

@@ -2,7 +2,7 @@
 title: Real profit per order
 description: Enter what your products and deliveries cost, and see what each order, each product and each day really leaves you.
 order: 12.4
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Real profit per order
@@ -52,14 +52,17 @@ If you pay for something in another currency, choose **Add a rate** under **Exch
 - **Reports** › **Profit**: net profit, return costs, profit per day, **From sales to profit** and **Products by net
   profit**.
 - **Home** › **Profit this month**.
-- An order's page, and the profit column of the orders list.
+- An order's page, the order in a chat, and the **Net profit** column of the orders list.
+
+Until you enter a product cost, all of them show "–" instead of a number: sales without costs are not a profit. Choose the
+"–" or **Add product costs** to enter them.
 
 | The order | What counts |
 |---|---|
 | Delivered | Its total, minus the product and every other cost |
 | Refused at the door | No sale and no product cost, but shipping, the return, ads and messages |
 | Cancelled | Only its share of ads and messages |
-| Still open | What it will leave if it is delivered: an **Estimate** |
+| Still open | What it will leave if it is delivered, marked **est.** |
 
 ## Common problems
 
@@ -67,6 +70,11 @@ If you pay for something in another currency, choose **Add a rate** under **Exch
 
 The order is still open, or a cost is missing. The order's page names what is missing. An empty cost counts as 0, so
 the profit looks higher than it is.
+
+### The profit is "–"
+
+No product of this order, or of this period, has a cost yet. Choose **Add product costs**. A product that really costs
+nothing needs a cost of 0.
 
 ### A product shows as "No product code"
 

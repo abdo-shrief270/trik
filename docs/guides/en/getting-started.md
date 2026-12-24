@@ -2,7 +2,7 @@
 title: Getting started with Trik
 description: Create your account, then follow the setup checklist on Home until Trik confirms your cash-on-delivery orders on WhatsApp.
 order: 1
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Getting started with Trik
@@ -64,7 +64,8 @@ one page, a step at a time: see [Set up step by step](./guided-setup.md).
 3. **Get your confirmation message approved**: WhatsApp needs Meta to approve the message first. See
    [Message templates](./message-templates.md).
 4. **Connect your store**: Shopify and EasyOrders orders arrive by themselves. See
-   [Connect your store](./connect-store.md). No store? You can still add orders by hand (see [Orders](./orders.md)).
+   [Connect your store](./connect-store.md). No store? Choose **I don't have a store** in the
+   [guided setup](./guided-setup.md) and the step is done: you add orders by hand (see [Orders](./orders.md)).
 5. **Turn on order confirmation**: choose the message, the reminder and when to call. See
    [Confirmation rules](./confirmation-rules.md).
 6. **Confirm your first order**: a customer's reply on WhatsApp, or your team from the board. Both count.

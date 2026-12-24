@@ -2,7 +2,7 @@
 title: Confirmation rules
 description: Turn on WhatsApp order confirmation, choose the message, the reminders and when an order moves to "Needs a call", and set the automatic replies.
 order: 5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Confirmation rules
@@ -77,6 +77,8 @@ A customer can still tap **Confirm** after the order moved to **Needs a call**: 
 delivered (for example, a number that isn't on WhatsApp) also moves the order to a person right away. Every message and
 call is listed on the order page under **Confirmation attempts**, with what the messages cost (an estimate).
 
+<a id="replies"></a>
+
 ## Set the automatic replies
 
 Under **Automatic replies**, write the short message Trik sends in the chat right after a tap:
@@ -85,7 +87,8 @@ Under **Automatic replies**, write the short message Trik sends in the chat righ
 - **When they cancel**
 - **When they ask for a change**
 
-Leave a box empty to send nothing. These are plain messages, allowed because the customer's tap opens the 24-hour
+Leave a box empty to send nothing. **When they confirm** also goes out when a paid deposit confirms the order, if the
+customer wrote in the last 24 hours. These are plain messages, allowed because the customer's tap opens the 24-hour
 window.
 
 Choose **Save the rules** when you are done.

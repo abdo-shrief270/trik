@@ -2,7 +2,7 @@
 title: Payment links and deposits
 description: Ask risky customers for a deposit before you ship, send payment links in the chat, and offer to pay now instead of on delivery.
 order: 5.5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Payment links and deposits
@@ -46,7 +46,9 @@ Until the deposit is settled, the order stays in **Awaiting deposit** and can't 
 1. When the transfer arrives in your account, open the order and choose **Mark received**.
 2. Choose **Paid by**, attach the **Screenshot of the transfer**, and choose **Save**.
 
-The deposit comes off the cash to collect, and the order is confirmed. To go on without it, a supervisor, admin or owner
+The deposit comes off the cash to collect, and the order is confirmed. If the 24-hour window is open, Trik sends the customer
+your **When they confirm** message ([Confirmation rules](./confirmation-rules.md#replies)); if you left it empty, nothing goes
+out. To go on without it, a supervisor, admin or owner
 chooses **Waive** and writes why.
 
 <a id="links"></a>

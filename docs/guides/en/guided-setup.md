@@ -2,7 +2,7 @@
 title: Set up step by step
 description: Use the guided setup to connect WhatsApp and your store, turn on confirmation and see your first order confirmed, one step at a time.
 order: 1.5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Set up step by step
@@ -43,7 +43,10 @@ No number ready? Where it is offered, **Create a test number** lets you try ever
    button; some continue in **Settings** › **Stores**.
 3. Approve Trik in your store. The step then shows the store and how its import is going.
 
-No store? Choose **Use Trik with manual orders**. See [Connect your store](./connect-store.md) for each kind of store.
+See [Connect your store](./connect-store.md) for each kind of store.
+
+You don't sell from a store? Choose **I don't have a store**. The step is then done, and your orders are the ones you add or
+make from a chat. **I have a store** brings the choice back, any time.
 
 Once a store is connected, this step shows your first confirmed order the moment the customer confirms it.
 

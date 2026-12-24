@@ -2,7 +2,7 @@
 title: Your account and signing in safely
 description: Change your name, email and password, turn on two-step sign-in, keep your recovery codes, and sign out devices you don't know.
 order: 11.2
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Your account and signing in safely
@@ -22,7 +22,7 @@ Your Trik account is yours alone, whatever your role. Its settings are the first
 
 1. In **Settings** › **Profile**, choose **Change email**.
 2. Type the **New email** and your **Current password**, then choose **Send the link**.
-3. Open the link in the new mailbox. It works for an hour.
+3. Open the link in the new mailbox. It works once, for an hour. The page says **Your email is changed.**
 
 Until you open it, you sign in with the old email. To stop, choose **Cancel the change**.
 
@@ -34,7 +34,10 @@ Until you open it, you sign in with the old email. To stop, choose **Cancel the 
 3. Choose **Change password**. Every other device is signed out.
 
 Forgot it while signed in? Choose **Forgot it? Email me a reset link**. On the sign-in page, choose
-**Forgot your password?**. The link works for 60 minutes.
+**Forgot your password?**. The link works for 60 minutes. A password chosen with the link signs out every device.
+
+Trik emails you each time your password is changed or reset. If it wasn't you, change your mailbox's own password first,
+then choose a new Trik password with **Forgot your password?** and [contact support](./get-support.md).
 
 <a id="two-step"></a>
 
@@ -89,6 +92,11 @@ Wait, then use the newest code or a recovery code.
 ### I lost my phone and my recovery codes
 
 Contact Trik support. A teammate can't do it for you, and support checks who you are first.
+
+### "This link doesn't work."
+
+The link in "Confirm your new email" was used already, or an hour passed. Your email stays as it was. Choose **Open my
+profile** and ask for a new link.
 
 ### "This address can't be used. Try another one."
 

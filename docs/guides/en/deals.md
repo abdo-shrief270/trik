@@ -2,7 +2,7 @@
 title: Deals
 description: Follow a big or wholesale sale stage by stage until you win it or lose it.
 order: 10.7
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Deals
@@ -23,6 +23,8 @@ admins change the stages.
 3. Choose the **Customer**.
 4. Fill in the **Value**, **Close by**, the **Stage** and the **Owner** if you know them.
 5. Choose **Create deal**.
+
+The value is in your workspace's currency (**Settings** › **General**).
 
 ## Move a deal
 

@@ -2,7 +2,7 @@
 title: Notifications
 description: See what needs you under the bell, and choose what Trik tells you about.
 order: 9.6
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Notifications
@@ -20,7 +20,7 @@ notes that mention you, under the title **Mentions**.
 1. On a computer, choose the bell at the bottom of the icon menu. On a phone, choose the bell at the top of the inbox, or
    **More**, then **Notifications**. The number on it is what you haven't read.
 2. Pick a tab: **All**, **Mentions**, **Assigned**, **Orders** or **System**.
-3. Choose a notification. It opens the conversation, order, campaign or template it is about, and is marked read.
+3. Choose a notification. It opens the conversation, order, campaign, template or task it is about, and is marked read.
 
 **Mark all as read** clears the number. **See all** opens the list as a page. Notifications are kept for 30 days.
 
@@ -40,7 +40,10 @@ Some rows have a button, so you can act at once:
 3. Save the page.
 
 An event you untick isn't written for you at all. **Email** and **Phone** are marked **Soon** and can't be ticked yet.
-**Sound** is saved as your choice, but Trik doesn't play a sound today.
+
+Tick **Sound** to hear a short sound while Trik is open. It starts on for conversations assigned to you, mentions and
+tasks. The browser allows it only after you have clicked something on the page. Several notifications together make one
+sound, and with Trik open in several tabs only one plays it.
 
 ## What you can be told about
 
@@ -53,6 +56,7 @@ An event you untick isn't written for you at all. **Email** and **Phone** are ma
 | **A delivery fails** | The courier couldn't hand the order over. |
 | **A deposit is paid** | The order is ready to confirm. |
 | **An order is refused at the door** | The courier is bringing it back. |
+| **A follow-up task is due** | The reminder time of a [task](./tasks.md) that is yours came. |
 | **My campaign finishes** | Every message of a campaign you made went out, or it failed. |
 | **Meta approves a template** | A template you made can be sent from now on. |
 
@@ -63,6 +67,11 @@ You are never told about something you did yourself.
 ### The bell isn't in my menu
 
 Your role can't see the inbox, and your workspace doesn't have notifications yet. Ask an owner.
+
+### I hear no sound
+
+Check that **Sound** is ticked for that event, that you clicked something since the page opened, and that the tab and the
+device are not muted.
 
 ### I got nothing about an order that needs a call
 

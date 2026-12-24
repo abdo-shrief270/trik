@@ -2,7 +2,7 @@
 title: The inbox
 description: Answer your customers' WhatsApp chats as a team, with search, notes and mentions, quick replies, tags, snooze, bulk actions, templates and orders from the chat.
 order: 9
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # The inbox
@@ -93,9 +93,10 @@ Under the reply box are the reply tools (on a phone, choose **+**):
 
 - **Quick replies**: insert a saved text, or type **/** in the reply box. See [Quick replies](./quick-replies.md);
 - **Order**: make an order for this customer ([below](./inbox.md#create-order));
-- **Attach a file**, **Suggest a reply** and **Payment link** show only where your workspace has them. A file is checked
-  for viruses before it is sent, a suggested reply is a draft that is never sent for you, and a payment link asks the
-  customer for what is left on the order ([Payments](./payments.md)).
+- **Attach a file**, **Suggest a reply**, **Products** and **Payment link** show only where your workspace has them. A file
+  is checked for viruses before it is sent, a suggested reply is a draft that is never sent for you, **Products** sends one
+  or more of your products ([Products](./products.md#send)), and a payment link asks the customer for what is left on the
+  order ([Payments](./payments.md)).
 
 <a id="collision"></a>
 

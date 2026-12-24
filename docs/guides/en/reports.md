@@ -2,7 +2,7 @@
 title: Reports
 description: See how your business is doing today, this week and this month, follow orders from placed to delivered, and check your team and your campaigns.
 order: 12.3
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Reports
@@ -122,7 +122,7 @@ Where your plan has them, the buttons at the top also open **Live now** ([See th
 
 1. Open **Reports** › **Campaigns**.
 2. Choose the period. Every campaign started in it is listed with **Sent**, **Delivered**, **Read** and **Cost**.
-   With many campaigns, load more: the totals count only the ones on the page.
+   The totals count the whole period, also when the list shows only the newest ones.
 3. Choose a campaign. Its results open beside the list (on a phone, under its line).
 
 The results show **Orders**, **Order value**, **Cost** and **Cost per order**, then **How far it got**: **Sent**,

@@ -114,7 +114,9 @@ Egyptian Arabic too; the older ones write the rest in clear Modern Standard Arab
 | Label (courier) | بوليصة / بوالص | Not "ملصق" |
 | Delivery rescue | إنقاذ التوصيل | The action on a row: انقذها |
 | Coaching notes / Checklist (quality) | ملاحظات التدريب / قايمة مراجعة | |
-| AI agent (settings page) | المساعد الذكي | Settings › Features still says "الوكيل الذكي" |
+| AI agent (answers customers) | المساعد الذكي للعملاء | Decided 2026-12-24. Not "الوكيل الذكي". Its settings page is "المساعد الذكي" |
+| AI assistant (the team's, in the inbox) | المساعد الذكي في صندوق الرسائل | |
+| Plan | خطة / الخطط | Decided 2026-12-24. Not "باقة"; the orders in it: "طلبات الخطة"; over it: "زيادة عن الخطة" |
 | Coming soon / Tell me | قريب / بلّغني | |
 | Payments (settings page) | المدفوعات | |
 | Create order (from a chat) | اعمل طلب | |

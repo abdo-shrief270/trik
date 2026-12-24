@@ -2,7 +2,7 @@
 title: Customers
 description: Read a customer's profile and value, flag or block a customer, merge duplicates, add your own fields, and import or export your contacts.
 order: 10.5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Customers
@@ -138,8 +138,8 @@ and moves the other one's orders, chats, notes and tasks to it. Trik never merge
 
 **Duplicates** shows if your plan has it, for owners, admins and supervisors. Until then it isn't in the menu.
 
-1. Open **Customers** › **Duplicates**. Trik compares phone numbers, emails and full names. Choose **Scan again** to look
-   for new pairs; they show after a few minutes.
+1. Open **Customers** › **Duplicates**. Trik compares phone numbers, emails and full names, and looks again every
+   night when your customers changed. Choose **Scan again** to look now; new pairs show on the page after a few minutes.
 2. Under **Same person?**, check the two customers. The table shows each field and what it will be **After merging**.
 3. The one marked **Keeps the profile** keeps its number and what your team typed, and takes what it is missing from the
    other. Choose **Swap** to keep the other one.

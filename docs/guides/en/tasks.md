@@ -2,7 +2,7 @@
 title: Follow-up tasks
 description: Write down who to call back or what to send, with a time and an owner, so no customer is forgotten.
 order: 10.8
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Follow-up tasks
@@ -42,8 +42,10 @@ You ticked the wrong one? Open **Done** and choose the circle again, or **Open i
 Open the task and change its **Title**, **Notes**, **Due** or **Owner**, then save. **Cancel task** takes it off the list
 and keeps it under **Cancelled**.
 
-**Remind me** keeps a separate time next to the task in the list. Trik doesn't send you a message or a notification at
-that time today, so check the **Overdue** and **Today** groups during the day.
+**Remind me** is when Trik tells you about the task. Leave it empty to be told at the due time. If Trik is open then, a
+message with the task's title shows on the screen, and **Open** takes you to it. If your workspace has
+[notifications](./notifications.md), it also waits under the bell. Only the task's owner is told, once; a new time tells
+them again.
 
 ## See other people's tasks
 

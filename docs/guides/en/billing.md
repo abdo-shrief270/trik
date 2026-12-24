@@ -2,7 +2,7 @@
 title: Billing
 description: Read your plan and this month's orders, choose or change a plan, pay invoices, export your data and cancel.
 order: 18
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Billing
@@ -27,6 +27,8 @@ card **Your plan** shows how many days are left and the day the trial ends.
 
 - Choose a plan during the trial and nothing is charged that day: the plan starts when the trial ends, and the first
   invoice comes then. To pay at once instead, tick **Start now and end the trial** when you confirm.
+- If you leave the payment page without paying, the trial goes on. The plan you chose last starts when the trial ends, and
+  a discount code you typed is used on that first invoice.
 - Trik emails the owners 3 days and 1 day before the trial ends, and when it ends.
 
 ### What happens when the trial ends without a plan

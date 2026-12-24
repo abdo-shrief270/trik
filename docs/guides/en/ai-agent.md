@@ -2,7 +2,7 @@
 title: The AI assistant and agent
 description: Get suggested replies in a chat, or let an AI agent answer customers on WhatsApp from your own shop's facts, within limits you set.
 order: 15.7
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # The AI assistant and agent
@@ -11,8 +11,8 @@ updated: 2026-12-23
 
 There are two separate features, and your plan may have one, both or neither:
 
-- Suggested replies write a draft for a person on your team. Trik never sends it by itself.
-- The AI agent answers customers by itself on WhatsApp, and hands the chat to your team when it should.
+- **AI assistant in the inbox** is for your team: it writes a suggested reply as a draft. Trik never sends it by itself.
+- **AI agent** answers customers by itself on WhatsApp, and hands the chat to your team when it should.
 
 Until they are on, the chat has no **Suggest a reply** button, and **Settings** has no **AI agent** page or marks it
 locked or coming soon. See [What is on in your workspace](./features.md).

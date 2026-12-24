@@ -2,7 +2,7 @@
 title: The Trik developer API
 description: Connect your own systems, Zapier, Make or n8n to Trik with an API key, send WhatsApp messages and login codes, and receive signed webhooks when something happens.
 order: 4.6
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # The Trik developer API
@@ -14,7 +14,7 @@ workspace:
 
 - read and change customers, conversations and orders, read templates, campaigns and reports;
 - send a WhatsApp message or an approved template to a customer;
-- send a one-time login code over WhatsApp (or SMS) and check the code the customer types;
+- send a one-time login code over WhatsApp and check the code the customer types;
 - receive a signed webhook when an order, a conversation, a customer, a campaign or an automation changes;
 - show customers where their order is, on your own site, without a login.
 
@@ -179,8 +179,8 @@ curl https://api.trik.chat/v1/public/otp \
 ```
 
 Over WhatsApp, the code goes through an approved template in the AUTHENTICATION category (create one in the Template
-library first). With `"channel": "sms"` it goes by SMS. With `"sms_fallback": true`, if WhatsApp can't deliver it, Trik
-sends a new code by SMS. Keep the `id` from the answer, then check what the customer typed:
+library first). Trik has no SMS provider yet: `"channel": "sms"` answers 409 `sms-unavailable`, and `"sms_fallback": true` is
+accepted but changes nothing. Keep the `id` from the answer, then check what the customer typed:
 
 ```bash
 curl https://api.trik.chat/v1/public/otp/$CODE_ID/verify \
@@ -289,6 +289,7 @@ Errors come as `application/problem+json` with a `code` that never changes:
 | 403 | key-suspended | The member who made the key left the workspace: make a new key. |
 | 404 | | The developer API (or the part of Trik you call, such as campaigns or reports) isn't on for this workspace, or the thing isn't in it. |
 | 409 | window-closed, opted-out, quiet-hours, message-budget-reached, contact-blocked | Trik won't send this message: see Send a WhatsApp message. |
+| 409 | sms-unavailable | Codes can't go by SMS yet: send this one on WhatsApp. |
 | 422 | unknown-fields, invalid-phone, code-incorrect | The body is wrong: `errors` or `detail` says what. |
 | 429 | rate-limited, monthly-quota-exceeded, otp-too-soon, otp-phone-limit | Too many requests: wait `Retry-After` seconds. |
 

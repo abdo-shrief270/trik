@@ -2,7 +2,7 @@
 title: Refusal risk
 description: How Trik scores each cash-on-delivery order for the chance it is refused at the door, and how to tune the rules and the flag line.
 order: 8
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Refusal risk
@@ -28,6 +28,9 @@ or coming soon, it isn't on for your workspace yet: ask [Trik support](./get-sup
 - In the board's side panel, under **Refusal risk**: tick **High**, **Medium** or **Low** to see only those orders. Each
   one shows how many orders it holds.
 - On **New order**, in **Before you create it**: an estimate while you type, once there is a phone and an amount.
+
+**High**, **Medium** and **Low** mean the same on every screen, **Home** and the call queue included: they follow your own
+flag line.
 
 ## How the score is made
 

@@ -2,7 +2,7 @@
 title: واجهة تريك البرمجية للمطوّرين
 description: اربط أنظمتك أو Zapier أو Make أو n8n بتريك بمفتاح API، وأرسل رسائل WhatsApp ورموز الدخول، واستقبل webhooks موقّعة عندما يحدث شيء.
 order: 4.6
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # واجهة تريك البرمجية للمطوّرين
@@ -13,7 +13,7 @@ updated: 2026-12-23
 
 - قراءة العملاء والمحادثات والطلبات وتعديلها، وقراءة القوالب والحملات والتقارير؛
 - إرسال رسالة WhatsApp أو قالب معتمد إلى عميل؛
-- إرسال رمز دخول لمرة واحدة على WhatsApp (أو برسالة SMS) والتحقق من الرمز الذي يكتبه العميل؛
+- إرسال رمز دخول لمرة واحدة على WhatsApp والتحقق من الرمز الذي يكتبه العميل؛
 - استقبال webhook موقّع عندما يتغير طلب أو محادثة أو عميل أو حملة أو أتمتة؛
 - عرض مكان الطلب للعميل على موقعك أنت، بدون تسجيل دخول.
 
@@ -174,8 +174,8 @@ curl https://api.trik.chat/v1/public/otp \
   -d '{"to": "+201012345678", "template": {"name": "login_code", "language": "ar"}, "sms_fallback": true}'
 ```
 
-على WhatsApp يُرسل الرمز من خلال قالب معتمد من فئة AUTHENTICATION (أنشئه أولًا من مكتبة القوالب). ومع `"channel": "sms"`
-يُرسل برسالة SMS. ومع `"sms_fallback": true`، إذا لم يستطع WhatsApp توصيله، يرسل تريك رمزًا جديدًا برسالة SMS. احتفظ بالـ
+على WhatsApp يُرسل الرمز من خلال قالب معتمد من فئة AUTHENTICATION (أنشئه أولًا من مكتبة القوالب). ليس لدى
+تريك مزوّد SMS بعد: `"channel": "sms"` يرد بـ 409 `sms-unavailable`، و`"sms_fallback": true` مقبول لكنه لا يغيّر شيئًا. احتفظ بالـ
 `id` من الرد، ثم تحقق مما كتبه العميل:
 
 ```bash
@@ -283,6 +283,7 @@ function trik_verify(string $rawBody, string $ts, string $signature, string $sec
 | 403 | key-suspended | العضو الذي أنشأ المفتاح خرج من مساحة العمل: أنشئ مفتاحًا جديدًا. |
 | 404 | | الواجهة (أو الجزء الذي تطلبه من تريك، مثل الحملات أو التقارير) غير مفعّلة لمساحة العمل، أو الشيء المطلوب ليس فيها. |
 | 409 | window-closed وopted-out وquiet-hours وmessage-budget-reached وcontact-blocked | تريك لن يرسل هذه الرسالة: راجع «أرسل رسالة WhatsApp». |
+| 409 | sms-unavailable | الرموز لا تُرسل برسالة SMS بعد: أرسل هذا الرمز على WhatsApp. |
 | 422 | unknown-fields وinvalid-phone وcode-incorrect | الطلب فيه خطأ: `errors` أو `detail` يوضح ما هو. |
 | 429 | rate-limited وmonthly-quota-exceeded وotp-too-soon وotp-phone-limit | طلبات كثيرة: انتظر عدد الثواني في `Retry-After`. |
 

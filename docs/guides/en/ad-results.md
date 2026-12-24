@@ -2,7 +2,7 @@
 title: What your ads bring
 description: Bring in what you spend on ads, and see which ad started chats, which chats became orders, and what was delivered.
 order: 12.45
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # What your ads bring
@@ -19,7 +19,8 @@ its page says why it is off.
 
 ## Bring in what you spend
 
-You can connect an ad account, or import a file.
+You can connect an ad account, or import a file. If the page says **Connecting ad accounts isn't available yet. Import the
+spend from a CSV.**, there is no connect button: [import a file](#import) for now.
 
 ### Connect an ad account
 
@@ -31,6 +32,8 @@ You can connect an ad account, or import a file.
 
 Trik only reads the spend. It never changes your ads. It reads again every 6 hours, or when you choose **Sync now**. You
 can connect 20 accounts.
+
+<a id="import"></a>
 
 ### Import a file
 
