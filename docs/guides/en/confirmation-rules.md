@@ -18,7 +18,7 @@ The confirmation rules decide what happens to every new cash-on-delivery (COD) o
 When the customer taps a button:
 
 - **Confirm** confirms the order (it moves to **Trik'd**), once it passes your checks, in this order: it isn't on hold and
-  its address is good; its [risk score](#risk-actions) doesn't ask for a call or a hold; its deposit is paid. If the address
+  its address is good; its [risk score](./confirmation-rules.md#risk-actions) doesn't ask for a call or a hold; its deposit is paid. If the address
   needs fixing, the order goes to **Needs a call** instead, or Trik asks the customer for the address in the chat if you
   turned that on (below).
 - **Cancel** cancels the order.

@@ -57,6 +57,8 @@ describe('links to the guides', () => {
     for (const locale of ['ar', 'en']) {
       for (const slug of slugs(locale)) {
         const text = readFileSync(join(guides, locale, `${slug}.md`), 'utf8')
+        // the Help Center's build wants the file in the link, also for a section of the same guide: ./orders.md#export
+        for (const [link] of text.matchAll(/\]\(#[^)]*\)/g)) broken.push(`${locale}/${slug}: ${link}`)
         for (const [, to, anchor] of text.matchAll(/\]\(\.\/([a-z0-9-]+)\.md(?:#([^)]+))?\)/g)) {
           if (!slugs(locale).includes(to!)) broken.push(`${locale}/${slug}: ${to}`)
           // explicit anchors only: a heading's own words may change
