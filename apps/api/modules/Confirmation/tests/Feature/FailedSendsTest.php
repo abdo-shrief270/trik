@@ -18,6 +18,7 @@ use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Tests\Fixtures\CloudApi;
+use Modules\Workspaces\Application\SandboxWorkspaces;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
 /*
@@ -217,6 +218,7 @@ it("moves the System Lab's clock past a message that is still queued", function 
     $run = failOrder($this->ws);
     failSent($this->ws, $run, 'wamid.F9');
     app(TenantContext::class)->run($this->ws, fn () => Catalog::table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]));
+    app()->forgetInstance(SandboxWorkspaces::class); // it remembers "not a sandbox"
     $state = inWs($this->ws, function () use ($run): ?array {
         app(LabSetup::class)->fastForward($run->order_id); // the reminder, queued a moment ago
 
