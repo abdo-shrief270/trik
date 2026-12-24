@@ -144,6 +144,12 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   there at once, also where `confirmation_ladder` is off. When the shop's own number, account or template is the trouble,
   the reminder stays the next try, and an order no message reached says `send_failed`, not "no reply" (which also counted
   against the customer's refusal risk). A reminder waits for a message that is still being sent.
+- **Found in review:** a second tap on Confirm no longer gets an order past the call its risk asked for; a customer who
+  taps Confirm after an agent asked for their address is confirmed when it arrives (the order waited for ever); a call
+  that asks for the deposit stops the reminders to confirm; a first message that waited for a number keeps to the quiet
+  hours; a message lost in the queue counts as "not sent", not as "no reply"; tapping twice on an order the team
+  confirmed is thanked once; "No WhatsApp: call" says it is the shop's number that is off; HQ's timeline still counts
+  these orders; the System Lab's "no answer" journey works with a real queue.
 - Home's setup checklist leaves out a step whose feature is off (the stores in production), so it can be finished; the
   older WhatsApp page asks before it deletes a template; "Ask the owner" comes back after its week; the assignment
   history has words for `backlog` and `branch`; a template customers reported is no longer offered for editing; texts
@@ -155,8 +161,7 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 - **Billing:** a payment on a replaced invoice, or over what was left on one, becomes credit. A code that no invoice used can be
   typed again (it is given back once); a code for another plan or in another currency is refused with its reason, not dropped
   silently. A trial reopened in Trik HQ bills the plan the seller chose last.
-- **"Forgot password" tells nobody who has an account:** the same answer, in the same time, for every address (v1.7.0 told by its
-  time). A reset no longer fails when the queue is down.
+- **"Forgot password" tells nobody who has an account:** the same answer, in the same time, for every address. A reset no longer fails when the queue is down.
 - **Amounts wait for the shop's currency.** When it can't be read, or takes too long, the amount fields say so and offer a retry;
   they fell back to EGP's two decimals, ten times off for a KWD shop. An add-on's price takes Arabic digits and refuses decimals
   its currency doesn't have.

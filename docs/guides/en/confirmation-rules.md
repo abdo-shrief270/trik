@@ -73,7 +73,7 @@ If your plan has them, the same card also has:
   reminders stop and the order moves to **Needs a call** (and to the [call queue](./call-queue.md)), so a person
   answers.
 - **Quiet hours**: no reminder goes out between these two times, in your workspace's time zone. A reminder that falls
-  inside waits until they end. The first confirmation message still goes out at once.
+  inside waits until they end. The first confirmation message of a new order still goes out at once.
 
 When a message can't be sent, no order is forgotten:
 
@@ -82,10 +82,12 @@ When a message can't be sent, no order is forgotten:
 - Your own number, account or template is the reason: the reminder tries again. An order that no message reached moves to
   **Needs a call** at the usual time, with **Message failed: call**, and it doesn't count against the customer in the refusal
   risk.
-- No WhatsApp number is connected: Trik tries every 30 minutes, and sends the message by itself once a number is back.
-  At the time an unanswered order would move, it goes to **Needs a call** with **No WhatsApp: call**.
+- No WhatsApp number is connected: Trik tries every 30 minutes, and sends the message by itself once a number is back
+  (after your quiet hours, if you set them). At the time an unanswered order would move, it goes to **Needs a call** with
+  **Your number is off: call**.
 
-A customer can still tap **Confirm** after the order moved to **Needs a call**: it counts. Every message and call is
+A customer can still tap **Confirm** after the order moved to **Needs a call**: it counts. Only an order
+your [risk line](./confirmation-rules.md#risk-actions) sent to a call stays there until your team calls, or sends a reminder. Every message and call is
 listed on the order page under **Confirmation attempts**, with what the messages cost (an estimate).
 
 <a id="replies"></a>
@@ -231,7 +233,7 @@ Check that:
 once, it is your number, your account with Meta or the template: check them in **Settings** › **WhatsApp**. Call the
 customers meanwhile.
 
-### Many orders say "No WhatsApp: call"
+### Many orders say "Your number is off: call"
 
 No WhatsApp number was connected when it was time to write to them. Connect it in **Settings** › **WhatsApp**, then tick the
 orders on the board and choose **Send reminder**.

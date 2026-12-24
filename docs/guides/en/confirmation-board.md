@@ -46,7 +46,7 @@ On a computer the tabs are in the side panel under **Queue**; on a phone they ar
 - **Step**: four small icons for WhatsApp, the reminder, the call and the SMS (green: done; blue: where it stands now;
   red: it didn't work), then where the order is, for example **Confirming**, **Address needs fixing**, or in
   **Needs a call** the reason: **No reply: call**, **Wants a change**, **Message failed: call**,
-  **Not on WhatsApp: call**, **No WhatsApp: call** (no number of yours was connected).
+  **Not on WhatsApp: call**, **Your number is off: call** (no WhatsApp number of yours was connected).
 - **Waiting**: how long it has been waiting. It turns amber after an hour and red after 6 hours.
 
 Choose the order number (or the row) to open the order beside the list (on a phone it comes up from the bottom): the
