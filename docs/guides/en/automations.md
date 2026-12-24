@@ -2,7 +2,7 @@
 title: Automations
 description: Let Trik send a message, add a tag or hand a chat to your team by itself when something happens.
 order: 15.2
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Automations
@@ -23,7 +23,8 @@ menu on a computer, and under **More** on a phone.
 A recipe is a ready automation in Arabic and English: thank the customer after they confirm, remind them of a cart, send
 a shipping update, ask for a review, answer common questions.
 
-1. Open **Automations** and find the recipes under **Recipe library**.
+1. Open **Automations** and find the recipes under **Recipe library**. Before your first automation, the page opens on
+   them, under **Start with a recipe**.
 2. Each one says if it needs a template. A template has to be approved before you publish
    ([Message templates](./message-templates.md)).
 3. Choose **Use recipe** (**Use** in the short list). It opens as a draft. Nothing runs yet.

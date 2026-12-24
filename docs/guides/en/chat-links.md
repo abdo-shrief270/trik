@@ -2,7 +2,7 @@
 title: Chat links, QR codes and the website button
 description: Make links and QR codes that open a WhatsApp chat with your number, add a chat button to your website, and see where each conversation came from.
 order: 15.5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Chat links, QR codes and the website button
@@ -57,7 +57,7 @@ The list shows for each link (search it, or filter it by where you posted it):
 | **Visitors** | Different people among those clicks, counted per day. |
 | **Conversations** | Customers who sent the message with the link's reference. |
 | **Orders** | Orders those customers placed within 7 days of their first message. |
-| **Delivered revenue** | The total of those orders that were delivered (cash on delivery collected). |
+| **Delivered revenue** | The total of those orders that were delivered. |
 
 An order counts for one source only: the newest one before the order, within 7 days. If a customer came from a link
 and then received a campaign message, the order counts for the campaign.

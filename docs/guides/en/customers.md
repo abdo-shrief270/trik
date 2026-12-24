@@ -99,7 +99,7 @@ A flag warns your team wherever the customer shows: in the inbox and on the prof
 
 | Flag | Meaning |
 |---|---|
-| **Refuses orders** | The customer refused 2 orders or more, or half of their finished orders. |
+| **Refuses orders** | The customer refused 2 orders or more, or half of their finished orders once they have 2 or more. |
 | **High-risk order** | An open order of theirs is at or above your refusal-risk line (see [Refusal risk](./refusal-risk.md)). |
 | **Flagged by the team** | Someone on your team added it, with a reason. |
 
@@ -157,8 +157,8 @@ You can also start from one customer: **Possible duplicate** on the profile, the
 1. In **Duplicates**, find the merge under **Recent merges**.
 2. Choose **Undo**, then **Undo the merge**. The other customer comes back with their orders, chat and consent.
 
-You have 24 hours. A merge can't be undone once the kept customer was merged again, or wrote in a new conversation
-since.
+You have 24 hours. A merge can't be undone once the kept customer was merged again, or the customer wrote in a new
+conversation since.
 
 <a id="custom-fields"></a>
 
@@ -183,7 +183,7 @@ key to see them again.
 2. Choose a CSV file (up to 5 MB and 50,000 rows) and choose **Check the file**. Nothing is saved yet.
 3. Read **Columns Trik recognised**, the first rows and **Rows Trik will skip** (you can download those rows).
 4. Tick **Replace existing names, emails and fields with the file's values** only if the file is more correct than
-   what your team typed. Without it, the file only fills what is empty.
+   what your team typed (owners and admins). Without it, the file only fills what is empty.
 5. If these customers agreed to marketing messages, tick **These customers agreed to receive marketing messages**
    and the proof statement under it (owners, admins and marketers, where Campaigns is on).
 6. Choose the import button (it says how many contacts it will add). A file over 2,000 contacts is finished in the
@@ -233,7 +233,7 @@ anything. Save the file as CSV in UTF-8; Excel's Arabic CSV works too.
    with **Ready**: choose **Download**.
 
 The file is a CSV that opens in Excel and Google Sheets, with one column per custom field. Files are kept for 72
-hours, and you can ask for 5 a day. Someone who sees phone numbers partly hidden gets them hidden in the file too.
+hours, and a workspace can ask for 5 a day. Someone who sees phone numbers partly hidden gets them hidden in the file too.
 
 ## What each status means
 

@@ -2,7 +2,7 @@
 title: Customer segments
 description: Group customers by rules, such as VIPs or people who haven't ordered in 90 days, and send a campaign to the group.
 order: 10.6
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Customer segments
@@ -49,7 +49,7 @@ A search is not part of the segment, only the filters are.
 
 1. Open the segment. If you changed it, save it first.
 2. Under **Use this segment**, choose **Start a campaign**. The new campaign opens with this segment as its
-   **Audience**.
+   **Audience**. The button shows if your workspace has campaigns and your role creates them.
 
 Only customers in the segment who may receive the message get it. The list is fixed when the campaign starts.
 

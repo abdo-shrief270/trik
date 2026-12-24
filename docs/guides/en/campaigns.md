@@ -2,7 +2,7 @@
 title: Campaigns and consent
 description: Send one approved WhatsApp template to every customer who may receive it, and keep the record of who agreed.
 order: 15
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Campaigns and consent
@@ -61,8 +61,8 @@ in again by an import. Uploading the same file twice changes nothing.
 2. Under **Messaging consent**, choose **Record opt-in**, tick the confirmation and choose **Record opt-in** again.
 3. To stop campaigns for this customer, choose **Opt out**.
 
-**Show history** lists every change, who made it and when. Agents and supervisors can see consent; owners,
-admins and marketers change it.
+**Show history** lists every change, how it was recorded (by the team, from an import, or by the customer writing STOP)
+and when. Agents and supervisors can see consent; owners, admins and marketers change it.
 
 ## Create and send a campaign
 
@@ -103,9 +103,9 @@ was already used up, a campaign you send now is scheduled for when the limit sta
 ## Follow and cancel a campaign
 
 Open the campaign from **Campaigns** (the side panel filters the list by status). **How far the messages got** shows
-**Sent**, **Delivered**, **Read** and **Replied** out of every customer in the campaign, and the numbers update by
-themselves. **Failed to send** gives the reasons, how many customers each one stopped, and what to do. Where your
-workspace has reports, **Results and cost** opens the orders and the cost of the campaign.
+**Sent**, **Delivered** and **Read** out of every customer in the campaign, and the numbers update by themselves.
+**Failed to send** gives the reasons, how many customers each one stopped, and what to do. Where your workspace has
+reports, **Replied** shows too, and **Results and cost** opens the orders and the cost of the campaign.
 
 **Cancel campaign** stops a draft, a scheduled campaign or one that is sending. Messages still waiting are not sent;
 messages already sent stay sent.
@@ -141,13 +141,14 @@ budget, or send to fewer customers (see [WhatsApp costs and budget](./costs-and-
 
 ### "The remaining parts stopped"
 
-A later part couldn't go out: the WhatsApp number was disconnected, the template was no longer approved, or the daily
-limit became 0. The parts already sent stay sent. Fix that, then create a new campaign for the rest.
+A later part couldn't go out: the WhatsApp number was disconnected, the template was no longer approved, the daily limit
+became 0, or your WhatsApp budget stopped it. The parts already sent stay sent. Fix that, then create a new campaign for
+the rest.
 
 ### "This campaign didn't start"
 
 The page gives the reason: the daily limit was 0, the template was no longer approved, the WhatsApp number was
-disconnected, or nobody could receive it. Fix that, then create the campaign again.
+disconnected, your WhatsApp budget was spent, or nobody could receive it. Fix that, then create the campaign again.
 
 ### A template is missing from the list
 

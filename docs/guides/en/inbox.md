@@ -195,9 +195,9 @@ opens again as soon as the customer writes.
 
 At the top of the chat:
 
-- **Take it**: you own the conversation from now on.
-- The owner menu (it shows the teammate's name or **Unassigned**; owners, admins and supervisors): pick a teammate, or
-  **Unassign**.
+- **Take it** (agents): you own the conversation from now on.
+- The owner menu (it shows the teammate's name or **Unassigned**; owners, admins and supervisors): pick **You** or a
+  teammate, or **Unassign**.
 - **Close**: the conversation is done. It moves to **Closed**. A new message from the customer reopens it by itself.
 - **Reopen**: opens a closed conversation again.
 
@@ -255,7 +255,7 @@ their conversation, so you can reply first.
 | **Paid reply** | The number's free messages for the month are used, so WhatsApp bills this reply. |
 | **Flagged** | The customer has a risk flag. |
 | **Queued** / **Sending** / **Sent** / **Delivered** / **Read** | Where your message is. |
-| **Not sent** | WhatsApp refused it. Choose **Try again**, or **Discard**. |
+| **Not sent** | It didn't reach the customer. If the message never left Trik it has **Try again** and **Discard**; without them, WhatsApp refused it. |
 
 ## Common problems
 
@@ -299,8 +299,8 @@ The customer wrote. A new message always brings a snoozed conversation back.
 
 ### A message shows "Not sent"
 
-The customer's number may not be on WhatsApp, or the number was disconnected. Choose **Try again** once; if it fails
-again, call the customer.
+The customer's number may not be on WhatsApp, or the number was disconnected. If the message has **Try again**, choose
+it once. If it fails again, or has no **Try again**, call the customer.
 
 ## Related guides
 
