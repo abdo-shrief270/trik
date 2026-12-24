@@ -213,7 +213,7 @@ const checks = computed(() => {
               <HqFact :label="t('rel.setBy')"><HqPerson :name="picked.change.created_by" plain /></HqFact>
               <HqFact v-if="picked.change.reason" :label="t('actions.reason')"><span dir="auto">“{{ picked.change.reason }}”</span></HqFact>
             </template>
-            <template v-if="feature"><HqFact :label="t('rel.hasNow')" :value="t('ff.onOf', { n: w.num(feature.on), w: w.num(feature.workspaces) })" /><HqFact :label="t('rel.othersSee')" :value="t(`ff.viewLong.${feature.seller_view}`)" /></template>
+            <template v-if="feature"><HqFact :label="t('rel.hasNow')" :value="t('ff.onOf', { n: w.num(feature.on), w: w.num(feature.workspaces) }, feature.workspaces ?? 0)" /><HqFact :label="t('rel.othersSee')" :value="t(`ff.viewLong.${feature.seller_view}`)" /></template>
           </HqFacts>
           <UiSkeleton v-if="!feature && !featureFailed" class="mt-2 h-4 w-32" />
         </UiEndPanelSection>

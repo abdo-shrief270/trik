@@ -57,9 +57,10 @@ export function humanPercent(ratio: number): string {
 
 /**
  * One fact of a reading: an i18n key under `health.alerts.fact` and its values, already formatted for the language.
+ * `count` picks the form of the noun ("1 job", "2 jobs").
  * `code` is a name to print as code (a task, a queue), left to right; `items` is a list of such names.
  */
-export type OpsFact = { key: string; params: Record<string, string>; code?: string; items?: string[] }
+export type OpsFact = { key: string; params: Record<string, string>; count?: number; code?: string; items?: string[] }
 
 /** The reasons the watch gives for a source it couldn't read, in HQ's words (others, an error class, print as code). */
 const UNREADABLE = { 'maxmemory is not set': 'noMaxmemory', 'backups.json is missing or unreadable': 'noBackupStatus', 'no reading': 'noReading' } as const
@@ -82,9 +83,9 @@ export function alertFacts(a: Pick<OpsAlert, 'family' | 'reading' | 'reason' | '
   }
   if (a.family === 'queue_lag') {
     if (r.oldest_seconds != null) facts.push({ key: 'oldestJob', params: { age: age(r.oldest_seconds) } })
-    if (r.pending != null) facts.push({ key: 'pendingJobs', params: { n: n(r.pending) } })
+    if (r.pending != null) facts.push({ key: 'pendingJobs', params: { n: n(r.pending) }, count: r.pending })
   } else if (a.family === 'webhooks_backlog') {
-    if (r.pending != null) facts.push({ key: r.capped ? 'deliveriesCapped' : 'deliveries', params: { n: n(r.pending) } })
+    if (r.pending != null) facts.push({ key: r.capped ? 'deliveriesCapped' : 'deliveries', params: { n: n(r.pending) }, count: r.pending })
     if (r.oldest_seconds != null) facts.push({ key: 'oldestDelivery', params: { age: age(r.oldest_seconds) } })
     for (const s of r.by_source ?? []) {
       if (s.pending <= 0) continue

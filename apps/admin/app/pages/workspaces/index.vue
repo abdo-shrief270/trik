@@ -37,7 +37,7 @@ const planOptions = computed(() => [...w.plans.value.filter((p) => p.key !== 'tr
 const stateOptions = computed(() => STATES.filter((s) => s !== 'lab').map((s) => ({ value: s, label: t(`workspaces.states.${s}`) })))
 const stateTone = (s: Row['state']) => (({ active: 'ok', trial: 'info', past_due: 'warn', suspended: 'bad', lab: 'warn' } as const)[s as 'active'] ?? 'mute')
 const daysLeft = (iso?: string | null) => (iso ? Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000)) : null)
-const stateWord = (r: Row) => (r.state === 'trial' && daysLeft(r.trial_ends_at) !== null ? t('workspaces.trialLeft', { n: num(daysLeft(r.trial_ends_at)) }) : t(`workspaces.states.${r.state}`))
+const stateWord = (r: Row) => (r.state === 'trial' && daysLeft(r.trial_ends_at) !== null ? t('workspaces.trialLeft', { n: num(daysLeft(r.trial_ends_at)) }, daysLeft(r.trial_ends_at)!) : t(`workspaces.states.${r.state}`))
 const reasons = (r: Row) => r.needs_look.map((x) => t(`workspaces.look.${x}`)).join(t('states.listSep'))
 const columns = computed<HqColumn[]>(() => [
   { id: 'name', label: t('workspaces.nameOwner'), primary: true },
@@ -71,7 +71,7 @@ const no2fa = computed(() => detail.value?.members.filter((m) => !m.two_factor).
 
 <template>
   <UiFrame v-model:aside-open="panel" :title="t('nav.workspaces')" :aside-label="t('workspaces.name')">
-    <template #topbar><HqSub><template v-if="counts.workspaces">{{ t('workspaces.count', { n: num(counts.workspaces) }) }} · </template>{{ t('workspaces.sub') }}</HqSub></template>
+    <template #topbar><HqSub><template v-if="counts.workspaces">{{ t('workspaces.count', { n: num(counts.workspaces) }, counts.workspaces) }} · </template>{{ t('workspaces.sub') }}</HqSub></template>
     <HqFilterBar :label="t('ff.filters')">
       <UiSearchField v-model="q" class="w-full md:w-72" :label="t('workspaces.search')" :placeholder="t('workspaces.searchHint')" @search="load()" />
       <HqFilter v-model="filters.plan" :label="t('billing.plan')" :options="planOptions" />

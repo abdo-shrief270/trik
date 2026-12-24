@@ -30,7 +30,7 @@ const w = useFeatureWords()
     <form class="flex flex-col gap-3" @submit.prevent="emit('save')">
       <UiTextarea v-model="reason" :label="t('actions.reason')" :hint="t('ff.save.reasonHint')" :placeholder="t('pf.why')" :rows="2" :maxlength="500" dir="auto" />
       <UiAlert v-if="error" tone="danger" live="assertive">{{ error }}</UiAlert>
-      <UiButton type="submit" block :loading="saving" :disabled="!canSave">{{ t(total === 1 ? 'pf.saveOne' : 'pf.saveN', { n: w.num(total) }) }}</UiButton>
+      <UiButton type="submit" block :loading="saving" :disabled="!canSave">{{ t('pf.saveN', { n: w.num(total) }, total) }}</UiButton>
       <UiButton variant="secondary" block :disabled="saving" @click="emit('discard')">{{ t('ui.discard') }}</UiButton>
       <p class="flex items-start gap-1.5 text-caption text-muted"><UiIcon name="lock" :size="12" class="mt-[3px] shrink-0" />{{ t('ff.save.wide') }}</p>
     </form>

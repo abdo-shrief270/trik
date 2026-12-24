@@ -18,7 +18,7 @@ const data = ref<Overview | null>(null)
 const failed = ref(false)
 const loading = ref(false)
 const days = ref('7')
-const periods = computed(() => ['7', '14', '30'].map((d) => ({ value: d, label: t('wa.lastDays', { n: d }) })))
+const periods = computed(() => ['7', '14', '30'].map((d) => ({ value: d, label: t('wa.lastDays', { n: d }, Number(d)) })))
 
 let run = 0
 async function load() {
@@ -89,14 +89,14 @@ const reasonTone = (r: string) => (r === 'number_quality_low' ? 'bad' : r === 'p
       <UiErrorState v-else-if="failed && !data" compact :message="t('states.error.overview')" :retrying="loading" @retry="load" />
       <template v-else>
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" :aria-busy="!data || undefined">
-          <UiKpi :label="t('overview.dash.signups')" :value="data ? total(data.signups) : null" :hint="t('wa.lastDays', { n: num(data?.days ?? Number(days)) })" :loading="!data" />
-          <UiKpi :label="t('overview.dash.active')" :value="data ? data.active_7d : null" :hint="data ? t('states.overview.ofWorkspaces', { n: num(data.workspaces) }) : ' '" :loading="!data" />
+          <UiKpi :label="t('overview.dash.signups')" :value="data ? total(data.signups) : null" :hint="t('wa.lastDays', { n: num(data?.days ?? Number(days)) }, data?.days ?? Number(days))" :loading="!data" />
+          <UiKpi :label="t('overview.dash.active')" :value="data ? data.active_7d : null" :hint="data ? t('states.overview.ofWorkspaces', { n: num(data.workspaces) }, data.workspaces) : ' '" :loading="!data" />
           <UiKpi :label="t('overview.dash.connected')" :value="data ? `${num(data.numbers_active)} · ${num(data.stores_active)}` : null" :hint="t('overview.dash.now')" :loading="!data" />
           <UiKpi :label="t('overview.dash.failures')" :value="data ? formatPercent(failRatio, locale) : null" :tone="failRatio > 0.05 ? 'danger' : 'default'" :hint="data ? t('states.overview.failuresHint', { failed: num(data.messages_24h.failed), sent: num(sent) }) : ' '" :loading="!data" />
         </div>
 
         <div class="grid gap-4 lg:grid-cols-2">
-          <HqCard :title="t('overview.dash.orders')" :sub="data ? t('overview.dash.ordersHint', { n: num(total(data.orders)), days: num(data.days) }) : undefined">
+          <HqCard :title="t('overview.dash.orders')" :sub="data ? t('overview.dash.ordersHint', { n: num(total(data.orders)), days: t('ui.dateRange.days', { n: num(data.days) }, data.days) }, total(data.orders)) : undefined">
             <HqBarChart v-if="data" :title="t('overview.dash.orders')" :series="orderSeries" :points="orderPoints" :empty-text="t('states.overview.noOrders')" />
             <UiSkeleton v-else class="h-52 w-full" />
           </HqCard>

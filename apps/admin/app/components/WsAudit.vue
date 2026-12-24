@@ -38,7 +38,7 @@ async function load(cursor?: string) {
 onMounted(() => load())
 watch([who, days], () => load())
 const sides = computed(() => (['all', 'staff', 'team'] as const).map((s) => ({ id: s, label: t(`wa.who.${s}`) })))
-const periods = computed(() => ['7', '30', '90', '365'].map((d) => ({ value: d, label: t('wa.lastDays', { n: d }) })))
+const periods = computed(() => ['7', '30', '90', '365'].map((d) => ({ value: d, label: t('wa.lastDays', { n: d }, Number(d)) })))
 const facts = (e: Event) => Object.entries(e.data_summary ?? {}).filter(([, v]) => v !== '')
 const KEYS: Record<string, string> = { from: 'wa.fact.from', to: 'wa.fact.to', role: 'states.staff.role', status: 'workspace.state', mode: 'wa.fact.mode', duration: 'wa.fact.duration' }
 const factLabel = (k: string) => (KEYS[k] ? t(KEYS[k]) : k)

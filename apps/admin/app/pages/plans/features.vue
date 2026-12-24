@@ -138,7 +138,7 @@ const names = (keys: string[]) => keys.map(w.name).join(t('states.listSep'))
     <HqFilterBar :label="t('ff.filters')">
       <UiSearchField v-model="filters.q" class="w-full md:w-72" :label="t('ff.search')" :placeholder="t('ff.search')" />
       <HqFilter v-model="filters.area" :label="t('ff.area')" :options="areas" />
-      <template v-if="total" #end><UiChip tone="warn">{{ t(total === 1 ? 'pf.unsavedOne' : 'pf.unsaved', { n: w.num(total) }) }}</UiChip></template>
+      <template v-if="total" #end><UiChip tone="warn">{{ t('pf.unsaved', { n: w.num(total) }, total) }}</UiChip></template>
     </HqFilterBar>
 
     <UiErrorState v-if="failed && !data" :message="t('states.error.list')" :retrying="loading" @retry="load" />
@@ -150,8 +150,8 @@ const names = (keys: string[]) => keys.map(w.name).join(t('states.listSep'))
         <PlanMatrix :plans="plans" :rows="shown" :ticks="ticks" :limits="limits" :invalid="invalid" :may-change="mayChange" @tick="tick" @limit="limit" />
         <p class="text-caption text-muted">{{ t('pf.hint') }}</p>
         <div class="grid gap-4 md:grid-cols-2">
-          <HqCard :title="t('pf.everyone')"><p class="text-caption text-muted">{{ t('pf.everyoneBody', { n: w.num(data.everyone.length) }) }}</p><p v-if="data.everyone.length" class="mt-1.5">{{ names(data.everyone) }}</p></HqCard>
-          <HqCard :title="t('pf.notSold')"><p class="text-caption text-muted">{{ t('pf.notSoldBody', { n: w.num(data.not_sold.length) }) }}</p>
+          <HqCard :title="t('pf.everyone')"><p class="text-caption text-muted">{{ t('pf.everyoneBody', { n: w.num(data.everyone.length) }, data.everyone.length) }}</p><p v-if="data.everyone.length" class="mt-1.5">{{ names(data.everyone) }}</p></HqCard>
+          <HqCard :title="t('pf.notSold')"><p class="text-caption text-muted">{{ t('pf.notSoldBody', { n: w.num(data.not_sold.length) }, data.not_sold.length) }}</p>
             <ul v-if="data.not_sold.length" class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1"><li v-for="k in data.not_sold" :key="k"><NuxtLink :to="`/features/${k}`" class="text-indigo hover:underline">{{ w.name(k) }}</NuxtLink></li></ul></HqCard>
         </div>
         <PlanMatrixSave
