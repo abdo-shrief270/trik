@@ -1,0 +1,22 @@
+{
+    "name": "trik/woocommerce-plugin-tools",
+    "description": "Checks for the WordPress plugin (never shipped with it): coding standards and PHP versions",
+    "type": "project",
+    "license": "MIT",
+    "require-dev": {
+        "phpcompatibility/phpcompatibility-wp": "^2.1",
+        "wp-coding-standards/wpcs": "^3.1"
+    },
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        },
+        "platform": {
+            "php": "8.1"
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "check": "phpcs"
+    }
+}

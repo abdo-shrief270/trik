@@ -22,7 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  * a credential nobody recognises or that doesn't verify (401; repeated failures from one address are 429), a workspace where
  * `store_pages`, `commerce`, `orders` or the store's connector is off (404, before anything about the store is said), a suspended
  * workspace (423), a credential without the route's scope (403), and more than the requests a minute per store and per
- * address (429). Nothing is kept by a browser or a proxy (`Cache-Control: no-store`).
+ * address (429). The one exception is LEAVE: a leaked or unwanted key can always be ended by whoever has it, so neither the
+ * flags, a suspension nor its scopes stand in the way. Nothing is kept by a browser or a proxy (`Cache-Control: no-store`).
  *
  * Usage: `->middleware(AuthenticateStore::class.':'.StoreCaller::READ)`.
  */
@@ -56,24 +57,25 @@ final class AuthenticateStore
             throw self::refused();
         }
         $ws = $caller->workspaceId;
-        foreach (['commerce', 'orders', 'store_pages'] as $needed) { // orders: as the app's board and confirmation settings
+        $leaving = $scope === StoreCaller::LEAVE;
+        foreach ($leaving ? [] : ['commerce', 'orders', 'store_pages'] as $needed) { // orders: as the app's board and confirmation settings
             if (! Features::enabled($needed, $ws)) {
                 throw Problem::notFound();
             }
         }
-        if (WorkspaceStatus::suspended($ws)) {
+        if (! $leaving && WorkspaceStatus::suspended($ws)) {
             throw Problem::make(423, 'workspace-suspended', 'This workspace is suspended.');
         }
 
-        return $this->tenant->run($ws, function () use ($request, $next, $scope, $caller, $ws): Response {
+        return $this->tenant->run($ws, function () use ($request, $next, $scope, $caller, $ws, $leaving): Response {
             $feature = $this->stores->feature($caller->storeId); // the store must be connected now, whatever the resolver said
             if ($feature === false) {
                 throw self::refused();
             }
-            if ($feature !== null && ! Features::enabled($feature, $ws)) {
+            if (! $leaving && $feature !== null && ! Features::enabled($feature, $ws)) {
                 throw Problem::notFound();
             }
-            if (! $caller->can($scope)) {
+            if (! $leaving && ! $caller->can($scope)) {
                 throw Problem::forbidden('insufficient-scope', "This credential doesn't have the {$scope} scope.");
             }
             $scope === StoreCaller::SHOPPER

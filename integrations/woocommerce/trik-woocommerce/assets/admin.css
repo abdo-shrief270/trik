@@ -1,0 +1,451 @@
+/* Trik in the WordPress admin (drawings WC2, WC3, WC4, SH6, XX1). WordPress's own font; logical properties, one file for both directions. */
+.trik {
+	--trik-ink: #1c1a2b;
+	--trik-soft: #5e5a70;
+	--trik-line: #e2e0e9;
+	--trik-hair: #efedf4;
+	--trik-indigo: #4f3bf0;
+	--trik-link: #3a28c9;
+	color: var(--trik-ink);
+	font-size: 14px;
+	line-height: 1.5;
+}
+.trik * {
+	box-sizing: border-box;
+}
+.wrap.trik {
+	max-width: 1180px;
+	margin-block-start: 24px;
+}
+.trik-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-block-end: 18px;
+}
+.trik-title {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+.trik-logo {
+	flex: none;
+}
+.wrap .trik-head h1 {
+	margin: 0;
+	padding: 0;
+	font-size: 21px;
+	font-weight: 650;
+	line-height: 1.35;
+	color: inherit;
+}
+.trik-head p {
+	margin: 0;
+	font-size: 14px;
+	color: var(--trik-soft);
+}
+.trik-card,
+.trik-stat {
+	background: #fff;
+	border: 1px solid var(--trik-line);
+	border-radius: 12px;
+}
+.trik-card {
+	padding: 15px 18px;
+	margin-block-end: 14px;
+}
+.trik-card h2,
+.trik-box h2 {
+	margin: 0 0 8px;
+	padding: 0;
+	font-size: 15px;
+	font-weight: 650;
+	line-height: 1.5;
+	color: inherit;
+}
+.trik-card p {
+	margin: 0;
+	font-size: 14px;
+}
+.trik-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-block-end: 8px;
+}
+.trik-card-head h2 {
+	margin: 0;
+}
+.trik-two {
+	display: grid;
+	grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+.trik-stats {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 12px;
+	margin-block-end: 14px;
+}
+.trik-stat {
+	display: flex;
+	flex-direction: column;
+	min-height: 96px;
+	padding: 12px 15px;
+}
+.trik-stat span {
+	font-size: 13px;
+	color: var(--trik-soft);
+}
+.trik-stat strong {
+	font-size: 25px;
+	font-weight: 700;
+	line-height: 1.35;
+}
+.trik-stat em {
+	font-size: 12.5px;
+	font-style: normal;
+	color: var(--trik-soft);
+}
+.trik-wait {
+	background: linear-gradient(90deg, #fff, #f4f3f8, #fff);
+}
+.trik .trik-good {
+	color: #14633a;
+}
+.trik .trik-bad {
+	color: #b3261e;
+}
+.trik-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 10px 0;
+	border-block-start: 1px solid var(--trik-hair);
+}
+.trik h2 + .trik-row,
+.trik-box > .trik-row:first-child {
+	border-block-start: 0;
+}
+.trik-label {
+	font-weight: 500;
+}
+.trik-end {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 10px;
+	max-width: 60%;
+	text-align: end;
+}
+.trik .trik-sub {
+	font-size: 12.5px;
+	font-weight: 400;
+	color: var(--trik-soft);
+}
+.trik-call {
+	display: grid;
+	grid-template-columns: minmax(64px, auto) minmax(0, 1.3fr) minmax(0, 1fr) 165px;
+	gap: 12px;
+	align-items: center;
+	padding: 10px 0;
+	border-block-start: 1px solid var(--trik-hair);
+}
+.trik-card-head + .trik-call {
+	border-block-start: 0;
+}
+.trik-call .trik-chip {
+	justify-self: start;
+}
+.trik-name {
+	overflow-wrap: anywhere;
+}
+.trik-chip {
+	display: inline-block;
+	max-width: 100%;
+	padding: 2px 9px;
+	border-radius: 6px;
+	background: #ebe9f0;
+	color: #4d495e;
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.5;
+}
+.trik-chip.trik-confirmed {
+	background: #b8f25b;
+	color: #1d3300;
+}
+.trik-chip.trik-ok {
+	background: #dcf3e4;
+	color: #14633a;
+}
+.trik-chip.trik-info {
+	background: #e4e0ff;
+	color: #3a28c9;
+}
+.trik-chip.trik-warning {
+	background: #fdeccb;
+	color: #7c4a03;
+}
+.trik-chip.trik-danger {
+	background: #fde0de;
+	color: #a01c14;
+}
+.trik-none {
+	color: #6b677d;
+}
+.trik .trik-btn {
+	display: inline-block;
+	padding: 7px 15px;
+	border: 1px solid #cbc8d6;
+	border-radius: 8px;
+	background: #fff;
+	color: var(--trik-ink);
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 600;
+	line-height: 1.5;
+	text-align: center;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.trik .trik-btn:hover {
+	background: #f4f3f8;
+}
+.trik .trik-btn.trik-primary {
+	border-color: var(--trik-indigo);
+	background: var(--trik-indigo);
+	color: #fff;
+}
+.trik .trik-btn.trik-primary:hover {
+	background: #3f2cd6;
+}
+.trik .trik-btn[disabled] {
+	opacity: 0.5;
+	cursor: default;
+}
+.trik .trik-link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--trik-link);
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+.trik .trik-link:hover {
+	text-decoration: underline;
+}
+.trik .trik-btn:focus-visible,
+.trik .trik-link:focus-visible,
+.trik .trik-switch:focus-visible {
+	outline: 2px solid var(--trik-indigo);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+.trik-acts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 9px;
+	margin-block-start: 14px;
+}
+.trik p.trik-acts {
+	margin-block-start: 14px;
+}
+.trik-switch {
+	position: relative;
+	flex: none;
+	width: 38px;
+	height: 22px;
+	padding: 3px;
+	border: 0;
+	border-radius: 99px;
+	background: #8b879c;
+	cursor: pointer;
+}
+.trik-switch::after { /* a finger's worth of room */
+	content: "";
+	position: absolute;
+	inset: -11px -3px;
+}
+.trik-switch i {
+	display: block;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: #fff;
+	transition: margin 0.15s;
+}
+.trik-switch[aria-checked="true"] {
+	background: var(--trik-indigo);
+}
+.trik-switch[aria-checked="true"] i {
+	margin-inline-start: 16px;
+}
+.trik-warn {
+	margin-block-end: 16px;
+	padding: 17px 20px;
+	border: 1px solid #f1b8b3;
+	border-radius: 12px;
+	background: #fff1f0;
+}
+.trik-warn strong {
+	font-size: 16px;
+	color: #8f1a12;
+}
+.trik-warn p {
+	margin: 5px 0 12px;
+	font-size: 14px;
+}
+.trik-note {
+	margin-block-end: 14px;
+	padding: 11px 15px;
+	border-radius: 10px;
+}
+.trik-note-danger {
+	background: #fff1f0;
+	color: #8f1a12;
+}
+.trik-note-info {
+	background: #e4e0ff;
+	color: #2b1d99;
+}
+.trik-chat {
+	padding: 12px;
+	border-radius: 10px;
+	background: #ece5dc;
+	font-size: 13.5px;
+}
+.trik-bubble {
+	margin: 8px 0 6px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: #fff;
+}
+.trik-chat > span {
+	display: block;
+	margin-block-start: 5px;
+	padding: 7px;
+	border-radius: 9px;
+	background: #fff;
+	color: #0b6b8a;
+	font-weight: 600;
+	text-align: center;
+}
+.trik-key {
+	margin-block-start: 16px;
+	padding-block-start: 14px;
+	border-block-start: 1px solid var(--trik-hair);
+}
+.trik-key label {
+	display: block;
+	margin-block: 10px 4px;
+	font-weight: 500;
+}
+.trik-key input {
+	width: 100%;
+	max-width: 420px;
+	min-height: 36px;
+	border-radius: 8px;
+}
+.trik-key .trik-btn {
+	margin-block-start: 12px;
+}
+.trik-foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	color: var(--trik-soft);
+	font-size: 13px;
+}
+.trik .trik-said:empty {
+	display: none;
+}
+.trik .trik-said {
+	margin: 10px 0 0;
+}
+.trik-box .trik-label {
+	font-size: 13.5px;
+}
+.trik-box .trik-btn {
+	padding-inline: 9px;
+	font-size: 13px;
+}
+.trik-box .trik-acts {
+	gap: 7px;
+}
+#trik-order .inside {
+	margin-block: 4px 0;
+}
+/* the orders list */
+.wp-list-table .column-trik_confirmation {
+	width: 16ch;
+}
+.trik-col::before {
+	content: "";
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	margin-inline-end: 5px;
+	border-radius: 4px;
+	vertical-align: -3px;
+	background: #4f3bf0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.8 18.2l3.6 3.6 7.2-8.1' stroke='%239b90f6'/%3E%3Cpath d='M10.2 18.2l3.6 3.6 7.1-8.1' stroke='%23d3cefc'/%3E%3Cpath d='M15.6 18.2l3.5 3.6 7.2-8.1' stroke='%23B8F25B'/%3E%3C/svg%3E") center / contain;
+}
+@media screen and (max-width: 782px) {
+	.trik-two {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+	.trik-stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 9px;
+	}
+	.trik-stat {
+		min-height: 0;
+	}
+	.trik-stat strong {
+		font-size: 21px;
+	}
+	.wrap .trik-head h1 {
+		font-size: 18px;
+	}
+	.trik-card {
+		padding: 12px 14px;
+		margin-block-end: 11px;
+	}
+	.trik-call {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		gap: 4px 8px;
+		font-size: 13px;
+	}
+	.trik-call .trik-chip {
+		grid-column: 2 / -1;
+	}
+	.trik-end {
+		max-width: 55%;
+	}
+	/* WordPress folds every column but the first on a phone: the confirmation stays, without opening the row */
+	.wp-list-table tr:not(.inline-edit-row):not(.no-items) td.column-trik_confirmation {
+		display: block !important;
+		padding-block: 0 12px;
+		padding-inline: 76px 10px !important; /* under the order's name */
+		text-align: start;
+	}
+	.wp-list-table tr td.column-trik_confirmation::before {
+		display: none !important;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.trik-switch i {
+		transition: none;
+	}
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Authorization\PermissionGate;
+use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\TestCase;
 use Modules\Identity\Infrastructure\Models\User;
@@ -218,4 +219,27 @@ it('clears a custom role\'s description, and leaves it alone when it isn\'t sent
     $patch(['description' => null])->assertJsonPath('data.description', null);
     $patch(['description' => 'Back'])->assertJsonPath('data.description', 'Back');
     $patch(['description' => ''])->assertJsonPath('data.description', null);
+});
+
+it('reads a custom role in its own workspace only, wherever the check is made', function (): void {
+    $other = ownerWithWorkspace('Other')['workspace'];
+    $role = fn (string $ws, string $name, array $permissions): string => inWs($ws, fn (): string => CustomRole::query()->create(['name' => $name, 'permissions' => $permissions])->id);
+    $member = memberOf($this->ws, WorkspaceRole::Custom, $role($this->ws, 'Reader', ['orders.orders.view']));
+    $astray = memberOf($this->ws, WorkspaceRole::Custom, $role($other, 'Everything there', ['commerce.stores.manage'])); // no screen or endpoint makes this
+    $id = fn (array $m): string => (string) $m['user']->id;
+    $tenant = app(TenantContext::class);
+    $permissions = app(WorkspacePermissions::class);
+    $grants = fn (array $m, ?string $ws = null): ?array => $permissions->access($ws ?? $this->ws, $id($m))?->grants;
+
+    // as a store's callback asks: in no workspace
+    expect($tenant->isActive())->toBeFalse()->and($grants($member))->toBe(['orders.orders.view'])->and($grants($astray))->toBe([])
+        ->and($grants($member, $other))->toBeNull()->and($tenant->isActive())->toBeFalse();
+    // inside another workspace, which is still the active one afterwards
+    $tenant->run($other, function () use ($tenant, $grants, $member, $astray, $other): void {
+        expect($grants($member))->toBe(['orders.orders.view'])->and($grants($astray))->toBe([])->and($tenant->require())->toBe($other);
+    });
+    // and across several (an organization's reports)
+    $tenant->runReadOnly([$this->ws, $other], function () use ($grants, $member, $astray): void {
+        expect($grants($member))->toBe(['orders.orders.view'])->and($grants($astray))->toBe([]);
+    });
 });

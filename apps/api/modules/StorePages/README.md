@@ -35,6 +35,7 @@ and an id nobody has all answer the same `found: false` or 404.
 | POST | `/v1/store-pages/orders/lookup` | `pages:read` | Up to 50 ids: state and words, who and when, reason, risk, address, chat link. A fixed number of queries. No phone, no address text |
 | POST | `/v1/store-pages/orders/{external_id}/send-again` | `pages:write` | `ConfirmationEngine::remindNow`, the board's reminder. `Idempotency-Key`; 3 an hour per order, 120 per store |
 | POST | `/v1/store-pages/test-message` | `pages:write` | `WhatsApp\Application\SendTestMessage`. `Idempotency-Key`; 5 an hour per store |
+| DELETE | `/v1/store-pages/connection` | any store key, also where the pages are off; a store key only | The plugin was disconnected or deleted in WordPress (`Commerce\Application\WooCommerce\PluginConnect`). Any other credential: 403 `store-key-only` |
 | GET | `/v1/store-pages/shopper/confirm-link` | `shopper:link` | See below |
 
 `needs_call_after` is the whole time from the message to the call (reminders included), as shops say it and as the drawing shows;
@@ -67,8 +68,8 @@ the message: `HandleOrderCode` tries again for about 25 minutes.
   an order's own customer, and 5 test messages an hour to any phone (the text is fixed). It can't read phones, addresses, chats or
   another store. It can turn confirmations off: that is in the audit log, and the summary shows it.
 - **Who can make such a key:** a member with `commerce.stores.manage` who may do the same in the app (`pages:read`: orders and the
-  confirmation settings to look at; `pages:write`: confirm orders, manage the confirmation settings and WhatsApp numbers), also to replace one.
-  Whoever makes a key another way (a connect flow) must ask the same.
-- **Revoking:** Settings › Stores › the store › API keys, or disconnecting the store (both at once: every request looks the key up).
+  confirmation settings to look at; `pages:write`: confirm orders, manage the confirmation settings and WhatsApp numbers), also to replace one
+  (`Commerce\Application\StorePages\PagePermissions`). The WordPress plugin's one button asks the same of the member who approves, and again when the code is swapped.
+- **Revoking:** Settings › Stores › the store › API keys, disconnecting the store, or Disconnect in WordPress (all at once: every request looks the key up).
 - **In the workspace's audit log** (no phone, no key): `commerce.page_settings_changed` (which fields), `commerce.page_sent_again`,
   `commerce.page_test_sent`, each with the store, the channel and the actor (the key's prefix, or the platform's user id).

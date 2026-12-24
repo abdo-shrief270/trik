@@ -18070,6 +18070,167 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /commerce/woocommerce/plugin/approve:
+    post:
+      operationId: approveWooCommercePlugin
+      summary: Approve the WordPress plugin that asks to connect
+      tags:
+      - Commerce
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: commerce.stores.manage
+      description: 'Requires `commerce.stores.manage`. The page `{web}/connect/woocommerce` calls it when the seller approves: an authorization code with PKCE, the plugin being the client. Answers the address to send the browser to: `return_url` with a one-time code (`trik_code`, 10 minutes, one try) and the plugin''s own `state` (`trik_state`). `return_url` must be the plugin''s page in the admin of the site that asked (`https://<site>/…/wp-admin/admin.php?page=trik-woocommerce`, nothing else): 422 `invalid-return`. The site''s address is checked as for `connectWooCommerce` (422 `unsafe-url`). The member must also be able to do in the app what the plugin''s key will do, as for a key made by hand (403 `scope-not-allowed`). Nothing is connected yet, and no key is in any address. 10 a minute. 404 where `commerce`, `commerce_woocommerce` or `store_pages` is off.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - site
+              - return_url
+              - state
+              - challenge
+              properties:
+                site:
+                  type: string
+                  maxLength: 255
+                return_url:
+                  type: string
+                  maxLength: 500
+                state:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{32,128}$
+                  maxLength: 128
+                challenge:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                  maxLength: 43
+                  description: base64url(SHA-256(verifier)), without padding
+      responses:
+        '200':
+          description: Where to send the browser
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - redirect_url
+                    properties:
+                      redirect_url:
+                        type: string
+                        format: uri
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /commerce/woocommerce/plugin/connect:
+    post:
+      operationId: connectWooCommercePlugin
+      summary: The shop's server swaps the one-time code for its key
+      tags:
+      - Commerce
+      security: []
+      description: 'Server to server, from the WordPress plugin: nobody is signed in, the code and its verifier are the proof. `consumer_key` / `consumer_secret` are a Read/Write WooCommerce REST key the plugin made for Trik; the store is connected with it as by `connectWooCommerce` (webhooks, products, the last 90 days of orders). The answer has the store API key (`carts:write`, `pages:read`, `pages:write`), once. The key the plugin had before is revoked. A code gets one try: 404 `connect-expired` for a code that is unknown, used, older than 10 minutes, or whose verifier or site is not the one that asked. 403 when the member who approved can no longer connect stores there, 409 `store-connected-elsewhere`. In the audit log (`commerce.plugin_connected`). 20 a minute per address.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - verifier
+              - site
+              - consumer_key
+              - consumer_secret
+              properties:
+                code:
+                  type: string
+                  maxLength: 64
+                verifier:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43,128}$
+                  maxLength: 128
+                site:
+                  type: string
+                  maxLength: 255
+                name:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 120
+                  description: The shop's name
+                consumer_key:
+                  type: string
+                  pattern: ^ck_[a-f0-9]{40}$
+                  maxLength: 43
+                consumer_secret:
+                  type: string
+                  pattern: ^cs_[a-f0-9]{40}$
+                  maxLength: 43
+      responses:
+        '201':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - key
+                    - store
+                    - workspace
+                    properties:
+                      key:
+                        type: string
+                        description: 'Shown once: Trik keeps only its SHA-256'
+                      store:
+                        type: object
+                        required:
+                        - id
+                        - name
+                        properties:
+                          id:
+                            type: string
+                            format: uuid
+                          name:
+                            type:
+                            - string
+                            - 'null'
+                      workspace:
+                        type: object
+                        required:
+                        - name
+                        properties:
+                          name:
+                            type:
+                            - string
+                            - 'null'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /commerce/sheets/connect:
     post:
       operationId: connectGoogleSheets
@@ -19445,6 +19606,36 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /store-pages/connection:
+    delete:
+      operationId: storePagesDisconnect
+      summary: The plugin was disconnected or deleted in WordPress
+      tags:
+      - Store pages
+      security:
+      - storeApiKey: []
+      description: 'The key that calls stops working now. When the plugin had connected the store itself (one button), the store is disconnected too, since the plugin takes its WooCommerce key with it; a store connected by hand stays. Only a store API key may: 403 `store-key-only` for any other credential (a platform''s session is any member of the store''s staff; that store is disconnected in Trik). In the audit log (`commerce.plugin_disconnected`). Whatever the key''s scopes, and also where the pages are off or the workspace is suspended: a key can always be ended. 401 `invalid-store-credential`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - store_disconnected
+                    properties:
+                      store_disconnected:
+                        type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /store-pages/shopper/confirm-link:
     get:
       operationId: storePagesConfirmLink

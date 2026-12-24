@@ -33,6 +33,8 @@ COPY packages/contracts packages/contracts
 COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml apps/web/
 WORKDIR /repo/apps/web
 RUN pnpm install --frozen-lockfile --ignore-scripts
+# The WordPress plugin: its zip is made with the app and served at /downloads/trik-woocommerce.zip.
+COPY integrations/woocommerce /repo/integrations/woocommerce
 COPY apps/web .
 RUN pnpm exec nuxt prepare && pnpm generate
 

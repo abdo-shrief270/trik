@@ -1,0 +1,604 @@
+# Copyright (C) 2026 Trik
+# This file is distributed under the MIT.
+msgid ""
+msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"POT-Creation-Date: \n"
+"Project-Id-Version: Trik for WooCommerce 0.2.0\n"
+"Report-Msgid-Bugs-To: https://trik.chat/help\n"
+"X-Domain: trik-woocommerce\n"
+"X-Generator: WP-CLI 3.0.1\n"
+
+#. Plugin Name of the plugin
+#: trik-woocommerce.php:3
+msgid "Trik for WooCommerce"
+msgstr ""
+
+#. Plugin URI of the plugin
+#: trik-woocommerce.php:4
+msgid "https://trik.chat/help/connect-store"
+msgstr ""
+
+#. Description of the plugin
+#: trik-woocommerce.php:5
+msgid "Confirm cash on delivery orders on WhatsApp before you ship: Trik's day view and each order's confirmation inside WordPress, \"Confirm on WhatsApp\" after checkout, a WhatsApp button, and the carts shoppers left behind."
+msgstr ""
+
+#. Author of the plugin
+#: trik-woocommerce.php:10
+msgid "Trik"
+msgstr ""
+
+#. Author URI of the plugin
+#: trik-woocommerce.php:11
+msgid "https://trik.chat"
+msgstr ""
+
+#: includes/connect.php:51
+msgid "You need to manage WooCommerce to do this."
+msgstr ""
+
+#: includes/connect.php:76
+msgid "Trik connects to shops with a secure address (https) only. Turn on https for your site, then try again."
+msgstr ""
+
+#: includes/connect.php:118
+#: includes/connect.php:148
+msgid "That approval is too old, or was started in another browser. Press Connect to Trik again."
+msgstr ""
+
+#: includes/connect.php:147
+msgid "This shop is connected to another Trik workspace. Disconnect it there first."
+msgstr ""
+
+#: includes/connect.php:149
+msgid "The person who approved can't connect shops to that workspace any more."
+msgstr ""
+
+#: includes/connect.php:150
+msgid "Trik can't be reached right now. Try again in a few minutes."
+msgstr ""
+
+#: includes/connect.php:169
+msgid "Your shop is connected. The orders of the last 90 days are on their way to Trik."
+msgstr ""
+
+#: includes/connect.php:249
+msgid "That is not a Trik store API key."
+msgstr ""
+
+#: includes/connect.php:254
+msgid "To change the address, paste the key again too: a saved key is never sent to a new address."
+msgstr ""
+
+#: includes/connect.php:264
+msgid "Saved."
+msgstr ""
+
+#: includes/connect.php:304
+msgid "Your shop is disconnected from Trik."
+msgstr ""
+
+#: includes/connect.php:306
+msgid "Your shop is disconnected here, but Trik can't be reached. Disconnect it in Trik too: Settings › Stores."
+msgstr ""
+
+#: includes/orders.php:85
+msgid "Not in Trik"
+msgstr ""
+
+#: includes/orders.php:99
+#: includes/orders.php:226
+msgid "Confirmation"
+msgstr ""
+
+#: includes/orders.php:168
+#: includes/page.php:90
+msgid "Asking Trik…"
+msgstr ""
+
+#: includes/orders.php:170
+msgid "Save the order first: it reaches Trik by itself."
+msgstr ""
+
+#: includes/orders.php:219
+#: includes/orders.php:274
+#: includes/page.php:41
+#: includes/page.php:111
+#: includes/page.php:435
+msgid "Trik can't be reached right now"
+msgstr ""
+
+#: includes/orders.php:219
+#: includes/orders.php:273
+msgid "This order isn't in Trik yet. New orders arrive within a minute or two."
+msgstr ""
+
+#: includes/orders.php:220
+#: includes/page.php:128
+msgid "Try again"
+msgstr ""
+
+#: includes/orders.php:234
+msgid "Refusal risk"
+msgstr ""
+
+#: includes/orders.php:239
+msgid "Address"
+msgstr ""
+
+#: includes/orders.php:242
+msgid "Open chat"
+msgstr ""
+
+#: includes/orders.php:245
+msgid "Call"
+msgstr ""
+
+#: includes/orders.php:247
+msgid "Send again"
+msgstr ""
+
+#: includes/orders.php:265
+msgid "Sent again on WhatsApp."
+msgstr ""
+
+#: includes/orders.php:270
+msgid "Not sent: the order is settled, or no WhatsApp number is connected."
+msgstr ""
+
+#: includes/orders.php:271
+msgid "Sent a few times already. Wait an hour, or call."
+msgstr ""
+
+#: includes/orders.php:272
+msgid "This key can't send messages. Connect again from Trik's page."
+msgstr ""
+
+#: includes/page.php:60
+msgid "We use Trik (trik.chat) to confirm orders on WhatsApp. When you type your phone number at checkout we share your name, phone number, email address and cart with Trik, so we can confirm your order or help you complete it."
+msgstr ""
+
+#: includes/page.php:92
+msgid "Turn on JavaScript to see your day here, or open Trik."
+msgstr ""
+
+#: includes/page.php:92
+#: includes/page.php:130
+#: includes/page.php:210
+msgid "Open Trik"
+msgstr ""
+
+#: includes/page.php:107
+msgid "Trik doesn't accept this shop's key any more. Connect again."
+msgstr ""
+
+#: includes/page.php:108
+msgid "This shop's carts still reach Trik. Connect once to see your orders here too."
+msgstr ""
+
+#: includes/page.php:109
+msgid "Trik's page isn't open for your shop yet"
+msgstr ""
+
+#: includes/page.php:109
+msgid "Your shop is still connected and nothing else changed. Your orders and settings are in Trik."
+msgstr ""
+
+#: includes/page.php:110
+msgid "This Trik workspace is paused"
+msgstr ""
+
+#: includes/page.php:110
+msgid "Open Trik to see why and what to do."
+msgstr ""
+
+#: includes/page.php:111
+msgid "Your shop works as usual, and orders reach Trik by themselves when it is back."
+msgstr ""
+
+#: includes/page.php:144
+msgid "Connect your store to Trik"
+msgstr ""
+
+#: includes/page.php:144
+msgid "Confirm cash on delivery orders on WhatsApp before you ship."
+msgstr ""
+
+#: includes/page.php:151
+msgid "You will approve"
+msgstr ""
+
+#: includes/page.php:153
+msgid "Orders"
+msgstr ""
+
+#: includes/page.php:153
+msgid "Read and update"
+msgstr ""
+
+#: includes/page.php:154
+msgid "Products and customers"
+msgstr ""
+
+#: includes/page.php:154
+#: includes/page.php:155
+msgid "Read"
+msgstr ""
+
+#: includes/page.php:155
+#: includes/page.php:278
+msgid "Carts left behind"
+msgstr ""
+
+#: includes/page.php:155
+msgid "Only from shoppers who typed a phone number"
+msgstr ""
+
+#: includes/page.php:161
+msgid "Connect to Trik"
+msgstr ""
+
+#: includes/page.php:163
+msgid "I have a key"
+msgstr ""
+
+#: includes/page.php:168
+msgid "Store API key"
+msgstr ""
+
+#: includes/page.php:170
+msgid "From Trik › Settings › Stores › your store › API keys, with carts:write, pages:read and pages:write. Leave empty to keep the saved key."
+msgstr ""
+
+#: includes/page.php:171
+msgid "Trik API address"
+msgstr ""
+
+#: includes/page.php:173
+msgid "Save"
+msgstr ""
+
+#. translators: %s: the day, e.g. "Thursday 24 December".
+#: includes/page.php:209
+#, php-format
+msgid "Today, %s"
+msgstr ""
+
+#: includes/page.php:217
+msgid "Orders today"
+msgstr ""
+
+#: includes/page.php:217
+msgid "cash on delivery"
+msgstr ""
+
+#. translators: %s: a number of orders the customers confirmed themselves.
+#: includes/page.php:219
+#, php-format
+msgid "%s without a person"
+msgstr ""
+
+#: includes/page.php:220
+msgid "Confirmed"
+msgstr ""
+
+#. translators: %s: how long the oldest order has waited, e.g. "2 h".
+#: includes/page.php:222
+#, php-format
+msgid "oldest: %s"
+msgstr ""
+
+#: includes/page.php:223
+#: includes/page.php:228
+msgid "Needs a call"
+msgstr ""
+
+#: includes/page.php:224
+msgid "Cancelled before shipping"
+msgstr ""
+
+#: includes/page.php:229
+msgid "Open all in Trik"
+msgstr ""
+
+#: includes/page.php:232
+msgid "Nobody to call now."
+msgstr ""
+
+#: includes/page.php:250
+#: includes/page.php:363
+msgid "Connection"
+msgstr ""
+
+#: includes/page.php:252
+msgid "No orders yet"
+msgstr ""
+
+#. translators: %s: how long ago, e.g. "4 minutes".
+#: includes/page.php:255
+#, php-format
+msgid "Last order %s ago"
+msgstr ""
+
+#: includes/page.php:257
+#: includes/page.php:364
+msgid "Store"
+msgstr ""
+
+#: includes/page.php:257
+#: includes/page.php:324
+#: includes/page.php:364
+msgid "Connected"
+msgstr ""
+
+#: includes/page.php:263
+#: includes/page.php:269
+#: includes/page.php:367
+msgid "Automatic confirmation"
+msgstr ""
+
+#: includes/page.php:267
+msgid "Choose the message"
+msgstr ""
+
+#: includes/page.php:280
+msgid "This week"
+msgstr ""
+
+#. translators: %s: a number of shoppers.
+#: includes/page.php:282
+#, php-format
+msgid "%s came back and ordered"
+msgid_plural "%s came back and ordered"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/page.php:311
+msgid "good quality"
+msgstr ""
+
+#: includes/page.php:312
+msgid "medium quality"
+msgstr ""
+
+#: includes/page.php:313
+msgid "low quality"
+msgstr ""
+
+#: includes/page.php:326
+msgid "Disconnected"
+msgstr ""
+
+#: includes/page.php:328
+msgid "Connect"
+msgstr ""
+
+#: includes/page.php:348
+msgid "Your WhatsApp number is disconnected."
+msgstr ""
+
+#. translators: %s: a time today, e.g. "10:42".
+#: includes/page.php:351
+#, php-format
+msgid "Your WhatsApp number was disconnected at %s."
+msgstr ""
+
+#. translators: %s: a day and a time, e.g. "23 December, 10:42".
+#: includes/page.php:354
+#, php-format
+msgid "Your WhatsApp number was disconnected on %s."
+msgstr ""
+
+#. translators: %s: a number of orders.
+#: includes/page.php:359
+#, php-format
+msgid "%s order is waiting. It goes out by itself when the number is back."
+msgid_plural "%s orders are waiting. They go out by themselves when it is back."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/page.php:361
+msgid "New orders are not being confirmed"
+msgstr ""
+
+#: includes/page.php:362
+msgid "Connect again"
+msgstr ""
+
+#: includes/page.php:367
+msgid "Waiting"
+msgstr ""
+
+#: includes/page.php:367
+msgid "Off"
+msgstr ""
+
+#: includes/page.php:368
+msgid "Meanwhile"
+msgstr ""
+
+#. translators: %s: how long, e.g. "4 hours".
+#: includes/page.php:371
+#, php-format
+msgid "Orders that wait more than %s move to \"Needs a call\", so your team can phone."
+msgstr ""
+
+#. translators: %s: a number of orders.
+#: includes/page.php:375
+#, php-format
+msgid "See the %s order"
+msgid_plural "See the %s orders"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/page.php:384
+msgid "In your shop"
+msgstr ""
+
+#: includes/page.php:385
+msgid "\"Confirm on WhatsApp\" after checkout"
+msgstr ""
+
+#: includes/page.php:385
+msgid "On the thank-you page of cash on delivery orders"
+msgstr ""
+
+#: includes/page.php:386
+msgid "WhatsApp button"
+msgstr ""
+
+#: includes/page.php:386
+msgid "\"Ask us on WhatsApp\" at the corner of every page"
+msgstr ""
+
+#: includes/page.php:416
+msgid "That didn't work. Try again."
+msgstr ""
+
+#: includes/page.php:432
+msgid "Someone changed these settings a moment ago. Look again."
+msgstr ""
+
+#: includes/page.php:433
+msgid "Choose the message in Trik first, then turn it on."
+msgstr ""
+
+#: includes/page.php:434
+msgid "This key can't change settings. Connect again."
+msgstr ""
+
+#: includes/page.php:446
+msgid "Disconnect this shop from Trik? New orders are no longer confirmed on WhatsApp."
+msgstr ""
+
+#. translators: %s: the name of the workspace in Trik.
+#: includes/page.php:452
+#, php-format
+msgid "Connected to %s"
+msgstr ""
+
+#: includes/page.php:455
+msgid "Disconnect"
+msgstr ""
+
+#: includes/storefront.php:69
+msgid "One last step"
+msgstr ""
+
+#: includes/storefront.php:70
+msgid "Confirm on WhatsApp and we start preparing it now."
+msgstr ""
+
+#: includes/storefront.php:71
+msgid "Confirm on WhatsApp"
+msgstr ""
+
+#: includes/storefront.php:72
+msgid "Changed your mind? You can change or cancel there too."
+msgstr ""
+
+#. translators: %s: the order's number. The shopper sends this message to the shop.
+#: includes/storefront.php:164
+#, php-format
+msgid "Hello, I want to confirm my order #%s"
+msgstr ""
+
+#: includes/storefront.php:206
+msgid "Hello, I have a question"
+msgstr ""
+
+#. translators: 1: a product's name, 2: its address. The shopper sends this message to the shop.
+#: includes/storefront.php:209
+#, php-format
+msgid "Hello, I have a question about %1$s %2$s"
+msgstr ""
+
+#: includes/storefront.php:214
+msgid "Ask us on WhatsApp"
+msgstr ""
+
+#. translators: %s: a number of days (brief).
+#: includes/words.php:38
+#, php-format
+msgid "%s d"
+msgid_plural "%s d"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: a number of days.
+#: includes/words.php:40
+#, php-format
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: a number of hours (brief).
+#: includes/words.php:45
+#, php-format
+msgid "%s h"
+msgid_plural "%s h"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: a number of hours.
+#: includes/words.php:47
+#, php-format
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: a number of minutes (brief).
+#: includes/words.php:51
+#, php-format
+msgid "%s min"
+msgid_plural "%s min"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: a number of minutes.
+#: includes/words.php:53
+#, php-format
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/words.php:148
+msgid "What your customer sees"
+msgstr ""
+
+#: includes/words.php:152
+msgid "Hi Mona 👋 we got your order #1041:"
+msgstr ""
+
+#: includes/words.php:153
+msgid "Cotton sheet set × 2"
+msgstr ""
+
+#: includes/words.php:156
+msgid "<b>Total EGP 480</b>, cash on delivery."
+msgstr ""
+
+#: includes/words.php:161
+msgid "Shall we ship it?"
+msgstr ""
+
+#: includes/words.php:163
+msgid "Confirm"
+msgstr ""
+
+#: includes/words.php:164
+msgid "Change something"
+msgstr ""
+
+#: includes/words.php:165
+msgid "Cancel"
+msgstr ""

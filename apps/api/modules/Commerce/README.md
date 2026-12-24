@@ -263,9 +263,21 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
   SHA-256(topic | body) and the order is versioned by `date_modified_gmt`. Failed signatures are throttled per IP.
 - **Write-back** (`write_status`, `write_address`): confirmed → `processing` (`WOOCOMMERCE_CONFIRMED_STATUS`), cancelled →
   `cancelled`, each with a private note; a fixed address as a private note. WooCommerce `completed` maps to shipped.
-- **Abandoned carts:** WooCommerce's REST API has none. The WordPress plugin skeleton in
-  `integrations/woocommerce/trik-woocommerce` sends checkout carts (once a phone is typed) to `POST /v1/store-api/carts`
-  with a `carts:write` key of the WooCommerce store, and marks them completed when the order is placed.
+- **Abandoned carts:** WooCommerce's REST API has none. The WordPress plugin sends checkout carts (once a phone is typed) to
+  `POST /v1/store-api/carts` with a `carts:write` key of the WooCommerce store, and marks them completed when the order is placed.
+- **The WordPress plugin** (`integrations/woocommerce`, flag `store_pages`) connects the store with one button
+  (`Application\WooCommerce\PluginConnect`), an authorization code with PKCE whose client is the shop's server:
+  1. The plugin sends the seller to `{web}/connect/woocommerce` with its site, its own admin page to come back to, a `state` and a
+     `challenge`; the verifier stays on the shop's server.
+  2. `POST /v1/commerce/woocommerce/plugin/approve` (`commerce.stores.manage`) answers that page with a one-time code. The address to come back to
+     must be exactly the plugin's page on the site that asked (`PluginConnect::returnsTo`).
+  3. `POST /v1/commerce/woocommerce/plugin/connect` (no member; the code and its verifier are the proof) takes the code and a REST key the plugin
+     made for Trik, connects the store as a pasted key does, and answers the store API key (`carts:write`, `pages:read`, `pages:write`), once.
+     The member's permission and the flags are checked again. A code gets one try, 10 minutes, and only its hash is kept.
+
+  No key is ever in an address, a page or a log. Connecting again revokes the plugin's key before. Disconnecting or deleting the plugin calls
+  `DELETE /v1/store-pages/connection` (a store key only: never a platform's staff session), which revokes the key and, when the plugin had connected the
+  store itself, disconnects the store (`PluginConnect::disconnect`).
 
 ### Google Sheets (#120)
 
@@ -347,5 +359,5 @@ to the browser that started it (`Application\Consent\BrowserBinding`):
 ## Not yet
 
 Editing items from chat (`PATCH /orders` doesn't change items yet); an EasyOrders backfill if they add a list endpoint;
-stock levels from WooCommerce; a published WordPress plugin (the skeleton is not in the WordPress directory); Google's
+stock levels from WooCommerce; the WordPress plugin in WordPress.org's directory (sellers download it from Trik; docs/runbooks/wordpress-plugin.md); Google's
 verification of the `spreadsheets` scope (needed before sellers outside the test users can connect).

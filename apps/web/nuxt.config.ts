@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 
 // The seller web app (app.trik.chat). A single-page app: it talks to the API with the Sanctum session cookie
@@ -64,6 +66,14 @@ export default defineNuxtConfig({
     },
   },
   typescript: { strict: true },
+  hooks: {
+    // Sellers download the WordPress plugin from this app (Settings › Stores): its zip is built from the same commit,
+    // always the same bytes (integrations/woocommerce/build.mjs). Without the plugin's folder the build fails.
+    'build:before': () => {
+      const at = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+      execFileSync(process.execPath, [at('../../integrations/woocommerce/build.mjs'), at('./public/downloads/trik-woocommerce.zip')], { stdio: 'inherit' })
+    },
+  },
   // The kit preview (/dev/kit, every Ui* component) is a development page: production builds leave it out.
   // TRIK_KIT_PREVIEW=1 pnpm generate builds it in, for screenshots.
   $production: { ignore: process.env.TRIK_KIT_PREVIEW ? [] : ['**/pages/dev/**'] },

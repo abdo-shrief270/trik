@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Commerce\Application\StorePages\ConnectedStore;
 use Modules\Commerce\Application\StorePages\ConnectedStores;
+use Modules\Commerce\Application\WooCommerce\PluginConnect;
 use Modules\Confirmation\Application\ShopperCodes;
 use Modules\StorePages\Application\OrderBoxes;
 use Modules\StorePages\Application\PageSettings;
@@ -77,6 +78,20 @@ final class StorePagesController
         return $this->idempotency->run($request, 'store-pages:idem:', $store->id, 'store-api', function () use ($writes, $store, $data, $request, $caller): JsonResponse {
             return response()->json(['data' => $writes->test($store, $data['phone'], $request, $caller)], 202);
         });
+    }
+
+    /**
+     * The plugin was disconnected or deleted in WordPress: its key stops now (PluginConnect::disconnect). Only for a store
+     * key: a platform's session is any of the store's staff, and they must not end the whole connection. That is done in Trik.
+     */
+    public function disconnect(Request $request, PluginConnect $plugin): JsonResponse
+    {
+        $caller = AuthenticateStore::caller($request);
+        if ($caller->actor['type'] !== 'store_key') {
+            throw Problem::forbidden('store-key-only', 'Disconnect the store in Trik, or uninstall the app in the store.');
+        }
+
+        return response()->json(['data' => ['store_disconnected' => $plugin->disconnect($caller->storeId, $caller->actor['id'])]]);
     }
 
     /**

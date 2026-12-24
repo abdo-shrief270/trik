@@ -20,5 +20,6 @@ Route::prefix('store-pages')->name('store-pages.')->withoutMiddleware('throttle:
         Route::post('orders/{external_id}/send-again', [StorePagesController::class, 'sendAgain'])->name('orders.send-again');
         Route::post('test-message', [StorePagesController::class, 'testMessage'])->name('test-message');
     });
+    Route::delete('connection', [StorePagesController::class, 'disconnect'])->middleware(AuthenticateStore::class.':'.StoreCaller::LEAVE)->name('disconnect');
     Route::get('shopper/confirm-link', [StorePagesController::class, 'confirmLink'])->middleware(AuthenticateStore::class.':'.StoreCaller::SHOPPER)->name('shopper.confirm-link');
 });

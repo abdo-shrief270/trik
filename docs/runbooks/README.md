@@ -22,6 +22,7 @@ One file per scenario. Each runbook says: how you notice, how bad it is, what to
 - [`ops-alerts.md`](ops-alerts.md): the other operational alerts (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory): what each means, first checks, silencing and clearing
 - [`observability.md`](observability.md): structured logs with correlation ids and masking, traces (OpenTelemetry), error tracking
 - [`outbox.md`](outbox.md): the transactional outbox, its relay and transports (log today, Redpanda later)
+- [`wordpress-plugin.md`](wordpress-plugin.md): the WooCommerce plugin: how sellers get it, their problems, a leaked key, WordPress.org later
 - [`admin.md`](admin.md): platform staff, the admin area, access reviews
 - [`two-factor-reset.md`](two-factor-reset.md): turning off someone's two-step sign-in from Trik HQ (identity checks first)
 - [`shared-host.md`](shared-host.md): the other product on the same server

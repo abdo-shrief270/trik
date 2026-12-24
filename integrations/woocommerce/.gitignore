@@ -1,0 +1,3 @@
+# the checks, never shipped (composer.json)
+vendor
+dist
