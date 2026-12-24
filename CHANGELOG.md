@@ -6,8 +6,21 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until the next release, v1.9.0, is published. Its notes and the deploy checklist are in
-`docs/releases/v1.9.0.md`.
+Nothing here is live until the next release, v1.9.1, is published. Its notes: `docs/releases/v1.9.1.md`.
+
+### Changed
+- `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
+
+### Fixed
+- **Menus no longer open under something else.** In Trik HQ the account menu and the icons' names opened behind the side panel, on every page; on
+  the deals board "Move" opened under the next cards; the "new feature" tip lay over the account menu. The rail is a layer above the
+  columns beside it, an open menu rises above its row or card, and menus and the period picker stay inside the window. On a small laptop the
+  inbox's filters no longer push the page's top bar away.
+- HQ's account menu shows the theme as three icons: in English their names were cut off.
+
+## [1.9.0] - 2026-12-24
+
+The notes and the deploy checklist: `docs/releases/v1.9.0.md`.
 
 ### Added
 - **A seller's own Meta app** (feature `own_meta_app`, off in production): a number connected with the seller's own app on Meta now receives too.
@@ -41,14 +54,7 @@ Nothing here is live until the next release, v1.9.0, is published. Its notes and
   missing scope), the store stays connected and shows the problem. Only a refused token means the app was removed.
 - Trik remembers when a WhatsApp number was disconnected (`whatsapp_numbers.disconnected_at`).
 
-### Changed
-- `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
-
 ### Fixed
-- **Menus no longer open under something else.** In Trik HQ the account menu and the icons' names opened behind the side panel, on every page; on
-  the deals board "Move" opened under the next cards; the "new feature" tip lay over the account menu. The rail is a layer above the
-  columns beside it, an open menu rises above its row or card, and menus and the period picker stay inside the window.
-- HQ's account menu shows the theme as three icons: in English their names were cut off.
 - **Replies to a number connected by hand on Meta's Cloud API never arrived**: they are signed by the seller's app, and Trik checked them with its own app's secret.
   Such a number keeps sending, says it can't receive yet, and needs two values more (feature `own_meta_app`).
 - An access token that Meta quotes in an error is no longer kept with the failed message.

@@ -79,7 +79,8 @@ answers end it. After an uninstall the shop is linked again the same way: it may
 3. Organisation settings › Network policies: a policy with the server's outgoing address (IPv4, and IPv6 if it has one); assign the app.
 4. The app › Settings › Access requests: **Protected customer data** (customer data, then name, phone and address, with the reasons above)
    and **Network access** (the thank-you page; granted at once).
-5. The vault: `shopify_embedded_apps: "<client id>:<secret>"`, then Ansible and a release. Keep `store_pages` off.
+5. The vault: `shopify_embedded_apps: "<client id>:<secret>"`, then Ansible (`--tags app`, it writes the
+   edge's `EMBED_DOMAIN` and the API's `SHOPIFY_*`) and `docker compose up -d` on the server (commands: `docs/releases/v1.9.0.md`). Keep `store_pages` off.
 6. `cd apps/shopify`, copy `shopify.app.embedded.toml` to `shopify.app.test.toml` with the client id, then
    `shopify app deploy --config test` ([Shopify CLI](https://shopify.dev/docs/api/shopify-cli)).
 7. Install it on the development store. Link it to a workspace of ours with `commerce` and `store_pages` on (HQ › Features).
