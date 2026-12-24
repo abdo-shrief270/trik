@@ -133,6 +133,22 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 - **One Arabic word for each thing** in the apps and the emails (#627): WhatsApp in Latin letters, خطة for a plan, المساعد الذكي
   للعملاء for the AI that answers customers and المساعد الذكي في صندوق الرسائل for the team's.
 
+### Fixed (last reviews before the release, #629 and #630)
+- **Billing:** a payment on a replaced invoice, or over what was left on one, becomes credit. A code that no invoice used can be
+  typed again (it is given back once); a code for another plan or in another currency is refused with its reason, not dropped
+  silently. A trial reopened in Trik HQ bills the plan the seller chose last.
+- **"Forgot password" tells nobody who has an account:** the same answer, in the same time, for every address (v1.7.0 told by its
+  time). A reset no longer fails when the queue is down.
+- **Amounts wait for the shop's currency.** When it can't be read, or takes too long, the amount fields say so and offer a retry;
+  they fell back to EGP's two decimals, ten times off for a KWD shop. An add-on's price takes Arabic digits and refuses decimals
+  its currency doesn't have.
+- **A large order without a history is set per currency** in the refusal risk: 3,000 EGP, 500 SAR, AED or QAR, 40 KWD, 50 BHD or
+  OMR, 90 JOD, 100 USD or EUR (`RiskScorer::HIGH_VALUE`). It was 300,000 of any currency's smallest unit: 3,000 EGP, but 300 KWD.
+- Sending products from a chat says what a list leaves out: no price, out of stock, past the first ten.
+- Chat days, message times and the call-back picker follow the shop's time. The orders table fits a 1280 px screen. A profit isn't
+  compared with a period that had no product cost. A confirmed email is noticed as soon as the tab is visible again.
+- The API sends a map without entries as `{}`, never `[]`; the contract lists the 400s and 409s it left out.
+
 ### Fixed (release rehearsal, v1.7.0 to v1.8.0, #628)
 - Queue workers may use 384 MB (the Lab's 320 MB): PHP's 128 MB limit killed a big job half way, before the worker's own
   256 MB check could restart it cleanly (#631; it arrives with the new `compose.yml`).

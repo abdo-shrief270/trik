@@ -151,7 +151,8 @@ chat or phone (**New order**).
 
 ### "We couldn't read your shop's currency, so you can't type amounts yet."
 
-Trik waits instead of guessing the decimals. Choose **Try again**. The same message can show wherever you type an amount.
+Trik waits instead of guessing the decimals: the currency couldn't be read, or takes too long. Choose
+**Try again**. The same message can show wherever you type an amount.
 
 ### "A delivery address needs the governorate, the area and the street."
 
