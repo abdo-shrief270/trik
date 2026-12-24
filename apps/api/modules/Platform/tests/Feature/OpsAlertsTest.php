@@ -479,6 +479,7 @@ describe('queue lag', function (): void {
     });
 
     it('counts a retried job from the first run that saw it at the head', function (): void {
+        $this->freezeSecond(); // or a real second between the two runs is counted too
         oaQueueJob(3600, attempts: 1, uuid: 'retry-1'); // released for a retry: its createdAt says nothing
         oaWatch();
         expect(oaRow('queue.lag.default')->state)->toBe('ok');
