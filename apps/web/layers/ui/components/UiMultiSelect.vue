@@ -115,7 +115,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 <template>
   <UiField :label="label" :hint="hint" :error="error" :hide-label="hideLabel">
     <template #default="{ id, describedBy: ids, invalid }">
-      <div ref="root" class="relative" @focusout="onFocusOut">
+      <div ref="root" class="relative" :class="open ? 'z-menu' : ''" @focusout="onFocusOut">
         <div
           class="flex min-h-9 flex-wrap items-center gap-1 rounded-control border bg-surface px-1.5 py-1 transition-[border-color,box-shadow] duration-fast focus-within:border-indigo focus-within:shadow-focus max-md:min-h-11"
           :class="[error ? 'border-danger' : 'border-line-strong', disabled ? 'cursor-not-allowed bg-surface-sunken' : 'cursor-text']"

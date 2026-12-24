@@ -128,15 +128,21 @@ function onDocPointer(e: Event) {
 }
 onMounted(() => document.addEventListener('pointerdown', onDocPointer))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
-// The panel is wide (two months): moved sideways when the chip sits near the far edge, so it never leaves the window.
+// The panel is wide and tall (two months): moved sideways when the chip sits near the far edge, and above the chip (or up, where
+// there is no room for it above) when it would end below the window.
 const shift = ref(0)
+const lift = ref(0)
 function fit() {
   shift.value = 0
+  lift.value = 0
   void nextTick(() => {
     const box = panelEl()?.getBoundingClientRect()
     if (!box || phone.value) return
     const room = document.documentElement.clientWidth - 8
     shift.value = box.right > room ? room - box.right : box.left < 8 ? 8 - box.left : 0
+    const under = box.bottom - (window.innerHeight - 8)
+    const chip = root.value?.getBoundingClientRect()
+    if (under > 0 && chip) lift.value = chip.top - 8 >= box.height + 6 ? chip.top - 6 - box.bottom : -Math.min(under, Math.max(0, box.top - 8))
   })
 }
 onMounted(() => window.addEventListener('resize', fit))
@@ -160,7 +166,7 @@ const dayClass = (day: string) => {
 </script>
 
 <template>
-  <div ref="root" class="relative inline-flex" @keydown="onKey">
+  <div ref="root" class="relative inline-flex" :class="open ? 'z-menu' : ''" @keydown="onKey">
     <UiFilterChip
       icon="calendar"
       :label="chipValue ?? label"
@@ -181,7 +187,7 @@ const dayClass = (day: string) => {
       :id="phone ? undefined : id"
       ref="panel"
       v-bind="phone ? { modelValue: open, title: label, 'onUpdate:modelValue': (v: boolean) => { if (!v) close(false) } } : { role: 'dialog', 'aria-label': label }"
-      :style="!phone && shift ? { translate: `${shift}px 0` } : undefined"
+      :style="!phone && (shift || lift) ? { translate: `${shift}px ${lift}px` } : undefined"
       :class="phone ? '' : 'absolute start-0 top-full z-menu mt-1.5 flex w-max max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface-raised text-ink shadow-2'"
     >
       <div :class="phone ? 'flex flex-col' : 'contents'">
