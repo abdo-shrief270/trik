@@ -2550,7 +2550,9 @@
         "orders_read": "Read an order's status in Trik",
         "products_write": "Send products",
         "customers_write": "Send customers",
-        "carts_write": "Send abandoned carts"
+        "carts_write": "Send abandoned carts",
+        "pages_read": "Show orders and numbers on your store's Trik page",
+        "pages_write": "Change settings and send from your store's Trik page"
       },
       "create": "Create",
       "keyCreated": "Your new key",
@@ -11892,6 +11894,7 @@
       "commerce_woocommerce": "WooCommerce",
       "commerce_sheets": "Google Sheets orders",
       "commerce_custom": "Custom store API",
+      "store_pages": "Trik inside your store",
       "risk": "Refusal risk score",
       "risk_actions": "Risk actions",
       "deposits": "Deposits",
@@ -11937,6 +11940,7 @@
       "commerce_woocommerce": "Orders from your WooCommerce store",
       "commerce_sheets": "Orders from a spreadsheet",
       "commerce_custom": "Orders from your own site",
+      "store_pages": "Trik's page in WordPress or Shopify, and Confirm on WhatsApp after checkout",
       "risk": "A score per order for how likely it is to be refused",
       "risk_actions": "What to do above your limit",
       "deposits": "Ask a risky customer for a deposit before you ship",

@@ -22,6 +22,7 @@ final class Dependencies
         'commerce_woocommerce' => ['commerce'],
         'commerce_sheets' => ['commerce'],
         'commerce_custom' => ['commerce'],
+        'store_pages' => ['commerce'],
         'ai_agent' => ['ai_assist'],
     ];
 

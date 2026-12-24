@@ -30,11 +30,15 @@ final class OrderStats
             filter (where confirmed_at is not null and confirmed_at >= placed_at) as median_confirm_minutes
         SQL;
 
-    /** @return array<string, int|float|null> */
-    public function period(DateTimeInterface $from, DateTimeInterface $to): array
+    /**
+     * @param  OrderScope|null  $scope  one store's orders only
+     * @return array<string, int|float|null>
+     */
+    public function period(DateTimeInterface $from, DateTimeInterface $to, ?OrderScope $scope = null): array
     {
-        $row = DB::selectOne('select '.self::SELECT." from orders_orders where payment_method = 'cod' and placed_at >= ? and placed_at < ?",
-            [$from->format(DATE_ATOM), $to->format(DATE_ATOM)]);
+        [$only, $bindings] = $scope?->sql() ?? ['true', []];
+        $row = DB::selectOne('select '.self::SELECT." from orders_orders where payment_method = 'cod' and placed_at >= ? and placed_at < ? and {$only}",
+            [$from->format(DATE_ATOM), $to->format(DATE_ATOM), ...$bindings]);
 
         return self::numbers($row === null ? [] : get_object_vars($row));
     }

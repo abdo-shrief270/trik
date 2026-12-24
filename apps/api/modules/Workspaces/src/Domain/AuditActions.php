@@ -179,6 +179,10 @@ final class AuditActions
         'commerce.api_key_revoked' => ['ar' => 'إلغاء مفتاح API لمتجر', 'en' => 'Store API key revoked'],
         'commerce.webhook_created' => ['ar' => 'إضافة عنوان webhook لمتجر', 'en' => 'Store webhook endpoint added'],
         'commerce.webhook_secret_rotated' => ['ar' => 'تغيير مفتاح توقيع webhook', 'en' => 'Store webhook signing secret replaced'],
+        // from Trik's pages inside the store itself (StorePages): the actor is in the details, no Trik user did it
+        'commerce.page_settings_changed' => ['ar' => 'تغيير إعدادات التأكيد من جوه المتجر', 'en' => 'Confirmation settings changed from inside the store'],
+        'commerce.page_sent_again' => ['ar' => 'إعادة إرسال رسالة التأكيد من جوه المتجر', 'en' => 'Confirmation sent again from inside the store'],
+        'commerce.page_test_sent' => ['ar' => 'رسالة تجربة من جوه المتجر', 'en' => 'Test message sent from inside the store'],
         'commerce.webhook_deleted' => ['ar' => 'حذف عنوان webhook لمتجر', 'en' => 'Store webhook endpoint removed'],
     ];
 

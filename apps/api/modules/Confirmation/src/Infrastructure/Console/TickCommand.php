@@ -10,6 +10,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Modules\Confirmation\Application\Jobs\AdvanceRun;
 use Modules\Confirmation\Application\Jobs\ExpireAddressRequest;
+use Modules\Confirmation\Application\ShopperCodes;
 
 /**
  * Every minute: queue the runs whose next step is due (reminders, escalations, and any first
@@ -49,6 +50,10 @@ final class TickCommand extends Command
                 });
             }
             $queued += count($expired);
+
+            if (now()->minute === 7) { // once an hour: the thank-you pages' codes long past their time
+                DB::connection($connection)->delete(ShopperCodes::pruneSql());
+            }
 
             foreach ($due as $row) {
                 // A statement, not `fn () => X::dispatch()`: PendingDispatch queues the job when it is destroyed, and the

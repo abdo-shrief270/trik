@@ -196,6 +196,47 @@ final class NumberTemplates
         return $out;
     }
 
+    /**
+     * The approved templates that can ask a customer to confirm an order: three quick-reply buttons (Confirm, Change, Cancel)
+     * and a category that may be sent. With their words, for a picker and its preview. Kept a minute; null when the
+     * provider couldn't answer.
+     *
+     * @return list<array{name: string, language: string, body: string, buttons: list<string>}>|null
+     */
+    public function confirmationChoices(string $numberId): ?array
+    {
+        $key = self::key($numberId).':confirmation';
+        $kept = $this->cache->get($key);
+        if (is_array($kept)) {
+            /** @var list<array{name: string, language: string, body: string, buttons: list<string>}> $kept */
+            return $kept;
+        }
+        try {
+            $all = $this->fresh(WhatsAppNumber::query()->findOrFail($numberId), now()->addSeconds(self::SEND_BUDGET_SECONDS));
+        } catch (ProviderRequestFailed) {
+            return null;
+        }
+        $choices = [];
+        foreach ($all as $t) {
+            $parts = [];
+            foreach ($t->components as $c) {
+                $parts[strtolower(is_string($c['type'] ?? null) ? $c['type'] : '')] = $c;
+            }
+            $buttons = [];
+            foreach (is_array($parts['buttons']['buttons'] ?? null) ? $parts['buttons']['buttons'] : [] as $b) {
+                if (is_array($b) && strtolower((string) ($b['type'] ?? '')) === 'quick_reply') {
+                    $buttons[] = (string) ($b['text'] ?? '');
+                }
+            }
+            if (self::approved($t) && in_array(strtolower($t->category), self::INBOX_CATEGORIES, true) && count($buttons) === 3) {
+                $choices[] = ['name' => $t->name, 'language' => $t->language, 'body' => is_string($parts['body']['text'] ?? null) ? $parts['body']['text'] : '', 'buttons' => $buttons];
+            }
+        }
+        $this->cache->put($key, $choices, 60);
+
+        return $choices;
+    }
+
     public static function unavailable(): Problem
     {
         return new Problem(503, 'templates-unavailable', 'Service Unavailable', 'We couldn\'t check this number\'s templates with WhatsApp. Try again in a moment.', ['retry_after' => 30], ['Retry-After' => '30']);

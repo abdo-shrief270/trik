@@ -110,6 +110,7 @@ job for the right number of seconds.
 | `Catalog\BuiltInCatalog` | The built-in catalogue (#119): create, update, delete, `changeStock()`, and `take()` / `giveBack()` stock (locked, all or nothing) for chat checkouts |
 | `Catalog\Collections` | Collections of up to 30 products (#213) |
 | `Catalog\CheckoutLinks` | A pre-filled checkout link to the connected store (Shopify cart permalink, WooCommerce add-to-cart) for a chat cart (#214) |
+| `StorePages\ConnectedStores`, `StorePages\StoreKeyCaller` | the calling store of the store pages API: its connection, its own orders (`OrderScope`), the switches Trik writes back with, its carts; and who a store key speaks for |
 | `AbandonedCarts` | open carts with a phone, by last update (on `commerce_carts_open_idx`), for Automations' abandoned-cart trigger; `isOpen()`, `find()` |
 
 ## Permissions
@@ -263,7 +264,8 @@ webhooks' delivery job keeps its own sending for now (`App\Support\Webhooks\Webh
 
 - **Keys:** `POST /v1/commerce/custom/stores` creates a custom store; `…/stores/{store}/api-keys` creates a key
   (`trk_live_…`, shown once, SHA-256 stored) with scopes `orders:write`, `orders:read`, `products:write`,
-  `customers:write`, `carts:write`; rotate (the old key works 24 more hours) and revoke; audited. At most 10 keys per
+  `customers:write`, `carts:write`, `pages:read`, `pages:write` (the last two open Trik's pages inside the store:
+  modules/StorePages/README.md, `Application\StorePages`); rotate (the old key works 24 more hours) and revoke; audited. At most 10 keys per
   store; a key replaced by a rotation, in its last 24 hours, doesn't count (so rotating at the limit works), but keys
   and replaced keys together stay under 20.
 - **Store API** (`/v1/store-api/*`, `AuthenticateStoreKey`): the key's store is found by its hash through the definer

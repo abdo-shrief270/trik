@@ -2550,7 +2550,9 @@
         "orders_read": "يقرا حالة الطلب في تريك",
         "products_write": "يبعت المنتجات",
         "customers_write": "يبعت العملاء",
-        "carts_write": "يبعت السلال المتروكة"
+        "carts_write": "يبعت السلال المتروكة",
+        "pages_read": "يعرض الطلبات والأرقام في صفحة تريك جوه متجرك",
+        "pages_write": "يغيّر الإعدادات ويبعت من صفحة تريك جوه متجرك"
       },
       "create": "اعمل",
       "keyCreated": "مفتاحك الجديد",
@@ -11892,6 +11894,7 @@
       "commerce_woocommerce": "ووكومرس",
       "commerce_sheets": "طلبات جوجل شيتس",
       "commerce_custom": "ربط متجر مخصص",
+      "store_pages": "تريك جوه متجرك",
       "risk": "درجة خطر الرفض",
       "risk_actions": "إجراءات الخطر",
       "deposits": "العربون",
@@ -11937,6 +11940,7 @@
       "commerce_woocommerce": "طلبات متجرك على ووكومرس",
       "commerce_sheets": "طلبات من جدول",
       "commerce_custom": "طلبات من موقعك إنت",
+      "store_pages": "صفحة تريك في WordPress أو Shopify، و\"أكّد على WhatsApp\" بعد الطلب",
       "risk": "درجة لكل طلب لاحتمال رفضه",
       "risk_actions": "يتعمل إيه فوق الحد بتاعك",
       "deposits": "اطلب عربون من العميل الخطر قبل الشحن",

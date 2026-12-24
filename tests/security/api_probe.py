@@ -936,6 +936,37 @@ out_key = r.json()["data"].get("key", "") if r.status_code == 201 else ""
 r = call("GET", f"/v1/store-api/orders/{api_order['external_id']}", out_key)
 check("IDOR: another store's key cannot read the order", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
 
+# the store pages (Trik's pages inside a store): the caller is the store's key, never a member
+r = pcall("POST", f"/v1/commerce/stores/{custom}/api-keys", A["token"], A["ws"], {"name": "pages", "scopes": ["pages:read", "pages:write"]})
+pages_key = r.json()["data"].get("key", "") if r.status_code == 201 else ""
+r = pcall("POST", f"/v1/commerce/stores/{out_store}/api-keys", SC_OUT["token"], SC_OUT["ws"], {"name": "pages", "scopes": ["pages:read", "pages:write"]})
+out_pages = r.json()["data"].get("key", "") if r.status_code == 201 else ""
+r = call("GET", "/v1/store-pages/summary", pages_key)
+check("a store reads its own page, and nothing keeps the answer", r.status_code == 200 and "no-store" in r.headers.get("Cache-Control", ""), f"{r.status_code} {r.text[:160]}")
+for bad in [None, f"Bearer {pages_key[:-1]}", f"Bearer {A['token']}"]:
+    r = call("GET", "/v1/store-pages/summary", ws=A["ws"], headers={"Authorization": bad} if bad else {})
+    check("the store pages refuse a missing or wrong key, and a member's own token", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
+for m, path, body in [("GET", "summary", None), ("GET", "settings", None), ("PUT", "settings", {"expected_revision": "x", "enabled": False}), ("POST", "orders/lookup", {"external_ids": ["1"]}),
+                      ("POST", f"orders/{api_order['external_id']}/send-again", {}), ("POST", "test-message", {"phone": "01012345678"}), ("GET", "shopper/confirm-link?order=1", None)]:
+    r = call(m, f"/v1/store-pages/{path}", key, None, body, headers={"Idempotency-Key": str(uuid.uuid4())})
+    check(f"a key without the pages scopes cannot {m} store-pages/{path.split('?')[0]}", r.status_code == 403 and "insufficient-scope" in r.text, f"{r.status_code} {r.text[:120]}")
+mine = call("POST", "/v1/store-pages/orders/lookup", pages_key, SC_OUT["ws"], {"external_ids": [api_order["external_id"]]})
+theirs = call("POST", "/v1/store-pages/orders/lookup", out_pages, A["ws"], {"external_ids": [api_order["external_id"]]})
+check("IDOR: a store finds its own order, and another store only learns that it has none, whatever X-Workspace-Id says",
+      mine.status_code == 200 and mine.json()["data"][0]["found"] is True and theirs.json().get("data") == [{"external_id": api_order["external_id"], "found": False}], f"{mine.text[:120]} {theirs.text[:120]}")
+check("an order's box never carries the customer's phone or address", "1012345678" not in mine.text and "Tahrir" not in mine.text, mine.text[:200])
+r = call("POST", f"/v1/store-pages/orders/{api_order['external_id']}/send-again", out_pages, None, {}, headers={"Idempotency-Key": str(uuid.uuid4())})
+check("IDOR: another store cannot have the order's customer written to", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+rev = call("GET", "/v1/store-pages/settings", pages_key).json().get("data", {}).get("revision", "")
+r = call("PUT", "/v1/store-pages/settings", pages_key, None, {"expected_revision": rev, "risk_actions": {"hold_at": 1}, "workspace_id": SC_OUT["ws"]})
+check("a store page cannot change what stays in Trik (forged fields)", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", "/v1/store-pages/settings", pages_key, None, {"expected_revision": "0" * 24, "remind_after": 60})
+check("a store page cannot save over a change it has not seen", r.status_code == 409 and "settings-changed" in r.text, f"{r.status_code} {r.text[:120]}")
+real = call("GET", f"/v1/store-pages/shopper/confirm-link?order={api_order['external_id']}", pages_key)
+fake = call("GET", "/v1/store-pages/shopper/confirm-link?order=no-such-order", pages_key)
+check("the thank-you page's link answers the same for an order that exists and one that doesn't",
+      real.status_code == fake.status_code and real.json().get("code") == fake.json().get("code"), f"{real.status_code} {fake.status_code} {real.text[:120]}")
+
 for evil in ["http://example.com/hook", "https://127.0.0.1/hook", "https://169.254.169.254/latest", "https://localhost/hook", "https://10.1.2.3/hook",
              "https://[::ffff:127.0.0.1]/hook", "https://metadata.google.internal/hook"]:
     r = pcall("POST", f"/v1/commerce/stores/{custom}/webhooks", A["token"], A["ws"], {"url": evil, "events": ["order.created"]})

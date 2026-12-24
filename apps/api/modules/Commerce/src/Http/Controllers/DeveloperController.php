@@ -10,6 +10,7 @@ use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -29,6 +30,12 @@ use Modules\Commerce\Infrastructure\Models\WebhookEndpoint;
  */
 final class DeveloperController
 {
+    /** What the pages inside the store let a key do that the app guards with permissions of their own. */
+    private const array PAGES_NEED = [
+        'pages:read' => ['orders.orders.view', 'confirmation.settings.view'],
+        'pages:write' => ['orders.orders.confirm', 'confirmation.settings.manage', 'whatsapp.numbers.manage'],
+    ];
+
     public function __construct(private readonly StorePresenter $presenter) {}
 
     public function createStore(Request $request): JsonResponse
@@ -51,7 +58,7 @@ final class DeveloperController
     {
         $model = $this->store($store);
 
-        return response()->json(['data' => StoreApiKey::query()->where('store_id', $model->id)->orderByDesc('created_at')->limit(50)->get()
+        return response()->json(['data' => StoreApiKey::query()->where('store_id', $model->id)->orderByDesc('created_at')->orderByDesc('id')->limit(50)->get()
             ->map(fn (StoreApiKey $k): array => StoreApiKeys::present($k))->values()]);
     }
 
@@ -63,6 +70,11 @@ final class DeveloperController
             'scopes' => ['required', 'array', 'min:1'],
             'scopes.*' => ['string', 'distinct', Rule::in(StoreApiKeys::SCOPES)],
         ]);
+        $pages = array_intersect(array_keys(self::PAGES_NEED), $data['scopes']);
+        if ($pages !== [] && ! Features::enabled('store_pages', $model->workspace_id)) {
+            throw Problem::invalid(['scopes' => ['Trik\'s pages inside the store are not on for this workspace.']]);
+        }
+        self::grantable($data['scopes']);
         [$key, $plain] = $keys->create($model, trim($data['name']), array_values($data['scopes']), $this->actor($request));
 
         return response()->json(['data' => [...StoreApiKeys::present($key), 'key' => $plain]], 201);
@@ -71,9 +83,26 @@ final class DeveloperController
     public function rotateKey(Request $request, string $store, string $key, StoreApiKeys $keys): JsonResponse
     {
         $model = $this->store($store, active: true);
-        [$new, $plain] = $keys->rotate($model, $this->key($model, $key), $this->actor($request));
+        $old = $this->key($model, $key);
+        self::grantable(array_values($old->scopes));
+        [$new, $plain] = $keys->rotate($model, $old, $this->actor($request));
 
         return response()->json(['data' => [...StoreApiKeys::present($new), 'key' => $plain]], 201);
+    }
+
+    /**
+     * The grant ceiling for the scopes of the store's pages (rotating is how somebody would get the secret of a key made by a
+     * member with more permissions). The store API's own scopes need commerce.stores.manage, as always.
+     *
+     * @param  list<string>  $scopes
+     */
+    private static function grantable(array $scopes): void
+    {
+        foreach (self::PAGES_NEED as $scope => $permissions) {
+            if (in_array($scope, $scopes, true) && array_filter($permissions, fn (string $p): bool => ! Gate::allows($p)) !== []) {
+                throw Problem::forbidden('scope-not-allowed', "You can only give a key what you can do yourself. Not allowed: {$scope}.");
+            }
+        }
     }
 
     public function revokeKey(Request $request, string $store, string $key, StoreApiKeys $keys): Response

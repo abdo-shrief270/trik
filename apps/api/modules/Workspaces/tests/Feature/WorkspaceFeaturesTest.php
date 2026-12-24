@@ -48,7 +48,9 @@ it('lists every feature for any member, by the server defaults', function (): vo
             // more channels (WP26): the same
             'instagram' => true, 'messenger' => true, 'webchat' => true,
             // the UI refresh's seller APIs: the notifications feed and the command bar, the same
-            'notifications' => true, 'command_bar' => true, 'order_exports' => true, 'customer_pages' => true]);
+            'notifications' => true, 'command_bar' => true, 'order_exports' => true, 'customer_pages' => true,
+            // Trik's pages inside a store: the same
+            'store_pages' => true]);
 });
 
 it('agrees with the routes it hides, and follows an HQ override at once', function (): void {

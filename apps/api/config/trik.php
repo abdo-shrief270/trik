@@ -71,6 +71,8 @@ return [
     // Confirmation never starts for an order placed longer ago than this (store backfills, late imports).
     'confirmation' => [
         'max_order_age_hours' => (int) env('CONFIRMATION_MAX_ORDER_AGE_HOURS', 48),
+        // "Confirm on WhatsApp" on a shop's thank-you page: how long its code is good for (at least 15).
+        'shopper_code_minutes' => (int) env('CONFIRMATION_SHOPPER_CODE_MINUTES', 120),
     ],
 
     // Address confidence (#110): below this score an order's next action is fix_address, Risk counts the address as
@@ -361,6 +363,10 @@ return [
         // Messages to customers carry Trik's own pages (/pay/<token>, /track/<token> on the web app) instead of the
         // gateway's or the courier's address. Off in production until the pages are live; off: the addresses of before.
         'customer_pages' => env('FEATURE_CUSTOMER_PAGES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Trik's pages inside the store itself (Shopify's admin, the WordPress plugin), the "Confirm on WhatsApp" of the
+        // shop's thank-you page, and connecting WooCommerce with one button. Off in production until Abdo turns it on
+        // for a pilot; on elsewhere. Off: /v1/store-pages answers 404, and stores connected today keep working as before.
+        'store_pages' => env('FEATURE_STORE_PAGES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 
     // The notifications feed (W64): how long notifications are kept

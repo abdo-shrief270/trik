@@ -41,6 +41,12 @@ Confirmation engine, ladder (WhatsApp, reminder, call, SMS), call queue, auto-ca
    - Runs of v1.7.0 and before that ended as `failed` stay as they are; "Remind" on the board sends them.
 6. **Settled elsewhere.** If the team or the store settles the order first, the run stops.
 
+7. **From the shop's thank-you page** (`store_pages`). `ShopperCodes::link()` makes a wa.me link with a code tied to one order of
+   one store (`confirmation_order_codes`: the store's order id, a hash of the exact message, 2 hours, once). The message that comes
+   back counts as Confirm only when it is word for word ours and from the order's own phone; it doesn't stop the ladder as
+   "the customer wrote". The order may arrive after it (`HandleOrderCode` tries again for about 25 minutes). It works before
+   the first message went out, and where confirmations are off. On the timeline: `confirmation_reply` with `via: thank_you_page`.
+
 ## The one place an order is confirmed
 
 `ConfirmOrder` takes every yes of a customer: a button, the address sent after Confirm, the AI agent, a call
@@ -164,6 +170,8 @@ admin) releases a held order (audited as `orders.hold_released`).
 | Contract | Purpose |
 |---|---|
 | `ConfirmOrder` | the checks of a yes, then confirmed (above) |
+| `SettingsWriter` | the settings' rules and the one place they are saved (the app's page, a store's page) |
+| `ShopperCodes` | the thank-you page's "Confirm on WhatsApp" link and what its message does |
 | `ConfirmationEngine` | start, advance (send / remind / escalate), reply, settled |
 | `AddressCapture` | ask for the address (from a run, a change or an agent), read replies, expire |
 | `ChangeFlow` | the change menu, the customer's choice and words, telling them after approval (#111) |

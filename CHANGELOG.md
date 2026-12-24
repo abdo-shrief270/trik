@@ -10,6 +10,13 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 `docs/releases/v1.8.0.md`.
 
 ### Added
+- **Trik's pages inside a store, the API** (after v1.8.0; feature `store_pages`, off in production, needs `commerce`):
+  `/v1/store-pages/*` for the WordPress plugin and the Shopify app. A connected store reads its day (the same numbers as the
+  board and the reports), the orders that need a call, its connection and set-up, and where each of its orders stands; changes
+  the few confirmation settings that matter (with a revision, 409 on somebody else's change), sends a confirmation again, sends
+  a test, and gets the thank-you page's "Confirm on WhatsApp" link, whose code works once and only from the order's own phone.
+  Store API keys have two new scopes, `pages:read` and `pages:write`. Existing keys and stores are unchanged.
+- Trik remembers when a WhatsApp number was disconnected (`whatsapp_numbers.disconnected_at`).
 - **A new look for everything Trik shows** (#610 to #622): the seller app, Trik HQ, trik.chat, the status page and every
   email, in Arabic and English, for desktop, tablet and phone, in a light and a dark theme (light, dark or "same as my
   device" from the account menu; the website and the status page follow the device).

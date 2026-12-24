@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Commerce;
 
 use App\Support\Commerce\InStockProducts;
+use App\Support\Commerce\StoreCallerResolver;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
@@ -15,6 +16,7 @@ use Modules\Commerce\Application\CommercePersonalData;
 use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Outbound\OutboundWebhookListener;
 use Modules\Commerce\Application\Sheets\SheetsClient;
+use Modules\Commerce\Application\StorePages\StoreKeyCaller;
 use Modules\Commerce\Application\WriteBackListener;
 use Modules\Commerce\Infrastructure\Console\SheetsSyncCommand;
 use Modules\Commerce\Infrastructure\Console\SweepCommand;
@@ -34,6 +36,12 @@ final class CommerceServiceProvider extends ModuleServiceProvider
             'commerce.catalog.view' => 'See the catalogue: built-in and synced products, stock and collections',
             'commerce.catalog.manage' => 'Add, edit and remove built-in products, their stock, and collections',
         ];
+    }
+
+    protected function registerModule(): void
+    {
+        // the store pages API (StorePages): who a store key speaks for
+        $this->app->tag([StoreKeyCaller::class], StoreCallerResolver::TAG);
     }
 
     protected function bootModule(): void

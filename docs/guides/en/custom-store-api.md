@@ -26,6 +26,8 @@ First, someone with access to **Settings** › **Stores** creates the store and 
 | products:write | Send products |
 | customers:write | Send customers |
 | carts:write | Send abandoned carts |
+| pages:read | Show orders and numbers on Trik's page inside your store |
+| pages:write | Change settings and send from Trik's page inside your store |
 
 3. Copy the key (it starts with trk_live_). It is shown once: Trik keeps only a fingerprint of it. Keep it on your
    server, never in a web page or an app.
