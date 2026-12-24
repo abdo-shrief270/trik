@@ -134,7 +134,7 @@ final class NumberController
             throw Problem::invalid(['to' => ['Not a phone number.']]);
         }
         $limit->hit($request);
-        $message = $send->handle($model, $to, new TextMessage('Trik ✓ WhatsApp is connected. · واتساب متوصل بـ Trik.'), sentBy: (string) $request->user()?->getAuthIdentifier());
+        $message = $send->handle($model, $to, new TextMessage('Trik ✓ WhatsApp is connected. · رقم WhatsApp متوصل بـ Trik.'), sentBy: (string) $request->user()?->getAuthIdentifier());
         if (in_array($model->provider, [Provider::Fake, Provider::Lab], true)) {
             $onboard->simulateWebhook($model);
         }
