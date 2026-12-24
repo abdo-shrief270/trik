@@ -7,19 +7,28 @@ use App\Support\Commerce\StoreCaller;
 use App\Support\Commerce\StoreCallerResolver;
 use App\Support\Http\HostResolver;
 use App\Support\Http\StaticHostResolver;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Commerce\Application\Jobs\SetUpWooCommerceStore;
+use Modules\Commerce\Application\Shopify\InstallFailed;
+use Modules\Commerce\Application\Shopify\ShopifyConnect;
+use Modules\Commerce\Application\StorePages\PagePermissions;
 use Modules\Commerce\Application\WooCommerce\PluginConnect;
 use Modules\Commerce\Domain\Platform;
+use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Models\StoreApiKey;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\CustomRole;
 use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 const PLUGIN_SITE = 'https://shop.laila.example';
@@ -119,6 +128,20 @@ it('sends the code only to the page of the site that asked', function (string $b
     'a fragment' => 'https://shop.laila.example/wp-admin/admin.php?page=trik-woocommerce#x',
     'a script' => 'javascript:alert(1)',
 ]);
+
+it('sends the code to no other site of the same host', function (): void {
+    [, $challenge, $state] = pluginSecrets();
+    foreach (['https://host.example/~other/wp-admin/admin.php?page=trik-woocommerce', 'https://host.example/~lailas/wp-admin/admin.php?page=trik-woocommerce', 'https://host.example/wp-admin/admin.php?page=trik-woocommerce'] as $back) {
+        approvePlugin($this->owner['headers'], $challenge, $state, ['site' => 'https://host.example/~laila', 'return_url' => $back])->assertUnprocessable()->assertJsonPath('code', 'invalid-return');
+    }
+    approvePlugin($this->owner['headers'], $challenge, $state, ['site' => 'https://host.example/~laila/', 'return_url' => 'https://host.example/~laila/wp-admin/admin.php?page=trik-woocommerce'])->assertOk();
+});
+
+it('takes a folder with capital letters', function (): void {
+    [$verifier, $challenge, $state] = pluginSecrets();
+    $code = codeIn(approvePlugin($this->owner['headers'], $challenge, $state, ['site' => 'https://laila.example/Shop', 'return_url' => 'https://laila.example/Shop/wp-admin/admin.php?page=trik-woocommerce'])->assertOk());
+    swapCode($code, $verifier, ['site' => 'https://laila.example/Shop'])->assertCreated();
+});
 
 it('takes a WordPress in a folder', function (): void {
     [$verifier, $challenge, $state] = pluginSecrets();
@@ -241,3 +264,67 @@ it('needs a member who may do in the app what the key will do, as for a key made
     approvePlugin($headers, $challenge, $state)->assertForbidden()->assertJsonPath('code', 'scope-not-allowed');
     expect(inWs($this->ws, fn () => Store::query()->count()))->toBe(0);
 });
+
+it('lets a key end itself whatever it may do and whatever is switched off', function (): void {
+    $as = fn (string $k) => test()->flushHeaders()->withHeader('Authorization', 'Bearer '.$k);
+    [$verifier, $challenge, $state] = pluginSecrets();
+    $key = (string) swapCode(codeIn(approvePlugin($this->owner['headers'], $challenge, $state)->assertOk()), $verifier)->assertCreated()->json('data.key');
+    $store = inWs($this->ws, fn () => Store::query()->sole()->id);
+    $carts = (string) inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys", ['name' => 'An install of 0.1.1', 'scopes' => ['carts:write']])->assertCreated()->json('data.key');
+    app('auth')->forgetGuards();
+
+    $as($carts)->deleteJson('/v1/store-pages/connection')->assertOk()->assertJsonPath('data.store_disconnected', false);
+    $as($carts)->getJson('/v1/store-api/ping')->assertUnauthorized();
+    $as($key)->getJson('/v1/store-api/ping')->assertOk(); // only itself
+
+    config(['trik.features.store_pages' => 'none', 'trik.features.commerce_woocommerce' => 'none']); // an emergency off
+    $as($key)->getJson('/v1/store-pages/summary')->assertNotFound();
+    $as($key)->deleteJson('/v1/store-pages/connection')->assertOk()->assertJsonPath('data.store_disconnected', true);
+    expect(inWs($this->ws, fn () => StoreApiKey::query()->whereNull('revoked_at')->count()))->toBe(0);
+    $as($key)->deleteJson('/v1/store-pages/connection')->assertUnauthorized();
+});
+
+it('swaps one code at a time for a site, so two admins at once leave one working key', function (): void {
+    [$verifier, $challenge, $state] = pluginSecrets();
+    $code = codeIn(approvePlugin($this->owner['headers'], $challenge, $state)->assertOk());
+    $lock = Cache::lock(PluginConnect::LOCK.'shop.laila.example', 30);
+    expect($lock->get())->toBeTrue(); // the other admin's swap is under way
+    Sleep::fake(syncWithCarbon: true);
+    expect(fn () => test()->withoutExceptionHandling()->postJson('/v1/commerce/woocommerce/plugin/connect', ['code' => $code, 'verifier' => $verifier, 'site' => PLUGIN_SITE,
+        'consumer_key' => 'ck_'.str_repeat('a', 40), 'consumer_secret' => 'cs_'.str_repeat('b', 40)]))->toThrow(LockTimeoutException::class);
+    expect(inWs($this->ws, fn () => Store::query()->count()))->toBe(0);
+});
+
+it('asks the same of whoever opens the pages to a store, whichever way', function (string $missing): void {
+    config(['commerce.shopify.client_id' => 'cid', 'commerce.shopify.client_secret' => 'sec', 'commerce.shopify.embedded_apps' => 'emb:emb-secret']);
+    $all = ['commerce.stores.view', 'commerce.stores.manage', ...PagePermissions::all()];
+    $member = teammate($this->ws, WorkspaceRole::Agent);
+    $as = function (array $permissions) use ($member): void {
+        $role = inWs($this->ws, fn (): string => CustomRole::query()->create(['name' => 'R '.Str::random(6), 'permissions' => $permissions])->id);
+        WorkspaceMember::query()->where('user_id', $member['user']->id)->update(['role' => WorkspaceRole::Custom, 'custom_role_id' => $role]);
+        app()->forgetScopedInstances();
+    };
+    inboxAs($this->owner['headers'])->postJson('/v1/commerce/woocommerce/connect', ['url' => 'https://hand.example', 'consumer_key' => 'ck_'.str_repeat('1', 40), 'consumer_secret' => 'cs_'.str_repeat('2', 40)])->assertAccepted();
+    $url = '/v1/commerce/stores/'.inWs($this->ws, fn () => Store::query()->sole()->id).'/api-keys';
+    $old = inboxAs($this->owner['headers'])->postJson($url, ['name' => 'WP', 'scopes' => ['pages:read', 'pages:write']])->assertCreated()->json('data.id');
+    [, $challenge, $state] = pluginSecrets();
+
+    $ways = [
+        'by hand' => fn () => inboxAs($member['headers'])->postJson($url, ['name' => 'x', 'scopes' => ['pages:read', 'pages:write']])->status(),
+        'replaced' => fn () => inboxAs($member['headers'])->postJson("{$url}/{$old}/rotate")->status(),
+        'one button' => fn () => approvePlugin($member['headers'], $challenge, $state)->status(),
+        'Shopify' => function () use ($member): int {
+            try {
+                app(ShopifyConnect::class)->assertCanConnect($this->ws, $member['user']->id, ShopDomain::fromShopify('laila.myshopify.com'), PagePermissions::all());
+
+                return 200;
+            } catch (InstallFailed $e) {
+                return $e->reason === 'forbidden' ? 403 : 500;
+            }
+        },
+    ];
+    $as(array_values(array_diff($all, [$missing])));
+    expect(array_map(fn ($way) => $way(), $ways))->toBe(['by hand' => 403, 'replaced' => 403, 'one button' => 403, 'Shopify' => 403]);
+    $as($all);
+    expect(array_map(fn ($way) => $way(), $ways))->toBe(['by hand' => 201, 'replaced' => 201, 'one button' => 200, 'Shopify' => 200]);
+})->with(fn () => PagePermissions::all());

@@ -19,6 +19,9 @@ final readonly class StoreCaller
     /** A shopper on the store's thank-you page: the confirm link of their order and nothing else. */
     public const string SHOPPER = 'shopper:link';
 
+    /** To end the connection: any credential may, whatever its scopes and whatever is switched off (AuthenticateStore). */
+    public const string LEAVE = 'connection:end';
+
     /**
      * @param  string  $channel  where the call comes from, for the audit log: `woocommerce`, `shopify`, `store_api`
      * @param  array{type: string, id: string, label: string|null}  $actor  who inside the store, as far as the credential

@@ -10,6 +10,8 @@ use App\Support\Cache\Durable;
 use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Workspaces\WorkspaceStatus;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Modules\Commerce\Application\DisconnectStore;
 use Modules\Commerce\Application\Shopify\InstallFailed;
@@ -38,6 +40,9 @@ final class PluginConnect
 {
     public const array KEY_SCOPES = ['carts:write', 'pages:read', 'pages:write'];
 
+    /** With the site's domain: one swap at a time, so two admins at once can't leave a key nobody knows of. */
+    public const string LOCK = 'commerce:woocommerce:plugin:connect:';
+
     private const string KEY_NAME = 'WordPress plugin';
 
     public function __construct(
@@ -50,7 +55,10 @@ final class PluginConnect
         private readonly AuditLog $audit,
     ) {}
 
-    /** The plugin's own page in the admin of the site that asks, and nothing else: same host, its admin.php, no other parameter. */
+    /**
+     * The plugin's own page in the admin of the site that asks, and nothing else: same host, below the site's own folder (a host
+     * may hold several sites), its admin.php, no other parameter.
+     */
     public static function returnsTo(string $returnUrl, string $siteUrl): bool
     {
         $back = parse_url($returnUrl);
@@ -60,6 +68,7 @@ final class PluginConnect
             && ($back['scheme'] ?? '') === 'https' && ! isset($back['user']) && ! isset($back['pass']) && ! isset($back['fragment'])
             && strtolower($back['host'] ?? '') === strtolower($site['host'] ?? '-') && ($back['port'] ?? 443) === ($site['port'] ?? 443)
             && preg_match('#^(/[A-Za-z0-9._~-]+)*/wp-admin/admin\.php$#D', $back['path'] ?? '') === 1 && ! str_contains($back['path'] ?? '', '..')
+            && str_starts_with($back['path'] ?? '', rtrim($site['path'] ?? '', '/').'/')
             && ($back['query'] ?? '') === 'page=trik-woocommerce';
     }
 
@@ -91,13 +100,14 @@ final class PluginConnect
      * @return array{store: Store, key: string, workspace_id: string}
      *
      * @throws InstallFailed expired (any code that isn't good, for whatever reason), forbidden, store-connected-elsewhere
+     * @throws LockTimeoutException another swap for this site has taken 10 seconds
      */
     public function exchange(array $given): array
     {
         $pending = strlen($given['code']) === 48 ? Durable::take(self::slot($given['code'])) : null;
         if (! is_array($pending) || (int) ($pending['expires'] ?? 0) < now()->getTimestamp()
             || ! hash_equals((string) $pending['challenge'], self::challenge($given['verifier']))
-            || ! hash_equals((string) $pending['site']['url'], rtrim(strtolower($given['site']), '/'))) {
+            || ! hash_equals(self::same((string) $pending['site']['url']), self::same($given['site']))) {
             throw new InstallFailed('expired');
         }
         $ws = (string) $pending['workspace_id'];
@@ -108,7 +118,7 @@ final class PluginConnect
         /** @var array{url: string, domain: string} $site */
         $site = $pending['site'];
 
-        [$store, $key] = $this->tenant->run($ws, function () use ($site, $userId, $given): array {
+        $connect = fn (): array => $this->tenant->run($ws, function () use ($site, $userId, $given): array {
             $store = $this->connect->connect($site, $userId, $given['consumer_key'], $given['consumer_secret']);
             $old = $store->config['plugin_key_id'] ?? null;
             $before = is_string($old) ? StoreApiKey::query()->where('store_id', $store->id)->find($old) : null;
@@ -123,6 +133,7 @@ final class PluginConnect
 
             return [$store, $key];
         });
+        [$store, $key] = Cache::lock(self::LOCK.$site['domain'], 30)->block(10, $connect);
         $this->audit->workspace($ws, 'commerce.plugin_connected', $userId, null, ['store_id' => $store->id, 'site' => $site['domain']]);
 
         return ['store' => $store, 'key' => $key, 'workspace_id' => $ws];
@@ -170,6 +181,12 @@ final class PluginConnect
     public static function challenge(string $verifier): string
     {
         return rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+    }
+
+    /** A site's address, to compare: the host has no case, and the code is already tied to the verifier. */
+    private static function same(string $site): string
+    {
+        return rtrim(strtolower(trim($site)), '/');
     }
 
     private static function slot(string $code): string

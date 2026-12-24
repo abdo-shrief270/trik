@@ -6099,7 +6099,7 @@ export interface paths {
         post?: never;
         /**
          * The plugin was disconnected or deleted in WordPress
-         * @description The key that calls stops working now. When the plugin had connected the store itself (one button), the store is disconnected too, since the plugin takes its WooCommerce key with it; a store connected by hand stays. Only a store API key may: 403 `store-key-only` for any other credential (a platform's session is any member of the store's staff; that store is disconnected in Trik). In the audit log (`commerce.plugin_disconnected`). The caller is a connected store, never a member: a store API key with `pages:write` (the WooCommerce plugin). A store sees only its own workspace and only its own orders. 401 `invalid-store-credential`, 403 `insufficient-scope`, 404 where `store_pages`, `commerce`, `orders` or the store's connector is off, 423 `workspace-suspended`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
+         * @description The key that calls stops working now. When the plugin had connected the store itself (one button), the store is disconnected too, since the plugin takes its WooCommerce key with it; a store connected by hand stays. Only a store API key may: 403 `store-key-only` for any other credential (a platform's session is any member of the store's staff; that store is disconnected in Trik). In the audit log (`commerce.plugin_disconnected`). Whatever the key's scopes, and also where the pages are off or the workspace is suspended: a key can always be ended. 401 `invalid-store-credential`, 429 `rate-limited` (240 requests a minute per store, 300 per address, 30 failed credentials). Always `Cache-Control: no-store`.
          */
         delete: operations["storePagesDisconnect"];
         options?: never;
@@ -36844,7 +36844,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
         };
     };
     storePagesConfirmLink: {

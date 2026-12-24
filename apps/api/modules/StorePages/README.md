@@ -35,7 +35,7 @@ and an id nobody has all answer the same `found: false` or 404.
 | POST | `/v1/store-pages/orders/lookup` | `pages:read` | Up to 50 ids: state and words, who and when, reason, risk, address, chat link. A fixed number of queries. No phone, no address text |
 | POST | `/v1/store-pages/orders/{external_id}/send-again` | `pages:write` | `ConfirmationEngine::remindNow`, the board's reminder. `Idempotency-Key`; 3 an hour per order, 120 per store |
 | POST | `/v1/store-pages/test-message` | `pages:write` | `WhatsApp\Application\SendTestMessage`. `Idempotency-Key`; 5 an hour per store |
-| DELETE | `/v1/store-pages/connection` | `pages:write`, a store key only | The plugin was disconnected or deleted in WordPress (`Commerce\Application\WooCommerce\PluginConnect`). Any other credential: 403 `store-key-only` |
+| DELETE | `/v1/store-pages/connection` | any store key, also where the pages are off; a store key only | The plugin was disconnected or deleted in WordPress (`Commerce\Application\WooCommerce\PluginConnect`). Any other credential: 403 `store-key-only` |
 | GET | `/v1/store-pages/shopper/confirm-link` | `shopper:link` | See below |
 
 `needs_call_after` is the whole time from the message to the call (reminders included), as shops say it and as the drawing shows;
