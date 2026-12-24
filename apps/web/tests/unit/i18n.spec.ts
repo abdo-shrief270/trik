@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
-import { arabicPlural } from '../../i18n/arabicPlural'
+import { arabicPlural } from '../../layers/ui/utils/arabicPlural'
 
 /** Every message as [key, text]. */
 function messages(node: unknown, prefix = ''): [string, string][] {
