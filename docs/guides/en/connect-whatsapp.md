@@ -2,7 +2,7 @@
 title: Connect your WhatsApp number
 description: Connect the WhatsApp Business number your customers know, through 360dialog or the Meta Cloud API, and disconnect it when you need to.
 order: 2
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Connect your WhatsApp number
@@ -72,7 +72,7 @@ valid for 60 minutes.
 4. Paste the **API key** and the **Channel id**.
 5. Optional: type the number in **Phone number (optional)** as customers see it, for example +20 10 1234 5678. Trik
    shows it in lists so your team knows which number is which.
-6. Choose **Connect a number**. When Trik shows **Number connected.**, choose **Done**: the number is in the list as
+6. Choose **Connect a number**. The window closes, Trik shows **Number connected.**, and the number is in the list as
    **Connected**.
 
 ## Connect a number with the Meta Cloud API
@@ -146,7 +146,7 @@ it.
 | What | What it means |
 |---|---|
 | **Quality** | **Green** (customers are happy with your messages), **Yellow** (more customers are blocking or reporting you) or **Red** (at risk of limits). **Not rated yet** until the number has sent some messages. |
-| **Messaging limit** | How many different customers you can start conversations with in 24 hours (250, 1,000, 10,000, 100,000 or **No limit**). It rises as you send good messages. |
+| **Messaging limit** | How many different customers you can start conversations with in 24 hours (250, 1,000, 2,000, 10,000, 100,000 or **No limit**). It rises as you send good messages. |
 | **Used in the last 24 hours** | Customers you started conversations with from this number (templates and campaigns), against the limit. The bar turns amber from 80% and red at the limit. |
 | **Sending speed** | How many messages a second Trik sends from this number (80, or 1,000 when WhatsApp allows it). |
 | **Display name** | Whether WhatsApp approved the business name customers see: **Approved**, **In review** or **Declined**. |

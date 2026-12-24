@@ -2,7 +2,7 @@
 title: Connect your store
 description: Connect Shopify, EasyOrders, WooCommerce, Google Sheets or your own store so new orders reach Trik by themselves, choose what Trik tells the store, and fix a broken connection.
 order: 4
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Connect your store
@@ -37,8 +37,9 @@ a store to open its panel, with its **Health**, what Trik tells it, and its butt
 3. Choose **Connect**. Shopify opens and asks you to approve Trik.
 4. Approve. You come back to Trik and see **Shopify connected. Your recent orders are being imported.**
 
-Trik imports your last 90 days of orders, so the results page has something to compare with, and so the risk score
-knows your customers. Orders placed more than 48 hours ago never get a confirmation message, so your customers aren't
+Trik imports your recent orders, so the results page has something to compare with, and so the risk score knows your
+customers. It asks for up to 90 days, but Shopify may share only the last 60: the store's panel shows the date it started
+from. Orders placed more than 48 hours ago never get a confirmation message, so your customers aren't
 asked about something they bought weeks ago. New orders arrive as they are placed.
 
 If you started from the Shopify App Store instead, Trik opens on **Settings** › **Stores** and asks
@@ -75,7 +76,7 @@ The address must be your site's public https address. Trik refuses addresses tha
 and addresses on a private network, with **That address points to a private network.** or a similar message.
 
 **Abandoned carts.** WooCommerce doesn't share carts that weren't turned into orders. To send them to Trik, install the
-**Trik for WooCommerce** plugin (in the repository: `integrations/woocommerce/trik-woocommerce`), create an API key
+**Trik for WooCommerce** plugin (ask [Trik support](./get-support.md) for it), create an API key
 with **carts:write** (choose the WooCommerce store, then **API keys and webhooks** › **New key**), and paste it in
 WordPress › **Settings** › **Trik**. The plugin sends the cart of a shopper who typed a phone number at checkout.
 
@@ -218,7 +219,7 @@ it happened. **See what to do** opens the store. Trik retries by itself; the not
 | **The Google account you connected can't open that spreadsheet.** | Share the spreadsheet with that account, or connect another account. |
 | **The column set-up is incomplete. Choose the columns again.** | Choose **Change the spreadsheet** and pick the columns, **Order number** and **Status** first. |
 | **Trik can't read this store's saved credentials. Connect it again.** | Choose **Connect again**. |
-| **Some status cells have a status Trik doesn't know, or a change that isn't allowed.** | Fix the cells of the orders listed (use the words of the status list). |
+| **Some status cells have a status Trik doesn't know, or a change that isn't allowed.** | Fix the cells of the orders listed. Words Trik knows: New, Confirmed, Ready to ship, Shipped, Delivered, Returned, Cancelled. |
 
 ## Common problems
 

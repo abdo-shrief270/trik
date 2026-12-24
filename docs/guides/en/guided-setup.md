@@ -19,7 +19,8 @@ number only after that.
 
 1. On **Home**, in **Get ready to confirm orders**, choose **Open the guided setup**. Right after you confirm your email,
    **Connect WhatsApp** opens it too.
-2. **All steps** lists the steps of your shop, with a tick on each finished one. Choose any step to open it.
+2. The steps of your shop are listed at the side (on a phone, under **All steps**), with a tick on each finished one. Choose
+   any step to open it.
 3. Do the step, then choose **Continue** to go to the next one. A step done on another page also has **Later**.
 4. To leave, choose **Skip for now** at the top. When every step is done, it says **Open Trik**.
 
@@ -28,8 +29,9 @@ The page has no menus: **Skip for now** brings them back.
 ## Connect WhatsApp
 
 1. Read what to have ready: a phone number that is not on the WhatsApp app, a Facebook account, your business details.
-2. Choose **Connect WhatsApp** and finish at the WhatsApp provider. You come back to Trik by yourself.
-3. When Trik shows **Number connected.**, send yourself a test message.
+2. Choose **Connect WhatsApp** and finish at the WhatsApp provider. It sends you back to Trik by itself, usually to
+   **Settings** › **WhatsApp**.
+3. When Trik shows **Number connected.**, send yourself a test message. To go on, open the guided setup again from **Home**.
 
 If the step shows **Connect** instead, it opens **Settings** › **WhatsApp**, where you type the details your provider gave
 you. Both ways are explained in [Connect your WhatsApp number](./connect-whatsapp.md).
@@ -38,10 +40,11 @@ No number ready? Where it is offered, **Create a test number** lets you try ever
 
 ## Connect your store
 
-1. Under **Which store do you use?**, pick your store.
+1. Pick your store.
 2. For Shopify, type **Your Shopify store address** and choose **Connect Shopify**. For the others, choose the connect
    button; some continue in **Settings** › **Stores**.
-3. Approve Trik in your store. The step then shows the store and how its import is going.
+3. Approve Trik in your store. You come back to **Settings** › **Stores**. Open the guided setup again from **Home**: the step
+   now shows the store and how its import is going.
 
 See [Connect your store](./connect-store.md) for each kind of store.
 
@@ -56,8 +59,8 @@ Each has a button to its own settings page.
 
 | Step | When you see it |
 |---|---|
-| **Connect a payment gateway** | If your plan has payments. |
-| **Connect couriers** | If your plan has couriers. |
+| **Connect a payment gateway** | If payments are on for your shop. |
+| **Connect couriers** | If couriers are on for your shop. |
 | **Set confirmation rules** | Always. It needs an approved message first: the step says so, and leads to the template. |
 | **Invite your team** | Always. |
 

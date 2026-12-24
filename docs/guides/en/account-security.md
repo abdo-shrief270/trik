@@ -100,7 +100,11 @@ profile** and ask for a new link.
 
 ### "This address can't be used. Try another one."
 
-Pick another email. It may already have a Trik account.
+Check how you typed it, or pick another email.
+
+### The link never came to my new email
+
+Check the spam folder. If that email already has a Trik account, Trik doesn't send it a link: use another one.
 
 ## Related guides
 

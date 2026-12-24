@@ -52,10 +52,10 @@ sound, and with Trik open in several tabs only one plays it.
 | **A conversation is assigned to me** | Someone or Trik gave you a conversation. |
 | **Someone mentions me** | A teammate wrote @ and your name in a note. |
 | **A customer replies** | In a conversation that is yours. One until you read it, not one per message. |
-| **An order needs a call** | The customer didn't reply after the reminders. It goes to the order's owner, or to whoever has the customer's conversation. |
-| **A delivery fails** | The courier couldn't hand the order over. |
-| **A deposit is paid** | The order is ready to confirm. |
-| **An order is refused at the door** | The courier is bringing it back. |
+| **An order needs a call** | The customer didn't reply after the reminders, wants a change, or can't be reached on WhatsApp. It goes to the order's owner, or to whoever has the customer's conversation. |
+| **A delivery fails** | The courier couldn't hand the order over. It goes to the order's owner only. |
+| **A deposit is paid** | The order is ready to confirm. It goes to the same people as a call. |
+| **An order is refused at the door** | The courier is bringing it back. It goes to the same people as a call. |
 | **A follow-up task is due** | The reminder time of a [task](./tasks.md) that is yours came. |
 | **My campaign finishes** | Every message of a campaign you made went out, or it failed. |
 | **Meta approves a template** | A template you made can be sent from now on. |

@@ -50,7 +50,8 @@ everything else: **Customers**, **Results**, **Settings**, your workspaces, help
 **All guides** opens the list.
 
 Some entries depend on your role. For example, agents don't see **Results** or **Stores**. See
-[Team and roles](./team-and-roles.md).
+[Team and roles](./team-and-roles.md). Others, such as **Campaigns**, **Automations** and the bell, show only where they are
+on: see [What is on in your workspace](./features.md).
 
 ## Follow the setup checklist
 
@@ -110,8 +111,8 @@ email shown in the notice. A typo in the address? Change it in **Settings** › 
 
 ### A step says "Ask an admin"
 
-You joined as an agent or with a custom role. Ask the owner of the workspace to do that step, or to change your role
-in **Settings** › **Team**.
+Your role can't do that step. Ask an owner or admin of the workspace to do it, or to change your role in **Settings** ›
+**Team**.
 
 ### Store connection says "Coming soon"
 
@@ -121,7 +122,8 @@ Ask [Trik support](./get-support.md) if you need it switched on.
 ### The test order didn't get a message
 
 Check that **Confirm orders on WhatsApp** is on in **Settings** › **Confirmation**, that the order is cash on
-delivery (prepaid orders don't get a confirmation message) and that the customer phone has the country code. See
+delivery (prepaid orders don't get a confirmation message) and that the customer phone is right (a number outside Egypt
+needs its country code). See
 [Confirmation rules](./confirmation-rules.md).
 
 ## Related guides

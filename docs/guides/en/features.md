@@ -2,7 +2,7 @@
 title: What is on in your workspace
 description: See which features your shop has, which are coming and which are in a bigger plan, ask for one, and choose what your team sees.
 order: 14.5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # What is on in your workspace
@@ -46,7 +46,7 @@ Dates can move. A feature with no date says **No date yet**.
 
 ## Get a feature that is in a bigger plan
 
-- Owners choose **See plans** (or **Change plan**) and upgrade. The feature opens the moment the payment goes
+- Owners choose **Change plan**, or the button with the plan's name, and upgrade. The feature opens the moment the payment goes
   through. See [Billing](./billing.md#change-plan).
 - Everyone else chooses **Ask the owner** next to the feature. The owners get an email, and the line says **Asked**.
   Trik sends at most one such email a week from you for the same feature.
@@ -59,7 +59,7 @@ Dates can move. A feature with no date says **No date yet**.
 2. The feature leaves the menus of everyone except owners. **Hidden from your team** beside the page lists what you hid.
 3. Turn the switch on again to bring it back.
 
-Hiding only changes what people see: nothing stops and nothing is deleted. The inbox, orders and confirmation can't be hidden; they say **Always shown**.
+Hiding only changes what people see: nothing stops and nothing is deleted. The inbox, orders, customers and confirmation can't be hidden; they say **Always shown**.
 
 To stop someone from doing something, change their role instead: see [Team and roles](./team-and-roles.md).
 

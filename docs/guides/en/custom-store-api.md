@@ -2,7 +2,7 @@
 title: The store API for developers
 description: Connect a store you built yourself: send orders, products, customers and abandoned carts to Trik with an API key, and receive signed webhooks when orders change.
 order: 4.5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # The store API for developers
@@ -152,7 +152,9 @@ Errors are JSON (`application/problem+json`) with a stable `code`:
 | 403 | insufficient-scope | The key can't do this: create one with the scope. |
 | 404 | | The store API isn't on for this workspace, or the order isn't from this store. |
 | 409 | orders-through-platform | Only custom stores send orders here (a WooCommerce key sends carts only). |
-| 422 | invalid-order, idempotency-key-reused | The body is wrong: `errors` says which field. |
+| 422 | validation-failed | The body is wrong: `errors` says which field. |
+| 422 | invalid-order | Trik can't take the order, for example a phone it can't message: `reason` and `detail` say why. |
+| 422 | idempotency-key-reused | The same **Idempotency-Key** came with a different body. |
 | 429 | rate-limited | More than 300 requests a minute for the key (600 for the workspace), or too many wrong keys from your address. Wait `Retry-After` seconds. |
 | 429 | idempotency-budget-exceeded | The workspace pushed more orders this hour than Trik keeps answers for retries; the order was not recorded. Send it again after `Retry-After` seconds. |
 

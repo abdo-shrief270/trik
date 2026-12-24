@@ -2,7 +2,7 @@
 title: Message templates and the 24-hour window
 description: Create the order confirmation template, get it approved by Meta, and understand when WhatsApp lets you write freely.
 order: 3
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Message templates and the 24-hour window
@@ -45,13 +45,13 @@ When it says **Approved**, choose it in [Confirmation rules](./confirmation-rule
 
 ## Start from a ready template
 
-In **Settings** › **WhatsApp** › **Templates**, open **Ready templates** under your own list. It has 33 ready templates
+In **Settings** › **WhatsApp** › **Templates**, **Ready templates** is under your own list. It has 33 ready templates
 for what Trik sends: order confirmation, asking for the address, shipping updates (picked up, on the way, out for
 delivery, delivery attempt failed, delivered, returned), asking for a review, a re-order reminder and an abandoned
 cart. Each one comes in **Egyptian Arabic**, **Gulf Arabic** and **English**.
 
-1. Choose **Ready templates**. Pick the **Dialect**, and filter by use if you like (**Order confirmation**,
-   **Shipping updates**…).
+1. Under **Ready templates**, pick **Egyptian Arabic**, **Gulf Arabic** or **English**, and filter by use if you like
+   (**Order confirmation**, **Shipping updates**…).
 2. Choose **Use this** next to a template. A window shows the message as the customer sees it, with examples in place of
    the values, and what each value is (customer name, order number, tracking link…).
 3. If you have more than one number, pick the **Number**; change the **Name** if you want another one. Choose
@@ -105,7 +105,9 @@ A rejected template shows **WhatsApp's reason** and **What to change** in the li
 
 ## Delete a template
 
-Open the template and choose **Delete** (where there is no **Templates** tab, choose the bin next to it). A draft is just removed. A sent template is removed from WhatsApp for this
+Open the template and choose **Delete**. One that is **Waiting for approval** can't be opened: choose the bin under it.
+Where there is no **Templates** tab, choose the bin next to the template: it is deleted at once, without a question. A
+draft is just removed. A sent template is removed from WhatsApp for this
 number, in every language with that name (that's how WhatsApp deletes templates). Don't delete a template your
 confirmation rules use: choose another one there first.
 
