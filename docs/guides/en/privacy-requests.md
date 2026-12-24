@@ -2,7 +2,7 @@
 title: Privacy requests
 description: What Trik does when Shopify asks to share or erase a customer's data, and what you still have to do yourself.
 order: 13
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Privacy requests
@@ -24,9 +24,9 @@ and logs before erasing them. Everything is kept until you set a period.
 
 | Kind | What Trik does | What you do |
 |---|---|---|
-| **Customer data request** | Collects what Trik holds about the customer from that store (the contact and their orders) into a file, kept for 30 days. | Choose **Download the data** and send the file to the store owner or the customer. |
-| **Customer erasure** | Removes the customer's name, phone, address and notes from the store's orders, and the name from the contact. Items, amounts and dates stay for your books. | Nothing. |
-| **Store erasure** | Sent after a store uninstalled Trik: Trik deletes that store's record and what it received from the store. | Nothing. |
+| **Customer data request** | Collects what Trik holds about the customer into a file, kept for 30 days: their profile, their orders from that store, their messages with you, and your team's internal notes on their conversations. | Choose **Download the data**, read the file, and send it to the store owner or the customer. |
+| **Customer erasure** | Removes the customer's name, phone, address and notes from the store's orders, and the name, email and custom fields from their profile. Items, amounts and dates stay for your books. | Nothing. |
+| **Store erasure** | Sent after a store uninstalled Trik: Trik deletes that store's record and what it received from the store, and removes the customers' details from that store's orders and from their profiles, as in a customer erasure. | Nothing. |
 
 Orders your team created in the chat are your own records: a store's request doesn't touch them. The customer's
 WhatsApp conversation with you stays too: erasing it on request isn't in Trik yet.
@@ -40,7 +40,8 @@ it covered, for example "3 orders". The status list above the table narrows it.
 2. Under **Privacy requests**, find the **Customer data request** with the status **Done**.
 3. Choose **Download the data**. The file is available for 30 days ("Available until …"). Each download is recorded
    in the audit log.
-4. Send it to whoever asked, through a private channel.
+4. Open the file and read it first: it includes your team's internal notes.
+5. Send it to whoever asked, through a private channel.
 
 After that date the row says "The file has expired."
 

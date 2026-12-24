@@ -10,13 +10,13 @@ updated: 2026-12-24
 ## What it's for
 
 **Settings** › **Billing** shows what your workspace pays for and what it has used: the plan, the orders counted this
-period, what happens past them, the plans you can choose, your invoices and a download of all your data.
+period, what happens past them, the plans you can choose, your invoices and a download of your data.
 
 Owners choose the plan, pay and cancel. Admins and read-only members can open the page and read it. Other roles don't
 see it.
 
-Billing is being opened to workspaces gradually. Until it is open for yours, the page says "Billing is not open for
-this workspace yet" (or **Billing** isn't in the menu) and nothing is charged.
+Billing is being opened to workspaces gradually. Until it is open for yours, **Billing** isn't in the menu (or is marked
+as coming soon), its page says "This page is not part of your workspace" or "Coming soon", and nothing is charged.
 
 <a id="trial"></a>
 
@@ -108,7 +108,7 @@ invoice then waits for you to pay it.
 |---|---|
 | **Free trial** | You are in the 14 days. Nothing is charged. |
 | **Active** | The plan is paid and renews at the end of the term. |
-| **Payment overdue** | A renewal could not be charged. See below. |
+| **Payment overdue** | An invoice isn't paid: a renewal could not be charged, or the first invoice after the trial is still waiting. See below. |
 | **Cancelled** | The plan ended, at your request or after 30 days unpaid. The workspace is limited. |
 | **Trial ended** | The trial ended without a plan. The workspace is limited. |
 
@@ -136,8 +136,8 @@ first and shows as **Paid from credit**.
 
 <a id="organisation-invoices"></a>
 
-To put your company name and tax registration number on invoices, an owner of the organisation opens
-**Settings** › **Organisation** › **Billing contact**, fills it in and chooses **Save changes**. Invoices issued from then
+To put your company name and tax registration number on invoices, an owner of the organisation (or someone with its
+**Billing** role) opens **Settings** › **Organisation** › **Billing contact**, fills it in and chooses **Save changes**. Invoices issued from then
 on carry it; older ones keep what they had. The same page shows the plan, the usage and the invoices of every workspace
 (brand) in the organisation.
 
@@ -145,7 +145,7 @@ on carry it; older ones keep what they had. The same page shows the plan, the us
 
 ## Export your data
 
-Owners can download everything in the workspace at any time, including after cancelling.
+Owners can download the workspace's data at any time, including after cancelling.
 
 1. Go to **Settings** › **Billing**. Next to **Export your data**, choose **Request an export**.
 2. Trik prepares a zip of spreadsheets: orders and their items, contacts,
@@ -161,7 +161,7 @@ The file is kept for 72 hours, then deleted. You can request 3 exports a day.
 
 Your plan stays as it is until the end of the period you paid for (during a trial: until the trial ends). After that
 the workspace is limited: orders keep being confirmed, campaigns already running finish, new campaigns wait. Nothing is
-deleted.
+deleted. In a trial with no plan chosen there is nothing to cancel, so this part doesn't show.
 
 Changed your mind before that day? Choose **Resume plan** under **Your plan**. After it, choose a plan again under **Plans**.
 

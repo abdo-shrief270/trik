@@ -64,7 +64,7 @@ fewer days and export again.
 | **Stores**, **WhatsApp**, **Inbox**, **Teams and hours**, **Shipping**, **Payments**, **Billing** and the other areas | Their settings changed: a store connected, a number added, a rule edited. |
 | **Support access** | Trik support asked to see the workspace; you allowed it or revoked it. |
 
-Single orders have their own history on the order page (**Orders** › an order › the timeline).
+Single orders have their own history on the order page (**Orders** › an order › **Timeline**).
 
 ## Common problems
 

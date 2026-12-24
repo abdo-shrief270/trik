@@ -2,7 +2,7 @@
 title: Results
 description: See how Trik changed your refusals, confirmations and cancellations compared with before, and read the confirmation report.
 order: 12
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Results
@@ -13,7 +13,7 @@ updated: 2026-12-23
 the question that matters: are fewer orders refused at the door?
 
 Owners, admins, supervisors, marketers and read-only members see **Results** (custom roles need the reports
-permission). Only owners and admins change the go-live date. **Home** also shows a short card,
+permission). Only owners and admins change the go-live date. Once there are results, **Home** also shows a short card,
 **Your results with Trik**, with **See the results**.
 
 Where to find it: **Results** in the menu, or **More** › **Results** on a phone. Where your plan has reports, the menu
@@ -79,7 +79,7 @@ the confirmation board. Pick the **Period** (**Last 7 days**, **Last 30 days**, 
 |---|---|
 | **Before** | The period before go-live. |
 | **With Trik** | Since go-live. |
-| **No results yet** | Trik hasn't confirmed any order yet, or no order has reached the door. |
+| **No results yet** | Trik hasn't confirmed any order yet, and you haven't set a go-live date. |
 
 ## Common problems
 

@@ -129,8 +129,8 @@ The results show **Orders**, **Order value**, **Cost** and **Cost per order**, t
 **Delivered**, **Read** and **Replied**, then **Opted out of marketing**, **Failed to send**, **Paid messages** and
 **Free messages**.
 
-Under **Count orders placed within**, choose how many days after the message an order still counts: from 1 to 30. It
-starts on 7. An order counts when the same phone number placed it in those days. Orders are linked by phone number, not
+Under **Count orders placed within**, choose how many days after the message an order still counts: 1, 3, 7, 14 or 30.
+It starts on 7. An order counts when the same phone number placed it in those days. Orders are linked by phone number, not
 by a click, so read them as a guide.
 
 ## Download a report

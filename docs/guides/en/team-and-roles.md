@@ -2,7 +2,7 @@
 title: Team and roles
 description: Invite your team, choose what each person can do, make your own roles, remove people, and let Trik support see your workspace when you need help.
 order: 11
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Team and roles
@@ -70,7 +70,8 @@ they choose **I already have an account**, sign in, and choose **Join *workspace
 
 ## Manage invitations
 
-Open invitations are listed under **Invitations** with their role, status, expiry date and who sent them.
+Open invitations are listed under **Invitations** with their role, status, expiry date and who sent them. One that was
+accepted or withdrawn leaves the list.
 
 - **Send again**: sends the email again.
 - **Withdraw**: the link stops working.
@@ -82,7 +83,7 @@ On a phone, these are in the menu beside each invitation.
 **Search people** finds someone in a long list. On a phone, the two actions are in the menu beside the person.
 
 - Change a role: in **Members**, choose **Change role** next to the person's name, pick the new role and choose
-  **Save role**. Trik shows "… role changed."
+  **Save role**. Trik shows "…'s role changed."
 - Remove someone: choose the bin button next to their name ("Remove *name*"), then **Remove**. They lose access to this workspace
   straight away; their past messages and actions stay. You can invite them again later.
 
@@ -121,9 +122,7 @@ Invitations:
 | Status | What it means |
 |---|---|
 | **Waiting** | Sent, not used yet. |
-| **Joined** | The person accepted and is in the team. |
-| **Expired** | Not used within 7 days. Send a new one. |
-| **Withdrawn** | Someone withdrew it. |
+| **Expired** | Not used within 7 days. Send it again. |
 
 ## Common problems
 

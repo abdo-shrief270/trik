@@ -2,7 +2,7 @@
 title: Team and working hours
 description: Set your working hours, group people in teams, share out conversations automatically, greet customers and keep reply times in check.
 order: 11.5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Team and working hours
@@ -12,7 +12,8 @@ updated: 2026-12-23
 **Settings** › **Teams and hours** is where you tell Trik how your team works: when you are open, who gets a new
 conversation, what a customer hears when nobody is there, and how fast a person should reply.
 
-Everything automatic is off until you turn it on. With nothing set you are **Always open**, conversations wait in
+Everything automatic is off until you turn it on, except marking inactive agents away (see
+[Set your status](./team-and-hours.md#agent-status)). With nothing set you are **Always open**, conversations wait in
 **Unassigned**, and no automatic message is sent.
 
 Owners and admins change these settings. Everyone else who can see the teams can open the page and read it. It is one
@@ -55,8 +56,8 @@ In **Hours & messages**, under **Automatic messages**:
 1. Turn on **Welcome message**, **Away message**, or both.
 2. Write the **Text in Arabic**, the **Text in English**, or both. Trik answers in the language the customer wrote
    in and falls back to the other one.
-3. Set **Don't repeat within** (12 hours unless you change it): each customer gets at most one welcome and one away
-   message in that period.
+3. Set **Don't repeat within** (12 hours unless you change it): each customer gets at most one automatic message in
+   that period, a welcome or an away message, not both.
 4. Choose **Save changes**.
 
 | Message | When it is sent |
@@ -80,8 +81,10 @@ In **Assignment & targets**, under **Automatic assignment**, pick one and choose
 | **Take turns** | Each new conversation goes to the next available agent in turn, so everyone gets the same number. |
 | **Least busy first** | Each new conversation goes to the available agent with the fewest open conversations. |
 
-Trik assigns a new conversation, and one a customer reopened, only to people who are **Online**, on shift and under
-their capacity. If nobody fits, the conversation stays unassigned.
+Trik assigns a new conversation, and a reopened one that nobody holds, only to people who are **Online**, on shift and
+under their capacity. If nobody fits, the conversation waits in **Unassigned**, and Trik assigns it once someone does.
+
+Once you pick a method other than **Off**, these show under it:
 
 - **Reassign when an agent goes offline** sends that agent's automatically assigned open conversations to someone
   available.
@@ -127,9 +130,9 @@ photo to change it. On a phone it is under **More** › **Your status**. It is i
 | **Offline** | Done for now: no new conversations. |
 
 Everyone starts **Offline**: set yourself **Online** when you start work. With **Mark inactive agents away** on
-(in **Assignment & targets**, with the time in **Away after**), an online agent whose app has been closed or hidden for the time you
+(it is on unless you turn it off, in **Assignment & targets**, with the time in **Away after**), an online agent whose app has been closed or hidden for the time you
 set (10 minutes unless you change it) becomes **Away**, and **Offline** an hour later. Opening the app again brings
-you back from an automatic **Away**. It never changes a status you chose yourself.
+you back from an automatic **Away**. It never changes an **Away** or **Offline** you chose yourself.
 
 **Team now** shows everyone's status, their open conversations against their capacity, whether they are **On shift**
 and their teams. Owners and admins can change a person's status there for someone who forgot.
@@ -182,8 +185,8 @@ Two sets of hours on the same day cover the same time. Change one so the second 
 
 ### The away message isn't sent
 
-It goes out only outside working hours, once per customer in the **Don't repeat within** period, and never to
-customers who opted out. Check that **Set working hours** is on.
+It goes out only outside working hours, and never to customers who opted out. A customer who already got a welcome or an
+away message within the **Don't repeat within** period doesn't get another. Check that **Set working hours** is on.
 
 ### I can't search by phone number
 

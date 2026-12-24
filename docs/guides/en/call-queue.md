@@ -44,7 +44,7 @@ the top). Each reason shows how many calls it has. Choose it again to see the wh
 Tap **Call** (on a phone it stays at the bottom of the screen). Your phone opens its dialler with the number. The
 number is handed out only to the person holding the call.
 
-If your role can't see customers' phone numbers, the list shows them hidden (for example 2010•••5678). Tapping
+If your role can't see customers' phone numbers, the list shows them hidden (for example +2010••••5678). Tapping
 **Call** still dials the real number on your phone, and Trik records in the **Audit log** that you dialled it. You can
 dial up to 30 numbers in 10 minutes.
 

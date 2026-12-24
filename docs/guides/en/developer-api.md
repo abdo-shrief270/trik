@@ -63,12 +63,13 @@ working (`key-suspended`). Replacing (rotating) a key also needs every scope it 
 | otp:write | Send and check one-time login codes |
 | webhooks:read | List the key's own webhook subscriptions |
 | webhooks:write | Subscribe and unsubscribe webhooks (Zapier, Make, n8n) |
-| contacts.pii | See full phone numbers and emails; without it they are masked (2010•••••678) |
+| contacts.pii | See full phone numbers and emails; without it they are masked (+2010••••5678) |
 
 For each key you can also set:
 
 - **Allowed IP addresses** (one per line, or ranges such as 203.0.113.0/24): requests from anywhere else are refused;
-- **Requests a minute** (120 by default, at most 1,200) and **Requests a month** (no limit unless you set one);
+- **Requests a minute** (120 by default, at most 1,200; all the workspace's keys together get 600) and **Requests a month**
+  (no limit unless you set one);
 - the day it **Ends** (only when you make it; empty means never).
 
 Choose a key in the list to change it. **Replace** gives a new key with the same scopes and keeps the old one working for
@@ -99,8 +100,7 @@ echo $res->getBody();
 ```
 
 The full list of operations is the OpenAPI document at `https://api.trik.chat/v1/public/openapi.json` (no key needed).
-Import it into Postman or Insomnia, or use the ready Postman collection in the Trik repository
-(`docs/api/trik-public-api.postman_collection.json`): set its `apiKey` variable to your key.
+Import it into Postman or Insomnia.
 
 Requests that send something need an `Idempotency-Key` header: any unique text, the same when you retry the same
 request. A retry with the same key gets the first answer and sends nothing again.

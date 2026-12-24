@@ -2,7 +2,7 @@
 title: Workspace settings
 description: Set your workspace's time zone and currency, choose your own language, manage your organisation, add and switch workspaces, and find a customer by phone.
 order: 17
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Workspace settings
@@ -101,7 +101,8 @@ For another brand or shop: it gets its own numbers, orders and team.
 **Customers** (in the icon bar, or **More** on a phone) lists everyone who wrote to you or ordered from you, newest first.
 
 1. Type the number or its start in **Search customers**: at least 4 digits. A local number (010…), an international
-   one (+20…) and Arabic digits all work. The same box searches by name (see [Customers](./customers.md)).
+   one (+20…) and Arabic digits all work. The same box searches by name (see [Customers](./customers.md)). A
+   role that sees phone numbers partly hidden can only search by name.
 2. Choose a customer to open their profile and orders.
 
 **Orders** has a search by the customer's phone above its list too.
