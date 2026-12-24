@@ -170,7 +170,7 @@ it('hands the order to a person, once, when the shop still has no number', funct
         ->and(failCalls($this->ws))->toBe(1)
         ->and(inWs($this->ws, fn () => DB::table('orders_events')->where('type', 'confirmation_failed')->count()))->toBe(1)
         // Trik HQ's timeline still counts it as a confirmation that failed
-        ->and(DB::selectOne("select detail->>'outcome' as outcome from admin_workspace_timeline(?) where kind = 'confirmation.failed'", [$this->ws])?->outcome)->toBe('no_number');
+        ->and(inWs($this->ws, fn () => DB::selectOne("select detail->>'outcome' as outcome from admin_workspace_timeline(?) where kind = 'confirmation.failed'", [$this->ws]))?->outcome)->toBe('no_number');
 });
 
 it('tells a person when the number goes away between the first message and the reminder', function (): void {
