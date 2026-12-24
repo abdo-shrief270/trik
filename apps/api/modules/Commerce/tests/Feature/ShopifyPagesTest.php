@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Cache\Durable;
+use App\Support\Sharding\Catalog;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -293,7 +294,7 @@ describe('linking a shop to a workspace', function (): void {
         expect($store->status)->toBe(StoreStatus::Active)->and($store->shop_domain)->toBe(SHOP)->and($store->app_client_id)->toBe('emb')
             ->and($store->access_token)->toBe('shpat_new')->and($store->installed_by)->toBe($this->owner['user']->id);
         Queue::assertPushed(BackfillShopifyOrders::class, 1);
-        $audit = inWs($this->ws, fn () => DB::table('workspaces_audit_events')->where('action', 'commerce.store_linked')->first());
+        $audit = inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'commerce.store_linked')->first());
         expect(json_decode((string) $audit->data, true))->toMatchArray(['shop' => SHOP, 'shopify_user' => '42', 'channel' => 'shopify']);
 
         asShopify('POST', 'link/finish', ['digits' => $digits])->assertNotFound()->assertJsonPath('code', 'link-not-found'); // once

@@ -284,7 +284,7 @@ function reconnect(s: Store) {
         <template v-if="linking.digits">
           <h2 class="text-title font-semibold">{{ t('stores.link.digits') }}</h2>
           <p class="mt-1 text-caption text-muted">{{ t('stores.link.digitsBody', { shop: linking.shop, workspace: session.workspace?.name ?? '' }) }}</p>
-          <p class="mt-3 text-display font-semibold tracking-widest tabular-nums" dir="ltr" data-testid="link-digits"><bdi>{{ linking.digits }}</bdi></p>
+          <p class="mt-3 text-display font-semibold tracking-widest tabular-nums" data-testid="link-digits"><bdi dir="ltr">{{ linking.digits }}</bdi></p>
         </template>
         <template v-else>
           <h2 class="text-title font-semibold">{{ t('stores.arriving.title', { shop: linking.shop }) }}</h2>
