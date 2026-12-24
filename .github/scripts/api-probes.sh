@@ -4,7 +4,8 @@
 set -euo pipefail
 export APP_ENV=staging APP_DEBUG=false CACHE_STORE=redis QUEUE_CONNECTION=redis OCTANE_SERVER=swoole MAIL_MAILER=log
 export FEATURE_COMMERCE=all FEATURE_RISK=all FEATURE_CAMPAIGNS=all FEATURE_BILLING=all FEATURE_COMMERCE_WOOCOMMERCE=all \
-  FEATURE_COMMERCE_SHEETS=all FEATURE_COMMERCE_CUSTOM=all FEATURE_DEVELOPER_API=all
+  FEATURE_COMMERCE_SHEETS=all FEATURE_COMMERCE_CUSTOM=all FEATURE_DEVELOPER_API=all FEATURE_STORE_PAGES=all
+export SHOPIFY_EMBEDDED_APPS=probe-embedded:probe-embedded-secret SHOPIFY_EMBEDDED_URL=https://embed.probe.test
 export SHOPIFY_CLIENT_ID=probe-client SHOPIFY_CLIENT_SECRET=probe-shopify-secret CENTRIFUGO_TOKEN_HMAC_SECRET=probe-centrifugo-secret-at-least-32-chars
 export DB_DATABASE=trik_probe
 psql -h "$DB_HOST" -p "$DB_PORT" -U trik -d trik_test -c "create database trik_probe"

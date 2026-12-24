@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SettingsColumn } from '../../../utils/phoneTable'
 import type { components } from '~/types/api'
-import { CONNECTOR_FEATURE, backfillView, storeBrand, claimProblem, healthKey, returnNotice, type Platform } from '../../../utils/stores'
+import { CONNECTOR_FEATURE, backfillView, storeBrand, claimProblem, healthKey, linkProblem, returnNotice, type Platform } from '../../../utils/stores'
 
 type Store = components['schemas']['Store']
 
@@ -54,6 +54,8 @@ const arriving = ref<string | null>(null)
 // installed from Shopify (App Store, install link): the install waits in this browser until a member claims it
 const claimPending = ref(false)
 const claimIssue = ref<{ key: string; retry: boolean } | null>(null)
+// asked from inside the Shopify admin: agree here, then type the digits back there
+const linking = ref<{ shop: string; link: string; digits: string | null; issue: string | null } | null>(null)
 onMounted(() => {
   const notice = returnNotice(route.query)
   if (notice?.kind === 'success') toast.success(t(notice.key))
@@ -63,6 +65,7 @@ onMounted(() => {
     arriving.value = notice.shop
     claimPending.value = notice.claim
   }
+  if (notice?.kind === 'link') linking.value = { shop: notice.shop, link: notice.link, digits: null, issue: null }
   if (notice?.kind === 'sheet') {
     toast.success(t('stores.connected.sheets'))
     return void navigateTo(sheetPage(notice.store), { replace: true })
@@ -104,6 +107,24 @@ async function claimShopify(domain: string) {
     claimPending.value = false
     connecting.value = null
   }
+}
+async function agreeToLink() {
+  if (!linking.value) return
+  connecting.value = 'shopify'
+  linking.value.issue = null
+  try {
+    const res = await call(useApi().POST('/commerce/shopify/link', { params: inWorkspace(), body: { shop: linking.value.shop, link: linking.value.link } }))
+    linking.value.digits = res.data?.digits ?? null
+  } catch (e) {
+    if (e instanceof ApiError && e.problem.status !== 429) linking.value.issue = linkProblem(e.code)
+    else toast.error(e instanceof ApiError ? t(problemMessageKey(e.problem)) : t('errors.generic'))
+  } finally {
+    connecting.value = null
+  }
+}
+async function linkTyped() {
+  linking.value = null
+  await refresh() // the store is here once Shopify had the digits
 }
 const connectArriving = (domain: string) => (claimPending.value ? claimShopify(domain) : connectShopify(domain))
 function dismissArriving() {
@@ -258,6 +279,28 @@ function reconnect(s: Store) {
   <SettingsFrame v-model:aside-open="panel" :subtitle="t('settingsUi.stores.sub')" wide panel feature="commerce" permission="commerce.stores.view" :aside-label="t('settingsUi.stores.store')">
     <UiProblemState v-if="unavailable" kind="hidden" :title="t('stores.unavailable.title')" :body="t('stores.unavailable.body')" />
     <template v-else>
+      <!-- asked from inside the Shopify admin: agree, then the digits to type back there -->
+      <section v-if="linking && canManage" class="rounded-card border border-indigo bg-surface-selected p-4" aria-live="polite" data-testid="shopify-link">
+        <template v-if="linking.digits">
+          <h2 class="text-title font-semibold">{{ t('stores.link.digits') }}</h2>
+          <p class="mt-1 text-caption text-muted">{{ t('stores.link.digitsBody', { shop: linking.shop, workspace: session.workspace?.name ?? '' }) }}</p>
+          <p class="mt-3 text-display font-semibold tracking-widest tabular-nums" dir="ltr" data-testid="link-digits"><bdi>{{ linking.digits }}</bdi></p>
+        </template>
+        <template v-else>
+          <h2 class="text-title font-semibold">{{ t('stores.arriving.title', { shop: linking.shop }) }}</h2>
+          <p class="mt-1 text-caption text-muted">{{ t('stores.link.body', { workspace: session.workspace?.name ?? '' }) }}</p>
+        </template>
+        <p v-if="linking.issue" class="mt-3 rounded-control bg-warning-bg px-3 py-2 text-caption text-warning" role="alert">{{ t(linking.issue) }}</p>
+        <p v-else class="mt-3 rounded-control bg-warning-bg px-3 py-2 text-caption text-warning">{{ t('stores.link.warning') }}</p>
+        <div class="mt-3 flex gap-2">
+          <UiButton v-if="linking.digits" size="sm" @click="linkTyped">{{ t('stores.link.done') }}</UiButton>
+          <template v-else>
+            <UiButton v-if="!linking.issue" size="sm" :loading="connecting === 'shopify'" @click="agreeToLink">{{ t('stores.arriving.connect') }}</UiButton>
+            <UiButton size="sm" variant="secondary" @click="linking = null">{{ t(linking.issue ? 'stores.claim.close' : 'stores.arriving.notNow') }}</UiButton>
+          </template>
+        </div>
+      </section>
+
       <!-- arrived from Shopify's install link -->
       <section v-if="arriving && canManage" class="rounded-card border border-indigo bg-surface-selected p-4" aria-live="polite">
         <h2 class="text-title font-semibold">{{ t('stores.arriving.title', { shop: arriving }) }}</h2>

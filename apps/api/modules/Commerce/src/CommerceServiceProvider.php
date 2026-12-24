@@ -17,6 +17,7 @@ use Modules\Commerce\Application\CommercePersonalData;
 use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Outbound\OutboundWebhookListener;
 use Modules\Commerce\Application\Sheets\SheetsClient;
+use Modules\Commerce\Application\StorePages\ShopifyCaller;
 use Modules\Commerce\Application\StorePages\StoreKeyCaller;
 use Modules\Commerce\Application\WriteBackListener;
 use Modules\Commerce\Infrastructure\Console\SheetsSyncCommand;
@@ -42,7 +43,7 @@ final class CommerceServiceProvider extends ModuleServiceProvider
     protected function registerModule(): void
     {
         // the store pages API (StorePages): who a store key speaks for
-        $this->app->tag([StoreKeyCaller::class], StoreCallerResolver::TAG);
+        $this->app->tag([StoreKeyCaller::class, ShopifyCaller::class], StoreCallerResolver::TAG);
     }
 
     protected function bootModule(): void

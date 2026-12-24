@@ -17,5 +17,6 @@
 | [0013](0013-platform-administration.md) | Platform administration: viewing, control, support, impersonation, maintenance | Accepted |
 | [0014](0014-system-lab-and-status-page.md) | System Lab (synthetic webhooks, end-to-end checks, load) and the public status page | Accepted |
 | [0015](0015-read-replicas-and-sharding.md) | Zero-lag read replicas and sharding by workspace | Proposed |
+| [0016](0016-shopify-app-store-billing.md) | Charge App Store shops through Shopify App Pricing | Proposed |
 
 New ADR: copy `template.md`, take the next number, open a pull request.

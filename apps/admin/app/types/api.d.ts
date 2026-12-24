@@ -1240,6 +1240,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/commerce/shopify/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agree to link a shop that asked from inside Shopify
+         * @description Requires `commerce.stores.manage`. The second of three steps (`startShopifyLink`, this, `finishShopifyLink`): the page inside Shopify opened `{web}/settings/stores?connect=shopify&shop=<shop>&link=<code>`; the member picks the workspace and agrees. Answers six digits to type back in Shopify; nothing is connected until then. Asked again by the same member: new digits. 404 `link-not-found` (expired, used, or already answered by somebody else), 409 `shop-mismatch` (the address names another shop than the one that asked) or `store-connected-elsewhere`. 10 per minute. Returns 404 where `commerce` or `store_pages` is off.
+         */
+        post: operations["linkShopify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/commerce/easyorders/install": {
         parameters: {
             query?: never;
@@ -6041,6 +6061,66 @@ export interface paths {
         get: operations["storePagesConfirmLink"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shopify-page/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Is this shop linked to a Trik workspace
+         * @description What Trik's page inside the Shopify admin asks first. For a linked shop whose store has no lasting token of this app yet (connected from Trik before, or a token without an expiry) it also takes one with Shopify's token exchange: no redirect and no new approval. Called with Shopify's ID token of a staff member (`shopifyIdToken`), never a member's session. 401 `invalid-session-token` with `X-Shopify-Retry-Invalid-Session-Request: 1` (App Bridge then sends the request once more with a new token); 429 after 30 refused tokens a minute from one address. Always `Cache-Control: no-store`.
+         */
+        get: operations["shopifyPageSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shopify-page/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Begin linking the shop to a workspace
+         * @description For a shop no workspace has. Gives the address to open in a new tab: `{web}/settings/stores?connect=shopify&shop=<shop>&link=<code>`, good for 30 minutes; asking again ends the one before. The address links nothing by itself: a member agrees there (`linkShopify`) and the same staff member types the digits they get (`finishShopifyLink`). 409 `already-linked`. 10 a minute. Called with Shopify's ID token of a staff member (`shopifyIdToken`), never a member's session. 401 `invalid-session-token` with `X-Shopify-Retry-Invalid-Session-Request: 1` (App Bridge then sends the request once more with a new token); 429 after 30 refused tokens a minute from one address. Always `Cache-Control: no-store`.
+         */
+        post: operations["startShopifyLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shopify-page/link/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish linking with the digits Trik showed
+         * @description The staff member who began types the six digits a member got from `linkShopify`. Only now is the store connected: the member's `commerce.stores.manage` is checked again, Shopify's token exchange gives the store's token, and the import starts. Five tries (422 `wrong-digits`), then 404 `link-not-found`, as for an expired link, another shop or another Shopify user. 409 `store-connected-elsewhere`, `not-allowed` (the member can no longer connect stores); 502 `shopify-error` (the digits still work). In the workspace's audit log as `commerce.store_linked`, with the Shopify user's id. 10 a minute. Called with Shopify's ID token of a staff member (`shopifyIdToken`), never a member's session. 401 `invalid-session-token` with `X-Shopify-Retry-Invalid-Session-Request: 1` (App Bridge then sends the request once more with a new token); 429 after 30 refused tokens a minute from one address. Always `Cache-Control: no-store`.
+         */
+        post: operations["finishShopifyLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -24287,6 +24367,53 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    linkShopify: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The shop from the `shop` query parameter: the one the member was shown
+                     * @example laila-fashion.myshopify.com
+                     */
+                    shop: string;
+                    link: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The digits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @example 614208 */
+                            digits: string;
+                            shop_domain: string;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     installEasyOrders: {
         parameters: {
             query?: never;
@@ -36577,6 +36704,119 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    shopifyPageSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /**
+                             * @description `off`: linked, but `store_pages` or `commerce` is off for the workspace (or it is suspended)
+                             * @enum {string}
+                             */
+                            state: "linked" | "unlinked" | "off";
+                            /** @description The shop's name as Trik knows it (only when `linked`) */
+                            shop: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    startShopifyLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The address */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uri */
+                            url: string;
+                            /** Format: date-time */
+                            expires_at: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    finishShopifyLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example 614208 */
+                    digits: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Linked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /**
+                             * @description `off`: linked, but `store_pages` or `commerce` is off for the workspace (or it is suspended)
+                             * @enum {string}
+                             */
+                            state: "linked" | "unlinked" | "off";
+                            /** @description The shop's name as Trik knows it (only when `linked`) */
+                            shop: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description `shopify-error`: Shopify did not answer; try again */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listOrderAttempts: {

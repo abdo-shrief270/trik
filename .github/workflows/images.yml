@@ -9,6 +9,7 @@ on:
       - "apps/web/**"
       - "apps/admin/**"
       - "apps/landing/**"
+      - "apps/shopify/**"
       - "packages/**"
       - "docs/guides/**"
       - "infra/edge/**"
@@ -43,7 +44,7 @@ jobs:
           docker run --rm --network none --entrypoint sh \
             -e APP_ENV=production -e APP_KEY="base64:$(openssl rand -base64 32)" -e DB_HOST=127.0.0.1 \
             trik-api:check -c 'php artisan config:cache && php artisan route:cache && php artisan event:cache'
-      - name: Edge image (Caddy + landing site + web app + HQ)
+      - name: Edge image (Caddy + landing site + web app + HQ + the pages inside Shopify)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
@@ -58,4 +59,4 @@ jobs:
         run: |
           docker run --rm --network none --entrypoint sh \
             -e LANDING_DOMAIN=landing.test -e APP_DOMAIN=app.test -e API_DOMAIN=api.test -e ADMIN_DOMAIN=admin.test \
-            trik-edge:check -c 'for site in landing app admin; do test -s "/srv/$site/index.html" || exit 1; done; caddy adapt --config /etc/caddy/Caddyfile > /dev/null'
+            trik-edge:check -c 'for site in landing app admin; do test -s "/srv/$site/index.html" || exit 1; done; test -s /srv/embed/assets/app.js || exit 1; caddy adapt --config /etc/caddy/Caddyfile > /dev/null; EMBED_DOMAIN=embed.test caddy adapt --config /etc/caddy/Caddyfile > /dev/null'

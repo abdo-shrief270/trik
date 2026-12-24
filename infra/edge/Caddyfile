@@ -34,6 +34,18 @@ import /etc/caddy/cloudflare-ips.caddy
 	tls /certs/hq.pem /certs/hq.key
 }
 
+# The API, for the hosts that pass some of their paths to it.
+(to_api) {
+	reverse_proxy api:8080 {
+		header_up X-Forwarded-For {client_ip}
+		header_up X-Forwarded-Proto https
+		header_down -Set-Cookie
+		# hold requests while a release replaces the API container (see the API's site below)
+		lb_try_duration 15s
+		lb_try_interval 250ms
+	}
+}
+
 # ---------------------------------------------------------------- landing (static, apps/landing)
 www.{$LANDING_DOMAIN} {
 	import origin_tls
@@ -142,6 +154,44 @@ www.{$LANDING_DOMAIN} {
 	}
 }
 
+# ---------------------------------------------------------------- Trik inside the Shopify admin (apps/shopify)
+# A host of its own, so these pages share nothing with the web app or the API's: the only pages of Trik's that may be framed.
+# Who may frame them differs per shop, so the document is the API's (it checks Shopify's signature and answers the
+# Content-Security-Policy); the script and the style are files. No cookie goes through, in or out. Off (a name nobody has)
+# until EMBED_DOMAIN is set. Shopify refuses an app whose domain has its name in it.
+{$EMBED_DOMAIN:embed.invalid} {
+	import origin_tls
+	# before security_headers and deferred like it (>), or that one's value would win: the address holds Shopify's token
+	header >Referrer-Policy no-referrer
+	import security_headers
+	request_header -Cookie
+	request_body {
+		max_size 1MB
+	}
+	encode zstd gzip
+
+	# fixed names, checked again at each opening (the document names them, whichever release it came from)
+	handle /assets/* {
+		root * /srv/embed
+		header Cache-Control "no-cache"
+		file_server
+	}
+	# the two pages Shopify opens
+	@pages path / /confirmation
+	handle @pages {
+		rewrite * /shopify-page{path}
+		import to_api
+	}
+	# what the pages and the order box call, with Shopify's token (the thank-you page's too)
+	@embedded_api path /v1/store-pages/* /v1/shopify-page/*
+	handle @embedded_api {
+		import to_api
+	}
+	handle {
+		respond 404
+	}
+}
+
 # ---------------------------------------------------------------- API (apps/api) and real time (Centrifugo)
 {$API_DOMAIN} {
 	import origin_tls
@@ -184,6 +234,11 @@ www.{$LANDING_DOMAIN} {
 	# the admin API is served only from the admin domain (behind Cloudflare Access), never from here
 	@admin_api path /v1/admin /v1/admin/*
 	handle @admin_api {
+		respond 404
+	}
+	# the document of the pages inside Shopify is served on their own host only (above)
+	@embedded_document path /shopify-page /shopify-page/*
+	handle @embedded_document {
 		respond 404
 	}
 
