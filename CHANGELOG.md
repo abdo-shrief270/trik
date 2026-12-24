@@ -26,6 +26,8 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   - The App Store listing in both languages, the review checklist, and a proposal for billing through Shopify (ADR 0016).
 - **Shopify tokens that expire**: Shopify requires them of every app created since December 2026. Trik now asks for them, from its own
   Connect too, renews them before they end, and once a month for a quiet store. Stores connected before keep their token.
+- **A Shopify store is no longer disconnected by a refusal that isn't about it**: when Shopify refuses Trik's server or app (403: the IP allowlist, a
+  missing scope), the store stays connected and shows the problem. Only a refused token means the app was removed.
 - Trik remembers when a WhatsApp number was disconnected (`whatsapp_numbers.disconnected_at`).
 - **A new look for everything Trik shows** (#610 to #622): the seller app, Trik HQ, trik.chat, the status page and every
   email, in Arabic and English, for desktop, tablet and phone, in a light and a dark theme (light, dark or "same as my

@@ -86,6 +86,8 @@ mail_from_address: no-reply@trik.chat
 shopify_client_id: ""
 shopify_client_secret: ""
 shopify_previous_client_secret: ""
+# "false" only for an app created before December 2026 that must keep tokens without an expiry.
+shopify_expiring_tokens: "true"
 # The apps with Trik's pages inside the Shopify admin: "client_id:secret[:previous_secret]", comma separated, one per pilot
 # shop and later the App Store's (docs/integrations/shopify-pages.md). Empty: no such pages.
 shopify_embedded_apps: ""

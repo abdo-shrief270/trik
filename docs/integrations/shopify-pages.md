@@ -19,6 +19,8 @@ The code: `apps/shopify` (the pages and three extensions), `apps/api/modules/Sto
 Trik's connection asked for tokens without an expiry until this change: an app created today would have been refused (403) on
 every call. It now asks for expiring ones, from Trik's own **Connect** too (`SHOPIFY_EXPIRING_TOKENS`, on). Stores connected before
 keep their token as it is, for as long as Shopify accepts it from an app created before December 2026.
+A 403 from Shopify (the server's address missing from the allowlist, a token of the old kind from a new app) used to mark the store as removed.
+Now the store stays connected, with "The store answered with an error" in Settings › Stores until a call works.
 
 ## What Shopify asks, and what Trik does
 
