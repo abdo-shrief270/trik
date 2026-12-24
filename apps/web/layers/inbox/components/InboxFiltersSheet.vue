@@ -45,7 +45,7 @@ watch(open, async (v) => {
     opener = document.activeElement as HTMLElement | null
     document.addEventListener('pointerdown', outside, true)
     await nextTick()
-    card.value?.focus()
+    card.value?.focus({ preventScroll: true }) // on a small laptop the page behind it scrolled its own top bar away
   } else {
     document.removeEventListener('pointerdown', outside, true)
     opener?.focus?.()
@@ -73,7 +73,7 @@ function apply(v: InboxView) {
     role="dialog"
     tabindex="-1"
     :aria-label="t('inbox.views.sheetTitle')"
-    class="absolute inset-x-2.5 top-full z-menu mt-1 flex max-h-[min(44rem,calc(100dvh-9rem))] flex-col rounded-card border border-line bg-surface-raised shadow-3 outline-none"
+    class="absolute inset-x-2.5 top-full z-menu mt-1 flex max-h-[min(44rem,calc(100dvh-14rem))] flex-col rounded-card border border-line bg-surface-raised shadow-3 outline-none"
     data-filters-card
     @keydown.esc.stop="open = false"
   >

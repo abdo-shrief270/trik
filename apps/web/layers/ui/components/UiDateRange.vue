@@ -128,10 +128,20 @@ function onDocPointer(e: Event) {
 }
 onMounted(() => document.addEventListener('pointerdown', onDocPointer))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
-// The panel is wide and tall (two months): moved sideways when the chip sits near the far edge, and above the chip (or up, where
-// there is no room for it above) when it would end below the window.
+// The panel is wide and tall (two months): moved sideways when the chip sits near the far edge, and above the chip when it
+// would end below the window; with no room above either, the page scrolls until it is in view.
 const shift = ref(0)
 const lift = ref(0)
+/** What can be seen of the box the panel scrolls in: above or below it (under the page's top bar) the panel would be cut off. */
+function visible(): { top: number; bottom: number } {
+  let [top, bottom] = [0, window.innerHeight]
+  for (let box = root.value?.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY === 'visible') continue
+    const b = box.getBoundingClientRect()
+    if (b.height > 200) [top, bottom] = [Math.max(top, b.top), Math.min(bottom, b.bottom)] // a strip of chips that scrolls sideways is no room at all
+  }
+  return { top: top + 8, bottom: bottom - 8 }
+}
 function fit() {
   shift.value = 0
   lift.value = 0
@@ -140,9 +150,12 @@ function fit() {
     if (!box || phone.value) return
     const room = document.documentElement.clientWidth - 8
     shift.value = box.right > room ? room - box.right : box.left < 8 ? 8 - box.left : 0
-    const under = box.bottom - (window.innerHeight - 8)
+    const seen = visible()
+    const under = box.bottom - seen.bottom
     const chip = root.value?.getBoundingClientRect()
-    if (under > 0 && chip) lift.value = chip.top - 8 >= box.height + 6 ? chip.top - 6 - box.bottom : -Math.min(under, Math.max(0, box.top - 8))
+    if (under <= 0 || !chip) return
+    if (chip.top - seen.top >= box.height + 6) lift.value = chip.top - 6 - box.bottom
+    else void nextTick(() => panelEl()?.scrollIntoView({ block: 'nearest' }))
   })
 }
 onMounted(() => window.addEventListener('resize', fit))
@@ -151,7 +164,8 @@ watch(open, async (on) => {
   if (!on || phone.value) return
   fit()
   await nextTick()
-  panelEl()?.querySelector<HTMLElement>(`[data-day="${focusDay.value}"]`)?.focus()
+  // fit() puts the panel in view one tick later: a focus that scrolled now would scroll the page to where the panel was
+  panelEl()?.querySelector<HTMLElement>(`[data-day="${focusDay.value}"]`)?.focus({ preventScroll: true })
 })
 
 const dayClass = (day: string) => {
@@ -188,7 +202,7 @@ const dayClass = (day: string) => {
       ref="panel"
       v-bind="phone ? { modelValue: open, title: label, 'onUpdate:modelValue': (v: boolean) => { if (!v) close(false) } } : { role: 'dialog', 'aria-label': label }"
       :style="!phone && (shift || lift) ? { translate: `${shift}px ${lift}px` } : undefined"
-      :class="phone ? '' : 'absolute start-0 top-full z-menu mt-1.5 flex w-max max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface-raised text-ink shadow-2'"
+      :class="phone ? '' : 'absolute start-0 top-full z-menu mt-1.5 flex w-max max-w-[calc(100vw-2rem)] scroll-my-2 rounded-card border border-line bg-surface-raised text-ink shadow-2'"
     >
       <div :class="phone ? 'flex flex-col' : 'contents'">
         <ul class="flex shrink-0 gap-0.5 p-2 md:w-40 md:flex-col md:border-e md:border-line max-md:-mx-2 max-md:overflow-x-auto" :aria-label="t('ui.dateRange.quick')">
