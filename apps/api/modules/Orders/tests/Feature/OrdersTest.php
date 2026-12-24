@@ -22,6 +22,7 @@ use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 function shopifyOrder(string $externalId = '5550001', ?OrderStatus $status = null, string $raw = '12 شارع التحرير، الدقي', int $qty = 2): OrderInput
@@ -198,4 +199,12 @@ it('lists Egypt\'s governorates for the address form', function (): void {
     expect($list)->toHaveCount(27)
         ->and($list[0])->toBe(['code' => 'C', 'name_ar' => 'القاهرة', 'name_en' => 'Cairo'])
         ->and(collect($list)->pluck('code')->unique())->toHaveCount(27);
+});
+
+it('takes a manual order in the workspace\'s currency: the amounts were typed in its minor units', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => 'KWD'], null);
+
+    // 3 × 12.345 + 1.250 − 0.500 KWD, as the form shows it
+    postOrder($this->owner['headers'], ['customer_phone' => '01012345678', 'items' => [['title' => 'Dates box', 'quantity' => 3, 'unit_price' => 12_345]], 'shipping' => 1_250, 'discount' => 500], 'kwd-1')
+        ->assertCreated()->assertJsonPath('data.total', ['amount' => 37_785, 'currency' => 'KWD']);
 });

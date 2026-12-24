@@ -2804,7 +2804,7 @@ paths:
                 address:
                   $ref: '#/components/schemas/Address'
       x-permission: orders.orders.create
-      description: Requires the `orders.orders.create` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
+      description: Requires the `orders.orders.create` permission in the workspace. Amounts are in minor units of the workspace's currency (`GET /workspace/settings`), and so is the order. Returns 404 where orders are not rolled out yet (feature flag).
       responses:
         '201':
           description: Created
@@ -24689,7 +24689,7 @@ paths:
           maxLength: 255
         description: The same on retries of one request (24 hours, per workspace and key mode).
       x-api-scope: orders:write
-      description: 'An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in piastres. 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store''s orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).'
+      description: 'An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in minor units of the workspace''s currency (piastres for EGP, fils for KWD). 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store''s orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).'
       requestBody:
         required: true
         content:

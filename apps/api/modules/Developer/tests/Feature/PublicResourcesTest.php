@@ -15,6 +15,7 @@ use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Domain\Template;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 require_once dirname(__DIR__).'/DeveloperHelpers.php';
@@ -126,6 +127,12 @@ it('creates, reads, fixes and cancels orders within the order rules', function (
     devApi($key, 'PATCH', "orders/{$made['id']}", ['note' => 'Call after 5'])->assertOk();
     devApi($key, 'POST', "orders/{$made['id']}/cancel", ['reason' => 'Customer changed their mind'])->assertOk()->assertJsonPath('data.status', 'cancelled');
     devApi($key, 'POST', "orders/{$made['id']}/cancel", [])->assertConflict()->assertJsonPath('code', 'invalid-transition');
+
+    // a Gulf shop's order is in its own currency, for a sandbox key too
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => 'KWD'], null);
+    devApi($key, 'POST', 'orders', $body, ['Idempotency-Key' => 'o-3'])->assertCreated()->assertJsonPath('data.currency', 'KWD');
+    [, $test] = devKey($this->owner, ['orders:write'], ['mode' => 'test']);
+    devApi($test, 'POST', 'orders', $body, ['Idempotency-Key' => 'o-4'])->assertCreated()->assertJsonPath('data.currency', 'KWD');
 });
 
 it('lists templates, campaigns and reports, and starts a draft campaign', function (): void {
