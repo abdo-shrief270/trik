@@ -83,7 +83,9 @@ network policy, a missing scope, a token without an expiry from a new app) or a 
 | `/v1/store-pages/*` | The StorePages module, with `Application\StorePages\ShopifyCaller`: a staff ID token reads and writes, a checkout token only gets the thank-you link |
 
 `ShopifyVisitor` checks Shopify's token in full on every request (signature, audience, shop, issuer, time) and looks the store up again, so an
-uninstall or a disconnect ends its use at once. Who may press what: every person the shop lets open the app. A stolen ID token works
+uninstall or a disconnect ends its use at once. Who may press what: every person the shop lets open the app (Shopify's
+staff permissions; Trik has no roles for them), and only what the pages have: `pages:read` and `pages:write`. A member who links a shop from inside
+Shopify needs the permissions behind those (`PagePermissions`), as for a key with these scopes. A stolen ID token works
 for a minute, for that shop, within the store pages' limits. `PublishShopifyButton` writes the theme button's address to a metafield only the
 app can write (`trik.chat_url`, from `Channels\Application\ShopChatAddress`).
 

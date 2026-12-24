@@ -6,6 +6,7 @@ namespace Modules\Commerce\Application\Shopify;
 
 use App\Support\Cache\Durable;
 use Illuminate\Support\Str;
+use Modules\Commerce\Application\StorePages\PagePermissions;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Shopify\ShopifyAdminClient;
@@ -16,7 +17,8 @@ use Modules\Commerce\Infrastructure\Shopify\ShopifyAdminClient;
  *
  *  1. start():   the staff member, inside Shopify, asks to link. Trik keeps (app, shop, their Shopify user id) for 30 minutes
  *                under a random code, and gives the address that opens Trik in a new tab.
- *  2. approve(): there, signed in (or just signed up), a member who may connect stores says yes for one workspace. They get
+ *  2. approve(): there, signed in (or just signed up), a member who may connect stores, and do what the pages let the shop's
+ *                people do (PagePermissions: nobody gives more than they have), says yes for one workspace. They get
  *                six digits. Nothing is connected yet.
  *  3. finish():  the same staff member types the digits back in Shopify. Now, and only now, Shopify's token is taken
  *                (token exchange with that request's own ID token) and the store is connected.
@@ -76,7 +78,7 @@ final class ShopifyLink
         if ($request['user_id'] !== null && $request['user_id'] !== $userId) {
             throw new InstallFailed('expired'); // somebody else has already answered this address
         }
-        $this->connect->assertCanConnect($workspaceId, $userId, $shop);
+        $this->connect->assertCanConnect($workspaceId, $userId, $shop, PagePermissions::all());
 
         $digits = str_pad((string) random_int(0, 10 ** self::DIGITS - 1), self::DIGITS, '0', STR_PAD_LEFT);
         $this->put($key, [...$request, 'workspace_id' => $workspaceId, 'user_id' => $userId, 'digits' => self::digitsHash($key, $digits)]);
@@ -109,7 +111,7 @@ final class ShopifyLink
 
         $workspaceId = (string) $request['workspace_id'];
         $userId = (string) $request['user_id'];
-        $this->connect->assertCanConnect($workspaceId, $userId, $visitor->shop); // they may have left the team since
+        $this->connect->assertCanConnect($workspaceId, $userId, $visitor->shop, PagePermissions::all()); // they may have left the team since
 
         try {
             $store = $this->tokens->exclusively($visitor->shop, fn (): Store => $this->connect->connect($workspaceId, $userId, $visitor->shop,

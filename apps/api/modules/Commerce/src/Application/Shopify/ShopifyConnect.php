@@ -35,13 +35,19 @@ final class ShopifyConnect
         private readonly PermissionRegistry $registry,
     ) {}
 
-    /** @throws InstallFailed forbidden, store-connected-elsewhere */
-    public function assertCanConnect(string $workspaceId, string $userId, ShopDomain $shop): void
+    /**
+     * @param  list<string>  $also  other permissions the member needs for this way to connect
+     *
+     * @throws InstallFailed forbidden, store-connected-elsewhere
+     */
+    public function assertCanConnect(string $workspaceId, string $userId, ShopDomain $shop, array $also = []): void
     {
         // the member may have lost the permission (or left) since they clicked "Connect"
         $access = $this->permissions->access($workspaceId, $userId);
-        if ($access === null || ! $this->registry->allows($access->grants, self::PERMISSION)) {
-            throw new InstallFailed('forbidden');
+        foreach ([self::PERMISSION, ...$also] as $permission) {
+            if ($access === null || ! $this->registry->allows($access->grants, $permission)) {
+                throw new InstallFailed('forbidden');
+            }
         }
 
         $route = $this->router->byShop(Platform::Shopify, $shop->value);

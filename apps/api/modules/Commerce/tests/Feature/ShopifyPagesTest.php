@@ -440,6 +440,15 @@ describe('linking a shop to a workspace', function (): void {
         expect($this->sent)->toBe([]);
     });
 
+    it('needs somebody who may do in Trik what the shop\'s people will do from there', function (): void {
+        $role = inboxAs($this->owner['headers'])->postJson('/v1/workspace/roles', ['name' => 'Integrations', 'permissions' => ['commerce.stores.view', 'commerce.stores.manage']])->assertCreated()->json('data.id');
+        $member = teammate($this->ws, WorkspaceRole::Agent);
+        inboxAs($this->owner['headers'])->patchJson("/v1/workspace/members/{$member['user']->id}", ['role' => 'custom', 'custom_role_id' => $role])->assertOk();
+        $link = startLink();
+        agree($member['headers'], $link)->assertForbidden()->assertJsonPath('code', 'forbidden');
+        agree($this->owner['headers'], $link)->assertOk(); // the address still waits for somebody who may
+    });
+
     it('keeps a shop in one workspace', function (): void {
         $link = startLink();
         $other = ownerWithWorkspace('Already has it');

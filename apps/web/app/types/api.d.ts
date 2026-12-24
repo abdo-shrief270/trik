@@ -1251,7 +1251,7 @@ export interface paths {
         put?: never;
         /**
          * Agree to link a shop that asked from inside Shopify
-         * @description Requires `commerce.stores.manage`. The second of three steps (`startShopifyLink`, this, `finishShopifyLink`): the page inside Shopify opened `{web}/settings/stores?connect=shopify&shop=<shop>&link=<code>`; the member picks the workspace and agrees. Answers six digits to type back in Shopify; nothing is connected until then. Asked again by the same member: new digits. 404 `link-not-found` (expired, used, or already answered by somebody else), 409 `shop-mismatch` (the address names another shop than the one that asked) or `store-connected-elsewhere`. 10 per minute. Returns 404 where `commerce` or `store_pages` is off.
+         * @description Requires `commerce.stores.manage`. The second of three steps (`startShopifyLink`, this, `finishShopifyLink`): the page inside Shopify opened `{web}/settings/stores?connect=shopify&shop=<shop>&link=<code>`; the member picks the workspace and agrees. Agreeing lets the shop's people see its numbers and change its confirmation settings there, so it also needs `orders.orders.view`, `orders.orders.confirm`, `confirmation.settings.view`, `confirmation.settings.manage` and `whatsapp.numbers.manage` (403 `forbidden`). Answers six digits to type back in Shopify; nothing is connected until then. Asked again by the same member: new digits. 404 `link-not-found` (expired, used, or already answered by somebody else), 409 `shop-mismatch` (the address names another shop than the one that asked) or `store-connected-elsewhere`. 10 per minute. Returns 404 where `commerce` or `store_pages` is off.
          */
         post: operations["linkShopify"];
         delete?: never;
