@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Analytics\Application;
 
 use Illuminate\Pagination\Cursor;
+use Modules\Addresses\Domain\Currency;
 use Modules\MessageCosts\Application\CostReport;
 use Modules\Orders\Application\OrderReports;
 use Modules\Profit\Application\AdResults;
@@ -141,7 +142,8 @@ final class Reports
     {
         $range = fn (int $max = 366): ReportRange => $this->range($workspaceId, $filters['from'] ?? null, $filters['to'] ?? null, $max);
         $usd = fn (int $micros): string => number_format($micros / 1_000_000, 6, '.', '');
-        $major = fn (int $minor): string => number_format($minor / 100, 2, '.', '');
+        $currency = $this->locale->get($workspaceId)['currency']; // the revenue of every report is in it
+        $major = fn (int $minor): string => Currency::plain($minor, $currency);
 
         switch ($report) {
             case 'dashboard':

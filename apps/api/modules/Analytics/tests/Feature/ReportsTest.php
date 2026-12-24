@@ -206,6 +206,14 @@ it('keeps reports to the workspace (IDOR), its permission and its feature', func
     inboxAs($this->owner['headers'])->getJson('/v1/analytics/dashboard')->assertNotFound();
 });
 
+it('writes a dinar shop\'s revenue with its three decimals in the CSV', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => 'KWD'], null);
+    $id = rpOrder($this->ws, 5); // 50,000 fils
+    inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $id)->update(['currency' => 'KWD', 'status' => 'confirmed', 'confirmed_at' => now()]));
+
+    expect((string) inboxAs($this->owner['headers'])->get('/v1/analytics/exports/dashboard')->assertOk()->getContent())->toContain('KWD,50.000')->not->toContain('500.00');
+});
+
 it('pages the campaigns report, and the CSV has every campaign', function (): void {
     $number = inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-CP', ['api_key' => 'k']))->id;
     $rows = array_map(fn (int $i): array => ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'name' => "C{$i}", 'number_id' => $number, 'template_name' => 't',

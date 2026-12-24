@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Ai\Domain;
 
+use Modules\Addresses\Domain\Currency;
+
 /**
  * The agent's rules that do not depend on the model behaving (#261). The model is told them too, but these checks run
  * in code on every turn:
@@ -287,12 +289,10 @@ final class Guardrails
 
     /**
      * Prices in tool results are in minor units: the grounding text lists both forms, so "950" in a reply matches a
-     * product priced 95000.
+     * product priced 95000 (EGP), and "12.345" one priced 12345 (KWD).
      */
-    public static function moneyForms(int $minor): string
+    public static function moneyForms(int $minor, string $currency): string
     {
-        $major = $minor / 100;
-
-        return $minor.' '.(floor($major) == $major ? (string) (int) $major : number_format($major, 2, '.', ''));
+        return $minor.' '.str_replace(',', '', Currency::major($minor, $currency));
     }
 }

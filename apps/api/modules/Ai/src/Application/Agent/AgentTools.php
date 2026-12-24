@@ -138,7 +138,7 @@ final class AgentTools
 
         return ToolOutcome::ok(['products' => array_map(fn (array $p): array => [
             'product_id' => $p['id'], 'title' => $p['title'], 'sku' => $p['sku'],
-            'price' => $p['price'] === null ? null : Guardrails::moneyForms($p['price']), 'currency' => $p['currency'],
+            'price' => $p['price'] === null ? null : Guardrails::moneyForms($p['price'], $p['currency']), 'currency' => $p['currency'],
             'in_stock' => $p['stock'] === null ? null : $p['stock'] > 0, 'url' => $p['url'],
         ], array_slice($found, 0, 8))]);
     }
@@ -276,7 +276,7 @@ final class AgentTools
     {
         return [
             'order_number' => $o->number, 'status' => $o->status->value, 'payment_method' => $o->paymentMethod,
-            'total' => Guardrails::moneyForms($o->total), 'currency' => $o->currency,
+            'total' => Guardrails::moneyForms($o->total, $o->currency), 'currency' => $o->currency,
             'items' => $this->orders->items($o->id), 'needs_address' => $o->needsAddress(), 'on_hold' => $o->held,
             'delivery_status' => $o->deliveryStatus?->value, 'courier' => $o->courier, 'tracking_url' => $o->trackingUrl,
             'placed_at' => $o->placedAt?->format('Y-m-d'),

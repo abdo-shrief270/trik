@@ -190,7 +190,9 @@ it('lets only grounded numbers through', function (): void {
     expect(Guardrails::ungroundedNumbers('Shipping is 50 EGP, the dress is 450 EGP, order 1042, 2 days', $grounding))->toBe([])
         ->and(Guardrails::ungroundedNumbers('الشحن ٧٥ جنيه وخصم 10%', $grounding))->toBe(['75', '10'])
         ->and(Guardrails::ungroundedNumbers('Total 1,250.00', 'total 1250'))->toBe([])
-        ->and(Guardrails::moneyForms(45050))->toBe('45050 450.50');
+        ->and(Guardrails::moneyForms(45050, 'EGP'))->toBe('45050 450.50')
+        ->and(Guardrails::moneyForms(12345, 'KWD'))->toBe('12345 12.345')
+        ->and(Guardrails::moneyForms(12000, 'KWD'))->toBe('12000 12');
 });
 
 it('embeds similar texts close together, and nothing as zeros', function (): void {
