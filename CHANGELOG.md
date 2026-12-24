@@ -304,6 +304,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   and "send it weekly instead" on the digest's unsubscribe page (weekly digests on Saturday). Never message text; no new
   way to act as a seller; no release or rollback from HQ.
 ### Fixed (release rehearsal, v1.7.0 to v1.8.0)
+- Queue workers may use 384 MB (the Lab's 320 MB): PHP's 128 MB limit killed a big job half way, before the worker's own
+  256 MB check could restart it cleanly.
 - Trik HQ's overview answered 500 in production and a Lab load run couldn't
   start: both read the webhook backlog as the owner role, whose login only the scheduler and migrations have; they now
   read it as the app role (an architecture test keeps the owner connection to console commands). The rollback guard also
