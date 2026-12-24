@@ -12390,7 +12390,12 @@
     "settings": {
       "what": "Confirmation settings",
       "how": "Read and update",
-      "hint": "Turn automatic confirmation on or off, and send a confirmation again"
+      "hint": "Including automatic confirmation on or off, the message and its times"
+    },
+    "messages": {
+      "what": "WhatsApp messages",
+      "how": "Send",
+      "hint": "The confirmation again, and a test message"
     },
     "workspace": "Connect it to",
     "to": "It connects to {workspace}.",

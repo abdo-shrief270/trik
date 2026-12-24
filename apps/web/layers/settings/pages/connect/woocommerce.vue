@@ -23,7 +23,9 @@ const workspaces = computed(() => session.workspaces.map((w) => ({ value: w.id ?
 const NEEDED = ['commerce.stores.manage', 'orders.orders.view', 'orders.orders.confirm', 'confirmation.settings.view', 'confirmation.settings.manage', 'whatsapp.numbers.manage']
 const allowed = computed(() => NEEDED.every(can))
 const open = computed(() => optIn('store_pages') && optIn('commerce_woocommerce'))
-const rows = ['orders', 'products', 'carts', 'settings'] as const
+/** Everything the plugin's key may do (PluginConnect::KEY_SCOPES), as the plugin's own page lists it. */
+const rows = ['orders', 'products', 'carts', 'settings', 'messages'] as const
+const hinted: readonly string[] = ['carts', 'settings', 'messages']
 
 const approving = ref(false)
 const failure = ref('')
@@ -62,7 +64,7 @@ async function approve() {
     <h2 class="mt-5 font-semibold">{{ t('connectPlugin.approve') }}</h2>
     <dl class="mt-1 divide-y divide-line">
       <div v-for="r in rows" :key="r" class="flex items-center justify-between gap-4 py-2.5">
-        <dt><span class="font-medium">{{ t(`connectPlugin.${r}.what`) }}</span><span v-if="r === 'carts' || r === 'settings'" class="block text-caption text-muted">{{ t(`connectPlugin.${r}.hint`) }}</span></dt>
+        <dt><span class="font-medium">{{ t(`connectPlugin.${r}.what`) }}</span><span v-if="hinted.includes(r)" class="block text-caption text-muted">{{ t(`connectPlugin.${r}.hint`) }}</span></dt>
         <dd class="shrink-0 text-muted">{{ t(`connectPlugin.${r}.how`) }}</dd>
       </div>
     </dl>

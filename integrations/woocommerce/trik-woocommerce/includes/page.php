@@ -153,7 +153,8 @@ function trik_wc_view_connect( string $note = '', string $tone = 'danger' ): voi
 			trik_wc_row( __( 'Orders', 'trik-woocommerce' ), '', static fn () => print esc_html__( 'Read and update', 'trik-woocommerce' ) );
 			trik_wc_row( __( 'Products and customers', 'trik-woocommerce' ), '', static fn () => print esc_html__( 'Read', 'trik-woocommerce' ) );
 			trik_wc_row( __( 'Carts left behind', 'trik-woocommerce' ), __( 'Only from shoppers who typed a phone number', 'trik-woocommerce' ), static fn () => print esc_html__( 'Read', 'trik-woocommerce' ) );
-			trik_wc_row( __( 'Confirmation settings', 'trik-woocommerce' ), __( 'Turn automatic confirmation on or off, and send a confirmation again', 'trik-woocommerce' ), static fn () => print esc_html__( 'Read and update', 'trik-woocommerce' ) );
+			trik_wc_row( __( 'Confirmation settings', 'trik-woocommerce' ), __( 'Including automatic confirmation on or off, the message and its times', 'trik-woocommerce' ), static fn () => print esc_html__( 'Read and update', 'trik-woocommerce' ) );
+			trik_wc_row( __( 'WhatsApp messages', 'trik-woocommerce' ), __( 'The confirmation again, and a test message', 'trik-woocommerce' ), static fn () => print esc_html__( 'Send', 'trik-woocommerce' ) );
 			?>
 			<div class="trik-acts">
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
