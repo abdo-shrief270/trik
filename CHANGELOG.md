@@ -173,6 +173,10 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 - The API sends a map without entries as `{}`, never `[]`; the contract lists the 400s and 409s it left out.
 
 ### Fixed (release rehearsal, v1.7.0 to v1.8.0, #628)
+- The edge image builds again (#635): HQ's shared UI layer imports `three`, which the image did not install (every other
+  check had it). A new Images workflow builds both release images, without pushing, on pull requests that change them.
+- An order made on the New order page or through the public API is in the shop's own currency (#634); it was always saved
+  as EGP, so a Kuwaiti shop's 37.785 became EGP 377.85.
 - Queue workers may use 384 MB (the Lab's 320 MB): PHP's 128 MB limit killed a big job half way, before the worker's own
   256 MB check could restart it cleanly (#631; it arrives with the new `compose.yml`).
 - Trik HQ's overview answered 500 in production and a Lab load run couldn't
