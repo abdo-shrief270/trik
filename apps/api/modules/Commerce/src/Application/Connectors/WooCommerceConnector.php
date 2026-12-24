@@ -14,6 +14,7 @@ use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Models\StoreWebhookEvent;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * WooCommerce (#118): REST API keys (or WooCommerce's approval page), HMAC-signed webhooks for orders, customers and
@@ -26,6 +27,7 @@ final class WooCommerceConnector implements StoreConnector
         private readonly WooCommerceMapper $mapper,
         private readonly ImportStoreOrder $import,
         private readonly StoreCatalog $catalog,
+        private readonly WorkspaceLocale $locale,
     ) {}
 
     public function platform(): Platform
@@ -54,7 +56,7 @@ final class WooCommerceConnector implements StoreConnector
             }
         }
         if (str_starts_with($topic, 'product.')) {
-            $product = $this->mapper->product($p, $topic === 'product.deleted');
+            $product = $this->mapper->product($p, $this->locale->get($store->workspace_id)['currency'], $topic === 'product.deleted');
 
             return $product === null ? 'skipped:no-product' : ($this->catalog->products($store, [$product])['applied'] > 0 ? 'product:saved' : 'stale');
         }

@@ -3,7 +3,7 @@
  * Plugin Name:       Trik for WooCommerce
  * Plugin URI:        https://trik.chat/help
  * Description:       Sends abandoned carts to Trik so they can be followed up on WhatsApp. Orders, customers and products reach Trik without this plugin (WooCommerce's REST API and webhooks).
- * Version:           0.1.0
+ * Version:           0.1.1
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            Trik
@@ -22,6 +22,8 @@ declare(strict_types=1);
 if (! defined('ABSPATH')) {
     exit;
 }
+
+require_once __DIR__.'/money.php';
 
 const TRIK_WC_OPTION = 'trik_woocommerce';
 const TRIK_WC_DEFAULT_API = 'https://api.trik.chat';
@@ -101,6 +103,7 @@ function trik_wc_cart_payload(bool $completed = false): ?array
         $id = wp_generate_uuid4();
         WC()->session->set('trik_cart_id', $id);
     }
+    $currency = get_woocommerce_currency();
     $items = [];
     foreach (WC()->cart->get_cart() as $line) {
         $product = $line['data'] ?? null;
@@ -110,7 +113,7 @@ function trik_wc_cart_payload(bool $completed = false): ?array
         $items[] = [
             'title' => mb_substr($product->get_name(), 0, 255),
             'quantity' => max(1, (int) $line['quantity']),
-            'unit_price' => (int) round(((float) $product->get_price()) * 100),
+            'unit_price' => trik_wc_minor((float) $product->get_price(), $currency),
             'sku' => $product->get_sku() !== '' ? mb_substr($product->get_sku(), 0, 100) : null,
             'product_id' => (string) $product->get_id(),
         ];
@@ -124,8 +127,8 @@ function trik_wc_cart_payload(bool $completed = false): ?array
         'phone' => $phone,
         'name' => (string) WC()->session->get('trik_name', '') ?: null,
         'email' => (string) WC()->session->get('trik_email', '') ?: null,
-        'currency' => get_woocommerce_currency(),
-        'total' => (int) round(((float) WC()->cart->get_total('edit')) * 100),
+        'currency' => $currency,
+        'total' => trik_wc_minor((float) WC()->cart->get_total('edit'), $currency),
         'items' => array_slice($items, 0, 100),
         'recovery_url' => wc_get_cart_url(),
         'completed' => $completed,

@@ -80,7 +80,7 @@ final class ShopifyCatalogMapper
             name: $name === '' ? null : $name,
             email: F::str($c['email'] ?? null),
             ordersCount: F::int($c['orders_count'] ?? null),
-            totalSpent: F::money($c['total_spent'] ?? null),
+            totalSpent: F::money($c['total_spent'] ?? null, F::str($c['currency'] ?? null, 3) ?? 'EGP'),
             acceptsMarketing: is_string($consent) ? $consent === 'subscribed' : null,
         );
     }

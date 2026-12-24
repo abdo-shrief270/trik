@@ -73,6 +73,8 @@ it('reads a dinar shop\'s products and checkouts in fils, and shows them in dina
     shopifyHook('checkouts/create', ['id' => 2, 'token' => 'chk-kwd', 'phone' => '01012345678', 'total_price' => '12.345', 'currency' => 'KWD',
         'line_items' => [['title' => 'Dates box', 'quantity' => 1, 'price' => '12.345']], 'updated_at' => '2026-12-15T10:00:00+02:00'])->assertOk();
 
+    shopifyHook('customers/create', ['id' => 5, 'first_name' => 'Fahad', 'phone' => '+201012345678', 'total_spent' => '12.345', 'currency' => 'KWD', 'updated_at' => '2026-12-15T10:00:00+02:00'])->assertOk();
+    expect(inWs($this->ws, fn () => DB::table('commerce_customers')->value('total_spent')))->toBe(12345);
     $found = inWs($this->ws, fn () => app(ProductCatalog::class)->search('dates')[0]);
     expect($found)->toMatchArray(['price' => 12345, 'currency' => 'KWD'])->and($found['variants'][0]['price'])->toBe(12345)
         ->and(inWs($this->ws, fn () => DB::table('commerce_carts')->value('total')))->toBe(12345);
