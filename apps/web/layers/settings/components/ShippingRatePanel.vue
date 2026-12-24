@@ -10,7 +10,7 @@ const { can } = usePermissions()
 const governorates = useGovernorates()
 type District = components['schemas']['District']
 
-const { currency } = useWorkspaceSettings()
+const { currency, currencyKnown } = useWorkspaceSettings()
 const form = ref(rateForm(props.rate, currency.value))
 const original = ref(JSON.stringify(form.value))
 const dirty = computed(() => JSON.stringify(form.value) !== original.value)
@@ -90,9 +90,10 @@ const daysText = (a: number, b: number) => (a === b ? dayCount(t, a, locale.valu
 
 <template>
   <UiEndPanel :title="rate ? rate.name || governorates.nameOf(rate.governorate) || t('rates.everywhere') : t('rates.new')" :subtitle="rate ? t(`rates.kind.${rate.district ? 'district' : rate.governorate ? 'governorate' : 'everywhere'}`) : undefined" @close="emit('close')">
+    <CurrencyNotice />
     <SettingsCard :title="t('rates.rate')" :level="3" padded>
       <form id="rate-form" novalidate @submit.prevent="save">
-        <fieldset :disabled="!mayEdit" class="flex flex-col gap-3">
+        <fieldset :disabled="!mayEdit || !currencyKnown" class="flex flex-col gap-3">
           <UiAlert v-if="problem" tone="danger" live="assertive">{{ problem }}</UiAlert>
           <UiSelect v-model="form.governorate" :label="t('rates.governorate')" :options="placeOptions" />
           <UiSelect v-if="form.governorate" v-model="form.district" :label="t('rates.district')" :options="districtOptions" />
@@ -113,15 +114,15 @@ const daysText = (a: number, b: number) => (a === b ? dayCount(t, a, locale.valu
         <UiSelect v-model="quote.governorate" :label="t('rates.quote.to')" :options="governorates.options.value" />
         <div class="grid grid-cols-2 gap-3">
           <UiInput v-model="quote.weight" :label="t('rates.quote.weight')" :suffix="t('rates.kg')" inputmode="decimal" dir="ltr" />
-          <UiInput v-model="quote.subtotal" :label="t('rates.quote.subtotal')" :prefix="currencyLabel(currency, locale)" placeholder="0" inputmode="decimal" dir="ltr" />
+          <UiInput v-model="quote.subtotal" :label="t('rates.quote.subtotal')" :prefix="currencyLabel(currency, locale)" placeholder="0" inputmode="decimal" dir="ltr" :disabled="!currencyKnown" />
         </div>
-        <UiButton size="sm" variant="secondary" type="submit" :loading="busy === 'quote'">{{ t('rates.quote.run') }}</UiButton>
+        <UiButton size="sm" variant="secondary" type="submit" :disabled="!currencyKnown" :loading="busy === 'quote'">{{ t('rates.quote.run') }}</UiButton>
         <p v-if="quoteProblem" class="text-caption text-danger" role="alert">{{ quoteProblem }}</p>
         <p v-else-if="answer" class="rounded-control px-3 py-2 text-caption font-medium" :class="answer.quoted ? 'bg-success-bg text-success' : 'bg-warning-bg text-warning'" role="status" data-quote><bdi>{{ answerText }}</bdi></p>
       </form>
     </SettingsCard>
     <template v-if="mayEdit" #footer>
-      <UiButton size="sm" type="submit" form="rate-form" :disabled="!!rate && !dirty" :loading="busy === 'save'">{{ t('rates.save') }}</UiButton>
+      <UiButton size="sm" type="submit" form="rate-form" :disabled="(!!rate && !dirty) || !currencyKnown" :loading="busy === 'save'">{{ t('rates.save') }}</UiButton>
       <UiButton size="sm" variant="secondary" @click="emit('close')">{{ t('ui.cancel') }}</UiButton>
       <UiButton v-if="rate" class="ms-auto" size="sm" variant="danger-quiet" @click="emit('remove', rate)">{{ t('settingsUi.delete') }}</UiButton>
     </template>

@@ -370,7 +370,8 @@
     "order-not-pending": "This order is no longer waiting for confirmation.",
     "not-cod": "Only a cash-on-delivery order can take a deposit.",
     "links-unavailable": "No payment gateway takes deposit links here yet. Ask for a transfer instead.",
-    "order-not-held": "This order is not on hold."
+    "order-not-held": "This order is not on hold.",
+    "currency-unread": "We couldn't read your shop's currency, so you can't type amounts yet."
   },
   "auth": {
     "signIn": "Sign in",
@@ -10966,7 +10967,8 @@
       "fixed": "Confirmations now go out in {language}",
       "gone": "Confirmations can't be sent: WhatsApp doesn't approve {template} in any language any more. Choose another approved template below.",
       "openTemplates": "Open templates"
-    }
+    },
+    "offerPrice": "An amount up to {max}, with {n} decimals at most."
   },
   "riskPage": {
     "sub": "How Trik scores each cash-on-delivery order, from your own orders only",

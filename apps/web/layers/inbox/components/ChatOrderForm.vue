@@ -17,7 +17,7 @@ const emit = defineEmits<{ created: [Order]; close: [] }>()
 const { t, locale } = useI18n()
 const toast = useToast()
 const explain = useOpsError()
-const { currency } = useWorkspaceSettings()
+const { currency, currencyKnown } = useWorkspaceSettings()
 
 const name = ref('')
 const items = ref<DraftItem[]>([emptyItem()])
@@ -75,6 +75,7 @@ const create = useAttempt(async (key: string, body: Record<string, unknown>) => 
 })
 
 async function submit() {
+  if (!currencyKnown.value) return
   tried.value = true
   serverError.value = ''
   errors.value = validateItems(items.value, shipping.value, discount.value, currency.value)
@@ -163,8 +164,8 @@ const formId = useId() // more than one of these can be in the document
       <UiEndPanelSection :title="t('create.payment')">
         <UiSegmented v-model="method" block :label="t('create.payment')" :options="methodOptions" />
         <div class="mt-2.5 grid grid-cols-2 gap-2">
-          <UiInput v-model="shipping" dir="ltr" inputmode="decimal" :label="t('orders.shipping')" :error="err('shipping')" />
-          <UiInput v-model="discount" dir="ltr" inputmode="decimal" :label="t('orders.discount')" :error="err('discount')" />
+          <UiInput v-model="shipping" dir="ltr" inputmode="decimal" :disabled="!currencyKnown" :label="t('orders.shipping')" :error="err('shipping')" />
+          <UiInput v-model="discount" dir="ltr" inputmode="decimal" :disabled="!currencyKnown" :label="t('orders.discount')" :error="err('discount')" />
         </div>
         <dl class="mt-2.5 space-y-1">
           <div class="flex justify-between"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd class="tabular-nums"><bdi>{{ money(totals.subtotal) }}</bdi></dd></div>
@@ -191,7 +192,7 @@ const formId = useId() // more than one of these can be in the document
     <footer v-if="!loading && !loadError" class="sticky bottom-0 flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-surface-page px-3 py-2.5">
       <p v-if="risk" class="min-w-0 flex-1 text-caption max-md:basis-full" :class="risk.flagged ? 'text-danger' : 'text-muted'" :title="t('inbox.orderForm.riskHint')" data-risk-estimate>{{ riskWords }}<template v-if="risk.flagged"> · {{ t('inbox.orderForm.riskOver', { n: risk.threshold }) }}</template></p>
       <UiButton variant="secondary" :size="page ? 'lg' : 'sm'" class="ms-auto" :disabled="create.busy.value" @click="emit('close')">{{ t('ui.cancel') }}</UiButton>
-      <UiButton type="submit" :form="formId" :size="page ? 'lg' : 'sm'" class="max-md:flex-1" :loading="create.busy.value">{{ t('create.submit') }}</UiButton>
+      <UiButton type="submit" :form="formId" :size="page ? 'lg' : 'sm'" class="max-md:flex-1" :disabled="!currencyKnown" :loading="create.busy.value">{{ t('create.submit') }}</UiButton>
     </footer>
   </div>
 </template>

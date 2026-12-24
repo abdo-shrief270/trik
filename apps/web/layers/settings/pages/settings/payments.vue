@@ -64,9 +64,9 @@ const deposits = useAsyncData(() => `deposit-settings:${session.workspaceId}:${s
 }, { watch: [showDeposits, () => session.workspaceId] })
 const offer = useAsyncData(() => `payment-settings:${session.workspaceId}:${showLinks.value}`, async () => (showLinks.value ? (await call(useApi().GET('/payments/settings', { params: inWorkspace() }))).data : null), { watch: [showLinks, () => session.workspaceId] })
 // the forms are written with the currency's decimals: once it is known
-const { currency, loaded: currencyRead } = useWorkspaceSettings()
-const depositDraft = useSettingsDraft(() => (deposits.data.value && currencyRead.value ? { ...depositForm(deposits.data.value.saved, currency.value) } : null))
-const offerDraft = useSettingsDraft(() => (offer.data.value && currencyRead.value ? { ...offerForm(offer.data.value, currency.value) } : null))
+const { currency, currencyKnown, currencyFailed } = useWorkspaceSettings()
+const depositDraft = useSettingsDraft(() => (deposits.data.value && currencyKnown.value ? { ...depositForm(deposits.data.value.saved, currency.value) } : null))
+const offerDraft = useSettingsDraft(() => (offer.data.value && currencyKnown.value ? { ...offerForm(offer.data.value, currency.value) } : null))
 const d = depositDraft.draft
 const o = offerDraft.draft
 const depositErrors = ref<DepositErrors>({})
@@ -117,6 +117,7 @@ const failed = computed(() => deposits.error.value || offer.error.value)
     </SettingsCard>
 
     <UiErrorState v-if="failed" :message="t('errors.generic')" @retry="deposits.refresh(); offer.refresh()" />
+    <CurrencyNotice v-if="showDeposits || showLinks" />
     <SettingsCard v-if="d" id="deposits" :title="t('powerups.settings.deposits.title')" :description="t('payments.deposit.sub')">
       <template #actions><UiHelp :title="t('powerups.settings.deposits.title')" :text="t('powerups.deposit.help')" :href="helpUrl('confirmation-rules', locale)" /></template>
       <SettingsRow :label="t('powerups.settings.deposits.mode')" auto>
@@ -142,7 +143,7 @@ const failed = computed(() => deposits.error.value || offer.error.value)
         <UiSelect v-model="d.expiry" class="w-full" :label="t('payments.deposit.time')" hide-label :options="hours(d.expiry)" :disabled="!mayDeposits" />
       </SettingsRow>
     </SettingsCard>
-    <UiSkeleton v-else-if="showDeposits && !failed" class="h-64" />
+    <UiSkeleton v-else-if="showDeposits && !failed && !currencyFailed" class="h-64" />
 
     <SettingsCard v-if="o" :title="t('payments.offer.title')">
       <SettingsRow :label="t('payments.offer.on')" :hint="t('payments.offer.onHint')" inline><UiSwitch v-model="o.enabled" :label="t('payments.offer.on')" hide-label :disabled="!mayLinks" /></SettingsRow>
@@ -157,7 +158,7 @@ const failed = computed(() => deposits.error.value || offer.error.value)
       <SettingsRow :label="t('payments.offer.hours')"><UiSelect v-model="o.hours" class="w-full" :label="t('payments.offer.hours')" hide-label :options="hours(o.hours)" :disabled="!mayLinks" /></SettingsRow>
       <SettingsRow :label="t('payments.offer.language')" :hint="t('payments.offer.languageHint')" auto><UiSegmented v-model="o.language" :label="t('payments.offer.language')" :options="[{ value: 'ar', label: t('shipping.lang.ar'), disabled: !mayLinks }, { value: 'en', label: t('shipping.lang.en'), disabled: !mayLinks }]" /></SettingsRow>
     </SettingsCard>
-    <UiSkeleton v-else-if="showLinks && !failed" class="h-64" />
+    <UiSkeleton v-else-if="showLinks && !failed && !currencyFailed" class="h-64" />
     <template #aside>
       <ConnectionPanel v-if="item !== undefined" :key="item?.id ?? 'new'" kind="gateway" :account="item" :providers="item ? providers : free" :may-edit="mayLinks" @close="open(undefined)" @saved="accountSaved" @removed="accountRemoved" @dirty="dirty = $event" />
       <SettingsNotes v-else :title="t('riskPage.how')" :items="[t('payments.how1'), t('payments.how2'), t('payments.how3')]" :href="helpUrl('confirmation-rules', locale)" />

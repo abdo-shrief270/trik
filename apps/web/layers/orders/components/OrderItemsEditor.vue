@@ -17,8 +17,10 @@ import { emptyItem } from '../utils/ops'
 const props = withDefaults(defineProps<{ errors?: DraftErrors; currency?: string; narrow?: boolean; disabled?: boolean }>(), { errors: () => ({}), currency: undefined, narrow: false, disabled: false })
 const items = defineModel<DraftItem[]>({ required: true })
 const { t, locale } = useI18n()
-const { currency: shopCurrency } = useWorkspaceSettings()
+const { currency: shopCurrency, currencyKnown } = useWorkspaceSettings()
 const currency = computed(() => props.currency ?? shopCurrency.value)
+/** Prices wait for the currency they are typed in: the order's own, else the shop's. */
+const mayPrice = computed(() => !!props.currency || currencyKnown.value)
 const err = (k: keyof DraftErrors) => (props.errors[k] ? t(`create.err.${props.errors[k]}`) : undefined)
 const tablet = useMediaQuery(FRAME_QUERY.tablet)
 /** One row per item under column heads; otherwise a small card per item with its labels. */
@@ -30,6 +32,7 @@ const rename = (i: DraftItem, title: string) => { i.title = title; delete i.sku;
 
 <template>
   <div>
+    <CurrencyNotice v-if="!mayPrice" class="mb-3" />
     <div v-if="rows" class="grid pb-1.5 text-caption text-muted" :class="GRID" aria-hidden="true">
       <span>{{ t('orders.item') }}</span><span>{{ t('create.variant') }}</span><span>{{ t('orders.qty') }}</span><span>{{ t('create.unitPrice', { currency }) }}</span><span class="text-end">{{ t('orders.total') }}</span>
     </div>
@@ -39,7 +42,7 @@ const rename = (i: DraftItem, title: string) => { i.title = title; delete i.sku;
           <UiInput :model-value="item.title" dir="auto" required :disabled="disabled" :class="rows ? '' : 'col-span-2'" :hide-label="rows" :label="t('orders.item')" :error="err(`item.${i}.title`)" @update:model-value="rename(item, $event)" />
           <UiInput v-model="item.variant" dir="auto" :disabled="disabled" :class="rows ? '' : 'col-span-2'" :hide-label="rows" :label="t('create.variant')" />
           <UiInput v-model="item.quantity" dir="ltr" inputmode="numeric" required :disabled="disabled" :hide-label="rows" :label="t('orders.qty')" :error="err(`item.${i}.quantity`)" />
-          <UiInput v-model="item.price" dir="ltr" inputmode="decimal" required :disabled="disabled" :hide-label="rows" :label="t('create.unitPrice', { currency })" :error="err(`item.${i}.price`)" />
+          <UiInput v-model="item.price" dir="ltr" inputmode="decimal" required :disabled="disabled || !mayPrice" :hide-label="rows" :label="t('create.unitPrice', { currency })" :error="err(`item.${i}.price`)" />
           <bdi class="font-semibold tabular-nums" :class="rows ? 'pt-2 text-end' : 'self-center'">{{ formatMoney({ amount: itemTotal(item, currency), currency }, locale) }}</bdi>
           <UiButton v-if="items.length > 1 && !disabled" variant="ghost" size="sm" icon="x" :class="rows ? 'mt-1' : 'justify-self-end'" :label="t('create.removeItem', { n: i + 1 })" @click="items.splice(i, 1)" />
         </div>

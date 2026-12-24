@@ -53,7 +53,7 @@ export interface BoardQuery {
  * Risk: the API takes one band, or a lowest score. High and medium together are every order from the medium band up
  * (`bands`: the seller's own limits).
  */
-export function boardQuery(f: BoardFilters, bands: BandLimits | null = null, currency = 'EGP'): BoardQuery {
+export function boardQuery(f: BoardFilters, bands: BandLimits | null = null, currency: string | null = 'EGP'): BoardQuery {
   const q: BoardQuery = { stage: f.stage }
   if (f.owner) q.owner = f.owner
   // The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it, and the whole code for a
@@ -61,8 +61,9 @@ export function boardQuery(f: BoardFilters, bands: BandLimits | null = null, cur
   if (/^(?:[A-Z]{1,3}|[A-Z]{2}-[A-Z0-9]{1,3})$/.test(f.governorate)) q.governorate = f.governorate
   if (f.risk.length === 1) q.risk = f.risk[0]
   else if (f.risk.length === 2) q.min_risk = bands?.medium_from ?? 40
-  const min = minor(f.minTotal, currency)
-  const max = minor(f.maxTotal, currency)
+  // null: the shop's currency isn't known (yet), so nobody can say how much was typed
+  const min = currency ? minor(f.minTotal, currency) : undefined
+  const max = currency ? minor(f.maxTotal, currency) : undefined
   if (min !== undefined) q.min_total = min
   if (max !== undefined && (min === undefined || max >= min)) q.max_total = max
   if (isDate(f.from)) q.placed_from = f.from
@@ -81,7 +82,7 @@ export function toggleBand(on: readonly RiskBand[], next: readonly string[]): Ri
 }
 
 /** How many filter groups (besides the stage) are on; an amount or date range counts once. */
-export function activeFilters(f: BoardFilters, currency = 'EGP'): number {
+export function activeFilters(f: BoardFilters, currency: string | null = 'EGP'): number {
   const q = boardQuery(f, null, currency)
   return [
     q.owner !== undefined,

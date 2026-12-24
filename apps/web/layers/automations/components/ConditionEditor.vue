@@ -7,7 +7,7 @@ const props = defineProps<{ modelValue: Condition | null | undefined; trigger?: 
 const emit = defineEmits<{ 'update:modelValue': [c: Condition] }>()
 const { t, locale } = useI18n()
 const { tags, segments, fields } = useAutomationText()
-const { currency } = useWorkspaceSettings()
+const { currency, currencyKnown } = useWorkspaceSettings()
 const key = (f: string) => f.replace('.', '_')
 const rule = computed(() => (props.modelValue ? fieldRule(props.modelValue.field) : null))
 
@@ -47,8 +47,9 @@ const single = computed({ get: () => String(props.modelValue?.value ?? ''), set:
 const several = computed({ get: () => (Array.isArray(props.modelValue?.value) ? (props.modelValue!.value as string[]) : []), set: (v: string[]) => set({ value: v.slice(0, 10) }) })
 const list = computed({ get: () => several.value.join(', '), set: (v: string) => set({ value: v.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 10) }) })
 const typed = ref('')
-watch(() => [props.modelValue?.field, props.modelValue?.value, currency.value] as const, ([, v]) => {
+watch(() => [props.modelValue?.field, props.modelValue?.value, currency.value, currencyKnown.value] as const, ([, v]) => {
   const kind = rule.value?.kind
+  if (kind === 'money' && !currencyKnown.value) return void (typed.value = '') // its decimals aren't known yet
   const now = kind === 'money' ? parseMinorUnits(typed.value, undefined, currency.value) : Number.parseInt(toWesternDigits(typed.value), 10)
   if ((kind === 'money' || kind === 'int') && now !== v) typed.value = kind === 'money' ? minorUnitsToInput(Number(v), currency.value) : String(v ?? '')
 }, { immediate: true })
@@ -69,8 +70,9 @@ function type(v: string) {
         <UiMultiSelect v-if="modelValue.op === 'in' && values" v-model="several" :label="t('automations.conditions.value')" :options="values" :disabled="disabled" />
         <UiInput v-else-if="modelValue.op === 'in'" v-model="list" :label="t('automations.conditions.value')" :hint="t('automations.trigger.commas')" :disabled="disabled" dir="auto" />
         <UiSelect v-else-if="values" v-model="single" :label="t('automations.conditions.value')" :options="values" :placeholder="t('automations.conditions.pick')" :disabled="disabled" />
-        <UiInput v-else-if="rule.kind === 'int' || rule.kind === 'money'" :model-value="typed" inputmode="decimal" dir="ltr" :label="t('automations.conditions.value')" :suffix="rule.kind === 'money' ? currencyLabel(currency, locale) : undefined" :disabled="disabled" @update:model-value="type" />
+        <UiInput v-else-if="rule.kind === 'int' || rule.kind === 'money'" :model-value="typed" inputmode="decimal" dir="ltr" :label="t('automations.conditions.value')" :suffix="rule.kind === 'money' ? currencyLabel(currency, locale) : undefined" :disabled="disabled || (rule.kind === 'money' && !currencyKnown)" @update:model-value="type" />
         <UiInput v-else v-model="single" :label="t('automations.conditions.value')" :maxlength="200" dir="auto" :disabled="disabled" />
+        <CurrencyNotice v-if="rule.kind === 'money'" />
       </template>
     </template>
   </div>
