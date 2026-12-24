@@ -29,7 +29,8 @@ function fill() {
 }
 watch(open, (on) => { if (on) { user.value = props.pick ?? props.people[0]?.id ?? ''; fill() } })
 watch(user, fill)
-watch(mayPrice, (on) => { if (on && open.value) fill() })
+// the targets, or the shop's currency, came while it was open: never over what somebody typed meanwhile
+watch(mayPrice, (on) => { if (on && open.value && Object.values(form).every((v) => !v)) fill() })
 const whole = (s: string) => { const v = toWesternDigits(s).replace(/[,٬\s]/g, ''); return v === '' ? null : /^\d{1,7}$/.test(v) ? Number(v) : undefined }
 async function save() {
   const confirmed = whole(form.confirmed)

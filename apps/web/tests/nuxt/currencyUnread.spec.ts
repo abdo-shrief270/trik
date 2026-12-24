@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { clearNuxtData } from '#imports'
 import { defineComponent, h, ref } from 'vue'
 import OrderItemsEditor from '../../layers/orders/components/OrderItemsEditor.vue'
 import DiscountPanel from '../../layers/settings/components/DiscountPanel.vue'
+import TargetDialog from '../../layers/team/components/TargetDialog.vue'
 import { useWorkspaceSettings } from '../../app/composables/useWorkspaceSettings'
 import { useSessionStore } from '../../app/stores/session'
 
@@ -57,6 +58,38 @@ describe('amounts while the currency is unknown', () => {
     await w.get(`${notice} button`).trigger('click')
     await vi.waitFor(() => expect(w.get('fieldset').element.disabled).toBe(false))
     expect(w.findAll('input[inputmode=decimal]').map((i) => (i.element as HTMLInputElement).value)).toContain('1.250')
+    w.unmount()
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  it('an answer that never comes is said after a few seconds, and asked for again', async () => {
+    vi.useFakeTimers()
+    api.GET.mockReturnValue(new Promise(() => {}))
+    const w = await mountSuspended(OrderItemsEditor, { props: { modelValue: [{ title: 'Oud', variant: '', quantity: '1', price: '' }] } })
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(w.find(notice).exists()).toBe(false) // a slow line is not a problem yet
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(w.find(notice).exists()).toBe(true)
+    up()
+    await w.get(`${notice} button`).trigger('click')
+    await vi.advanceTimersByTimeAsync(50)
+    expect((w.get('input[inputmode=decimal]').element as HTMLInputElement).disabled).toBe(false)
+    expect(w.find(notice).exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a target typed before the currency came stays', async () => {
+    let answer!: (v: unknown) => void
+    api.GET.mockReturnValue(new Promise((r) => { answer = r }))
+    const w = await mountSuspended(TargetDialog, { props: { modelValue: false, people: [{ id: 'u1', name: 'Mona' }], rows: [], month: '2026-12', monthName: 'December', pick: null, currency: 'KWD' } })
+    await w.setProps({ modelValue: true })
+    const field = () => w.get('#target input[inputmode=numeric]')
+    await vi.waitFor(() => expect(w.find('#target').exists()).toBe(true))
+    await field().setValue('40')
+    answer({ data: { data: { currency: 'KWD', timezone: 'Asia/Kuwait' } }, response: new Response(null, { status: 200 }) })
+    await vi.waitFor(() => expect((w.get('#target input[inputmode=decimal]').element as HTMLInputElement).disabled).toBe(false))
+    expect((field().element as HTMLInputElement).value).toBe('40')
     w.unmount()
   })
 
