@@ -16,6 +16,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement("set local lock_timeout = '5s'"); // the foreign keys lock their tables briefly: never queue the live release behind them
         DB::statement(<<<'SQL'
             create table if not exists whatsapp_number_alert_dismissals (
                 workspace_id uuid not null references workspaces (id) on delete cascade,
