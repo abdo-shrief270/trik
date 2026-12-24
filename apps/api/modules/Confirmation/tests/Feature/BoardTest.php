@@ -58,6 +58,7 @@ it('sorts orders into the five columns with their counts', function (): void {
     $awaiting = inWs($this->ws, fn () => $record->handle(boardOrder('A1')));
     // needs a call: no reply after the escalation delay
     $call = inWs($this->ws, fn () => $record->handle(boardOrder('A2')));
+    inWs($this->ws, fn () => Message::query()->update(['status' => 'sent', 'sent_at' => now()])); // the ladder waits for one still being sent
     Carbon::setTestNow(now()->addMinutes(31));
     inWs($this->ws, fn () => app(ConfirmationEngine::class)->advance(ConfirmationRun::query()->where('order_id', $call->id)->value('id')));
     Carbon::setTestNow();

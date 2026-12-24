@@ -18,6 +18,7 @@ use Modules\Campaigns\Domain\QuietHours;
 use Modules\Confirmation\Application\Jobs\AdvanceRun;
 use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Confirmation\Domain\RunStatus;
+use Modules\Confirmation\Infrastructure\Models\Attempt;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationSettings;
 use Modules\Inbox\Application\ConversationReader;
@@ -49,6 +50,15 @@ final class ConfirmationEngine
 {
     /** Why an order needs a call when a person asked for it (not an unanswered message). */
     public const string TEAM_REQUEST = 'team_request';
+
+    /** A message the shop has no number for is tried again this often, so it goes out soon after one is connected. */
+    public const int NO_NUMBER_RETRY_MINUTES = 30;
+
+    /** Why a message failed (BroadcastFailures::CAUSES) when it is about this customer's number, not the shop's. */
+    private const array CUSTOMER_CAUSES = ['not_on_whatsapp', 'opted_out', 'marketing_limit', 'window_closed', 'blocked'];
+
+    /** How long a message may still be on its way (the send job's own retries take up to 45 minutes) before the ladder goes on without it. */
+    public const int SENDING_MINUTES = 60;
 
     public function __construct(
         private readonly OrderReader $orders,
@@ -131,6 +141,18 @@ final class ConfirmationEngine
             $settings = ConfirmationSettings::current();
             $first = $run->status === RunStatus::Pending;
 
+            if (! $first && ($wait = $this->stillSending($run, $settings)) !== null) {
+                $run->fill(['next_action_at' => $wait])->save();
+
+                return;
+            }
+
+            if ($run->outcome === 'no_number' && ! $settings->isActive()) {
+                $this->escalate($run, $order, 'no_number'); // confirmations were turned off while it waited for a number
+
+                return;
+            }
+
             if ($first) {
                 // before anything goes out: the duplicate and fake checks (#198), then the risk action (#190)
                 $person = app(OrderChecks::class)->atStart($order);
@@ -148,9 +170,14 @@ final class ConfirmationEngine
 
                     return;
                 }
-                $this->sendTemplate($run, $order, $settings, $first);
+                $failed = $this->sendTemplate($run, $order, $settings, $first);
+                if ($failed === 'no_number' && ($retry = $this->retryWithoutNumber($run, $order, $settings)) !== null) {
+                    $run->fill(['next_action_at' => $retry])->save();
+                } elseif ($failed !== null) {
+                    $this->escalate($run, $order, $failed);
+                }
             } else {
-                $this->escalate($run, $order, 'no_reply');
+                $this->escalate($run, $order, $this->reachedCustomer($run) ? 'no_reply' : 'send_failed');
             }
         });
     }
@@ -218,8 +245,12 @@ final class ConfirmationEngine
     }
 
     /**
-     * The run's last message failed (#194, #198): a number not on WhatsApp (131026) is flagged (and gets an SMS when the
-     * seller wants one); either way a person calls instead of waiting for reminders that would fail too.
+     * The run's last message failed for good (#194, #198; the send job's own retries are over).
+     *  - The customer's number is the trouble (not on WhatsApp, opted out, blocked…): a person calls now, reminders would
+     *    fail too. One not on WhatsApp (131026) is flagged, and gets an SMS when the seller wants one.
+     *  - Anything else is the shop's own trouble (its number, account, template, Meta itself) and hits every order at
+     *    once: the ladder goes on, its reminder is the next try, and only an order it never reaches goes to a person
+     *    (`send_failed`), when an unanswered one would. An outage that ends in time costs nobody a call.
      */
     public function sendFailed(string $runId, string $messageId): void
     {
@@ -230,11 +261,16 @@ final class ConfirmationEngine
                 || ! $order->status->isPendingConfirmation()) {
                 return;
             }
-            $notOnWhatsApp = app(MessageHistory::class)->failureCode($messageId) === '131026';
-            if ($notOnWhatsApp) {
+            $cause = app(MessageHistory::class)->failureCause($messageId);
+            if (! in_array($cause, self::CUSTOMER_CAUSES, true)) {
+                OrderTimeline::add($order->id, 'confirmation_failed', null, ['reason' => 'send_failed', 'message_id' => $messageId]);
+
+                return;
+            }
+            if ($cause === 'not_on_whatsapp') {
                 app(OrderChecks::class)->notOnWhatsApp($order);
             }
-            $this->escalate($run, $order, $notOnWhatsApp ? 'not_on_whatsapp' : 'send_failed');
+            $this->escalate($run, $order, $cause === 'not_on_whatsapp' ? 'not_on_whatsapp' : 'send_failed');
         });
     }
 
@@ -315,8 +351,9 @@ final class ConfirmationEngine
             }
 
             // Confirm on an order whose address needs a fix (flagged, missing, or a low confidence, #110): ask the
-            // customer for it right here, the window is open (#108); a person only if that is off or fails
-            if ($action === ReplyAction::Confirm && $order->needsAddress() && ConfirmationSettings::current()->address_capture) {
+            // customer for it right here, the window is open (#108); a person only if that is off or fails. Nothing is
+            // asked while the order is on hold
+            if ($action === ReplyAction::Confirm && ! $order->held && $order->needsAddress() && ConfirmationSettings::current()->address_capture) {
                 try {
                     app(AddressCapture::class)->requestFromConfirmation($run, $order);
                 } catch (Problem $e) {
@@ -330,45 +367,46 @@ final class ConfirmationEngine
             }
 
             if ($action === ReplyAction::Confirm) {
-                // a score that rose since the start (#190): call or hold instead; a deposit asked before confirming (#191)
-                $risk = app(RiskActions::class)->apply($order, scoreNow: false);
-                if ($risk === 'hold' || $risk === 'call') {
-                    $this->escalate($run, $order, 'risk_'.$risk);
-
-                    return;
+                if ($this->confirm($run, $order)) {
+                    app(Upsell::class)->offer($run, $order); // one add-on, right after the thanks (#188)
                 }
-                $order = $this->orders->find($order->id) ?? $order;
-                if (app(DepositFlow::class)->needed($order)) {
-                    $this->close($run, RunStatus::Resolved, 'deposit_requested');
-                    try {
-                        app(DepositFlow::class)->request($order, 'whatsapp', null);
-                    } catch (Problem $e) {
-                        $this->escalate($run, $order, $e->problemCode);
-                    }
-
-                    return;
-                }
-            }
-
-            $to = $action === ReplyAction::Confirm ? OrderStatus::Confirmed : OrderStatus::Cancelled;
-            // closed first, so the "order settled" listener that the move triggers finds nothing open
-            $this->close($run, RunStatus::Resolved, $action === ReplyAction::Confirm ? 'confirmed' : 'cancelled');
-
-            try {
-                $this->manage->moveById($order->id, $to, null, 'whatsapp', null, $action === ReplyAction::Cancel ? CancelReason::CustomerCancelled : null);
-            } catch (Problem $e) {
-                // e.g. the address is flagged for a fix: a person takes it from here
-                $this->escalate($run, $order, $e->problemCode);
 
                 return;
             }
 
-            $settings = ConfirmationSettings::current();
-            $this->acknowledge($run, $order, $action === ReplyAction::Confirm ? $settings->confirmed_reply : $settings->cancelled_reply);
-            if ($action === ReplyAction::Confirm) {
-                app(Upsell::class)->offer($run, $order); // one add-on, right after the thanks (#188)
+            // closed first, so the "order settled" listener that the move triggers finds nothing open
+            $this->close($run, RunStatus::Resolved, 'cancelled');
+            try {
+                $this->manage->moveById($order->id, OrderStatus::Cancelled, null, 'whatsapp', null, CancelReason::CustomerCancelled);
+            } catch (Problem $e) {
+                $this->escalate($run, $order, $e->problemCode); // it moved on meanwhile: a person takes it from here
+
+                return;
             }
+            $this->acknowledge($run, $order, ConfirmationSettings::current()->cancelled_reply);
         });
+    }
+
+    /**
+     * The run's customer said yes: ConfirmOrder's checks, then the thanks. True when the order is confirmed. A refusal
+     * (the address, a hold, a deposit that can't be asked for) goes to a person with its code.
+     */
+    private function confirm(ConfirmationRun $run, OrderSnapshot $order, bool $addressChanged = false): bool
+    {
+        try {
+            $result = app(ConfirmOrder::class)->byCustomer($order->id, addressChanged: $addressChanged);
+        } catch (Problem $e) {
+            $this->escalate($run->refresh(), $order, $e->problemCode);
+
+            return false;
+        }
+        $run->refresh(); // ConfirmOrder closed it, or handed it to a person
+        if ($result !== 'confirmed') {
+            return false;
+        }
+        $this->acknowledge($run, $order, ConfirmationSettings::current()->confirmed_reply);
+
+        return true;
     }
 
     /**
@@ -396,16 +434,20 @@ final class ConfirmationEngine
         return DB::transaction(function () use ($run, $order, $settings): string {
             /** @var ConfirmationRun $run */
             $run = ConfirmationRun::query()->lockForUpdate()->findOrFail($run->id);
-            if (! $run->status->isOpen() && $run->status !== RunStatus::Escalated) {
-                return 'skipped';
+            $stopped = in_array($run->status, [RunStatus::Escalated, RunStatus::Failed], true); // failed: a run v1.7.0 gave up on
+            if ((! $run->status->isOpen() && ! $stopped) || $this->numberOf($run, $settings) === null) {
+                return 'skipped'; // no number to send from: the order stays where it is
             }
-            if ($run->status === RunStatus::Escalated) {
+            if ($stopped) {
                 $this->manage->clearNeedsCall($order->id);
                 app(CallQueue::class)->close($order->id, 'reminded');
             }
-            $this->sendTemplate($run, $order, $settings, first: $run->status === RunStatus::Pending);
+            $failed = $this->sendTemplate($run, $order, $settings, first: $run->messages_sent === 0);
+            if ($failed !== null) {
+                $this->escalate($run, $order, $failed);
+            }
 
-            return $run->status === RunStatus::Sent ? 'sent' : 'skipped';
+            return $failed === null ? 'sent' : 'skipped';
         });
     }
 
@@ -437,12 +479,12 @@ final class ConfirmationEngine
     public function settled(string $orderId): void
     {
         DB::transaction(function () use ($orderId): void {
+            app(AddressCapture::class)->cancelForOrder($orderId, 'settled_elsewhere'); // the request before the run, as a reply locks them
             $run = ConfirmationRun::query()->where('order_id', $orderId)->lockForUpdate()->first();
 
             if ($run !== null && ($run->status->isOpen() || in_array($run->status, [RunStatus::AwaitingAddress, RunStatus::AwaitingChange], true))) {
                 $this->close($run, RunStatus::Resolved, 'settled_elsewhere');
             }
-            app(AddressCapture::class)->cancelForOrder($orderId, 'settled_elsewhere');
             app(CallQueue::class)->close($orderId); // nobody needs to call any more
         });
     }
@@ -466,31 +508,32 @@ final class ConfirmationEngine
     }
 
     /**
-     * The customer who tapped Confirm sent a good address (AddressCapture, inside its transaction): confirm the order
-     * and thank them. False when the run was not waiting for it, or the order can't be confirmed (escalated then).
+     * The customer who tapped Confirm sent a good address (AddressCapture, inside its transaction): the same checks as a
+     * Confirm on a good address (ConfirmOrder), with the order scored again first. True when they heard back (confirmed,
+     * or asked for the deposit); false when the run was not waiting for it, or a person has the order now.
      */
     public function confirmAfterAddress(ConfirmationRun $run, OrderSnapshot $order): bool
     {
         if ($run->status !== RunStatus::AwaitingAddress) {
             return false;
         }
-        $this->close($run, RunStatus::Resolved, 'confirmed');
-        try {
-            $this->manage->moveById($order->id, OrderStatus::Confirmed, null, 'whatsapp');
-        } catch (Problem $e) {
-            $this->escalate($run, $order, $e->problemCode);
 
-            return false;
-        }
-        $this->acknowledge($run, $order, ConfirmationSettings::current()->confirmed_reply);
-
-        return true;
+        return $this->confirm($run, $order, addressChanged: true) || $run->outcome === 'deposit_requested';
     }
 
     /** Asks again with the confirmation template, not as a reminder (a change applied outside the window, #111). */
     public function resend(ConfirmationRun $run, OrderSnapshot $order): void
     {
-        $this->sendTemplate($run, $order, ConfirmationSettings::current(), first: false, reminder: false);
+        $failed = $this->sendTemplate($run, $order, ConfirmationSettings::current(), first: false, reminder: false);
+        if ($failed !== null) {
+            $this->escalate($run, $order, $failed);
+        }
+    }
+
+    /** A person takes the order now (ConfirmOrder: a hold, a call): its run stops when it has one. */
+    public function handOver(?ConfirmationRun $run, OrderSnapshot $order, string $reason): void
+    {
+        $run === null ? $this->needsPerson($order, $reason) : $this->escalate($run, $order, $reason);
     }
 
     /** The address could not be captured (AddressCapture): a person calls. */
@@ -499,15 +542,12 @@ final class ConfirmationEngine
         $this->escalate($run, $order, $reason);
     }
 
-    private function sendTemplate(ConfirmationRun $run, OrderSnapshot $order, ConfirmationSettings $settings, bool $first, bool $reminder = true): void
+    /** @return 'no_number'|'send_failed'|null why nothing was sent (the caller decides what follows), or null */
+    private function sendTemplate(ConfirmationRun $run, OrderSnapshot $order, ConfirmationSettings $settings, bool $first, bool $reminder = true): ?string
     {
-        $numberId = $run->number_id ?? $this->numberFor($settings);
-
+        $numberId = $this->numberOf($run, $settings);
         if ($numberId === null) {
-            $this->close($run, RunStatus::Failed, 'no_number');
-            OrderTimeline::add($order->id, 'confirmation_failed', null, ['reason' => 'no_number']);
-
-            return;
+            return 'no_number';
         }
 
         $reminder = $reminder && ! $first;
@@ -521,19 +561,20 @@ final class ConfirmationEngine
             ));
         } catch (Throwable $e) {
             report($e);
-            $this->close($run, RunStatus::Failed, 'send_failed');
             OrderTimeline::add($order->id, 'confirmation_failed', null, ['reason' => 'send_failed']);
 
-            return;
+            return 'send_failed';
         }
 
-        if ($first) {
+        if ($first && $order->status === OrderStatus::New) { // it may wait for a deposit the team asked for already
             $this->manage->moveById($order->id, OrderStatus::Confirming, null, 'whatsapp');
         }
 
         $reminders = $run->reminders_sent + ($reminder ? 1 : 0);
         $run->fill([
             'status' => RunStatus::Sent,
+            'outcome' => null,
+            'resolved_at' => null,
             'number_id' => $numberId,
             'messages_sent' => $run->messages_sent + 1,
             'reminders_sent' => $reminders,
@@ -548,6 +589,56 @@ final class ConfirmationEngine
         OrderTimeline::add($order->id, $first ? 'confirmation_sent' : ($reminder ? 'confirmation_reminder' : 'confirmation_reask'), null, [
             'message_id' => $message->id, 'template' => $template, 'attempt' => $run->messages_sent,
         ]);
+
+        return null;
+    }
+
+    /**
+     * No number to send from (disconnected, or none yet): when to try again, or null when it is time for a person. That is when an unanswered order would get one, so a number that is down for an hour doesn't put
+     * every new order in the call queue; never later than an order may still be asked (`max_order_age_hours`).
+     */
+    private function retryWithoutNumber(ConfirmationRun $run, OrderSnapshot $order, ConfirmationSettings $settings): ?Carbon
+    {
+        if ($run->outcome !== 'no_number') { // once, not at every try
+            $run->outcome = 'no_number';
+            OrderTimeline::add($order->id, 'confirmation_failed', null, ['reason' => 'no_number']);
+        }
+        $minutes = min($settings->reminder_after_minutes * $settings->max_reminders + $settings->escalate_after_minutes, (int) config('trik.confirmation.max_order_age_hours', 48) * 60);
+        $until = ($run->created_at ?? now())->copy()->addMinutes($minutes);
+        $next = now()->addMinutes(self::NO_NUMBER_RETRY_MINUTES);
+
+        return $until->isPast() ? null : $next->min($until);
+    }
+
+    /**
+     * The run's last message is still on its way (the send job tries again for up to 45 minutes), or went out much later
+     * than it was asked for: when to look again, so no reminder or call overtakes it. Null when the step is due.
+     */
+    private function stillSending(ConfirmationRun $run, ConfirmationSettings $settings): ?Carbon
+    {
+        $m = $run->last_message_id === null ? null : app(MessageHistory::class)->sending($run->last_message_id);
+        if ($m === null) {
+            return null;
+        }
+        if ($m['sent_at'] === null) {
+            return $m['queued'] && $m['at']->gt(now()->subMinutes(self::SENDING_MINUTES)) ? now()->addMinutes(10) : null;
+        }
+        if ($m['sent_at']->lt($m['at']->copy()->addMinutes(5))) {
+            return null; // as usual: within seconds
+        }
+        $due = $m['sent_at']->copy()->addMinutes($run->reminders_sent < $settings->max_reminders ? $settings->reminder_after_minutes : $settings->escalate_after_minutes);
+
+        return $due->isFuture() ? $due : null;
+    }
+
+    /** Did any of the run's messages get past WhatsApp? Its log (#194) names them all; an older run knows its last one. */
+    private function reachedCustomer(ConfirmationRun $run): bool
+    {
+        $ids = Attempt::query()->where('order_id', $run->order_id)->where('channel', 'whatsapp')->whereNotNull('message_id')->pluck('message_id')->all();
+        $ids = array_values(array_unique(array_map(strval(...), array_filter([...$ids, $run->last_message_id]))));
+
+        // more messages than the log knows (sent before it, or a session message): the customer got something
+        return $run->messages_sent > count($ids) || ! app(MessageHistory::class)->allFailed($ids);
     }
 
     private function escalate(ConfirmationRun $run, OrderSnapshot $order, string $reason, ?string $actorId = null): void
@@ -590,6 +681,16 @@ final class ConfirmationEngine
         $now = CarbonImmutable::now();
 
         return $quiet->isQuiet($now) ? Carbon::instance($quiet->nextAllowed($now))->utc() : null; // saved as UTC (a local time would shift)
+    }
+
+    /** The number this run writes from: the one it started with, while it is connected; else null. */
+    private function numberOf(ConfirmationRun $run, ConfirmationSettings $settings): ?string
+    {
+        if ($run->number_id === null) {
+            return $this->numberFor($settings);
+        }
+
+        return $this->numbers->isActive($run->number_id) ? $run->number_id : null;
     }
 
     private function numberFor(ConfirmationSettings $settings): ?string

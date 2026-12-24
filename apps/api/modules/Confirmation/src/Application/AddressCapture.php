@@ -217,8 +217,9 @@ final class AddressCapture
 
             if ($read->isGood(AddressNormaliser::lowBelow())) {
                 $this->close($request, AddressRequestStatus::Completed, 'captured');
-                $this->manage->captureAddress($order->id, $read);
+                // the run before the order, as everywhere (ConfirmOrder::lock)
                 $run = $request->run_id === null ? null : ConfirmationRun::query()->lockForUpdate()->find($request->run_id);
+                $this->manage->captureAddress($order->id, $read);
                 if ($request->trigger === 'confirmation' && $run !== null && $this->engine()->confirmAfterAddress($run, $order)) {
                     return; // the engine thanked them for confirming
                 }

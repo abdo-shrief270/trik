@@ -17,6 +17,12 @@ final class OrderReader
         return self::snapshot(Order::query()->find($orderId));
     }
 
+    /** The order as it is now, locked until the caller's transaction ends: what decides on it (ConfirmOrder) waits its turn. */
+    public function findForUpdate(string $orderId): ?OrderSnapshot
+    {
+        return self::snapshot(Order::query()->lockForUpdate()->find($orderId));
+    }
+
     /**
      * Several orders at once (the call queue), in one query; missing ids are left out.
      *
