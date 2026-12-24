@@ -2654,7 +2654,7 @@
       "close": "Close"
     },
     "link": {
-      "body": "Your shop asked for this from inside Shopify. Its orders will arrive in {workspace}, and people who manage the shop will see its numbers and change its confirmation settings there.",
+      "body": "Your shop asked for this from inside Shopify. Its orders will arrive in {workspace}, and people who manage the shop will see its numbers, change its confirmation settings, and send the confirmation again or a test message there.",
       "digits": "Type these digits in Shopify",
       "digitsBody": "Go back to the Shopify tab and type them there. They finish connecting {shop} to {workspace}.",
       "warning": "Didn't start this in your own Shopify admin just now? Don't go on, and don't give these digits to anybody.",
@@ -12545,6 +12545,16 @@
       "what": "Carts left behind",
       "how": "Read",
       "hint": "Only from shoppers who typed a phone number"
+    },
+    "settings": {
+      "what": "Confirmation settings",
+      "how": "Read and update",
+      "hint": "Including automatic confirmation on or off, the message and its times"
+    },
+    "messages": {
+      "what": "WhatsApp messages",
+      "how": "Send",
+      "hint": "The confirmation again, and a test message"
     },
     "workspace": "Connect it to",
     "to": "It connects to {workspace}.",
