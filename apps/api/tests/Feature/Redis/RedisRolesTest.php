@@ -165,14 +165,15 @@ describe('configuration', function (): void {
 describe('with two instances', function (): void {
     beforeEach(function (): void {
         // The cache instance: the one REDIS_CACHE_* name when it is another server, a second redis-server on
-        // TEST_REDIS_CACHE_PORT, or else another database number on the queue's server standing in for it.
+        // TEST_REDIS_CACHE_PORT, or else another database number on the queue's server standing in for it: this run's own
+        // (REDIS_CACHE_DB, when several runs share a server: evicting 9 would free the locks of the run whose queue it is).
         $queue = (array) config('database.redis.default');
         $cache = (array) config('database.redis.cache');
         $second = env('TEST_REDIS_CACHE_PORT');
         if ($second !== null) {
             $cache = [...$queue, 'port' => $second, 'database' => '1'];
         } elseif ("{$cache['host']}:{$cache['port']}" === "{$queue['host']}:{$queue['port']}") {
-            $cache = [...$queue, 'database' => '9'];
+            $cache = [...$queue, 'database' => env('REDIS_CACHE_DB', '9')];
         } // else REDIS_CACHE_* already name a second server (CI's ACL'd pair): use it
         config([
             'database.redis.cache' => $cache,
