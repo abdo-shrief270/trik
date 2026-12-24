@@ -4,26 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application\Shopify;
 
-use App\Support\Authorization\PermissionRegistry;
-use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Cache\Durable;
 use App\Support\Http\Problem;
-use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Modules\Commerce\Application\Consent\BrowserBinding;
-use Modules\Commerce\Application\Jobs\BackfillShopifyOrders;
-use Modules\Commerce\Application\Jobs\SyncShopifyProducts;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\Shopify\InvalidSessionToken;
 use Modules\Commerce\Domain\Shopify\SessionToken;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
+use Modules\Commerce\Domain\Shopify\ShopifyApp;
 use Modules\Commerce\Domain\Shopify\ShopifySignature;
-use Modules\Commerce\Domain\StoreStatus;
+use Modules\Commerce\Domain\Shopify\TokenGrant;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Shopify\ShopifyAdminClient;
 use Modules\Commerce\Infrastructure\StoreRouter;
@@ -44,14 +38,12 @@ use Modules\Commerce\Infrastructure\StoreRouter;
  */
 final class ShopifyInstall
 {
-    public const PERMISSION = 'commerce.stores.manage';
+    public const PERMISSION = ShopifyConnect::PERMISSION;
 
     public function __construct(
         private readonly ShopifyAdminClient $client,
         private readonly StoreRouter $router,
-        private readonly TenantContext $tenant,
-        private readonly WorkspacePermissions $permissions,
-        private readonly PermissionRegistry $registry,
+        private readonly ShopifyConnect $connect,
     ) {}
 
     /**
@@ -131,12 +123,12 @@ final class ShopifyInstall
 
         $workspaceId = (string) $pending['workspace_id'];
         $userId = (string) $pending['user_id'];
-        $this->assertCanConnect($workspaceId, $userId, $shop);
+        $this->connect->assertCanConnect($workspaceId, $userId, $shop);
         if ($code === '') {
             throw new InstallFailed('denied'); // the seller pressed Cancel on Shopify's screen
         }
 
-        return $this->connect($workspaceId, $userId, $shop, $this->exchange($shop, $code));
+        return $this->connect->connect($workspaceId, $userId, $shop, $this->exchange($shop, $code), self::app());
     }
 
     /**
@@ -154,98 +146,47 @@ final class ShopifyInstall
         if (! hash_equals((string) $pending['shop'], $shop->value)) {
             throw new InstallFailed('shop-mismatch');
         }
-        $this->assertCanConnect($workspaceId, $userId, $shop);
+        $this->connect->assertCanConnect($workspaceId, $userId, $shop);
 
         try {
             $token = Crypt::decryptString((string) $pending['token']);
+            $refresh = isset($pending['refresh_token']) ? Crypt::decryptString((string) $pending['refresh_token']) : null;
         } catch (DecryptException) {
             throw new InstallFailed('expired'); // APP_KEY changed meanwhile: install again
         }
 
-        return $this->connect($workspaceId, $userId, $shop, ['access_token' => $token, 'scope' => (string) $pending['scope']]);
+        return $this->connect->connect($workspaceId, $userId, $shop, new TokenGrant($token, (string) $pending['scope'], $refresh,
+            isset($pending['token_expires']) ? (int) $pending['token_expires'] : null,
+            isset($pending['refresh_expires']) ? (int) $pending['refresh_expires'] : null), self::app());
     }
 
-    /** @param array{access_token: string, scope: string} $granted */
-    private function keepPending(ShopDomain $shop, array $granted): PendingInstall
+    private function keepPending(ShopDomain $shop, TokenGrant $granted): PendingInstall
     {
         $ttl = (int) config('commerce.shopify.claim_ttl_seconds', 1800);
         [$hash, $cookie] = BrowserBinding::issue(BrowserBinding::SHOPIFY_CLAIM, $ttl);
         Durable::store()->put('commerce:shopify:claim:'.$hash, [
             'shop' => $shop->value,
-            'token' => Crypt::encryptString($granted['access_token']), // never in the cache in clear
-            'scope' => $granted['scope'],
+            'token' => Crypt::encryptString($granted->accessToken), // never in the cache in clear
+            'refresh_token' => $granted->refreshToken === null ? null : Crypt::encryptString($granted->refreshToken),
+            'token_expires' => $granted->expiresAt,
+            'refresh_expires' => $granted->refreshExpiresAt,
+            'scope' => $granted->scope,
             'expires' => now()->getTimestamp() + $ttl,
         ], $ttl);
 
         return new PendingInstall($shop->value, $cookie);
     }
 
-    /** @throws InstallFailed forbidden, store-connected-elsewhere */
-    private function assertCanConnect(string $workspaceId, string $userId, ShopDomain $shop): void
-    {
-        // the member may have lost the permission (or left) since they clicked "Connect"
-        $access = $this->permissions->access($workspaceId, $userId);
-        if ($access === null || ! $this->registry->allows($access->grants, self::PERMISSION)) {
-            throw new InstallFailed('forbidden');
-        }
-
-        $route = $this->router->byShop(Platform::Shopify, $shop->value);
-        if ($route !== null && $route['workspace_id'] !== $workspaceId) {
-            throw new InstallFailed('store-connected-elsewhere');
-        }
-    }
-
-    /**
-     * @return array{access_token: string, scope: string}
-     *
-     * @throws InstallFailed shopify-error
-     */
-    private function exchange(ShopDomain $shop, string $code): array
+    /** @throws InstallFailed shopify-error */
+    private function exchange(ShopDomain $shop, string $code): TokenGrant
     {
         try {
-            return $this->client->exchangeCode($shop, $code);
+            return $this->client->exchangeCode($shop, self::app(), $code);
         } catch (ShopifyCallFailed $e) {
             report($e);
 
             throw new InstallFailed('shopify-error');
         }
-    }
-
-    /**
-     * @param  array{access_token: string, scope: string}  $granted
-     *
-     * @throws InstallFailed store-connected-elsewhere
-     */
-    private function connect(string $workspaceId, string $userId, ShopDomain $shop, array $granted): Store
-    {
-        return $this->tenant->run($workspaceId, function () use ($shop, $granted, $userId): Store {
-            try {
-                $store = DB::transaction(function () use ($shop, $granted, $userId): Store {
-                    /** @var Store $store */
-                    $store = Store::query()->firstOrNew(['platform' => Platform::Shopify, 'shop_domain' => $shop->value]);
-                    $store->fill([
-                        'access_token' => $granted['access_token'],
-                        'scopes' => $granted['scope'],
-                        'status' => StoreStatus::Active,
-                        'installed_by' => $userId,
-                        'installed_at' => now(),
-                        'uninstalled_at' => null,
-                    ])->save();
-
-                    BackfillShopifyOrders::dispatch($store->workspace_id, $store->id)->afterCommit();
-                    if (in_array('read_products', array_map('trim', explode(',', (string) $granted['scope'])), true)) {
-                        SyncShopifyProducts::dispatch($store->workspace_id, $store->id)->afterCommit(); // #116
-                    }
-
-                    return $store;
-                });
-            } catch (UniqueConstraintViolationException) {
-                // another workspace connected the same shop a moment ago
-                throw new InstallFailed('store-connected-elsewhere');
-            }
-
-            return $store;
-        });
     }
 
     /** @param array{workspace_id: ?string, user_id: ?string, shop: string, browser: string} $pending */
@@ -336,7 +277,13 @@ final class ShopifyInstall
         return array_values(array_map(fn (string $key): string => hash_hmac('sha256', 'trik-system-lab:shopify', $key), $keys));
     }
 
-    /** @return list<string> */
+    /** The app a seller connects from Trik (the primary one); every caller has checked that it is configured. */
+    private static function app(): ShopifyApp
+    {
+        return ShopifyApps::primary() ?? throw new InstallFailed('shopify-error');
+    }
+
+    /** @return list<string> the primary app's */
     public static function secrets(): array
     {
         return array_values(array_filter([

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Commerce\Application\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Modules\Commerce\Application\Shopify\ShopifyTokens;
 use Modules\Commerce\Application\StoreCallFailed;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
@@ -41,7 +42,7 @@ final class StoreHealth
     {
         if ($e->unauthorized) {
             // the seller removed the app (the app/uninstalled webhook may still be on its way)
-            $store->update(['status' => StoreStatus::Uninstalled, 'access_token' => null, 'uninstalled_at' => now(),
+            $store->update(['status' => StoreStatus::Uninstalled, ...ShopifyTokens::NONE, 'uninstalled_at' => now(),
                 'last_error' => 'credentials-rejected', 'last_error_detail' => null, 'last_error_at' => now()]);
 
             return;

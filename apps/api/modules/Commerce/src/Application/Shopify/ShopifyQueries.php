@@ -64,6 +64,13 @@ final class ShopifyQueries
 
     public const TAGS_REMOVE = 'mutation ($id: ID!, $tags: [String!]!) { tagsRemove(id: $id, tags: $tags) { userErrors { field message } } }';
 
+    /** The app's own record in the shop, which its metafields hang on (no scope needed: only this app reads or writes them). */
+    public const APP_INSTALLATION = 'query { currentAppInstallation { id } }';
+
+    public const METAFIELDS_SET = 'mutation ($metafields: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $metafields) { userErrors { field message } } }';
+
+    public const METAFIELDS_DELETE = 'mutation ($metafields: [MetafieldIdentifierInput!]!) { metafieldsDelete(metafields: $metafields) { userErrors { field message } } }';
+
     /** What orderUpdate would otherwise wipe: it replaces the whole shipping address. */
     public const ORDER_SHIPPING_ADDRESS = 'query ($id: ID!) { order(id: $id) { cancelledAt shippingAddress { firstName lastName phone zip company countryCodeV2 } } }';
 

@@ -16,6 +16,7 @@ use Modules\Commerce\Application\ImportStoreOrder;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyOrderMapper;
 use Modules\Commerce\Application\Shopify\ShopifyQueries;
+use Modules\Commerce\Application\Shopify\ShopifyTokens;
 use Modules\Commerce\Application\Shopify\UnmappableOrder;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
@@ -57,16 +58,16 @@ final class RefreshShopifyOrder implements ShouldBeUnique, ShouldQueue
         return [new FailOnException([UnreadableSecret::class])];
     }
 
-    public function handle(TenantContext $context, ShopifyAdminClient $client, ShopifyOrderMapper $mapper, ImportStoreOrder $import): void
+    public function handle(TenantContext $context, ShopifyAdminClient $client, ShopifyTokens $tokens, ShopifyOrderMapper $mapper, ImportStoreOrder $import): void
     {
-        $context->run($this->workspaceId, function () use ($client, $mapper, $import): void {
+        $context->run($this->workspaceId, function () use ($client, $tokens, $mapper, $import): void {
             $store = Store::query()->find($this->storeId);
             if ($store === null || $store->status !== StoreStatus::Active || $store->access_token === null) {
                 return;
             }
 
             try {
-                $data = $client->graphql(ShopDomain::fromShopify($store->shop_domain), $store->access_token, ShopifyQueries::order(), ['id' => 'gid://shopify/Order/'.$this->orderId], 20);
+                $data = $client->graphql(ShopDomain::fromShopify($store->shop_domain), $tokens->for($store), ShopifyQueries::order(), ['id' => 'gid://shopify/Order/'.$this->orderId], 20);
             } catch (ShopifyCallFailed $e) {
                 StoreHealth::afterFailure($store, $e, $this);
 

@@ -11,9 +11,11 @@ use Illuminate\Support\Str;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
 use Modules\Commerce\Application\StoreCallFailed;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
+use Modules\Commerce\Domain\Shopify\ShopifyApp;
+use Modules\Commerce\Domain\Shopify\TokenGrant;
 
 /**
- * The GraphQL Admin API (no REST), plus the OAuth code exchange. Every call goes to a validated
+ * The GraphQL Admin API (no REST), plus the token endpoint (OAuth code, token exchange, refresh). Every call goes to a validated
  * *.myshopify.com host (ShopDomain), with a timeout, through the per-shop cost throttle.
  */
 final class ShopifyAdminClient
@@ -75,29 +77,60 @@ final class ShopifyAdminClient
         return $data;
     }
 
+    /** Trades the OAuth code for an offline access token (expiring, unless `SHOPIFY_EXPIRING_TOKENS` is off). */
+    public function exchangeCode(ShopDomain $shop, ShopifyApp $app, string $code): TokenGrant
+    {
+        return $this->tokenEndpoint($shop, $app, ['code' => $code, ...(config('commerce.shopify.expiring_tokens') ? ['expiring' => 1] : [])]);
+    }
+
     /**
-     * Trades the OAuth code for an offline access token.
-     *
-     * @return array{access_token: string, scope: string}
+     * Token exchange: an embedded page's ID token (verified before this) for an expiring offline token, with no redirect.
+     * https://shopify.dev/docs/apps/build/authentication-authorization/implement-token-exchange
      */
-    public function exchangeCode(ShopDomain $shop, string $code): array
+    public function exchangeIdToken(ShopDomain $shop, ShopifyApp $app, #[\SensitiveParameter] string $idToken): TokenGrant
+    {
+        return $this->tokenEndpoint($shop, $app, [
+            'grant_type' => 'urn:ietf:params:oauth:grant-type:token-exchange',
+            'subject_token' => $idToken,
+            'subject_token_type' => 'urn:ietf:params:oauth:token-type:id_token',
+            'requested_token_type' => 'urn:shopify:params:oauth:token-type:offline-access-token',
+            'expiring' => 1,
+        ]);
+    }
+
+    /** A new token pair for an expiring one. `unauthorized` when the refresh token no longer works: final, never retried. */
+    public function refreshToken(ShopDomain $shop, ShopifyApp $app, #[\SensitiveParameter] string $refreshToken): TokenGrant
+    {
+        return $this->tokenEndpoint($shop, $app, ['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken]);
+    }
+
+    /** @param array<string, string|int> $grant */
+    private function tokenEndpoint(ShopDomain $shop, ShopifyApp $app, #[\SensitiveParameter] array $grant): TokenGrant
     {
         self::refuseLab($shop);
         $response = $this->send(fn () => Http::acceptJson()
             ->asJson()
             ->timeout((int) config('commerce.shopify.timeout', 15))
             ->post("https://{$shop->value}/admin/oauth/access_token", [
-                'client_id' => (string) config('commerce.shopify.client_id'),
-                'client_secret' => (string) config('commerce.shopify.client_secret'),
-                'code' => $code,
+                'client_id' => $app->clientId,
+                'client_secret' => $app->secret(),
+                ...$grant,
             ]));
 
         $token = $response->json('access_token');
         if (! is_string($token) || $token === '') {
             throw new ShopifyCallFailed('Shopify did not return an access token.');
         }
+        $refresh = $response->json('refresh_token');
+        $at = fn (string $key): ?int => is_numeric($response->json($key)) ? now()->getTimestamp() + (int) $response->json($key) : null;
 
-        return ['access_token' => $token, 'scope' => (string) $response->json('scope', '')];
+        return new TokenGrant(
+            $token,
+            (string) $response->json('scope', ''),
+            is_string($refresh) && $refresh !== '' ? $refresh : null,
+            $at('expires_in'),
+            $at('refresh_token_expires_in'),
+        );
     }
 
     /** @param callable(): Response $call */
@@ -118,7 +151,7 @@ final class ShopifyAdminClient
             throw new ShopifyCallFailed('Shopify unavailable (HTTP '.$response->status().').', $after > 0 ? min(600, $after) : 30);
         }
         if ($response->failed()) {
-            throw new ShopifyCallFailed('Shopify request failed (HTTP '.$response->status().'): '.Str::limit($response->body(), 300));
+            throw new ShopifyCallFailed('Shopify request failed (HTTP '.$response->status().'): '.Str::limit($response->body(), 300), null, false, $response->status() === 400 ? 'bad-request' : null);
         }
 
         return $response;

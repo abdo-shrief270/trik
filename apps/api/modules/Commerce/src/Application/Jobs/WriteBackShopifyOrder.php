@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Addresses\Domain\Address;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyQueries;
+use Modules\Commerce\Application\Shopify\ShopifyTokens;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
@@ -71,9 +72,9 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
         return [new FailOnException([UnreadableSecret::class])];
     }
 
-    public function handle(TenantContext $context, OrderReader $orders, ShopifyAdminClient $client): void
+    public function handle(TenantContext $context, OrderReader $orders, ShopifyAdminClient $client, ShopifyTokens $tokens): void
     {
-        $context->run($this->workspaceId, function () use ($orders, $client): void {
+        $context->run($this->workspaceId, function () use ($orders, $client, $tokens): void {
             $order = $orders->find($this->orderId);
             if ($order === null || $order->source !== 'shopify' || $order->externalId === null) {
                 return;
@@ -89,10 +90,11 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
             $gid = 'gid://shopify/Order/'.$order->externalId;
 
             try {
+                $token = $tokens->for($store);
                 $done = match ($this->what) {
-                    'address' => $this->address($client, $shop, $store, $gid, $order),
-                    'fulfillment' => $this->fulfillment($client, $shop, $store, $gid, $order),
-                    default => $this->status($client, $shop, $store, $gid, $order),
+                    'address' => $this->address($client, $shop, $token, $store, $gid, $order),
+                    'fulfillment' => $this->fulfillment($client, $shop, $token, $store, $gid, $order),
+                    default => $this->status($client, $shop, $token, $store, $gid, $order),
                 };
             } catch (ShopifyCallFailed $e) {
                 if ($e->retryAfter === null && ! $e->unauthorized) {
@@ -114,7 +116,7 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
     }
 
     /** @return list<string> what was written */
-    private function status(ShopifyAdminClient $client, ShopDomain $shop, Store $store, string $gid, OrderSnapshot $order): array
+    private function status(ShopifyAdminClient $client, ShopDomain $shop, #[\SensitiveParameter] string $token, Store $store, string $gid, OrderSnapshot $order): array
     {
         $tags = match ($order->status) {
             OrderStatus::Confirmed, OrderStatus::ReadyToShip => [self::TAG_CONFIRMED, self::TAG_CANCELLED],
@@ -126,7 +128,6 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
         }
 
         $done = [];
-        $token = (string) $store->access_token;
 
         if ($store->setting('tag_orders')) {
             $this->userErrors($client->graphql($shop, $token, ShopifyQueries::TAGS_ADD, ['id' => $gid, 'tags' => [$tags[0]]], 10), 'tagsAdd');
@@ -147,14 +148,13 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
     }
 
     /** @return list<string> */
-    private function address(ShopifyAdminClient $client, ShopDomain $shop, Store $store, string $gid, OrderSnapshot $order): array
+    private function address(ShopifyAdminClient $client, ShopDomain $shop, #[\SensitiveParameter] string $token, Store $store, string $gid, OrderSnapshot $order): array
     {
         $address = Address::fromArray($order->address);
         if (! $store->setting('write_address') || ! $order->addressFixed || ! $address->isDeliverable()) {
             return [];
         }
 
-        $token = (string) $store->access_token;
         $current = (array) data_get($client->graphql($shop, $token, ShopifyQueries::ORDER_SHIPPING_ADDRESS, ['id' => $gid], 5), 'order.shippingAddress', []);
 
         $line1 = implode('، ', array_filter([$address->street, $address->building === null ? null : 'عمارة '.$address->building]));
@@ -186,13 +186,12 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
     }
 
     /** @return list<string> */
-    private function fulfillment(ShopifyAdminClient $client, ShopDomain $shop, Store $store, string $gid, OrderSnapshot $order): array
+    private function fulfillment(ShopifyAdminClient $client, ShopDomain $shop, #[\SensitiveParameter] string $token, Store $store, string $gid, OrderSnapshot $order): array
     {
         if (! $store->setting('write_fulfillment') || $order->status !== OrderStatus::Shipped || $order->trackingNumber === null) {
             return [];
         }
 
-        $token = (string) $store->access_token;
         $open = array_values(array_filter(
             (array) data_get($client->graphql($shop, $token, ShopifyQueries::FULFILLMENT_ORDERS, ['id' => $gid], 10), 'order.fulfillmentOrders.nodes', []),
             fn (mixed $fo): bool => in_array(data_get($fo, 'status'), ['OPEN', 'IN_PROGRESS', 'SCHEDULED'], true),

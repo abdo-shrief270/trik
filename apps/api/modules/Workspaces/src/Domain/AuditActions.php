@@ -177,6 +177,7 @@ final class AuditActions
         'commerce.api_key_created' => ['ar' => 'إنشاء مفتاح API لمتجر', 'en' => 'Store API key created'],
         'commerce.api_key_rotated' => ['ar' => 'تبديل مفتاح API لمتجر', 'en' => 'Store API key replaced'],
         'commerce.api_key_revoked' => ['ar' => 'إلغاء مفتاح API لمتجر', 'en' => 'Store API key revoked'],
+        'commerce.store_linked' => ['ar' => 'ربط متجر من جوه لوحة تحكمه', 'en' => 'Store linked from its own admin'],
         'commerce.webhook_created' => ['ar' => 'إضافة عنوان webhook لمتجر', 'en' => 'Store webhook endpoint added'],
         'commerce.webhook_secret_rotated' => ['ar' => 'تغيير مفتاح توقيع webhook', 'en' => 'Store webhook signing secret replaced'],
         // from Trik's pages inside the store itself (StorePages): the actor is in the details, no Trik user did it
