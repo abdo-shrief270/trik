@@ -94,6 +94,8 @@ function discard() {
   depositErrors.value = {}
   offerErrors.value = {}
 }
+// the guide of this page (Help › Guide to this page), else the closest one there is
+const guide = computed(() => helpUrl(helpTopicForPath('/settings/payments') ?? 'confirmation-rules', locale.value))
 const hours = (current: string) => withCurrent([1, 6, 12, 24, 48, 72], Number(current)).map((h) => ({ value: String(h), label: t(`rules.hours.${pluralForm(h, locale.value)}`, { n: h }) }))
 const blockedBy = computed(() => (!showLinks.value && !showDeposits.value && !can('payments.accounts.view') ? 'payments.accounts.view' : undefined))
 const failed = computed(() => deposits.error.value || offer.error.value)
@@ -119,7 +121,7 @@ const failed = computed(() => deposits.error.value || offer.error.value)
     <UiErrorState v-if="failed" :message="t('errors.generic')" @retry="deposits.refresh(); offer.refresh()" />
     <CurrencyNotice v-if="showDeposits || showLinks" />
     <SettingsCard v-if="d" id="deposits" :title="t('powerups.settings.deposits.title')" :description="t('payments.deposit.sub')">
-      <template #actions><UiHelp :title="t('powerups.settings.deposits.title')" :text="t('powerups.deposit.help')" :href="helpUrl('confirmation-rules', locale)" /></template>
+      <template #actions><UiHelp :title="t('powerups.settings.deposits.title')" :text="t('powerups.deposit.help')" :href="guide" /></template>
       <SettingsRow :label="t('powerups.settings.deposits.mode')" auto>
         <template #hint>
           <i18n-t :keypath="deposits.data.value?.at ? 'payments.deposit.at' : 'payments.deposit.never'" scope="global"><template #n>{{ deposits.data.value?.at }}</template><template #rules><NuxtLink to="/confirmations/settings#risk" class="text-indigo hover:underline">{{ t('settingsNav.confirmation') }}</NuxtLink></template></i18n-t>
@@ -161,7 +163,7 @@ const failed = computed(() => deposits.error.value || offer.error.value)
     <UiSkeleton v-else-if="showLinks && !failed && !currencyFailed" class="h-64" />
     <template #aside>
       <ConnectionPanel v-if="item !== undefined" :key="item?.id ?? 'new'" kind="gateway" :account="item" :providers="item ? providers : free" :may-edit="mayLinks" @close="open(undefined)" @saved="accountSaved" @removed="accountRemoved" @dirty="dirty = $event" />
-      <SettingsNotes v-else :title="t('riskPage.how')" :items="[t('payments.how1'), t('payments.how2'), t('payments.how3')]" :href="helpUrl('confirmation-rules', locale)" />
+      <SettingsNotes v-else :title="t('riskPage.how')" :items="[t('payments.how1'), t('payments.how2'), t('payments.how3')]" :href="guide" />
     </template>
   </SettingsFrame>
 </template>
