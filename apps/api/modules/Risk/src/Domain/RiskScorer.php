@@ -4,16 +4,27 @@ declare(strict_types=1);
 
 namespace Modules\Risk\Domain;
 
+use Modules\Addresses\Domain\Currency;
+
 /**
  * Refusal risk, rules-v1: a baseline plus explainable rules (RiskWeights), clamped to 0–100.
  * A prepaid order keeps 30% of the score: the money is in, so only a return is at stake.
  */
 final class RiskScorer
 {
-    /** Below this many COD orders, "usual amount" means nothing yet; a fixed 3,000 EGP stands in. */
+    /** Below this many COD orders, "usual amount" means nothing yet; a fixed amount per currency stands in (HIGH_VALUE). */
     public const MIN_SAMPLE = 20;
 
-    public const FALLBACK_HIGH_VALUE = 300000;
+    /** A large COD order in each currency a workspace can use, in whole units (pounds, dinars): the one place these amounts are. */
+    public const HIGH_VALUE = ['EGP' => 3000, 'SAR' => 500, 'AED' => 500, 'QAR' => 500, 'KWD' => 40, 'BHD' => 50, 'OMR' => 50, 'JOD' => 90, 'USD' => 100, 'EUR' => 100];
+
+    /** The stand-in in the currency's minor units (3,000 EGP is 300000, 40 KWD is 40000); null for a currency Trik knows nothing about. */
+    public static function highValue(string $currency): ?int
+    {
+        $code = strtoupper(trim($currency));
+
+        return isset(self::HIGH_VALUE[$code]) ? self::HIGH_VALUE[$code] * 10 ** Currency::minorDigits($code) : null;
+    }
 
     public function score(RiskInput $in, RiskWeights $w): RiskScore
     {
@@ -39,8 +50,8 @@ final class RiskScorer
                 $ratio = $in->codAmount / $in->usualCodAmount;
                 $points = $ratio >= 2 ? $w->of('high_value') : ($ratio >= 1.5 ? intdiv($w->of('high_value'), 2) : 0);
                 $add('high_value', $points, ['ratio' => round($ratio, 1), 'amount' => $in->codAmount, 'usual' => $in->usualCodAmount]);
-            } elseif ($in->codAmount >= self::FALLBACK_HIGH_VALUE) {
-                $add('high_value', $w->of('high_value'), ['amount' => $in->codAmount, 'usual' => self::FALLBACK_HIGH_VALUE]);
+            } elseif (($high = self::highValue($in->currency)) !== null && $in->codAmount >= $high) {
+                $add('high_value', $w->of('high_value'), ['amount' => $in->codAmount, 'usual' => $high]);
             }
         }
 
