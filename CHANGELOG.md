@@ -303,6 +303,14 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   filter. Sellers: what's new with an unread count (`GET /v1/whats-new`, `POST /v1/whats-new/seen`; staff publish in HQ)
   and "send it weekly instead" on the digest's unsubscribe page (weekly digests on Saturday). Never message text; no new
   way to act as a seller; no release or rollback from HQ.
+### Fixed (release rehearsal, v1.7.0 to v1.8.0)
+- Trik HQ's overview answered 500 in production and a Lab load run couldn't
+  start: both read the webhook backlog as the owner role, whose login only the scheduler and migrations have; they now
+  read it as the app role (an architecture test keeps the owner connection to console commands). The rollback guard also
+  turns `ad_spend` off unless `PROFIT_AD_SPEND_DRIVER=live`: v1.7.0 would show invented spend. Ansible renders
+  `META_MESSAGING_VERIFY_TOKEN` and `PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN` (vault, empty by default). Two new tables'
+  migrations cap their lock wait like the others.
+
 ### Fixed (channels, selling, profit and AI, #592 and #593 review follow-ups; behind flags that are `none` in production)
 - **Facebook comment authors** (Channels): a Page's comment names its author by an id that is not their Messenger
   (Page-scoped) id, so the block and opt-out check on automatic comment answers only matched on Instagram. Meta's answer
