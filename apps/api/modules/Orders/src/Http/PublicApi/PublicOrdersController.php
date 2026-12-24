@@ -27,6 +27,7 @@ use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * Orders through the public API (#284): list and read (`orders:read`); create, fix the address or note, and cancel
@@ -86,7 +87,7 @@ final class PublicOrdersController
                 source: OrderSource::Chat, externalId: null, number: null, customerPhone: $phone, customerName: $data['customer']['name'] ?? null,
                 address: Address::fromArray($data['address'] ?? null),
                 items: array_values(array_map(fn (array $i): OrderItemInput => new OrderItemInput((string) $i['title'], (int) $i['quantity'], (int) $i['unit_price'], $i['sku'] ?? null, $i['variant'] ?? null), $data['items'])),
-                placedAt: now(), shipping: (int) ($data['shipping'] ?? 0), discount: (int) ($data['discount'] ?? 0),
+                placedAt: now(), currency: app(WorkspaceLocale::class)->get($caller->workspaceId)['currency'], shipping: (int) ($data['shipping'] ?? 0), discount: (int) ($data['discount'] ?? 0),
                 paymentMethod: $data['payment_method'] ?? 'cod', note: $data['note'] ?? null,
             );
             if ($caller->sandbox) {

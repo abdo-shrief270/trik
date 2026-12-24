@@ -10,6 +10,7 @@ use Modules\Commerce\Application\Jobs\RefreshShopifyOrder;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Models\StoreWebhookEvent;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * What a Shopify delivery does, by topic. Returns the outcome kept on the delivery:
@@ -36,6 +37,7 @@ final class ShopifyWebhookHandler
         private readonly ImportStoreOrder $import,
         private readonly ShopifyCatalogMapper $catalogMapper,
         private readonly StoreCatalog $catalog,
+        private readonly WorkspaceLocale $locale,
     ) {}
 
     public function handle(StoreWebhookEvent $event, Store $store): string
@@ -85,7 +87,7 @@ final class ShopifyWebhookHandler
     {
         $p = $event->payload;
         [$kind, $result] = match (true) {
-            str_starts_with($event->topic, 'products/') => ['product', ($in = $this->catalogMapper->product($p, $event->topic === 'products/delete')) === null ? null : $this->catalog->products($store, [$in])],
+            str_starts_with($event->topic, 'products/') => ['product', ($in = $this->catalogMapper->product($p, $this->locale->get($store->workspace_id)['currency'], $event->topic === 'products/delete')) === null ? null : $this->catalog->products($store, [$in])],
             str_starts_with($event->topic, 'customers/') => ['customer', ($in = $this->catalogMapper->customer($p)) === null ? null : $this->catalog->customers($store, [$in])],
             default => ['cart', ($in = $this->catalogMapper->checkout($p)) === null ? null : $this->catalog->carts($store, [$in])],
         };

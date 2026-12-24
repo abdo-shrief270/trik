@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -177,6 +178,24 @@ it('takes deposits through the seller\'s gateway account when one is connected (
     inboxAs($this->h)->getJson("/v1/orders/{$order->id}/deposit")->assertOk()->assertJsonPath('data.status', 'paid');
     expect(inWs($this->s['ws'], fn () => Order::query()->find($order->id)->cod_amount))->toBe(85000);
 });
+
+it('closes the deposit\'s link once the team waived it or took it another way, and says so when it is paid all the same', function (string $how): void {
+    $acct = payConnect($this->h);
+    [$account, $secret] = [$acct->json('data.id'), $acct->json('data.webhook_secret')];
+    $order = inWs($this->s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('DP-2')));
+    inboxAs([...$this->h, 'Idempotency-Key' => 'dp2'])->postJson("/v1/orders/{$order->id}/deposit", ['method' => 'link', 'mode' => 'fixed', 'value' => 10000])->assertCreated();
+    $link = fn (): PaymentLink => inWs($this->s['ws'], fn () => PaymentLink::query()->where('order_id', $order->id)->sole());
+    expect($link()->status)->toBe('open');
+
+    $how === 'waived'
+        ? inboxAs($this->h)->postJson("/v1/orders/{$order->id}/deposit/waive", ['reason' => 'regular customer'])->assertOk()
+        : inboxAs($this->h)->post("/v1/orders/{$order->id}/deposit/received", ['via' => 'instapay', 'proof' => UploadedFile::fake()->image('p.png')], ['Accept' => 'application/json'])->assertOk();
+    expect($link()->status)->toBe('cancelled'); // or the customer pays a second time, and nobody hears of it
+
+    // the payment was already on its way at the gateway: the money moved, so the order says it
+    paySays($account, $secret, ['id' => 'd2', 'link_id' => $link()->id, 'type' => 'paid', 'transaction_id' => 'tx-late', 'amount' => 10000, 'currency' => 'EGP'])->assertOk()->assertJsonPath('outcome', 'ignored');
+    expect(inWs($this->s['ws'], fn () => OrderEvent::query()->where('order_id', $order->id)->where('type', 'payment_on_closed_link')->count()))->toBe(1);
+})->with(['waived', 'received']);
 
 it('creates Paymob links and reads its HMAC-signed callbacks as its docs describe (HTTP fakes only: untested against the live API)', function (): void {
     config(['payments.paymob.enabled' => true, 'payments.paymob.base_url' => 'https://paymob.test']);

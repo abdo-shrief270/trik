@@ -6,12 +6,14 @@ namespace Modules\Couriers\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Modules\Couriers\Application\Settlements;
 use Modules\Couriers\Infrastructure\Models\Settlement;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /** Courier settlement reports (#202): imported from a sheet or read from the courier, then listed. */
 final class SettlementController
@@ -35,7 +37,7 @@ final class SettlementController
     }
 
     /** A settlement sheet (CSV, up to 2 MB). 201 imported, 200 when that report was imported before. */
-    public function store(Request $request, Settlements $settlements): JsonResponse
+    public function store(Request $request, Settlements $settlements, WorkspaceLocale $locale, TenantContext $tenant): JsonResponse
     {
         $data = $request->validate([
             'account_id' => ['required', 'uuid'],
@@ -44,7 +46,7 @@ final class SettlementController
             'currency' => ['sometimes', 'string', 'regex:/^[A-Z]{3}$/'],
         ]);
         $actor = $request->user()?->getAuthIdentifier();
-        [$settlement, $created] = $settlements->importCsv($request->file('file'), $data['account_id'], $data['reference'] ?? null, $data['currency'] ?? 'EGP', is_string($actor) ? $actor : null);
+        [$settlement, $created] = $settlements->importCsv($request->file('file'), $data['account_id'], $data['reference'] ?? null, $data['currency'] ?? $locale->get($tenant->require())['currency'], is_string($actor) ? $actor : null);
 
         return response()->json(['data' => $settlement->toApi()], $created ? 201 : 200);
     }

@@ -774,7 +774,7 @@ export interface paths {
         put?: never;
         /**
          * Create an order from chat (numbered per workspace: 1001, 1002…)
-         * @description Requires the `orders.orders.create` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
+         * @description Requires the `orders.orders.create` permission in the workspace. Amounts are in minor units of the workspace's currency (`GET /workspace/settings`), and so is the order. Returns 404 where orders are not rolled out yet (feature flag).
          */
         post: operations["createOrder"];
         delete?: never;
@@ -7702,7 +7702,7 @@ export interface paths {
         put?: never;
         /**
          * Create an order
-         * @description An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in piastres. 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store's orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).
+         * @description An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in minor units of the workspace's currency (piastres for EGP, fils for KWD). 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store's orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).
          */
         post: operations["publicCreateOrder"];
         delete?: never;
@@ -18623,8 +18623,8 @@ export interface components {
             sku?: string | null;
             /** @description Minor units (piastres). */
             price: number;
-            /** @default EGP */
-            currency: string;
+            /** @description Default: the workspace's currency. A cart sells in that one only */
+            currency?: string;
             /** @description Null: not tracked (never out of stock). A product with variants keeps each variant's stock instead. */
             stock?: number | null;
             /** @description For the shipping calculator; null uses the default weight of the selling settings. */
@@ -18666,8 +18666,7 @@ export interface components {
             sku?: string | null;
             /** @description Minor units (piastres). */
             price?: number;
-            /** @default EGP */
-            currency: string;
+            currency?: string;
             /** @description Null: not tracked (never out of stock). A product with variants keeps each variant's stock instead. */
             stock?: number | null;
             /** @description For the shipping calculator; null uses the default weight of the selling settings. */
@@ -37751,7 +37750,7 @@ export interface operations {
                     /** Format: binary */
                     file: string;
                     reference?: string;
-                    /** @default EGP */
+                    /** @description The amounts' currency. Default: the workspace's */
                     currency?: string;
                 };
             };

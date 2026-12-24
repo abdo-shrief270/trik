@@ -443,3 +443,16 @@ it('counts a day that starts at 01:00 once, and reads a settlement in a three-di
     $file("{$tracking[2]},1.2505,0,2026-05-01")->assertUnprocessable();
     expect($card('2026-04-24')[0]['other_currencies'])->toBe([['currency' => 'KWD', 'cod_collected' => 12250, 'fees' => 1500]]);
 });
+
+it('reads a settlement sheet in the workspace\'s currency when none is said', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => 'KWD'], null);
+    $account = cpConnect($this->owner['headers'])->json('data.id');
+    $import = fn (array $more, string $csv) => inboxAs($this->owner['headers'])->post('/v1/couriers/settlements', [
+        'account_id' => $account, 'file' => UploadedFile::fake()->createWithContent('s.csv', $csv), ...$more,
+    ], ['Accept' => 'application/json'])->assertCreated();
+
+    $import([], "tracking_number,cod_collected,fees\nA-1,12.345,0.750\n")
+        ->assertJsonPath('data.currency', 'KWD')->assertJsonPath('data.cod_collected', 12_345)->assertJsonPath('data.fees', 750);
+    $import(['currency' => 'EGP'], "tracking_number,cod_collected,fees\nA-2,950.00,45.5\n")
+        ->assertJsonPath('data.currency', 'EGP')->assertJsonPath('data.cod_collected', 95_000);
+});

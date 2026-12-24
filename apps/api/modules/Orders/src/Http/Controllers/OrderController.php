@@ -30,6 +30,7 @@ use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderEvent;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 final class OrderController
 {
@@ -92,7 +93,7 @@ final class OrderController
     }
 
     /** Create an order from chat (#105): for a contact, or a phone number. */
-    public function store(Request $request, RecordOrder $record, ContactDirectory $contacts, OrderPresenter $presenter): JsonResponse
+    public function store(Request $request, RecordOrder $record, ContactDirectory $contacts, OrderPresenter $presenter, WorkspaceLocale $locale, TenantContext $tenant): JsonResponse
     {
         $data = $request->validate([
             'contact_id' => ['nullable', 'required_without:customer_phone', 'uuid'],
@@ -128,6 +129,7 @@ final class OrderController
                     (string) $i['title'], (int) $i['quantity'], (int) $i['unit_price'], $i['sku'] ?? null, $i['variant'] ?? null,
                 ), $data['items'])),
                 placedAt: now(),
+                currency: $locale->get($tenant->require())['currency'], // what the form typed the amounts in
                 shipping: (int) ($data['shipping'] ?? 0),
                 discount: (int) ($data['discount'] ?? 0),
                 paymentMethod: $data['payment_method'] ?? 'cod',

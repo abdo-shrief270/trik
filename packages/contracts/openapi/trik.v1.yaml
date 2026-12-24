@@ -2804,7 +2804,7 @@ paths:
                 address:
                   $ref: '#/components/schemas/Address'
       x-permission: orders.orders.create
-      description: Requires the `orders.orders.create` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
+      description: Requires the `orders.orders.create` permission in the workspace. Amounts are in minor units of the workspace's currency (`GET /workspace/settings`), and so is the order. Returns 404 where orders are not rolled out yet (feature flag).
       responses:
         '201':
           description: Created
@@ -21385,7 +21385,7 @@ paths:
                 currency:
                   type: string
                   pattern: ^[A-Z]{3}$
-                  default: EGP
+                  description: "The amounts' currency. Default: the workspace's"
       x-permission: couriers.settlements.manage
       description: 'Requires the `couriers.settlements.manage` permission in the workspace. Multipart: `account_id`, `file` (UTF-8 CSV, up to 2 MB and 5,000 lines) with columns `tracking_number` and `cod_collected` (amounts like 1250.50), optional `fees` and `settled_on` (YYYY-MM-DD or DD/MM/YYYY); Arabic and common header names are recognised. Lines are matched to the account courier''s shipments; the rest listed as `unmatched`. Once per `reference` (default: the file''s hash): 200 with the earlier import. 422 `invalid-settlement` names the line. Audited `couriers.settlement_imported`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
       responses:
@@ -24689,7 +24689,7 @@ paths:
           maxLength: 255
         description: The same on retries of one request (24 hours, per workspace and key mode).
       x-api-scope: orders:write
-      description: 'An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in piastres. 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store''s orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).'
+      description: 'An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in minor units of the workspace''s currency (piastres for EGP, fils for KWD). 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store''s orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).'
       requestBody:
         required: true
         content:
@@ -54315,7 +54315,7 @@ components:
         currency:
           type: string
           pattern: ^[A-Z]{3}$
-          default: EGP
+          description: "Default: the workspace's currency. A cart sells in that one only"
         stock:
           type:
           - integer
@@ -54423,7 +54423,6 @@ components:
         currency:
           type: string
           pattern: ^[A-Z]{3}$
-          default: EGP
         stock:
           type:
           - integer

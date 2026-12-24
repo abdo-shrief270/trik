@@ -177,6 +177,8 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
     case 'deposit_expired':
     case 'deposit_failed':
     case 'deposit_reminder':
+    case 'payment_on_closed_link': // money nobody expected: the team gives it back or keeps it on purpose
+    case 'payment_mismatch':
     case 'order_checks':
     case 'upsell_offered':
     case 'upsell_accepted':
@@ -321,7 +323,7 @@ export function eventLook(type: string | undefined, data?: Record<string, unknow
     if (to === 'cancelled' || to === 'returned') return { icon: 'x', tone: 'danger' }
     return { icon: 'clock', tone: 'info' }
   }
-  if (/failed$/.test(kind) || kind === 'deposit_expired') return { icon: 'alert', tone: 'danger' }
+  if (/failed$/.test(kind) || ['deposit_expired', 'payment_on_closed_link', 'payment_mismatch'].includes(kind)) return { icon: 'alert', tone: 'danger' }
   if (kind.startsWith('deposit_')) return { icon: 'card', tone: kind === 'deposit_paid' ? 'success' : 'warning' }
   if (kind === 'delivery_status') {
     const s = data?.status ?? data?.to

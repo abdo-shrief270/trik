@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application\Catalog;
 
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -12,13 +13,20 @@ use Illuminate\Support\Facades\DB;
  *
  * A row: `source` store | builtin (`store_id` null for built-in products), money in minor units, `stock` null when the
  * product's stock isn't tracked, `variants` [{id, title, sku, price, stock}] (a variant's price null means the product's).
+ * A store's product kept without its currency is in the workspace's, as in a cart.
  *
  * @phpstan-type Variant array{id: string, title: string, sku: string|null, price: int|null, stock: int|null}
- * @phpstan-type Row array{id: string, source: string, store_id: string|null, external_id: string, title: string, description: string|null, status: string, sku: string|null, price: int|null, currency: string|null, stock: int|null, weight_grams: int|null, image_url: string|null, media_id: string|null, url: string|null, variants: list<Variant>}
+ * @phpstan-type Row array{id: string, source: string, store_id: string|null, external_id: string, title: string, description: string|null, status: string, sku: string|null, price: int|null, currency: string, stock: int|null, weight_grams: int|null, image_url: string|null, media_id: string|null, url: string|null, variants: list<Variant>}
  */
 final class ProductCatalog
 {
-    private const COLUMNS = ['id', 'source', 'store_id', 'external_id', 'title', 'description', 'status', 'sku', 'price', 'currency', 'stock', 'weight_grams', 'image_url', 'media_id', 'url', 'variants'];
+    private const COLUMNS = ['id', 'source', 'store_id', 'external_id', 'title', 'description', 'status', 'sku', 'price', 'stock', 'weight_grams', 'image_url', 'media_id', 'url', 'variants'];
+
+    /** @return list<string|Expression> */
+    private static function columns(): array
+    {
+        return [...self::COLUMNS, DB::raw('coalesce(currency, (select w.currency from workspaces w where w.id = commerce_products.workspace_id)) as currency')];
+    }
 
     /**
      * Active products by id, in the order asked (product cards in the inbox, #66). Unknown, inactive or another
@@ -34,7 +42,7 @@ final class ProductCatalog
             return [];
         }
         $rows = [];
-        foreach (DB::table('commerce_products')->where('status', 'active')->whereIn('id', $ids)->get(self::COLUMNS) as $r) {
+        foreach (DB::table('commerce_products')->where('status', 'active')->whereIn('id', $ids)->get(self::columns()) as $r) {
             $rows[(string) $r->id] = self::row($r);
         }
 
@@ -54,7 +62,7 @@ final class ProductCatalog
             $q->where(fn ($w) => $w->where('title', 'ilike', $like)->orWhere('sku', 'ilike', $like));
         }
 
-        return array_values($q->get(self::COLUMNS)->map(fn (\stdClass $r): array => self::row($r))->all());
+        return array_values($q->get(self::columns())->map(fn (\stdClass $r): array => self::row($r))->all());
     }
 
     /**
@@ -92,7 +100,7 @@ final class ProductCatalog
             ->whereIn('id', DB::table('commerce_collection_products as a')
                 ->join('commerce_collection_products as b', 'a.collection_id', '=', 'b.collection_id')
                 ->where('b.product_id', $productId)->select('a.product_id'))
-            ->orderBy('title')->limit($limit)->get(self::COLUMNS)->map(fn (\stdClass $r): array => self::row($r))->all();
+            ->orderBy('title')->limit($limit)->get(self::columns())->map(fn (\stdClass $r): array => self::row($r))->all();
 
         $out = array_values($sameCollection);
         $word = trim((string) (preg_split('/\s+/u', trim($title))[0] ?? ''));
@@ -100,7 +108,7 @@ final class ProductCatalog
             $seen = array_column($out, 'id');
             $like = addcslashes($word, '%_\\').'%';
             foreach (DB::table('commerce_products')->tap($inStock)->where('title', 'ilike', $like)->whereNotIn('id', $seen === [] ? ['00000000-0000-0000-0000-000000000000'] : $seen)
-                ->orderBy('title')->limit($limit - count($out))->get(self::COLUMNS) as $r) {
+                ->orderBy('title')->limit($limit - count($out))->get(self::columns()) as $r) {
                 $out[] = self::row($r);
             }
         }
@@ -126,7 +134,7 @@ final class ProductCatalog
         $rows = DB::table('commerce_products')->where('status', 'active')
             ->where(fn ($w) => $w->whereRaw("lower(sku) in ({$placeholders})", $skus)
                 ->orWhereRaw("exists (select 1 from jsonb_array_elements(variants) v where lower(v->>'sku') in ({$placeholders}))", $skus))
-            ->orderByRaw("case when source = 'builtin' then 0 else 1 end")->orderBy('id')->limit(500)->get(self::COLUMNS);
+            ->orderByRaw("case when source = 'builtin' then 0 else 1 end")->orderBy('id')->limit(500)->get(self::columns());
 
         $out = [];
         foreach ($rows as $r) {
@@ -233,7 +241,7 @@ final class ProductCatalog
             'external_id' => (string) $r->external_id, 'title' => (string) $r->title,
             'description' => ($r->description ?? null) === null ? null : (string) $r->description, 'status' => (string) ($r->status ?? 'active'),
             'sku' => $r->sku === null ? null : (string) $r->sku, 'price' => $r->price === null ? null : (int) $r->price,
-            'currency' => $r->currency === null ? null : (string) $r->currency, 'stock' => $r->stock === null ? null : (int) $r->stock,
+            'currency' => trim((string) $r->currency), 'stock' => $r->stock === null ? null : (int) $r->stock,
             'weight_grams' => ($r->weight_grams ?? null) === null ? null : (int) $r->weight_grams,
             'image_url' => $r->image_url === null ? null : (string) $r->image_url,
             'media_id' => ($r->media_id ?? null) === null ? null : (string) $r->media_id,

@@ -45,11 +45,11 @@ function sheetsConnected(array $owner): Store
     return inWs($owner['workspace'], fn () => Store::query()->findOrFail($q['store']));
 }
 
-function sheetOrder(string $ws, string $number): Order
+function sheetOrder(string $ws, string $number, string $currency = 'EGP', int $price = 47500): Order
 {
     return inWs($ws, fn (): Order => app(RecordOrder::class)->handle(new OrderInput(
         OrderSource::Shopify, 'S-'.$number, $number, '01012345678', 'Mona Adel', new Address(raw: '12 شارع التحرير', governorate: null),
-        [new OrderItemInput('Linen dress', 2, 47500)], now(),
+        [new OrderItemInput('Linen dress', 2, $price)], now(), currency: $currency,
     )));
 }
 
@@ -112,6 +112,17 @@ it('refuses bad set-ups in plain words', function (): void {
     $second = sheetsConnected($this->owner);
     inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$second->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'columns' => SHEET_COLUMNS])
         ->assertConflict()->assertJsonPath('code', 'store-connected-elsewhere');
+});
+
+it('writes a dinar order with its three decimals', function (): void {
+    $store = sheetsConnected($this->owner);
+    inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'columns' => SHEET_COLUMNS])->assertOk();
+    $this->travel(2)->seconds();
+    sheetOrder($this->ws, '#2001', 'KWD', 12_345);
+    sheetOrder($this->ws, '#2002', 'SAR', 4_950);
+    syncSheet($store);
+
+    expect(array_column(FakeSheetsClient::sheets(SHEET_ID)['Orders'], 4))->toBe(['الإجمالي', '24.690 KWD', '99.00 SAR']);
 });
 
 it('writes new orders, follows status changes both ways, and keeps a person\'s edit over Trik\'s', function (): void {

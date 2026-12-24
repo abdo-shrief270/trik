@@ -159,13 +159,14 @@ final class ShopifyOrderMapper
             throw new UnmappableOrder('no-id', 'The order has no id.');
         }
 
+        $currency = is_string($o['currency']) && preg_match('/^[A-Z]{3}$/', $o['currency']) === 1 ? $o['currency'] : 'EGP';
         $items = [];
         foreach ((array) $o['items'] as $i) {
             if ($i['quantity'] < 1) {
                 continue; // removed by an order edit
             }
             $items[] = new OrderItemInput(
-                mb_substr($i['title'] ?? 'Item', 0, 255), $i['quantity'], max(0, $this->money($i['price'])), $i['sku'], $i['variant'], $i['id'],
+                mb_substr($i['title'] ?? 'Item', 0, 255), $i['quantity'], max(0, $this->money($i['price'], $currency)), $i['sku'], $i['variant'], $i['id'],
             );
         }
         if ($items === []) {
@@ -178,10 +179,10 @@ final class ShopifyOrderMapper
         }
 
         $subtotal = array_sum(array_map(fn (OrderItemInput $i): int => $i->total(), $items));
-        $shipping = max(0, $this->money($o['shipping']));
+        $shipping = max(0, $this->money($o['shipping'], $currency));
         // a gift card or 100% code can push the discount past the items; never below zero
-        $discount = min(max(0, $this->money($o['discount'])), $subtotal + $shipping);
-        $total = $o['total'] === null ? null : max(0, $this->money($o['total']));
+        $discount = min(max(0, $this->money($o['discount'], $currency)), $subtotal + $shipping);
+        $total = $o['total'] === null ? null : max(0, $this->money($o['total'], $currency));
 
         $status = match (true) {
             $o['cancelled'] === true => OrderStatus::Cancelled,
@@ -208,7 +209,7 @@ final class ShopifyOrderMapper
                 discount: $discount,
                 total: $total,
                 paymentMethod: $prepaid ? 'prepaid' : 'cod',
-                currency: is_string($o['currency']) && preg_match('/^[A-Z]{3}$/', $o['currency']) === 1 ? $o['currency'] : 'EGP',
+                currency: $currency,
                 status: $status,
                 note: $o['note'] === null ? null : mb_substr($o['note'], 0, 2000),
                 courier: $tracking['company'] ?? null,
@@ -265,10 +266,10 @@ final class ShopifyOrderMapper
         return null;
     }
 
-    private function money(mixed $amount): int
+    private function money(mixed $amount, string $currency): int
     {
         try {
-            return is_string($amount) || is_int($amount) || is_float($amount) ? Money::minor($amount) : 0;
+            return is_string($amount) || is_int($amount) || is_float($amount) ? Money::minor($amount, $currency) : 0;
         } catch (InvalidArgumentException) {
             return 0;
         }

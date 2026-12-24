@@ -50,13 +50,14 @@ final class WooCommerceMapper
             throw new UnmappableOrder('not-an-order', 'Not an order yet (draft, trashed, or awaiting an online payment).');
         }
 
+        $currency = F::str($o['currency'] ?? null, 3) ?? 'EGP';
         $items = [];
         foreach (F::list($o['line_items'] ?? null) as $line) {
             $quantity = (int) ($line['quantity'] ?? 0);
             if ($quantity < 1) {
                 continue;
             }
-            $unit = F::money($line['price'] ?? null) ?? (int) round((F::money($line['subtotal'] ?? null) ?? 0) / $quantity);
+            $unit = F::money($line['price'] ?? null, $currency) ?? (int) round((F::money($line['subtotal'] ?? null, $currency) ?? 0) / $quantity);
             $variant = [];
             foreach (F::list($line['meta_data'] ?? null) as $meta) {
                 $key = F::str($meta['display_key'] ?? $meta['key'] ?? null, 60);
@@ -88,9 +89,9 @@ final class WooCommerceMapper
         $name = trim(((string) F::str($to['first_name'] ?? null)).' '.((string) F::str($to['last_name'] ?? null)));
 
         $subtotal = array_sum(array_map(fn (OrderItemInput $i): int => $i->total(), $items));
-        $shippingCost = F::money($o['shipping_total'] ?? null) ?? 0;
-        $total = F::money($o['total'] ?? null);
-        $discount = $total === null ? (F::money($o['discount_total'] ?? null) ?? 0) : min(max(0, $subtotal + $shippingCost - $total), $subtotal + $shippingCost);
+        $shippingCost = F::money($o['shipping_total'] ?? null, $currency) ?? 0;
+        $total = F::money($o['total'] ?? null, $currency);
+        $discount = $total === null ? (F::money($o['discount_total'] ?? null, $currency) ?? 0) : min(max(0, $subtotal + $shippingCost - $total), $subtotal + $shippingCost);
 
         return new MappedOrder(
             new OrderInput(
@@ -106,7 +107,7 @@ final class WooCommerceMapper
                 discount: $discount,
                 total: $total,
                 paymentMethod: $method !== 'cod' && $paid ? 'prepaid' : 'cod',
-                currency: F::str($o['currency'] ?? null, 3) ?? 'EGP',
+                currency: $currency,
                 status: self::STATUS[$status] ?? null,
                 note: F::str($o['customer_note'] ?? null, 1000),
             ),
@@ -115,8 +116,11 @@ final class WooCommerceMapper
         );
     }
 
-    /** @param array<string, mixed> $p */
-    public function product(array $p, bool $deleted = false): ?ProductInput
+    /**
+     * @param  array<string, mixed>  $p
+     * @param  string  $currency  the workspace's: WooCommerce's product carries a price without its currency
+     */
+    public function product(array $p, string $currency, bool $deleted = false): ?ProductInput
     {
         $id = F::str($p['id'] ?? null, 64);
         if ($id === null) {
@@ -135,7 +139,8 @@ final class WooCommerceMapper
             updatedAt: self::gmt($p, 'date_modified') ?? new DateTimeImmutable,
             status: $deleted ? 'deleted' : $status,
             sku: F::str($p['sku'] ?? null, 100),
-            price: F::money($p['price'] ?? null),
+            price: F::money($p['price'] ?? null, $currency),
+            currency: $currency,
             stock: ($p['manage_stock'] ?? false) === true ? F::int($p['stock_quantity'] ?? null) : null,
             imageUrl: F::url(F::list($p['images'] ?? null)[0]['src'] ?? null),
             url: F::url($p['permalink'] ?? null),
