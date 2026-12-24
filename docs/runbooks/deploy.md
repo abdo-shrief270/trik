@@ -245,6 +245,8 @@ the cache moves, and it moves in a separate, reversible step.
    old single Redis runs" (that is the guard; the flag says you are doing the cutover now). Writes the new `compose.yml`, `deploy.sh`, `.env`, `app.env` (`REDIS_HOST=redis-queue`,
    the cache still on the queue instance, database 1, as today) and `redis/*-users.conf`. Nothing restarts. From now
    until step 6, `deploy.sh` refuses to ship (it stops while the old `redis` container exists), and the box above applies.
+   Don't fill in the `backup_s3_*` values in the same run: they change PostgreSQL's settings, so step 6 would restart the
+   database too (about 14 seconds in rehearsal). Do that another day.
 3. **Stop the consumers** (on the server, in `/srv/trik/infra/production`):
    `docker compose stop -t 120 worker lab-worker scheduler` (each worker finishes the job in hand).
 4. **Count, save, stop the single Redis** (the old container is `trik-redis-1`; the new compose file no longer knows it):
@@ -255,17 +257,19 @@ the cache moves, and it moves in a separate, reversible step.
    docker stop -t 60 trik-redis-1      # a clean stop fsyncs the AOF
    ```
 5. **Start the pair:** `docker compose up -d --wait redis-queue redis-cache`. redis-queue loads the same volume; it also
-   answers to `redis`, so the running API reconnects by itself (it saw errors for the seconds Redis was down). Check:
+   answers to `redis`, so the running API reconnects by itself (it answered with errors while Redis was down: 1 to 5 seconds in rehearsal). Check:
    `docker compose exec redis-queue redis-cli --user admin --askpass INFO keyspace` and `LLEN trik-database-queues:default`:
    the same counts as step 4, or more (the API keeps queuing webhooks). `INFO persistence`: `aof_enabled:1`.
 6. **Recreate the app:** `docker compose up -d --remove-orphans` (api, workers, scheduler with the new `app.env`; removes the
-   old container, the volume stays). Then `/readyz`, Trik HQ → Health (both instances), the queue draining. Deploys work again.
+   old container, the volume stays). The app answers 502 while the API is replaced: about 6 to 9 seconds in rehearsal. Then `/readyz`, Trik HQ → Health (both instances), the queue draining. Deploys work again.
 7. **Split the cache** (now, or after a day of watching): `redis_cache_split: true` in `vars.yml`, Ansible `--tags app`,
-   `docker compose up -d`. The cache starts cold (a few slower requests). A day later, database 1 of the queue instance
+   `docker compose up -d`. The API is replaced again, so the same gap as in step 6 (about 8 seconds in
+   rehearsal), and the cache starts cold. A day later, database 1 of the queue instance
    (the old cache) can go: check it holds only cache keys
    (`redis-cli --user admin --askpass -n 1 --scan | grep -v -- '-cache-' | wc -l` prints 0), then `-n 1 FLUSHDB` as admin.
 
-**If step 5 goes wrong** (redis-queue doesn't become healthy, or the counts are lower), go back to the single Redis before step 6.
+**If step 5 goes wrong** (redis-queue doesn't become healthy, or the counts are lower), or you stop after step 4, go back to the single Redis before step 6.
+The same commands work if step 5 never started.
 Plain `docker start` on purpose: `docker compose up` or `start` would bring redis-queue back on the same volume.
 
 ```bash
@@ -278,8 +282,14 @@ The app then runs as before step 3, but the new files are on the disk: the box a
 
 **Rolling back.** After step 7: `redis_cache_split: false`, flush database 1 of the queue instance first if it still holds
 the old cache (stale values otherwise), Ansible `--tags app`, `docker compose up -d`. After step 6, back to the single
-Redis: stop the consumers, `docker compose stop -t 60 redis-queue`, run Ansible from the commit before #361 (`--tags app`),
-`docker compose up -d --remove-orphans`: the old `redis` starts on the same volume (same Redis version and format).
+Redis (about 26 seconds of errors in rehearsal), in this order, so that Redis serves while Ansible runs:
+
+1. Stop the consumers: `docker compose stop -t 120 worker lab-worker scheduler`.
+2. Run Ansible from the commit before #361 (`--tags app`). It only writes files. From here to step 4, no other `docker compose up`
+   or `run`: it would start the old `redis` beside redis-queue on the same volume.
+3. `docker stop -t 60 trik-redis-queue-1`. Plain `docker`: the old compose file doesn't know that service.
+4. `docker compose up -d --remove-orphans`: the old `redis` starts on the same volume (same Redis version and format).
+
 Rolling back the app (Actions → Deploy) to a release from before #361 while the cache is split is safe: that release
 reads `REDIS_CACHE_DB` (1) on `REDIS_HOST`, so its cache lands in database 1 of the queue instance, as before #361, never
 in database 0 with the queues, sessions and locks. Flush that database first if the old cache is still there.
