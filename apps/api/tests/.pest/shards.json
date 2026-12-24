@@ -274,7 +274,7 @@
     "Tests\\Feature\\Encryption\\ReencryptCommandTest": 1.23,
     "Tests\\Feature\\Events\\OutboxTest": 1.58,
     "Tests\\Feature\\FeatureNamesTest": 0.04,
-    "Tests\\Feature\\HealthTest": 0.12,
+    "Tests\\Feature\\HealthEndpointsTest": 0.12,
     "Tests\\Feature\\Http\\QueryFlagsTest": 0.96,
     "Tests\\Feature\\Http\\ResponseLimitTest": 0.93,
     "Tests\\Feature\\Http\\SafeUrlTest": 0.68,

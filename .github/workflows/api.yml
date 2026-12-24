@@ -84,7 +84,9 @@ jobs:
       - run: ../../.github/scripts/api-probes.sh
         working-directory: apps/api
 
-  # A group that ran nothing, or a class no group took, must not look like a pass.
+  # A group that ran nothing, or a class no group took, must not look like a pass. More than there are means a file ran
+  # twice: Pest picks classes by the end of their name, so tests/Feature/XTest.php and a module's tests/Feature/XTest.php
+  # both run where either does. Rename one.
   every-test-ran:
     name: Every test ran in all three layouts
     needs: [static, tests]

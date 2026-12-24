@@ -1339,6 +1339,7 @@ def totp(secret, at=None):
     return f"{(int.from_bytes(h[o:o + 4], 'big') & 0x7FFFFFFF) % 1000000:06d}"
 
 
+fresh_limits()  # sign-in takes 20 a minute per address, and the sections above spent most of them
 T = signup("twofactor")
 r = call("POST", "/v1/auth/two-factor/setup", T["token"], body={"password": "Probe-pass-123", "two_factor_confirmed_at": "2020-01-01"})
 TSECRET = r.json()["data"]["secret"] if r.status_code == 200 else ""

@@ -2,8 +2,9 @@
 # The API's suite on one of several machines, on all its cores: api-tests.sh <machine> <machines>
 # The suite is cut into machines x PROCESSES groups of about the same length (tests/.pest/shards.json has each class's
 # time; a class it doesn't know yet is spread over the groups: `vendor/bin/pest --update-shards` writes it again).
+# The first groups hold the longest classes, so they go one to each machine in turn.
 # Each group is a process of its own with its own copy of the files, databases, Redis databases and temporary folder, so
-# groups never see each other. Every group prints how many tests it ran; the last job adds them up (api-tests-total.sh).
+# groups never see each other. Every group prints how many tests it ran; the workflow's last job adds them up.
 set -uo pipefail
 machine=$1 machines=$2
 processes=${PROCESSES:-4}
@@ -21,7 +22,7 @@ done
 
 pids=()
 for p in $(seq 1 "$processes"); do
-  group=$(((machine - 1) * processes + p))
+  group=$(((p - 1) * machines + machine))
   (
     mkdir -p "$work/$p/tmp" && cp -a "$root" "$work/$p/repo" && cd "$work/$p/repo/apps/api" || exit 1
     export TMPDIR=$work/$p/tmp DB_DATABASE=trik_test_$p
@@ -35,7 +36,7 @@ done
 failed=0
 mkdir -p "$root/api-tests-result"
 for p in $(seq 1 "$processes"); do
-  group=$(((machine - 1) * processes + p))
+  group=$(((p - 1) * machines + machine))
   wait "${pids[$((p - 1))]}"; code=$?
   plain=$(sed 's/\x1b\[[0-9;]*m//g' "$work/$p.log")
   echo "::group::Group $group of $total: $(grep -E '^ *Tests: ' <<< "$plain" | tail -1 | xargs), $(grep -E '^ *Duration: ' <<< "$plain" | tail -1 | xargs)"
