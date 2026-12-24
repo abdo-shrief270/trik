@@ -54,6 +54,11 @@ it('creates a draft, edits it, publishes versions and restores an older one', fu
         ->toContain('automation.created', 'automation.updated', 'automation.published', 'automation.restored');
 });
 
+it('gives empty settings back as {}, never [] (the contract says object)', function (): void {
+    $created = autoCreate($this->a['headers'], [...autoKeywordDefinition(text: 'v1'), 'settings' => (object) []])->assertCreated()->assertSee('"settings":{}', false);
+    inboxAs($this->a['headers'])->postJson("/v1/automations/{$created->json('data.id')}/publish")->assertOk()->assertSee('"settings":{}', false);
+});
+
 it('validates definitions: unknown variables, loops, unreachable steps, limits and unknown references', function (array $definition, string $error): void {
     // a wrong value is refused when saving; what only a complete flow can show (loops, references) when publishing
     $created = autoCreate($this->a['headers'], $definition);

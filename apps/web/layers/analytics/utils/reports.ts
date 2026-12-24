@@ -224,3 +224,8 @@ export function numberLabel(n: { label?: string | null; verified_name?: string |
 export function profitKnown(n: { revenue: number; product_cost: number; estimated_orders: number }): boolean {
   return n.product_cost !== 0 || n.revenue <= 0 || n.estimated_orders === 0
 }
+
+/** The profit of the period before, to compare with: none when it had no product cost (its sales are not a profit). */
+export function profitBefore(was: { revenue: number; product_cost: number; estimated_orders: number; profit: number } | null | undefined): number | null {
+  return was && profitKnown(was) ? was.profit : null
+}

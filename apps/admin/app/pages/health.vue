@@ -75,7 +75,7 @@ const failedCapped = computed(() => (health.value ? failed24hCapped(health.value
 const pgLate = computed(() => health.value?.postgres?.longest_active_seconds[0])
 const diskLow = computed(() => !!health.value?.disk && health.value.disk.free_bytes / health.value.disk.total_bytes < 0.15)
 const late = (iso?: string | null) => !!iso && Date.now() - Date.parse(iso) > 300_000
-const everyText = (line: string) => { const c = cronWords(line); return c ? t(`health.every.${c.key}`, { n: num(c.n) }) : line }
+const everyText = (line: string) => { const c = cronWords(line); return c ? t(`health.every.${c.key}`, { n: num(c.n) }, c.n) : line }
 const queueColumns = computed<HqColumn[]>(() => [
   { id: 'name', label: t('health.queue'), primary: true },
   { id: 'pending', label: t('health.pending'), numeric: true },
@@ -112,7 +112,7 @@ const cacheRedis = computed(() => health.value?.redis_instances.find((r) => r.ro
 type Redis = Health['redis_instances'][number]
 const redisLine = (r: Redis) => [
   t('health.redis.usedOf', { used: bytes(r.used_bytes), max: r.max_bytes ? bytes(r.max_bytes) : t('health.redis.noLimit') }), r.policy ?? '–', `AOF ${r.aof_enabled ? (r.aof_last_write_status ?? '–') : t('health.redis.off')}`,
-  ...(r.clients !== null ? [t('health.redis.clients', { n: num(r.clients) })] : []), ...(r.evicted_keys ? [t('health.redis.evicted', { n: num(r.evicted_keys) })] : []), ...(r.role === 'cache' && r.shared ? [t('health.redis.shared')] : []),
+  ...(r.clients !== null ? [t('health.redis.clients', { n: num(r.clients) }, r.clients)] : []), ...(r.evicted_keys ? [t('health.redis.evicted', { n: num(r.evicted_keys) })] : []), ...(r.role === 'cache' && r.shared ? [t('health.redis.shared')] : []),
 ].join(' · ')
 const redisTone = (r: Redis | null) => (!r || r.state === 'down' ? 'danger' : r.state === 'degraded' ? 'warning' : 'default')
 const badNumbers = computed(() => (health.value?.numbers?.items ?? []).filter((n) => n.quality === 'red' || n.quality === 'yellow' || n.check_error))
@@ -180,7 +180,7 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
                   <p class="mt-1">{{ line.closesAfter ? t('health.watch.totalHeldUntil', { time: clockTime(line.closesAfter, locale) }) : t('health.watch.totalHeldNoTime') }}</p>
                 </template>
                 <template v-else>
-                  <p class="font-semibold">{{ line.estimate === null ? t('health.watch.totalUnknown', { size: bytes(line.bytes) }) : t('health.watch.total', { n: num(line.estimate), size: bytes(line.bytes) }) }}</p>
+                  <p class="font-semibold">{{ line.estimate === null ? t('health.watch.totalUnknown', { size: bytes(line.bytes) }) : t('health.watch.total', { n: num(line.estimate), size: bytes(line.bytes) }, line.estimate) }}</p>
                   <p class="mt-1">{{ t('health.watch.totalHint') }}</p>
                 </template>
               </template>
@@ -205,7 +205,7 @@ const qualityTone = { green: 'ok', yellow: 'warn', red: 'bad', unknown: 'mute' }
               </p>
               <ul v-if="line.facts.length" class="mt-2 space-y-0.5">
                 <li v-for="(f, i) in line.facts" :key="i" class="flex flex-wrap items-baseline gap-x-2">
-                  <span>{{ t(`health.alerts.fact.${f.key}`, f.params) }}</span>
+                  <span>{{ t(`health.alerts.fact.${f.key}`, f.params, f.count ?? 1) }}</span>
                   <span v-if="f.code" class="font-mono break-all" dir="ltr">{{ f.code }}</span>
                   <span v-for="item in f.items ?? []" :key="item" class="font-mono break-all" dir="ltr">{{ item }}</span>
                 </li>

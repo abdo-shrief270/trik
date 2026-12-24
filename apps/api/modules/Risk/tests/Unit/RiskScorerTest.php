@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Modules\Risk\Domain\RiskInput;
 use Modules\Risk\Domain\RiskScorer;
 use Modules\Risk\Domain\RiskWeights;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /** A plain order from a customer with no history, at noon, deliverable, COD 900 EGP against a usual 800. */
 function riskInput(array $o = []): RiskInput
@@ -44,6 +45,15 @@ it('flags unusually large COD orders against the seller\'s own usual amount', fu
         // too few orders to know what is usual: a fixed 3,000 EGP stands in
         ->and(scoreOf(['usualSample' => 5, 'codAmount' => 300000])[1]['high_value'] ?? 0)->toBe(15)
         ->and(scoreOf(['usualSample' => 5, 'codAmount' => 250000])[1])->not->toHaveKey('high_value');
+});
+
+it('knows a large order in every currency a workspace can use, with its own decimals', function (): void {
+    expect(array_keys(RiskScorer::HIGH_VALUE))->toEqualCanonicalizing(WorkspaceLocale::CURRENCIES)
+        ->and(RiskScorer::highValue('EGP'))->toBe(300000)
+        ->and(RiskScorer::highValue('KWD'))->toBe(40000); // 40 dinars, three decimals
+
+    $points = fn (string $currency, int $amount): int => scoreOf(['usualSample' => 5, 'currency' => $currency, 'codAmount' => $amount])[1]['high_value'] ?? 0;
+    expect([$points('KWD', 40000), $points('KWD', 39999), $points('SAR', 50000), $points('SAR', 49999), $points('XYZ', 9_000_000)])->toBe([15, 0, 15, 0, 0]);
 });
 
 it('reads the address, the hour and prepayment', function (): void {

@@ -60,7 +60,7 @@ function extendTrial() {
       const days = parseTrialDays(value ?? '')
       if (days === null) return
       data.value = (await adminCall(() => api.POST('/admin/workspaces/{workspace}/billing/trial', { params, body: { days, reason } }))).data
-      toast.success(t('billing.actions.done.trial', { n: n(days) }))
+      toast.success(t('billing.actions.done.trial', { n: n(days) }, days))
     },
   }
 }

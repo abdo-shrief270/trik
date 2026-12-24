@@ -28,6 +28,12 @@ describe('the visual checks wait for a page that is there', () => {
     expect(failures({ ...clean, blank: false })).toEqual([])
     expect(failures({ ...clean, blank: true })).toEqual(['did not load: the page is empty'])
   })
+  it('a table may scroll in its own box, except on a page that must fit', () => {
+    const page = { blank: false, overflowX: 0, clipped: [], unnamed: [], unlabelled: [], tableOverflow: 55 }
+    expect(failures(page)).toEqual([])
+    expect(failures({ ...page, fits: true })).toEqual(['a table scrolls sideways by 55 px'])
+    expect(failures({ ...page, fits: true, tableOverflow: 0 })).toEqual([])
+  })
   it('sees a crash whatever the error page looks like', () => {
     const app = (error: unknown) => ({ $nuxt: { payload: { error } } })
     page({ app: app({ statusCode: 500, message: 'x is not a function' }), text: 'مفيش صفحة هنا', h1: 'مفيش صفحة هنا' })

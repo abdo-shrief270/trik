@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import { parsePounds } from '../utils/orders'
 import { minorToText } from '../utils/ops'
 
 /** Settle a received return (#197): the money that went back (recorded, never moved by Trik), an exchange, or neither. */
@@ -12,7 +11,9 @@ const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ settled: [Return | null] }>()
 const { t, locale } = useI18n()
 const explain = useReturnError()
-const { currency } = useWorkspaceSettings()
+const { currency, currencyKnown } = useWorkspaceSettings()
+/** The order's own currency, else the shop's once it is known. */
+const mayType = computed(() => !!props.order?.total?.currency || currencyKnown.value)
 
 const how = ref<'refunded' | 'exchanged' | 'closed'>('refunded')
 const amount = ref('')
@@ -34,9 +35,9 @@ const hows = computed(() => (['refunded', 'exchanged', 'closed'] as const).map((
 const methods = computed(() => (['cash', 'wallet', 'bank', 'gateway', 'store_credit'] as const).map((v) => ({ value: v, label: t(`returns.method.${v}`) })))
 
 async function submit() {
-  const minor = parsePounds(amount.value, props.order?.total?.currency ?? currency.value)
+  const minor = parseMinorUnits(amount.value, undefined, props.order?.total?.currency ?? currency.value)
   bad.value = how.value === 'refunded' && (minor === null || minor > (props.order?.total?.amount ?? Infinity))
-  if (bad.value || saving.value) return
+  if (bad.value || saving.value || (how.value === 'refunded' && !mayType.value)) return
   saving.value = true
   failure.value = ''
   try {
@@ -63,7 +64,8 @@ async function submit() {
     <form id="settle-return" class="space-y-4" novalidate @submit.prevent="submit">
       <UiSelect v-model="how" :label="t('returns.resolve.how')" :options="hows" />
       <template v-if="how === 'refunded'">
-        <UiInput v-model="amount" dir="ltr" inputmode="decimal" :label="t('returns.resolve.amount')" :suffix="order?.total?.currency ?? currency" :hint="order ? t('returns.resolve.amountHint', { total: formatMoney(order.total, locale) }) : undefined" :error="bad ? t('returns.resolve.amountBad') : undefined" />
+        <CurrencyNotice v-if="!mayType" />
+        <UiInput v-model="amount" dir="ltr" inputmode="decimal" :disabled="!mayType" :label="t('returns.resolve.amount')" :suffix="order?.total?.currency ?? currency" :hint="order ? t('returns.resolve.amountHint', { total: formatMoney(order.total, locale) }) : undefined" :error="bad ? t('returns.resolve.amountBad') : undefined" />
         <UiSelect v-model="method" :label="t('returns.resolve.method')" :options="methods" />
         <UiInput v-model="reference" dir="auto" maxlength="128" :label="t('returns.resolve.reference')" />
       </template>
@@ -72,7 +74,7 @@ async function submit() {
     </form>
     <template #footer>
       <UiButton variant="secondary" :disabled="saving" @click="open = false">{{ t('ui.cancel') }}</UiButton>
-      <UiButton type="submit" form="settle-return" :loading="saving">{{ t('returns.resolve.save') }}</UiButton>
+      <UiButton type="submit" form="settle-return" :disabled="how === 'refunded' && !mayType" :loading="saving">{{ t('returns.resolve.save') }}</UiButton>
     </template>
   </UiModal>
 </template>

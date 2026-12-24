@@ -45,7 +45,7 @@ onMounted(async () => {
   if (!session.can('platform.staff.view')) return
   try { staff.value = (await adminCall(() => api.GET('/admin/staff'))).data.map((s) => ({ value: s.user_id, label: s.name ?? s.email ?? s.user_id })) } catch { /* the filter by person is left out */ }
 })
-const periods = computed(() => AUDIT_DAYS.map((d) => ({ value: d, label: t(d === '1' ? 'audit.lastDay' : 'wa.lastDays', { n: d }) })))
+const periods = computed(() => AUDIT_DAYS.map((d) => ({ value: d, label: d === '1' ? t('audit.lastDay') : t('wa.lastDays', { n: d }, Number(d)) })))
 
 const typeLabel = (type?: string | null) => {
   const k = targetTypeKey(type)

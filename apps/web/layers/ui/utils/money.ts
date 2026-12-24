@@ -10,10 +10,10 @@ export const MONEY_INPUT_MAX = 1_000_000_000
 
 /**
  * "1,250.50", "1250", "١٢٥٠٫٥" → 125050, 125000, 125050. Null when it is not an amount: empty, negative, letters,
- * more decimals than the currency has ("1.250" is 1250 in KWD), or above `max`. Thousands separators (`,` `٬` and spaces) are ignored.
+ * more decimals than the currency has ("1.250" is 1250 in KWD), or above `max`. Thousands separators (`,` `،` `٬` and spaces) are ignored.
  */
 export function parseMinorUnits(text: string | null | undefined, max: number = MONEY_INPUT_MAX, currency: string = 'EGP'): number | null {
-  const clean = toWesternDigits(String(text ?? '')).replace(/[\s,٬‎‏]/g, '').replace(/٫/g, '.')
+  const clean = toWesternDigits(String(text ?? '')).replace(/[\s,،٬‎‏]/g, '').replace(/٫/g, '.')
   const m = /^(\d{1,12})(?:\.(\d{1,3}))?$/.exec(clean)
   const digits = currencyDigits(currency)
   if (!m || (m[2] ?? '').length > digits) return null

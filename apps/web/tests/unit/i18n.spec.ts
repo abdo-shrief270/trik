@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
-import { arabicPlural } from '../../i18n/arabicPlural'
+import { arabicPlural } from '../../layers/ui/utils/arabicPlural'
 
 /** Every message as [key, text]. */
 function messages(node: unknown, prefix = ''): [string, string][] {
@@ -49,6 +49,10 @@ describe('locale files', () => {
   it('counts in Arabic as Arabic does', () => {
     expect([0, 1, 2, 3, 10, 11, 100, 103].map((n) => arabicPlural(n, 4))).toEqual([3, 0, 1, 2, 2, 3, 3, 2])
     expect([0, 1, 2, 7].map((n) => arabicPlural(n, 2, (choice) => (choice === 1 ? 0 : 1)))).toEqual([1, 0, 1, 1])
+  })
+
+  it('has no word with two plural endings', () => {
+    expect(messages(ar).filter(([, text]) => /واحدات|طلبينات|طلباتات/.test(text)).map(([k]) => k)).toEqual([])
   })
 
   // A key that is not in the files shows as itself ("reports.period") to the seller, and nothing else fails.

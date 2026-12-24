@@ -172,7 +172,8 @@ trialing ──plan chosen, trial ends, paid──▶ active ──renewal fails
   the end (once each), and an email when it ends.
 - **Choosing a plan** during the trial records it; the first term starts when the trial ends: charged to the saved
   method, or the invoice waits (past_due, `invoice_due` email). `start_now` ends the trial at once with a checkout;
-  leaving that checkout keeps the trial, the plan chosen last is billed at its end, and a code typed there is used on that bill.
+  leaving that checkout keeps the trial, the plan chosen last is billed at its end, and a code typed there is used on that bill
+  (HQ reopening an expired trial keeps that plan too).
 - **Expired / limited:** the least harmful end state. Orders keep coming in and being confirmed, scheduled and running
   campaigns carry on, the app shows a banner (`access.state = limited`, `access.reason`), and **new campaigns** are
   refused with 402 `billing-required` (`reason`: `trial_ended`, `payment_overdue`, `cancelled`). The gate is
@@ -211,7 +212,8 @@ organization page lists every workspace's plan, usage and invoices for owners an
 `billing_coupons` (catalog, made in HQ): percent or fixed, `once` / `repeating` (N invoices) / `forever`, optional
 expiry, maximum uses and plans. They come off the plan line only. One use per workspace; redeemed in a catalog
 transaction (row lock) before the workspace's subscription changes; if that change then fails, the use is given back
-(`Coupons::release`). Refusals: 422 `coupon-invalid` with `reason`
+(`Coupons::release`). It is given back too when the code leaves the subscription before any open or paid invoice used it: another code
+took its place, or the plan chosen instead is not one of the code's plans. Refusals: 422 `coupon-invalid` with `reason`
 `unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`, `wrong_currency` (a fixed code in another currency, #147).
 
 ## Payments (#149)
@@ -241,7 +243,8 @@ transaction (row lock) before the workspace's subscription changes; if that chan
   currency collected (`GatewayEvent::$amount`, `$currency`): a paid event that doesn't match the payment is recorded
   as failed (`amount_mismatch`) and reported. Saved tokens are encrypted at rest (`EncryptedColumns`).
 - Money is never kept without a trace: a payment for an invoice that is no longer open (two checkouts, a checkout and
-  a charge, or a voided start invoice) becomes credit and pays the open invoices; credit applied to an invoice that is
+  a charge, or a voided start invoice) becomes credit and pays the open invoices, and so does what a payment was over the
+  amount left (credit paid a part of the invoice while the payer was at the checkout); credit applied to an invoice that is
   voided goes back to the balance. A saved-method charge is not started while another for the same invoice is pending
   (15 minutes). Locks are taken in one order: the subscription, the payment, the invoice.
 - The checkout call happens in the request (the seller needs the URL); renewals and retries are queued

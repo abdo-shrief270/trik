@@ -52,6 +52,8 @@ export function audit() {
   const offenders = [...document.querySelectorAll('body *')].filter(
     (el) => past(el) && visible(el) && !el.closest('[aria-hidden="true"]') && style(el).pointerEvents !== 'none' && !managed(el),
   )
+  // …or a table scrolls inside its own box: fine for a wide report, not for the pages that must fit (FITS)
+  const tableOverflow = Math.max(0, ...[...document.querySelectorAll('main table')].map((t) => t.parentElement.scrollWidth - t.parentElement.clientWidth))
   const clipped = offenders.filter((el) => !offenders.includes(el.parentElement)).map(describe)
 
   // 2. Controls without an accessible name.
@@ -74,6 +76,7 @@ export function audit() {
     blank: document.body.innerText.trim() === '',
     overflowX,
     clipped,
+    tableOverflow,
     unnamed,
     unlabelled,
     // not failures: for reading the report
@@ -95,6 +98,7 @@ export function failures(result) {
   const out = []
   if (result.overflowX > 0) out.push(`scrolls sideways by ${result.overflowX} px`)
   else if (result.clipped.length) out.push(`content cut off at the edge: ${result.clipped.slice(0, 3).join(', ')}`)
+  if (result.fits && result.tableOverflow > 0) out.push(`a table scrolls sideways by ${result.tableOverflow} px`)
   if (result.unnamed.length) out.push(`${result.unnamed.length} control(s) without a name: ${result.unnamed.slice(0, 3).join(', ')}`)
   if (result.unlabelled.length) out.push(`${result.unlabelled.length} field(s) without a label: ${result.unlabelled.slice(0, 3).join(', ')}`)
   if (result.expectFocusInvalid && !result.focus?.invalid) out.push('after a failed submit the keyboard is not on the first invalid field')

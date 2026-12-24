@@ -85,7 +85,7 @@ final class FeatureBoard
             'version' => $version,
             'on' => $tally[$feature]['on'] ?? 0,
             'workspaces' => count($states),
-            'by_rule' => $tally[$feature]['rules'] ?? [],
+            'by_rule' => (object) ($tally[$feature]['rules'] ?? []),
             'paused_reason' => $row?->paused_reason,
             'emergency_reason' => $row?->emergency_reason,
             'needs_detail' => array_map(fn (string $f): array => ['feature' => $f, 'state' => isset($rules[$f]) ? $rules[$f]->state : Rule::STATE_DEFAULT, 'on' => $tally[$f]['on'] ?? 0], Dependencies::needs($feature)),

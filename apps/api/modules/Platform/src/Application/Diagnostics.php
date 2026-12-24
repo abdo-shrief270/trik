@@ -39,7 +39,7 @@ final class Diagnostics
         };
     }
 
-    /** @return list<array{at: string, kind: string, group: string, detail: array<string, mixed>}> */
+    /** @return list<array{at: string, kind: string, group: string, detail: object}> */
     public function timeline(string $workspaceId, ?string $group = null): array
     {
         $sql = 'select at, kind, detail from admin_workspace_timeline(?)';
@@ -61,7 +61,7 @@ final class Diagnostics
             'at' => Carbon::parse((string) $r->at)->toIso8601String(),
             'kind' => (string) $r->kind,
             'group' => self::group((string) $r->kind),
-            'detail' => (array) json_decode((string) $r->detail, true),
+            'detail' => (object) json_decode((string) $r->detail, true), // {} when there is nothing to say, never []
         ], $rows);
 
         return array_values($group === null ? $events : array_filter($events, fn (array $e): bool => $e['group'] === $group));
@@ -111,7 +111,7 @@ final class Diagnostics
             'numbers' => array_values($numbers),
             'stores' => array_values($stores),
             'confirmation_problems' => $json('select admin_confirmation_problems(?, 50) as j', [$workspaceId]),
-            'confirmations_30d' => $detail['confirmations_30d'] ?? [],
+            'confirmations_30d' => (object) ($detail['confirmations_30d'] ?? []),
         ];
     }
 }

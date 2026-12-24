@@ -272,7 +272,7 @@ export function contactBody(f: ContactForm): { email: string; company_name: stri
 
 // ---------- problems, in the seller's words ----------
 
-export const COUPON_REASONS = ['unknown', 'expired', 'used_up', 'not_for_plan', 'already_used'] as const
+export const COUPON_REASONS = ['unknown', 'expired', 'used_up', 'not_for_plan', 'already_used', 'wrong_currency'] as const
 
 /** Problem codes of the Billing endpoints this app has its own copy for (`billing.errors.<code>`). */
 export const BILLING_ERROR_CODES = [

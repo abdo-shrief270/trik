@@ -352,7 +352,7 @@
       "connected": "Numbers · stores",
       "failures": "Failed messages, 24 hours",
       "orders": "Orders per day",
-      "ordersHint": "{n} orders in {days} days (Cairo days).",
+      "ordersHint": "{n} order in {days} (Cairo days). | {n} orders in {days} (Cairo days).",
       "confirmations": "Confirmations per day",
       "confirmationsHint": "Green: confirmed · amber: needs a call · grey: cancelled.",
       "messages": "Messages (24 h)",
@@ -563,7 +563,7 @@
       "other": "{n} members"
     },
     "none": "No workspace matches.",
-    "count": "{n} workspaces",
+    "count": "{n} workspace | {n} workspaces",
     "nameOwner": "Workspace and owner",
     "numbersStoresCol": "Numbers · stores",
     "state": "State",
@@ -617,7 +617,7 @@
     "total": "Total",
     "last30": "30 days",
     "inbox": "Inbox and confirmation",
-    "inboxLine": "{open} open of {total} conversations",
+    "inboxLine": "{open} open of {total} conversation | {open} open of {total} conversations",
     "lastMessage": "last message {when}",
     "confirmationOn": "Confirmation on · template {template}",
     "confirmationOff": "Confirmation off",
@@ -635,7 +635,6 @@
     "lastWebhook": "Last webhook",
     "backfill": "Backfill",
     "problems7": "Problems (7 d)",
-    "problems": "{e} errors · {s} skipped · {b} waiting",
     "features": "Features",
     "featuresHint": "An override here beats the server default. Every change needs a reason and is in the audit log.",
     "on": "On",
@@ -735,7 +734,7 @@
     },
     "parked": "Parked webhooks",
     "waitingWebhooks": "{n} waiting",
-    "errorsN": "{n} errors",
+    "errorsN": "{n} error | {n} errors",
     "skippedWaiting": "{s} skipped · {b} waiting",
     "provider": "At WhatsApp",
     "providerHint": "What WhatsApp last said about each number.",
@@ -919,7 +918,7 @@
     "everything": "Everything",
     "show": "Show",
     "newest": "Newest first, in Cairo time",
-    "count": "Showing {n} events.",
+    "count": "Showing {n} event. | Showing {n} events.",
     "groups": {
       "problem": "Problems",
       "staff": "Staff",
@@ -960,7 +959,7 @@
       "confirmations": "Confirmations"
     },
     "topCode": "Top Meta code",
-    "times": "{n} times",
+    "times": "once | {n} times",
     "escalated": "Confirmations that needed a call, 30 days",
     "of": "{n} of {of}",
     "onlyFailed": "Only failed sends",
@@ -1107,9 +1106,7 @@
     "refresh": "Refresh",
     "unreadable": "Could not read it",
     "offOrDown": "Off or not answering",
-    "pg": "{n} of {max} connections · {size}",
     "longest": "longest active query: {s} s",
-    "clients": "{n} clients",
     "redis": {
       "queue": "Queue",
       "cache": "Cache",
@@ -1117,12 +1114,11 @@
       "down": "Down",
       "off": "off",
       "evicted": "{n} evicted",
-      "pending": "{n} jobs waiting",
       "shared": "same server as the queue",
       "waiting": "jobs waiting",
       "usedOf": "{used} of {max}",
       "noLimit": "no limit",
-      "clients": "{n} clients"
+      "clients": "{n} client | {n} clients"
     },
     "disk": "Disk",
     "free": "{n} free",
@@ -1141,7 +1137,6 @@
     "backlog": "{p} waiting, {k} parked",
     "noBacklog": "Nothing waiting.",
     "slow": "Slowest queries",
-    "slowRow": "{ms} ms on average, {n} calls",
     "noStatements": "Slow queries need the pg_stat_statements extension on the database.",
     "replay": "Replay parked webhooks",
     "replayHint": "Deliveries for this workspace that gave up after 5 attempts are tried again. Processed ones are never replayed. Fix the cause first.",
@@ -1160,7 +1155,7 @@
       "byQueue": "By queue:",
       "notified": "Trik's owners were alerted {when}.",
       "notNotified": "Trik's owners haven't been alerted yet: the next check tries again.",
-      "total": "About {n} failed jobs are stored ({size}).",
+      "total": "About {n} failed job is stored ({size}). | About {n} failed jobs are stored ({size}).",
       "totalUnknown": "Many failed jobs are stored ({size}).",
       "totalHint": "Fix the cause first, then retry or forget them below.",
       "totalHeld": "Stored failed jobs are back under the limit: about {n} ({size}).",
@@ -1189,10 +1184,10 @@
       "workspace": "Workspace",
       "none": "No failed jobs.",
       "retry": "Retry ({n})",
-      "retryHint": "{n} jobs go back on their queue, in their workspace.",
+      "retryHint": "{n} job goes back on its queue, in its workspace. | {n} jobs go back on their queue, in their workspace.",
       "retryDone": "{n} retried.",
       "forget": "Forget ({n})",
-      "forgetHint": "The records of {n} jobs are deleted for good. They will not run.",
+      "forgetHint": "The record of {n} job is deleted for good. It will not run. | The records of {n} jobs are deleted for good. They will not run.",
       "forgetDone": "{n} forgotten.",
       "searchedBack": "Searched back to {when}.",
       "noMatchBack": "No match back to {when}.",
@@ -1231,9 +1226,9 @@
       },
       "fact": {
         "oldestJob": "The oldest job has waited {age}",
-        "pendingJobs": "{n} jobs waiting",
-        "deliveries": "{n} deliveries waiting",
-        "deliveriesCapped": "At least {n} deliveries waiting",
+        "pendingJobs": "{n} job waiting | {n} jobs waiting",
+        "deliveries": "{n} delivery waiting | {n} deliveries waiting",
+        "deliveriesCapped": "At least {n} delivery waiting | At least {n} deliveries waiting",
         "oldestDelivery": "The oldest has waited {age}",
         "source": {
           "whatsapp": "WhatsApp: {n}, the oldest for {age}",
@@ -1303,7 +1298,7 @@
     "noSlow": "No slow queries recorded",
     "every": {
       "minute": "every minute",
-      "minutes": "every {n} minutes",
+      "minutes": "every minute | every {n} minutes",
       "hour": "hourly"
     }
   },
@@ -1323,7 +1318,6 @@
     },
     "repoOk": "Repository healthy",
     "repoFailing": "Repository failing",
-    "count": "{n} backups",
     "full": "Last full",
     "diff": "Last differential",
     "dbSize": "Database size",
@@ -1345,7 +1339,7 @@
     "previous": "Previous (rollback)",
     "running": "This API runs",
     "mismatch": "The API is not running the release deploy.sh put live: check the server.",
-    "migrations": "{n} migrations",
+    "migrations": "{n} migration | {n} migrations",
     "noDeploys": "No deploy recorded yet (deploy.sh writes it on the next release).",
     "outcome": {
       "live": "Live",
@@ -1601,7 +1595,6 @@
     "sellerPanel": "Seller",
     "openUser": "Open the account",
     "openWorkspace": "Open the workspace",
-    "ticketsCount": "{n} tickets in total",
     "context": "From the app",
     "event": {
       "assignment": "{by} changed the assignee",
@@ -1617,7 +1610,7 @@
     "firstReply": {
       "min": "first reply in {n} min",
       "hour": "first reply in {n} h",
-      "day": "first reply in {n} days"
+      "day": "first reply in {n} day | first reply in {n} days"
     },
     "solve": "Mark solved",
     "fromTrik": "Trik support",
@@ -1817,7 +1810,7 @@
       "confirmed": "Confirmed",
       "cancelled": "Cancelled",
       "escalated": "Needs a call",
-      "ofWorkspaces": "of {n} workspaces",
+      "ofWorkspaces": "of {n} workspace | of {n} workspaces",
       "failuresHint": "{failed} failed of {sent} sent",
       "noOrders": "No orders in these days.",
       "noConfirmations": "No confirmations in these days.",
@@ -2006,7 +1999,7 @@
       "codeHint": "As listed on the Codes page.",
       "codeInvalid": "3 to 40 letters, digits, - or _.",
       "done": {
-        "trial": "Trial extended: {n} days.",
+        "trial": "Trial extended: {n} day. | Trial extended: {n} days.",
         "credit": "{amount} of credit granted.",
         "coupon": "{code} applied."
       }
@@ -2042,7 +2035,7 @@
         "repeating": "Several invoices",
         "forever": "Every invoice"
       },
-      "repeatingN": "{n} invoices",
+      "repeatingN": "{n} invoice | {n} invoices",
       "state": {
         "active": "Active",
         "stopped": "Stopped",
@@ -2085,14 +2078,15 @@
         "reason": "Say why, in 3 to 500 characters."
       },
       "search": "Code or partner",
-      "countLine": "{n} codes · {active} active · {uses} uses",
+      "countLine": "{n} code · {active} active · {used} | {n} codes · {active} active · {used}",
       "none": "No code matches",
       "stopShort": "Stop",
       "latest": "Latest uses",
       "noUses": "No code used yet",
       "how": "How",
       "bySeller": "Entered by the seller",
-      "byStaff": "Applied by {who} from the Billing tab"
+      "byStaff": "Applied by {who} from the Billing tab",
+      "usedN": "{n} use | {n} uses"
     },
     "billedIn": "Billed in",
     "billIn": "Bill this workspace in",
@@ -2135,7 +2129,6 @@
     },
     "perMonth": "a month",
     "yearly": "{price} a year ({pct}% off)",
-    "orders": "{n} orders a month",
     "overage": "{price} per order over",
     "seatsNumbers": "People: {seats} · WhatsApp numbers: {numbers}",
     "version": "version {v}",
@@ -2191,7 +2184,7 @@
       "notFound": "This plan no longer exists. Reload the page."
     },
     "listTitle": "Plans",
-    "totals": "{n} subscriptions",
+    "totals": "{n} subscription | {n} subscriptions",
     "revenue": "{amount} a month before codes",
     "onSaleShort": "On sale",
     "currencies": "A workspace is billed in its country's currency unless an owner overrides it on its Billing tab.",
@@ -2219,7 +2212,7 @@
     "action": "Action",
     "actionHint": "Action, e.g. flags.changed",
     "period": "Period",
-    "lastDays": "Last {n} days",
+    "lastDays": "Last day | Last {n} days",
     "inLog": "Open in the audit log",
     "network": "Network",
     "event": "Event",
@@ -2257,7 +2250,6 @@
   },
   "ff": {
     "title": "Features",
-    "sub": "{n} features · {w} workspaces",
     "panel": "Feature",
     "filters": "Filters",
     "search": "Feature name or key",
@@ -2271,8 +2263,7 @@
     "noneBody": "Nothing matches these filters.",
     "empty": "No features",
     "review": "Review",
-    "stoppedOne": "1 feature is stopped for everyone",
-    "stoppedMany": "{n} features are stopped for everyone",
+    "stoppedMany": "{n} feature is stopped for everyone | {n} features are stopped for everyone",
     "stoppedSince": "{feature}, since {when}",
     "order": "Who wins, in order: the emergency off for the whole app, the workspace's own override, then the feature's rule (its plans, picked customers, everyone). The Running switch is the emergency off: it needs a reason and your sign-in code.",
     "cols": {
@@ -2384,7 +2375,7 @@
     "paused": "paused",
     "held": "On hold",
     "onFor": "on for {n}",
-    "onOf": "On for {n} of {w} workspaces.",
+    "onOf": "On for {n} of {w} workspace. | On for {n} of {w} workspaces.",
     "next": "Next: {what}.",
     "nextHeld": "Next, waiting until it is resumed: {what}.",
     "since": "since {when}",
@@ -2420,7 +2411,7 @@
     "viewDemo": "Not in the menu",
     "who": "Who has it now",
     "without": "What sellers see without it",
-    "withoutSub": "{n} workspaces today",
+    "withoutSub": "{n} workspace today | {n} workspaces today",
     "withoutHint": "Whatever the screen shows, the server refuses the feature for a workspace that does not have it.",
     "expected": "Expected on",
     "expectedHint": "Sellers see the day. Empty: no date.",
@@ -2549,14 +2540,13 @@
     "save": {
       "title": "Save your changes",
       "none": "Nothing changed yet.",
-      "one": "1 change",
-      "many": "{n} changes",
       "reasonHint": "Kept in the audit log and shown in History.",
       "wide": "This changes the whole app, so Trik asks for your sign-in code.",
       "labelsNow": "The stage label, what sellers see and the expected date change as soon as you save, not on the date above.",
       "held": "The rollout is paused: a change with a date waits until it is resumed.",
       "heldAll": "All releases are paused: a change with a date waits until they are resumed.",
-      "review": "Review and save"
+      "review": "Review and save",
+      "changes": "{n} change | {n} changes"
     },
     "changed": {
       "state": "Who gets it",
@@ -2589,7 +2579,7 @@
     },
     "history": "History",
     "historyChange": "Change",
-    "historyCount": "The last {n} changes.",
+    "historyCount": "The last change. | The last {n} changes.",
     "historyAll": "Show all",
     "actions": {
       "changed": "Rule or labels changed",
@@ -2727,8 +2717,7 @@
     "title": "Plans and features",
     "sub": "What each plan includes, and its limits",
     "prices": "Prices and plans",
-    "unsaved": "{n} changes not saved",
-    "unsavedOne": "1 change not saved",
+    "unsaved": "{n} change not saved | {n} changes not saved",
     "readOnly": "Only an owner can change what plans include. You can look.",
     "noneByPlan": "No feature is sold by plan yet. Set one to “By plan” on its page and it shows up here.",
     "limits": "Plan limits",
@@ -2765,15 +2754,14 @@
     },
     "keepHint": "Work already waiting stays either way. No data is deleted.",
     "why": "Why are the plans changing?",
-    "saveOne": "Save 1 change",
-    "saveN": "Save {n} changes",
+    "saveN": "Save {n} change | Save {n} changes",
     "saved": "Plans saved.",
     "partly": "Part of it was saved; the rest is still here: {why}",
     "hint": "A tick puts the feature in the plan. One customer can still get more or less on their workspace page.",
     "everyone": "On for everyone",
-    "everyoneBody": "{n} features every plan has. They are not set here.",
+    "everyoneBody": "{n} feature every plan has. It is not set here. | {n} features every plan has. They are not set here.",
     "notSold": "Not sold by plan yet",
-    "notSoldBody": "{n} features are off, or only for picked customers. Set one to “By plan” on its page and it shows up here.",
+    "notSoldBody": "{n} feature is off, or only for picked customers. Set it to “By plan” on its page and it shows up here. | {n} features are off, or only for picked customers. Set one to “By plan” on its page and it shows up here.",
     "needsOff": "{list} is not on the same plans, so nobody there would get it. Tick it too, then save both in one change.",
     "changed": "Someone changed {feature} after you opened this page, so nothing was saved. The table shows it as it is now, with your ticks on top: check them, then save again.",
     "changedSome": "Someone changed one of these features after you opened this page, so nothing was saved. The table is up to date, with your ticks on top: check them, then save again."

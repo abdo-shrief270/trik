@@ -14,8 +14,8 @@ export type Counts = Partial<Record<Stage, number>>
  */
 export function useBoard(filters: Ref<BoardFilters>, bands: () => BandLimits | null = () => null) {
   const session = useSessionStore()
-  const { currency } = useWorkspaceSettings()
-  const query = computed(() => boardQuery(filters.value, bands(), currency.value))
+  const { currency, currencyKnown } = useWorkspaceSettings()
+  const query = computed(() => boardQuery(filters.value, bands(), currencyKnown.value ? currency.value : null))
   const rows = ref<BoardOrder[]>([])
   const counts = ref<Counts>({})
   const next = ref<string | null>(null)

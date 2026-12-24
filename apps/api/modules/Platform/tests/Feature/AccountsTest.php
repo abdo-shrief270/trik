@@ -396,3 +396,20 @@ describe('control (#423, #424)', function (): void {
         paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/suspend", ['reason' => 'x x x'])->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
     });
 });
+
+it('sends a map without entries as {}, never as [] (the contract says object)', function (): void {
+    $ws = $this->seller['workspace'];
+    $data = fn (string $path): mixed => json_decode((string) paAs($this->admin)->getJson("/v1/admin/workspaces/{$ws}{$path}")->assertOk()->getContent())->data;
+
+    $detail = $data('');
+    expect($detail->numbers[0]->failure_codes_24h)->toBeObject()
+        ->and($detail->orders->by_status)->toBeObject()
+        ->and($detail->confirmations_30d)->toBeObject()
+        ->and($data('/diagnostics')->confirmations_30d)->toBeObject();
+
+    $timeline = $data('/timeline');
+    expect($timeline)->not->toBeEmpty();
+    foreach ($timeline as $event) {
+        expect($event->detail)->toBeObject();
+    }
+});

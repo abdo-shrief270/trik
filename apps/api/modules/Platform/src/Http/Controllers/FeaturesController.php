@@ -39,7 +39,7 @@ final class FeaturesController
     {
         $input = $this->changeInput($request, false);
 
-        return response()->json(['data' => $rules->preview($this->known($feature), $input)]);
+        return response()->json(['data' => self::result($rules->preview($this->known($feature), $input))]);
     }
 
     public function update(Request $request, string $feature, FeatureRules $rules, FeatureBoard $board, FeatureVersions $versions): JsonResponse
@@ -53,7 +53,7 @@ final class FeaturesController
         $locked = [$feature => $expected, ...array_fill_keys(Dependencies::allNeeds($feature), null)];
         $result = $versions->guard($locked, fn (): array => $rules->change($feature, $input, $reason));
 
-        return response()->json(['data' => [...$board->show($feature), 'result' => $result]]);
+        return response()->json(['data' => [...$board->show($feature), 'result' => self::result($result)]]);
     }
 
     public function pick(Request $request, string $feature, string $workspace, FeatureRules $rules, WorkspaceDirectory $directory, FeatureBoard $board, FeatureVersions $versions): JsonResponse
@@ -163,7 +163,7 @@ final class FeaturesController
     {
         $data = $this->plansInput($request, false);
 
-        return response()->json(['data' => $rules->changePlans($data['changes'], $data['keep'] ?? 'lock', 'preview', true)]);
+        return response()->json(['data' => self::result($rules->changePlans($data['changes'], $data['keep'] ?? 'lock', 'preview', true))]);
     }
 
     public function updatePlans(Request $request, FeatureRules $rules, FeatureBoard $board, FeatureVersions $versions): JsonResponse
@@ -175,7 +175,18 @@ final class FeaturesController
         }
         $result = $versions->guard($expected, fn (): array => $rules->changePlans($data['changes'], $data['keep'] ?? null, (string) ($data['reason'] ?? '')));
 
-        return response()->json(['data' => [...$board->plans(), 'result' => $result]]);
+        return response()->json(['data' => [...$board->plans(), 'result' => self::result($result)]]);
+    }
+
+    /**
+     * What a change does, for the answer: `changes` is a map by feature, {} when it touches nobody, never [].
+     *
+     * @param  array{changes: array<string, array{turns_on: int, turns_off: int}>, ...}  $result
+     * @return array<string, mixed>
+     */
+    private static function result(array $result): array
+    {
+        return [...$result, 'changes' => (object) $result['changes']];
     }
 
     /** @return array{changes: list<array{feature: string, plan: string, included: bool}>, keep?: string|null, reason?: string, expected_versions?: array<string, string>} */

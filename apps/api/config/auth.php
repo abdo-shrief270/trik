@@ -114,4 +114,17 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Timebox
+    |--------------------------------------------------------------------------
+    |
+    | How long (in microseconds) an answer about a password reset takes at least, so its time does not tell whether the
+    | address has an account. Well above one password hash: at BCRYPT_ROUNDS=12 that is about 200 ms, which was all of
+    | the framework's own box.
+    |
+    */
+
+    'timebox_duration' => (int) env('AUTH_TIMEBOX_DURATION', 500_000),
+
 ];
