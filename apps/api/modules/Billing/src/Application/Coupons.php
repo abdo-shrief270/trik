@@ -45,8 +45,7 @@ final class Coupons
             $why = match (true) {
                 $coupon->expires_at !== null && $coupon->expires_at->isPast() => 'expired',
                 $coupon->max_uses !== null && $coupon->used_count >= $coupon->max_uses => 'used_up',
-                $coupon->plans !== null && $coupon->plans !== [] && ! in_array($planKey, $coupon->plans, true) => 'not_for_plan',
-                $coupon->kind === 'fixed' && ($coupon->currency ?? 'EGP') !== $currency => 'wrong_currency',
+                ($misfit = self::misfit($coupon, $planKey, $currency)) !== null => $misfit,
                 Catalog::table('billing_coupon_redemptions')->where('coupon_id', $coupon->id)->where('workspace_id', $workspaceId)->exists() => 'already_used',
                 default => null,
             };
@@ -65,7 +64,39 @@ final class Coupons
         });
     }
 
-    /** Gives back a use taken by redeem() whose plan change then failed (the code can be used again). */
+    /** Why the code can't be used for the plan in the currency, whoever asks. */
+    private static function misfit(Coupon $coupon, string $planKey, string $currency): ?string
+    {
+        return match (true) {
+            $coupon->plans !== null && $coupon->plans !== [] && ! in_array($planKey, $coupon->plans, true) => 'not_for_plan',
+            $coupon->kind === 'fixed' && ($coupon->currency ?? 'EGP') !== $currency => 'wrong_currency',
+            default => null,
+        };
+    }
+
+    /**
+     * A code this workspace has redeemed already (it is on a checkout that was left), typed again for a plan.
+     *
+     * @throws Problem 422 coupon-invalid when it can't be used for that plan
+     */
+    public function checkAgain(string $code, string $planKey, string $currency): void
+    {
+        $coupon = Coupon::query()->where('code', self::normalise($code))->first();
+        $why = $coupon === null ? 'unknown' : self::misfit($coupon, $planKey, $currency);
+        if ($why !== null) {
+            throw self::invalid($why);
+        }
+    }
+
+    /** Is the plan one the code is for? */
+    public function isFor(string $code, string $planKey): bool
+    {
+        $plans = Coupon::query()->where('code', $code)->first()?->plans;
+
+        return $plans === null || $plans === [] || in_array($planKey, $plans, true);
+    }
+
+    /** Gives back a use taken by redeem() whose plan change then failed, or that no bill ever used (the code can be used again). */
     public function release(string $code, string $workspaceId): void
     {
         $code = self::normalise($code);

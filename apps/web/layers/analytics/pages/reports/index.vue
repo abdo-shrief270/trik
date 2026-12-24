@@ -5,7 +5,7 @@ import type { ReportDeltaText } from '../../composables/useReportText'
 import { previousRange } from '../../../ui/utils/daterange'
 import { adTotals, amountDelta, courierTotals, MIN_SAMPLE, pointsDelta, relativeDelta } from '../../utils/charts'
 import { courierName } from '../../utils/couriers'
-import { barWidth, formatUsd, profitKnown, shareOf, wholeDays } from '../../utils/reports'
+import { barWidth, formatUsd, profitBefore, profitKnown, shareOf, wholeDays } from '../../utils/reports'
 import { reportTabs, type ReportId } from '../../utils/tabs'
 
 /**
@@ -82,7 +82,7 @@ const lines = computed<Line[]>(() => reportTabs(can, view).filter((x) => x.id !=
       const r = profit.data.value?.data
       if (!r) return { ...base, loading: profit.pending.value }
       if (!profitKnown(r.totals)) return { ...base, note: t('orders.noCosts') }
-      return { ...base, value: round(r.totals.profit, r.currency), note: r.totals.margin == null ? '' : t('reports.line.margin', { p: pct(r.totals.margin) }), delta: whole.value ? amount(amountDelta(r.groups.filter((g) => g.key <= whole.value!.to).reduce((n, g) => n + g.profit, 0), profitWas.data.value?.data.totals.profit), r.currency) : null, spark: r.groups.map((g) => Math.max(0, g.profit)) }
+      return { ...base, value: round(r.totals.profit, r.currency), note: r.totals.margin == null ? '' : t('reports.line.margin', { p: pct(r.totals.margin) }), delta: whole.value ? amount(amountDelta(r.groups.filter((g) => g.key <= whole.value!.to).reduce((n, g) => n + g.profit, 0), profitBefore(profitWas.data.value?.data.totals)), r.currency) : null, spark: r.groups.map((g) => Math.max(0, g.profit)) }
     }
     case 'confirmation': {
       const r = confirmation.data.value?.data

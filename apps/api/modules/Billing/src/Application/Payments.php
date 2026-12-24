@@ -28,7 +28,7 @@ use Throwable;
  *    success never does. Paid: the invoice is paid and the subscription catches up (Subscriptions::invoicePaid).
  *    Failed: dunning starts (Subscriptions::paymentFailed). An amount or currency the gateway reports that differs from
  *    the payment's is never taken as paid. Money received for an invoice that is no longer open (paid another way,
- *    or void) becomes credit and pays the open invoices: it is never kept without a trace.
+ *    or void), or more than was left on it (credit paid a part meanwhile), becomes credit and pays the open invoices: it is never kept without a trace.
  * The gateway is called outside any transaction. Locks are taken in one order everywhere: the subscription, then the
  * payment, then the invoice.
  */
@@ -181,8 +181,16 @@ final class Payments
 
                     return null;
                 }
-                $invoice->forceFill(['status' => InvoiceStatus::Paid, 'paid_at' => now()])->save();
+                // credit that came while the payer was at the checkout (another payment, HQ) has paid a part of it already
+                $over = $payment->amount - $invoice->amount_due;
+                $this->invoices->markPaid($invoice);
                 $this->subscriptions->invoicePaid($invoice);
+                if ($over > 0) {
+                    $this->credits->grant($over, $payment->currency, "Paid over what was left on invoice {$invoice->number}", null, $invoice->id);
+                    foreach ($this->invoices->applyCreditToOpen() as $settled) {
+                        $this->subscriptions->invoicePaid($settled);
+                    }
+                }
 
                 return 'paid';
             }

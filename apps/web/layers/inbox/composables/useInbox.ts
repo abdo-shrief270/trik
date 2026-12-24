@@ -394,6 +394,10 @@ export function useConversation(id: Ref<string | null>) {
     loadingOlder.value = false
     if (cid) void open(cid)
   }, { immediate: true })
+  // linked to a customer while the chat is open (or to another one): their orders, not what was asked before
+  watch(() => [conversation.value?.id, conversation.value?.contact?.id ?? null] as const, ([cid, contact], [before, was]) => {
+    if (cid && cid === before && contact !== was) void loadOrders(cid)
+  })
   usePoll(refresh, 5_000, 30_000)
   const soon = settle(refresh, 250)
   const ordersSoon = settle(() => id.value && loadOrders(id.value))

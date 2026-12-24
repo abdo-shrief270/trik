@@ -7,6 +7,7 @@ namespace Modules\Billing\Application;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Modules\Billing\Domain\Discount;
 use Modules\Billing\Domain\Interval;
 use Modules\Billing\Domain\InvoiceKind;
@@ -16,6 +17,7 @@ use Modules\Billing\Domain\Plan;
 use Modules\Billing\Infrastructure\Models\Coupon;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\Subscription;
+use Throwable;
 
 /**
  * Issues invoices (call inside the transaction that holds the subscription's row lock, in the workspace, and save the
@@ -41,6 +43,7 @@ final class Invoices
         private readonly Credits $credits,
         private readonly BillingContacts $contacts,
         private readonly Plans $plans,
+        private readonly Coupons $coupons,
     ) {}
 
     /**
@@ -190,19 +193,25 @@ final class Invoices
     /**
      * Voids the workspace's open invoices of a kind (a new plan choice replaces an unpaid one). Credit already applied
      * to a voided invoice goes back to the balance (the next invoice uses it again), and so does a code's use to the
-     * subscription, for $planKey: a checkout that was left must not eat a "once" code. Under the subscription's lock (the
-     * caller saves it).
+     * subscription: a checkout that was left must not eat a "once" code. A code that isn't for $planKey and was never
+     * paid with leaves the subscription, and can be typed again. Under the subscription's lock (the caller saves it).
      */
     public function voidOpen(InvoiceKind $kind, Subscription $sub, string $planKey): void
     {
         Invoice::query()->where('status', InvoiceStatus::Open)->where('kind', $kind)->lockForUpdate()->get()
-            ->each(function (Invoice $i) use ($sub, $planKey): void {
-                $this->giveCodeBack($i, $sub, $planKey);
+            ->each(function (Invoice $i) use ($sub): void {
+                $this->giveCodeBack($i, $sub);
                 $i->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
                 if ($i->credit_applied > 0) {
                     $this->credits->grant($i->credit_applied, $i->currency, "Returned from void invoice {$i->number}", null, $i->id);
                 }
             });
+
+        $code = $sub->coupon_code;
+        if ($code !== null && ! $this->coupons->isFor($code, $planKey) && ! $this->codeBilled($code)) {
+            $sub->forceFill(['coupon_code' => null, 'coupon_kind' => null, 'coupon_value' => null, 'coupon_cycles_left' => null, 'coupon_currency' => null]);
+            $this->releaseUnusedCode($code);
+        }
     }
 
     /** The code an invoice was issued with, from its discount line. */
@@ -217,8 +226,32 @@ final class Invoices
         return null;
     }
 
-    /** The voided invoice's use of a code counts again, unless another code took its place or it isn't for this plan. */
-    private function giveCodeBack(Invoice $invoice, Subscription $sub, string $planKey): void
+    /**
+     * A code that left the subscription can be typed again when no invoice was billed with it (its use is given back on
+     * the catalog, once the change is committed).
+     */
+    public function releaseUnusedCode(string $code): void
+    {
+        DB::afterCommit(function () use ($code): void {
+            try {
+                if (! $this->codeBilled($code)) {
+                    $this->coupons->release($code, $this->tenant->require());
+                }
+            } catch (Throwable $e) {
+                report($e); // the plan change stands: only the code's use isn't given back
+            }
+        });
+    }
+
+    /** Does an invoice that counts (open or paid) carry the code? */
+    public function codeBilled(string $code): bool
+    {
+        return Invoice::query()->where('status', '!=', InvoiceStatus::Void)->where('discount', '>', 0)->get(['id', 'lines'])
+            ->contains(fn (Invoice $i): bool => self::codeOf($i) === $code);
+    }
+
+    /** The voided invoice's use of a code counts again, unless another code took its place. */
+    private function giveCodeBack(Invoice $invoice, Subscription $sub): void
     {
         $code = self::codeOf($invoice);
         if ($code === null) {
@@ -231,8 +264,13 @@ final class Invoices
 
             return;
         }
-        $coupon = $sub->coupon_code === null ? Coupon::query()->where('code', $code)->first() : null;
-        if ($coupon !== null && ($coupon->plans === null || $coupon->plans === [] || in_array($planKey, $coupon->plans, true))) {
+        if ($sub->coupon_code !== null) {
+            $this->releaseUnusedCode($code);
+
+            return;
+        }
+        $coupon = Coupon::query()->where('code', $code)->first();
+        if ($coupon !== null) {
             $sub->forceFill(['coupon_code' => $code, 'coupon_kind' => $coupon->kind, 'coupon_value' => $coupon->value, 'coupon_cycles_left' => 1,
                 'coupon_currency' => $coupon->kind === 'fixed' ? ($coupon->currency ?? 'EGP') : null]);
         }
