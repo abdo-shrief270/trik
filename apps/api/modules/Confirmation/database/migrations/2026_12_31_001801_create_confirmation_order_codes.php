@@ -16,6 +16,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement("set local lock_timeout = '5s'"); // the foreign key locks workspaces for a moment
         DB::statement(<<<'SQL'
             create table confirmation_order_codes (
                 id uuid primary key,

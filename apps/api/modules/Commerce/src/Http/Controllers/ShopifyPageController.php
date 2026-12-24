@@ -124,7 +124,7 @@ final class ShopifyPageController
 
     private static function on(string $workspaceId): bool
     {
-        return Features::enabled('commerce', $workspaceId) && Features::enabled('store_pages', $workspaceId) && ! WorkspaceStatus::suspended($workspaceId);
+        return Features::enabled('commerce', $workspaceId) && Features::enabled('orders', $workspaceId) && Features::enabled('store_pages', $workspaceId) && ! WorkspaceStatus::suspended($workspaceId);
     }
 
     /** @param 'linked'|'unlinked'|'off' $state `off`: linked, but these pages aren't switched on for the workspace */

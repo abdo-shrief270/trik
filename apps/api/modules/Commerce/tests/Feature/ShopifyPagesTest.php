@@ -201,8 +201,11 @@ describe('what a shop may use', function (): void {
         // the same person in another shop of theirs
         asShopify('GET', 'session', token: pageToken(shop: 'other.myshopify.com'))->assertExactJson(['data' => ['state' => 'unlinked', 'shop' => null]]);
 
-        config(['trik.features.store_pages' => 'none']);
-        asShopify('GET', 'session')->assertExactJson(['data' => ['state' => 'off', 'shop' => null]]);
+        foreach (['store_pages', 'commerce', 'orders'] as $feature) { // what the store pages API needs
+            config(['trik.features.'.$feature => 'none']);
+            asShopify('GET', 'session')->assertExactJson(['data' => ['state' => 'off', 'shop' => null]]);
+            config(['trik.features.'.$feature => 'all']);
+        }
         expect($this->sent)->toBe([]);
     });
 

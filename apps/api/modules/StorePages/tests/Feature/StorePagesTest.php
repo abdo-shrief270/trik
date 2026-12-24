@@ -2,24 +2,35 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\ResolveWorkspace;
+use App\Support\Http\Problem;
+use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Modules\Commerce\Application\DisconnectStore;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Models\StoreApiKey;
+use Modules\Confirmation\Infrastructure\Models\ConfirmationSettings;
+use Modules\Identity\Infrastructure\Models\User;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderStats;
 use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
+use Modules\StorePages\Application\StoreLimits;
 use Modules\WhatsApp\Application\DisconnectNumber;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Template;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
+use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 require_once dirname(__DIR__).'/StorePagesHelpers.php';
 
@@ -63,7 +74,7 @@ describe('who may call', function (): void {
         foreach ([['GET', 'summary'], ['GET', 'settings'], ['PUT', 'settings'], ['POST', 'orders/lookup'], ['POST', 'orders/1041/send-again'], ['POST', 'test-message'], ['GET', 'shopper/confirm-link?order=1']] as [$method, $path]) {
             storePages($this->key, $method, $path)->assertNotFound()->assertJsonPath('code', 'not-found');
         }
-    })->with(['store_pages', 'commerce', 'commerce_woocommerce']);
+    })->with(['store_pages', 'commerce', 'commerce_woocommerce', 'orders']);
 
     it('needs the scope of what it does', function (): void {
         [, $carts] = pagesStore($this->ws, 'old.example', ['carts:write']); // an install from before this release
@@ -91,6 +102,40 @@ describe('who may call', function (): void {
         storePages('trk_live_1', 'GET', 'summary')->assertUnauthorized();
         storePages('trk_live_2', 'GET', 'summary')->assertUnauthorized();
         storePages('trk_live_3', 'GET', 'summary')->assertStatus(429);
+    });
+
+    it('counts a try before it lets it through: many at once stay within the limit', function (): void {
+        // another request of the same moment counted between this one's look and its own count
+        RateLimiter::swap(new class(Cache::store()) extends Illuminate\Cache\RateLimiter
+        {
+            public function tooManyAttempts($key, $maxAttempts): bool
+            {
+                return false;
+            }
+        });
+        StoreLimits::hit('race', 1, 60);
+        expect(fn () => StoreLimits::hit('race', 1, 60))->toThrow(Problem::class);
+    });
+
+    it('is given only by a member who may do in the app what the key does, and where the pages are on', function (): void {
+        $url = "/v1/commerce/stores/{$this->store->id}/api-keys";
+        $role = inboxAs($this->owner['headers'])->postJson('/v1/workspace/roles', ['name' => 'Integrations', 'permissions' => ['commerce.stores.view', 'commerce.stores.manage']])->assertCreated()->json('data.id');
+        $user = User::factory()->create();
+        WorkspaceMember::query()->create(['workspace_id' => $this->ws, 'user_id' => $user->id, 'role' => WorkspaceRole::Agent, 'custom_role_id' => $role]);
+        inboxAs($this->owner['headers'])->patchJson("/v1/workspace/members/{$user->id}", ['role' => 'custom', 'custom_role_id' => $role])->assertOk();
+        $keys = ['headers' => ['Authorization' => 'Bearer '.$user->createToken('t')->plainTextToken, ResolveWorkspace::HEADER => $this->ws]];
+        inboxAs($keys['headers'])->postJson($url, ['name' => 'x', 'scopes' => ['orders:write']])->assertCreated();
+        inboxAs($keys['headers'])->postJson($url, ['name' => 'x', 'scopes' => ['pages:read']])->assertForbidden();
+        inboxAs($keys['headers'])->postJson($url, ['name' => 'x', 'scopes' => ['orders:write', 'pages:write']])->assertForbidden();
+        // nor by replacing a key that has them: the new key's secret would be theirs
+        $id = inWs($this->ws, fn () => StoreApiKey::query()->where('store_id', $this->store->id)->whereJsonContains('scopes', 'pages:write')->sole()->id);
+        inboxAs($keys['headers'])->postJson("{$url}/{$id}/rotate")->assertForbidden();
+
+        inboxAs($this->owner['headers'])->postJson("{$url}/{$id}/rotate")->assertCreated()->assertJsonPath('data.scopes', ['pages:read', 'pages:write']);
+        inboxAs($this->owner['headers'])->postJson($url, ['name' => 'x', 'scopes' => ['pages:read', 'pages:write']])->assertCreated();
+        config(['trik.features.store_pages' => 'none']);
+        inboxAs($this->owner['headers'])->postJson($url, ['name' => 'x', 'scopes' => ['pages:read']])->assertUnprocessable()->assertJsonStructure(['errors' => ['scopes']]);
+        inboxAs($this->owner['headers'])->postJson($url, ['name' => 'x', 'scopes' => ['orders:write']])->assertCreated();
     });
 });
 
@@ -353,6 +398,37 @@ describe('settings', function (): void {
         'risk actions' => [['risk_actions' => ['hold_at' => 1]], 'risk_actions'],
         'a word for a switch' => [['enabled' => 'yes'], 'enabled'],
     ]);
+
+    it('checks a template in its language, whatever is known already, and names the errors as this page does', function (): void {
+        app(FakeWhatsApp::class)->templates = [approvedConfirmation('order_confirmation'), approvedConfirmation('two_languages'), approvedConfirmation('two_languages', 'en', buttons: 1)];
+        $rev = storePages($this->key, 'GET', 'settings')->json('data.revision');
+        $put = fn (array $change) => storePages($this->key, 'PUT', 'settings', ['expected_revision' => $rev, ...$change]);
+        Cache::flush(); // nobody looked at the list lately
+        $put(['language' => 'en'])->assertUnprocessable()->assertJsonStructure(['errors' => ['language']]);
+        $put(['template' => 'two_languages', 'language' => 'en'])->assertUnprocessable()->assertJsonStructure(['errors' => ['language']]); // no buttons in English
+
+        inWs($this->ws, fn () => ConfirmationSettings::current()->fill(['enabled' => false, 'template_name' => null])->save());
+        $rev = storePages($this->key, 'GET', 'settings')->json('data.revision');
+        storePages($this->key, 'PUT', 'settings', ['expected_revision' => $rev, 'enabled' => true])->assertUnprocessable()->assertJsonStructure(['errors' => ['template']])->assertJsonMissingPath('errors.template_name');
+    });
+
+    it('never asks WhatsApp while it holds the settings, and not at all for a change that is too late', function (): void {
+        $rev = storePages($this->key, 'GET', 'settings')->json('data.revision');
+        Cache::flush();
+        $level = DB::transactionLevel();
+        $during = [];
+        Event::listen(function (KeyWritten $e) use (&$during): void { // the list is kept right after it was read
+            if (str_ends_with($e->key, ':confirmation')) {
+                $during[] = DB::transactionLevel();
+            }
+        });
+        storePages($this->key, 'PUT', 'settings', ['expected_revision' => 'old', 'template' => 'order_confirmation_en', 'language' => 'en'])->assertStatus(409);
+        // (the 409 shows the settings now, with the choices: read after the lock too)
+        expect($during === [] ? $level : max($during))->toBe($level);
+        [$during] = [[], Cache::flush()];
+        storePages($this->key, 'PUT', 'settings', ['expected_revision' => $rev, 'template' => 'order_confirmation_en', 'language' => 'en'])->assertOk();
+        expect($during)->not->toBeEmpty()->and(max($during))->toBe($level);
+    });
 
     it('needs the revision', function (): void {
         storePages($this->key, 'PUT', 'settings', ['enabled' => false])->assertUnprocessable()->assertJsonStructure(['errors' => ['expected_revision']]);
