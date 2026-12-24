@@ -14595,7 +14595,7 @@ paths:
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Every change of assignee or team, by a person or the automatic assignment, with the reason (`new`, `reopened`, `team`, `agent_offline`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Every change of assignee or team, by a person or the automatic assignment, with the reason (`new`, `reopened`, `team`, `agent_offline`, `backlog` when it was waiting and someone had room, `branch` for the team of its order's branch). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: Events
@@ -47809,6 +47809,7 @@ components:
           - team
           - agent_offline
           - backlog
+          - branch
           - null
         actor_id:
           type:

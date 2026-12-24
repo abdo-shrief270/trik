@@ -251,6 +251,7 @@ async function act(page, job) {
   if (job.name === 'settings-whatsapp-connect' && job.state === 'wasingle') await click('main [data-connect-start]:not([disabled])')
   if (job.name === 'settings-whatsapp-edit') await click('main [data-edit-number]')
   if (job.name === 'settings-whatsapp-test-message') { await click('main [data-edit-number]'); await click('main [data-test-message]') }
+  if (job.name === 'settings-whatsapp-delete') await click('main [data-delete-template]') // asks first
   if (job.name === 'settings-whatsapp-library-use') await click('main [data-use-template]')
   if (job.name === 'settings-whatsapp-template-new' || job.name === 'settings-whatsapp-template-invalid') {
     const invalid = job.name.endsWith('invalid')

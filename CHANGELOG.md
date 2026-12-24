@@ -313,6 +313,24 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - The edge holds requests for up to 15 seconds while a release replaces the API container, instead of answering 502 for
   2 to 5 seconds (from the first deploy after this release: during this one the previous edge still serves).
 
+### Fixed (confirmations)
+- **Every yes passes the same checks.** A customer who tapped Confirm and then sent their address was confirmed without
+  the risk line's hold or call and without its deposit; so was an order the AI agent confirmed, or one whose risk rose
+  while it waited for a deposit. Confirmation's `ConfirmOrder` is now the one place: address and hold, risk line, deposit,
+  confirmed; once, also for two answers at the same moment. The team can still confirm on purpose. A held order is never
+  asked for a deposit.
+- **An order that can't be messaged reaches a person.** With no usable number the order stayed in New for good; now it
+  is tried again every 30 minutes and then goes to "Needs a call" (`no_number`). A customer who isn't on WhatsApp goes
+  there at once, also where `confirmation_ladder` is off. When the shop's own number, account or template is the trouble,
+  the reminder stays the next try, and an order no message reached says `send_failed`, not "no reply" (which also counted
+  against the customer's refusal risk). A reminder waits for a message that is still being sent.
+- Home's setup checklist leaves out a step whose feature is off (the stores in production), so it can be finished; the
+  older WhatsApp page asks before it deletes a template; "Ask the owner" comes back after its week; the assignment
+  history has words for `backlog` and `branch`; a template customers reported is no longer offered for editing; texts
+  that promised 90 days of Shopify orders, two automatic messages and "everything" in the export.
+- Ansible renders `GOOGLE_SHEETS_CLIENT_ID`/`_SECRET`, `D360_PARTNER_ID`/`_API_KEY`, `META_ES_CONFIG_ID` (empty),
+  `COURIERS_BOSTA_ENABLED` and `PAYMENTS_PAYMOB_ENABLED` (`false`): until now they never reached the app.
+
 ### Fixed (channels, selling, profit and AI, #592 and #593 review follow-ups; behind flags that are `none` in production)
 - **Facebook comment authors** (Channels): a Page's comment names its author by an id that is not their Messenger
   (Page-scoped) id, so the block and opt-out check on automatic comment answers only matched on Instagram. Meta's answer

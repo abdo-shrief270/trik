@@ -97,7 +97,7 @@ final class TemplateManager
     public function update(ManagedTemplate $template, array $data, string $userId): ManagedTemplate
     {
         if (! in_array($template->status, self::EDITABLE, true)) {
-            throw Problem::make(409, 'template-not-editable', 'WhatsApp is reviewing this template: wait for its decision before you change it.', ['status' => $template->status]);
+            throw self::notEditable($template);
         }
         if ($template->status !== 'draft' && (isset($data['name']) || isset($data['language']))) {
             throw Problem::make(409, 'template-not-editable', 'A submitted template keeps its name and language: make a new template instead.', ['status' => $template->status]);
@@ -134,7 +134,7 @@ final class TemplateManager
     public function submit(ManagedTemplate $template, string $userId): ManagedTemplate
     {
         if (! in_array($template->status, self::EDITABLE, true)) {
-            throw Problem::make(409, 'template-not-editable', 'WhatsApp is reviewing this template already.', ['status' => $template->status]);
+            throw self::notEditable($template);
         }
         $this->refuseIfInvalid($template->components, $template->category, true);
         $number = $this->number($template->number_id);
@@ -163,6 +163,13 @@ final class TemplateManager
         $this->audit->workspace($number->workspace_id, 'whatsapp.template_submitted', $userId, null, ['template_id' => $template->id, 'name' => $template->name, 'language' => $template->language]);
 
         return $template;
+    }
+
+    private static function notEditable(ManagedTemplate $template): Problem
+    {
+        return Problem::make(409, 'template-not-editable', $template->status === 'flagged'
+            ? 'Customers reported this template, so WhatsApp takes no change of it now: make a new template instead.'
+            : 'WhatsApp is reviewing this template: wait for its decision before you change it.', ['status' => $template->status]);
     }
 
     /** Deletes the template, at the provider too once submitted (every language of the name, as Meta does). */

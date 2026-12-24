@@ -19,6 +19,7 @@ type Template = components['schemas']['Template']
 const { t, locale } = useI18n()
 const toast = useToast()
 const { can } = usePermissions()
+const confirm = useConfirm()
 
 const canManage = computed(() => can('whatsapp.numbers.manage'))
 const canTemplates = computed(() => can('whatsapp.templates.view'))
@@ -167,10 +168,13 @@ async function saveTemplate() {
 
 const deleting = ref<string | null>(null)
 async function deleteTemplate(tpl: Template) {
-  if (!templateNumber.value || !tpl.name) return
+  if (!templateNumber.value || !tpl.name || deleting.value) return
+  // it goes from WhatsApp too, in every language with this name, and the rules that use it stop: asked first
+  if (!(await confirm({ title: t('whatsapp.manager.deleteTitle', { name: tpl.name }), body: t('whatsapp.manager.deleteSent'), confirmLabel: t('whatsapp.manager.delete'), tone: 'danger' }))) return
   deleting.value = tpl.name
   try {
     await call(useApi().DELETE('/whatsapp/numbers/{number}/templates/{name}', { params: { ...inWorkspaceOnce(), path: { number: templateNumber.value, name: tpl.name } } }))
+    toast.success(t('whatsapp.manager.deleted'))
     await refreshTemplates()
   } catch (e) {
     fail(e)
@@ -245,7 +249,7 @@ const categoryOptions = computed(() => [
             <p class="mt-1 line-clamp-2 text-caption text-muted" dir="auto">{{ templateBody(tpl.components as Record<string, unknown>[]) }}</p>
           </div>
           <UiChip :tone="CHIP[templateTone(tpl.status ?? '')] ?? 'mute'">{{ t(`whatsapp.templates.status.${templateTone(tpl.status ?? '')}`) }}</UiChip>
-          <UiButton v-if="canEditTemplates" variant="ghost" size="sm" :loading="deleting === tpl.name" :aria-label="t('whatsapp.templates.delete', { name: tpl.name })" @click="deleteTemplate(tpl)">
+          <UiButton v-if="canEditTemplates" variant="ghost" size="sm" :loading="deleting === tpl.name" :aria-label="t('whatsapp.templates.delete', { name: tpl.name })" data-delete-template @click="deleteTemplate(tpl)">
             <UiIcon name="trash" :size="16" />
           </UiButton>
         </li>

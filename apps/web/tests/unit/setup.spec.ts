@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { missingStep, STEP_ORDER, nextStep, setupComplete, setupSteps, storeState, templateState } from '../../app/utils/setup'
+import { missingStep, STEP_ORDER, nextStep, setupComplete, setupSteps, stepState, storeState, templateState } from '../../app/utils/setup'
+import { setupFlow } from '../../layers/onboarding/utils/setupFlow'
 
 describe('setup checklist', () => {
   it('lists the steps in the order a seller does them, each with where to do it', () => {
@@ -35,6 +36,18 @@ describe('setup checklist', () => {
     expect(storeState(undefined, true)).toBe('unknown')
     const others = { email: 'done', whatsapp: 'done', template: 'done', confirmation: 'done', firstOrder: 'done' } as const
     expect(setupComplete(setupSteps({ ...others, store: storeState('todo', true) }))).toBe(true)
+  })
+
+  it('leaves out a step whose feature is off here, so the checklist can be finished', () => {
+    const others = { email: 'done', whatsapp: 'done', template: 'done', confirmation: 'done' } as const
+    for (const none of [true, false]) {
+      const steps = setupSteps({ ...others, firstOrder: 'todo', store: storeState('soon', none) })
+      expect(steps.map((s) => s.id)).not.toContain('store')
+      expect(nextStep(steps)?.id).toBe('firstOrder')
+      // and the guided setup, which reads this list, leaves it out too
+      expect(setupFlow({ whatsapp: stepState(steps, 'whatsapp'), store: stepState(steps, 'store'), rules: stepState(steps, 'confirmation') }).map((s) => s.id)).not.toContain('store')
+      expect(setupComplete(setupSteps({ ...others, firstOrder: 'done', store: storeState('soon', none) }))).toBe(true)
+    }
   })
 
   it('reads the template step from the templates\' statuses', () => {

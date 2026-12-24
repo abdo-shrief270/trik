@@ -172,7 +172,7 @@ const when = (tpl: ManagedTemplate) => {
           <p v-else-if="tpl.status === 'paused' || tpl.status === 'disabled' || tpl.status === 'flagged'" class="mx-3.5 mb-2.5 rounded-control bg-warning-bg px-2.5 py-1.5 text-caption text-warning">{{ t(`whatsapp.manager.statusNote.${tpl.status}`) }}</p>
           <div v-if="canEdit && (isDraft(tpl) || isLocked(tpl))" class="flex gap-1 px-3.5 pb-2.5">
             <UiButton v-if="isDraft(tpl)" size="sm" variant="secondary" :loading="busy === tpl.id" @click="submit(tpl)">{{ t('whatsapp.templates.submit') }}</UiButton>
-            <UiButton icon="trash" variant="ghost" size="sm" :disabled="busy === tpl.id" :label="t('whatsapp.templates.delete', { name: tpl.name })" @click="remove(tpl)" />
+            <UiButton icon="trash" variant="ghost" size="sm" :disabled="busy === tpl.id" :label="t('whatsapp.templates.delete', { name: tpl.name })" data-delete-template @click="remove(tpl)" />
           </div>
         </li>
         <li v-if="shown.length > listed.length" class="border-t border-line-soft px-3.5 py-2"><button type="button" class="relative text-caption text-indigo hit-44 hover:underline" @click="showAll = true">{{ t('settingsUi.showAll', { n: formatNumber(shown.length, locale) }) }}</button></li>

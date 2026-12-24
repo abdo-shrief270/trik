@@ -114,8 +114,12 @@ it('asks the owners to upgrade, once a week per person, and never for an owner',
     Notification::assertSentTo(new AnonymousNotifiable, FeatureNoticeMail::class, fn (FeatureNoticeMail $mail, array $channels, AnonymousNotifiable $to): bool => $mail->kind === 'upgrade'
         && $mail->plan === 'pro' && $to->routes['mail'] === $this->owner['user']->email);
 
+    expect(sellerItems($this->agent['headers'])['upsell']['upgrade_requested'])->toBeTrue();
+
     $this->travel(8)->days();
+    expect(sellerItems($this->agent['headers'])['upsell']['upgrade_requested'])->toBeFalse(); // the button is back with the week over
     $ask($this->agent['headers'])->assertStatus(202)->assertJsonPath('data.sent', true);
+    expect(sellerItems($this->agent['headers'])['upsell']['upgrade_requested'])->toBeTrue();
 });
 
 it('lets an owner hide a feature from the team (display only), audited, never the inbox', function (): void {

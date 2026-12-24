@@ -4620,7 +4620,7 @@ export interface paths {
         };
         /**
          * A conversation's assignment timeline, newest first (#58)
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Every change of assignee or team, by a person or the automatic assignment, with the reason (`new`, `reopened`, `team`, `agent_offline`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Every change of assignee or team, by a person or the automatic assignment, with the reason (`new`, `reopened`, `team`, `agent_offline`, `backlog` when it was waiting and someone had room, `branch` for the team of its order's branch). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["listConversationAssignments"];
         put?: never;
@@ -16334,7 +16334,7 @@ export interface components {
             /** @enum {string} */
             source: "person" | "auto";
             /** @enum {string|null} */
-            reason?: "new" | "reopened" | "team" | "agent_offline" | "backlog" | null;
+            reason?: "new" | "reopened" | "team" | "agent_offline" | "backlog" | "branch" | null;
             /** Format: uuid */
             actor_id?: string | null;
             /** Format: date-time */

@@ -258,8 +258,8 @@ export function templateStatusTone(status: string): 'neutral' | 'success' | 'war
 /** The copy key of a status (`whatsapp.manager.status.*`): an unknown one reads "Unknown". */
 export const statusKey = (status: string): string => ((TEMPLATE_STATUSES as readonly string[]).includes(status) ? status : 'unknown')
 
-/** WhatsApp is reviewing it: nothing can change until it decides. */
-export const isLocked = (t: Pick<ManagedTemplate, 'status'>): boolean => t.status === 'pending' || t.status === 'in_appeal'
+/** WhatsApp takes no change of it: it is under review, or customers reported it (`flagged`). The API's list is TemplateManager::EDITABLE. */
+export const isLocked = (t: Pick<ManagedTemplate, 'status'>): boolean => ['pending', 'in_appeal', 'flagged'].includes(t.status)
 /** A draft is sent for the first time; anything WhatsApp has seen is edited and sent again. */
 export const isDraft = (t: Pick<ManagedTemplate, 'status'>): boolean => t.status === 'draft'
 
