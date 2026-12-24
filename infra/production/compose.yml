@@ -193,7 +193,9 @@ services:
 
   worker:
     <<: *app
-    command: ["php", "artisan", "queue:work", "redis", "--queue=default", "--sleep=1", "--tries=3", "--max-time=3600", "--memory=256"]
+    # PHP's own limit in the image is 128 MB: a big job died there, long before --memory=256 (checked between jobs) could
+    # restart the worker cleanly. Above that, below the container's limit.
+    command: ["php", "-d", "memory_limit=384M", "artisan", "queue:work", "redis", "--queue=default", "--sleep=1", "--tries=3", "--max-time=3600", "--memory=256"]
     volumes: ["app_private:/app/storage/app/private"]
     healthcheck: { disable: true }
     # SIGTERM: the worker finishes the job in hand and exits. Docker's default (10 s, then SIGKILL) would leave a longer
@@ -207,7 +209,7 @@ services:
   # from real sellers or skew what a load run measures. One process; a load run's slices last about 20 s each.
   lab-worker:
     <<: *app
-    command: ["php", "artisan", "queue:work", "redis", "--queue=lab", "--sleep=1", "--tries=1", "--timeout=85", "--max-time=3600", "--memory=256"]
+    command: ["php", "-d", "memory_limit=320M", "artisan", "queue:work", "redis", "--queue=lab", "--sleep=1", "--tries=1", "--timeout=85", "--max-time=3600", "--memory=256"]
     volumes: ["app_private:/app/storage/app/private"]
     healthcheck: { disable: true }
     stop_grace_period: 2m
