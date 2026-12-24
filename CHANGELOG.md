@@ -171,6 +171,15 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 - Chat days, message times and the call-back picker follow the shop's time. The orders table fits a 1280 px screen. A profit isn't
   compared with a period that had no product cost. A confirmed email is noticed as soon as the tab is visible again.
 - The API sends a map without entries as `{}`, never `[]`; the contract lists the 400s and 409s it left out.
+- **A deposit your team waives or records closes its payment link** (#634): the customer could still pay it, and nothing on the
+  order said so while the courier collected the whole amount. A payment already on its way, or one with another amount, is on
+  the order's timeline in words; it said "Updated".
+- **Shopify and WooCommerce amounts in KWD, BHD, OMR and JOD** keep their three decimals (#634): an order of 13.595 KWD was
+  read as 1.360. The same for their products, checkouts and customers, and for the carts of the WooCommerce plugin (0.1.1).
+- A store's product that comes without its currency is in the workspace's (#634): lists, messages and stock alerts said EGP
+  in every shop.
+- Orders written to a Google Sheet, the reports' CSV and the prices the AI agent checks have the currency's own decimals
+  (#634): 24.690 KWD was written as 246.90. A courier's settlement sheet is read in the workspace's currency; it was EGP.
 
 ### Fixed (release rehearsal, v1.7.0 to v1.8.0, #628)
 - The edge image builds again (#635): HQ's shared UI layer imports `three`, which the image did not install (every other

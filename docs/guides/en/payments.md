@@ -56,6 +56,9 @@ for the full amount.
 
 To go on without it, a supervisor, admin or owner chooses **Waive** and writes why. Then confirm the order yourself.
 
+Both close the deposit's payment link: the customer can't pay it any more. If they paid at that very moment, the order's
+timeline says **Paid on a link that was closed**: give the money back from your payment company's dashboard.
+
 <a id="links"></a>
 
 ## Send payment links
