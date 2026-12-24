@@ -1843,6 +1843,8 @@
       "deposit_paid": "العربون وصل",
       "deposit_waived": "اتلغى العربون",
       "deposit_expired": "العربون ماتدفعش في وقته",
+      "payment_on_closed_link": "العميل دفع على لينك مقفول: راجع الدفع ورجّعله فلوسه",
+      "payment_mismatch": "اتدفع مبلغ أو عملة غير المطلوبة: ماتحسبش",
       "deposit_failed": "دفع العربون فشل",
       "deposit_reminder": "اتبعت تذكير بالعربون",
       "order_checks": "فحص الطلب لقى حاجة",

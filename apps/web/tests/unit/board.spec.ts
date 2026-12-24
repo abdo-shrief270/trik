@@ -86,6 +86,13 @@ describe('eventView owner', () => {
 })
 
 describe('eventView', () => {
+  it('says when money came in that nobody expected', () => {
+    for (const type of ['payment_on_closed_link', 'payment_mismatch']) {
+      expect(eventView({ type })).toEqual({ key: `board.event.${type}`, params: {} })
+      expect(eventLook(type).tone).toBe('danger')
+    }
+  })
+
   it('labels timeline events', () => {
     expect(eventView({ type: 'status_changed', data: { from: 'new', to: 'confirmed' } })).toEqual({ key: 'board.event.status_changed', params: { from: 'new', to: 'confirmed' } })
     expect(eventView({ type: 'address_flagged' }).key).toBe('board.event.address_flagged')

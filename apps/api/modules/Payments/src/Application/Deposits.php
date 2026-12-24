@@ -33,6 +33,7 @@ use Modules\Payments\Application\Events\DepositPaid;
 use Modules\Payments\Domain\DepositStatus;
 use Modules\Payments\Infrastructure\Models\Account;
 use Modules\Payments\Infrastructure\Models\Deposit;
+use Modules\Payments\Infrastructure\Models\PaymentLink;
 use Modules\Workspaces\Application\AuditLog;
 
 /**
@@ -185,6 +186,7 @@ final class Deposits
                     'status' => DepositStatus::Paid, 'paid_at' => now(), 'received_via' => $via, 'received_amount' => $paid, 'received_by' => $actorId,
                     'proof_disk' => $disk, 'proof_path' => $path, 'proof_mime' => $mime, 'proof_media_id' => $mediaId, 'note' => $note,
                 ])->save();
+                $this->closeLink($deposit);
 
                 return $deposit;
             });
@@ -208,6 +210,15 @@ final class Deposits
     }
 
     /**
+     * Settled without its payment link: the link can't be paid any more. A payment already on its way at the gateway is on
+     * the timeline (`payment_on_closed_link`), so the team gives it back.
+     */
+    private function closeLink(Deposit $deposit): void
+    {
+        PaymentLink::query()->where('deposit_id', $deposit->id)->where('status', 'open')->update(['status' => 'cancelled', 'updated_at' => now()]);
+    }
+
+    /**
      * A person waives the deposit: the order can be confirmed without it. 409 `deposit-not-open`.
      *
      * @return array<string, mixed> the deposit (API shape)
@@ -217,6 +228,7 @@ final class Deposits
         $deposit = DB::transaction(function () use ($orderId, $reason, $actorId): Deposit {
             $deposit = $this->openForUpdate($orderId);
             $deposit->fill(['status' => DepositStatus::Waived, 'waived_by' => $actorId, 'waive_reason' => $reason])->save();
+            $this->closeLink($deposit);
             $this->manage->depositWaived($orderId, $actorId, $reason);
 
             return $deposit;

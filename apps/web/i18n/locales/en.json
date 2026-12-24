@@ -1843,6 +1843,8 @@
       "deposit_paid": "Deposit received",
       "deposit_waived": "Deposit waived",
       "deposit_expired": "Deposit not paid in time",
+      "payment_on_closed_link": "Paid on a link that was closed: check it and give the money back",
+      "payment_mismatch": "Paid with another amount or currency: not counted",
       "deposit_failed": "Deposit payment failed",
       "deposit_reminder": "Deposit reminder sent",
       "order_checks": "Order checks flagged something",
