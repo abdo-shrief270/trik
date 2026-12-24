@@ -51,7 +51,7 @@ it('opens the shop\'s own day to its staff, and records who changed a setting', 
     $settings = storePages(staffToken(), 'GET', 'settings')->assertOk()->assertJsonPath('data.tag_when_confirmed', true)->assertJsonPath('data.cancel_in_store', false)->json('data');
 
     storePages(staffToken(['sub' => '77']), 'PUT', 'settings', ['expected_revision' => $settings['revision'], 'cancel_in_store' => true])->assertOk()->assertJsonPath('data.cancel_in_store', true);
-    expect(json_decode((string) auditRow($this->ws, 'store_pages.settings_changed')->data, true))
+    expect(json_decode((string) auditRow($this->ws, 'commerce.page_settings_changed')->data, true))
         ->toMatchArray(['channel' => 'shopify', 'actor' => ['type' => 'shopify_user', 'id' => '77', 'label' => null], 'changed' => ['cancel_in_store']])
         ->and(inWs($this->other['workspace'], fn () => Store::query()->sole()->setting('cancel_in_store')))->toBeFalse();
 });

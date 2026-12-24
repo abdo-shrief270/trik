@@ -60,6 +60,30 @@ use) or presses Connect (step 1: Shopify approves the granted scopes at once). W
 claim (404 `install-not-found`), so an install can never attach itself to a workspace nobody in that browser chose. A pending
 install that is never claimed just expires; the app stays installed in Shopify and its webhooks are ignored (`not-connected`).
 
+**Several apps** (`Application\Shopify\ShopifyApps`): the primary one above (`SHOPIFY_CLIENT_ID`), and the embedded ones
+(`SHOPIFY_EMBEDDED_APPS`, `client_id:secret[:previous_secret]`): one per pilot shop, because a custom-distribution app installs on one shop, and
+later the App Store's. A store remembers whose token it holds (`app_client_id`, null: the primary). Webhooks are accepted from any of them; an
+`app/uninstalled` of an app the store no longer uses is ignored (`other-app`).
+
+**Tokens** (`ShopifyTokens`): offline tokens live an hour, with a refresh token (90 days, replaced each time). Every job asks `for($store)`, which
+renews one about to end; one renewal at a time per store (a lock), and a refusal means the app was removed. `RenewShopifyToken` (from
+`commerce:sweep`) keeps a quiet store alive. A store from before has a token without an expiry and keeps it until its page is opened in Shopify.
+
+**Inside the Shopify admin** (flag `store_pages`; the pages: `apps/shopify`; Shopify's rules and the owner's steps:
+`docs/integrations/shopify-pages.md`):
+
+| | |
+|---|---|
+| `GET /shopify-page/{page?}` (`/` and `/confirmation` of `embed.trik.chat`) | The document, only for an address Shopify signed in the last 10 minutes. `frame-ancestors` names that shop and `admin.shopify.com`; every other answer of the API keeps `X-Frame-Options: DENY`. 404 on any other host |
+| `GET /v1/shopify-page/session` | `linked`, `unlinked` or `off`; for a store connected before, token exchange instead of a new approval |
+| `POST /v1/shopify-page/link`, `POST /v1/commerce/shopify/link` (a member), `POST /v1/shopify-page/link/finish` | Linking a shop no workspace has, from both sides (`ShopifyLink`): an address for a new tab, a member's yes and six digits, the digits typed back by the same Shopify user. The address alone links nothing |
+| `/v1/store-pages/*` | The StorePages module, with `Application\StorePages\ShopifyCaller`: a staff ID token reads and writes, a checkout token only gets the thank-you link |
+
+`ShopifyVisitor` checks Shopify's token in full on every request (signature, audience, shop, issuer, time) and looks the store up again, so an
+uninstall or a disconnect ends its use at once. Who may press what: every person the shop lets open the app. A stolen ID token works
+for a minute, for that shop, within the store pages' limits. `PublishShopifyButton` writes the theme button's address to a metafield only the
+app can write (`trik.chat_url`, from `Channels\Application\ShopChatAddress`).
+
 **Webhooks** (`POST /webhooks/shopify`, topic in `X-Shopify-Topic`): HMAC-verified against the app secret (and the previous one
 while rotating), routed by `X-Shopify-Shop-Domain`, stored, answered at once; `ProcessStoreWebhooks` drains them per workspace on
 the queue (one transaction per delivery, SKIP LOCKED, retried with backoff, parked after 5 attempts; `commerce:sweep` wakes
@@ -95,7 +119,8 @@ job for the right number of seconds.
    API host.
 3. Request access to **protected customer data** (name, phone, address) in the Partner Dashboard: without it Shopify returns those
    fields empty and every order is skipped as `no-phone`. Request `read_all_orders` for 90-day backfills.
-4. Set `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` (and `SHOPIFY_PREVIOUS_CLIENT_SECRET` while rotating), then turn the
+4. Assign the app to a network policy (IP allowlist) in the Dev Dashboard: Shopify requires one since November 2026.
+5. Set `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` (and `SHOPIFY_PREVIOUS_CLIENT_SECRET` while rotating), then turn the
    `commerce` feature on for pilot workspaces.
 
 ## Public API (Application layer)

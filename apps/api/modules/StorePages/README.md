@@ -15,7 +15,7 @@ recognises the credential's shape verifies it and answers a `StoreCaller` {works
 | Way in | Resolver | Scopes |
 |---|---|---|
 | Store API key `trk_live_…` (the WooCommerce plugin) | `Commerce\Application\StorePages\StoreKeyCaller` | the key's `pages:read`, `pages:write`; `pages:read` includes `shopper:link` |
-| Shopify's session token | to be added next to it: implement the interface, tag it `StoreCallerResolver::TAG` in `CommerceServiceProvider::registerModule()` | staff: `pages:read`, `pages:write`; a shopper's checkout token: **only** `shopper:link` |
+| Shopify's session token (`apps/shopify`: the pages in the admin, the box on an order, the thank-you page) | `Commerce\Application\StorePages\ShopifyCaller` | staff: `pages:read`, `pages:write`; a shopper's checkout token: **only** `shopper:link` |
 
 A resolver checks everything itself (signature, audience, expiry, that the store is connected now) and returns null for anything
 wrong. The middleware then does what is the same for all: wrong credentials per address (429 after 30 a minute), the flags (404 before

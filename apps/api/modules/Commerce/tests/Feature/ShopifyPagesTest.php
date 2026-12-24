@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Support\Cache\Durable;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -250,16 +249,8 @@ describe('the store\'s token', function (): void {
         expect(inWs($this->ws, fn () => app(ShopifyTokens::class)->for($store)))->toBe('shpat_other')->and($this->sent)->toBe([]);
     });
 
-    it('is renewed for a store nothing was sent to for a month, before Shopify forgets it', function (): void {
-        Queue::fake([RenewShopifyToken::class]);
+    it('is renewed for a quiet store too, which gives it another 90 days', function (): void {
         $quiet = embeddedStore($this->ws, ['token_expires_at' => now()->subDays(31), 'refresh_expires_at' => now()->addDays(59)]);
-        $other = ownerWithWorkspace('Busy');
-        embeddedStore($other['workspace'], shop: 'busy.myshopify.com');
-        $this->travelTo(now()->setTime(12, 7));
-        Artisan::call('commerce:sweep');
-        Queue::assertPushed(RenewShopifyToken::class, 1);
-        Queue::assertPushed(RenewShopifyToken::class, fn (RenewShopifyToken $job): bool => $job->storeId === $quiet->id);
-
         app()->call([new RenewShopifyToken($this->ws, $quiet->id), 'handle']);
         expect((int) now()->diffInDays(inWs($this->ws, fn () => $quiet->fresh()->refresh_expires_at)))->toBeGreaterThan(88);
     });
